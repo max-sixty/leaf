@@ -14,22 +14,20 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
+import { type Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sendToHost } from "../base/sample-port.js";
-import { scrollBehavior } from "../dom/motion.js";
 import {
   SCROLL_SLACK,
   afterBrowserScroll,
   atScrollEnd,
-  glideTo,
+  stepTo,
   pageScroller,
-  scrollGoal,
   scrollLimit,
-  stopGlide,
 } from "../dom/scrolling.js";
+import { finishGlides } from "../dom/arrivals.js";
 import {
   landingBand,
   layoutWindow,
@@ -50,7 +48,7 @@ import {
   readingRegionFor,
   type ReadingRegion,
 } from "../readings/reading-regions.js";
-import { scrollChainOf, scrollersOf } from "../readings/scroll-containers.js";
+import { scrollChainOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
   stepWalk,
@@ -75,7 +73,6 @@ import { threadName } from "../records/thread/messages.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
-  anyOpenThread,
   draftedThreads,
   threadCollectionAtom,
   threadNamed,
@@ -99,12 +96,15 @@ import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  createThreadDestinations,
+  OpenThread,
+} from "../records/thread/destination.js";
 
 type ThreadDestinations = Pick<
   ReturnType<typeof createThreadDestinations>,
-  "openPageThread" | "threadAtCurrentLocation"
->;
+  "threadAtCurrentLocation"
+> & { openPageThread: OpenThread };
 type ShowDraft = ReturnType<typeof createWritingResume>["showDraft"];
 type Stops = {
   keys: string[];
@@ -158,7 +158,7 @@ export function threadWalkLeads(get: AtomRead): boolean {
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
-// from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
+// from the readings a row of Threads draws (panel/threads.ts): a
 // comment's draft, else whether the thread is settled, waits on the user, or is open
 // with the move the agent's or no one's, as a thread's margin marker is
 // (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
@@ -201,6 +201,18 @@ function currentStop(
   if (origin?.kind !== "current-location") return null;
   const key = origin.thread ? threadNamed(origin.thread, state)?.key : null;
   return key != null && keys.includes(key) ? key : null;
+}
+
+/** The open thread `t` comes to next from the thread `key`, past any comment draft or
+ *  resolved thread between, or null with no other thread open. */
+export function nextOpenThread(key: string) {
+  const { keys, state } = walkStops();
+  const open = keys.filter((stop) => {
+    const thread = threadNamed(stop, state);
+    return stop === key || (thread && !thread.resolved);
+  });
+  const next = open[ListNavigation.step(open.indexOf(key), open.length - 1, 1)];
+  return next === undefined || next === key ? null : next;
 }
 
 // What a position names its list: by its stops' noun where they are all of one kind,
@@ -249,8 +261,8 @@ export const NEXT_THREAD = Object.freeze({
 // user's current location, or a stop whose place holds where they are, is where they
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
-// every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
+// every placed stop. With no stop at all, the press says so, or that the threads
+// couldn't be loaded (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
 function stepThread(
@@ -334,25 +346,21 @@ function stepThread(
   });
 }
 
-// Put the comment the user is on against one edge of its list. This is
-// placement inside the panel, not travel to the passage the comment is about, so it
-// moves only the thread scroller and keeps the card's focus. Native scroll placement
-// reads the list's declared scroll-padding, its focus-ring room, from the same authority
-// the t/T walk uses.
 export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosition) {
-  scrollIntoView(thread, { behavior: scrollBehavior(), block: edge });
+  scrollIntoView(thread, { block: edge });
 }
 
 // j/k take small pixel steps; d/u move 60% of the visible reading page; Go-to's `g g`
-// and `g G` take an unbounded step, which `glideTo` stops at the box's edge. All follow
-// the active region and glide (dom/scrolling.js, `glideTo`). A press steps from where the
-// box is headed (`scrollGoal`), so presses made while the page still moves, whether
-// after another step, after a landing such as `m`'s, or after the browser's own Space
-// or PageDown (`afterBrowserScroll`), add up as if each had landed. At a region's edge
-// they follow its CSS scroll chain (`scrollChainOf`, `stepAlong`), stopping at the
-// same task or modal boundary as native input, so a floating thread's turns, once
-// spent, hand the step to the document, and a sample's to its containing page, as the
-// wheel does. Space, Home/End and PageUp/Down stay the browser's own keys.
+// and `g G` step to an edge. j, k, d and u glide, as the browser's own paging keys do,
+// so the reader's eye follows the line they were on. Go-to's jumps land at once: a
+// glide there has no line to follow, and rows the browser draws on the way move the end
+// it was sent to. A step pressed during a glide goes on from where that glide lands,
+// and one pressed during the browser's own paging waits for it (`afterBrowserScroll`),
+// so fast keys add up like slow ones. At a region's edge they follow its CSS scroll
+// chain (`scrollChainOf`, `stepAlong`), stopping at the same task or modal boundary as
+// native input, so a floating thread's turns, once spent, hand the step to the
+// document, and a sample's to its containing page, as the wheel does. Space, Home/End
+// and PageUp/Down stay the browser's own keys.
 //
 // They move the region the user is reading. A view the floating panel opens is that
 // region when focus stands in it; a nested region keeps its own scrollport. Scrolling a
@@ -422,11 +430,8 @@ const stepStart = (region: ReadingRegion) => {
   }
   return effectiveScroller(region);
 };
-// Whether a box has room the way a step goes, from where it is headed.
-const takesStep = (box: Element, amount: number) => {
-  const goal = scrollGoal(box);
-  return amount > 0 ? !atScrollEnd(box, goal) : goal > 0;
-};
+const takesStep = (box: Element, amount: number) =>
+  amount > 0 ? !atScrollEnd(box) : box.scrollTop > 0;
 // The area of the box an element shows as (`shownBox`, the box `shownRect` clips) within
 // `view`, in whole pixels as the ranking counts it, or 0 where none of it is there.
 const areaWithin = (element: Element, view: Box) => {
@@ -519,13 +524,17 @@ function chainStep(
 // does, so a chain spent passes the step on, and the containing page's navigation takes
 // it up from the frame; outside a sample the notice goes nowhere.
 function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
+  // A key has already landed the glide before it (readings/landing-scroll.js,
+  // `landArrival`). A step from the menu, a sample or the wait below has not.
+  finishGlides();
   const step = chainStep(from, amount, (box) =>
     afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
   );
   if (step)
-    glideTo(
+    stepTo(
       step.box,
-      scrollGoal(step.box) + (unit === "page" ? amount * step.height : amount),
+      step.box.scrollTop + (unit === "page" ? amount * step.height : amount),
+      { glides: Number.isFinite(amount) },
     );
   else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }
@@ -543,14 +552,11 @@ const alignTopRow: KeyRow = {
 };
 
 // Travel's own page keys. A walk's letter names its category and Shift reverses it,
-// so the page's walks share one compact, repeatable grammar. The thread walk needs a
-// visible destination, not the complete saved inventory: local sends, and the drafts
-// the document was served with, are usable destinations while the first reading is
-// still loading. The walk moves the user laterally: it is the surface it reaches
-// through, rather than the walk, that Escape takes off. It stands them on a thread a
-// widget seats on the page, or opens the margin's thread view, or the floating
-// panel's, for a thread with no seat, and that view's own step dismisses it, as a
-// comment's box does.
+// so the page's walks share one compact, repeatable grammar. The walk moves the user
+// laterally: it is the surface it reaches through, rather than the walk, that Escape
+// takes off. It stands them on a thread a widget seats on the page, or opens the
+// margin's thread view, or the floating panel's, for a thread with no seat, and that
+// view's own step dismisses it, as a comment's box does.
 const WALKS = [
   { command: "thread.next", key: "t", title: "Next thread or draft" },
   { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
@@ -560,12 +566,10 @@ const WALKS = [
   { command: "scroll.up", key: "k", title: "scroll up" },
 ] as const;
 
-// What the page's walks offer now: the thread walk waits for the threads a step can
-// reach, and the reading steps and Align run wherever the user is.
+// What the page's walks offer now: the thread walk, the reading steps and Align run
+// wherever the user is.
 const NavigationScope = UiAtom.share(
-  Atom.make((get): KeyScope => {
-    const threadsReady =
-      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+  Atom.make((): KeyScope => {
     return {
       scope: "page",
       stands: "page",
@@ -575,10 +579,7 @@ const NavigationScope = UiAtom.share(
           command,
           title,
           keys: [key],
-          does:
-            command.startsWith("thread.") && !threadsReady
-              ? ("pending" as const)
-              : ("runs" as const),
+          does: "runs" as const,
           repeat: true,
           travels: true,
         })),
@@ -654,10 +655,8 @@ export function createNavigation({
   const alignTop = () => {
     const item = currentItem();
     if (!item) return;
-    for (const box of scrollersOf(item)) stopGlide(box);
     scrollIntoView(item, {
       block: "start",
-      behavior: scrollBehavior(),
       sideways: false,
     });
   };

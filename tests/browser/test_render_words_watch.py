@@ -1562,6 +1562,29 @@ def test_words_restored_after_a_replacement_gap_remain_watched(browser):
     consume_browser_errors(page, {"code": "words-left-screen"})
 
 
+def test_words_put_straight_back_are_kept_as_the_user_types_on(browser):
+    """A page's script clears the field and Leaf refills it in the same turn, and the
+    user's next letter lands before a frame is drawn."""
+    page = browser.new_page()
+    page.goto(
+        plain_url(
+            "<textarea id=field></textarea><script>"
+            "field.addEventListener('clear', () => { field.value = ''; });"
+            "field.addEventListener('keydown', (event) => {"
+            " if (event.key !== '!') return;"
+            " const words = field.value;"
+            " field.dispatchEvent(new Event('clear')); field.value = words; });"
+            "</script>"
+        )
+    )
+    page.locator("#field").press_sequentially("Two trays!")
+    expect(page.locator("#field")).to_have_value("Two trays!")
+    judge_watches()
+    page.evaluate("field.remove()")
+    judge_watches()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Two trays!"})
+
+
 def test_words_editing_updates_the_words_still_watched(browser):
     page = box_page(browser, "")
     page.locator("#field").press_sequentially(" continued")

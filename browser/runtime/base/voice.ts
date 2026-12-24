@@ -13,7 +13,7 @@
    that also carries the agent's words, where Leaf says them (glossary.md,
    "Reader-facing words"; panel/field-readings.js). An empty box's
    words are Leaf's, each ending in an ellipsis: a comment box's Reply… or Comment…
-   (`REPLY_HINT`, `COMMENT_HINT`), and a search's prompt, such as Find text…, which
+   (`REPLY_HINT`, `COMMENT_HINT`), and a search's prompt, such as Find…, which
    every search box marks as Leaf's.
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */

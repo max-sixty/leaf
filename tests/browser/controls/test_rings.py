@@ -628,13 +628,12 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
+def test_a_contour_stands_inside_an_option_and_outside_a_paragraph(
     request, serve, engine
 ):
-    """A joined option group clips its cells to its frame, so the brackets of the thread
-    the user is in, drawn flush outside a cell, would lose their sides and clip across
-    neighbouring cells. A cell states its marks one band inside its edge (options.css),
-    and the 1.5px brackets stand there; a paragraph with room around it keeps them outside."""
+    """An option states its marks one band inside its edge (options.css), so the 1.5px
+    brackets of the thread the user is in stand there; a paragraph with room around it
+    keeps them outside."""
     url = serve(
         leaf_page(
             "Contours",

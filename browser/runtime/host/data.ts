@@ -5,12 +5,12 @@
    the log sequence. Readings of page sources read the data `deliverData` delivers, not
    the accepted data in `applicationState`. A delivery sets `data-lf-data-version` once
    every member that joined it stands drawn at what it reads (`joinDataDelivery`):
-   every seat whose tag declares inputs, which records the readings it placed its
-   widget with once it owes nothing, and every task announced in such a widget and
-   piece of work that finishes its drawing (`FinishDrawing`), which never stands drawn
-   and leaves as it ends. A seat falls behind in the step that changes its readings,
-   so however late it says what it drew, the mark never names data the page hasn't
-   drawn. A consumer of a widget's output falls behind only as the producer publishes,
+   every seat whose tag declares inputs, by the reading of it the page's presentation
+   follows too (host/widget-seat.js, `makeSeatLayer`), and every task announced in such a
+   widget and piece of work that finishes its drawing (`FinishDrawing`), which never
+   stands drawn and leaves as it ends. A seat falls behind in the step that changes its
+   readings, so however late it says what it drew, the mark never names data the page
+   hasn't drawn. A consumer of a widget's output falls behind only as the producer publishes,
    so the wait rests on a producer publishing no later than the task in which it stands
    drawn, which `data-subscriptions.test.mjs` guards.
 
@@ -32,25 +32,20 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { immutable, sameFields } from "../base/snapshot.js";
-import { createStateAtom, type AtomRead, type StateAtom } from "../base/state-atom.js";
+import { immutable } from "../base/snapshot.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
-import {
-  inputBinding,
-  registry,
-  type InputBinding,
-  type InputDeclaration,
-} from "../state/registry.js";
+import { registry, type InputBinding } from "../state/registry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { applicationState } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
 import type { DataOrigin, SourceReading } from "../../types/domain.js";
 
-// Single writer-owned atom for the last delivered data; every reading and
-// `deliveredDataRead` derive from it through `get`.
+// Single writer-owned atom for the last delivered data; every reading derives from it
+// through `get`.
 const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
 
 export function acceptData(
@@ -60,51 +55,22 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-/** What a seat stands drawn at: the readings it placed its widget with, and its reading
- *  of its inputs (`external`, host/widget-seat.js), through which the delivery tells
- *  whether they are still the ones it reads. */
-export type DrawnReadings = Readonly<{
-  external: Atom.Atom<{ readonly inputProps: Readonly<Record<string, unknown>> }>;
-  readings: Readonly<Record<string, unknown>>;
-}>;
+// What the data version waits on: each member's reading of whether it stands drawn.
+const members = createStateAtom(HashSet.empty<Atom.Atom<boolean>>());
 
-type Member = StateAtom<DrawnReadings | null>;
-
-// The members the data version waits on, each one's own state in an atom of its own,
-// so a member that says what it drew changes no other.
-const members = createStateAtom(HashSet.empty<Member>());
-
-// Whether every member stands drawn at the readings it now reads. A seat whose readings
-// a delivery or a publication changes falls behind in the step that changes them.
 const settled = Atom.make((get) => {
-  for (const member of get(members.atom)) {
-    const drawn = get(member.atom);
-    if (!drawn || !sameFields(get(drawn.external).inputProps, drawn.readings))
-      return false;
-  }
+  for (const stands of get(members.atom)) if (!get(stands)) return false;
   return true;
 });
 
-/** What one member of the data delivery says of its drawing, until it leaves. */
-export type DataMember = Readonly<{
-  /** Stands drawn at `drawn`, or, with null, at nothing. */
-  drew: (drawn: DrawnReadings | null) => void;
-  leave: () => void;
-}>;
-
-/** Joins the members each delivery waits on, standing drawn at nothing yet. */
-export function joinDataDelivery(): DataMember {
-  const member: Member = Equal.byReferenceUnsafe(
-    createStateAtom<DrawnReadings | null>(null),
-  );
-  members.set(HashSet.add(members.peek(), member));
-  return {
-    drew: (drawn) => void member.set(drawn),
-    leave: () => {
-      members.set(HashSet.remove(members.peek(), member));
-      member.dispose();
-    },
-  };
+/** Joins the members each delivery waits on, until the returned leave. A seat gives its
+ *  reading of whether it stands drawn at what it reads (host/widget-seat.js,
+ *  `makeSeatLayer`). Work with none to give never stands drawn, and leaves as it ends. */
+export function joinDataDelivery(
+  stands: Atom.Atom<boolean> = Atom.make(false),
+): () => void {
+  members.set(HashSet.add(members.peek(), stands));
+  return () => void members.set(HashSet.remove(members.peek(), stands));
 }
 
 /** Delivers the accepted data to its readings, and marks its version once every member
@@ -124,11 +90,6 @@ export const deliverData = Effect.gen(function* () {
     setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
 });
 
-const pageOffline = applicationState.select((root) => root.phase === "offline");
-const deliveredDataRead = Atom.make(
-  (get) => get(pageOffline.atom) || get(deliveredData.atom).version !== null,
-);
-
 /** Why a reading has no value: its source fails or holds another contract, a widget's
  *  output can't be copied, or a widget binds an input two ways. */
 class ReadingFailed extends Schema.TaggedError<
@@ -137,21 +98,6 @@ class ReadingFailed extends Schema.TaggedError<
 >()("ReadingFailed", { message: Schema.String }) {}
 
 const failed = (message: string) => Effect.fail(new ReadingFailed({ message }));
-
-/** Whether a widget with `tag` and `attrs` binds a page data source while the page has
- *  not yet read initial data. */
-export function awaitsDataAttrs(
-  tag: string,
-  attrs: Readonly<Record<string, string>>,
-  get: AtomRead,
-): boolean {
-  return (
-    Object.entries<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
-      ([input, declaration]) =>
-        inputBinding(declaration, input, attrs, undefined)?.source,
-    ) && !get(deliveredDataRead)
-  );
-}
 
 // ---------- The readings a seat's inputs read ----------
 
@@ -201,14 +147,12 @@ const sameReading = (a: ReadingResult, b: ReadingResult) =>
 // derives in one step from the delivered data, so a delivery reaches each place once.
 // A delivery that leaves the place's value as it was keeps its reading, so the widgets
 // reading it draw nothing. The server's revision of a source names the source's whole
-// value; a narrower place takes a digest of its own. It
-// waits until the page has read its data, and a source that fails, by its own error
-// or by holding another contract, keeps the last reading as the failure's previous
+// value; a narrower place takes a digest of its own. A source that fails, by its own
+// error or by holding another contract, keeps the last reading as the failure's previous
 // success. The delivered data is already frozen (`base/snapshot.ts`).
 const readingAtom = Atom.family(({ source, contract, path }: ReadingKey) =>
   Atom.make((get): Effect.Effect<InputReading, ReadingFailed> => {
     const data = get(deliveredData.atom);
-    if (data.version === null && !get(pageOffline.atom)) return Effect.never;
     const reading = Object.hasOwn(data.sources, source) ? data.sources[source] : null;
     if (!reading) return Effect.succeed(NO_READING);
     if (reading.contract !== contract)

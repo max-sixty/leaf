@@ -1,21 +1,21 @@
 """Grade local packages and page-local widgets through Leaf's canonical linter.
 
 A Promptfoo `python` assertion. Verifies that the saved page selects at least one local
-package copy (`local_package_dirs`), that `page check` exited cleanly when recorded, and
+package copy (`local_packages`), that `page check` exited cleanly when recorded, and
 that `lint_page_packages` reports zero canonical `css-*` or `js-*` findings across local
 packages and `page/widgets/*.js`.
 """
 
 from pathlib import Path
 
-from leaf.source.package_lint import lint_page_packages, local_package_dirs
+from leaf.source.package_lint import lint_page_packages, local_packages
 from leaf_dev.draw_failures import reading
 
 
 def get_assert(output: str, context: dict) -> dict:
     metadata = context["providerResponse"]["metadata"]
     page = Path(metadata["work"]) / "page"
-    packages = local_package_dirs(page)
+    packages = local_packages(page)
     if not packages:
         return {
             "pass": False,

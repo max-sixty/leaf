@@ -5,18 +5,16 @@ import json
 
 import pytest
 from browser.widgets.test_playgrounds import (
-    CONTRIBUTOR_PAGE,
-    PAGE_ACTIONS_PAGE,
-    QUERY_EDITOR_REGISTRY,
-    TILE_TOOL_REGISTRY,
-    TILE_TOOL_WIDGET,
+    FILTERS_PAGE,
     _field_values,
     playground_values,
 )
-from interact_support import WIDGET_FIXTURES, wait_for
+from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     clocked,
     consume_browser_errors,
     dwelt,
@@ -38,7 +36,7 @@ from render_harness import (
 
 from browser.widgets import PLAYGROUND_PAGE
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -48,10 +46,10 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     browser, serve
 ):
     """An edit the pause hadn't recorded when the page reloads records as the page
-    leaves, so the reload keeps it; one made before the page could record anything,
-    while its state loads, records once it can. Leaving records nothing else, though
+    leaves, so the reload keeps it; one made while the page starts, before it
+    presents, records as well. Leaving records nothing else, though
     a recorded value the controls can't hold draws as their default."""
-    url = serve(PLAYGROUND_PAGE)
+    url = serve(PLAYGROUND_PAGE.replace("</main>", HELD_WIDGET + "</main>"))
     page = open_page(browser, url)
     title = page.locator('input[name="title"]')
 
@@ -69,18 +67,19 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     assert titles()[-1:] == ["Leaving note"]
 
     held = []
-    page.route("**/api/state", lambda route: held.append(route))
-    page.reload()
-    holding(page, held, 1, "the reloaded page's initial state")
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the reloaded page's other widget's module")
+    expect(page.locator("#card-playground")).to_have_attribute("data-lf-rendered", "")
     title.fill("Loading note")
     page.keyboard.press("Tab")
     held[0].continue_()
-    page.unroute("**/api/state")
+    page.unroute(HELD_WIDGET_MODULE)
     wait_until_ready(page)
     wait_for(
         titles,
         lambda recorded: recorded[-1:] == ["Loading note"],
-        failure="the edit made while the state loaded was never recorded",
+        failure="the edit made while the page started was never recorded",
     )
 
     values = {**playground_values(page), "radius": 40}
@@ -117,42 +116,25 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     assert len(titles()) == recorded + 1, "leaving recorded more than its edit"
 
 
-# The query editor as a contributor whose slices can join the playground late.
-DELAYABLE_QUERY_EDITOR_WIDGET = (
-    WIDGET_FIXTURES / "playground-delayable-query-editor.js"
-).read_text()
+def _values(playground):
+    """The playground's values as it reflects them, the hidden field's read as JSON."""
+    field = "data-lf-playground-field-"
+    return {
+        "stream": playground.get_attribute(f"{field}stream"),
+        "filters": json.loads(playground.get_attribute(f"{field}filters")),
+    }
 
 
-def _read_contributor_values(page):
-    return json.loads(
-        page.locator("#query-editor [data-test-values]").get_attribute(
-            "data-test-values"
-        )
-    )
-
-
-def _join_slice(page, name, spec):
-    page.locator("#query-editor").evaluate(
-        """(host, detail) => {
-          host.dispatchEvent(new CustomEvent("lf-test-join-slice", { detail }));
-        }""",
-        {"name": name, "spec": spec},
-    )
-
-
-def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
+def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     browser, serve
 ):
     """An input edit updates the shared configuration immediately, and reading or
     acknowledging it never replaces the draft. A new choice does; undoing or refusing
     one withdraws only the decision."""
-    url = serve(
-        CONTRIBUTOR_PAGE,
-        layer_registry=QUERY_EDITOR_REGISTRY,
-        layer_widgets={"lf-query-editor.js": DELAYABLE_QUERY_EDITOR_WIDGET},
-    )
+    url = serve(FILTERS_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#query-config")
+    submit = playground.locator("[data-lf-playground-submit]")
     field = page.get_by_role("textbox", name="Region filter")
     field.fill("us-east-1")
     expect(playground.locator("lf-playground-output")).to_have_text(
@@ -162,25 +144,20 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     playground.get_by_role("radio", name="Billing", exact=True).click()
     expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_focused()
     expect(field).to_have_value("us-east-1")
-    assert _read_contributor_values(page)["filters"]["region"] == "us-east-1"
-
-    field.fill("ap-south-1")
-    # A later component registers while another component owns an unfinished edit.
-    _join_slice(page, "grouped", {"default": False, "editor": "query-editor"})
-    rendered(page)
-    expect(field).to_have_value("ap-south-1")
-    assert _read_contributor_values(page)["filters"]["region"] == "ap-south-1"
+    assert _values(playground)["filters"]["region"] == "us-east-1"
 
     field.fill("eu-north-1")
     playground.get_by_role("button", name="Checkout stream").click()
     expect(playground.get_by_role("button", name="Checkout stream")).to_be_focused()
     expect(field).to_have_value("eu-north-1")
-    assert _read_contributor_values(page) == {
+    assert _values(playground) == {
         "stream": "checkout",
         "filters": {"region": "eu-north-1"},
-        "grouped": False,
     }
 
+    playground.get_by_role("button", name="Undo preset").click()
+    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_checked()
+    expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(field).to_have_value("eu-west-1")
     field.fill("chosen-region")
@@ -206,9 +183,9 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
             "button => button.click()"
         )
     holding(page, held, 1, "the query configuration")
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     field.fill("unsent-region")
-    expect(playground.get_by_role("button", name="Update choice")).to_be_visible()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     field.press("ArrowLeft")
     held[0].continue_()
     page.unroute("**/api/event")
@@ -220,11 +197,10 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     )
     assert choice["detail"]["values"] == {
         "stream": "checkout",
-        "filters": {"region": "chosen-region"},
-        "grouped": False,
+        "filters": '{"region":"chosen-region"}',
     }
     expect(field).to_have_value("unsent-region")
-    expect(playground.get_by_role("button", name="Update choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     expect(field).to_be_focused()
     assert field.evaluate("input => input.selectionStart") == len("unsent-region") - 1
     nudge(serve.page_dir)
@@ -264,19 +240,19 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
             "place": ["input#region-filter"],
         },
     )
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     billing = playground.get_by_role("radio", name="Billing", exact=True)
     billing.click()
-    expect(playground.get_by_role("button", name="Update choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     round_trip(page)
     undo(page)
     expect(billing).not_to_be_checked()
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     page.reload()
     wait_until_ready(page)
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
 
     # A refused choice leaves the configuration the user sent in the controls, to
     # send again, while the earlier choice stays decided.
@@ -292,40 +268,18 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     page.route("**/api/event", refuse_choice)
     field.fill("refused-region")
     with sending(page, "the refused query configuration"):
-        playground.get_by_role("button", name="Update choice").click()
+        submit.click()
     expect(field).to_have_value("refused-region")
-    expect(playground.get_by_role("button", name="Update choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
-
-    # An admitted aggregate can precede every page-module contributor. Each joining
-    # contributor gets its slice, and an undo keeps the slices still waiting for one.
-    page.evaluate("sessionStorage.setItem('delay-query-contributors', 'true')")
-    page.reload()
-    wait_until_ready(page)
-    assert _read_contributor_values(page) == {"stream": "checkout"}
-    _join_slice(page, "grouped", {"default": True, "editor": "query-editor"})
-    rendered(page)
-    assert _read_contributor_values(page)["grouped"] is False
-    undo(page)
-    _join_slice(
-        page, "filters", {"default": {"region": "eu-west-1"}, "editor": "query-editor"}
-    )
-    rendered(page)
-    expect(field).to_have_value("chosen-region")
-    assert _read_contributor_values(page) == {
-        "stream": "checkout",
-        "filters": {"region": "chosen-region"},
-        "grouped": False,
-    }
 
 
 def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serve):
     """In a workspace too short for them, the preview and the controls scroll, and each
-    shows over its own content that more is below: the preview's code cards fill it to
-    its edge, and a cue painted under them showed nothing. Focus within a region lifts
-    its cue, and reaching the end removes it. The notification playground's long list
-    also exercises the controls' continuation cue."""
+    shows over its own content that more is below. Focus within a region lifts
+    its cue, and reaching the end removes it. The notification playground's long list,
+    without the footer that would stand at its lower edge, exercises the cue."""
 
     def cue(page, body):
         """How many pixels of the box's bottom band the mark changes. It puts the mark
@@ -341,28 +295,13 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
         delta = rgb_pixels(ImageChops.difference(marked, bare))
         return sum(1 for pixel in delta if max(pixel) > 24)
 
-    page = open_page(browser, serve(named_source("code-comparison")))
-    resized(page, 1280, 540)
-    preview = page.locator("#code-comparison-playground > lf-code-reader-comparison")
-    assert preview.evaluate("el => el.scrollHeight > el.clientHeight + 1")
-    expect(preview).to_have_attribute("data-lf-more-below", "")
-    assert cue(page, preview) > 100
-    resized(page, 900, 600)
-    width = page.get_by_role("slider", name="Comparison viewport")
-    for _ in range(5):
-        width.press("ArrowLeft")
-    titles = page.locator("#code-reader-comparison .code-candidate-title")
-    expect(titles.nth(0)).to_be_in_viewport(ratio=1)
-    expect(titles.nth(1)).to_be_in_viewport(ratio=1)
-    assert titles.nth(0).bounding_box()["y"] == pytest.approx(
-        titles.nth(1).bounding_box()["y"], abs=1
-    )
-
-    page = open_page(browser, serve(named_source("notification-playground")))
+    source = named_source("notification-playground").read_text()
+    source = source.replace("<footer>", "<div>").replace("</footer>", "</div>")
+    page = open_page(browser, serve(source))
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls > aside")
+    controls = playground.locator("> form")
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -398,14 +337,13 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     the name, and a second press puts it away. A press on the name or in its card leaves
     the field its label names as it was, and the label names its field, the name before
     its field included where the label says `for`. A pinned card stays while the pointer
-    reads another name, and an open Instruction stays while Escape puts away the tooltip
-    over it."""
+    reads another name."""
     source = leaf_page(
         "Option details",
         """<lf-group id="detail-ask" label="How should panel width behave?">
   <h2>How should panel width behave?</h2>
-  <lf-playground id="detail-playground" data-width="available">
-    <aside>
+  <lf-playground id="detail-playground" data-width="available" controls="top">
+    <form>
       <fieldset id="persist">
         <legend><lf-gloss>When leaving a thread<span popover>Controls whether wide mode persists across navigation.</span></lf-gloss></legend>
         <label id="persist-close"><input type="radio" name="persist" value="close" checked /> <lf-gloss>Reset on panel close<span popover>Returns to 540px on reopen.</span></lf-gloss></label>
@@ -418,7 +356,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
         <option value="light" selected>Light</option>
         <option value="dark">Dark</option>
       </select>
-    </aside>
+    <button>Use these settings</button></form>
     <p>Active: <output for="persist"></output></p>
     <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
   </lf-playground>
@@ -435,7 +373,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
 
     # Each label names its own field, the one whose name stands before it by `for`.
     assert page.evaluate(
-        "() => [...document.querySelectorAll('#detail-playground aside label')]"
+        "() => [...document.querySelectorAll('#detail-playground form label')]"
         ".map(label => label.control?.name)"
     ) == ["persist", "persist", "persist", "compact", "theme"]
 
@@ -480,18 +418,11 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
 
-    # A name's preview over the open Instruction leaves the Instruction open, and the
-    # first Escape puts away only the preview.
-    instruction = playground.locator("lf-playground-output")
-    playground.get_by_role("button", name="Show instruction").click()
-    expect(instruction).to_be_visible()
+    # Escape puts away a name's preview.
     name("Reset on panel close").hover()
     dwelt(page)
     expect(preview).to_contain_text("Returns to 540px on reopen.")
     put_preview_away(page)
-    expect(instruction).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(instruction).to_be_hidden()
 
     # Tab onto a name shows its explanation; Enter pins its card and Enter again puts it
     # away, with focus staying on the name.
@@ -509,77 +440,20 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     expect(legend).to_be_focused()
 
 
-def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
-    """A custom child widget can own Submit/Undo and Reset through `PlaygroundShare`
-    (`actions: true`, `chosen`/`choosable`, `Choose`/`Reset`). Leaf omits its rail and
-    footer bar while keeping keyboard shortcuts (`1` and `Alt+0`) and inline
-    `<lf-playground-output>`."""
-    page = open_page(
-        browser,
-        serve(
-            PAGE_ACTIONS_PAGE,
-            layer_registry=TILE_TOOL_REGISTRY,
-            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
-        ),
-    )
-    playground = page.locator("#tile-config")
-    tools = playground.locator("#tile-tools")
-    save = playground.locator(".tile-save")
-    expect(save).to_have_text("Keep this size")
-    expect(save).to_have_attribute("data-lf-room", "Keep this size\nUndo choice")
-    expect(
-        playground.locator(".lf-playground-controls, .lf-playground-actions")
-    ).to_have_count(0)
-    # The widget owns the whole surface. It can draw up to either edge without knowing
-    # what elements Leaf generated around its controls.
-    assert tools.bounding_box()["width"] == pytest.approx(
-        playground.bounding_box()["width"], abs=0.5
-    )
-    assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
-    save_width = save.bounding_box()["width"]
-
-    playground.get_by_role("button", name="Grow").click()
-    with sending(page, "the tile size"):
-        save.click()
-    choice = events_model.read_events(serve.page_dir)[-1]
-    assert choice["detail"] == {
-        "values": {"tile": {"size": 3}},
-        "instruction": "Make tiles 3 units.",
-    }
-    expect(save).to_have_text("Undo choice")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-
-    # The playground's digit still presses Choose: here it withdraws the choice.
-    save.focus()
-    with sending(page, "the withdrawal"):
-        page.keyboard.press("1")
-    assert events_model.read_events(serve.page_dir)[-1]["undoes"] == choice["id"]
-    expect(save).to_have_text("Keep this size")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-    expect(tools).to_have_attribute("data-size", "3")
-
-    reset = playground.get_by_role("button", name="Reset", exact=True)
-    reset.click()
-    expect(tools).to_have_attribute("data-size", "2")
-    playground.get_by_role("button", name="Grow").click()
-    page.keyboard.press("Alt+0")
-    expect(tools).to_have_attribute("data-size", "2")
-
-
 def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     browser, serve
 ):
     source = leaf_page(
         "Choose the notification",
         """<lf-group id="candidates-q" label="Which notification?">
-<lf-playground id="candidates">
-  <aside><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label></aside>
+<lf-playground id="candidates" controls="top">
+  <form id="candidates-settings"><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label><button type="reset">Reset</button><button>Use these settings</button></form>
     <fieldset id="format"><legend>Notification</legend>
-      <div id="format-banner"><label><input type="radio" name="format" value="banner" checked /> Banner</label>
+      <div id="format-banner"><label><input form="candidates-settings" type="radio" name="format" value="banner" checked /> Banner</label>
         <p>Checkout deployed.</p>
       </div>
-      <div id="format-strip"><label><input type="radio" name="format" value="strip" /> Status strip</label>
-        <p>Checkout · deployed · 18 checks passed</p>
+      <div id="format-strip"><label><input form="candidates-settings" type="radio" id="format-strip-input" name="format" value="strip" /> Status strip</label>
+        <label for="format-strip-input"><p>Checkout · deployed · 18 checks passed</p></label>
         <label>Preview title <input id="preview-title" value="Checkout"></label>
         <details><summary>Open preview</summary><p>Preview details</p></details>
       </div>
@@ -589,6 +463,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     )
     page = open_page(browser, serve(source))
     playground = page.locator("#candidates")
+    strip = page.locator("#format-strip-input")
     preview = page.locator("#preview-title")
     before = len(events_model.read_events(serve.page_dir))
     page.get_by_text("Open preview", exact=True).click()
@@ -599,21 +474,20 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         "format": "banner",
     }
     page.get_by_role("radio", name="Banner", exact=True).press("ArrowRight")
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
+    expect(strip).to_be_checked()
     expect(preview).to_have_value("Release complete")
     round_trip(page)
     assert [
         (event["verb"], event["detail"]["values"])
         for event in events_model.read_events(serve.page_dir)[before:]
-    ] == [("tune", {"radius": 10, "format": "strip"})]
+    ] == [("tune", {"format": "strip"})]
     page.reload()
     wait_until_ready(page)
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
+    expect(strip).to_be_checked()
     page.get_by_role("button", name="Reset", exact=True).click()
     expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
     page.get_by_text("Checkout · deployed · 18 checks passed", exact=True).click()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_focused()
+    expect(strip).to_be_checked()
     page.keyboard.press("ArrowLeft")
     expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
     page.keyboard.press("ArrowRight")
@@ -622,12 +496,13 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     choice = events_model.read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
+        "changed": ["format"],
         "instruction": "Build the strip.",
     }
     quoted = source.replace(
-        '<lf-playground id="candidates">',
+        '<lf-playground id="candidates" controls="top">',
         '<lf-sample id="quoted-candidates" label="Notification comparison">'
-        '<lf-playground id="candidates">',
+        '<lf-playground id="candidates" controls="top">',
     ).replace("</lf-playground>", "</lf-playground></lf-sample>")
     page = open_page(browser, serve(quoted))
     expect(page.get_by_role("radio")).to_have_count(2)

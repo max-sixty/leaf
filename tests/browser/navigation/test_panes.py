@@ -260,9 +260,7 @@ def test_the_box_waits_for_the_press_beside_a_pane_the_rail_does_not_stand_by(
             "data-lf-place", "pin"
         )
     page.locator("#left-start").click()
-    expect(
-        page.locator(".lf-anchored-comment-box[data-lf-rest][data-lf-withheld]")
-    ).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-rest")).to_be_hidden()
     page.keyboard.press("c")
     expect(page.locator(".lf-response-control")).to_be_focused()
@@ -1095,17 +1093,15 @@ def test_a_key_pressed_with_nothing_focused_keeps_the_place_read_in_a_pane(
         arg=body.element_handle(),
     )
     scroll_settled(page, "#left-reading > :not(header, footer)")
-    read = page.locator("#left-landmark").evaluate(
-        """(landmark) => landmark.getBoundingClientRect().top -
-          landmark.closest('lf-pane > :not(header, footer)').getBoundingClientRect().top"""
-    )
+    landmark = page.locator("#left-landmark")
+    read = landmark.bounding_box()["y"]
 
     page.keyboard.press("Shift")
     resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#left-reading"), "flow")
     rendered(page)
     assert page.evaluate("document.scrollingElement.scrollTop") > 0
-    assert left_start_below(page, "left-landmark") == pytest.approx(read, abs=3)
+    assert landmark.bounding_box()["y"] == pytest.approx(read, abs=3)
 
 
 def test_a_wheel_reading_without_focus_becomes_the_bounded_pane_subject(browser, serve):
@@ -1607,9 +1603,15 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     thread = only_thread(serve.page_dir)
     log = page.locator(".log")
     passage = log.locator("p").nth(3)
+    # The passage is the commented words, not their paragraph's line box: travel can
+    # land the words flush at the log's edge, which clips the half-leading above them.
     placed = """([log, passage, bar]) => {
       const box = log.getBoundingClientRect();
-      const at = passage.getBoundingClientRect();
+      const text = passage.firstChild;
+      const words = document.createRange();
+      words.setStart(text, text.data.indexOf("the deploy"));
+      words.setEnd(text, text.data.length);
+      const at = words.getBoundingClientRect();
       const foot = bar ? bar.getBoundingClientRect().top : innerHeight;
       return at.top >= box.top && at.bottom <= box.bottom
         && at.top >= 0 && at.bottom <= foot;
@@ -1647,6 +1649,36 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     scroll_settled(page, ".log")
     scroll_settled(page)
     assert page.evaluate(placed, handles), "the passage stayed off the window"
+
+
+def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser, serve):
+    """A glide through rows of estimated height can miss the line entirely."""
+    page = open_page(
+        browser,
+        serve(
+            bounded_log_page(True),
+            anchored=[("deploy", "the deploy copied shard 3 to the new key format")],
+        ),
+    )
+    # The row states its estimated height, as skipped rows do, so it keeps its drawn one
+    # once Leaf gives it back to the browser after landing. With none, Firefox takes it
+    # from nothing to its height inside one size delivery, a ResizeObserver loop.
+    page.evaluate("""() => {
+      const log = document.querySelector("#log");
+      log.children[3].style.contentVisibility = "auto";
+      log.children[3].style.containIntrinsicSize = "auto 90px";
+      // The walk runs in the press's own task, so the next frame shows what it did.
+      window.addEventListener("keydown", () => requestAnimationFrame(() => {
+        const line = log.children[3].getBoundingClientRect();
+        const box = log.getBoundingClientRect();
+        window.lineShown = line.top >= box.top && line.bottom <= box.bottom;
+      }), {capture: true, once: true});
+    }""")
+    page.keyboard.press("t")
+    page.wait_for_function("() => window.lineShown !== undefined")
+    assert page.evaluate("window.lineShown")
+    scroll_settled(page)
+    expect(page.locator("#log p").nth(3)).to_be_in_viewport()
 
 
 def test_reading_keys_page_the_bounded_log_the_user_stands_in(browser, serve):

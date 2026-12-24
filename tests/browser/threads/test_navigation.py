@@ -177,7 +177,7 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
         left_by = page.locator(".lf-fp-head .lf-fp-on-page")
         left_by.click()
         # A press lands on the card's thread, its reply holding no words
-        # (panel/floating-panel.js, `movedPart`).
+        # (panel/thread.js, `showOnPage`).
         destination = page.locator(
             f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
         )
@@ -211,7 +211,7 @@ def test_back_to_a_thread_shows_what_its_view_held(browser, serve):
     once Back reopens the thread there after a link in it took the user away: the view
     opening the thread shows what it holds, though Back returns the user to the link
     with no arrival of their own (records/thread/held-news.ts;
-    panel/panel-thread-controller.ts, `showOpened`)."""
+    panel/thread.ts, `showOpened`)."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Where does this end?", author="agent")
     append_agent_reply(serve.page_dir, root, "See [the last paragraph](#p59).")

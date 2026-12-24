@@ -24,7 +24,6 @@ export type ScrollPlacement = {
   at: LandingTarget;
   align?: Destination;
   block?: ScrollLogicalPosition | "fragment";
-  behavior?: ScrollBehavior;
   when?: () => boolean;
 };
 export type Arrival = {

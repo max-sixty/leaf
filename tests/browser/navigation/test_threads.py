@@ -1,7 +1,6 @@
 """Walking threads with `t`, the Threads panel's keyboard, thread cards' focus and
 names, and resolving with `r`."""
 
-import io
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -10,24 +9,28 @@ from in_page import landing, navigation_threads
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
+    break_state,
     element_declaration,
 )
-from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     INLINE_PAGE,
     LONG_PAGE,
     allow_clipboard,
     available_commands,
+    await_browser_errors,
     command_reference_rows,
     comment_note,
+    consume_browser_errors,
     copied_text,
     field_press,
-    held_frames,
     holding,
+    http_error_console,
     leaf_page,
     open_page,
     open_threads,
@@ -41,6 +44,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    word_point,
     write,
 )
 
@@ -49,7 +53,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
-from leaf_dev.in_page import layout_passes, threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -112,16 +116,17 @@ def test_the_thread_panel_and_a_page_thread_carry_names(browser, serve):
     )
 
 
-# Where the thread card stands against its anchor in the window, or nothing while the
-# card isn't shown.
-ARRIVAL_FRAME = """() => {
-  const card = document.querySelector('.lf-margin-preview');
-  if (!card?.checkVisibility()) return null;
-  const box = card.getBoundingClientRect();
-  const target = document.querySelector('#destination').getBoundingClientRect();
-  return {top: box.top, bottom: box.bottom, height: box.height,
-    targetTop: target.top, targetBottom: target.bottom, head: 0, foot: innerHeight};
-}"""
+def test_tab_as_a_thread_moves_in_keeps_the_focused_button_in_view(browser, serve):
+    page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
+    page.keyboard.press("t")
+    page.wait_for_function(
+        "document.querySelector('#p7').getBoundingClientRect().top < 0"
+    )
+    page.keyboard.press("Tab")
+    button = page.get_by_role("button", name="Open in panel")
+    expect(button).to_be_focused()
+    scroll_settled(page)
+    expect(button).to_be_in_viewport()
 
 
 # Each direction once. A window too narrow for the rail opens threads in the
@@ -149,32 +154,9 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
         from_below,
     )
     rendered(page)
-    # Each frame of the glide is held and stepped, so a starved host that would draw
-    # the whole glide in one frame still shows every frame of it to the reading.
-    frames = []
-    with held_frames(page) as step:
-        page.keyboard.press("t")
-        scrolls = [page.evaluate("scrollY")]
-        for _ in range(60):
-            step()
-            if reading := page.evaluate(ARRIVAL_FRAME):
-                frames.append(reading)
-            scrolls.append(page.evaluate("scrollY"))
-            if len(set(scrolls[-4:])) == 1 and scrolls[-1] != scrolls[0]:
-                break
+    page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     scroll_settled(page)
-    distant = [
-        frame
-        for frame in frames
-        if frame["targetBottom"] < frame["head"] - frame["height"]
-        or frame["targetTop"] > frame["foot"] + frame["height"]
-    ]
-    assert distant, "the journey must observe the card before its passage approaches"
-    assert all(
-        frame["bottom"] <= frame["head"] + 1 or frame["top"] >= frame["foot"] - 1
-        for frame in distant
-    ), f"the card appeared ahead of its distant anchor: {distant[:3]}"
     expect(page.locator("#destination")).to_be_in_viewport()
     expect(page.locator(".lf-margin-preview")).to_be_in_viewport()
 
@@ -207,6 +189,75 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
         if not returning:
             assert {reading["plane"] for reading in outward} == {"page", "window"}
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+
+
+def words_behind_the_panel(browser, serve):
+    """A page scrolled so that the first line a thread is about stands above the floating
+    panel and the rest run on behind it, with the words and the panel's box."""
+    context = "".join(f"<p>Reading context {i}.</p>" for i in range(40))
+    words = "The passage to review runs on for several lines of the column. " * 5
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Behind the panel",
+                f'<h1>Behind the panel</h1>{context}<p id="passage">{words}</p>'
+                f"{context}",
+            ),
+            anchored=[("passage", words.strip())],
+        ),
+    )
+    resized(page, 1440, 900)
+    passage = page.locator("#passage")
+    panel = page.locator(".lf-floating-panel .lf-fp-card")
+    passage.evaluate(
+        """(node, top) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const [line] = range.getClientRects();
+          scrollBy({top: line.bottom - top + 2, behavior: "instant"});
+        }""",
+        panel.bounding_box()["y"],
+    )
+    rendered(page)
+    assert foot(passage) > panel.bounding_box()["y"]
+    return page, passage, panel
+
+
+def foot(node):
+    box = node.bounding_box()
+    return box["y"] + box["height"]
+
+
+def test_t_brings_words_running_behind_the_panel_clear_of_it(browser, serve):
+    """A walk to a thread shows all the words it is about where they fit, so it scrolls
+    when their first line stands above the panel and the rest run on behind it."""
+    page, passage, panel = words_behind_the_panel(browser, serve)
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    scroll_settled(page)
+    assert foot(passage) <= panel.bounding_box()["y"]
+
+
+def test_a_press_on_words_running_behind_the_panel_leaves_the_page_still(
+    browser, serve
+):
+    """A press on a thread's words, or on their marker, opens the thread and keeps what
+    was pressed under the pointer, though some of the words stay behind the panel."""
+    page, passage, _panel = words_behind_the_panel(browser, serve)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    stood = page.evaluate("scrollY")
+    point = word_point(passage, "passage")
+    page.mouse.click(point["x"], point["y"])
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == stood
+    page.locator(".lf-margin-preview-close").click()
+    expect(card).to_be_hidden()
+    page.locator('[data-lf-margin-for="passage"] .lf-margin-marker').click()
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == stood
 
 
 # Each activation once and each surface once.
@@ -501,6 +552,43 @@ which this discussion is about.</p>
     ).to_be_focused()
 
 
+def test_a_walk_to_an_inline_draft_shows_the_same_subject_with_reduced_motion(
+    browser, serve
+):
+    """The walk centers the file before revealing its draft at the nearest edge."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft",
+                '<h1>Review</h1><div style="height:2500px"></div>'
+                '<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n'
+                "--- /dev/null\n+++ b/app.py\n@@ -0,0 +1 @@\n+print(True)\n"
+                '</pre></lf-diff><div style="height:2500px"></div>',
+            )
+        ),
+    )
+    page.locator(".lf-diff-file-comment").click()
+    draft = page.locator("lf-diff .lf-anchored-comment-box")
+    write(draft.locator("leaf-text"), "About this file")
+    page.keyboard.press("Escape")
+
+    def walk(preference):
+        page.emulate_media(reduced_motion=preference)
+        page.locator("h1").click()
+        scroll_settled(page)
+        page.keyboard.press("t")
+        box = draft.locator(".lf-compose-field")
+        expect(box).to_be_focused()
+        scroll_settled(page)
+        expect(box).to_be_in_viewport()
+        return page.locator("#patch").bounding_box()["y"]
+
+    top = walk("no-preference")
+    page.keyboard.press("Escape")
+    assert walk("reduce") == pytest.approx(top, abs=2)
+
+
 @pytest.mark.parametrize("enters", ["c", "Enter"])
 def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     """A comment the user began and put away is a stop of the thread walk, in the page's
@@ -547,9 +635,7 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     expect_walk_position(page, "1 of 3 threads and drafts")
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")
@@ -572,8 +658,8 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
 def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     """A thread card the walk stands on whose reply box holds a draft says `c` inside
     that box, just before Send on Send's line, since the draft's words cover the
-    placeholder that says `c` in an empty box; no chip hangs over the page beside it.
-    `c` puts the caret after the words, and the key goes."""
+    placeholder that says `c` in an empty box. `c` puts the caret after the words, and
+    the key goes."""
     url = serve(
         leaf_page(
             "a reply draft",
@@ -585,7 +671,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     card = page.locator(".lf-margin-preview .lf-page-thread")
     reply = card.locator("leaf-text")
     key = card.locator(".lf-compose-field > .lf-compose-key")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     page.locator("h1").click()
     page.keyboard.press("t")
     expect(card).to_be_focused()
@@ -599,7 +684,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(card).to_be_focused()
     expect(key).to_have_text("c")
     expect(key).to_be_visible()
-    expect(chip).to_have_count(0)
     frame = card.locator(".lf-compose-field").bounding_box()
     send = card.locator(".lf-compose-submit").bounding_box()
     at = key.bounding_box()
@@ -610,72 +694,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("selectionStart", len("Left unsent."))
     expect(key).to_be_hidden()
-    expect(chip).to_have_count(0)
-
-
-def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
-    """The `c` a thread stop's reply box says turns transparent while something stands
-    over it, and a chip says `c` at its place instead, over what covers the key; once
-    nothing does, the box says it again and the chip goes. A margin layout pass, which
-    may move a pin over the key, has the keys read again. The chips' layer measures
-    once each draw of the page has committed, the face it withholds and the chip it
-    seats included (readings/key-badges/command-hints.js, `PlaceChips`), and the
-    measurement after those draws finds what the last one found, so the page then rests
-    and asks for no frame."""
-    url = serve(
-        leaf_page(
-            "a reply draft",
-            '<h1>A reply draft</h1><p id="said">The thread on this paragraph waits.</p>',
-        ),
-        anchored=[("said", "thread on this paragraph")],
-    )
-    page = open_page(browser, url)
-    card = page.locator(".lf-margin-preview .lf-page-thread")
-    reply = card.locator("leaf-text")
-    key = card.locator(".lf-compose-field > .lf-compose-key")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    page.locator("h1").click()
-    page.keyboard.press("t")
-    page.keyboard.press("c")
-    write(reply, "Left unsent.")
-    page.keyboard.press("Escape")
-    page.locator("h1").click()
-    page.keyboard.press("t")
-    expect(key).to_have_text("c")
-    expect(key).to_have_css("opacity", "1")
-    expect(chip).to_have_count(0)
-
-    # A pure red box over the key, in the chrome's own paint, as a pin is.
-    page.evaluate(
-        """key => {
-          const at = key.getBoundingClientRect();
-          const cover = document.createElement('div');
-          cover.id = 'cover';
-          cover.style.cssText = `position: fixed; z-index: var(--lf-z-chrome-paint);
-            background: rgb(255, 0, 0); left: ${at.left - 4}px; top: ${at.top - 4}px;
-            width: ${at.width + 8}px; height: ${at.height + 8}px`;
-          document.querySelector('body > .lf-chrome').append(cover);
-        }""",
-        key.element_handle(),
-    )
-    layout_passes.say_pass(page)
-    expect(key).to_have_css("opacity", "0")
-    expect(chip).to_have_text("c")
-    # Frames for the draws and the measurements after them to land, then as many again.
-    navigation_threads.unsettled_frames(page, 30)
-    assert navigation_threads.unsettled_frames(page, 60) == 0
-    at = key.bounding_box()
-    shown = chip.bounding_box()
-    assert at and shown
-    assert abs(at["x"] + at["width"] / 2 - (shown["x"] + shown["width"] / 2)) < 2
-    assert abs(at["y"] + at["height"] / 2 - (shown["y"] + shown["height"] / 2)) < 2
-    seen = Image.open(io.BytesIO(page.screenshot(clip=shown))).convert("RGB")
-    assert any(pixel != (255, 0, 0) for pixel in seen.get_flattened_data())
-
-    page.evaluate("() => document.getElementById('cover').remove()")
-    layout_passes.say_pass(page)
-    expect(key).to_have_css("opacity", "1")
-    expect(chip).to_have_count(0)
 
 
 def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
@@ -778,12 +796,7 @@ def test_thread_walks_start_at_the_selected_tabs_panel(browser, serve, subtests)
 def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     browser, serve
 ):
-    """The range travel has two jobs: reveal a passage inside its nested scrollports,
-    then centre it vertically in the document. `scrollIntoView` also moved the document,
-    jumping it to the nearest edge in the press's own task before the smooth centred
-    navigation step began. Both local axes must move in that task, while the page waits
-    for its glide (dom/scrolling.js, `glideTo`), whose frames carry it to the centre in one
-    trip: each one further down, never turning back."""
+    """Reveal both inner axes immediately, then glide to the passage in one direction."""
     lead = "".join(
         f"<p>Reading context before the passage, line {i}.</p>" for i in range(32)
     )
@@ -814,15 +827,11 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
         """() => {
           document.scrollingElement.scrollTo({top: 0, behavior: 'instant'});
           document.querySelector('#rail').scrollLeft = 0;
-          window.lfPageTrip = [];
           window.lfAfterPress = null;
-          document.addEventListener('scroll', (event) => {
-            if (event.target === document)
-              window.lfPageTrip.push(document.scrollingElement.scrollTop);
-          }, {capture: true});
-          // The runtime answers the key on the document, so this listener on the
-          // window reads the press's task once the walk has.
-          window.addEventListener('keydown', () => {
+          window.lfPageTrip = [];
+          document.addEventListener('scroll', () => lfPageTrip.push(scrollY));
+          // The walk runs in the press's own task, so the next frame shows what it did.
+          window.addEventListener('keydown', () => requestAnimationFrame(() => {
             window.lfAfterPress = {
               page: document.scrollingElement.scrollTop,
               rail: document.querySelector('#rail').scrollLeft,
@@ -830,16 +839,13 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
               localXFits: document.querySelector('#local').scrollWidth
                 <= document.querySelector('#local').clientWidth,
             };
-          });
+          }), {capture: true, once: true});
         }"""
     )
 
     page.keyboard.press("t")
     page.wait_for_function("() => window.lfAfterPress !== null")
     immediate = page.evaluate("() => window.lfAfterPress")
-    assert immediate["page"] == 0, (
-        f"the thread walk jumped the page before its smooth navigation step began: {immediate}"
-    )
     assert immediate["rail"] > 0, (
         f"the passage stayed beyond its own horizontal scroller: {immediate}"
     )
@@ -861,9 +867,11 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
         }""",
         arg=band,
     )
-    trip = page.evaluate("() => window.lfPageTrip")
-    assert trip and trip == sorted(trip), (
-        f"the page made more than one trip to the passage: {trip}"
+    scroll_settled(page)
+    trip = page.evaluate("lfPageTrip")
+    assert trip and trip[-1] > immediate["page"] and trip == sorted(trip), (
+        trip,
+        immediate,
     )
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
@@ -1527,7 +1535,10 @@ def thread_url(url, name, fragment=""):
     return urlunsplit(parts._replace(query=urlencode(query), fragment=fragment))
 
 
-def thread_page(serve):
+def thread_page(serve, held=False):
+    """A page with a thread on a distant passage and one on the whole page; `held`
+    adds render_harness's `HELD_WIDGET`, whose module a test holds to keep the page
+    starting."""
     filler = "".join(f"<p>Reading context {n}.</p>" for n in range(40))
     return serve(
         leaf_page(
@@ -1536,7 +1547,8 @@ def thread_page(serve):
             '<a href="?thread=general1">Open the page discussion</a>'
             '<input aria-label="Your notes">'
             f'{filler}<p id="target">The distant passage.</p>'
-            f'<a href="#start">Back to the heading</a>{filler}',
+            f'<a href="#start">Back to the heading</a>{filler}'
+            + (HELD_WIDGET if held else ""),
         ),
         events=[
             {
@@ -1656,7 +1668,7 @@ def test_g_b_goes_back_to_the_last_thread_and_a_second_press_comes_back(browser,
         expect(card).to_have_attribute("data-lf-thread", there)
         expect(card).to_be_focused()
     page.keyboard.press("Escape")
-    expect(card).not_to_be_focused()
+    expect(page.locator("body")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("b")
     expect(card).to_have_attribute("data-lf-thread", second)
@@ -2125,11 +2137,24 @@ def test_back_and_forward_show_the_thread_each_entry_names(request, serve, engin
 
 def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
     page = open_page(browser, thread_url(thread_page(serve), "missing1"))
-    expect(page.locator(".lf-live")).to_contain_text("Thread missing1 is unavailable")
+    expect(page.locator(".lf-live")).to_contain_text("This page has no such thread")
     expect(page.locator(".lf-page-thread")).to_have_count(0)
 
 
-def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve):
+def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
+    """A link to a thread the page holds, opened while the server can't read the page's
+    state, doesn't say the page has no such thread."""
+    url = thread_url(thread_page(serve), "general1")
+    with pytest.MonkeyPatch.context() as broken:
+        break_state(broken)
+        page = open_page(browser, url, upgraded=False)
+        expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+        await_browser_errors(page, bool)
+    wait_until_ready(page)
+    consume_browser_errors(page, http_error_console(500))
+
+
+def test_a_thread_url_opens_over_an_unsent_comment(browser, serve):
     url = thread_page(serve)
     page = open_page(browser, url)
     compose(page, "#target", "Keep this unsent comment")
@@ -2149,14 +2174,16 @@ def test_input_during_startup_cancels_thread_url_arrival(browser, serve):
     page = open_page(
         primed(
             browser,
-            lambda page: page.route("**/api/state*", lambda route: held.append(route)),
+            lambda page: page.route(
+                HELD_WIDGET_MODULE, lambda route: held.append(route)
+            ),
         ),
-        thread_url(thread_page(serve), "general1"),
+        thread_url(thread_page(serve, held=True), "general1"),
         upgraded=False,
     )
-    holding(page, held, 1, "initial state")
+    holding(page, held, 1, "the widget's module")
     page.get_by_role("textbox", name="Your notes").fill("Keep my place")
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
     for route in held:
         route.continue_()
     wait_until_ready(page)

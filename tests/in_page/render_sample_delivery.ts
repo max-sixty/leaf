@@ -44,7 +44,9 @@ export function checkpoint(checkpoint: string): void {
 }
 
 let request: ChildMessage["id"] | null = null;
-let answered = false;
+// Every id the sample has posted: it may answer in the task that brings the request,
+// before this module's listener reads the request's id.
+const posted = new Set<ChildMessage["id"]>();
 
 /** Watch the sample's private port, which its bootstrap connected, for the host's next
  *  request to show a thread and the sample's answer to it, for `threadRequestIs`. */
@@ -54,7 +56,7 @@ export function watchThreadRequest(): void {
   )?.lfDocumentPort;
   if (!port) throw new Error("the document holds no sample port");
   request = null;
-  answered = false;
+  posted.clear();
   port.addEventListener("message", ({ data }: MessageEvent<ParentMessage>) => {
     if (data.method === "thread") request = data.id;
   });
@@ -64,27 +66,24 @@ export function watchThreadRequest(): void {
     ...args: [ChildMessage, ...unknown[]]
   ) {
     Reflect.apply(post, this, args);
-    if (request !== null && args[0].id === request) answered = true;
+    posted.add(args[0].id);
   } as MessagePort["postMessage"];
 }
 
 /** Whether the request `watchThreadRequest` watches for has been `received`, or the
  *  sample has `answered` it. */
 export function threadRequestIs(state: "received" | "answered"): boolean {
-  return state === "received" ? request !== null : answered;
+  return state === "received"
+    ? request !== null
+    : request !== null && posted.has(request);
 }
 
-/** Post a comment of `text` sent as attempt `attempt` straight to the sample's server,
- *  under the layer the server serves, as a page's send does. */
+/** Post a comment of `text` sent as attempt `attempt` straight to the sample's server. */
 export async function postComment(text: string, attempt: string): Promise<void> {
-  const state = await servedState("api/state");
   const comment: BrowserCommand = { kind: "comment", revision: 1, text, attempt };
   const response = await fetch("api/event", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Leaf-Layer": state.layer.identity,
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(comment),
   });
   if (!response.ok) throw new Error(await response.text());

@@ -95,12 +95,10 @@ export function createApplicationPublisher                               (
     // The root without subscribing, for the owner computing what it publishes next and
     // for a reading made once.
     peek: ()               => registry.get(rootAtom),
-    // `changing` runs only where the candidate moves the root, before anyone hears it.
-    publish(candidate   , changing             )               {
+    publish(candidate   )               {
       const prior = registry.get(rootAtom);
       const next = immutable(candidate);
       if (Equal.equals(prior, next)) return prior;
-      changing?.();
       Atom.batch(() => registry.set(rootAtom, next));
       return registry.get(rootAtom);
     },

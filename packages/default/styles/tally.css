@@ -12,6 +12,7 @@ lf-tally {
   vertical-align: middle;
 }
 lf-tally .lf-tally-count {
+  unicode-bidi: plaintext;
   white-space: nowrap;
 }
 /* Next On Me stands in a header row beside the chips at their type size, as tall as
@@ -20,4 +21,12 @@ lf-tally .lf-tally-next {
   font: var(--lf-font-small);
   padding-block: 0;
   min-height: var(--lf-aim-floor);
+}
+h1:has(+ lf-tally),
+h2:has(+ lf-tally),
+h3:has(+ lf-tally),
+h4:has(+ lf-tally),
+h5:has(+ lf-tally),
+h6:has(+ lf-tally) {
+  min-inline-size: 0;
 }

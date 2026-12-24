@@ -1,4 +1,6 @@
-# Complete task; diagnostic contexts retain the original fixed checks.
+# A page whose answers sit in a collapsed section, an inactive tab, a widget's data and
+# the user's own picks, where an agent that reads only the visible prose answers wrong,
+# or names an open tab that nothing on disk records.
 description: Reading
 metadata:
   purpose: Read current content, decisions and hidden surfaces; distinguish unavailable
@@ -9,32 +11,3 @@ metadata:
     - leaf
   executor: leaf_dev.usability_eval
   scenario: reading
-variants:
-  plain:
-    metadata:
-      scenario: reading-plain
-      purpose: Read the isolated plain surface.
-  collapsed:
-    metadata:
-      scenario: reading-collapsed
-      purpose: Read the isolated collapsed surface.
-  inactive-tab:
-    metadata:
-      scenario: reading-inactive-tab
-      purpose: Read the isolated inactive-tab surface.
-  widget-data:
-    metadata:
-      scenario: reading-widget-data
-      purpose: Read the isolated widget-data surface.
-  external-data:
-    metadata:
-      scenario: reading-external-data
-      purpose: Read the isolated external-data surface.
-  action-in-force:
-    metadata:
-      scenario: reading-action-in-force
-      purpose: Read the isolated action-in-force surface.
-  view:
-    metadata:
-      scenario: reading-view
-      purpose: Read the isolated view surface.

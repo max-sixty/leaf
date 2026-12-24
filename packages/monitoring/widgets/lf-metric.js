@@ -15,8 +15,10 @@
  *   straight from the source's file. `warn` and `danger` are the author's judgement of
  *   what needs a look, so they stand in markup, where a revision records them. A reading
  *   takes a tone from its threshold on, upward, or downward where `danger` stands below
- *   `warn`, and the tone colours the figure, the bar and the sparkline alike. On the age,
- *   the thresholds are seconds, so a poller that stopped turns it amber, then red.
+ *   `warn`, and the tone colours the figure and the bar. A sparkline takes it only where
+ *   its line reaches a reading past a threshold, and its scale takes in the first
+ *   threshold. On the age, the thresholds are seconds, so a poller that stopped turns it
+ *   amber, then red.
  * - A figure shows three significant figures, and whole numbers from 100 up, unless
  *   `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the largest of
  *   d, h, min, s and ms whose rounded figure has a whole number in front. A unit that
@@ -140,7 +142,10 @@ const summary = (series                            ) => {
 // stretches to the element's width. A gap lifts the pen, and each run starts with a
 // segment of no length, which a round cap draws as a dot, so a reading between two gaps
 // still shows. A flat series runs through the middle.
-const line = (series                            , low        , high        ) => {
+const line = (
+  series                            ,
+  { low, high }                               ,
+) => {
   let path = "";
   let run = false;
   series.forEach((value, step) => {
@@ -208,12 +213,13 @@ export const Metric = Html.component({
           }),
         ),
       );
-    if (attrs.view === "age")
-      return drawRoot(h, (root) =>
+    const noData = () =>
+      drawRoot(h, (root) =>
         root.children(
           h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE),
         ),
       );
+    if (attrs.view === "age") return noData();
 
     const key = attrs.key ?? "";
     const reading = shown;
@@ -222,7 +228,9 @@ export const Metric = Html.component({
     const unit = reading?.unit;
     const digits = numberAttr(attrs.digits);
     const say = (figure               ) => words(figure, unit, digits);
-    const tone = toneOf(value, numberAttr(attrs.warn), numberAttr(attrs.danger));
+    const warn = numberAttr(attrs.warn);
+    const danger = numberAttr(attrs.danger);
+    const tone = toneOf(value, warn, danger);
 
     if (attrs.view === "bar") {
       const max = Number(attrs.max);
@@ -245,6 +253,15 @@ export const Metric = Html.component({
     if (attrs.view === "spark") {
       const series = reading?.series ?? [];
       const readings = summary(series);
+      if (!readings) return noData();
+      const scale = summary([...series, warn ?? danger ?? null]) ?? readings;
+      const drawn = (part                            ) =>
+        h.path.attr("d", line(part, scale));
+      const tones = series.map((reading) => toneOf(reading, warn, danger));
+      const reaching = (tone      ) =>
+        series.map((reading, step) =>
+          tones.slice(Math.max(0, step - 1), step + 2).includes(tone) ? reading : null,
+        );
       return drawRoot(h, (root) =>
         root.children(
           h.svg
@@ -253,15 +270,15 @@ export const Metric = Html.component({
               viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
               preserveAspectRatio: "none",
               role: "img",
-              "aria-label": readings
-                ? `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`
-                : `${key}: ${NONE}`,
-              "data-lf-tone": tone,
+              "aria-label": `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`,
             })
             .children(
-              readings
-                ? h.path.attr("d", line(series, readings.low, readings.high))
-                : null,
+              drawn(series),
+              (["warn", "danger"]         )
+                .filter((tone) => tones.includes(tone))
+                .map((tone) =>
+                  drawn(reaching(tone)).key(tone).attr("data-lf-tone", tone),
+                ),
             ),
         ),
       );

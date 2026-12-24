@@ -22,10 +22,9 @@ const {
   frameFor,
   paintsAsked,
   browserScrolls,
-  holdScroll,
+  glideTo,
   readerScrolls,
   scrollDrawn,
-  scrolling,
   setScroll,
   startReaderScroll,
   stopWhereItStands,
@@ -52,7 +51,7 @@ async function renderFrame() {
   const due = [...frames.values()];
   frames.clear();
   // Invoke callbacks before yielding, including when departure delivery is pending.
-  await Promise.all(due.map((callback) => callback(0)));
+  await Promise.all(due.map((callback) => callback(performance.now())));
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -543,82 +542,24 @@ test("a frame refuses to paint after removal even before departure delivery", as
   stop();
 });
 
-test("a scroll a script holds ends once, after its release, and stays the script's until the box moves on", async () => {
-  const box = document.createElement("div");
-  document.body.append(box);
-  let at = 0;
-  Object.defineProperties(box, {
-    clientHeight: { value: 100 },
-    scrollHeight: { value: 400 },
-    clientWidth: { value: 100 },
-    scrollWidth: { value: 100 },
-    scrollLeft: { value: 0 },
-    scrollTop: {
-      get: () => at,
-      set: (/** @type {number} */ to) => {
-        at = to;
-      },
-    },
-    scrollTo: {
-      value: (/** @type {ScrollToOptions} */ { top = at }) => {
-        at = Math.min(Math.max(top, 0), 300);
-      },
-    },
-  });
-  /** @type {Element[]} */
-  const ended = [];
-  const stop = watchScrollEnds((end) => ended.push(end));
-  const send = () => {
-    box.dispatchEvent(new window.Event("scroll"));
-    box.dispatchEvent(new window.Event("scrollend"));
-  };
-  /** @param {number} top */
-  const frame = (top) => {
-    setScroll(box, { top });
-    send();
-  };
-  try {
-    const release = holdScroll(box);
-    frame(10);
-    await renderFrame();
-    frame(20);
-    await renderFrame();
-    assert.deepEqual(ended, []);
-    assert.equal(scrolling(), true);
-    release();
-    assert.equal(
-      browserScrolls(box),
-      false,
-      "the released scroll's last frame read as the browser moving the box",
-    );
-    send();
-    await renderFrame();
-    assert.deepEqual(ended, [box]);
-    assert.equal(scrolling(), false);
-    // A scroll that takes the box from where the script left it is the browser's.
-    box.scrollTop = 30;
-    box.dispatchEvent(new window.Event("scroll"));
-    assert.equal(browserScrolls(box), true);
-    box.dispatchEvent(new window.Event("scrollend"));
-    // A holder that has landed, its last write leaving the box where it stood, owes it
-    // no further scroll event, so its release ends the scroll then and there.
-    const landing = holdScroll(box);
-    frame(40);
-    await renderFrame();
-    landing(true);
-    assert.deepEqual(ended, [box, box, box]);
-    assert.equal(scrolling(), false);
-  } finally {
-    stop();
-    box.remove();
-  }
-});
-
-// The `scroll` and `scrollend` the browser sends for a move of `box` it has made.
 const scrolled = (/** @type {Element} */ box) => {
   box.dispatchEvent(new window.Event("scroll"));
   box.dispatchEvent(new window.Event("scrollend"));
 };
+
+test("time spent handling input cannot settle a scroll before its first draw", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const box = document.createElement("div");
+  startReaderScroll(box);
+  now += 1000;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), true);
+  now += 1000;
+  await renderFrame();
+  assert.equal(readerScrolls(box), false);
+});
 
 test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {
   /** @param {number} low @param {number} high @param {number} at */
@@ -790,6 +731,82 @@ test("a wheel starts from the heard offset only where the box moved its way", ()
   scrolled(pruned.box);
   assert.equal(readerScrolls(pruned.box), false);
   pruned.box.remove();
+});
+
+test("a glide holds its scroll open until it lands, and lands past what moves the box meanwhile", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const frame = (/** @type {number} */ ms) => {
+    now += ms;
+    return renderFrame();
+  };
+  const box = document.createElement("div");
+  document.body.append(box);
+  Object.defineProperties(box, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 1000 },
+  });
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top = 0 }) => {
+    box.scrollTop = top;
+  };
+  let ends = 0;
+  const stop = watchScrollEnds((at) => {
+    if (at === box) ends++;
+  });
+  setScroll(box, { top: 100 });
+  glideTo(box, 400);
+  // The write before the glide ends while it runs, and the glide's first frames come
+  // late, as where the page draws a card for the same key.
+  box.dispatchEvent(new window.Event("scrollend"));
+  await frame(500);
+  assert.equal(box.scrollTop, 100);
+  await frame(500);
+  const passing = box.scrollTop;
+  assert.ok(passing > 100 && passing < 400, String(passing));
+  // Content above draws 40px taller, and scroll anchoring carries the box along.
+  box.scrollTop += 40;
+  scrolled(box);
+  assert.equal(ends, 0);
+  for (let drawn = 0; drawn < 4; drawn++) await frame(500);
+  assert.equal(box.scrollTop, 440);
+  scrolled(box);
+  assert.equal(ends, 1);
+  stop();
+  box.remove();
+});
+
+test("a glide lands at its destination when a scroll moves the box meanwhile", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const frame = () => {
+    now += 500;
+    return renderFrame();
+  };
+  const box = document.createElement("div");
+  document.body.append(box);
+  Object.defineProperties(box, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 1000 },
+  });
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top = 0 }) => {
+    box.scrollTop = top;
+  };
+  // How far down the box's content the destination stands.
+  let standsAt = 400;
+  setScroll(box, { top: 300 });
+  glideTo(box, 400, null, () => standsAt - box.scrollTop);
+  // Firefox puts the page back where a stop found it, frames after the stop.
+  box.scrollTop = 100;
+  scrolled(box);
+  await frame();
+  await frame();
+  // Content above draws 40px taller, and scroll anchoring carries the box along.
+  standsAt += 40;
+  box.scrollTop += 40;
+  scrolled(box);
+  for (let drawn = 0; drawn < 5; drawn++) await frame();
+  assert.equal(box.scrollTop, 440);
+  box.remove();
 });
 
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {

@@ -48,15 +48,15 @@
    acknowledgement does. Ending a step above a user's later message changes earlier
    content and uses the ordinary reading hold. A step itself is no reply: it is the
    thread's working message while the work runs, not one of its replies
-   (transcript.js). The working message's arrival, its departure, and a new step
-   whose words wrap to another height change the thread's height, so a seat holds any change of its words
-   when that growth would move the reader. Its notice doesn't say that change (the
-   user's choice): progress never counts as unread, and the receipt on the
-   user's message, such as "On it", already says the agent is working, so a red
-   "1 new message" over a draft announces news the user owes nothing. Held alone, it
-   shows by any route below but the notice. Rejected: counting each held step as
-   "1 new message", and "Work in progress" or "Work
-   changed" where the working message changes alone, which repeat that receipt.
+   (transcript.js). The working message's arrival, its departure, and a new step taller
+   than those before it (transcript.js, `holdStepRoom`) change the thread's height, so a
+   seat holds any change of its words when that growth would move the reader. Its notice
+   doesn't say that change (the user's choice): progress never counts as unread, and the
+   receipt on the user's message, such as "On it", already says the agent is working, so
+   a red "1 new message" over a draft announces news the user owes nothing. Held alone,
+   it shows by any route below but the notice. Rejected: counting each held step as "1
+   new message", and "Work in progress" or "Work changed" where the working message
+   changes alone, which repeat that receipt.
    A step goes when the message that ended it shows. Changes to other existing
    messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.
@@ -85,9 +85,9 @@
 
    - pressing its notice;
    - opening the thread: the floating panel's view opening it, which shows it in the
-     card the view draws (panel/panel-thread-controller.js, `showOpened`), or a
+     card the view draws (panel/thread.js, `showOpened`), or a
      package's reader changing what it shows, which shows it in the places that reader
-     draws (primary-reader.js, `release`);
+     draws (primary-reader.js, `showReaderHeld`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, a question, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
@@ -129,7 +129,7 @@
    box and scrolling the transcript, which scrolls Resolve away; and holding all news while it is open, which stops
    progress showing live where the user watches it. A presentation that makes room for
    the agent's answer to the user's last turn itself shows that answer at once, as the
-   floating panel's thread view does (the user's decision, panel/floating-panel.js):
+   floating panel's thread view does (the user's decision, panel/panel.js):
    held, the reply the user waits for stands unseen behind a small notice in their own
    message's head row.
 
@@ -163,6 +163,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Schema,
@@ -184,11 +185,11 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { threadReading,                                       } from "./thread-card.js";
 
+import { summaryRanges } from "./summary-ranges.js";
 
 
 
@@ -197,12 +198,19 @@ import { threadReading,                                       } from "./thread-c
 const inForceEmoji = (reactions                                          ) =>
   new Set(reactions.choices.filter(({ inForce }) => inForce).map(({ emoji }) => emoji));
 
-// A summary as a card draws it: the messages of `drawn`, the ids of the turns the card
-// draws, that it folds. A reaction reply it covers draws as a strip.
-const fold = (
-  summary                                    ,
-  drawn                     ,
-) => JSON.stringify([summary.id, summary.covers.filter((id) => drawn.has(id))]);
+// Key each fold by its identity and the turns the transcript actually shows.
+// A range covering only reactions or steps draws no checkpoint and is no news.
+function drawnFolds({ summaries, messages }               ) {
+  const folds = new Map                                          ();
+  if (!summaries.length) return folds;
+  for (const range of summaryRanges(messages, summaries)) {
+    if (range.kind === "message") continue;
+    const { id } = range.summary;
+    const covers = range.messages.map((message) => message.id);
+    folds.set(JSON.stringify([id, covers]), { id, covers });
+  }
+  return folds;
+}
 
 // The edit a message's words were last rewritten by, or null for words as first said.
 const rewritten = (message                                     ) =>
@@ -288,14 +296,10 @@ export function threadChange(was               , now               ) {
       }
     }
   }
-  const summaries = (reading               ) => {
-    const ids = new Set(reading.messages.map(({ id }) => id));
-    return new Map(reading.summaries.map((summary) => [fold(summary, ids), summary]));
-  };
-  const before = summaries(was);
-  const after = summaries(now);
-  const added = [...after].filter(([at]) => !before.has(at)).map(([, each]) => each);
-  const gone = [...before].filter(([at]) => !after.has(at)).map(([, each]) => each);
+  const before = drawnFolds(was);
+  const after = drawnFolds(now);
+  const added = [...after].flatMap(([key, fold]) => (before.has(key) ? [] : [fold]));
+  const gone = [...before].flatMap(([key, fold]) => (after.has(key) ? [] : [fold]));
   news.summaries = added.length || gone.length;
   // An ended step leaves the presentation, but stays in the source reading. The
   // message that ended it is the news, and a step its turn ended (`null`) goes as one
@@ -323,8 +327,7 @@ export function threadChange(was               , now               ) {
   const tail = was.messages.map(({ key }) => key).filter((key) => !arrivals.has(key));
   const footFold =
     removed.length > 0 &&
-    !added.length &&
-    !gone.length &&
+    !news.summaries &&
     tail.slice(-removed.length).every((key) => retired.has(key));
   const folds = {
     messages: [
@@ -727,22 +730,23 @@ function heldReading(
   agent        ,
 )              {
   const held = threadReading(withheld(drawn.source, reading.source), agent);
-  const present = new Set(held.summaries.map(({ id }) => id));
   return Object.freeze({
     ...held,
     working: change.news.working ? drawn.working : reading.working,
     held: true,
     news: said(change.news),
-    keptOpen: Object.freeze(drawn.keptOpen.filter((id) => present.has(id))),
+    keptOpen: drawn.keptOpen,
   });
 }
 
 /** What a place measured of a reading against what it draws: whether growth where the
  *  news lands would move what its reader sees (`moves`), and growth at the resolution it
- *  draws in its body (`resolution`); whether the user stands in it (`inside`) and whether
- *  it stands folded in a closed disclosure (`folded`); and the summaries it keeps open
- *  once it shows the reading as it stands (`kept`): those it kept, and each arriving over
- *  a message the reader is on or reading (`keptOpenSummaries`). */
+ *  draws in its body (`resolution`); whether the user stands in it (`inside`), and there
+ *  where they see it (`seen`), and whether it stands folded in a closed disclosure
+ *  (`folded`); and the summaries it keeps open once it shows the reading as it stands
+ *  (`kept`): those it kept, and each arriving over a message the reader is on or
+ *  reading (`keptOpenSummaries`). */
+
 
 
 
@@ -757,7 +761,7 @@ function heldReading(
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
  *    holds, or each place `places` names where it names some, as a primary reader's
- *    layout shows its own (primary-reader.js, `release`);
+ *    layout shows its own (primary-reader.js, `showReaderHeld`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
 
 
@@ -774,7 +778,10 @@ function heldReading(
 
 /** One place's state: what it draws (`shown`), the reading it last measured
  *  (`standing`), the summaries it keeps open once it shows that reading (`kept`), so a
- *  release shows it at once, and the drawing that last measured there (`by`). */
+ *  release shows it at once, whether the user saw it from inside it as it last measured
+ *  (`seen`), which a surface moving the thread away reads (card.ts, `Shown`), and the
+ *  drawing that last measured there (`by`). */
+
 
 
 
@@ -897,25 +904,29 @@ export function decide(state        , news           , facts       )         {
       ? heldReading(drawn, reading, change, facts.agent)
       : null;
   const entry = state.places[place];
-  const kept = measure.kept;
-  if (
-    entry?.standing === reading &&
-    entry.by === by &&
-    entry.shown.held === Boolean(held) &&
-    sameIds(entry.kept, kept)
-  )
-    return state;
+  const { kept, seen } = measure;
+  // The same reading decided again, held again or shown again.
+  const again =
+    entry !== undefined &&
+    entry.standing === reading &&
+    entry.shown.held === Boolean(held);
+  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({
       ...state.places,
       [place]: Object.freeze({
-        // A hold decided again for the same reading keeps what it draws.
+        // A decision that leaves what the place draws as it was keeps the object it
+        // draws, so a change of who measured or whether the user saw it draws nothing:
+        // a hold decided again for the same reading, or the reading shown again with
+        // the same summaries kept open.
         shown:
-          entry?.standing === reading && entry.shown.held && held
+          again && (held !== null || keepsOpen)
             ? entry.shown
             : (held ?? plain(reading, kept)),
         standing: reading,
         kept: Object.freeze([...kept]),
+        seen,
         by,
       }),
     }),
@@ -924,8 +935,12 @@ export function decide(state        , news           , facts       )         {
   });
 }
 
+// Places compare by value, as Effect UI compares a shared value for the cards that read
+// it: a decision that gives places equal to those standing keeps the standing object. A
+// card's measure names the object it drew as what it was taken against (`decide`), so
+// the owner and the card must keep the same object.
 const placesValue = Atom.family((_key        ) =>
-  Atom.make        (NO_PLACES).pipe(Atom.keepAlive),
+  Atom.make        (NO_PLACES).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 /** What the places drawing the thread `key` names show (`Places`), which reads as none
  *  once the thread has left the page. Each place writes what it measured, a gesture's
@@ -1000,37 +1015,26 @@ const watchGrowth = (nodes                    , show            ) =>
 
 
 
-
-
 const defaultMoves =    (shown   , current   ) => shown !== current;
 // Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
 // remain valid accepted baselines (e.g. an empty worktree placeholder).
 const UNSET = Symbol("unset");
 
 /** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. Once ready, `decide(current)` remembers
- *  the returned reading as the next baseline; `{ hasShown: true, shown }` uses the
- *  caller's drawn value for this decision and leaves the remembered baseline alone.
+ *  `region()` gives the nodes the reading draws. `decide(current)` remembers the
+ *  returned reading as the next baseline; `{ hasShown: true, shown }` uses the caller's
+ *  drawn value for this decision and leaves the remembered baseline alone.
  *
- *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
- *  the remembered baseline. For the implicit form preparation lasts until the page has
- *  applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `markStateApplied`); for the explicit-baseline form, whose
- *  caller already draws its baseline, until the page's state is ready, since a caller
- *  holding the log against what its tab kept, as the activity feed does, has its log
- *  with that state and would otherwise show its first reading whole. As the first
- *  answer applies the reading calls `changed("ready")` once, so its owner reads again and
- *  its first reading of that data becomes the baseline even where the source held
- *  still. Once ready, `decide` returns `current` when `released` is true, if there is no
- *  baseline yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  `decide` returns `current` when `released` is true, if there is no baseline yet
+ *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
  *  region. When growth would no longer move what the reader sees, the reading calls
- *  `changed("show")` so the owner (`HoldReading`) admits the committed reading with
+ *  `changed()` so the owner (`HoldReading`) admits the committed reading with
  *  `released: true`.
  *
  *  Disconnecting pauses its viewport watch and reconnecting resumes it. `dispose()` stops
- *  the watch, the wake at the first answer, and the connection subscription. */
+ *  the watch and the connection subscription. */
 export class HeldReading    {
   #region;
   #changed;
@@ -1041,7 +1045,7 @@ export class HeldReading    {
   constructor(
     owner         ,
     region                          ,
-    changed                            ,
+    changed            ,
     initial                        ,
   ) {
     this.#region = region;
@@ -1058,15 +1062,7 @@ export class HeldReading    {
         if (this.#watch) this.#watch.stop = null;
       },
     });
-    // A listener of its own, which another reading's `changed` can't stand for.
-    const woken = new AbortController();
-    if (!stateApplied())
-      firstAnswer.addEventListener("applied", () => changed("ready"), {
-        once: true,
-        signal: woken.signal,
-      });
     this.dispose = () => {
-      woken.abort();
       this.#stop();
       unwatch();
     };
@@ -1080,10 +1076,8 @@ export class HeldReading    {
     const hasShown = options.hasShown === true;
     const moves = options.moves ?? defaultMoves;
     const released = options.released === true;
-    // Preparation draws no baseline. The first reading of the first answer's data
-    // stands whole, unless the caller already owns a drawn reading, for instance in a
-    // Model, which it compares from the moment the state is ready.
-    if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
+    // A page that holds no reading yet draws its first one whole.
+    if (runtime.statePhase !== "ready") {
       if (!hasShown) this.#shown = UNSET;
       this.#stop();
       return { shown: reading, pending: false };
@@ -1130,7 +1124,7 @@ export class HeldReading    {
   }
 
   show = () => {
-    this.#changed("show");
+    this.#changed();
   };
 
   #stop() {
@@ -1142,7 +1136,7 @@ export class HeldReading    {
 export function createHeldReading   (
   owner         ,
   region                          ,
-  changed                            ,
+  changed            ,
   initial                        ,
 )                       {
   const reading = new HeldReading   (owner, region, changed, initial);

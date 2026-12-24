@@ -19,6 +19,7 @@ from leaf.source.registry.contract import (
 )
 from leaf.source.registry.kernel import kernel_passages
 from leaf.source.structure import (
+    HEADINGS,
     SECTION_TAGS,
     VOID_TAGS,
     SourceDocument,
@@ -52,8 +53,8 @@ from leaf.source.structure import (
 #               is once its module has drawn a picture.
 #   `retired-when`  the outcome under which this element leaves the page: a
 #               decided suggestion's losing slot. The browser builds its anchor pass's
-#               skip list from this key too (`quotable` in readings/passages.js), so a
-#               reading given the log's outcomes drops here what drops there — and a
+#               skip list from this key too (`retiredSlot` in readings/passages.js), so
+#               a reading given the log's outcomes drops here what drops there — and a
 #               widget whose decision leaves nothing showing goes with its slots
 #               (settledAway there, `gone` here). Its values are also the vocabulary's
 #               decision verbs, which is where `questions` reads them from.
@@ -118,7 +119,7 @@ def _raw_html(state) -> None:
 
 
 def _fence_words(state) -> None:
-    """A message's fence shows the words on its opening line as its code's first line,
+    """A fence shows the words on its opening line as its code's first line,
     unless one word names the language of the code below (lib/markdown.js,
     `fence_words`)."""
     for token in state.tokens:
@@ -135,7 +136,7 @@ _MARK = re.compile(r"(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)|#{1,6}$")
 
 
 def _line_start(state, line: int, end: int, silent: bool) -> bool:
-    """A message reads each line by how it starts: which marks are words, and which
+    """Each line reads by how it starts: which marks are words, and which
     quotes and items the line leaves (lib/markdown.js, `line_start`)."""
     from markdown_it.rules_block import paragraph
 
@@ -161,60 +162,9 @@ def _line_start(state, line: int, end: int, silent: bool) -> bool:
     return bool(mark and (lone or in_item) and paragraph(state, line, end, silent))
 
 
-# The blocks that hold no block, by the token that opens or is each (lib/markdown.js,
-# `LEAF`).
-_LEAVES = frozenset(
-    "paragraph_open heading_open fence code_block hr table_open html_block".split()
-)
-
-
-def _blank_lines(state) -> None:
-    """Each block's count of the source lines before it the body draws nothing for,
-    on the outermost block opening on a line, and the count after the last block, so a
-    draft's first paint spaces its blocks as its module will (lib/markdown.js,
-    `blank_lines`). A fence's counts stand on its `pre` (`fence_counts`)."""
-    tokens = state.tokens
-    lines = state.src.split("\n")
-    drawn = 0
-    paragraph_end = -1
-    last = None
-    for at, token in enumerate(tokens):
-        if not token.map or not (token.nesting == 1 or token.type in _LEAVES):
-            continue
-        start, end = token.map
-        gap = max(0, start - drawn)
-        token.attrSet("data-lf-gap", str(gap))
-        drawn = max(drawn, start)
-        if token.level == 0:
-            last = token
-        # A tight item's paragraph that opens below the item's marker shows, so its
-        # space has a box to stand on.
-        if gap and token.hidden:
-            for shown in tokens[at : at + 3 : 2]:
-                shown.hidden = False
-        if (
-            token.type == "list_item_open"
-            and at + 1 < len(tokens)
-            and tokens[at + 1].type == "list_item_close"
-        ):
-            drawn = max(drawn, start + 1)
-        if token.type not in _LEAVES:
-            continue
-        underline = token.type == "heading_open" and token.markup in ("=", "-")
-        drawn = max(drawn, end - underline)
-        if token.type == "paragraph_open":
-            paragraph_end = end
-    trail = len(lines) - drawn
-    bare = not re.sub(r"^[\s>]*", "", lines[-1])
-    if trail and bare and paragraph_end == len(lines) - 1:
-        trail -= 1
-    if trail and last is not None:
-        last.attrSet("data-lf-trail", str(trail))
-
-
-def _file_formulas(state) -> None:
-    """A file's inline formula, a code span with a `$` against each backtick, as a code
-    span in the math language without the dollars (lib/markdown.js, `file_formulas`)."""
+def _inline_formulas(state) -> None:
+    """An inline formula, a code span with a `$` against each backtick, as a code span in
+    the math language without the dollars (lib/markdown.js, `inline_formulas`)."""
     for block in state.tokens:
         if block.type != "inline" or not block.children:
             continue
@@ -233,14 +183,33 @@ def _file_formulas(state) -> None:
                 code.attrJoin("class", "language-math")
 
 
+def _underscores(state, silent: bool) -> bool:
+    """Two or more underscores together as words (lib/markdown.js, `underscores`)."""
+    if silent or not state.src.startswith("__", state.pos):
+        return False
+    length = state.scanDelims(state.pos, False).length
+    state.pending += "_" * length
+    state.pos += length
+    return True
+
+
+def _line_backslash(state, silent: bool) -> bool:
+    """A backslash at a line's end as a word (lib/markdown.js, `line_backslash`)."""
+    if not state.src.startswith("\\\n", state.pos):
+        return False
+    if not silent:
+        state.pending += "\\"
+    state.pos += 1
+    return True
+
+
 @lru_cache(maxsize=3)
-def markdown_dialect(message: bool, html: bool = False):
+def markdown_dialect(*, file: bool = False, html: bool = False):
     """The browser's safe Markdown dialect for one of its readings, with its linkify
-    and task lists (lib/markdown.js, `makeMarkdown`; `renderMarkdown` says how the
-    readings differ). A thread message and a user-created child's words read as a
-    message, and a Markdown body reads as a file. `html` keeps the raw HTML an
-    agent's message holds (`message_markup`), which every other reading shows as
-    text."""
+    and task lists (lib/markdown.js, `makeMarkdown`; `renderMarkdown` says how a
+    Markdown `file`'s reading differs from that of a message or a Markdown body).
+    `html` keeps the raw HTML that a file or an agent's message holds
+    (`message_markup`), which every other reading shows as text."""
     from markdown_it import MarkdownIt
     from markdown_it.renderer import RendererHTML
     from mdit_py_plugins.tasklists import tasklists_plugin
@@ -249,14 +218,15 @@ def markdown_dialect(message: bool, html: bool = False):
         def validateLink(self, url: str) -> bool:
             return True
 
-    parser = PageMarkdown("gfm-like", {"html": html, "breaks": message}).use(
+    parser = PageMarkdown("gfm-like", {"html": html, "breaks": not file}).use(
         tasklists_plugin
     )
-    if message:
+    if not file:
         parser.disable("lheading")
-        # A message reads no indented code, and no block starts on a line indented four
-        # spaces, as the browser's markdown-it reads it. markdown-it-py starts one there
-        # once its `code` rule is off, so the rule stays on and reads nothing.
+        # A message or a body reads no indented code, and no block starts on a line
+        # indented four spaces, as the browser's markdown-it reads it. markdown-it-py
+        # starts one there once its `code` rule is off, so the rule stays on and reads
+        # nothing.
         parser.block.ruler.at("code", lambda state, start, end, silent: False)
         parser.core.ruler.after("block", "fence_words", _fence_words)
         parser.block.ruler.before(
@@ -265,29 +235,18 @@ def markdown_dialect(message: bool, html: bool = False):
             _line_start,
             {"alt": ["paragraph", "list", "blockquote"]},
         )
+        parser.inline.ruler.before("emphasis", "underscores", _underscores)
+        parser.inline.ruler.before("escape", "line_backslash", _line_backslash)
         if html:
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
-    else:
-        parser.core.ruler.before("text_join", "file_formulas", _file_formulas)
-        parser.core.ruler.after("block", "blank_lines", _blank_lines)
+    parser.core.ruler.before("text_join", "inline_formulas", _inline_formulas)
     assert parser.linkify is not None
     parser.linkify.set({"fuzzy_link": False})
     # The browser accepts syntax first, then removes unsafe link destinations while
     # retaining their label. Parse those links here too, where only visible text is read.
     renderer = parser.renderer
     assert isinstance(renderer, RendererHTML)
-    fence = renderer.rules["fence"]
 
-    def fence_counts(_renderer, tokens, idx, options, env):
-        attrs = tokens[idx].attrs
-        counts = {
-            name: attrs.pop(name) for name in list(attrs) if name.startswith("data-lf-")
-        }
-        markup = fence(tokens, idx, options, env)
-        shown = "".join(f' {name}="{value}"' for name, value in counts.items())
-        return markup.replace("<pre>", f"<pre{shown}>", 1)
-
-    parser.add_render_rule("fence", fence_counts)
     # Nested image labels may retain entity/escape tokens after text joining.
     renderer.rules["text_special"] = renderer.rules["text"]
 
@@ -343,10 +302,9 @@ def markdown_dialect(message: bool, html: bool = False):
 
 
 def markdown_markup(source: str) -> str:
-    """A Markdown body (`content: markdown`) as the browser draws it, read as
-    a file (lib/markdown.js, `markdownBodyFragment`), as inert markup for passage
-    reading."""
-    return markdown_dialect(False).render(source)
+    """A Markdown body (`content: markdown`) as the browser draws it
+    (lib/markdown.js, `markdownBodyFragment`), as inert markup for passage reading."""
+    return markdown_dialect().render(source)
 
 
 @lru_cache(maxsize=16)
@@ -355,7 +313,9 @@ def file_words(text: str) -> str:
     with the HTML its author wrote (widgets/markdown-file.js, `markdownFileFragment`).
     The preview's sanitizer takes out script, whose words this keeps. Cached, since
     each thread on a bound file asks of the same text."""
-    return collapse(_rendered_words(markdown_dialect(False, html=True).render(text)))
+    return collapse(
+        _rendered_words(markdown_dialect(file=True, html=True).render(text))
+    )
 
 
 def message_markup(text: str) -> str:
@@ -363,7 +323,7 @@ def message_markup(text: str) -> str:
     raw HTML in it kept, as the browser renders
     it (lib/markdown.js, `renderAuthoredMarkdown`). Every reading of the message's
     elements, its check among them, parses this."""
-    return markdown_dialect(True, html=True).render(text)
+    return markdown_dialect(html=True).render(text)
 
 
 def drawn_markup(text: str) -> str:
@@ -376,7 +336,7 @@ def drawn_markup(text: str) -> str:
     with `<`, so text without one holds none."""
     if "<" not in text:
         return ""
-    parser = markdown_dialect(True, html=True)
+    parser = markdown_dialect(html=True)
     env: dict = {}
     tokens = parser.parse(text, env)
     return (
@@ -384,17 +344,8 @@ def drawn_markup(text: str) -> str:
     )
 
 
-def created_words(words: str) -> str:
-    """A created child's words (`creates`) as the browser shows them: the user typed
-    them, so they read as inline Markdown, as a message does."""
-    return _rendered_words(markdown_dialect(True).renderInline(words))
-
-
-def shown_words(words: str, entry: dict, *, added: bool) -> str:
-    """The words an element's text shows: an `added` child's (one a user created,
-    `data-lf-added`) as `created_words`, else as its entry's `content` reads them."""
-    if added:
-        return created_words(words)
+def shown_words(words: str, entry: dict) -> str:
+    """The words an element's text shows, as its entry's `content` reads them."""
     if entry.get("content") == "markdown":
         return _rendered_words(markdown_markup(words))
     return words
@@ -465,17 +416,15 @@ class _Reader:
 
     `decided` is the outcome each suggestion stands under (`retirement_outcomes`). A
     decision retires a slot — the registry's `retired-when` names which outcome —
-    and the browser's anchor pass reads the same key (`quotable` in readings/passages.js), so
-    this reading drops it the same way. A decision that leaves its widget with nothing —
-    a deletion accepted, an insertion refused — empties the wrapper too (`gone`),
-    because an element showing nothing is one nobody can point at, however present its
-    markup. `rewrites` is the user's current text per element whose element declaration
-    records a verb as the body (`rewritten_bodies`): their words stand in the authored
-    body's place, because replay writes exactly that into the DOM. Without either, the
-    reading is the document as authored — every slot pending, every body Claude's.
-    `additions` supplies the generated children in force from the same projection. They
-    pass through the ordinary element reading at the end of their declared owner,
-    including retirement, ancestry, and the fences around opaque widgets.
+    and the browser's anchor pass reads the same key (`retiredSlot` in
+    readings/passages.js), so this reading drops it the same way. A decision that leaves
+    its widget with nothing — a deletion accepted, an insertion refused — empties the
+    wrapper too (`gone`), because an element showing nothing is one nobody can point at,
+    however present its markup. `rewrites` is the user's current text per element whose
+    element declaration records a verb as the body (`rewritten_bodies`): their words
+    stand in the authored body's place, because replay writes exactly that into the DOM.
+    Without either, the reading is the document as authored — every slot pending, every
+    body Claude's.
 
     `popovers_open` reads each popover's words where they stand, a block of their own,
     as the page shows them once the reader opens it, for a reader of everything the
@@ -486,13 +435,11 @@ class _Reader:
         registry=None,
         decided=None,
         rewrites=None,
-        additions=None,
         popovers_open=False,
     ):
         self.registry = registry or {}
         self.decided = decided or {}
         self.rewrites = rewrites or {}
-        self.additions = additions or {}
         self.popovers_open = popovers_open
         self.runs = []  # collapsed text, one entry per run that contributes words
         self.owner = []  # per character: the tuple of enclosing ids
@@ -551,14 +498,12 @@ class _Reader:
         self._break = False
 
     def visit(self, node, parent: _Context | None = None) -> None:
-        """Read one subtree, including a body's replacement words and any
-        children the user added. The DOM gives each block and text holder its
-        identity for as long as the reader needs it."""
+        """Read one subtree, including a body's replacement words. The DOM gives each
+        block and text holder its identity for as long as the reader needs it."""
         if isinstance(node, turbohtml.Text):
             if parent and parent.reads_text:
                 entry = self.registry.get(parent.node.tag, {})
-                added = "data-lf-added" in parent.node.attrs
-                self._write(shown_words(node.data, entry, added=added), parent)
+                self._write(shown_words(node.data, entry), parent)
             return
         if not isinstance(node, turbohtml.Element):
             return
@@ -670,15 +615,6 @@ class _Reader:
         )
         for child in children:
             self.visit(child, context)
-        for added in self.additions.get(wid, ()):
-            self.visit(
-                turbohtml.E(
-                    added["tag"],
-                    {"id": added["id"], "data-lf-added": ""},
-                    added["text"],
-                ),
-                context,
-            )
 
         if fenced:
             self.fences.add(len(self.owner))
@@ -701,17 +637,24 @@ class Passages(NamedTuple):
     # is what lets a search be scoped by slicing.
     spans: dict
 
+    def said(self, identity: str) -> str:
+        """The words under one id, empty where the reading holds none there."""
+        # Stripped: the separator the walk puts between blocks lands inside whichever
+        # element the next block opens, so a slice can start or end on one. It marks
+        # a boundary rather than saying anything.
+        lo, hi = self.spans.get(identity, (0, 0))
+        return self.text[lo:hi].strip()
+
 
 def page_passages(
     document: SourceDocument,
     registry=None,
     decided=None,
     rewrites=None,
-    additions=None,
     *,
     popovers_open=False,
 ) -> Passages:
-    reader = _Reader(registry, decided, rewrites, additions, popovers_open)
+    reader = _Reader(registry, decided, rewrites, popovers_open)
     for child in document.tree.children:
         reader.visit(child)
     return Passages(
@@ -737,9 +680,6 @@ class Spoken(NamedTuple):
 # that is here and silent is not this: it has a chain, which is what lets a fold
 # reach a card holding one diagram.
 EMPTY = Spoken("", ())
-
-
-HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 
 
 def _is_element(node) -> bool:

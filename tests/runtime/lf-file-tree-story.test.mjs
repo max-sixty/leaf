@@ -15,7 +15,7 @@ import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
@@ -27,7 +27,7 @@ import {
 const files = [{ path: "README.md" }, { path: "src/main.py", key: "main" }];
 const props = {
   id: "files",
-  attrs: { "aria-label": "Files", for: "patch" },
+  attrs: { label: "Files", for: "patch" },
   value: { value: { files }, origin: null },
 };
 
@@ -56,7 +56,7 @@ test("opening a keyed file in a linked tree reveals its datum", () => {
 
 test("opening a file asks nothing of Leaf without a key or a reference", () => {
   story({}, (s) => s.send(FileTreeMessage.OpenedFile({ path: "README.md" })));
-  story({ attrs: { "aria-label": "Files" } }, (s) =>
+  story({ attrs: { label: "Files" } }, (s) =>
     s.send(FileTreeMessage.OpenedFile({ path: "src/main.py" })),
   );
 });

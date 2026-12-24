@@ -6,14 +6,17 @@ import contextlib
 import json
 import os
 import shutil
+import subprocess
 import threading
 from pathlib import Path
 
 from interact_support import (
+    ROOT,
     STATED_TIMEOUT,
     Prose,
     append_carried_log_record,
     append_command,
+    page_publisher,
     record_claim,
     stamp,
     wait_for,
@@ -508,8 +511,9 @@ def test_a_comment_on_a_codex_page_is_named_as_it_arrives(
     (executable, env, arguments), *_ = servers
     assert executable == shutil.which("codex")
     assert "CODEX_THREAD_ID" not in env
-    # A server with plugins on syncs every marketplace the user configured.
-    assert arguments == ("--disable", "plugins")
+    # A server with plugins on syncs every marketplace the user configured, and one with a
+    # code-mode host runs what the model passes to `exec`.
+    assert arguments == ("--disable", "plugins", "--disable", "code_mode_host")
     start, *_ = [m for m in received if m.get("method") == "thread/start"]
     assert start["params"]["config"]["features"]["hooks"] is False
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
@@ -700,8 +704,8 @@ def test_both_harnesses_are_asked_for_a_title_in_the_same_words(
 
 
 def test_shared_inference_checks_structured_results(page_dir, app_server):
-    """Widgets and titles use the same tool-free transports, with the host's model
-    and caller's schema; an answer outside that schema must not reach the caller."""
+    """Widgets and titles use the same transports, with the host's model and caller's
+    schema; an answer outside that schema must not reach the caller."""
     import pytest
     from jsonschema import ValidationError
 
@@ -740,18 +744,43 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
 
 
-def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
+def test_codex_knows_each_setting_a_request_turns_off(tmp_path):
+    """Codex ignores a setting that it has dropped, so a tool Leaf turned off would come
+    back. Told to read its config strictly, the Codex that `package.json` pins refuses one
+    it doesn't know."""
+
+    def assignments(settings: dict, prefix: str = ""):
+        for name, value in settings.items():
+            if isinstance(value, dict):
+                yield from assignments(value, f"{prefix}{name}.")
+            else:
+                yield from ("-c", f"{prefix}{name}={json.dumps(value)}")
+
+    checked = subprocess.run(
+        [
+            ROOT / "node_modules" / ".bin" / "codex",
+            "app-server",
+            *codex_inference.CODEX_SERVER_ARGUMENTS,
+            "--strict-config",
+            "--print-startup-config",
+            *assignments(codex_inference.CODEX_CONFIG),
+        ],
+        env={**os.environ, "CODEX_HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
+
+
+def test_lazy_titling_waits_for_the_sessions_follower(page_dir):
     """Claiming a session's first page while no follower is up does NOT prematurely
     stamp `fallback_title`: once the follower starts, `PageListingPublisher` infers real
-    model titles, while sessions without any follower still fall back cleanly on reply.
-    Long-lived delivery capture (`start_title_inference`)
-    infers titles asynchronously without mutating the log during batch projection."""
-    from leaf.agents import delivery as delivery_model
+    model titles, while sessions without any follower still fall back cleanly on reply."""
     from leaf.agents import thread as thread_model
     from leaf.base.harnesses import claude_code as claude_code_harness
     from leaf.pages import hosting as hosting_model
-    from leaf.records import transaction as transaction_model
-    from leaf.serving import page_listing_publisher as publisher_model
 
     # 1. Session's first page claimed while no follower is up yet: neither
     # `claim_for_harness` nor a server `PageListingPublisher.refresh()` before the
@@ -765,7 +794,7 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
     hosting_model.claim_for_harness(
         page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
     )
-    publisher = publisher_model.PageListingPublisher(page_dir, "srv-1")
+    publisher = page_publisher(page_dir, "srv-1")
     publisher.refresh()
     assert [
         e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"
@@ -827,33 +856,3 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
         spoken["id"]: fit_excerpt(spoken["text"], FALLBACK_TITLE_CHARS),
         quoted["id"]: "Export runs nightly",
     }
-
-    # 3. `batch_data` / `freeze_delivery` stays pure and never spawns a doomed thread;
-    # long-lived delivery capture (`start_title_inference`, as in `codex.offer_delivery`)
-    # infers titles asynchronously.
-    delivered = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Should we drop old snapshots?"},
-    )
-    with claude_code_module("s1", '{"title": "Snapshot retention"}') as asked:
-        before_batch = events_model.read_events(page_dir)
-        with transaction_model.PageTransaction(page_dir) as tx:
-            batch = delivery_model.batch_data(page_dir, tx, [delivered])
-        assert events_model.read_events(page_dir) == before_batch
-        delivery_model.freeze_delivery([batch])
-        assert asked == []
-        thread_titles.start_title_inference(page_dir, [delivered["id"]])
-        wait_for(
-            lambda: [
-                e["title"]
-                for e in events_model.read_events(page_dir)
-                if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
-            ],
-            bool,
-            failure="delivery capture never inferred the title",
-        )
-    assert [
-        e["title"]
-        for e in events_model.read_events(page_dir)
-        if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
-    ] == ["Snapshot retention"]

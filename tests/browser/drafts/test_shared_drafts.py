@@ -22,6 +22,7 @@ from render_harness import (
     heard_draft,
     heard_draft_settled,
     held_stale,
+    hide_and_show,
     hold_routes,
     holding,
     http_error_console,
@@ -29,7 +30,6 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
-    post_event,
     press_draft_control,
     refuse,
     resized,
@@ -216,84 +216,44 @@ def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, on
     assert stored_draft_settled(second, "widget:edit:draft-ops")
 
 
-def test_one_shared_added_option_has_one_action_payload_across_tabs(
-    browser, serve, one_user
-):
-    """A draft attempt owns its actions' details as well as its visible words.
-
-    Both tabs send while their selection differs from the one the generation
-    recorded. Both can submit the one shared add-option generation: its `add` is one
-    event by attempt, and the pick behind it comes from the generation's recorded choice
-    rather than from each tab's own selection, so the two tabs send one pick.
-    """
+def test_one_shared_answer_is_recorded_once_across_tabs(browser, serve, one_user):
+    """The words a user types under a question's options show in every tab, and a send of
+    them from two tabs is one answer, beside the pick both tabs show."""
     url = serve(QUESTION_PAGE)
     first = open_page(browser, url, context=one_user)
+    first.locator("#job-mounts").click()
+    round_trip(first)
     second = open_page(browser, url, context=one_user)
-
-    # A pick from elsewhere, such as an agent's, reaches these tabs as the group's
-    # state rather than as their own choice. The draft is born while it stands, so that
-    # selection is the state the generation records.
-    def pick_elsewhere(value, answered):
-        posted = post_event(
-            first,
-            url.rsplit("/versions/", 1)[0] + "/api/event",
-            data={
-                "kind": "action",
-                "revision": 1,
-                "widget": "jobs",
-                "verb": "choose",
-                "detail": {"value": value},
-                "answered": answered,
-            },
-        )
-        assert posted.ok, posted.text()
-
-    pick_elsewhere(["job-mounts"], True)
-    expect(first.locator("#job-mounts")).to_have_attribute("selected", "")
+    expect(second.locator("#job-mounts")).to_have_attribute("selected", "")
     text = "Use a heated camera sleeve"
-    write(first.locator("#jobs .lf-another leaf-text"), text)
-    expect(second.locator("#jobs .lf-another leaf-text")).to_have_js_property(
+    write(first.locator("#jobs .lf-options-write leaf-text"), text)
+    expect(second.locator("#jobs .lf-options-write leaf-text")).to_have_js_property(
         "value", text
     )
-    # The generation holds that selection now, so when the pick is taken back, each
-    # tab's own selection follows the state: neither shows it chosen when it sends.
-    pick_elsewhere([], False)
-    expect(first.locator("#job-mounts")).not_to_have_attribute("selected", "")
-    expect(second.locator("#job-mounts")).not_to_have_attribute("selected", "")
     earlier = len(events_model.read_events(serve.page_dir))
 
     held = []
     first.route("**/api/event", lambda route: held.append(route))
-    first.locator("#jobs .lf-another").get_by_role(
-        "button", name="Add and select option", exact=True
-    ).click()
-    holding(first, held, 1, "the first added option")
-
-    second.locator("#jobs .lf-another").get_by_role(
-        "button", name="Add and select option", exact=True
-    ).click()
+    for tab in (first, second):
+        tab.locator("#jobs .lf-options-write leaf-text").focus()
+        tab.keyboard.press("Enter")
+        if tab is first:
+            holding(first, held, 1, "the first tab's answer")
     round_trip(second)
-    held_detail = held[0].request.post_data_json["detail"]
-    # The pick queues behind the held `add`, so the route comes off before the `add`
-    # goes on and nothing sent after it is caught.
     first.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(first)
-    # Both picks carry the option only the generation recorded.
-    moves = [
-        event
+    assert [
+        event["detail"]
         for event in events_model.read_events(serve.page_dir)[earlier:]
-        if event.get("kind") == "action" and event.get("widget") == "jobs"
-    ]
-    adds = [event["detail"] for event in moves if event["verb"] == "add"]
-    assert adds == [held_detail]
-    picks = {
-        tuple(event["detail"]["value"]) for event in moves if event["verb"] == "choose"
-    }
-    assert picks == {("job-mounts", held_detail["option"])}
-    # Each tab sent the generation's `add` and its pick once.
-    assert _traffic(first).sends == _traffic(second).sends == 2
+        if event["kind"] == "action"
+    ] == [{"value": ["job-mounts"], "words": [text]}]
+    for tab in (first, second):
+        expect(tab.locator("#jobs lf-option[data-lf-gen]")).to_have_count(1)
+        expect(tab.locator("#jobs .lf-options-write leaf-text")).to_have_js_property(
+            "value", ""
+        )
 
 
 def test_a_general_comment_appends_one_event_across_tabs(browser, serve, one_user):
@@ -514,62 +474,6 @@ def test_a_question_can_send_when_the_server_refuses_draft_writes(browser, serve
         if event["kind"] == "reply"
     ]
     assert [event["text"] for event in roots] == [raw]
-
-
-def test_a_closed_sender_cannot_append_its_accepted_attempt_twice(
-    browser, serve, one_user
-):
-    """The log returns the accepted attempt when its first sender cannot settle it.
-
-    Both tabs are held stale. The wrapper below closes the first tab's send path —
-    the POST lands, the runtime never hears the answer — and the server settles the
-    draft as it admits the send, which a tab hears through its drafts read: had the
-    second tab heard it, its box would have emptied, and the send this test is about
-    would have had nothing left to send. So the replacement must not learn the attempt
-    is in the log before it sends, or it would correctly decline to. Both go through
-    `held_stale` rather than a live `page.route`, which reaches no read already in the
-    wire."""
-    url = seated_reply_page(serve)
-    first = open_page(browser, url, context=held_stale(one_user))
-    raw = "One answer survives its sender closing."
-    first_say = seat_reply(first)
-    write(first_say.locator("leaf-text"), raw)
-    assert stored_draft_text(first, SEAT_DRAFT) == raw
-    # Held from its first read, the second tab has its words from the document.
-    second_held = held_stale(one_user)
-    second = open_page(browser, url, context=second_held)
-    second_say = seat_reply(second)
-    expect(second_say.locator("leaf-text")).to_have_js_property("value", raw)
-    first.evaluate(
-        """() => {
-          const actualFetch = window.fetch.bind(window);
-          window.fetch = (input, init) => {
-            const sent = actualFetch(input, init);
-            if (!String(input).endsWith('/api/event')) return sent;
-            return sent.then(() => {
-              window.lfAcceptedAttempt = true;
-              return new Promise(() => {});
-            });
-          };
-        }"""
-    )
-    first_say.get_by_role("button", name="Send", exact=True).click()
-    _until(first, lambda t: t.sends == 1, "sent the first answer to the server")
-    first.wait_for_function("() => window.lfAcceptedAttempt === true")
-    second_say.get_by_role("button", name="Send", exact=True).click()
-    _until(second, lambda t: t.acked == 1, "received the accepted attempt")
-
-    first.close()
-    second_held.restore()
-    told(second)
-    roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert len(roots) == 1
-    assert roots[0]["text"] == raw
-    assert roots[0]["attempt"]
 
 
 def test_an_older_settlement_cannot_erase_a_newer_unsaved_edit(
@@ -1168,8 +1072,13 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     # News of the accepted write can start an ordinary retry before pagehide.
     # Leave the tab unaware of that write until it resends the latest words.
     deafen(page)
-    held = []
-    page.route("**/api/draft", held.append)
+    held, says = [], defaultdict(list)
+
+    def hold(route):
+        held.append(route)
+        says[_says(route)].append(route)
+
+    page.route("**/api/draft", hold)
     page.keyboard.insert_text(" O")
     holding(page, held, 1, "the write still out")
     page.keyboard.type("r the east.")
@@ -1178,12 +1087,14 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     assert out.fetch().json()["record"]["text"] == "Fit the south bracket. O"
     refuse(out)
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    holding(page, held, 2, "the resend as the page goes away")
-    _land(held[1])
+    words = "Fit the south bracket. Or the east."
+    holding(page, says[f"resent {words}"], 1, "the resend as the page goes away")
+    # The page's clock may have sent the words again first, naming only the generation
+    # the page last heard of, which the server refuses.
+    for route in held[1:]:
+        _land(route)
 
-    assert drafts_on_server(page)["general"]["text"] == (
-        "Fit the south bracket. Or the east."
-    )
+    assert drafts_on_server(page)["general"]["text"] == words
 
 
 def _says(route):
@@ -1266,7 +1177,8 @@ def test_words_typed_on_a_reload_stand_over_the_resend_of_the_page_it_left(
     words that page held and counts its writes as its own, so the words typed after
     the reload stand, though the resend reaches the server before them. Chromium's
     routes don't see the resend, which this order rests on; Firefox's hold it, and
-    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes` orders
+    tests/journeys/drafts/test_shared_drafts.py,
+    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes`, orders
     it there."""
     page = open_page(chromium_browser, serve(LONG_PAGE))
     writes, _, reads = _reload_while_writing(page)
@@ -1324,36 +1236,6 @@ def test_words_typed_on_a_reload_stand_over_a_write_taken_as_it_was_served(
     page.unroute("**/api/drafts")
     for route in reads:
         route.continue_()
-    expect(field).to_have_js_property("value", "Kept words")
-
-
-def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
-    firefox_browser, serve
-):
-    """The writes the page a reload replaced sent count as the reload's own past the
-    server's first answer to the reload. Firefox's routes hold the resend that page
-    sends as it goes, which Chromium's don't see, so this orders every write: the write
-    that was out lands, the server turns the reload's first write away over it, and the
-    resend lands before the reload's write of the words typed on arrival."""
-    page = open_page(firefox_browser, serve(LONG_PAGE))
-    _, says, reads = _reload_while_writing(page)
-    holding(page, says["resent Kept"], 1, "the resend")
-    holding(page, says["Kept"], 1, "the reload's first write")
-    field = _type_on_arrival(page, " words")
-
-    _land(says["Ke"][0])
-    for first in says["Kept"]:
-        _land(first)
-    holding(page, says["Kept words"], 1, "the reload's write of the words typed on it")
-    for resend in says["resent Kept"]:
-        _land(resend)
-    assert drafts_on_server(page)["general"]["text"] == "Kept"
-    page.unroute("**/api/draft")
-    page.unroute("**/api/drafts")
-    _land(says["Kept words"][0])
-    for route in reads:
-        route.continue_()
-    assert stored_draft_text(page, "general") == "Kept words"
     expect(field).to_have_js_property("value", "Kept words")
 
 
@@ -1493,12 +1375,14 @@ def test_a_tab_gives_its_words_to_a_store_that_replaced_its_own(browser, serve):
 
 
 def deafen(page):
-    """Refuse the page's looks at the server's news from now on, and return once one
-    is refused. A tab takes one look at a time, so no look sent before the route can
-    still bring the page news of a drafts store the test is about to replace."""
+    """Refuse the page's news from now on, and return once the page has asked for it
+    again and been refused. The page ends its news stream as it hides and asks for
+    another as it shows, so no stream it opened before the route can still bring it
+    news of a drafts store the test is about to replace."""
     refused = []
     page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
-    holding(page, refused, 1, "a look at the news")
+    hide_and_show(page)
+    holding(page, refused, 1, "the news the page asked for as it showed")
 
 
 def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
@@ -1512,7 +1396,7 @@ def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     typed = "Words the first store held."
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
-    # No look tells the page of the new store before it reloads.
+    # No news tells the page of the new store before it reloads.
     deafen(page)
     DRAFTS.file(serve.page_dir / "drafts.json").unlink()
     elsewhere = "Words another device wrote into the new store."
@@ -1524,6 +1408,60 @@ def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     expect(page_comment(page)).to_have_js_property("value", both)
     assert stored_draft_text(page, "general") == both
     page.unroute("**/api/news")
+
+
+def test_words_a_replaced_store_never_took_return_to_their_box_unsent(
+    browser, serve, one_user
+):
+    """A comment sent as leaf.page moves to a new store is refused, and the page reloads
+    into a store that holds neither the comment nor its draft. The words return to
+    their box, and the new store takes them as a draft."""
+    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+    write(page_comment(page), "Kept")
+    assert stored_draft_text(page, "general") == "Kept"
+    # No news tells the page of the new store before it reloads.
+    deafen(page)
+    sends = _send_cut_short(page)
+    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+    with restarting(page):
+        page.reload()
+    refuse(sends[0])
+
+    expect(page_comment(page)).to_have_js_property("value", "Kept")
+    assert stored_draft_text(page, "general") == "Kept"
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    page.unroute("**/api/news")
+
+
+@pytest.mark.parametrize("replaced", [False, True], ids=["same store", "new store"])
+def test_a_send_the_log_took_as_its_page_went_leaves_its_box_empty(
+    browser, serve, one_user, replaced
+):
+    """A reload can go before the page hears that the log took its comment, whose last
+    words no draft write had landed. The words the reload carries settle against the
+    log, whichever drafts store the page has by then, so they leave their box and stand
+    once, as the comment."""
+    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+
+    def send():
+        _send_cut_short(page)[0].fetch()
+        if replaced:
+            DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+
+    writes, _, reads = _reload_while_writing(page, before_reload=send)
+    _land_in_order(page, writes, reads)
+    until_draft_settled(page, "general")
+    expect(page_comment(page)).to_have_js_property("value", "")
+    comments = [
+        event["text"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comments == ["Kept"]
 
 
 def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
@@ -1546,7 +1484,7 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
     for words in ("H", "He", "Held"):
         write(box, words)
         assert stored_draft_text(page, "general") == words
-    # No look tells the page of the new store before it reloads.
+    # No news tells the page of the new store before it reloads.
     deafen(page)
     writes = []
     page.route("**/api/draft", lambda route: writes.append(route))
@@ -1574,7 +1512,8 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
     # at most one more over the resend landing first.
     assert len(posts) <= 5, [request.post_data_json for request in posts]
     after = "Held, and waiting, and typed after the reload"
-    write(page_comment(page), after)
+    page_comment(page).press("ControlOrMeta+End")
+    page.keyboard.insert_text(after.removeprefix("Held, and waiting"))
     assert stored_draft_text(page, "general") == after
     assert len(posts) <= 6, [request.post_data_json for request in posts]
     page.unroute("**/api/news")

@@ -15,6 +15,7 @@
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
@@ -107,7 +108,8 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { agentAtom, pageClaimedAtom } from "../../state/semantic-state.js";
+import { registry } from "../../state/registry.js";
+import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -284,7 +286,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
     const links: string[] = [];
-    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
+    const html = renderMarkdown(pasted.text, collectingLinks(links), () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
@@ -386,7 +388,7 @@ export const threadName = (thread: {
 // harness for one as the user's words are admitted, and the agent's reply names the
 // thread (thread_titles.py), so one comes while a session holds the page's claim and
 // the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none. On a page nobody has claimed only an agent's reply names the thread, and
+// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
@@ -403,7 +405,8 @@ const titlePending = (
   thread.leading?.next_actor === "agent" &&
   thread.leading.source.kind === "update" &&
   thread.leading.state !== "stalled" &&
-  get(pageClaimedAtom);
+  get(pageClaimedAtom) &&
+  get(reachAtom).reach !== "unreachable";
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
 // head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
@@ -430,7 +433,7 @@ export const threadHeadingNodes = <Msg>(
 ) =>
   pending
     ? [
-        h.span.class("lf-thread-name-pending").children("Generating thread name…"),
+        h.span.class("lf-thread-name-pending").children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];
@@ -739,6 +742,38 @@ export function authoredChange(entries: readonly MessagePreparation[]) {
   };
 }
 
+// An instance of the runtime's own, since a file's preview shares the library's. The
+// library drops an `id` that names a property of `document` or of a form, such as
+// `title`. Only an image or a form's field can stand in for one, so everything else
+// keeps its address. It also drops `for` outside a label, which on a widget says what it
+// is about.
+const sanitizer = DOMPurify(window);
+sanitizer.addHook("uponSanitizeAttribute", (element, attribute) => {
+  const widget = registeredTag(element.localName);
+  const readByName =
+    element.localName === "img" || (element as Partial<HTMLInputElement>).form;
+  if (
+    (attribute.attrName === "id" && (widget || !readByName)) ||
+    (attribute.attrName === "for" && widget)
+  )
+    attribute.forceKeepAttr = true;
+});
+/** An agent's message as an inert fragment: the sanitizer's own HTML, SVG and MathML
+ * without styles, which would reach the page around it, and each element the page's
+ * registry declares, with the attributes it declares. An element outside those leaves
+ * its words. */
+const authoredFragment = (source: string): DocumentFragment =>
+  sanitizer.sanitize(renderAuthoredMarkdown(source, pageLinks), {
+    RETURN_DOM_FRAGMENT: true,
+    FORBID_TAGS: ["style"],
+    FORBID_ATTR: ["style"],
+    CUSTOM_ELEMENT_HANDLING: {
+      tagNameCheck: registeredTag,
+      attributeNameCheck: (name: string, tag?: string) =>
+        Object.hasOwn(registry[tag!]!.attributes.properties ?? {}, name),
+    },
+  })!;
+
 export function prepareAuthoredMessage(
   message: { id: string; attempt?: string; text?: string },
   thread: string,
@@ -751,14 +786,8 @@ export function prepareAuthoredMessage(
   if (!wordings) authoredMessages.set(key, (wordings = new Map()));
   let prepared = wordings.get(source);
   if (!prepared) {
-    const markup = renderAuthoredMarkdown(source, pageLinks);
-    // Parse via `<template>` so `<noscript>` stays text, declarative shadow templates
-    // (including `shadowrootmode="closed"`) stay readable as `<template>` children, and
-    // no custom elements run during preparation.
-    const parser = document.createElement("template");
-    parser.innerHTML = markup;
     const sourceBox = document.createElement("div");
-    sourceBox.append(parser.content);
+    sourceBox.append(authoredFragment(source));
     for (const element of sourceBox.querySelectorAll("*"))
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))

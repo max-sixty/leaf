@@ -1,6 +1,7 @@
 """What a comment or reply send leaves behind: a held send yielding to later gestures
 and drafts, a refusal or an undo returning the words, and the spoken acknowledgement."""
 
+import itertools
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
     SEATED_QUESTION_PAGE,
+    live_url,
     open_seat_box,
     panel_comment,
 )
@@ -32,6 +34,7 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
+    hold_routes,
     holding,
     http_error_console,
     open_page,
@@ -42,6 +45,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     press_draft_control,
+    restarting,
     round_trip,
     select_words,
     sending,
@@ -60,6 +64,7 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
+from leaf.pages import packages as packages_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -120,7 +125,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     )
     press_draft_control(page, "save", "draft-ops")
     item = draft.locator(".lf-draft-tools")
-    expect(item.get_by_role("status")).to_have_text("Save failed. The edit is kept.")
+    expect(item.get_by_role("status")).to_have_text("Not saved; edit kept")
     expect(editor).to_have_js_property("value", "Keep these unsent words.")
     expect(item.get_by_role("button", name="Retry", exact=True)).to_be_visible()
     expect(item.get_by_role("button", name="Discard", exact=True)).to_be_visible()
@@ -128,7 +133,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     write(editor, "Keep the revised unsent words.")
     expect(item.locator(".lf-draft-status")).to_be_empty()
     press_draft_control(page, "save", "draft-ops")
-    expect(item.get_by_role("status")).to_have_text("Save failed. The edit is kept.")
+    expect(item.get_by_role("status")).to_have_text("Not saved; edit kept")
     page.unroute("**/api/event")
     item.get_by_role("button", name="Retry", exact=True).click()
     round_trip(page)
@@ -222,6 +227,77 @@ def test_a_held_general_send_preserves_a_newer_exact_draft(browser, serve):
         if event["kind"] == "comment"
     ]
     assert [event["text"] for event in roots] == [old]
+
+
+def test_a_comment_sent_across_a_package_install_lands_once(
+    browser, serve, tmp_path, subtests
+):
+    """`leaf package install` replaces a package an open page uses, as the user writes a
+    comment or once they have pressed Send. The log takes the comment once, with a
+    picture pasted after the install. The page reloads onto the new package when the user
+    is out of the box, and shows the comment in its thread, with the box empty."""
+    package = tmp_path / "ui"
+    package.mkdir()
+    installs = itertools.count(1)
+
+    def install():
+        (package / "overrides.css").write_text(f"/* install {next(installs)} */\n")
+        packages_model.cmd_package_install(package)
+
+    def is_comment(request):
+        return request.url.endswith("/api/event") and (
+            request.post_data_json["kind"] == "comment"
+        )
+
+    install()
+    page = open_page(browser, live_url(serve(LONG_PAGE, packages=("ui",))))
+    picture = (example_media() / "051bee487bfb5d13.png").read_bytes()
+    cases = itertools.product(
+        ("the panel", "a passage"), ("as the user writes", "after Send")
+    )
+    for number, (place, installed) in enumerate(cases, 1):
+
+        def open_box(place=place, passage=f"#p{number}"):
+            if place == "the panel":
+                return page_comment(page)
+            compose(page, passage)
+            return page.locator(".lf-response-control")
+
+        with subtests.test(place=place, installed=installed):
+            words = f"Written in {place}, with the install {installed}."
+            birth = page.evaluate("performance.timeOrigin")
+            with restarting(page):
+                box = open_box()
+                write(box, words)
+                stored_drafts(page)
+                with page.expect_response(lambda answer: is_comment(answer.request)):
+                    if installed == "as the user writes":
+                        install()
+                        paste_image(box, picture)
+                        page.keyboard.press("ControlOrMeta+Enter")
+                    else:
+                        with hold_routes(
+                            page, "**/api/event", when=lambda r: is_comment(r.request)
+                        ) as held:
+                            page.keyboard.press("ControlOrMeta+Enter")
+                            holding(page, held, 1, "the comment")
+                            install()
+                page.locator("h1").click()
+                page.wait_for_function(
+                    "birth => performance.timeOrigin !== birth", arg=birth
+                )
+            [comment] = [
+                event
+                for event in events_model.read_events(serve.page_dir)
+                if event["kind"] == "comment" and words in event["text"]
+            ]
+            pasted = "/media/" in comment["text"]
+            assert pasted == (installed == "as the user writes")
+            thread = open_panel_thread(page, comment["id"])
+            expect(thread.locator(".lf-msg")).to_have_count(1)
+            expect(thread.locator(".lf-msg")).to_contain_text(words)
+            expect(open_box()).to_have_js_property("value", "")
+            assert stored_drafts(page) == {}
 
 
 def test_a_refused_selection_comment_leaves_the_words_on_their_passage(
@@ -760,66 +836,62 @@ def test_a_refused_passage_comment_comes_back_ahead_of_the_words_typed_since(
     consume_browser_errors(page, http_error_console(400))
 
 
-def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
+def test_an_answer_refused_while_another_is_written_comes_back_to_the_field(
     held_events, serve
 ):
-    """Words a widget's verb adds as a child of their own, as an option added to a
-    question is, are composed apart from the next: an option the log refuses while the
-    user writes another comes back to the add field ahead of the words written since."""
+    """Words a widget's verb takes beside its record, as an answer in words is, are
+    composed apart from the next: an answer the log refuses while the user writes another
+    comes back to the field ahead of the words written since."""
     browser, held = held_events
     page = open_page(browser, serve(QUESTION_PAGE))
-    form = page.locator("#jobs .lf-another")
-    field = text_field(form, name="Another option", exact=True)
-    add = form.get_by_role("button", name="Add and select option", exact=True)
+    form = page.locator("#jobs .lf-options-write")
+    field = text_field(form, name="Something else", exact=True)
+    add = form.get_by_role("button", name="Add", exact=True)
     write(field, "Insulate the camera battery")
     add.click(no_wait_after=True)
-    holding(page, held, 1, "the first option")
+    holding(page, held, 1, "the first answer")
     expect(field).to_have_js_property("value", "")
     write(field, "Move the heater")
 
     refuse(page, held)
-    # The field holds one line, so it shows the two drafts' words on it, first to last.
-    page.wait_for_function(
-        """field => field.value.startsWith('Insulate the camera battery') &&
-          field.value.endsWith('Move the heater')""",
-        arg=field.element_handle(),
+    expect(field).to_have_js_property(
+        "value", "Insulate the camera battery\n\nMove the heater"
     )
-    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)
+    expect(page.locator("#jobs lf-option[data-lf-gen]")).to_have_count(0)
     consume_browser_errors(page, http_error_console(400))
 
 
 @pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
-def test_a_refused_option_keeps_the_place_the_user_has_in_the_next_one(
+def test_a_refused_answer_keeps_the_place_the_user_has_in_the_next_one(
     held_events, serve, select
 ):
-    """An option the log refuses comes back to the add field ahead of the option the
-    user has begun since, and leaves the caret or selection in their own words though
+    """An answer the log refuses comes back to the field ahead of the one the user has
+    begun since, and leaves the caret or selection in their own words though
     both begin alike, so the next key lands where they were and the draft holds both
     (skills/leaf/SOUL.md, "Leaf drops words the user typed only when it knows they no
     longer want them")."""
     browser, held = held_events
     page = open_page(browser, serve(QUESTION_PAGE))
-    form = page.locator("#jobs .lf-another")
-    field = text_field(form, name="Another option", exact=True)
-    add = form.get_by_role("button", name="Add and select option", exact=True)
+    form = page.locator("#jobs .lf-options-write")
+    field = text_field(form, name="Something else", exact=True)
+    add = form.get_by_role("button", name="Add", exact=True)
     write(field, "Move the heater")
     add.click(no_wait_after=True)
-    holding(page, held, 1, "the first option")
+    holding(page, held, 1, "the first answer")
     expect(field).to_have_js_property("value", "")
     write(field, "Move the chairs")
-    # A selection of the option's first word, or a caret inside it.
+    # A selection of the answer's first word, or a caret inside it.
     field.evaluate(
         f"box => box.setSelectionRange({0 if select else 2}, {4 if select else 2})"
     )
 
     refuse(page, held)
-    # The field holds one line, so it shows the two options' words on it, first to last.
-    expect(field).to_have_js_property("value", "Move the heater  Move the chairs")
+    expect(field).to_have_js_property("value", "Move the heater\n\nMove the chairs")
     page.keyboard.type("X")
     typed = "X the chairs" if select else "MoXve the chairs"
-    expect(field).to_have_js_property("value", f"Move the heater  {typed}")
+    expect(field).to_have_js_property("value", f"Move the heater\n\n{typed}")
     assert [draft["text"] for draft in stored_drafts(page).values()] == [
-        f"Move the heater  {typed}"
+        f"Move the heater\n\n{typed}"
     ]
     consume_browser_errors(page, http_error_console(400))
 
@@ -1323,7 +1395,7 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == passage
+    assert anchored_comment_box_quote(page).strip("“”") == passage
 
 
 def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, serve):
@@ -1375,7 +1447,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
-    assert anchored_comment_box_quote(page)["text"].endswith("A short second passage.")
+    assert anchored_comment_box_quote(page).endswith("A short second passage.")
 
 
 def test_a_held_thread_send_cannot_clear_a_newer_raw_draft(browser, serve, one_user):
@@ -1457,6 +1529,27 @@ def test_a_held_selection_comment_preserves_a_newer_exact_draft(held_events, ser
     assert comments[0]["attempt"]
 
 
+def test_a_comment_logged_under_an_empty_box_on_its_passage_leaves_the_box(
+    held_events, serve
+):
+    """The box opened again on a passage before its last comment is logged holds none of
+    that comment's words, so logging it leaves the box, and the next key lands there."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "The first comment.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the first comment")
+    compose(page, "#p3")
+
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    page.keyboard.type("Next")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Next")
+
+
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):
     """Undo takes a sent message back to draft rather than discarding it. A reply's
     words go back to its thread's reply box, and those of the comment that opened the
@@ -1492,8 +1585,9 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
 ):
     """A comment on a passage goes back to its passage's draft, whose box is down, and
     a rewrite to its message's rewrite, whose editor is shut. Resume writing opens that
-    box holding the words. Undoing two rewrites in a row gives both back, joined in the
-    order they were written, so no rewrite the user wrote leaves the draft."""
+    box holding the words. Undoing two rewrites in a row gives back the newest, which
+    holds the whole message, over the words first sent, so the box doesn't say that the
+    message has changed."""
     url = serve(LONG_PAGE)
     words = "Words the user wrote, then took back."
     sent = words if gesture == "comment" else "The words first sent."
@@ -1525,9 +1619,8 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
         ".lf-response-control" if gesture == "comment" else ".lf-msg-editor leaf-text"
     )
     expect(box).to_be_focused()
-    expect(box).to_have_js_property(
-        "value", "\n\n".join(rewrites) if gesture == "rewrite" else words
-    )
+    expect(box).to_have_js_property("value", words)
+    expect(page.get_by_text("changed since this edit began")).to_have_count(0)
 
 
 WIDGET_WORDS_PAGE = leaf_page(
@@ -1545,16 +1638,13 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
     """Undo takes back to draft the words a widget's gesture recorded, as it takes a
     message's, to the draft Leaf keeps for the widget's verb: an `lf-draft` edit's to
     its editor, which stays shut over the words the undo restores, as a rewrite's does,
-    and an added option's to the field it was written in, once the option's pick and
-    then the option are taken back. Resume writing goes to them. Undoing two edits in
-    a row gives both back, joined in the order they were written, as a message's words
-    join what its draft holds."""
+    and an answer in words to the field it was written in. Resume writing goes to them.
+    Undoing two edits in a row gives back the newest, which holds the whole draft."""
     page = open_page(browser, serve(WIDGET_WORDS_PAGE))
     words = "Words the user wrote, then took back."
     if widget == "lf-draft":
         box = page.locator("#note leaf-text")
-        saves = ("Words first saved.", words)
-        for saved in saves:
+        for saved in ("Words first saved.", words):
             draft_control(page, "edit", "note").click()
             write(box, saved)
             with sending(page, "the edit"):
@@ -1565,29 +1655,26 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
         undo(page)
         expect(page.locator("#note .lf-draft-body")).to_have_text("Saved words.")
         expect(box).to_have_count(0)
-        given = "\n\n".join(saves)
     else:
         box = text_field(
-            page.locator("#pick .lf-another"), name="Another option", exact=True
+            page.locator("#pick .lf-options-write"), name="Something else", exact=True
         )
         write(box, words)
-        with sending(page, "the added option"):
+        with sending(page, "the answer in words"):
             page.keyboard.press("Enter")
-        expect(page.locator("#pick lf-option[data-lf-added]")).to_have_count(1)
+        expect(page.locator("#pick lf-option[data-lf-gen]")).to_have_count(1)
         expect(box).to_have_js_property("value", "")
         # Out of the field, whose ⌘Z takes back its own typing.
         page.keyboard.press("Escape")
         undo(page)
-        undo(page)
-        expect(page.locator("#pick lf-option[data-lf-added]")).to_have_count(0)
+        expect(page.locator("#pick lf-option[data-lf-gen]")).to_have_count(0)
         expect(box).to_have_js_property("value", words)
-        given = words
-    assert [record["text"] for record in stored_drafts(page).values()] == [given]
+    assert [record["text"] for record in stored_drafts(page).values()] == [words]
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(box).to_be_focused()
-    expect(box).to_have_js_property("value", given)
+    expect(box).to_have_js_property("value", words)
 
 
 # A package's own widget whose verb declares the words it records, with no code for undo.
@@ -1623,7 +1710,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     words = "Words the user wrote, then took back."
     write(box, words)
     with sending(page, "the note"):
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#note .note-saved")).to_have_text(words)
     expect(box).to_have_js_property("value", "")
     undo(page)

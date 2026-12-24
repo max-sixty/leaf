@@ -7,7 +7,7 @@
  * Each is one row of the page's controls (base/page-controls.js) whose press copies
  * its text, derived from the state reading where it is read, so a presentation follows
  * the reading. */
-import { Atom, Component } from "/vendor/effect-ui.js";
+import { Atom, Command, Component, Effect } from "/vendor/effect-ui.js";
 import { pageIdentity } from "../state/page-identity.js";
 import {
   DELIVERY,
@@ -23,7 +23,11 @@ import {
   type PageControlFactKind,
 } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { retainUserIntent } from "../dom/user-intent.js";
+import { createStateAtom } from "../base/state-atom.js";
+import { focusDestination } from "../dom/focus.js";
+import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
+import { reveal } from "../dom/widget-elements.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 
 export type AboutOpening = {
@@ -31,13 +35,45 @@ export type AboutOpening = {
   readonly intent: ReturnType<typeof retainUserIntent>;
 };
 
-let openings = 0;
-
-/** About this page's opening while About stands open, null while it doesn't: each
- *  opening increments `key` and retains the click's intent until `PageInspection`
- *  finishes measuring. The document's root draws `AboutView` from it
- *  (document-root.js). */
+/** About this page's opening while About stands open, null while it doesn't: a press
+ *  while it stands opens it anew under the next `key`, and each opening retains the
+ *  click's intent until `PageInspection` finishes measuring. The document's root draws
+ *  `AboutView` from it (document-root.js). */
 export const aboutOpening = Atom.make<AboutOpening | null>(null).pipe(Atom.keepAlive);
+
+/** What a press on About's Show on page asks the page to show once About has closed:
+ *  the element it found standing (`target`) at the revision About captured, while the
+ *  press stays the user's latest intent. Host code alone holds it, as a close keeps
+ *  where it hands the user on (records/dialog-opening.js, `Leaving`), so About's
+ *  messages and the root's carry no live node or function. */
+type ShowAsked = { target: Element; revision: number | null; intent: UserIntent };
+const showAsked = createStateAtom<ShowAsked | null>(null);
+
+/** Records what a press on Show on page asks to show (page-inspection.js,
+ *  `CheckShowTarget`), which `ShowOnPage` takes. */
+export const askToShow = (asked: ShowAsked) => showAsked.set(asked);
+
+/** Shows what Show on page asked to show (`askToShow`), while the element still stands
+ *  at the revision About captured and the press stays the user's latest intent: reveals
+ *  it, lands the user on it and scrolls it to the window's center. The root issues it as
+ *  About closes, so it outlives About's view (document-root.js). Only a press that
+ *  recorded what to show leads to it, and it takes the record, so no element outlives it. */
+export const ShowOnPage = Command.make("About.showOnPage", {}, () =>
+  Effect.promise(async () => {
+    const asked = showAsked.peek();
+    if (!asked) return Component.noop;
+    showAsked.set(null);
+    const { target, revision, intent } = asked;
+    const stands = () => target.isConnected && runtime.currentRevision === revision;
+    if (!intent() || !stands()) return Component.noop;
+    const exposure = reveal(target, intent);
+    await exposure.ready;
+    if (!intent() || !stands()) return Component.noop;
+    focusDestination(target, "move");
+    scrollIntoView(target, { block: "center" });
+    return Component.noop;
+  }),
+);
 
 /** About's view, from its own chunk, which loads as About first opens. */
 export const AboutView = Component.lazy("About", () =>
@@ -50,10 +86,11 @@ registerPageControl({
   label: "About this page",
   group: "page",
   press: () => {
-    documentRuntime.registry.set(aboutOpening, {
-      key: ++openings,
-      intent: retainUserIntent(),
-    });
+    const intent = retainUserIntent();
+    documentRuntime.registry.update(aboutOpening, (standing) => ({
+      key: (standing?.key ?? 0) + 1,
+      intent,
+    }));
   },
 });
 
@@ -125,8 +162,6 @@ registerPageControl({
   key: "page",
   rank: PAGE_CONTROL_RANK.page,
   label: "page version",
-  title:
-    "A revision is a change to the page that went live. A version is a revision the agent stamped.",
   group: "about",
   facts: (get) => {
     const revision = get(runtimeAtoms.revision);

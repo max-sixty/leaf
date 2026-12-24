@@ -1,4 +1,9 @@
-"""Shared contract and helpers for tool-free, schema-constrained inference.
+"""Shared contract and helpers for schema-constrained inference.
+
+A request wants one answer and no action. Claude Code and Pi send the model no tools.
+Codex offers it a few whatever Leaf asks, so its provider runs the request on a
+read-only thread (`codex`). Antigravity still offers its model one tool, which has
+nothing to act on (`antigravity.AGENT_HEAD`).
 
 None of the providers loads the agent's conversation. The host fixes the model;
 callers supply input, instructions and a required JSON Schema. Results contain

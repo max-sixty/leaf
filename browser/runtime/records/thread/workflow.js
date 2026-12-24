@@ -64,38 +64,41 @@ const REASON_WORDS                                                  = Object.fre
   stopped: "Stopped",
   quiet: "Gone quiet",
   undelivered: "Still queued",
-  terminal: "Waiting in the terminal",
+  terminal: "Waiting for you in the terminal",
   handed_back: "Not answered",
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-const UNHELD_RECEIPT = leafSays("No session holding page");
+const UNHELD = leafSays("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
-// pickup grace (`activity.PICKUP_GRACE`) says so, a turn waiting on the user in its
-// own window says so, one a harness gave up on says it wasn't answered, and an unpicked
-// update on an unheld local page says no session holds the page.
+// pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
+// in the agent's own window says so, whether the agent has started it or not, one a
+// harness gave up on says it wasn't answered, and an unpicked update on an unheld local
+// page says the page has no agent. A send the server hasn't taken says so while the
+// server can't be reached.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
+  if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
+  if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
-        ? UNHELD_RECEIPT
+        ? UNHELD
         : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
-  if (state === "running")
-    return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
+  if (state === "running") return agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
   return workflow.taken_in
     ? leafSays("Delivered")
     : workflow.launching
       ? leafSays("Starting the agent")
       : workflow.unheld
-        ? UNHELD_RECEIPT
+        ? UNHELD
         : leafSays(`Queued for ${agent}`);
 };
 
@@ -165,9 +168,14 @@ export const isPageWidgetWorkflow = (workflow          , revision               
   workflow.revision <= Number(revision);
 
 // The strongest workflow: served workflows stay in the server's strongest-first order,
-// and a send this tab has not delivered (`local`) ranks below every served workflow.
+// and a send this tab has not delivered (`local`) ranks below every served workflow. One
+// that the server can't be reached to take (`unsent`) ranks first, since only this tab
+// holds it, as with a rewrite of a message the agent already has.
 export const strongestWorkflow = (workflows                     ) =>
-  workflows.find((workflow) => !workflow.local) ?? workflows[0] ?? null;
+  workflows.find((workflow) => workflow.unsent) ??
+  workflows.find((workflow) => !workflow.local) ??
+  workflows[0] ??
+  null;
 
 // An open task's word, wherever it stands, in the agent's voice since it opened the
 // task: On it while a start runs on it, else what it means for the user's request,
@@ -223,9 +231,7 @@ export function threadLeading(thread              , agent        ) {
       state: record.state,
       word:
         record.source.kind === "update"
-          ? leafSays(
-              workflow?.subject.kind === "thread" ? "Send it again" : "Try it again",
-            )
+          ? leafSays("Send it again")
           : agentSays("Your turn"),
       workflow,
       since: null,

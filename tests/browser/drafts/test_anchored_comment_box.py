@@ -6,6 +6,7 @@ import re
 
 import pytest
 from in_page import drafts_anchored_comment_box
+from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -13,7 +14,7 @@ from render_cases_interaction import (
     live_url,
     open_seat_box,
 )
-from render_cases_layout import glyph_action_face, token_colour
+from render_cases_layout import glyph_action_face, solid_png, token_colour
 from render_cases_navigation import compose, pending_text
 from render_harness import (
     LONG_PAGE,
@@ -22,8 +23,8 @@ from render_harness import (
     allow_clipboard,
     available_commands,
     draft_control,
+    drafts_on_server,
     example_media,
-    expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
     holding,
@@ -40,15 +41,18 @@ from render_harness import (
     resized,
     scroll_settled,
     select_words,
+    selection_field,
     sending,
     stamp_page,
     stored_draft_text,
+    stored_drafts,
     write,
     write_draft_elsewhere,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS
-from browser.threads import clear_of_the_panel, paste_image
+from browser.drafts import choose_comment_target
+from browser.margin import MARGIN_EDITOR_ROOTS, _comment_on
+from browser.threads import clear_of_the_panel, dispatch_paste, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
@@ -87,7 +91,7 @@ def test_a_single_space_is_message_content_in_every_comment_box(browser, serve):
         expect(send).to_have_attribute("aria-disabled", "false")
         if box != "anchored-comment-box":
             # The panel's field shows Send only once its words hold more than space
-            # (panel/floating-panel.js, `typing`), so its keys send the space.
+            # (records/comment-field.js), so its keys send the space.
             with sending(page, f"the {box} message"):
                 field.press("ControlOrMeta+Enter")
         else:
@@ -330,13 +334,14 @@ def test_the_page_settles_only_once_the_uploaded_picture_stands_in_the_shelf(
     browser, serve
 ):
     """A pasted picture's upload belongs to the rendering of the paste, so a reading of
-    the settled page, as `page check --render` takes, finds the picture in the shelf
-    rather than an empty one whose picture has yet to land."""
+    the settled page, as `page check --render` takes, finds the picture the draft
+    holds rather than one whose upload has yet to end."""
     page, _box, held = _a_picture_uploading(browser, serve)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)
-    assert page.locator(".lf-compose-media img").count() == 1
+    picture = page.locator(".lf-compose-media img")
+    assert "/media/" in picture.get_attribute("src")
 
 
 def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
@@ -353,28 +358,120 @@ def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
     expect(box).to_have_js_property("value", "Later")
 
 
-def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser, serve):
-    """The comment box moves to another passage while a pasted picture uploads. The
-    picture was the first passage's, so it does not land in the second one's draft, and
-    the user is told it was not added rather than finding it somewhere they did not put
-    it."""
+def test_pictures_uploading_for_two_passages_each_join_their_own_comment(
+    browser, serve
+):
+    """The user pastes a picture for one passage and, while it uploads, another for the
+    next. Each joins the comment it was pasted into."""
     page, box, held = _a_picture_uploading(browser, serve)
-    compose(page, "#p1")
+    compose(page, "#p1", "Instead")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 2, "the second passage's picture")
+    shelf = page.locator(".lf-compose-media img")
     held.pop().continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
+    expect(shelf).to_have_count(1)
+    seconds = shelf.get_attribute("src")
+    held.pop().continue_()
+    stored = wait_for(
+        lambda: [draft["text"] for draft in drafts_on_server(page).values()],
+        lambda texts: sum("![Attached image]" in text for text in texts) == 2,
+        failure="a picture never reached its draft",
+    )
+    assert sorted(text.partition("![")[0].strip() for text in stored) == ["", "Instead"]
+    expect(shelf).to_have_count(1)
+    expect(shelf).to_have_attribute("src", seconds)
+    compose(page, "#p3")
+    expect(shelf).to_have_count(1)
+    expect(shelf).not_to_have_attribute("src", seconds)
+    expect(box).to_have_js_property("value", "")
+
+
+@pytest.mark.parametrize("through", [None, "#p1"], ids=["closed", "another-passage"])
+def test_a_box_opened_again_while_its_picture_uploads_is_as_it_was(
+    browser, serve, through
+):
+    """The user closes the box while a pasted picture uploads, or opens it on another
+    passage, and comes back. In Firefox the triple-click that selects the paragraph
+    again selects a word of it first, so the box shows that word's draft on the way. It
+    holds its words still and shows Send waiting, and the picture joins them as it
+    lands."""
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "Kept")
+    box = page.locator(".lf-response-control")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
+    if through:
+        compose(page, through)
+    compose(page, "#p3")
+    expect(box).to_have_js_property("value", "Kept")
+    expect(box).to_have_attribute("aria-busy", "true")
+    page.keyboard.type("Early")
+    expect(box).to_have_js_property("value", "Kept")
+    held.pop().continue_()
+    shelf = page.locator(".lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    expect(box).not_to_have_attribute("aria-busy", "true")
+    page.keyboard.insert_text(" words")
+    expect(box).to_have_js_property("value", "Kept words")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(box).to_have_js_property("value", "Kept")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(shelf).to_have_count(0)
+    expect(box).to_have_js_property("value", "Kept")
+
+
+def test_a_picture_landing_in_a_closed_box_is_a_draft_that_opens_again(browser, serve):
+    """The user pastes a picture into an empty box and closes it before the picture has
+    uploaded. The picture is a draft of that passage's comment: Drafts names the
+    passage, Resume writing opens it, and a reload brings it back."""
+    page, box, held = _a_picture_uploading(browser, serve)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
+    held.pop().continue_()
+    expect(page.locator('.lf-margin-face[data-lf-kinds="draft"]')).to_have_count(1)
+    open_threads(page)
+    row = page.locator(".lf-fp-draft")
+    expect(row).to_have_count(1)
+    expect(row).not_to_contain_text("The page")
+    row.click()
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    expect(box).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(shelf).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(shelf).to_have_count(1)
+    stored_drafts(page)
+    page.reload()
+    expect(shelf).to_have_count(1)
+
+
+def test_a_new_comment_on_a_passage_undoes_nothing_of_the_one_sent(browser, serve):
+    """A comment sent takes its editing history with it. One sent as a picture alone
+    leaves the box as empty as the next comment on the same passage opens, where undo
+    still brings back nothing written for the first."""
+    page = open_page(browser, serve(LONG_PAGE))
+    box = page.locator(".lf-response-control")
+    choose_comment_target(page, "#p3")
+    write(box, "Taken out")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Backspace")
+    paste_image(box, solid_png(40, 30, (255, 128, 64)))
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    choose_comment_target(page, "#p3")
+    for _ in range(2):
+        page.keyboard.press("ControlOrMeta+z")
+    page.keyboard.press("End")
+    page.keyboard.type("x")
+    expect(box).to_have_js_property("value", "x")
     expect(page.locator(".lf-compose-media img")).to_have_count(0)
-    # The error is about the anchored comment box, so it stands over the box the paste was made in,
-    # and waits in the Leaf menu once the user writes there.
-    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
-    expect(cover).to_have_text(
-        "Image not added — the comment moved before it finished uploading"
-    )
-    page.keyboard.type("Instead")
-    expect(cover).to_be_hidden()
-    expect(box).to_have_js_property("value", "Instead")
-    expect_error_waits_in_menu(
-        page, "Image not added — the comment moved before it finished uploading"
-    )
 
 
 def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
@@ -439,6 +536,84 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     assert events_model.read_events(serve.page_dir)[-1]["text"] == typed
 
 
+def suggest(page):
+    """Turn the open comment box to a suggestion as a user does, by its ⋯."""
+    box = page.locator(".lf-anchored-comment-box")
+    box.get_by_role("button", name="Other responses", exact=True).click()
+    box.get_by_role("button", name="Suggest", exact=True).click()
+    expect(box.locator(".lf-response-control")).to_be_focused()
+
+
+@pytest.mark.parametrize("leave", ["escape", "press away", "other words", "comment"])
+def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
+    browser, serve, leave
+):
+    """The page's own words, which Suggest puts in the field, are no draft of the
+    user's, however they leave them."""
+    page = open_page(browser, serve(LONG_PAGE))
+    field = page.locator(".lf-response-control")
+    compose(page, "#p3")
+    suggest(page)
+    expect(field).to_have_js_property(
+        "value", page.locator("#p3").text_content().strip()
+    )
+
+    if leave == "comment":
+        page.keyboard.press("Tab")
+        expect(page.locator(".lf-anchored-comment-box-suggest")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+        assert field.evaluate("field => field.value") == ""
+        expect(field).to_be_focused()
+        page.keyboard.press("Escape")
+    elif leave == "escape":
+        page.keyboard.press("Escape")
+    elif leave == "press away":
+        page.locator("h1").first.click()
+    else:
+        select_words(page, "#p5")
+        expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+        page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
+
+    compose(page, "#p3")
+    assert field.evaluate("field => field.value") == ""
+    expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+    expect(
+        page.locator(".lf-anchored-comment-box").get_by_role(
+            "button", name="Other responses", exact=True
+        )
+    ).to_be_visible()
+    assert "Draft kept" not in page.locator(".lf-live").text_content()
+
+
+def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):
+    """A replacement the user changed, and a comment's words written before they chose
+    Suggest, come back as they were left."""
+    page = open_page(browser, serve(LONG_PAGE))
+    field = page.locator(".lf-response-control")
+    compose(page, "#p3")
+    suggest(page)
+    page.keyboard.press("End")
+    page.keyboard.type(" And more.")
+    changed = field.evaluate("field => field.value")
+    page.keyboard.press("Escape")
+    expect_panel_says(page, "Draft kept")
+
+    compose(page, "#p5", "Written as a comment")
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-anchored-comment-box-suggest")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
+
+    for passage, words in (("#p3", changed), ("#p5", "Written as a comment")):
+        compose(page, passage)
+        expect(field).to_have_js_property("value", words)
+        expect(field).to_have_attribute("placeholder", re.compile("^Replacement text"))
+
+
 def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     browser, serve
 ):
@@ -479,6 +654,69 @@ def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     panel_control(touch, "command:writing.resume", at="navigate").click()
     expect(general).to_be_focused()
     expect(general).to_have_js_property("value", "A touch draft")
+
+
+@pytest.mark.parametrize("folded", [False, True], ids=["row", "folded"])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_typing_beside_the_panel_keeps_a_phones_page_still(
+    request, serve, engine, folded
+):
+    """On a phone, a comment on words at the window's foot opens level with Leaf's panel.
+    With the panel folded to its button the first letter moves nothing, since the user
+    sees the caret. Where the panel's row covers the caret, the page comes up by what is
+    covered, and no further."""
+    words = "Leaf keeps the page still while a person reads and writes on it. " * 4
+    source = leaf_page("Foot", "".join(f'<p id="p-{n}">{words}</p>' for n in range(30)))
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(None, serve(source), context=context)
+    panel = page.locator(".lf-floating-panel")
+    if folded:
+        page.keyboard.press(".")
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 14);
+      scrollBy({
+        top: range.getBoundingClientRect().bottom - innerHeight + 8,
+        behavior: 'instant',
+      });
+    }"""
+    )
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, 14);
+    }"""
+    )
+    if folded:
+        page.keyboard.press("c")
+    else:
+        selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark" if folded else "row")
+    opened = page.evaluate("scrollY")
+    page.keyboard.type("W")
+    rendered(page)
+    scroll_settled(page)
+    moved = page.evaluate("scrollY") - opened
+    assert moved == 0 if folded else 0 < moved <= 40
+    page.keyboard.type("hy does this line hold so many words here")
+    rendered(page)
+    scroll_settled(page)
+    assert 0 <= page.evaluate("scrollY") - opened <= 70
+    if not folded:
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= panel.bounding_box()["y"] + 1
+    expect(field).to_be_focused()
 
 
 @pytest.mark.parametrize("hidden_tab", [False, True])
@@ -598,7 +836,7 @@ def test_resume_writing_beside_the_window_s_side_leaves_the_page_still(browser, 
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("but riff a bit more from here")
     page.keyboard.press("Escape")
-    expect(field).not_to_be_focused()
+    expect(field).to_be_hidden()
     rendered(page)
     before = page.evaluate("scrollY")
     page.keyboard.press("g")
@@ -657,7 +895,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     ]
     # The caret stands in the field, where nothing passing is said but to a listener.
     expect(page.locator(".lf-live")).to_have_text(
-        "Its box is gone, so its words moved to a comment on the page"
+        "Draft moved to the page's comment box"
     )
     assert stored_draft_text(page, "widget:edit:editable") is None
     assert stored_draft_text(page, "general") == joined
@@ -702,17 +940,17 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     assert stored_draft_text(page, "widget:edit:editable") is None
 
 
-def test_resume_writing_returns_to_an_option_being_added(browser, serve):
-    """The field adding an option the author did not list is a writing place like any
-    other: Resume writing comes back to it with its words, which stay its own."""
+def test_resume_writing_returns_to_an_answer_being_written(browser, serve):
+    """The field for an answer the options don't hold is a writing place like any other:
+    Resume writing comes back to it with its words, which stay its own."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    field = page.locator("#jobs .lf-another leaf-text")
-    write(field, "An option of mine.")
+    field = page.locator("#jobs .lf-options-write leaf-text")
+    write(field, "An answer of mine.")
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(field).to_be_focused()
-    expect(field).to_have_js_property("value", "An option of mine.")
+    expect(field).to_have_js_property("value", "An answer of mine.")
     assert stored_draft_text(page, "general") is None
 
 
@@ -720,7 +958,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     browser, serve
 ):
     """A version behind the newest may lack a box the newest holds, so there Resume
-    writing says the place is unavailable and the words stay in their own draft."""
+    writing says the draft can't be edited there and the words stay in their own draft."""
     edited = '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>'
     older = leaf_page("Added box", '<h1 id="top">Added box</h1><p>The page.</p>')
     first = serve(older)
@@ -735,9 +973,42 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect_panel_says(page, "That writing place is unavailable on this version")
+    expect_panel_says(page, "Draft kept; can't be edited on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
+
+
+def test_a_kept_comment_opens_from_a_pin_below_another_in_its_place(browser, serve):
+    """A comment kept on a heading, in a section that has a thread, has the second pin on
+    its line. A press on it opens the comment, however long the button is down, with no
+    empty box coming up under the pointer meanwhile."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Work",
+                '<h1>Work</h1><section id="work"><h2 id="everyday">Everyday work</h2>'
+                "<p>What a day holds.</p></section>",
+            ),
+            events=[_comment_on("work")],
+        ),
+    )
+    resized(page, 1440, 900)
+    compose(page, "#everyday", "Which days?")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.reload()
+    pin = page.locator('[data-lf-margin-for="everyday"] .lf-margin-marker')
+    expect(pin).to_be_visible()
+    rendered(page)
+    pin.hover()
+    page.mouse.down()
+    rendered(page)
+    rendered(page)
+    page.mouse.up()
+    editor = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "Which days?")
 
 
 @pytest.mark.parametrize("keyboard", ["desktop", "touch", "android"])
@@ -806,40 +1077,14 @@ PLACEHOLDER_SHOWN = """hint => {
     ),
   };
 }"""
-NEW_LINE = re.compile(r"· New line (⇧|Shift\+)⏎")
 
 
-def test_a_focused_box_that_holds_lines_says_which_key_makes_one(browser, serve):
-    """Return sends, so a focused box that holds lines says the key for a new line
-    beside its send key, and a writer meets it before a Return sends half a message.
-    An option's one-line field, where Return only adds, says none."""
-    page = open_page(browser, serve(QUESTION_PAGE))
-    page_comment(page)
-    hint = page.locator(".lf-fp-field .lf-compose-placeholder")
-    shown = hint.evaluate(PLACEHOLDER_SHOWN)
-    assert len(shown["parts"]) == 3 and NEW_LINE.fullmatch(shown["parts"][2]), shown
-
-    field = page.locator("#jobs .lf-another leaf-text")
-    field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
-    shown = field.locator(".lf-compose-placeholder").evaluate(PLACEHOLDER_SHOWN)
-    assert shown["parts"] == ["Add another option…", "⏎"], shown
-
-
-def test_a_narrow_box_keeps_its_label_whole_and_drops_its_new_line_key(browser, serve):
-    """Where a box is narrow, its label stands whole and the new-line key goes whole,
-    since a label cut to keep a key names nothing, and nothing the placeholder shows
-    stands on the field's actions: the panel's page comment, whose Comment… leaves room
-    for both keys at a phone's width, and the comment box a widget seats, whose actions
-    stand in its corner and leave room there for the label and the send key alone."""
+def test_a_placeholder_keeps_its_label_whole_and_off_its_actions(browser, serve):
+    """The comment box a widget seats, whose actions stand in its corner, leaves room at
+    a phone's width for its whole label and its send key, since a label cut to keep a key
+    names nothing, and nothing the placeholder shows stands on the field's actions."""
     context = browser.new_context(viewport={"width": 430, "height": 700})
     page = open_page(browser, serve(SEATED_QUESTION_PAGE), context=context)
-    page_comment(page)
-    hint = page.locator(".lf-fp-field .lf-compose-placeholder")
-    shown = hint.evaluate(PLACEHOLDER_SHOWN)
-    assert NEW_LINE.fullmatch(shown["parts"][-1]), shown
-    assert not shown["covers"], shown
-
     _seat, box = open_seat_box(page, "#jobs")
     shown = box.locator(".lf-compose-placeholder").evaluate(PLACEHOLDER_SHOWN)
     assert not shown["shortened"] and shown["parts"][-1] == "⏎", shown
@@ -926,7 +1171,38 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     # last row is the next row, drawn once its first word comes.
     write(field, "| a | b |\n| - | - |\n| x | y |")
     field.press("Shift+Enter")
-    assert reading()[2]["cells"] == ["|x", "|y|"], reading()
+    assert reading()[2]["cells"] == ["| x", "| y|"], reading()
     page.keyboard.type("z")
     assert reading()[-1]["cells"] == ["z"], reading()
     cdp.detach()
+
+
+def test_a_long_draft_reopens_where_the_user_was_in_it(browser, serve):
+    """The user puts a long draft away with the caret in view and comes back to it: the
+    field shows the same lines, with the caret and the history they left."""
+    page = open_page(browser, serve(LONG_PAGE, comments=True))
+    resized(page, 1280, 700)
+    select_words(page, "#p0")
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_visible()
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.insert_text("\n".join(f"Line {n} of the draft." for n in range(60)))
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    scroll_settled(page)
+    rendered(page)
+    stands = "field => [field.selectionStart, field.scrollTop, field.value]"
+    left = field.evaluate(stands)
+    assert left[1] > 0, "the draft is long enough to scroll its field"
+
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(field).to_be_focused()
+    scroll_settled(page)
+    rendered(page)
+    assert field.evaluate(stands) == left
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field).to_have_js_property("value", "")

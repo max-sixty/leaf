@@ -300,12 +300,13 @@ function hintMap(t, names) {
 }
 
 // Whether `chip` shows: it is seated in a home, and neither its seat, which its placement
-// hides where it found no room, nor the chip, which the map hides where it doesn't
-// show, is hidden.
+// hides where it found no room unless the walk stands on it (chrome.css), nor the chip,
+// which the map hides where it doesn't show, is hidden.
 const shows = (chip) =>
   !chip.closest(".lf-paint-unplaced") &&
   chip.style.visibility !== "hidden" &&
-  chip.closest(".lf-chip-seat").style.visibility !== "hidden";
+  (chip.classList.contains("lf-current") ||
+    chip.closest(".lf-chip-seat").style.visibility !== "hidden");
 
 // A scroll lasts from its `scroll` event to its `scrollend`, which the case sends or
 // its end does. The page also ends a scroll that no `scrollend` closes once its clock
@@ -366,7 +367,7 @@ test("a letter typed before the scene is drawn reads the map at once, and holds 
   const armed = map.session.arm();
   map.session.type("d");
   assert.equal(map.reads(), 1);
-  assert.equal(await map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets left.");
   await armed;
   assert.equal(map.reads(), 1);
   await map.paint();
@@ -396,7 +397,7 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
 
   map.session.type("d");
-  assert.equal(await map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets left.");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 

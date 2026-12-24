@@ -16,6 +16,7 @@ from interact_support import (
     STATED_TIMEOUT,
     WIDGET_FIXTURES,
     add_test_widget,
+    composed_sheet,
     element_declaration,
     running_http_server,
     write_handover,
@@ -25,7 +26,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
     live_url,
-    panel_comment,
 )
 from render_cases_layout import (
     CODE_CONTROL_PAGE,
@@ -47,6 +47,8 @@ from render_cases_widgets import (
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     TOKEN,
     _traffic,
@@ -55,6 +57,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    holding,
     leaf_page,
     left_alone,
     live_counts,
@@ -93,8 +96,8 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.widget_quality import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
-from leaf.source import layer as layer_model
 from leaf.source import render_probes as render_probes_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
@@ -153,7 +156,6 @@ def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
         page = open_render_page(browser.unwatched)
         page.goto(preview)
         wait_until_ready(page, fixed_server=True)
-        render_check_scheme.answer_reports(page)
         with render_check_scheme.holding_presses(page):
             with page.expect_request("**/api/event"):
                 page.evaluate(_POST_ACTION)
@@ -177,7 +179,7 @@ _POST_ACTION = """() => {
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -191,7 +193,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     findings = []
     widget_clicked = []
     posted_events = []
-    subscribe_clicked = []
     hidden_clicked = []
 
     def check_page(page, registry):
@@ -207,12 +208,9 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
         )
-        subscribe_clicked.append(
-            page.evaluate("() => Boolean(window.__subscribeClicked)")
-        )
         hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
-    _, _, completed = render_check_model._render_page(
+    _, completed = render_check_model._render_page(
         browser,
         serve(
             leaf_page(
@@ -338,14 +336,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
 </section>
 <section id="playground-shift-section">
   <lf-group id="shifting-pg-group" label="Pick a policy">
-    <lf-playground id="shifting-pg" submit-label="Use policy">
-      <aside id="shifting-aside">
+    <lf-playground id="shifting-pg" controls="top">
+      <form id="shifting-aside">
         <fieldset>
           <legend>Policy</legend>
           <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
           <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
         </fieldset>
-      </aside>
+      <button>Use policy</button></form>
       <div id="pg-rows">
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
@@ -354,16 +352,17 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
-    <lf-playground id="preset-pg" submit-label="Use preset">
-      <aside id="preset-aside">
-        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
-      </aside>
+    <lf-playground id="preset-pg" controls="top">
+      <form id="preset-aside">
       <lf-playground-preset id="preset-base" label="Base">
         <lf-playground-setting for="scale" value="1"></lf-playground-setting>
       </lf-playground-preset>
       <lf-playground-preset id="preset-tall" label="Tall">
         <lf-playground-setting for="scale" value="3"></lf-playground-setting>
       </lf-playground-preset>
+
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      <button>Use preset</button></form>
       <div id="preset-stage">
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
@@ -372,14 +371,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
-    <lf-playground id="steady-pg" submit-label="Use steady">
-      <aside id="steady-aside">
+    <lf-playground id="steady-pg" controls="top">
+      <form id="steady-aside">
         <fieldset>
           <legend>Mode</legend>
           <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
           <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
         </fieldset>
-      </aside>
+      <button>Use steady</button></form>
       <div id="steady-stage">
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
@@ -400,7 +399,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
 </section>
 <section id="tuning-edge-section">
-  <lf-playground id="wrapped-pg" explore>
+  <lf-playground id="wrapped-pg"><form>
     <div id="wrapped-shell">
       <fieldset id="wrapped-fs">
         <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
@@ -408,30 +407,24 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       </fieldset>
       <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
     </div>
-  </lf-playground>
-  <lf-playground id="rebuild-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="rebuild-pg"><form>
     <div id="rebuild-bar">
       <label><input type="checkbox" id="rebuild-first"> First</label>
       <label><input type="checkbox" id="rebuild-second"> Second</label>
     </div>
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
-  </lf-playground>
-  <lf-playground id="split-cards-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="split-cards-pg"><form>
     <div id="split-cards">
       <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
       <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
     </div>
     <div id="split-spacer" style="block-size: 20px"></div>
     <div id="split-card-stage" style="block-size: 30px">Split stage</div>
-  </lf-playground>
-  <lf-playground id="subscribe-pg" explore>
-    <form id="subscribe-form" action="/subscribe">
-      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
-    </form>
-    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
-  </lf-playground>
-  <lf-playground id="collision-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="collision-pg"><form>
     <div id="idless-btn-group" role="group">
       <button type="button" aria-pressed="true">One</button>
       <button type="button" aria-pressed="false">Two</button>
@@ -439,7 +432,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </div>
     <div id="idless-btn-spacer" style="block-size: 20px"></div>
     <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
-  </lf-playground>
+  </form></lf-playground>
   <section id="same-name-cb-section">
     <form method="dialog" id="same-name-cbs">
       <label><input type="checkbox" name="flag"> Flag 1</label>
@@ -593,9 +586,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     event.currentTarget.setAttribute("aria-pressed", String(next));
     event.currentTarget.textContent = next ? "Stop" : "Compare states";
   });
-  document.getElementById("subscribe-cb").addEventListener("change", () => {
-    window.__subscribeClicked = true;
-  });
   document.getElementById("hidden-stack-fs").addEventListener("change", () => {
     window.__hiddenClicked = true;
   });
@@ -640,7 +630,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert subscribe_clicked == [False]
     assert hidden_clicked == [False]
     # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
     # registered widget views never post or get clicked.
@@ -660,8 +649,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<form id=grow-btn-form>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
-        "<aside id=shifting-aside>",
-        "<header> in <lf-playground id=preset-pg>",
+        "<fieldset> in <form id=shifting-aside>",
+        "<lf-playground-preset id=preset-tall>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -671,7 +660,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<form id=valueless-radios>",
     }, findings
 
-    pg_shift = by_form["<aside id=shifting-aside>"]
+    pg_shift = by_form["<fieldset> in <form id=shifting-aside>"]
     assert pg_shift.severity == "advice"
     assert pg_shift.values["moved"] == "<div id=pg-row-1>"
     assert pg_shift.values["px"] == 60
@@ -679,7 +668,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<header> in <lf-playground id=preset-pg>"]
+    preset_shift = by_form["<lf-playground-preset id=preset-tall>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55
@@ -802,41 +791,6 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
         and "preview switch boom" in str(f)
         for f in reading.failures
     ), reading.failures
-
-
-def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
-    browser, serve
-):
-    """A module that writes an attribute its declaration doesn't name is told, since no
-    version can carry it, unless HTML gives the attribute to every element, as it gives
-    `translate`. A declaration that opens its attribute schema admits attributes it
-    doesn't name, so the gate has nothing to say of the same write."""
-    boxes = {tag: element_declaration(tag) for tag in ("lf-shut-box", "lf-open-box")}
-    boxes["lf-open-box"]["attributes"]["additionalProperties"] = True
-    reading = render_check_model.render_revision(
-        browser,
-        serve(
-            leaf_page(
-                "Boxes",
-                "<h1>Boxes</h1>"
-                + "".join(
-                    f'<{tag} id="{tag.removeprefix("lf-")}"><p>Words.</p></{tag}>'
-                    for tag in boxes
-                ),
-            ),
-            layer_registry=boxes,
-            layer_widgets={
-                f"{tag}.js": (WIDGET_FIXTURES / "mood-writer.js").read_text()
-                for tag in boxes
-            },
-        ),
-        served_timeout_ms=3000,
-    )
-    undeclared = [f for f in reading.findings if f.code == "undeclared-attr"]
-
-    assert [(f.values["tag"], f.values["attr"]) for f in undeclared] == [
-        ("lf-shut-box", "mood")
-    ], reading.findings
 
 
 def _panel(name: str) -> str:
@@ -1052,7 +1006,7 @@ def test_an_unanswered_entry_fails_the_render_check(
         def new_page(self, **options):
             return page
 
-    failures, _, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         ExistingPage(),
         dropped,
         {"width": 1200, "height": 900},
@@ -1061,7 +1015,7 @@ def test_an_unanswered_entry_fails_the_render_check(
     )
     assert asked.is_set(), "the browser never requested the held entry"
     assert completed is False
-    assert [failure.code for failure in failures] == ["no-runtime"]
+    assert [failure.code for failure in failures] == ["not-ready"]
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
@@ -1107,7 +1061,7 @@ def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, se
     controlled = primed(
         browser.unwatched, lambda page: page.set_default_timeout(EXPECTED_STALL_MS)
     )
-    failures, _, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         controlled,
         refused,
         {"width": 1200, "height": 900},
@@ -1178,8 +1132,9 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
 ):
     """Current widget preparation holds readiness; a removed owner's work retires.
 
-    The pure coordinator tests cover ticket supersession. This browser case protects
-    its integration with captured widgets, native removal, and the readiness facade.
+    `tests/runtime/framework-presentation.test.mjs` covers work that ends as other work
+    on its region begins. This browser case protects its integration with captured
+    widgets, native removal, and the readiness facade.
     """
     page = open_page(
         browser,
@@ -1247,31 +1202,28 @@ SAMPLE_FAULT = (
 )
 
 
-def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary, so its
-    issue is the page's, with no place (`DevtoolsIssues`)."""
-    context = browser.new_context()
-    context.route(
-        "http://issue-top.local/**",
-        lambda route: route.fulfill(
-            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
-            content_type="text/html",
-        ),
+def test_a_label_that_labels_no_control_is_reported(browser, serve):
+    source = leaf_page(
+        "Labels",
+        """<h1>Labels</h1>
+<label id="astray" for="email-field">Email</label><input id="email">
+<label id="beside">Fax</label><input id="fax">
+<label for="city">City</label><input id="city">
+<label>Country <input></label>
+<label hidden>Unused</label>
+<label style="visibility: hidden">Unseen</label>
+<label id="size-name">Size</label>
+<div role="listbox" aria-labelledby="other size-name" tabindex="0"></div>""",
     )
-    context.route(
-        "http://issue-other.local/**",
-        lambda route: route.fulfill(
-            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
-            content_type="text/html",
-        ),
+    page = open_page(browser, serve(source))
+    found = render_probes_model.evaluate_probe(page, "deadLabels")
+    assert found == [
+        {"code": "dead-label", "at": "<label id=astray>", "words": "Email"},
+        {"code": "dead-label", "at": "<label id=beside>", "words": "Fax"},
+    ]
+    assert str(Finding.read(found[0])) == (
+        '<label id=astray> says "Email" but labels no control'
     )
-    page = context.new_page()
-    page.goto("http://issue-top.local/")
-    node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
-    expect(node).to_have_count(1)
-    assert node.evaluate(
-        f"node => ({render_check_readings._ISSUE_NODE}).call(node)"
-    ) == {"at": "", "owned": True}
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
@@ -1331,7 +1283,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
     release_answer = threading.Event()
     reload_committed = threading.Event()
     document_path = urlsplit(url).path
-    native_json = http_model.PageEndpoint.json_body
+    native_json = http_model.PageEndpoint.json
 
     def hold_first_event_answer(endpoint, *args, **kwargs):
         if (
@@ -1352,7 +1304,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
             reload_committed.set()
             release_answer.set()
 
-    monkeypatch.setattr(http_model.PageEndpoint, "json_body", hold_first_event_answer)
+    monkeypatch.setattr(http_model.PageEndpoint, "json", hold_first_event_answer)
     page.on("framenavigated", release_after_reload)
     try:
         panel_control(page, "blanket:accept").click()
@@ -1426,21 +1378,23 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
 def test_shadow_stage_withholds_package_transitions_until_presentation(
     browser, serve, tmp_path
 ):
-    """The shared shadow stage suppresses a package transition during arrival."""
+    """The shared shadow stage suppresses a package transition during arrival: while
+    another widget's module holds the page unpresented, and until it presents."""
     theme = tmp_path / "transition-theme"
     theme.mkdir()
     (theme / "widget-shadow.css").write_text(
         ":host(lf-staged) details { transition: color 60s linear; }\n"
     )
     page = browser.new_page()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    module = []
+    page.route(HELD_WIDGET_MODULE, lambda route: module.append(route))
     page.goto(
         serve(
             leaf_page(
                 "Staged disclosure",
                 '<h1 id="t">Staged disclosure</h1><lf-staged id="staged"><details>'
-                "<summary>More</summary><p>Held words.</p></details></lf-staged>",
+                "<summary>More</summary><p>Held words.</p></details></lf-staged>"
+                + HELD_WIDGET,
             ),
             packages=(*EXAMPLE_PACKAGES, "./transition-theme"),
             layer_registry={
@@ -1458,17 +1412,58 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
         ),
         wait_until="load",
     )
-    render_probes_model.wait_for_probe(page, "upgraded")
-    assert held, "the state read completed before the shadow guard was observed"
+    holding(page, module, 1, "the held widget's module")
+    page.wait_for_function(
+        "() => document.querySelector('#staged')?.shadowRoot?.querySelector('details')"
+    )
     assert page.locator("body").get_attribute("data-lf-presented") is None
     transition = """() => getComputedStyle(document.querySelector("#staged")
           .shadowRoot.querySelector("details")).transitionProperty"""
     assert page.evaluate(transition) == "none"
 
-    held.pop().continue_()
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in module:
+        route.continue_()
     wait_until_ready(page)
     assert page.evaluate(transition) == "color"
+
+
+RESIZED_BOX_PAGE = leaf_page(
+    "Resized box",
+    """
+<h1 id="t">Resized box</h1>
+<div style="height: 100px; overflow: hidden"><div id="box" style="height: 40px"></div></div>
+<script>
+let turns = 0;
+window.lfNotices = 0;
+addEventListener("error", (event) => {
+  if (event.message.startsWith("ResizeObserver loop")) window.lfNotices++;
+});
+const box = document.getElementById("box");
+new ResizeObserver(() => {
+  if (turns++ < TURNS) box.style.height = `${40 + turns}px`;
+}).observe(box);
+</script>
+""",
+)
+
+
+@pytest.mark.parametrize("loops", [False, True], ids=["once", "loop"])
+def test_the_render_check_reads_a_resize_loop_from_what_moves(browser, serve, loops):
+    """A script that sizes a box from a ResizeObserver on it has Chrome raise its loop
+    notice on every load, whether the box then rests or never does. Only a box that
+    never rests is a finding."""
+    url = serve(RESIZED_BOX_PAGE.replace("TURNS", "Infinity" if loops else "1"))
+    page = browser.unwatched.new_page()
+    page.goto(url)
+    page.wait_for_function("() => window.lfNotices > 0")
+    page.close()
+
+    findings = render_check_model.render_revision(browser.unwatched, url).findings
+
+    codes = [finding.code for finding in findings]
+    assert codes.count("still-drawing") == loops, findings
+    assert loops or not findings
 
 
 def test_page_navigation_classifies_only_its_resize_notices(browser, serve):
@@ -1582,6 +1577,21 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
     assert "replayProjection" in text, text
 
 
+def test_a_widget_that_throws_on_the_replay_fails_the_check(browser, serve):
+    url = serve(
+        leaf_page(
+            "Replay throws",
+            '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
+        ),
+        layer_registry=REPLAY_THROWS,
+        layer_widgets={
+            "lf-replay-throws.js": (WIDGET_FIXTURES / "replay-throws.js").read_text()
+        },
+    )
+    reading = render_check_model.render_revision(browser.unwatched, url)
+    assert any("replay rejected" in str(f) for f in reading.failures), reading.failures
+
+
 def test_diagrams_preserve_late_state_labels_and_sequence_titles(browser, serve):
     """Both sources keep their words, where a draw can succeed while silently dropping
     them."""
@@ -1692,11 +1702,20 @@ DIAGRAM_FAMILIES = {
 }
 
 
-def _author_callout_writing_an_undeclared_attribute(tmp_path):
-    """A callout whose module writes an attribute its declaration doesn't name, which
-    the gate reads only once the page has replayed its state (`undeclared-attr`)."""
-    add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+def _author_callout_drawing_relative_to_its_dom(tmp_path):
+    """A callout whose module draws another attribute value each time it draws, which
+    the gate reads only once the page has replayed its state (`relative-render`)."""
+    package = tmp_path / ".leaf"
+    callout = add_test_widget(package, "lf-callout", upgrade=True)
+    callout["attributes"]["properties"] |= {
+        "mood": {"type": "string"},
+        "restated": {"type": "boolean"},
+    }
+    callout["verbs"] = {
+        "feel": {"unit": "widget", "record": {"kind": "value", "attr": "mood"}}
+    }
+    (package / "registry.json").write_text(json.dumps({"lf-callout": callout}))
+    (package / "widgets" / "lf-callout.js").write_text(
         (WIDGET_FIXTURES / "mood-writer.js").read_text()
     )
 
@@ -1714,7 +1733,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     browser, serve, tmp_path, monkeypatch, failed_stage, expects_projection
 ):
     monkeypatch.chdir(tmp_path)
-    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    _author_callout_drawing_relative_to_its_dom(tmp_path)
     if failed_stage == "pageSettled":
         probe = render_check_model.wait_for_probe
 
@@ -1735,7 +1754,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
 
         monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
 
-    failures, _notices, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         browser,
         serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
         {"width": 1200, "height": 900},
@@ -1745,8 +1764,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
 
     assert completed is True
     codes = {failure.code for failure in failures}
-    assert ("undeclared-attr" in codes) is expects_projection
-    assert ("never-settled" in codes) is (failed_stage == "pageSettled")
+    assert ("relative-render" in codes) is expects_projection
 
 
 def test_a_page_whose_rendering_never_settles_is_read_no_further(
@@ -1756,7 +1774,7 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
     page whose rendering never does fails on the stage it never reached, rather than
     on the first reading's own wait running out."""
     monkeypatch.chdir(tmp_path)
-    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    _author_callout_drawing_relative_to_its_dom(tmp_path)
     ready = render_check_model.wait_until_ready
 
     def unready(page, *args, through=None, **kwargs):
@@ -1766,7 +1784,7 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
 
     monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
 
-    failures, _notices, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         browser,
         serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
         {"width": 1200, "height": 900},
@@ -1799,7 +1817,7 @@ def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
         )
     )
 
-    found, _notices, completed = render_check_model._render_page(
+    found, completed = render_check_model._render_page(
         browser, url, {"width": 1200, "height": 900}, 30_000, []
     )
 
@@ -1899,8 +1917,8 @@ def test_a_pane_compares_its_words_without_its_opaque_children_rendered_data(
         "</pre></lf-diff></div><footer>Tests not run</footer></lf-pane>",
     )
     page = open_page(browser, live_url(serve(source, packages=("diff", "file-tree"))))
-    # The pane's prose, without its opaque children's rendered data, owns what its
-    # change's card says of a revision.
+    # The pane's header and footer each own their words, and its opaque children's
+    # rendered data, unchanged between them, is on neither change's card.
     stamp_page(
         serve.page_dir,
         source.replace(">Patch</header>", ">xxx  </header>").replace(
@@ -1910,15 +1928,19 @@ def test_a_pane_compares_its_words_without_its_opaque_children_rendered_data(
     )
     wait_for_revision(page, 2)
     compare_with(page, 1)
-    change = page.locator('[data-lf-margin-for="code"] [data-lf-kinds~="change"]')
-    change.click()
+    marked = page.locator("[data-lf-ins-block]")
+    expect(marked).to_have_text([re.compile("xxx"), re.compile("yyy")])
     card = page.locator("#lf-change-card")
-    expect(card.locator("del")).to_have_text("Patch Tests not run")
-    expect(card.locator("ins")).to_have_text(re.compile(r"^\s*xxx\s+yyy\s*$"))
-    expect(card).not_to_contain_text("diff --git")
-    expect(card).not_to_contain_text("UNCHANGED DRAWING")
-    change.click()
-    expect(card).to_have_count(0)
+    changes = page.locator('.lf-margin-marker[data-lf-kinds~="change"]')
+    expect(changes).to_have_count(2)
+    for at, (was, now) in enumerate((("Patch", "xxx"), ("Tests not run", "yyy"))):
+        changes.nth(at).click()
+        expect(card.locator("del")).to_have_text(was)
+        expect(card.locator("ins")).to_have_text(now)
+        expect(card).not_to_contain_text("diff --git")
+        expect(card).not_to_contain_text("UNCHANGED DRAWING")
+        page.keyboard.press("Escape")
+        expect(card).to_have_count(0)
     expect(page.locator("#code > header")).to_have_text("xxx")
 
 
@@ -2679,18 +2701,17 @@ def typed_box_findings(page):
 
 # Every widget tag declared by the base layer or a bundled package.
 BUNDLED_WIDGET_TAGS = {
-    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(package)
+    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(read_package(package))
 }
 
 
 def unshown_key_findings(page, source):
-    """Each command in a widget that declares context keys the page never shows
-    (`shows-context-keys`, widget_quality.py), in the page and each Leaf document it
-    frames. A worked example shows one state of its widget, and a command a widget
+    """Each command in a widget that declares context keys the page never shows, in the
+    page and each Leaf document it frames. A worked example shows one state of its widget, and a command a widget
     declares only in another, such as a multiple-choice question's Done, goes unseen
     there; the corpus holds those states."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2709,16 +2730,13 @@ def unshown_key_findings(page, source):
 
 
 def held_scroller_findings(page, source):
-    """Each box in a widget that holds its own height and scrolls inside it
-    (`grows-with-content`, widget_quality.py), in the page and each Leaf document it
-    frames. `package check --render` reads a widget's worked example, which carries no
-    data, so a box that holds its height only once rows arrive goes unseen there; the
-    corpus gives the widgets their data. A widget is one a bundled package or the page's
+    """Each box in a widget that holds its own height and scrolls inside it, in the page
+    and each Leaf document it frames. A widget is one a bundled package or the page's
     own package declares. A box the page or a Layout bounds on purpose declares
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -3058,9 +3076,12 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
     other way to be checked."""
     registry = incoming_registry(
         [
-            schema_model.ASSETS,
-            schema_model.DEFAULT_PACKAGE,
-            COMMAND_HUB_PACKAGE,
+            read_package(root)
+            for root in (
+                schema_model.ASSETS,
+                schema_model.DEFAULT_PACKAGE,
+                COMMAND_HUB_PACKAGE,
+            )
         ]
     )
     idioms = [
@@ -3182,9 +3203,7 @@ AIM_FLOOR_RULE = "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floo
 
 
 def aim_selectors():
-    sheet = layer_model.stylesheet(
-        schema_model.ASSETS / "shadow.css", schema_model.ASSETS
-    )
+    sheet = composed_sheet(schema_model.ASSETS / "shadow.css", schema_model.ASSETS)
     rules = [
         rule
         for rule in tinycss2.parse_stylesheet(
@@ -3257,8 +3276,8 @@ def adopted_sheet_findings(page):
     order alone. Zero of them is the contract: what the runtime lays over the page has
     to beat page and widget alike, and it must do that on its selectors rather than on
     where it is delivered. The chrome's guard (styles/chrome-guard.css) is the one rule
-    built to win by delivery: it weighs one class and rolls back a page rule of that
-    weight by standing after it.
+    built to win by delivery: it rolls back a page rule of its own weight by standing
+    after it.
 
     Layer order is the one other thing the move could reverse. A module sheet adopted
     first names `lf-base` before chrome.css names `lf-reset`, so the copy opens with the
@@ -3524,33 +3543,32 @@ def test_a_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar(
     browser, serve
 ):
     """macOS draws an overlay scrollbar over a scroller's own block end and widens it to
-    a 15px track under the pointer, so a thread's code block, 8px of padding under its
-    last line, would lose half that line to the bar the moment the user reached for it.
-    A table, or a code block that keeps its lines (`white-space: pre`) where the theme
-    would wrap them, scrolls sideways and keeps 15px clear under its last line,
+    a 15px track under the pointer, so a code block, 8px of padding under its last
+    line, would lose half that line to the bar the moment the user reached for it.
+    A table, or a code block whose author keeps its lines (`white-space: pre`) where the
+    theme would wrap them, scrolls sideways and keeps 15px clear under its last line,
     and the room costs it none of its width: a block child would drop the code block's
     inline-end padding from what it scrolls, enough to stop a block that overflowed by
     less than that and loop. One that fits keeps the same clearance, so becoming
     scrollable never moves the following content a frame after layout."""
-    url = serve(WIDE_TABLE_PAGE)
     wide = "word " * 60
-    root = panel_comment(
-        serve.page_dir,
-        "A wide block that keeps its lines:\n\n"
-        f'<pre style="white-space: pre"><code>{wide}\n{wide}</code></pre>'
-        "\n\nAnd one that fits:\n\n```\nshort\n```",
-        {"element": "p"},
-        author="agent",
+    page = open_page(
+        browser,
+        serve(
+            WIDE_TABLE_PAGE.replace(
+                "</table>",
+                f"""</table>
+<pre id="keeps" style="white-space: pre"><code>{wide}\n{wide}</code></pre>
+<pre id="fits"><code>short</code></pre>""",
+            )
+        ),
     )
-    page = open_page(browser, url)
-    open_panel_thread(page, root)
     measured = page.evaluate(
         """() => {
         const read = """
         + TEXT_CLEAR_OF_BAR
         + """;
-        const [wide, fits] = document.querySelectorAll(
-          '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre');
+        const [wide, fits] = document.querySelectorAll('#keeps, #fits');
         const reading = { table: read(document.querySelector('#sessions')),
                           wide: read(wide), fits: read(fits),
                           fitsPad: parseFloat(getComputedStyle(fits).paddingBottom),
@@ -3634,21 +3652,21 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
     ("browser_fixture", "track"),
     [("browser", 0), ("scrollbar_browser", 15), ("scrollbar_browser", 20)],
 )
-def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
+def test_a_drawn_diagram_keeps_clear_of_its_scrollbar(
     request, serve, browser_fixture, track
 ):
-    """The diagram fits standard tracks; a wider native track grows without clipping.
+    """A diagram too wide for its box scrolls without its scrollbar covering the drawing.
 
-    An ample authored reservation is stable through startup on either platform's
-    font metrics. Removing it exposes the natural drawing and native track sizes;
-    the overlay and classic track share the drawing's own blank bottom padding.
+    The overlay and a classic track up to 15px take the drawing's own blank bottom
+    padding, and a wider track grows the box by the rest. Paper has no scrollbar, so the
+    box there is the drawing's height.
     """
     source = named_source("security-boundary").read_text()
-    # The example's chain fits any column it is laid out for; a row of six calls
+    # The page's chain fits any column it is laid out for; a row of six calls
     # still runs past a 678px viewport and scrolls, which this test needs.
     source, drawn = re.subn(
-        r'(id="security-before-flow") data-height="449"(>\s*<pre>).*?</pre>',
-        lambda m: f'{m[1]} data-height="240"{m[2]}\n{FAN_OUT}</pre>',
+        r'(id="security-before-flow">\s*<pre>).*?</pre>',
+        lambda m: f"{m[1]}\n{FAN_OUT}</pre>",
         source,
         count=1,
         flags=re.S,
@@ -3663,73 +3681,29 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     page = request.getfixturevalue(browser_fixture).new_page(
         viewport={"width": 678, "height": 900}
     )
-    page.add_init_script("""window.diagramFrames = [];
-      function read() {
-        const box = document.querySelector('#security-before-flow');
-        const following = document.querySelector('#security-counterexample');
-        if(box && following) {
-          const svg=box.querySelector('svg');
-          const scroller=box.querySelector('.lf-diagram-drawing') ?? box;
-          const ink=svg?.getBBox({stroke:true});
-          const bottom=ink && new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
-          window.diagramFrames.push({drawn:!!svg,visible:box.checkVisibility({visibilityProperty:true}),
-            height:box.getBoundingClientRect().height,
-            following:following.getBoundingClientRect().top,
-            track:scroller.offsetHeight-scroller.clientHeight,
-            clear:svg ? box.getBoundingClientRect().bottom-bottom : null});
-        }
-        if(!window.diagramFramesDone) requestAnimationFrame(read);
-      }
-      requestAnimationFrame(read);
-    """)
-    render_probes_model.install_driver(page)
     page.goto(serve(source))
     wait_until_ready(page)
-    frames = page.evaluate("""async () => {
-      for(let i=0;i<3;i++) await new Promise(requestAnimationFrame);
-      window.diagramFramesDone=true;
-      return window.diagramFrames;
-    }""")
-    frames = [frame for frame in frames if frame["visible"]]
-    assert frames, frames
-    assert frames[-1]["drawn"], frames
-    assert frames[-1]["track"] == track, frames
-    assert frames[-1]["clear"] >= max(15, track + 1), frames
-    assert {frame["height"] for frame in frames} == {240}, frames
-    assert len({frame["following"] for frame in frames}) == 1, frames
-    # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it. Each reading authors
-    # the diagram's `data-height` in its place.
-    reservations = page.locator("#security-before-flow").evaluate("""box => {
-      const svg=box.querySelector('svg');
-      box.removeAttribute('data-height');
-      const natural=svg.getBoundingClientRect().height;
-      return [null, natural - 16, natural + 100].map(height=>{
-        if (height === null) box.removeAttribute('data-height');
-        else box.setAttribute('data-height', String(height));
-        const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
-        const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
-        return {height:bounds.height,svg:svg.getBoundingClientRect().height,
-          clear:bounds.bottom-bottom};
-      });
-    }""")
-    natural = reservations[0]["svg"]
-    height = natural + max(0, track - 15)
-    assert 0 < height < 240, reservations
-    assert [reading["height"] for reading in reservations] == [
-        height,
-        height,
-        natural + 100,
-    ]
-    assert {reading["svg"] for reading in reservations} == {natural}
-    assert all(reading["clear"] >= max(15, track + 1) for reading in reservations), (
-        reservations
-    )
+    diagram = page.locator("#security-before-flow")
+    expect(diagram.locator("svg")).to_be_visible()
+    read = """box => {
+      const svg = box.querySelector('svg');
+      const scroller = box.querySelector('.lf-diagram-drawing');
+      const ink = svg.getBBox({stroke: true});
+      const bottom = new DOMPoint(ink.x, ink.y + ink.height)
+        .matrixTransform(svg.getScreenCTM()).y;
+      const bounds = box.getBoundingClientRect();
+      return {height: bounds.height, svg: svg.getBoundingClientRect().height,
+        track: scroller.offsetHeight - scroller.clientHeight,
+        scrolls: scroller.scrollWidth > scroller.clientWidth,
+        clear: bounds.bottom - bottom};
+    }"""
+    drawn = diagram.evaluate(read)
+    assert drawn["scrolls"], drawn
+    assert drawn["track"] == track, drawn
+    assert drawn["clear"] >= max(15, track + 1), drawn
+    assert drawn["height"] == drawn["svg"] + max(0, track - 15), drawn
     page.emulate_media(media="print")
-    printed = page.locator("#security-before-flow").evaluate("""box => ({
-      height:box.getBoundingClientRect().height,
-      svg:box.querySelector('svg').getBoundingClientRect().height
-    })""")
+    printed = diagram.evaluate(read)
     assert printed["height"] == printed["svg"], printed
 
 
@@ -3743,24 +3717,17 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         leaf_page(
             "Wide calls",
             '<h1 id="t">Call change</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),
     )
     wide = "_".join(["argument"] * 40)
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "calls-data",
-        call_diff(
-            call_node(
-                "changed()",
-                "app.py",
-                1,
-                children=[call_node(f"{wide}()", "app.py", 2, status="added")],
-            )
-        ),
-    )
+    # A call's name wraps, so only calls nested past the tree's width make it scroll.
+    calls = call_node("last()", "app.py", 2, status="added")
+    for depth in range(60):
+        calls = call_node(f"call_{depth}()", "app.py", 1, children=[calls])
+    page_data_model.cmd_data_set(serve.page_dir, "calls-data", call_diff(calls))
     page_data_model.cmd_data_set(
         serve.page_dir,
         "patch-data",
@@ -4151,8 +4118,8 @@ def test_misplaced_boxes_checks_page_overflow_but_not_an_authored_scroller(
 
 def test_declared_space_names_containing_holders_as_advice(browser, serve):
     """An authored or declared breakout names the containers withholding its tracks.
-    Shared flows, already allocated room, ordinary tables and workspace cells keep
-    their intended containment without a warning."""
+    Shared flows, already allocated room, ordinary tables, code listings and workspace
+    cells keep their intended containment without a warning."""
     source = leaf_page(
         "Contained exhibits",
         """<div class="layout-column">
@@ -4167,6 +4134,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
 +new
 </pre></lf-diff>
             <table id="ordinary-table"><tr><td>Ordinary evidence</td></tr></table>
+            <lf-code id="listing"><pre>return "cedar"</pre></lf-code>
           </div>
           <aside id="framed" class="lf-callout">
             <table id="framed-table" data-width="wide"><tr><td>Framed evidence.</td></tr></table>
@@ -4282,7 +4250,8 @@ def test_the_sweep_reads_each_width_as_a_load_there_shows_it(browser, serve):
 
 
 def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, serve):
-    """Blank padding may cross the content edge; paint and words still may not."""
+    """Blank padding may cross the content edge, or the edge of a box that clips it;
+    paint and words still may not."""
     source = leaf_page(
         "Room for focus",
         """
@@ -4293,6 +4262,8 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
 <div id="bordered" class="probe" style="border: 1px solid">Border.</div>
 <div id="indented" class="probe" style="text-indent: -16px">Words outside.</div>
 <div id="child-room" class="probe" style="overflow: auto"><p id="child" style="transform: translateX(-16px)">Child outside.</p></div>
+<div style="overflow: hidden"><div id="held-room" class="probe"><p>Reading stays in the box.</p></div>
+<div id="held-tint" class="probe" style="background: #eee">Tint.</div></div>
 """,
         layout="workspace",
         head="<style>.probe { margin-inline: -8px; padding-inline: 8px; }</style>",
@@ -4300,6 +4271,7 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
     page = open_page(browser, serve(source))
     findings = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     assert sorted((finding["code"], finding["at"]) for finding in findings) == [
+        ("clipped-out", "<div id=held-tint>"),
         ("clipped-out", "<p id=child>"),
         ("past-column", "<div id=bordered>"),
         ("past-column", "<div id=indented>"),
@@ -4311,12 +4283,15 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
 def test_a_turned_box_clips_its_contents_to_its_turned_band(browser, serve):
     """A box turned a quarter shows across what it holds down, so what it clips to is
     the box its turned padding box covers (dom/geometry.js, `shownBand`): words it shows
-    whole are not clipped out, and words held past its foot are."""
+    whole are not clipped out, and words held past its foot are. A box that isn't shown
+    cuts nothing."""
     source = leaf_page(
         "Turned column",
         """<h1>Turned column</h1>
 <div id="turned"><p id="whole">Words the turned box shows whole.</p>
-<p id="cut">Words past its foot.</p></div>""",
+<p id="cut">Words past its foot.</p></div>
+<p id="unseen" style="visibility: hidden; overflow: hidden; width: 4em; white-space: nowrap">
+Words that aren't shown at all.</p>""",
         head="""<style>
 #turned { box-sizing: content-box; width: 100px; height: 400px; border: 10px solid;
   overflow: hidden; rotate: 90deg; margin: -140px auto; }
@@ -4458,8 +4433,7 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     `min-width: 0` first and keeps the other remedies after it; a box the page sized,
     and an item whose minimum the page set, are offered only the other remedies.
     Non-replaced inline elements and non-root SVG descendants carry `kind` so their
-    remedy matches what applies to them (distinguishing an inline element widened by an
-    atomic child from text wrapping), while root `<svg>` and replaced elements stay
+    remedy matches what applies to them, while root `<svg>` and replaced elements stay
     untagged."""
     line = '<div style="overflow-x: auto"><span style="white-space: nowrap">' + (
         "2026-11-05T13:04:22Z INFO worker-7 shipped batch 4412 to the export bucket"
@@ -4493,33 +4467,23 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     resized(page, 390, 844)
     misplaced = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     past = {m["at"]: m for m in misplaced if m["code"] == "past-column"}
-    assert {
-        at: (m.get("item"), m.get("kind"), m.get("child")) for at, m in past.items()
-    } == {
-        "<div id=flexed>": ("flex", None, None),
-        "<p id=beside>": ("flex", None, None),
-        "<div id=tracked>": ("grid", None, None),
-        "<p id=track-beside>": ("grid", None, None),
-        "<div id=minimum>": (None, None, None),
-        "<div id=sized>": (None, None, None),
-        "<a id=long-link>": (None, "inline", None),
-        "<a id=nowrap-child>": (None, "inline", None),
-        "<a id=link-with-icon>": (None, "inline", None),
-        "<a id=contents-link>": (None, "inline", None),
-        "<a id=img-link>": (None, "inline-child", "<img> in <a id=img-link>"),
-        "<span id=inline-block-wrap>": (
-            None,
-            "inline-child",
-            "<span> in <span id=inline-block-wrap>",
-        ),
-        "<a id=nested-atomic>": (
-            None,
-            "inline-child",
-            "<canvas> in <a id=nested-atomic>",
-        ),
-        "<text id=edge-label>": (None, "svg-child", None),
-        "<svg id=wide-svg>": (None, None, None),
-        "<canvas id=wide-canvas>": (None, None, None),
+    assert {at: (m.get("item"), m.get("kind")) for at, m in past.items()} == {
+        "<div id=flexed>": ("flex", None),
+        "<p id=beside>": ("flex", None),
+        "<div id=tracked>": ("grid", None),
+        "<p id=track-beside>": ("grid", None),
+        "<div id=minimum>": (None, None),
+        "<div id=sized>": (None, None),
+        "<a id=long-link>": (None, "inline"),
+        "<a id=nowrap-child>": (None, "inline"),
+        "<a id=link-with-icon>": (None, "inline"),
+        "<a id=contents-link>": (None, "inline"),
+        "<a id=img-link>": (None, "inline"),
+        "<span id=inline-block-wrap>": (None, "inline"),
+        "<a id=nested-atomic>": (None, "inline"),
+        "<text id=edge-label>": (None, "svg-child"),
+        "<svg id=wide-svg>": (None, None),
+        "<canvas id=wide-canvas>": (None, None),
     }, misplaced
     offered = str(Finding.read(past["<div id=flexed>"]))
     assert offered.index("min-width: 0") < offered.index('data-width="wide"'), offered
@@ -4531,7 +4495,8 @@ def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
 ):
     """When the root scrollport overflows sideways, `geometryReading` names up to three
     deepest unclipped page elements reaching past its scrollable edge (crossing open
-    shadow roots and reading overflowing direct text), ignoring children clipped inside
+    shadow roots and reading overflowing direct text), leaving out those inside a
+    misplaced box that reaches as far, and ignoring children clipped inside
     a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
     leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
     integer."""
@@ -4594,10 +4559,23 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
     widest = reading["widest"]
     assert [entry["at"] for entry in widest] == [
         "<pre id=capture-lines>",
-        "<div id=deep-child>",
         "<p id=nowrap-line>",
     ], widest
-    assert widest[0]["past"] >= widest[1]["past"] >= widest[2]["past"] > 0, widest
+    assert widest[0]["past"] >= widest[1]["past"] > 0, widest
+    # The boxes that stand out themselves are each told to the author as `past-column`.
+    assert {"<div id=padded-wrap>", "<div id=fourth-spill>"} <= {
+        entry["at"] for entry in reading["misplaced"]
+    }, reading["misplaced"]
+
+    with subtests.test("named boxes that take the page out leave nothing to say"):
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = true;
+        }""")
+        named = render_probes_model.evaluate_probe(page, "geometryReading", [])
+        assert named["overflow"] > 0 and "widest" not in named, named
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = false;
+        }""")
 
     with subtests.test("scrolled away from zero keeps the same reach"):
         page.evaluate("() => window.scrollTo({ left: 120, behavior: 'instant' })")
@@ -4621,9 +4599,37 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
         )
         assert rtl_reading["overflow"] > 0, rtl_reading
         assert [e["at"] for e in rtl_reading["widest"]] == [
-            "<div id=rtl-left>",
             "<div id=fixed-in-transform>",
         ], rtl_reading["widest"]
+
+
+def test_text_past_a_misplaced_box_is_a_finding_of_its_own(browser, serve):
+    line = "unbroken-overflow-token-" * 6
+    source = leaf_page(
+        "Text past its box",
+        f'<h1>Text past its box</h1><p id="line">{line}</p>',
+        head="<style>#line { white-space: nowrap; width: 700px; }</style>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+
+    def reading():
+        return render_probes_model.evaluate_probe(page, "geometryReading", [])
+
+    both = reading()
+    assert [(f["code"], f["at"]) for f in both["misplaced"]] == [
+        ("past-column", "<p id=line>")
+    ]
+    assert [w["at"] for w in both["widest"]] == ["<p id=line>"], both
+    page.locator("#line").evaluate("(line) => { line.style.width = 'auto'; }")
+    fitted = reading()
+    assert not fitted["misplaced"], fitted
+    assert fitted["widest"] == both["widest"]
+    page.locator("#line").evaluate(
+        "(line) => { line.style.cssText = 'width: 700px; white-space: normal;'; }"
+    )
+    box = reading()
+    assert box["misplaced"] and "widest" not in box, box
 
 
 def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve):
@@ -5147,8 +5153,8 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     phone's window its last column stands past the right edge. The page scrolls sideways
     to it, as on the open web: a wheel over the table brings that column into view. Were
     the live root to clip sideways overflow, the wheel would move the page nowhere and
-    the column could not be reached. `page check --render` still refuses such a page
-    (`page-scrolls`)."""
+    the column could not be reached. `page check --render` still tells the author what
+    takes the page out."""
     page = open_page(
         browser,
         serve(

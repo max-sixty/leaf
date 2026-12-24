@@ -1,6 +1,7 @@
 /* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
    document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
-   incoming `Source` revisions directly by key and reference equality, and running
+   incoming `Source` revisions directly by key and reference equality, saying which
+   source the root has drawn as each draw commits (`SourceDrawn`), and running
    authored scripts into `<head>` once the page it drew stands.
 
    Walks `<template id="lf-source">.content` or detached revision HTML into immutable
@@ -8,13 +9,22 @@
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
    before them and the one fact that they have run its own (`runHeadScripts`). Compare
-   and `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
-import { walkSource,                      } from "../readings/authored-tree.js";
+   and a revision's plan (`planRevision`) locate live elements by the Source each was
+   drawn from (`drawnFrom`). */
+import {
+  flushSubscription,
+  walkSource,
+
+} from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
+  indexSourceById,
   PAGE_OUTPUT_SCOPE,
   pageScriptsRan,
+  pageSourceAtom,
+  pageSourceDrawn,
   sealed,
+  sourceKeysOf,
 
 
 } from "../state/page-source.js";
@@ -23,14 +33,9 @@ import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
+import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
-import {
-  drawnAnew,
-  matchSourceElements,
-  reviseSource,
-  sameSource,
-
-} from "./source-revision.js";
+import { reviseSource,            } from "./source-revision.js";
 
 // ---------- source construction ----------
 
@@ -57,65 +62,13 @@ export function buildPageSource(root            )                        {
   });
 }
 
-// ---------- retention check (for IME / comment box deferral) ----------
+// ---------- a revision's plan ----------
 
-const findPath = (
-  nodes                       ,
-  target               ,
-)                         => {
-  for (const node of nodes) {
-    if (typeof node === "string") continue;
-    if (node === target) return [node];
-    const sub = findPath(node.children, target);
-    if (sub) return [node, ...sub];
-  }
-  return null;
-};
-
-/** Whether drawing `after` in place of `before` leaves `node` intact for the user. */
-export function retains(
-  before                       ,
-  after                       ,
-  node                         ,
-  roots       ,
-)          {
-  if (!node?.isConnected) return false;
-  let at              = node;
-  let drawn                           ;
-  while (at) {
-    const src = drawnFrom(at);
-    if (src) {
-      drawn = src;
-      break;
-    }
-    at = at.parentNode;
-  }
-  if (!drawn) return true;
-  const chain = findPath(before, drawn);
-  if (!chain) return false;
-  let prevChildren                        = before;
-  let nextChildren                        = after;
-  for (const step of chain) {
-    const matches = matchSourceElements(prevChildren, nextChildren, roots);
-    let next                           ;
-    for (const [candidate, matched] of matches) {
-      if (matched === step) {
-        next = candidate;
-        break;
-      }
-    }
-    if (!next) return false;
-    if (sameSource(step, next, roots)) return true;
-    if (drawnAnew(step, next)) return false;
-    prevChildren = step.children;
-    nextChildren = next.children;
-  }
-  return node !== at;
-}
-
-/** The tree a revision from `currentNodes` to `nextNodes` draws, and whether drawing it
- *  keeps an element the page shows now. Effect UI keeps an element whose source node
- *  keeps its key, and the markup inside one whose source node is unchanged;
+/** The tree a revision from `currentNodes` to `nextNodes` draws, and what drawing it
+ *  leaves of the page shown now: whether it keeps an element (`keeps`), and whether a
+ *  node stands through it as the user has it (`intact`), which the revision's admission
+ *  asks of where the user works (features/version.js). Effect UI keeps an element whose
+ *  source node keeps its key, and the markup inside one whose source node is unchanged;
  *  `reviseSource` keeps a prior key only beneath kept ancestors. */
 export function planRevision(
   currentNodes                       ,
@@ -123,30 +76,65 @@ export function planRevision(
   roots       ,
 ) {
   const nodes = reviseSource(currentNodes, nextNodes, roots);
-  const kept = new Set               ();
-  const keys = new Set         ();
-  const visit = (list                       ) => {
-    for (const node of list) {
-      if (typeof node === "string") continue;
-      kept.add(node);
-      keys.add(node.key);
-      visit(node.children);
-    }
-  };
-  visit(nodes);
-  const keeps = (element         ) => {
-    for (
-      let at              = element;
-      at;
-      at = at instanceof ShadowRoot ? at.host : at.parentNode
-    ) {
+  const drawnByKey = sourceKeysOf(indexSourceById(nodes));
+  // The nearest element at or over `node` that Source drew, out through shadow roots.
+  const drawnOver = (node      ) => {
+    for (let at              = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      if (src) return at === element ? keys.has(src.key) : kept.has(src);
+      if (src) return { at, src };
     }
-    return false;
+    return null;
   };
-  return { nodes, keeps };
+  const keeps = (element         ) => {
+    const drawn = drawnOver(element);
+    if (!drawn) return false;
+    const next = drawnByKey.get(drawn.src.key);
+    return drawn.at === element ? next !== undefined : next === drawn.src;
+  };
+  // An element Source drew is intact where its Source is unchanged. What else stands
+  // inside one, drawn by a widget's module, a page script or the element's own markup,
+  // is intact where the revision keeps the element with its markup and its declared
+  // shadow root's unchanged, since a draw that changes either sets it whole. A node
+  // under no such element is Leaf's own.
+  const intact = (node                         ) => {
+    if (!node?.isConnected) return false;
+    const drawn = drawnOver(node);
+    if (!drawn) return true;
+    const { at, src } = drawn;
+    const next = drawnByKey.get(src.key);
+    if (next === src) return true;
+    return (
+      next !== undefined &&
+      at !== node &&
+      next.markup === src.markup &&
+      next.shadow?.markup === src.shadow?.markup
+    );
+  };
+  return { nodes, keeps, intact };
 }
+
+
+
+/** Says which source the page shows (state/page-source.js, `pageSourceDrawn`) from each
+ *  draw of the document's root, as that draw commits: the source the draw read. It
+ *  starts after the root's first draw, which drew the source boot published, so it says
+ *  that one as it starts. */
+export const SourceDrawn = flushSubscription(
+  "leaf/SourceDrawn",
+  (registry) => {
+    let drawing = registry.get(pageSourceAtom);
+    pageSourceDrawn.set(drawing);
+    return {
+      before: () => {
+        drawing = registry.get(pageSourceAtom);
+      },
+      after: () => {
+        pageSourceDrawn.set(drawing);
+      },
+    };
+  },
+  pageSourceAtom,
+);
 
 // ---------- post-commit <head> script runner ----------
 
@@ -158,8 +146,8 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  each script has started and completed its synchronous prefix, without deadlocking on
  *  a module's top-level `await` for a later script; then say the page's scripts have run
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/presentation-claims.js), and a script runs
- *  in a task after the one that adds it, so the first script reads the page as that
+ *  that shows its widget has committed (host/widget-seat.js, `StandDrawn`), and a script
+ *  runs in a task after the one that adds it, so the first script reads the page as that
  *  draw left it. A script hears no `DOMContentLoaded` or `load` the document said
  *  before it ran, so it checks `document.readyState`, as a script a page adds late does
  *  anywhere. */

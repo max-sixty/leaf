@@ -4,7 +4,7 @@
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, registry } from "./state/registry.js";
-export { observePublishedOutputs, readWidgetOutput } from "./state/widget-output.js";
+export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
@@ -88,12 +88,7 @@ export {
   // The Mount `asReadingRegion` puts on a box, for a box a test draws itself.
   ReadingRegion,
 } from "./readings/reading-regions.js";
-export {
-  carriersOf,
-  glideTravel,
-  scrollersOf,
-  seenLanded,
-} from "./readings/scroll-containers.js";
+export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
 export {
   layoutBox,
   pageDocument,
@@ -140,8 +135,7 @@ export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js"
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
-export { glideTo, pageScroller } from "./dom/scrolling.js";
-export { anchorName } from "./dom/css-anchors.js";
+export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
   blocksOnScreen,
@@ -196,7 +190,7 @@ export {
   scrollAxes,
 } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
-export { holdScroll, scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
+export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {
   chromeSheet,
   chromeSharedClasses,
@@ -206,7 +200,6 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { agentLayout } from "./panel/on-list-controller.js";
 export { chosenGrouping } from "./panel/on-list-walk.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
@@ -231,8 +224,7 @@ export {
   watchReadingContinuity,
 } from "./base/reading-continuity.js";
 
-export { servedElements } from "./features/version.js";
-export { versionPicker } from "./features/version-picker.js";
+export { servedElements, showLatest } from "./features/version.js";
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
@@ -240,6 +232,7 @@ export { pageRange } from "./dom/native-selection.js";
 export { leafServices } from "./host/leaf-services.js";
 export { CommandDispatch, PageNavigation } from "./host/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
+export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";

@@ -2,7 +2,7 @@
 
 The arm's WebsiteCodexHarness owns the model, instructions and delivery. A subprocess
 imports it normally from the arm's worker directory, with a private login home. The
-page's log holds the replies and progress messages the agent posted; the adapter's
+page's log holds the replies and progress messages a visitor reads; the adapter's
 private page diagnostics hold native status and follower completion. The evaluator
 reads both without replacing the adapter's classes or lifecycle.
 Promptfoo judges meaning, while fixed checks require completed exact-input replies.
@@ -33,6 +33,7 @@ from leaf_dev.sandbox import (
 )
 from leaf_dev.serving import build_source, serving, terminated
 from leaf_dev.sessions import TURN_LIMIT
+from leaf_website import HOSTED_PACKAGE
 
 CASES = {
     name: tuple(case["inputs"]["questions"])
@@ -42,7 +43,7 @@ CASES = {
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
-    return ["completed", "replied", "page-unchanged"]
+    return ["completed", "replied"]
 
 
 def execute_scenario(
@@ -56,7 +57,13 @@ def execute_scenario(
     """Run the arm's hosted adapter against the local login and a seeded page."""
     with scratch() as cwd:
         home, state, page = child_home(cwd), child_state(cwd), cwd / "page"
-        build_source(payload, state, ROOT / "evals/website-replies/page.html", page)
+        build_source(
+            payload,
+            state,
+            ROOT / "evals/website-replies/page.html",
+            page,
+            os.path.relpath(payload / HOSTED_PACKAGE, ROOT),
+        )
         config = codex_home(
             home / ".codex", (payload / "worker/codex-config.toml").read_text()
         )
@@ -129,9 +136,7 @@ def turn_timings(log: Path) -> list[dict]:
     return list(turns.values())
 
 
-def grade(
-    case: str, turns: list[dict], statuses: list[str], *, unchanged: bool
-) -> dict[str, bool]:
+def grade(case: str, turns: list[dict], statuses: list[str]) -> dict[str, bool]:
     """Partial execution and failure answers cannot establish successful replies."""
     count = len(CASES[case])
     return {
@@ -140,7 +145,6 @@ def grade(
         and all(status == "completed" for status in statuses),
         "replied": len(turns) == count
         and all(len(turn["replies"]) == 1 for turn in turns),
-        "page-unchanged": unchanged,
     }
 
 
@@ -148,7 +152,7 @@ def run_hosted() -> None:
     """The isolated child, importing the arm's production hosted implementation."""
     from leaf import __file__ as leaf_source
     from leaf.agents.thread import successful_replies
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
     from leaf.log.observation_log import read_observations
     from leaf_dev.review_scenario import post
     from leaf_website import server as website_server
@@ -163,7 +167,7 @@ def run_hosted() -> None:
     request = json.load(sys.stdin)
     os.environ.setdefault("LEAF_AGENT", website_server.WEBSITE_AGENT)
     page, work = Path(request["page"]), Path(request["work"])
-    original = (page / "index.html").read_bytes()
+    before = (page / "index.html").read_text()
     (work / "runtime.json").write_text(
         json.dumps(
             {
@@ -224,7 +228,7 @@ def run_hosted() -> None:
         for record in records
         if record["type"] == kinds["terminal"] and ended.get(record["turnId"])
     ]
-    # The progress messages the agent posted for each input (`--ephemeral`), each
+    # The progress messages the adapter or the agent posted for each input, each
     # carrying the input it took in hand (`thread.post_reply`).
     progress = [
         {"text": event.get("text")}
@@ -237,17 +241,13 @@ def run_hosted() -> None:
         "model": website_server.HOSTED_MODEL,
         "turns": replies,
         "progress": progress,
+        "page": {"before": before, "after": (page / "index.html").read_text()},
     }
     response = {
         "output": json.dumps(output),
         "metadata": {
             "model": website_server.HOSTED_MODEL,
-            "checks": grade(
-                request["case"],
-                replies,
-                statuses,
-                unchanged=original == (page / "index.html").read_bytes(),
-            ),
+            "checks": grade(request["case"], replies, statuses),
         },
     }
     (work / "result.json").write_text(json.dumps(response, indent=2) + "\n")

@@ -1,0 +1,8 @@
+/* Native custom-element queries resolve the package class that owns the tag. */
+interface HTMLElementTagNameMap {
+  "lf-sample": HTMLElement;
+  "lf-option": HTMLElement;
+  "lf-column": HTMLElement;
+  "lf-card": HTMLElement;
+  "lf-trace": HTMLElement;
+}

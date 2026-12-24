@@ -103,7 +103,7 @@ const named = (words: string) => quoted(excerptWords(words, NAME));
 // it stands now, as every way there is.
 const topicOf = (get: typeof readAtom, served: ServedHistoryRow["thread"]): Inline => {
   const thread = served && readThreads(get).threads.find(({ id }) => id === served.id);
-  return thread ? quotedInline(nameOf(get, thread), 48) : "“a thread”";
+  return thread ? quotedInline(nameOf(get, thread), 48) : "a thread";
 };
 
 // What a widget action did, as the words before its widget and any after it.
@@ -122,8 +122,6 @@ function actionPhrase(action: ServedActionWords): {
       };
     case "edit":
       return { what: "edited" };
-    case "add":
-      return { what: `added ${named(action.words)} to` };
     case "set": {
       const value = excerptWords(action.value, NAME);
       return value
@@ -288,7 +286,7 @@ function reading(model: ActivityModel, history: HistoryReading) {
       : news
         ? arrived
           ? `Show ${arrived} new`
-          : "Activity changed"
+          : "Refresh activity"
         : "Hide activity";
   return { rows, news, label };
 }
@@ -536,7 +534,7 @@ export const Activity = Html.component({
           .class("lf-activity-empty")
           .attr("data-lf-gen", "1")
           .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
-          .children("Nothing shown yet."),
+          .children("Nothing yet."),
       ),
     );
   },

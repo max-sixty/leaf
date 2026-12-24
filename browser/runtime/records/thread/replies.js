@@ -7,7 +7,7 @@
    panel, carries its caret, undo history and dictation from the box that goes to the
    one that comes. A seat a widget stops drawing releases its box (`releases`), and the
    reply goes on where the thread now stands, a user who was writing in it with it
-   (records/thread/destination.js, `seatWork`). A surface put away, as a closed margin
+   (features/thread-routes.js, `seatWork`). A surface put away, as a closed margin
    card's is, waits for the next surface on its thread instead.
 
    A reply send draws its turn in the gesture that makes it. Its provisional result
@@ -38,11 +38,11 @@
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
-import { isReply, loadDraft, replyContext, threadDraft } from "../drafts.js";
+import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
-import {                readAtom } from "../../base/state-atom.js";
+
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
@@ -81,13 +81,16 @@ export const replyThreadKey = (node                ) => {
 };
 
 // Revision admission asks about every reply the user is writing, including one they
-// left by Tab. Persisted words alone are no such reply.
-export const replyDraftsHold = (retains                                         ) =>
-  [...readAtom(engagedAtom)].some(
+// left by Tab, through `get`. Persisted words alone are no such reply.
+export const replyDraftsHold = (
+  get          ,
+  intact                                         ,
+) =>
+  [...get(engagedAtom)].some(
     (context) =>
       isReply(context) &&
-      loadDraft(context) !== null &&
-      !retains(sessions().field(context) ?? undefined),
+      activeDraft(get, context) !== null &&
+      !intact(sessions().field(context, get) ?? undefined),
   );
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.
@@ -134,9 +137,9 @@ export const beginReplyAt = (node                ) => {
 // null means this is not a reply composition. False is the useful third state: a row
 // opened by the runtime but never edited, whose empty focus is a landing rather than
 // a composition the next live revision must preserve.
-export const replyCompositionHasDraft = (node                ) => {
+export const replyCompositionHasDraft = (get          , node                ) => {
   const context = replyAt(node);
-  return context ? loadDraft(context) !== null : null;
+  return context ? activeDraft(get, context) !== null : null;
 };
 
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.

@@ -23,11 +23,11 @@ from render_harness import (
     compare_with,
     comparison_view,
     draft_control,
+    go_to_versions,
     holding,
     leaf_page,
     open_page,
     panel_field,
-    panel_menu,
     press_draft_control,
     sending,
     stamp_page,
@@ -49,7 +49,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
 ):
     """The agent channel, end to end in the browser: a `leaf page report`
     reaches the open page on the next poll and paints as provisional news — the status
-    attribute moves, and Page Map identifies a Reported state rather than the user's change. Task status remains work
+    attribute moves, and Page Map identifies the agent's change rather than the user's change. Task status remains work
     state and never creates a user request. Then the version that answers the report
     by id takes the page back: replay skips a report the note named, so the overruling
     version's own state is what renders, with no provisional mark left on it. Last, the
@@ -61,7 +61,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page = open_page(browser, live_url(url))
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     sent = CliRunner().invoke(
@@ -77,7 +77,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     report_reading = page.get_by_role(
-        "button", name=re.compile(r"^Show Reported state · ")
+        "button", name=re.compile(r"^Show Agent's change · ")
     )
     expect(report_reading).to_be_visible()
     page.keyboard.press("Escape")
@@ -86,7 +86,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     # hears the current state too.
     assert "review" in task.aria_snapshot()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     # A second report supersedes the first: absolute values fold.
@@ -100,7 +100,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     said = task.aria_snapshot()
     assert "done" in said and "review" not in said, said
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     # The overruling version: its markup keeps `active` and publishes typed report
@@ -184,7 +184,7 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
         assert len(requests) >= 2, "the stale comparison view was not retried"
         expect(page.locator("#new-copy")).to_have_attribute("data-lf-ins-block", "")
         expect(page.locator("#t-parser")).not_to_have_attribute("data-lf-ins-block")
-        versions = panel_menu(page, "versions")
+        versions = go_to_versions(page)
         expect(versions.locator(".lf-fp-version[data-lf-current]")).to_contain_text(
             "v2"
         )

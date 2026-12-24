@@ -10,7 +10,7 @@
     {
       "name": "leaf",
       "source": "./",
-      "description": "Generative UI: the agent builds the page your task needs, writes new widgets when the project calls for them, and answers your comments and edits over a messaging and collaboration bus.",
+      "description": "Generative UI: review a plan, make a decision or follow live work in a page you can comment on and change. The agent responds by revising the page.",
       "license": "MIT",
       "keywords": [
         "generative-ui",

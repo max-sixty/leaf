@@ -49,6 +49,7 @@
 import { headerCuts, scrollContainer, scrollsContent, shownParts } from "./geometry.js";
 
 import {
+  builtIn,
   isElement,
   isHTML,
   isText,
@@ -144,7 +145,7 @@ export function anchorReading(el        , name         )                {
   holdName(name, el);
   if (el.getRootNode() !== document)
     return partNamed(el) ? { el, name } : { el, name, write: name, part: true };
-  const written = inlineStyle(el).anchorName;
+  const written = inlineStyle(el).anchorName ?? "";
   if (written.split(",").some((part) => part.trim() === name)) return { el, name };
   // What the author's stylesheet names this box, read only where this pass has not already
   // written: a revision patch that rewrote the style attribute has taken the name away.
@@ -272,7 +273,7 @@ export function carriedAnchor(scroller         , near              = null) {
     );
   };
   if (!near) {
-    for (const child of scroller.children) if (carried(child)) return child;
+    for (const child of builtIn(scroller, "children")) if (carried(child)) return child;
     return contentStart(scroller);
   }
   for (

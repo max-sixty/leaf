@@ -15,6 +15,11 @@
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  direction: ltr;
+}
+lf-diff-note:dir(rtl),
+.lf-diff-thread-outlet:dir(rtl) {
+  direction: rtl;
 }
 lf-diff {
   contain: inline-size;
@@ -108,10 +113,6 @@ lf-call-diff {
 .lf-call-root-location > .lf-call-location {
   grid-column: 2;
   justify-self: start;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .lf-call-group > summary {
@@ -127,7 +128,6 @@ lf-call-diff {
 
 .lf-call-group-body {
   overflow-x: auto;
-  overflow-wrap: normal;
   border-top: 1px solid color-mix(in srgb, var(--lf-code-border) 55%, transparent);
 }
 
@@ -146,7 +146,7 @@ lf-call-diff {
   width: 100%;
   min-width: 0;
   padding: 3px 12px 7px 6px;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
 .lf-call-group:not(.lf-call-root-location + .lf-call-group) > .lf-call-group-summary {
@@ -155,8 +155,7 @@ lf-call-diff {
 
 .lf-call-group-summary .lf-call-body {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .lf-call-group-count {
@@ -178,7 +177,8 @@ lf-call-diff {
 
 .lf-call-content > .lf-call-body {
   flex: 1 1 11rem;
-  min-width: min-content;
+  min-width: 16ch;
+  overflow-wrap: anywhere;
   padding-inline-start: var(--lf-call-rail);
   text-indent: calc(var(--lf-call-rail) * -1);
   white-space: pre-wrap;
@@ -242,7 +242,8 @@ lf-call-diff {
 
 .lf-call-location {
   font: var(--lf-font-code);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--lf-code-muted);
   text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
 }
@@ -281,12 +282,6 @@ lf-call-diff {
 
   .lf-call-group:not([open]) > .lf-call-group-body {
     display: block;
-  }
-
-  /* A group's call is cut to its line on screen; paper wraps it whole. */
-  .lf-call-group-summary .lf-call-body {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 }
 

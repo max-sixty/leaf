@@ -21,12 +21,12 @@ export default {
     // Generated sources keep the bytes their producer writes and checks
     // (`build/styles.mjs`, `build/browser/build.mjs`, `build/browser/contract-types.mjs`).
     "browser/styles/vendor/",
-    "browser/types/contract.d.ts",
+    "browser/types/contract.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
-    // Padding the glossary's table cells would take each file past the harness's
+    // Padding the glossary's table cells would take the file past the harness's
     // 30,000-character single-read limit.
-    ".claude/skills/developing-leaf/references/glossary*.md",
+    ".claude/skills/developing-leaf/references/glossary.md",
     // Package locks, Tend workflows, recorded test output and the protocol baseline
     // keep their producers' bytes.
     "**/pnpm-lock.yaml",

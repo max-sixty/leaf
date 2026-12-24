@@ -16,26 +16,24 @@ import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { keeps } from "../../lib/keeps.js";
 import { registered } from "../../lib/effect-helpers.js";
+import { builtIn } from "../../lib/shadow-tree.js";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 
 /** The coverage stamp, kept for as long as the document's root stands. */
 export const projectionStamp = Layer.effectDiscard(
   Effect.gen(function* () {
     // The stamp keeps the last complete coverage. It waits only for the widgets whose
-    // events it covers (both owner and member unit) to paint. A seat that stands settled
-    // claims nothing and draws its origin marks in the root's flush, which the publication
-    // queues as the seat's reads hear it, in the task this subscriber hears it in; the
-    // wait's answer reaches the stamp a microtask after its look, so behind that flush.
-    // A live revision keeps that reading until its next projection completes. Current
-    // document readiness belongs to the presentation coordinator, whose document:revision
-    // region holds the revision (features/version.js), rather than to erasing and
-    // restoring this count. The selection compares coverage records structurally
-    // (`Equal.equals`), so a presentation that moves no widget event, such as a thread's
-    // repaint, waits for nothing and walks no log.
+    // events it covers (both owner and member unit) to paint: each such seat holds its
+    // region from the publication that moves its origin marks until it has drawn them
+    // (host/widget-seat.js, `makeSeatLayer`). A live revision keeps that reading until
+    // its next projection completes. Current document readiness belongs to the page's
+    // presentation, whose document:revision region holds the revision
+    // (features/version.js), rather than to erasing and restoring this count. The
+    // selection compares coverage records structurally (`Equal.equals`), so a
+    // presentation that moves no widget event, such as a thread's repaint, waits for
+    // nothing and walks no log.
     const covered = selectPart((root) =>
-      root.phase === "waiting" || root.authoritative === null
-        ? null
-        : root.effective.coverage,
+      root.authoritative === null ? null : root.effective.coverage,
     );
     // The coverage a stamp waits on; none once the scope closes, so a wait still out
     // stamps nothing.
@@ -74,11 +72,12 @@ export const projectionStamp = Layer.effectDiscard(
 export function shallowSigs(root         ) {
   const sigs = new Map();
   const siblingPositions = new Map                                      ();
-  const isAuthored = (node         ) => Boolean(node.id) && authored(node)(node);
+  const isAuthored = (node         ) =>
+    Boolean(builtIn(node, "id")) && authored(node)(node);
   for (const node of [root, ...root.querySelectorAll("[id]")]) {
     if (!isAuthored(node)) continue;
     const attrs = Object.fromEntries(
-      [...node.attributes]
+      [...builtIn(node, "attributes")]
         .filter((attribute) => !isPagePaint(attribute.name))
         .map((attribute) => ({ name: attribute.name, value: attribute.value }))
         .sort((left, right) => left.name.localeCompare(right.name))
@@ -88,16 +87,16 @@ export function shallowSigs(root         ) {
     let positions = siblingPositions.get(parent);
     if (!positions) {
       positions = new Map();
-      for (const sibling of parent?.children ?? [])
+      for (const sibling of parent ? builtIn(parent, "children") : [])
         if (isAuthored(sibling)) positions.set(sibling, positions.size);
       siblingPositions.set(parent, positions);
     }
     sigs.set(
-      node.id,
+      builtIn(node, "id"),
       JSON.stringify({
         tag: node.tagName,
         attrs,
-        parent: parent && isAuthored(parent) ? parent.id : "",
+        parent: parent && isAuthored(parent) ? builtIn(parent, "id") : "",
         index: positions.get(node) ?? -1,
       }),
     );

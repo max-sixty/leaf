@@ -38,10 +38,10 @@
    assigned here, over the complete map, rather than by the session.
 
    Lowercase `g`, `j`, `k`, and `p` retain their structural meanings, while `f`, `h`, `m`,
-   and `t` name filters; `i` resumes writing, `b` goes back to the last thread
-   (records/thread/destination.js), `v` restores selection and `z` aligns the current
-   item at the top; these are excluded from the generated alphabet. `g g` and
-   `g G` glide what `u` and `d` move, a workspace's pane as well as the page, to its
+   and `t` name filters; each destination's owner names the letter that opens it, as
+   `b` goes back to the last thread (records/thread/destination.js). Every key a row of
+   the sequence's own binds is kept out of the generated alphabet (`ownKeys`). `g g` and
+   `g G` take what `u` and `d` move, a workspace's pane as well as the page, to its
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
@@ -49,7 +49,7 @@
    `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
    (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
    view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
-   panel/floating-panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
+   panel/panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
    focuses the panel's comment field, leaving any open view or standing mode.
    Completing one that opens a surface leaves the user in that surface, whose own Escape
    step is the way out of it — the same step for a surface the user already had, and
@@ -96,7 +96,6 @@
    the hints just painted. */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Context,
@@ -120,7 +119,7 @@ import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
 import {
@@ -170,8 +169,6 @@ import {
 import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-
-import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
@@ -218,7 +215,7 @@ type Placed = {
 type GoToCandidate = TargetMember & {
   code: string;
   order: number;
-  rect: NonNullable<ReturnType<ReturnType<typeof keyBadgePlacement>["badgeBox"]>>;
+  rect: NonNullable<ReturnType<ReturnType<typeof targetBoxes>["badgeBox"]>>;
   at: { left: number; top: number };
   named: NamedKey | null;
 };
@@ -273,8 +270,8 @@ type GoToOptions = {
     activateMarginEntry: (element: HTMLElement) => unknown;
     marginEntryKind: (element: Element) => string | null;
   } | null;
-  // The box `c` enters from where the user is (annotations/composing/surface.ts,
-  // `commentBadge`), which wears `c`'s key.
+  // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
+  // `commentBox`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
 };
 
@@ -289,7 +286,7 @@ type GoToOptions = {
 // place, and rests. The Page Map is Go-to's own.
 const PAGE_MAP: KeyRow = {
   command: "navigation.page-map",
-  title: "Page Map dialog",
+  title: "Page Map",
   keys: [],
   through: { command: GO_TO_OPEN, binding: "Shift+p" },
   does: "runs",
@@ -424,7 +421,6 @@ const GO_TO_DOOR: KeyScope = {
     {
       command: GO_TO_OPEN,
       title: "go to",
-      description: "Show hints for targets, panels and page edges",
       keys: [GO_TO_KEY],
       does: "runs",
     },
@@ -474,7 +470,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
         // This changes focus without unwinding an open surface.
         {
           command: "navigation.page.focus",
-          title: "page",
+          title: "back to the page",
           keys: PAGE_RETURN_KEYS,
           does: there(at),
         },
@@ -551,13 +547,13 @@ const THREAD_EDGES = [
     command: "navigation.thread.top",
     key: "k",
     edge: "start",
-    title: "Put the focused thread at the top of its list",
+    title: "Scroll the focused thread to the top",
   },
   {
     command: "navigation.thread.bottom",
     key: "j",
     edge: "end",
-    title: "Put the focused thread at the bottom of its list",
+    title: "Scroll the focused thread to the bottom",
   },
 ] as const;
 
@@ -577,8 +573,7 @@ export class GoToSequence extends Context.Service<
   ReturnType<typeof createGoToSequence>
 >()("leaf/GoToSequence") {}
 /** The sequence's Command and the measuring of its map's scene, from the sequence
- *  (`GoToSequence`). A key a row holds while its input arrives, as `g V` before the
- *  saved reading, is no miss. */
+ *  (`GoToSequence`). */
 export const goToLayer = Layer.mergeAll(
   Layer.effect(
     GoToMeasure,
@@ -587,21 +582,9 @@ export const goToLayer = Layer.mergeAll(
   PressGoTo.toLayer(
     Effect.gen(function* () {
       const sequence = yield* GoToSequence;
-      const registry = yield* AtomRegistry.AtomRegistry;
       const say = yield* Notifications;
       return ({ scope, command, binding }) =>
-        Effect.sync(() => {
-          const held = registry
-            .get(goToScopes)
-            .some(({ rows }) =>
-              rows.some(
-                ({ does, keys }) =>
-                  does === "pending" && binding !== null && keys.includes(binding),
-              ),
-            );
-          if (command === GO_TO_MISS && held) return;
-          sequence.pressRow(scope, command, binding, say);
-        });
+        Effect.sync(() => sequence.pressRow(scope, command, binding, say));
     }),
   ),
 );
@@ -806,7 +789,7 @@ export function createGoToSequence({
   const FOCUS_ONLY_CONTROLS =
     'audio[controls], video[controls], [role="slider"], [role="spinbutton"], [role="separator"]';
   function press(control: HTMLElement) {
-    scrollToElement(control, undefined, "nearest");
+    scrollToElement(control, "nearest");
     focusDestination(control, "press");
     if (control instanceof HTMLSelectElement) {
       try {
@@ -831,7 +814,7 @@ export function createGoToSequence({
       reach(destination.command, null);
       return;
     }
-    scrollToElement(field, undefined, "nearest");
+    scrollToElement(field, "nearest");
     focusDestination(field, "press");
     beginReplyAt(field);
   }
@@ -939,7 +922,7 @@ export function createGoToSequence({
     targetKind("Tab", tabs, press),
     targetKind("Link", links, followLink),
     targetKind("Fold", disclosures, (summary) => {
-      scrollToElement(summary.parentElement, undefined, "nearest");
+      scrollToElement(summary.parentElement, "nearest");
       focusDestination(summary, "move");
     }),
     targetKind("Field", fields, enterField),
@@ -1025,7 +1008,7 @@ export function createGoToSequence({
     standPageJumps();
     const own = ownKeys(readAtom);
     const alphabet = goToHintKeys(own);
-    const placement = keyBadgePlacement();
+    const placement = targetBoxes();
     const view = layoutWindow();
     const seen: Set<Element> = new Set();
     const found = [];
@@ -1271,10 +1254,6 @@ export function createGoToSequence({
     Atom.batch(() => armOrRest(on));
   }
   function armOrRest(on: boolean) {
-    // The map waits for a still scene, so the glides under way land at once, where the
-    // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
-    // where they stood, `g` pressed as `t` set off left the page short of the thread.
-    if (on) landGlides();
     if (on && !armed.peek()) pageKeys = readPageKeys(readAtom);
     armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);

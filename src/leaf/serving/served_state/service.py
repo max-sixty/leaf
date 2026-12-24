@@ -15,18 +15,16 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.agents.page_listings import compact_activity
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
-    stamped_version,
-    stamped_versions,
 )
-from leaf.base.page_listings import compact_activity
-from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
 from leaf.serving.served_state import browser as served_browser
@@ -56,7 +54,7 @@ class PageSource(Protocol):
     # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
-    # Each revision's immutable file name, in revision order.
+    # Each revision's document in its address, in revision order.
     @property
     def revision_names(self) -> Mapping[int, str]: ...
     # Served bytes beside the revisions, by path, that the page directory may no
@@ -74,17 +72,13 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-    def stamped_versions(self, events: list[dict]) -> set[int]: ...
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        """The active revision as the root serves it, or None before the first."""
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         """A revision's artifact with the log and data a sample's child starts
         from, read together."""
 
     def news(self) -> str:
-        """The page's own reading, which a visible tab polls (`http_routes.news_route`)."""
+        """The page's own reading, which a visible tab follows (`news.py`)."""
 
     def drafts(self) -> dict:
         """The user's unsent drafts with the store's identity and version
@@ -92,8 +86,8 @@ class PageSource(Protocol):
         hasn't heard."""
 
     def other_pages(self) -> list[dict]:
-        """The machine's other live pages, which `/api/pages` answers apart from the
-        page's reading, with no consistency between the two."""
+        """The machine's other live pages, which the news stream sends apart from the
+        page's reading, with no consistency between the two (`news.py`)."""
 
     def state_read(
         self,
@@ -134,21 +128,6 @@ class LivePage:
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
 
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return set(stamped_versions(self.page_dir, events))
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with PageTransaction(self.page_dir) as page:
-            activate_source(self.page_dir, transaction=page)
-            revision = latest_revision(self.page_dir)
-            if revision is None:
-                return None
-            return (
-                read_artifact(self.page_dir, revision),
-                revision,
-                stamped_version(page.events, revision),
-            )
-
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:
             artifact = read_artifact(self.page_dir, revision)
@@ -166,10 +145,8 @@ class LivePage:
         A look never takes the log's lease, which the page's transaction holds, so
         it never waits for another reader or writer of the page. A state read holds
         the transaction while it reads the whole log, which takes seconds on a large
-        page. A look that waited that long would tell the tab the server had gone
-        (`NEWS_TIMEOUT_MS` in `state-feed.ts`), and the tab would end its read and
-        ask again while the server, which can't cancel a read, still worked on the
-        first one.
+        page, and a look that waited that long would hold back every tab's news of
+        anything else that moved meanwhile (`news.py`).
 
         So the news activates nothing. A saved source moves the news by its own
         stamp. The state read that the news prompts activates the source and
@@ -187,10 +164,9 @@ class LivePage:
 
     @contextmanager
     def state_read(self):
-        with PageTransaction(self.page_dir) as page:
-            # Activate, then take the token, then read the facts it names, in the
-            # order `PageEndpoint.page_state` explains.
-            activation = activate_source(self.page_dir, transaction=page)
+        # Activate, then take the token, then read the facts it names, in the
+        # order `PageEndpoint.page_state` explains.
+        with activated_page(self.page_dir) as (page, activation):
             reading = page_inputs.unleased_page_reading(self.page_dir)
             context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last
@@ -219,7 +195,7 @@ def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order
     (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
     thread's title (null while untitled), as the panel's card heads it
-    (`onListItemProps` in `panel/on-list-controller.js`),
+    (`onListTitleWith` in `panel/on-list-title.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
@@ -281,23 +257,25 @@ class PageStateService:
 
     def page_state(self, view_revision: int | None = None) -> dict:
         with self.source.state_read() as (context, reading, source_error):
+            # The active revision where the page never had the one the tab shows
+            # (`event_contracts.on_this_page`).
+            shown = (
+                None
+                if context.active is None
+                else view_revision
+                if view_revision in context.revisions
+                else context.active["revision"]
+            )
             served = served_page.read_served_page(
                 context,
                 preview=self.preview,
                 publication=self.publication,
                 source_error=source_error,
-                view_revision=view_revision,
+                view_revision=shown,
                 include_history=True,
             ).state
             # The layer the shown revision runs under, or the page's before a
             # revision exists, and the Leaf that composes it to serve the page.
-            shown = (
-                None
-                if context.active is None
-                else view_revision
-                if view_revision is not None
-                else context.active["revision"]
-            )
             state = {
                 "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,
@@ -330,13 +308,15 @@ class PageStateService:
             )
             threads = view["thread"]["threads"] if view is not None else []
             title = (
-                context.revision(context.active["revision"]).document.authoring.title
+                context.revision(context.active["revision"]).document.title
                 if context.active is not None
                 else ""
             )
             on_me = view if self.preview is None else None
             listing = {
                 "title": title or self.page_dir.name,
+                "claim_session": context.presence["claim_session"],
+                "session_name": context.presence["session_name"],
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),

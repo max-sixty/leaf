@@ -4,98 +4,105 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![maintained with tend](https://img.shields.io/badge/maintained_with-tend-bba580?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCwxNikgc2NhbGUoMC4wMTI1LC0wLjAxMjUpIiBmaWxsPSIjZmZmIiBzdHJva2U9Im5vbmUiPjxwYXRoIGQ9Ik02ODAgMTEyOCBjNjIgLTk2IDY5IC0xNzggMjAgLTI0MSAtMTcgLTIyIC0yMCAtNDAgLTIwIC0xMzQgbDEgLTEwOCAyMSAyOCBjMTEgMTYgMzAgNDcgNDIgNzAgMTIgMjIgMzIgNDkgNDYgNTkgMzcgMjcgMTE0IDM4IDE4NCAyNyA5MyAtMTUgOTQgLTE4IDQ0IC03OSAtNzIgLTg4IC0xMDkgLTExMyAtMTc2IC0xMTcgLTMxIC0yIC02NCAxIC03MiA2IC0yMyAxNSAyMSA1NiAxMDcgOTggNDAgMjAgNzEgMzggNjkgNDAgLTYgNyAtODggLTE3IC0xMjYgLTM3IC00OSAtMjUgLTEwMCAtNzggLTEyMSAtMTI1IC0xNSAtMzMgLTE5IC02NiAtMTkgLTE4OCAwIC0xNTcgOCAtMTk1IDUwIC0yMzIgMTcgLTE2IDM2IC0yMCA4NSAtMTkgNjIgMSA2MyAxIDczIC0zMiA5IC0zMiA5IC0zMyAtMjIgLTQwIC01MCAtMTIgLTEzMiAtNyAtMTY0IDEwIC00MCAyMSAtNzkgNjkgLTkyIDExNCAtNSAyMCAtMTAgMTAyIC0xMCAxODIgMCA4MCAtNSAxNjIgLTExIDE4NCAtMjIgNzkgLTEzNSAxNjYgLTIzNCAxODEgLTM3IDYgLTM1IDMgMzAgLTI4IDc4IC0zOSAxNDQgLTkxIDEzMiAtMTA0IC01IC00IC0zNyAtOCAtNzEgLTggLTc3IDAgLTExNyAyNCAtMTgyIDEwOSAtNTIgNjggLTUxIDcwIDQyIDg1IDcxIDExIDE0MyAwIDE4MyAtMjkgMTYgLTExIDQwIC00MyA1NCAtNzMgMTMgLTI5IDMyIC01OSA0MSAtNjYgMTQgLTEyIDE2IC03IDE2IDU4IDAgNTkgNCA3NyAyMyAxMDIgMTkgMjYgMjMgNDYgMjUgMTMwIDMgNjcgMCA5OSAtNyA5OSAtNyAwIC0xMSAtMjMgLTEyIC01NyAwIC0zMiAtNiAtNzYgLTEyIC05NyBsLTEyIC00MCAtMjcgMzIgYy0zNCA0MSAtNDMgOTYgLTI0IDE1MSAxNCA0MSA3NSAxNDEgODYgMTQxIDMgMCAyMSAtMjQgNDAgLTUyeiIvPjwvZz48L3N2Zz4K)](https://github.com/max-sixty/tend)
 
-> **Experimental software; not ready for general use.**
+> **Early days, not yet officially launched, but ready to experiment with.**
 
-Leaf is generative UI for Claude Code, Codex, and Antigravity. Review a plan, make a
-decision, or follow live work in a page you can comment on and change. The agent
-responds by revising the page.
+**A living page between you and your agent**
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/session-dark.png">
-  <img alt="A Leaf workspace reviewing which payment alerts should page, with an hourly chart, three options, a comment on a passage, and the agent's reply" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/session-light.png">
-</picture>
+Your agent gives every plan, review and design an interface of its own. Explore it,
+question any part, decide on the page, and watch the work change in response. Leaf works
+with Claude Code, Codex and Antigravity.
 
-<details>
-<summary>Watch the comment-and-revision loop</summary>
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/demo/demo.gif"></p>
 
-![A Leaf workspace receiving a comment, revising the page, and recording a decision](https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/demo.gif)
+[Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
+demo agent revises your own copy in about half a minute.
 
-</details>
-
-[Try Leaf on the home page](https://leaf.page/), where a small demo agent responds in your
-private copy, or [explore the examples](https://leaf.page/examples/):
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-notification-playground.jpg"></a><br>
-      <strong>Playgrounds</strong> — tune parameters against live candidates
-    </td>
-    <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-wt-merge.jpg"></a><br>
-      <strong>Explainers</strong> — step through animated diagrams with live flags
-    </td>
-    <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-pr-walkthrough.jpg"></a><br>
-      <strong>Code reviews</strong> — narrative beside the exact diff
-    </td>
-  </tr>
-</table>
-
-- **Live back-and-forth with your active session.** Comments on exact passages,
-  choices, board moves, and edits flow back to the agent mid-turn or wake it when
-  idle.
-- **State survives revisions.** Your decisions, card positions, open threads,
-  reading position, and unsent drafts stay intact as the agent updates the page.
-- **Ordinary HTML, no build step.** Pages compose opt-in themes (`reading`, `ui`)
-  and packages of plain browser JS; your agent can write a new widget when a task
-  calls for one.
+- **It runs on your machine**, with no account, hosted service or telemetry. When you
+  quit the agent, a page's link stops loading, and the page stays on disk.
+- **What you do on a page goes to the agent session you have open.** Comment on a
+  sentence, pick an option or rewrite a draft, and the agent acts on it.
+- **The agent revises the page while you read it**, and keeps your place, your choices
+  and your half-typed words.
+- **A page is any HTML the agent can write**, with widgets for options, charts, diffs and
+  diagrams.
 
 ## Install
 
-Install the Leaf plugin for your harness. It bundles the `leaf` application and
-harness integration with the skills; copying the skills alone doesn't install
-Leaf.
-
-Claude Code 2.1.275 or later, with hooks modules (an early-access Claude Code
-feature), which Leaf's hooks need:
+Leaf needs macOS or Linux, rather than native Windows, and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). In Claude Code 2.1.287 or
+later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
 ```
 
-Codex:
+<details>
+<summary>Codex</summary>
 
 ```
-codex plugin marketplace add max-sixty/leaf
+mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &&
+codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
-Antigravity (Desktop App and `agy` CLI):
+When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
+your comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for
+this session”, or it asks again at every step.
+
+The download holds only what Leaf runs. To update it, see
+[How it works](https://leaf.page/how-it-works/#machine-update).
+
+</details>
+
+<details>
+<summary>Antigravity (Desktop App and <code>agy</code>)</summary>
 
 ```
 agy plugin install https://github.com/max-sixty/leaf
 ```
 
-Pi (experimental trial):
+</details>
+
+<details>
+<summary>Pi (experimental trial)</summary>
 
 ```
 pi install git:github.com/max-sixty/leaf
 ```
 
-Then ask: “Use Leaf to write up the options for this change.”
+</details>
 
-## Explore and extend
+Then ask: “Use Leaf to suggest three improvements to this project, and do the one I pick.”
 
-- [Examples](https://leaf.page/examples/): pages agents built for plan reviews,
-  decisions, editable drafts, code reviews, interactive playgrounds, and live work.
-- [Using a page](https://leaf.page/using/): the floating panel, threads, On Me, and
-  the keyboard and touch routes.
-- [How it works](https://leaf.page/how-it-works/): the exchange between agent and
-  page, [harness support](https://leaf.page/how-it-works/#harnesses), the event log,
-  revisions, and the browser runtime.
-- [Extending](https://leaf.page/extending/): themes, layouts, packages, and widgets
-  your agent builds for a task and reuses in later pages.
-- [Principles](skills/leaf/SOUL.md) and [Leaf skill](skills/leaf/SKILL.md): what
-  users and authors can count on, and the agent instructions for authoring, serving,
-  and continuing a Leaf page.
+## Examples
+
+Agents built these pages, and you can use each one, or any in the
+[full gallery](https://leaf.page/examples/):
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-notification-playground.jpg"></a><br>
+      Move the sliders on two notification designs and send the agent the settings you chose
+    </td>
+    <td width="33%" valign="top">
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-wt-merge.jpg"></a><br>
+      Flip the flags of a merge command and replay each step it runs
+    </td>
+    <td width="33%" valign="top">
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c1ddf4e6a84bdcb31df03b89044a4c9fb2ee0ae7/examples/example-pr-walkthrough.jpg"></a><br>
+      Review a pull request with the findings, the diff and the approval on one page
+    </td>
+  </tr>
+</table>
+
+## Documentation
+
+- [Using a page](https://leaf.page/using/): comments, threads, what needs you, and
+  keyboard shortcuts.
+- [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
+  [what Leaf runs, stores and sends](https://leaf.page/how-it-works/#machine), and
+  [what each harness supports](https://leaf.page/how-it-works/#harnesses).
+- [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.
+- [Principles](skills/leaf/SOUL.md) and the [skill](skills/leaf/SKILL.md) the agent
+  follows.

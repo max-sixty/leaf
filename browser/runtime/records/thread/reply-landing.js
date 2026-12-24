@@ -35,7 +35,6 @@ import { Schema } from "/vendor/effect-ui.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../lib/scroll-range.js";
-import { scrollBehavior } from "../../dom/motion.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
@@ -52,6 +51,7 @@ import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
 import { SAY_BOX, SAY_ROW, THREAD, THREAD_SAY_ROW, ownSayRow } from "./selectors.js";
 
 
+import { firstUnreadIn } from "../../state/thread/model.js";
 
 // The reply row standing in thread `held`, the one `control` is in where it is in one,
 // found from the control's ancestors, as a keystroke in the row asks.
@@ -107,12 +107,8 @@ const landingTarget = (
 // (dom/geometry.js, `seenRect`).
 const onScreen = (node         ) => seenRect(node, new Map()) !== null;
 
-// The turn a user comes back to a thread for: the first message they have not read,
-// named by the thread's `unread`, else its latest message shown, or the summary
-// standing for earlier ones. Landing past an unread start would leave the user reading
-// below a message they never saw begin, which read tracking (read.js) then rightly
-// keeps unread while every reply after it reads. A closed summary hides the unread
-// message behind its checkpoint, which stands before the messages it covers
+// Start at the unread destination, else the last visible turn. A closed summary
+// hides the message behind its checkpoint, which stands before the messages it covers
 // (transcript.js), so the user starts at that summary, and Next unread or `g u` opens
 // it. Rejected: opening the summary on arrival, which would undo the fold the agent
 // wrote for every reader who comes back.
@@ -140,11 +136,9 @@ const headLine = (scroller         ) =>
 // that line it starts. A message a closed fold holds is no turn the user read to.
 // `showReading` stands that turn there again in a new drawing of the thread, so its
 // lines come back where they stood though turns above them grew, folded or arrived
-// since. History keeps it for each entry (records/history.js), the panel's
-// hold of where the user stepped in from, and a revision's handoff of the panel's view
-// (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
-// one placement keeps the offset it reads and writes within that fit instead
-// (margin-card.js), since the drawing it measures stays the same.
+// since. History keeps it for each entry (records/history.js). A card holding its
+// transcript through one placement keeps the offset it reads and writes within that fit
+// instead (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held         )                       {
   const transcript = held.querySelector(".lf-thread-transcript");
   if (!transcript) return null;
@@ -184,12 +178,10 @@ export function showReading(held         , reading               ) {
 // turn's head at the box's top. The box is the transcript itself on a card and the
 // view around it in the panel. The turn carries its own head, so it is measured from
 // the box's top.
-export function showReturnTurn(transcript         , thread                     ) {
+export function showReturnTurn(transcript         , thread              ) {
   const scroller = scrollerFor(transcript);
   scrollToEnd(scroller);
-  const unread = thread?.unread[0]?.message;
-  const start = thread?.msgs.find((message) => message.id === unread)?.key;
-  const turn = returnTurn(transcript, start ?? null);
+  const turn = returnTurn(transcript, firstUnreadIn(thread)?.key ?? null);
   if (!turn) return;
   const over = headLine(scroller) - turn.getBoundingClientRect().top;
   // A turn only a little taller than its room still shows its head at the end.
@@ -199,24 +191,19 @@ export function showReturnTurn(transcript         , thread                     )
   if (over > headHeight) moveScrollerBy(scroller, -over);
 }
 
-function landThread(
-  held         ,
-  control         ,
-  behavior                ,
-  block                       ,
-) {
-  bringBackSurfaceOf(held, behavior);
+function landThread(held         , control         , block                       ) {
+  bringBackSurfaceOf(held);
   const transcript = separateTranscript(held);
   if (transcript && control !== held && replyRowOf(held, control)) {
-    scrollToEnd(transcript, behavior);
+    scrollToEnd(transcript);
     return;
   }
   if (transcript?.contains(control)) {
-    scrollIntoView(control, { behavior, block });
+    scrollIntoView(control, { block });
     return;
   }
   const target = landingTarget(held, control);
-  scrollIntoView(target.node, { behavior, block: target.block ?? block });
+  scrollIntoView(target.node, { block: target.block ?? block });
 }
 
 // A geometry owner can fit a thread after its landing has already scrolled. Keep the
@@ -239,29 +226,28 @@ export function keepThreadLanding(held                ) {
     landings.delete(held);
     return;
   }
-  landThread(held, landing.control, "instant", landing.block);
+  landThread(held, landing.control, landing.block);
 }
 
 export function scrollThreadIntoView(
   held         ,
   control         ,
-  behavior                 = scrollBehavior(),
   block                        = "nearest",
 ) {
   const mayLand = retainUserIntent({
     available: () => held.isConnected && control.isConnected && under(control, held),
   });
   landings.set(held, { control, block, mayLand });
-  landThread(held, control, behavior, block);
+  landThread(held, control, block);
 }
 
 // Where the box the user sends from stands, read as they send, before the send draws
 // anything, for the landing the surface takes once it has drawn the sent turn
 // (`landSend`). Each surface that draws a reply box lands the sends it draws: the
 // thread's card in the run that draws the sent turn (card.ts, `CardWork`), the floating
-// panel's view as its card draws it (panel/panel-thread-controller.js, `drawn`), and a
-// package's reader, whose sent turn is a message part it paints, in the paint that
-// draws it (primary-reader.js, `sends`). The box the user sent from
+// panel's view as its card draws it (panel/thread.js, `drawn`), and a
+// package's reader's reply part once the reader's view has laid out the sent turn
+// (primary-reader.js, `LandsSend`). The box the user sent from
 // was under their aim, and Send and the caret stood at its foot. In flow,
 // its new turn grows the thread just above it, so the box goes down by what the turn
 // adds, less what the emptied box gives back, as an append region lets it
@@ -308,7 +294,7 @@ export function landSend(held         , stood                 ) {
   const input = held.querySelector(SAY_BOX);
   if (!input) return;
   const reply = stood && replyRowOf(held, input);
-  if (!stood || !reply) return scrollThreadIntoView(held, input, "instant");
+  if (!stood || !reply) return scrollThreadIntoView(held, input);
   // Where the send's own growth takes the foot, whatever scrolled meanwhile.
   returnTo(reply, "bottom", stood.foot + footOf(held, reply).within - stood.within);
   revealWritingArea(held, input, reply);
@@ -342,7 +328,7 @@ const covered = (reply         ) =>
 // follows the area's foot into the band rather than asking whether the area is already
 // shown (readings/landing-scroll.js, `keepInBand`).
 const revealWritingArea = (held         , input         , reply                ) => {
-  bringBackSurfaceOf(held, "instant");
+  bringBackSurfaceOf(held);
   keepInBand(reply && fitsWhole(reply) ? reply : input);
 };
 // A rewrite keeps its message in view whole, from its head with Discard and Save to the
@@ -360,7 +346,7 @@ function showRewrite(
 ) {
   const held = message.closest(THREAD);
   if (!held) return;
-  bringBackSurfaceOf(held, "instant");
+  bringBackSurfaceOf(held);
   const target = fitsWhole(message) ? message : caretLine;
   if (!target) return;
   land(target);
@@ -375,7 +361,7 @@ function showRewrite(
 }
 export const revealEditor = (message         , caretLine         ) =>
   showRewrite(message, caretLine, (target) =>
-    scrollIntoView(target, { block: "nearest", behavior: "instant" }),
+    scrollIntoView(target, { block: "nearest" }),
   );
 export function followBoxGrowth(input         ) {
   const held = input.closest(THREAD);

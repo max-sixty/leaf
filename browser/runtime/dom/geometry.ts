@@ -16,6 +16,7 @@ import {
 } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
+import { unpaintedHeaders } from "./root-headers.js";
 import { reachable } from "./scrolling.js";
 import {
   holdingElement,
@@ -35,7 +36,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown } from "../lib/scroll-range.js";
+import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -60,7 +61,7 @@ export type Holders = Record<keyof Box, Element | null>;
 // zoom and the on-screen keyboard. Refuse a missing capability at this boundary.
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
-const visualViewport = nativeViewport;
+export const visualViewport = nativeViewport;
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -127,6 +128,25 @@ export const layoutWindow = (doc: Document = document) => ({
   right: doc.documentElement.clientWidth,
   bottom: doc.documentElement.clientHeight,
 });
+// What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
+// Safari on a phone answers from the visible viewport's corner and other browsers from the
+// layout viewport's, so that corner is read off where the two stand on the page.
+const visibleWindow = () => {
+  const { pageLeft, pageTop, width, height } = visualViewport;
+  return {
+    offsetLeft: Math.round(pageLeft - scrollX),
+    offsetTop: Math.round(pageTop - scrollY),
+    width,
+    height,
+  };
+};
+// The layout viewport, less an on-screen keyboard drawn over its foot.
+const layoutRoom = () => {
+  const { right: width, bottom } = layoutWindow();
+  const height = windowHeight();
+  const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
+  return { offsetLeft: 0, offsetTop, width, height };
+};
 // The chrome standing over the page: each surface fixed over it, such as the floating
 // panel, declares the one box it covers (`declareCover`), read when asked: where it is
 // drawn now (`box`), and where it comes to rest (`rest`), which differ while it moves. A
@@ -167,41 +187,38 @@ export const coverBoxes = (
 // chrome are laid out in. `within` narrows the room to a box the caller keeps to, such as
 // a reading region's shown bounds, and `gap` holds what stands in the room that far
 // inside each of its edges. `viewport: "layout"` reads the room in the layout viewport
-// instead. `across` names the columns a box asking for its room stands in, where they
+// instead (`layoutRoom`). `across` names the columns a box asking for its room stands in, where they
 // are narrower than the room: a cover beside them takes none of its height, as the
 // floating panel under the page column leaves a thread card in the margin the window's
 // whole height. `item` names the node the room is read for, so a surface's own box
 // takes no room from what it holds (`coverBoxes`), as the floating panel's open view
 // covers none of the thread it shows. A chrome owner that changes the box it covers
 // says so (`announceRoom`), since no scroll or resize tells a reader. It says so once,
-// as the change starts. With `rest` the covers count where they come to rest, for a box
-// placed in the room on that news, as a thread card is; by default they count where
-// drawn, as a hit test at the reading line finds them (user-place.js, `readingAt`).
+// as the change starts. `covers` are the boxes to count: by default as they are drawn, as
+// a hit test at the reading line finds them (user-place.js, `readingAt`); a thread
+// card's placement passes one reading of where they come to rest.
 export function shownWindow({
   within = null,
   gap = 0,
   viewport = "visual",
   across = null,
   item = null,
-  rest = false,
+  covers = coverBoxes(item),
 }: {
   within?: Partial<Box> | null;
   gap?: number;
   viewport?: "visual" | "layout";
   across?: { left: number; right: number } | null;
   item?: Node | null;
-  rest?: boolean;
+  covers?: readonly Box[];
 } = {}) {
-  const layout = layoutWindow();
   const { offsetLeft, offsetTop, width, height } =
-    viewport === "visual"
-      ? visualViewport
-      : { offsetLeft: 0, offsetTop: 0, width: layout.right, height: layout.bottom };
+    viewport === "visual" ? visibleWindow() : layoutRoom();
   const left = Math.max(offsetLeft, within?.left ?? -Infinity) + gap;
   const right = Math.min(offsetLeft + width, within?.right ?? Infinity) - gap;
   let top = Math.max(offsetTop, within?.top ?? -Infinity);
   let bottom = Math.min(offsetTop + height, within?.bottom ?? Infinity);
-  for (const box of coverBoxes(item, { rest })) {
+  for (const box of covers) {
     if (!overlapsAcross(box, across ?? { left, right })) continue;
     ({ top, bottom } = coverCut(box, top, bottom, { offsetTop, height }));
   }
@@ -550,7 +567,7 @@ export const placedBy = (
 export const inWindow = (
   el: Element,
   style: CSSStyleDeclaration = getComputedStyle(el),
-) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor.startsWith("--");
+) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor?.startsWith("--");
 // The box a sticky box moves within, its containing block: the first box around it that
 // holds blocks, past `display: contents` and inline wrappers, or `stop` where the climb
 // reaches it first.
@@ -635,8 +652,8 @@ export const landingBand = (
     );
   return band;
 };
-// How far up from the window's foot a landing stops for the covers standing at that
-// foot (`coverBoxes`), read where they come to rest: their reach, with the room the
+// How far up from the window's foot a landing stops for an on-screen keyboard over it and
+// the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
 // root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
 // there or nothing states that room, as on an export. `across` narrows them to the
 // covers in a destination's columns.
@@ -657,9 +674,10 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  let top = bottom;
+  const shown = windowHeight();
+  let top = shown;
   for (const box of boxes)
-    if (box.top + box.bottom > bottom && (!across || overlapsAcross(box, across)))
+    if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
   return top < bottom ? bottom - top + clear : null;
 }
@@ -680,8 +698,7 @@ function footCover(
 // box is drawn, in Chromium and Firefox alike. Where a scroll goes on past it, a box's
 // own place coming back to its line or its holder's end reaching it carries the box on,
 // which only a view timeline would let a reading compute and Firefox
-// can't read one; where a glide leaves a node is read there instead (scrolling.js,
-// `whereGlidesLand`). A box on its line reads as stuck there, as `stuckBox` reads it,
+// can't read one. A box on its line reads as stuck there, as `stuckBox` reads it,
 // though it may stand there in its own place and leave the line when the scroll goes
 // the other way.
 export function carried(node: Element | Range, box: Element, by: number) {
@@ -744,7 +761,9 @@ export function landingInsets(scroller: Element) {
   const root = scroller === document.documentElement;
   return {
     ...padding,
-    top: Number.isNaN(top) ? padding.top : Math.max(padding.top, top),
+    top:
+      (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
+      (root ? unpaintedHeaders() : 0),
     bottom: root
       ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
       : padding.bottom,
@@ -1154,25 +1173,29 @@ export function seenRect(
   const shown = clippedPlace(item, clips, box);
   return shown ? inFront(shown, holder, rest) : null;
 }
+// For keyboard targeting, count chrome where it comes to rest.
+export const seenAtRest = (node: Element | Range) =>
+  Boolean(seenRect(node, new Map(), placeBox(node), true));
+
 // Whether `box` stands wholly above or below the visible viewport, where none of it is
 // in front of the user. It answers for a box with no height too, such as an empty
-// outlet a comment box would stand in (annotations/composing/surface.js, `admits`).
+// outlet a comment box would stand in (annotations/composing/box-acts.js, `admits`).
 export function outOfWindow({ top, bottom }: Box) {
-  const { offsetTop, height } = visualViewport;
+  const { offsetTop, height } = visibleWindow();
   return bottom <= offsetTop || top >= offsetTop + height;
 }
 // What of `box`, already cut by every box clipping `item`, is in front of the user: its
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (key-badge-placement.js, `clearPart`).
+// (target-boxes.js, `clearPart`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);
 }
 // What of `box` the visible viewport's height holds, or null where it holds none of it.
 function inViewportHeight({ left, top, right, bottom }: Box) {
-  const { offsetTop, height } = visualViewport;
+  const { offsetTop, height } = visibleWindow();
   top = Math.max(top, offsetTop);
   bottom = Math.min(bottom, offsetTop + height);
   return bottom > top ? { left, top, right, bottom } : null;
@@ -1200,7 +1223,7 @@ function coverCut(
   over: Box,
   top: number,
   bottom: number,
-  { offsetTop, height }: { offsetTop: number; height: number } = visualViewport,
+  { offsetTop, height }: { offsetTop: number; height: number } = visibleWindow(),
 ) {
   if (over.top + over.bottom < 2 * offsetTop + height)
     return bottom <= offsetTop
@@ -1227,7 +1250,7 @@ function uncovered(
 }
 // Whether the boxes the chrome covers will stand over any of `box` for `item`, by the
 // rule `seenRect` cuts with, read where each comes to rest: a surface asks it before
-// giving way to a place a landing is about to show (panel/panel-keyboard-controller.ts, `clearFor`), and
+// giving way to a place a landing is about to show (panel/keys.ts, `clearFor`), and
 // a view still opening will cover what its drawn box doesn't reach yet. A cover's cut
 // answers, not whether anything is left, so an empty box, such as a seat with nothing
 // in it yet, is covered only where a cover stands over it.

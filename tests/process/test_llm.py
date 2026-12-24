@@ -49,7 +49,6 @@ def infer(server, body=REQUEST, **kwargs):
     status, raw = fetch(
         server + "/api/llm",
         data=json.dumps(body).encode(),
-        headers={"Origin": server},
         **kwargs,
     )
     return status, json.loads(raw)
@@ -58,6 +57,7 @@ def infer(server, body=REQUEST, **kwargs):
 def test_llm_uses_claimants_login_and_host_model_without_persisting(
     server, claimed, module
 ):
+    assert fetch(server + "/api/state")[0] == 200
     before = event_log.read_events(claimed), read_page_data(claimed)
     status, answer = infer(server, REQUEST | {"instructions": "Be concise"})
     assert status == 200, answer
@@ -94,16 +94,6 @@ def test_llm_rejects_untrusted_requests_before_inference(
     ):
         with subtests.test(body=str(body)[:80]):
             assert infer(server, body)[0] == 400
-    for origin in ({}, {"Origin": "https://other.invalid"}):
-        with subtests.test(origin=origin):
-            assert (
-                fetch(
-                    server + "/api/llm",
-                    data=json.dumps(REQUEST).encode(),
-                    headers=origin,
-                )[0]
-                == 403
-            )
     assert infer(server, token=None)[0] == 401
     assert module == []
 
@@ -198,7 +188,6 @@ def test_llm_is_unavailable_in_samples_and_read_only_previews(server, claimed, m
         fetch(
             child + "/api/llm",
             data=json.dumps(REQUEST).encode(),
-            headers={"Origin": server},
         )[0]
         == 403
     )

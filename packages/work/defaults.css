@@ -17,19 +17,10 @@ lf-agent-work {
 }
 .lf-work-summary {
   cursor: pointer;
-  padding-block: var(--lf-sp-2);
+  padding: var(--lf-sp-2) 0;
   font: var(--lf-font-heading);
 }
 .lf-work-empty {
   color: var(--lf-muted);
   font-style: italic;
-}
-
-.lf-plan-detail,
-.lf-agent-title,
-.lf-agent-detail {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }

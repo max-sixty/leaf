@@ -1,6 +1,7 @@
-/* The page's readiness: the stamps written on body, the work an owner finishes after
-   presentation (`deferredArrival`), and the events startup dispatches to present the
-   page (`PRESENTATION`, `PAGE_INTERFACE`). The marks the runtime paints onto
+/* The page's readiness: the stamps written on body and the facts they stand for
+   (`presentedAtom`), the work an owner finishes after presentation
+   (`deferredArrival`), and the event that tells page scripts Leaf has drawn the page
+   (`PAGE_INTERFACE`). The marks the runtime paints onto
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
    `computeDeclaredMarks`).
 
@@ -14,20 +15,20 @@
      drawings have finished.
    - `data-lf-applied` is the event coverage of the last complete semantic projection
      committed to the DOM.
-   - `data-lf-presented` means the initial authoritative projection, or the deliberate
-     offline authored fallback, has crossed the semantic-interaction boundary.
+   - `data-lf-presented` means the page's first draw has crossed the semantic-interaction
+     boundary: the first reading's projection, or the authored page where no reading came.
 
    Beside them, `data-lf-reading` names the `/api/state` answer the page last applied
    (`markStateApplied`): its log, data, status, versions and presence adopted, its
    document's presentation pass finished, and every data subscriber told. A drag may
-   still hold a region that pass reached; the coordinator, not this stamp, says so.
+   still hold a region that pass reached; the page's unfinished work
+   (base/presentation.js), not this stamp, says so.
 
-   Do not merge these stamps. A document can finish upgrading while its first state read
-   is pending, or the answer can wait unapplied while upgrades finish. A later semantic
-   publication or same-epoch renderer replacement leaves `data-lf-presented` set while
-   the presentation coordinator reopens. A reader outside the page does not combine
-   them itself: `pageReadiness` names the first of these facts, and of those below,
-   still outstanding, and the entry script hands it to every such reader as
+   Do not merge these stamps. A document applies its first answer before its upgrade
+   finishes. A later semantic publication or same-epoch renderer replacement leaves
+   `data-lf-presented` set while the page has it to draw. A reader outside the page does
+   not combine them itself: `pageReadiness` names the first of these facts, and of those
+   below, still outstanding, and the entry script hands it to every such reader as
    `lfReadiness`, beside `arrivalsOutstanding` as `lfArrivalsOutstanding`.
 
    Presentation is not the end of the page's arrival. An owner may deliberately keep work
@@ -65,26 +66,30 @@ import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
-import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 import { createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 
-// Whether the page has upgraded, for a reading that follows it through `get`, as the
-// page's status does (panel/page-status.js): the stamp's one writer sets both.
-const upgraded = createStateAtom(false);
-export const upgradedAtom = upgraded.atom;
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
-  upgraded.set(true);
 }
-// The stamp is written here and nowhere else, and never taken back, so the promise it
-// resolves answers every later waiter too.
+// Whether the page's startup failed, which a later answer from the server doesn't mend,
+// so the page's status goes on saying it (panel/page-status.js).
+const startupFailed = createStateAtom(false);
+export const startupFailedAtom = startupFailed.atom;
+export function markStartupFailed() {
+  startupFailed.set(true);
+}
+// Whether the page has presented, for a reading that follows it through `get`, as
+// comment notes do (annotations/comment-notes.js). The stamp is written here and nowhere
+// else, and never taken back, so the promise it resolves answers every later waiter too.
+const presentedState = createStateAtom(false);
+export const presentedAtom = presentedState.atom;
 const { promise: presented, resolve: resolvePresented }: PromiseWithResolvers<void> =
   Promise.withResolvers();
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
-  pageControlsChanged();
+  presentedState.set(true);
   resolvePresented();
 }
 
@@ -198,29 +203,24 @@ export function onAllNear(hear: () => void) {
 
 // The `/api/state` answer this page last applied: the reading that names it, the moment
 // the server took it, and the moment its activity could next change with no file
-// moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
-// compares these with the answer a reader holds.
-let appliedState: { reading: string; taken: number; lapses: number } | null = null;
-// Dispatches `applied` as the page applies its first answer. A listener that throws is
-// reported through the window's `error` event, like any other, and the rest still hear.
-export const firstAnswer = new window.EventTarget();
+// moving (`activityTransitionAt`), all on the server's clock, or null before the first.
+// The `state` stage below compares these with the answer a reader holds.
+const applied = createStateAtom<{
+  reading: string;
+  taken: number;
+  lapses: number;
+} | null>(null);
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
 export function markStateApplied(state: ServedState) {
-  const first = appliedState === null;
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
-  appliedState = {
+  applied.set({
     reading: state.reading,
     taken: state.taken,
     lapses: activityTransitionAt(state),
-  };
-  if (first) firstAnswer.dispatchEvent(new Event("applied"));
+  });
 }
-
-/** Whether the page has applied an answer, so its widgets hold the server's reading and
- *  data rather than their authored ones. */
-export const stateApplied = () => appliedState !== null;
 
 const stamp = (name: keyof typeof PAGE_PAINT_ATTRIBUTE) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);
@@ -231,15 +231,17 @@ const READINESS: [
   (held?: { taken: number; reading: string } | null) => boolean,
 ][] = [
   ["upgraded", () => stamp("upgraded") === "1"],
-  ["log", () => stamp("applied") !== null],
   [
     "state",
-    (held) =>
-      !held ||
-      (appliedState !== null &&
-        (appliedState.taken >= held.taken ||
-          (appliedState.reading === held.reading &&
-            held.taken * 1000 < appliedState.lapses))),
+    (held) => {
+      const last = applied.peek();
+      return (
+        !held ||
+        (last !== null &&
+          (last.taken >= held.taken ||
+            (last.reading === held.reading && held.taken * 1000 < last.lapses)))
+      );
+    },
   ],
   ["presented", () => pagePresented() && applicationPresented()],
   ["arrived", () => arriving.size === 0],
@@ -250,10 +252,10 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
 /** The first readiness fact this page has yet to state, or null once a reader outside
     it may read its final boxes and press its keys.
 
-    The stages: `upgraded`; `log`, some log coverage applied; `state`, the answer the
-    reader holds applied; `presented`, the initial milestone and the coordinator's
-    current reading; `arrived`, nothing deferred past presentation still outstanding;
-    `rendering`, no finite preparation or queued rendering update remains. A reading is a digest with no
+    The stages: `upgraded`; `state`, the answer the reader holds applied; `presented`,
+    the initial milestone, and no unfinished work on the page's presentation now;
+    `arrived`, nothing deferred past presentation still outstanding; `rendering`, no
+    finite preparation or queued rendering update remains. A reading is a digest with no
     order, and the server may move past the answer held — a source rewritten, a claim
     aged, a neighbour started — so a page that applied an answer the server took later
     has caught up with it too. A reading names files and presence, not the activity the
@@ -278,14 +280,6 @@ export function pageReadiness(
     if (stage === through) return null;
   }
 }
-
-// The one initial turn in which box-derived page apparatus can read the complete
-// authoritative layout before semantic interaction opens. Widget upgrade gives
-// components enough geometry to build and paint from authored state, while presentation
-// adds replay, restored chrome, and fragment reveal. Components keep observing later
-// real layout changes through their ordinary ResizeObserver or layout signal; this event
-// exists only to replace a provisional startup reading synchronously.
-export const PRESENTATION = "lf-presentation";
 
 // Tell page scripts and widgets that Leaf has drawn the page, after startup and after
 // each in-place revision, so they can bind to the new DOM.

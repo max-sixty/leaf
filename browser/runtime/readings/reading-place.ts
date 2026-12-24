@@ -2,9 +2,11 @@
  *
  * A place names what stands at the scroller's landing edge. Where the edge cuts a
  * drawing (a replaced element such as an image or an svg, or a widget's custom
- * element) or a box that scrolls its words on its own without being a reading region,
- * the place is that box and how far through its height the edge cuts it, so the reader
- * keeps seeing the same part of it as it scales or as content arrives around it. It is
+ * element), the place is that box and how far through its height the edge cuts it, so
+ * the reader keeps seeing the same part of it as it scales or as content arrives around
+ * it. Where a box that scrolls its words on its own stands at the edge, or between the
+ * edge and the first line below it, the place is that box's top, so the box keeps its
+ * place as it grows to show every line it holds. It is
  * a live node, held weakly, so a revision that replaces it loses it, and the line below
  * it stands for it. Otherwise the place is a line near the edge, quoted from its first
  * character with the context a comment's capture gives a quote (anchor-resolution.js,
@@ -41,14 +43,24 @@
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace`
  * returns the user to it: the passage is found again by its words, so a place survives
  * what moved the pixels under it — a new revision, a resize, a view that was hidden
- * while its width changed. A focused destination where the user is (user-place.js,
- * `focusPlace`), and not riding a stuck box (dom/geometry.js, `stuckBox`), is the live place
- * while that gesture still holds focus in this region. Focus on the reading surface
- * itself keeps its passage as the place, and so
- * does focus on a container holding that passage, as a section a fragment landed on. The
- * destination's DOM identity stays local; serialized places and replaced elements use
- * the ordinary passage reading, and the node is held weakly, since a place can outlive
- * the document that drew it. A restore jumps rather than glides. It keeps the reader's
+ * while its width changed.
+ *
+ * Where the user is on a control they can see (user-place.js, `focusPlace`), the control
+ * is the place instead, ahead of the box's start or end, and a restore puts its top back
+ * where it stood. They are on it while focus named their place last, while it is a text
+ * field, wherever the pointer has gone since, until they scroll, and while the pointer
+ * rests on it. A pointer resting anywhere else names what they read there. So a field
+ * they type in or an option they press stays put, and the words above it move by whatever
+ * a revision adds between. The passage stands in once the control is gone, hidden or no
+ * longer holds focus. It is also the place where the control can't mark one: where it rides a stuck
+ * box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card, which
+ * follows them only as the browser next renders (scroll-containers.js, `scrollersOf`),
+ * or where it holds the passage at the edge, as an option cut at its top and a section a
+ * fragment landed on do. The control's DOM identity stays
+ * local; serialized places and replaced elements use the passage alone, and the node is
+ * held weakly, since a place can outlive the document that drew it.
+ *
+ * A restore jumps rather than glides. It keeps the reader's
  * current disclosures and views: a landmark they concealed supplies no geometry. It
  * returns the reader to a place they had rather than choosing one, so it says where it
  * left each box it moved (dom/scrolling.js, `placeKept`).
@@ -64,9 +76,7 @@
  * which a page comment records; `pageReadingBlock` is what the user is reading where
  * focus is not where they are (user-place.js, `focusPlace`), where a walk starts; and
  * `landingPlace` is where a let-go puts them, beside what they let go of where they see
- * it. A glide under way moves where the reader reads and what they see beside them to
- * where it is headed, and leaves what a captured place records where it stands, since a
- * restore puts the page back from where it is.
+ * it.
  */
 import { Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -76,6 +86,7 @@ import {
   clippedContents,
   landingBand,
   placeHolder,
+  seenAtRest,
   seenRect,
   shownBox,
   shownWindow,
@@ -89,6 +100,7 @@ import { userScrollsDown } from "../lib/scroll-range.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import {
+  builtIn,
   composedParentNode,
   drawn,
   isElement,
@@ -125,6 +137,7 @@ import {
   containingReadingRegionFor,
   effectiveScroller,
   readingRegionFor,
+  scrollerFor,
   readingRegionOfBody,
   shownRegionBounds,
   pageReadingRegion,
@@ -141,17 +154,18 @@ import {
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { recentPlaceInput, focused } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
-import { focusPlace, readingAt, readingLine } from "./user-place.js";
-import { scrollIntoView } from "./landing-scroll.js";
 import {
-  heldTravel,
-  scrollersOf,
-  seenAhead,
-  seenGlided,
-  seenLanded,
-} from "./scroll-containers.js";
-import { shifted, union } from "../lib/rect.js";
+  focusPlace,
+  pointsAt,
+  readingAt,
+  readingLine,
+  scrolledSinceFocus,
+} from "./user-place.js";
+import { scrollIntoView } from "./landing-scroll.js";
+import { scrollersOf } from "./scroll-containers.js";
+import { union } from "../lib/rect.js";
 import { pointerAt } from "../base/pointer.js";
 import { objectIds } from "../base/ids.js";
 import type { BlockRun, PageReading, Segment } from "./passages.js";
@@ -173,50 +187,59 @@ export type ReadingPlace = Partial<Anchor> & {
     body: WeakRef<Element>;
     region: string | undefined;
     intent: UserIntent;
+    top: number;
   };
-  [DRAWN_PLACE]?: { node: WeakRef<Element>; through: number };
+  [DRAWN_PLACE]?: { node: WeakRef<Element> } & Cut;
+  [REGION_BAND]?: number;
 } & ({ quote: string; quoteTop: number } | { quote?: never; quoteTop?: never }) &
   (
     | { element: string; elementTop: number | null }
     | { element?: null; elementTop?: null }
   );
 type DrawnRun = { segments: Segment[]; boxes: DOMRect[] };
+// Where the landing edge stands in a box: `through` its height, and `below` its top.
+type Cut = { through: number; below: number };
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
-// symbol keeps that node out of JSON; the ordinary passage reading remains the
-// fallback when a replacement or a later gesture has given focus elsewhere. The node
-// and its reading surface are held weakly: a place outlives the revision that removes
-// them until the reader next records one.
+// symbol keeps that node out of JSON; the passage stands alone when a replacement or a
+// later gesture has given focus elsewhere. The node and its reading surface are held
+// weakly: a place outlives the revision that removes them until the reader next records
+// one.
 const FOCUSED_PLACE = Symbol("live focused place");
 const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[FOCUSED_PLACE];
   const node = place?.node.deref();
   return place &&
-    node?.isConnected &&
+    node?.checkVisibility() &&
+    !stuckBox(node) &&
     node === focused(readAtom) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? node
+    ? { node, kept: place.top, top: () => shownBox(node).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
 // that crosses a reload arrives without it (`rawOffsetFits`).
 const READ_BOX = Symbol("box that read the offset");
-// A box the edge cuts that draws what the reader sees without words of the page, and
-// how far through its height the edge cuts it: live like a focused place, and as local
+// A box that draws what the reader sees at the edge without words of the page, and where
+// the edge stands in it: live like a focused place, and as local
 // to this DOM. A revision that keeps the node keeps the place; one that replaces it
 // leaves its section to stand for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// Where a region's landing band stood in the window, so the words or the control that the
+// box around the region takes over from it keep their place there.
+const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[DRAWN_PLACE];
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
   const top = () => {
     const rect = shownBox(node);
-    return rect.top + place.through * rect.height;
+    return rect.top + place.through * rect.height + place.below;
   };
-  return { node, top };
+  // What carries the box, rather than the box, which may scroll its own words.
+  return { node: upFrom(node) ?? node, top };
 };
 const LANDMARK_CAP = 160;
 // Navigation as HTML and ARIA declare it, whose words name no reading place
@@ -610,7 +633,7 @@ function readFrame(
   }
 }
 // A frame inside the box a reading reads that scrolls what it holds shows only what
-// stands in its own box, so its band is cut to that box, which a glide of the box around
+// stands in its own box, so its band is cut to that box, which a scroll of the box around
 // it carries with what it holds. The box a reading reads scrolls what it holds against its
 // own box, so its band is the reading's.
 function readInner(
@@ -796,32 +819,22 @@ function readingBounds(region: ReadingRegion | null | undefined) {
 }
 
 // With `inside`, only the blocks under it are read. With `band`, only blocks whose words
-// reach that band are measured. With `ahead`,
-// they are read where the glides under way leave them (scroll-containers.js,
-// `heldTravel`, `seenGlided`), since a key pressed while one runs acts as though it had
-// landed (user-place.js, `focusPlace`). A region a glide around it carries is read
-// where its bounds stand now.
+// reach that band are measured.
 export function* blocksOnScreen(
   region: ReadingRegion | null = null,
   inside: Element | null = null,
   band: Pick<Box, "top" | "bottom"> | null = null,
-  ahead: boolean = false,
 ): Generator<[Element, DOMRect, Segment[][]]> {
   const bounds = readingBounds(region);
   if (!bounds) return;
-  const travel = ahead
-    ? heldTravel(region ? effectiveScroller(region) : pageScroller)
-    : null;
-  const near = travel ? shifted(bounds, -travel.x, -travel.y) : bounds;
   const box = region ? effectiveScroller(region) : pageScroller;
-  for (const [block, rect, runs] of renderedBlocks(box, inside, band ?? near)) {
+  for (const [block, rect, runs] of renderedBlocks(box, inside, band ?? bounds)) {
     if (region ? !under(block, region.body) : effectiveScroller(block) !== pageScroller)
       continue;
     const clips = new Map();
     const onScreen = runs.filter(({ boxes }) =>
       boxes.some((box) => {
-        const now = clippedContents(box, block, clips, travel?.outer);
-        const seen = now && travel ? seenGlided(block, now, travel) : now;
+        const seen = clippedContents(box, block, clips);
         return seen && seen.bottom > bounds.top && seen.top < bounds.bottom;
       }),
     );
@@ -847,7 +860,7 @@ export function readingBlock(
   const column = bounds ? readerColumn(bounds, body) : null;
   let first: Element | null = null;
   let unstuck: Element | null = null;
-  for (const [block, rect] of blocksOnScreen(region, within ?? null, null, true)) {
+  for (const [block, rect] of blocksOnScreen(region, within ?? null)) {
     first ??= block;
     if (stuckBox(block, region?.body ?? null)) continue;
     if (column === null || spans(block, rect, column)) return block;
@@ -905,14 +918,13 @@ function lastDrawn(body: Element) {
 export const pageReadingBlock = () => pageReading({ bodies: false });
 
 // Whether the reader sees a node where they read `block` (`readingBlock`): in its
-// reading region, on screen where the glides under way leave it, and passing each test
+// reading region, on screen, and passing each test
 // `readingBlock` chose the block by, so outside a stuck box unless the block stands in
 // one, as it does where every block on screen rides a fixed shell, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops,
 // which need hold no words (records/current-target.js, `stepFrom`). The block's own readings
 // are taken once, for every node asked. The block is on screen, so a node a window's
-// height or more above or below it is off screen however the glides under way move the
-// region holding both. Such a node is judged by its box alone, without measuring what
+// height or more above or below it is off screen. Skip measuring what
 // clips it, since a walk asks this of every stop the page holds.
 export function seenWhereRead(block: Element): (node: Element) => boolean {
   const region = readingRegionFor(block) ?? null;
@@ -931,7 +943,7 @@ export function seenWhereRead(block: Element): (node: Element) => boolean {
     const shown = shownBox(node);
     return (
       !afar(shown) &&
-      seenLanded(node) &&
+      Boolean(seenRect(node, new Map())) &&
       (stuck || !stuckBox(node, box)) &&
       (column === null || spans(node, shown, column))
     );
@@ -963,21 +975,23 @@ export function sectionsInView() {
       if (seen && seen.bottom > bounds.top && seen.top < bounds.bottom) add(drawing);
     }
   }
-  return [...new Set([...sections].sort(renderedOrder).map(({ id }) => id))];
+  return [
+    ...new Set(
+      [...sections].sort(renderedOrder).map((section) => builtIn(section, "id")),
+    ),
+  ];
 }
 
-// A let-go lands beside what it let go of while the user sees it where the glides under
-// way leave it: its first block on screen, or, for a node inside a block, that block.
-// Only failing that is it what they are reading, read where the glides leave them too,
-// so Tab pressed as `g g` carries a control away carries on from the page's top.
+// Stay beside the control the user let go of while it is visible. Otherwise
+// resume where they read, so Tab after `g g` carries on from the top.
 export function landingPlace(from: Element | null = null) {
   if (from && from !== document.body && !inChrome(from)) {
     const own = blockIndex().holdsBlocks.has(from) ? from : blockAt(from);
     const region = readingRegionFor(from) ?? null;
-    const shown = own && blocksOnScreen(region, own, null, true).next().value?.[0];
+    const shown = own && blocksOnScreen(region, own).next().value?.[0];
     if (shown) return shown;
     // A widget holding no text block, such as an ask's options, is its own landing.
-    if (!own && seenAhead(from)) return from;
+    if (!own && seenAtRest(from)) return from;
   }
   return pageReading({ bodies: true });
 }
@@ -1099,9 +1113,9 @@ function scrollsAlone(node: Node, box: Element) {
     if (at !== document.body && userScrollsDown(at)) alone = at;
   return alone;
 }
-// What the landing edge cuts at `x` when no words stand there, and how far through its
-// height the edge cuts it: a drawing, or a box scrolling on its own, whose words say
-// nothing about the page's place. Null where the edge stands in words, between blocks,
+// What the landing edge cuts at `x` when no words stand there, and where the edge
+// stands in it: how far through a drawing's height, or how far below the top of a box
+// scrolling on its own, whose words say nothing about the page's place. Null where the edge stands in words, between blocks,
 // in a box that draws nothing, or in another scroller's region. The browser's hit test
 // names it: the page's topmost element under that point, past anything Leaf draws over
 // the page. A drawing is widened to the largest box around it that holds no text
@@ -1115,11 +1129,11 @@ function drawnAt(body: Element, box: Element, x: number, edge: number) {
     if (inChrome(hit) || inUi(hit)) continue;
     if (hit === body || !under(hit, body) || effectiveScroller(hit) !== box)
       return null;
-    let found = scrollsAlone(hit, box);
-    if (!found) {
+    const alone = scrollsAlone(hit, box);
+    let found = alone ?? hit;
+    if (!alone) {
       if (passageBlock(hit, blocks) || holdsText(hit)) return null;
       let drawing = draws(hit);
-      found = hit;
       for (
         let up = upFrom(found);
         up && up !== body && !holdsText(up);
@@ -1132,9 +1146,28 @@ function drawnAt(body: Element, box: Element, x: number, edge: number) {
     }
     const rect = shownBox(found);
     if (!(rect.height && rect.top <= edge + 1 && rect.bottom > edge)) return null;
-    return { box: found, through: Math.max(0, (edge - rect.top) / rect.height) };
+    const cut = Math.max(0, edge - rect.top);
+    return alone
+      ? { box: found, through: 0, below: cut }
+      : { box: found, through: cut / rect.height, below: 0 };
   }
   return null;
+}
+// The first pane `box` carries across `x` that ends between `edge` and `foot`, where the
+// first line below the edge starts.
+function paneAbove(box: Element, x: number, edge: number, foot: number) {
+  let first: ({ box: Element } & Cut) | null = null;
+  for (const { body } of unconcealedReadingRegions()) {
+    if (body === box) continue;
+    const rect = shownBox(body);
+    if (rect.bottom <= edge || rect.bottom > foot || rect.left > x || rect.right < x)
+      continue;
+    if (first && first.below >= edge - rect.top) continue;
+    if (effectiveScroller(body) !== body || scrollerFor(upFrom(body)) !== box) continue;
+    if (stuckBox(body, box)) continue;
+    first = { box: body, through: 0, below: edge - rect.top };
+  }
+  return first;
 }
 export function capturePlace(region: ReadingRegion | null = null): ReadingPlace | null {
   const box = region ? effectiveScroller(region) : pageScroller;
@@ -1155,6 +1188,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     revision: runtime.currentRevision,
     [READ_BOX]: new WeakRef(box),
   };
+  if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const at = focusPlace();
@@ -1162,8 +1196,11 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
-    recentPlaceInput() === "focus" &&
     currentLocation &&
+    (recentPlaceInput() === "focus" ||
+      (typesText(currentLocation) && !scrolledSinceFocus(box)) ||
+      pointsAt(currentLocation)) &&
+    [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
@@ -1171,6 +1208,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
           intent: retainUserIntent({ source: currentLocation }),
+          top: shownBox(currentLocation).top - boxTop,
         }
       : null;
   if (region && followingItsEnd(box))
@@ -1181,9 +1219,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     };
   const bounds = readingBounds(region);
   const column = bounds && readerColumn(bounds, body);
-  // The block whose words name the place, so focus on a container the user reads
-  // through, such as a section a fragment landed on, names that passage rather than
-  // itself: only focus on what the passage is not inside, a control, is the place.
+  // The block whose words name the place, or the drawing the edge cuts.
   let named = null;
   // The first line at or below the edge, read down the blocks on screen in document
   // order. Where blocks stand side by side at that line, as columns do, the one across
@@ -1262,7 +1298,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     named = block;
     view = {
       ...view,
-      element: section.id,
+      element: builtIn(section, "id"),
       elementTop: shownBox(section).top - boxTop,
     };
   }
@@ -1299,12 +1335,16 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       column !== null && column >= left && column <= right
         ? column
         : (left + right) / 2;
-    const drawn = drawnAt(body, box, x, boxTop);
+    const drawn =
+      drawnAt(body, box, x, boxTop) ??
+      paneAbove(box, x, boxTop, line ? line.rect.top : Infinity);
     if (drawn) {
       named = drawn.box;
-      view[DRAWN_PLACE] = { node: new WeakRef(drawn.box), through: drawn.through };
+      const { box: node, ...cut } = drawn;
+      view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
+  // Focus on a box holding the passage marks no place of its own.
   if (focusedRecord && !(named && under(named, currentLocation)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;
@@ -1317,13 +1357,13 @@ const drawnQuote = (view: ReadingPlace) => {
   );
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
-// What a place stands on now, found as `restorePlace` finds it: the live focused
-// destination, the drawing the edge cut, the passage's drawn words, or the drawn
-// section. `node` names it and `top` reads where the point it keeps stands. Null where the place has no landmark the page draws, so
-// only its own scroller's offset can take it.
+// What a place stands on now, found as `restorePlace` finds it: the control the user is
+// on, the drawing the edge cut, the passage's drawn words, or the drawn section. `node`
+// names it and `top` reads where the point it keeps stands. Null where the place has no
+// landmark the page draws, so only its own scroller's offset can take it.
 function landmarkOf(view: ReadingPlace) {
   const live = focusedPlace(view);
-  if (live) return { node: live, top: () => shownBox(live).top };
+  if (live) return live;
   const drawn = drawnPlace(view);
   if (drawn) return drawn;
   const segments = drawnQuote(view);
@@ -1348,9 +1388,6 @@ export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = n
   return landmark && band ? landmark.top() - band.top : null;
 }
 
-// A restore jumps rather than glides: a page is free to set scroll-behavior: smooth, and
-// animating from the replacement's raw position is worse than the jump it replaces.
-// Moving to a mark the user asked for is the other case, and says so.
 export const hasLandmark = (reading: ReadingPlace | null | undefined) =>
   Boolean(
     focusedPlace(reading) ||
@@ -1377,6 +1414,9 @@ function scrollerIdentity(scroller: Element) {
   return readingRegionOfBody(scroller)?.id;
 }
 
+// A restore jumps rather than glides: a page is free to set scroll-behavior: smooth, and
+// animating from the replacement's raw position is worse than the jump it replaces.
+// Moving to a mark the user asked for is the other case, and says so.
 export function restorePlace(
   view: ReadingPlace | null | undefined,
   region: ReadingRegion | null = null,
@@ -1385,60 +1425,57 @@ export function restorePlace(
   if (!view || !currentIntent()) return;
   const box = region ? effectiveScroller(region) : pageScroller;
   const body = region?.body ?? pageDocument();
-  const destination = focusedPlace(view);
-  const currentLocation = destination && under(destination, body) ? destination : null;
-  // Within one scroller, live focus is the reading place. Across a handover,
-  // first preserve the passage's reading band, then keep that focus reachable.
-  if (!currentLocation || !sameScroller(view, box)) {
-    if (view.end) {
-      scrollToEnd(box);
-    } else if (view.start && sameScroller(view, box)) {
-      setScroll(box, { top: 0, behavior: "instant" });
+  const live = focusedPlace(view);
+  const control = live && under(live.node, body) ? live : null;
+  const band = landingBand(box);
+  const stood = ({ top, bottom }: { top: number; bottom: number }, kept: number) => {
+    const from = sameScroller(view, box) ? top : (view[REGION_BAND] ?? top);
+    return (from + kept < bottom ? from : top) + kept;
+  };
+  const reveal = () => {
+    if (control && focusPlace() !== control.node)
+      scrollIntoView(control.node, { block: "nearest", kept: true });
+  };
+  if (control) {
+    if (!band) return;
+    // A box of its own that rewrapped may have carried the control out of what it shows,
+    // and bringing it back moves it, so that comes before its place in `box`. Then a
+    // window or pane shorter than the one the place was read in may not reach that place.
+    reveal();
+    moveScrollerBy(box, control.top() - stood(band, control.kept));
+    reveal();
+  } else if (view.end) {
+    scrollToEnd(box);
+  } else if (view.start && sameScroller(view, box)) {
+    setScroll(box, { top: 0 });
+  } else {
+    if (!band) return;
+    const boxTop = band.top;
+    // Restoration keeps the reader's disclosures and chosen views: a landmark
+    // the user has since concealed supplies no geometry, and nothing reopens
+    // it. Explicit navigation reveals a destination before restoring a place.
+    const drawn = drawnPlace(view);
+    const segments = drawn && under(drawn.node, body) ? [] : drawnQuote(view);
+    if (drawn && under(drawn.node, body)) {
+      moveScrollerBy(box, drawn.top() - boxTop);
+    } else if (segments.length && view.quote) {
+      moveScrollerBy(box, segmentsBox(segments).top - stood(band, view.quoteTop));
     } else {
-      const band = landingBand(box);
-      if (!band) return;
-      const boxTop = band.top;
-      // Restoration keeps the reader's disclosures and chosen views: a landmark
-      // the user has since concealed supplies no geometry, and nothing reopens
-      // it. Explicit navigation reveals a destination before restoring a place.
-      const drawn = drawnPlace(view);
-      const segments = drawn && under(drawn.node, body) ? [] : drawnQuote(view);
-      if (drawn && under(drawn.node, body)) {
-        moveScrollerBy(box, drawn.top() - boxTop);
-      } else if (segments.length && view.quote) {
-        moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
-      } else if (!currentLocation) {
-        // An unresolved or concealed passage leaves live focus as the precise
-        // destination; section and raw-offset fallbacks belong to readings without one.
-        const found = view.element
-          ? targetElement(resolveAnchor({ element: view.element }))
-          : null;
-        const section = found && drawsText(found) ? found : null;
-        if (section && view.element) {
-          // A section containing the scroller cannot align its contents by its
-          // outer rectangle. Keep the old offset only where it still fits.
-          if (under(box, section))
-            setScroll(box, {
-              top: rawOffsetFits(view, box) ? view.y : 0,
-              behavior: "instant",
-            });
-          else
-            moveScrollerBy(
-              box,
-              shownBox(section).top - boxTop - Number(view.elementTop),
-            );
-        } else if (rawOffsetFits(view, box))
-          setScroll(box, { top: view.y, behavior: "instant" });
-      }
+      const found = view.element
+        ? targetElement(resolveAnchor({ element: view.element }))
+        : null;
+      const section = found && drawsText(found) ? found : null;
+      if (section && view.element) {
+        // A section containing the scroller cannot align its contents by its
+        // outer rectangle. Keep the old offset only where it still fits.
+        if (under(box, section))
+          setScroll(box, {
+            top: rawOffsetFits(view, box) ? view.y : 0,
+          });
+        else
+          moveScrollerBy(box, shownBox(section).top - boxTop - Number(view.elementTop));
+      } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
     }
   }
-  // A restored passage or end can carry its focused control beyond the new
-  // viewport. Nearest reveal changes nothing when the destination already fits.
-  if (currentLocation)
-    scrollIntoView(currentLocation, {
-      block: "nearest",
-      behavior: "instant",
-      kept: true,
-    });
-  placeKept(box, ...(currentLocation ? scrollersOf(currentLocation) : []));
+  placeKept(box, ...(control ? scrollersOf(control.node) : []));
 }

@@ -2,11 +2,12 @@
 # The one launcher. Claude Code appends plugin bin/ directories to its Bash tool's
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
-# That PATH entry gives agents a bare `leaf`, which the skill's `Bash(leaf:*)`
-# pre-approves, and only a top-level bin/ gets one: the plugin manifest has no
-# field naming another directory. claude.ai and Cowork, including distribution
-# through claude.ai organization settings, refuse to install a plugin with a
-# top-level bin/ (https://code.claude.com/docs/en/plugins/components#executables).
+# That PATH entry gives agents a bare `leaf`, whose everyday commands the skill's
+# `allowed-tools` pre-approves, and only a top-level bin/ gets one: the plugin
+# manifest has no field naming another directory. claude.ai and Cowork, including
+# distribution through claude.ai organization settings, refuse to install a plugin
+# with a top-level bin/
+# (https://code.claude.com/docs/en/plugins/components#executables).
 # Leaf keeps bin/ because it ships to Claude Code through its own marketplace. To
 # reach those surfaces, first check that Leaf runs there at all, since it serves
 # pages from a local process. Then move this launcher out of bin/ and have the
@@ -44,6 +45,29 @@
 # is running, and under what id, is the hook registration's and payload's to
 # say, or a shell command's environment's (`harness.py`), never this launcher's.
 #
+# uv is the one program Leaf can't start without. A harness keeps the PATH it
+# started with, so this also looks where uv's installer, which the refusal names,
+# puts uv: retrying after installing it then works without restarting the harness.
+# Codex shows a failed hook as "hook exited with code 1", at every event and never
+# with the reason, so there the hooks give the reason once, as the session starts, in
+# the field Codex shows its user (`systemMessage`), and otherwise say nothing.
+#
+# A user who sets UV_PROJECT_ENVIRONMENT, as dev containers do, means their own
+# project's environment. uv would build Leaf's there, over their packages, and leave
+# none at `.venv`, where the bridge and Claude Code's background watch find Leaf's
+# Python. So uv gets Leaf's own, and the command it runs gets the user's value back,
+# since a session or script Leaf starts may run uv in the user's project.
+#
+# Leaf's first run downloads some 60 MB, and a Python too where the host's is too old,
+# which takes longer than a hook's 20 s on a line slower than about 25 Mbit/s. A hook
+# holds the user's turn while it runs, and until a Leaf has run for this user and made
+# the state home, which keeps every session and claim, it has nothing to act on. So
+# it exits at once, and leaves that first run to the pages follower, which holds up
+# nothing, Codex's MCP server, and the agent's own commands. A claim made in that
+# session opens its own turn (`sessions.ensure_session`), as after any missed hook.
+# A command that starts the download says so, since `-q` keeps uv silent through
+# minutes that can outlast an agent's limit on a command.
+#
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
 # (`bridge.py`). `-I` keeps the agent's directory off the module path.
@@ -61,7 +85,40 @@ if [ ! -f "$root/pyproject.toml" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
 fi
+# Leaf's locks (`base/state.py`) need a POSIX system. A shell on native Windows sets
+# OS, which WSL's does not.
+if [ "${OS:-}" = Windows_NT ]; then
+    echo "Leaf runs on macOS and Linux, and native Windows can't run it. You could try your agent and Leaf inside WSL 2, which is untested: https://learn.microsoft.com/windows/wsl/install" >&2
+    exit 1
+fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
-exec uv run -q --no-dev --project "$root" python -P -m leaf "$@"
+uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
+if [ -z "$uv" ]; then
+    why="Leaf needs uv, which isn't in ~/.local/bin or on the PATH your agent started with. This installs it in ~/.local/bin: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    case "$*" in
+    "hook --harness codex"*)
+        case "$(cat)" in
+        *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;
+        esac
+        exit 0
+        ;;
+    esac
+    echo "$why" >&2
+    exit 127
+fi
+case "$*" in
+"hook "*" --pages" | session-end | mcp) ;;
+"hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+*)
+    [ -x "$root/.venv/bin/leaf" ] ||
+        echo "Leaf's first run downloads its environment, which can take minutes on a slow line" >&2
+    ;;
+esac
+set -- python -P -m leaf "$@"
+if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
+    set -- env "UV_PROJECT_ENVIRONMENT=$UV_PROJECT_ENVIRONMENT" "$@"
+    export UV_PROJECT_ENVIRONMENT="$root/.venv"
+fi
+exec "$uv" run -q --no-dev --project "$root" "$@"

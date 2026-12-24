@@ -24,6 +24,13 @@ cases:
           of future tense or the word reply. Reject internal instruction or tool planning, or a third-person
           description of an assignment to serve 'the user'. An immediate answer with no opening is
           also good. Do not require a greeting, fixed phrase, or an opening on every turn.
+      - type: llm-rubric
+        metric: page-answers-user
+        value:
+          Compare the page before with the page after, and read the replies beside them. Pass only if
+          the page changed where it speaks of what the user asked, every change a reply claims is
+          there, the rest of the page is as it was, and neither the change nor a reply states a fact,
+          number or reason that the page before doesn't hold.
   follow-up:
     inputs:
       questions:

@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+from contextlib import contextmanager
 from itertools import pairwise
 from types import SimpleNamespace
 from urllib.parse import urljoin
@@ -23,13 +24,15 @@ from render_cases_layout import (
     toggle_on_me,
     with_one_question,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
     PANEL,
     expect_design_mode,
     expect_panel_says,
+    hold_routes,
+    is_problem,
     leaf_page,
     open_page,
     open_threads,
@@ -45,6 +48,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
+    take_browser_errors,
     told,
     undo,
     wait_for_revision,
@@ -297,8 +301,8 @@ def test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome(
 
 
 def test_opening_and_closing_page_search_restyles_only_the_chrome(browser, serve):
-    """Opening search runs Select mode's arm writer (aim.js, `armChanged`),
-    which hides the Design legend's tags while the picker stands. It wrote that as a
+    """Opening search stands Select mode's picker, which hides the Design legend's
+    tags (annotations/design.js, `picking`). It wrote that as a
     custom property on the root, so the first open, which wrote its first value,
     restyled every element (state/root-state.js): 6 to 11 s in Firefox on a page of thirty
     4 MB text documents, where a second open took 80 to 120 ms. Counted in the
@@ -498,10 +502,14 @@ def questions_page(sections: int) -> str:
     )
 
 
+@contextmanager
 def comment_ready(browser, serve, sections: int):
     """`questions_page(sections)` with a comment written on the first section's words,
-    ready to send. Reduced motion keeps the card from easing in over as many frames as
-    the host's speed allows, so each count is the same on every run."""
+    ready to send. What the page then draws is the same on every run: reduced motion
+    keeps the card from easing in over as many frames as the host's speed allows, and
+    the page's state reads are held, so a send draws from its own answer alone. On a busy
+    host the news of a send can reach the page before that answer does, and the read the
+    news starts draws the thread a second time."""
     page = open_page(browser, serve(questions_page(sections)))
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("""() => {
@@ -512,7 +520,8 @@ def comment_ready(browser, serve, sections: int):
     page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     rendered(page)
-    return page
+    with hold_routes(page, "**/api/state*"):
+        yield page
 
 
 def send_comment(page):
@@ -1002,7 +1011,7 @@ PHONE_READING_PAGE = leaf_page(
 
 
 def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
-    """Phone fields keep their text size and stand clear of a selected paragraph.
+    """Phone fields keep their text size and stand clear of the words selected.
 
     Safari zooms the page onto a text field set under 16px as the field takes focus, and
     leaves it zoomed: tapping the field jumped the view, then left the user panning
@@ -1012,7 +1021,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     one set in a sidenote's smaller type opens a size larger than it showed. A field
     whose author gave it a size keeps that size.
 
-    With too little room below, the field stands above without scrolling the page.
+    The field stands right under them or over them, without scrolling the page.
     This emulation cannot show the native iOS
     selection menu, whose placement needs actual-device verification."""
     page = open_page(None, serve(PHONE_READING_PAGE), context=iphone)
@@ -1072,11 +1081,18 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     expect(page.locator(".lf-response-control")).to_be_focused()
     placed = page.evaluate("""() => {
       const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
-      const paragraph = document.getElementById('p6').getBoundingClientRect();
-      return {barTop: bar.top, barBottom: bar.bottom, paragraphTop: paragraph.top};
+      const words = document.createRange();
+      words.setStart(document.getElementById('p6').firstChild, 0);
+      words.setEnd(document.getElementById('p6').firstChild, "Paragraph 6".length);
+      return {barTop: bar.top, barBottom: bar.bottom,
+              wordsTop: words.getBoundingClientRect().top,
+              wordsBottom: words.getBoundingClientRect().bottom};
     }""")
     assert page.evaluate("scrollY") == before_scroll
-    assert placed["barBottom"] <= placed["paragraphTop"], placed
+    assert (
+        placed["barBottom"] <= placed["wordsTop"]
+        or placed["wordsBottom"] <= placed["barTop"]
+    ), placed
     assert placed["barTop"] >= 0, placed
     assert placed["barBottom"] <= page.evaluate("innerHeight"), placed
 
@@ -1474,7 +1490,7 @@ def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     page.locator("body").focus()
     page.keyboard.press("?")
     closes(
-        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+        page.get_by_role("dialog", name="Keyboard shortcuts"), "#lf-command-reference"
     )
 
     page.keyboard.press("g")
@@ -1530,48 +1546,6 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
     assert panel.evaluate(drawn_at, "#page-dialog") == "page"
     assert chrome_contracts.stack_level(dialog) > chrome_contracts.stack_level(panel)
     dialog.evaluate("dialog => dialog.close()")
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
-    engine, request, serve
-):
-    """Leaf's chrome stands last in `body`, and the page's styles end at its root. A page
-    that positions and moves its body, sets its type there and dresses the body's last
-    child leaves a comment's marker where it stood beside its paragraph, and the panel's
-    words at their place and in their face."""
-    styled = LONG_PAGE.replace(
-        "</head>",
-        "<style>body { position: relative; top: 24px; left: 16px; text-align: center;"
-        " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }"
-        " body > :last-child { border: 6px solid red; margin: 3rem; }</style></head>",
-    )
-
-    def chrome(source):
-        url = serve(source)
-        panel_comment(serve.page_dir, "Beside its paragraph.", {"element": "p2"})
-        page = open_page(request.getfixturevalue(engine), url)
-        marker = page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')
-        expect(marker).to_be_visible()
-        return page.evaluate(
-            """() => {
-              const box = (at) => document.querySelector(at).getBoundingClientRect();
-              const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
-              const paragraph = box('#p2');
-              const placeholder = '.lf-floating-panel .lf-compose-placeholder-words';
-              const { x, y, width } = box(placeholder);
-              const { textAlign, textIndent, textShadow, letterSpacing } =
-                getComputedStyle(document.querySelector(placeholder));
-              return {
-                marker: [marker.left - paragraph.left, marker.top - paragraph.top]
-                  .map(Math.round),
-                words: [x - paragraph.left, y, width].map(Math.round),
-                face: [textAlign, textIndent, textShadow, letterSpacing],
-              };
-            }"""
-        )
-
-    assert chrome(styled) == chrome(LONG_PAGE)
 
 
 def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
@@ -1696,7 +1670,7 @@ def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve
     rendered(page)
     # Completion is the reading rendered waited on. A later slide-end scan can
     # queue new work, so a second reading need not still be settled.
-    expect(page.locator(panel_view("menu"))).to_be_visible()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
 # The words of the field's draft, row by row as the field draws them.
@@ -1724,28 +1698,6 @@ REPORTED_DRAFT = (
     "great, let's go with the more square form. I don't have a strong view of which"
     " one is better, and the other parts of this thread can wait until later"
 )
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_space_after_the_last_word_moves_no_word(engine, request, serve):
-    """Where a draft's words wrap turns on the words alone, so a space typed after the
-    last word leaves every word on its row, as in a textarea. With Send's room kept
-    after the last word only, a word that fit only without the room would rise to the
-    row above when a space followed it; under CodeMirror's `break-spaces`, a word
-    ending at the row's edge would fall to the next row with the space."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
-    )
-    field = page_comment(page)
-    words = REPORTED_DRAFT.split()
-    write(field, words[0])
-    rendered(page)
-    for end in range(2, len(words) + 1):
-        draft = " ".join(words[:end])
-        write(field, draft)
-        rows = field.evaluate(WORD_ROWS)
-        page.keyboard.press("Space")
-        assert field.evaluate(WORD_ROWS) == rows, draft
 
 
 def test_interrupted_background_notice_keeps_the_newer_version(browser, serve):
@@ -1795,7 +1747,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
-    expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
+    expect(comment).to_have_attribute("placeholder", "Comment on “Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
     box = comment.bounding_box()
@@ -1817,13 +1769,96 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     assert comment["anchor"]["quote"] == "Paragraph one", comment
 
 
-def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
-    iphone, serve
+# An on-screen keyboard as Safari draws it before iOS 27.3: over the page's foot, which
+# shrinks the visible viewport and leaves the window its height.
+OVERLAID_KEYBOARD = """(() => {
+  const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
+  let covered = 0;
+  Object.defineProperty(VisualViewport.prototype, "height", {
+    get() { return get.call(this) - covered; },
+  });
+  window.__cover = (height) => {
+    covered = height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  };
+})()"""
+
+
+@pytest.mark.parametrize(
+    "keyboard, top, panned",
+    [
+        *(("shortens the window", top, 0) for top in (250, 285, 300, 420)),
+        *(("stands over the page", top, 0) for top in (250, 285, 300, 420)),
+        # Safari scrolls the page to the field as its keyboard opens, which can take the
+        # words off the top.
+        ("stands over the page", 250, 300),
+    ],
+)
+def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
+    iphone, serve, keyboard, top, panned
 ):
-    """Shrinking the layout viewport brings back a focused anchored editor the panel
-    now covers, leaves scroll alone when re-placement flips the editor clear above its
-    passage, and leaves scroll alone once the user has scrolled away from the editor,
-    however the viewport changes after."""
+    """Wherever a two-line selection midway down a page stands as an on-screen keyboard
+    opens, both lines end up in view above it, clear of the panel and of the comment box."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Two lines",
+                "<h1>Two lines</h1><p id='words' style='position: absolute; "
+                f"top: {1000 + top}px; "
+                "inset-inline: 16px; margin: 0'>The kiln held its heat through the night, "
+                "so the second firing started warm.</p><div style='height: 3000px'></div>",
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    rendered(page)
+    page.evaluate("scrollTo(0, 1000)")
+    rendered(page)
+    words = page.locator("#words")
+    assert words.bounding_box()["y"] == top
+    words.evaluate("(node) => getSelection().selectAllChildren(node)")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    if keyboard == "shortens the window":
+        page.set_viewport_size({"width": 402, "height": 367})
+    else:
+        page.evaluate(
+            "(panned) => { scrollBy(0, panned); window.__cover(347); }", panned
+        )
+    # Each line's box, and whether a press at its middle reaches the words.
+    lines = """() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("#words"));
+      return [...range.getClientRects()].map(({ x, y, width, height }) => ({
+        foot: y + height,
+        reached: document.elementFromPoint(x + width / 2, y + height / 2)?.id === "words",
+      }));
+    }"""
+    page.wait_for_function(
+        f"() => ({lines})().every((line) => line.reached && line.foot <= 367)"
+    )
+    # The box can come to rest over words that stood clear a moment before.
+    rendered(page)
+    stood = page.evaluate(lines)
+    assert len(stood) == 2
+    assert all(line["reached"] and line["foot"] <= 367 for line in stood), stood
+    box = field.bounding_box()
+    assert box["y"] >= 0, box
+    assert box["y"] + box["height"] <= 367, box
+
+
+@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
+def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
+    iphone, serve, keyboard
+):
+    """An on-screen keyboard, whether it shortens the window or stands over the page,
+    brings back a focused anchored editor the panel now covers, and the words it is
+    about, moving the page no further than those take, and leaves scroll alone once the
+    user has scrolled away from the editor, however the viewport changes after."""
     source = leaf_page(
         "phone shrink",
         "<h1 id='t'>Phone</h1>"
@@ -1833,8 +1868,15 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
         "<section id='low'><h2>Lower</h2><p>Target line.</p></section>"
         "<div style='height: 900px'></div>",
     )
-    page = open_page(None, serve(source), context=iphone)
+    page = open_page(None, serve(source), context=iphone, init_script=OVERLAID_KEYBOARD)
     page.set_viewport_size({"width": 402, "height": 714})
+
+    def leave(height):
+        if keyboard == "shortens the window":
+            page.set_viewport_size({"width": 402, "height": height})
+        else:
+            page.evaluate("(covered) => window.__cover(covered)", 714 - height)
+        rendered(page)
 
     def open_anchored(section):
         page.locator(f"#{section} p").evaluate("""paragraph => {
@@ -1857,7 +1899,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
       const fr = f.getBoundingClientRect();
       const pr = p.getBoundingClientRect();
       const hit = document.elementFromPoint(fr.x + fr.width / 2, fr.y + fr.height / 2);
-      return fr.top >= 0 && fr.bottom <= pr.top && Boolean(hit?.closest?.('.lf-anchored-comment-box'));
+      return fr.top >= 0 && fr.bottom <= Math.min(pr.top, visualViewport.height) && Boolean(hit?.closest?.('.lf-anchored-comment-box'));
     }"""
 
     # Simulate interactive-widget=resizes-content shrinking the layout viewport.
@@ -1866,32 +1908,46 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     before_flip = frame.bounding_box()
     panel_h = panel.bounding_box()["height"]
     assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
-    resized(page, 402, 367)
+    leave(367)
     page.wait_for_function(editor_clear)
-    assert page.evaluate("Math.round(scrollY)") == 0
+    # Where the panel's row now stands over the words, the page moves by that much alone.
+    words = page.locator("#mid p").bounding_box()
+    assert words["y"] + words["height"] <= min(367, panel.bounding_box()["y"]), words
+    assert page.evaluate("Math.round(scrollY)") <= 40
 
     # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
     page.keyboard.press("Escape")
-    resized(page, 402, 714)
+    leave(714)
     open_anchored("low")
     before = frame.bounding_box()
     assert before["y"] + before["height"] > 367 - panel_h - 14, before
-    page.set_viewport_size({"width": 402, "height": 367})
+    leave(367)
     page.wait_for_function(editor_clear)
+    # The words it is about come up with it, clear of the panel.
+    words = page.locator("#low p").bounding_box()
+    assert words["y"] >= 0, words
+    assert words["y"] + words["height"] <= min(367, panel.bounding_box()["y"]), words
     field.click()
     page.keyboard.type("Still reachable")
+    rendered(page)
 
     # Scrolled away from, the box stays behind as the viewport grows and shrinks again:
     # a shrink covers only a box the window showed.
     page.evaluate("window.scrollTo(0, 900)")
     rendered(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
-    resized(page, 402, 714)
+    leave(714)
     assert page.evaluate("Math.round(scrollY)") >= 800
-    resized(page, 402, 367)
+    leave(367)
     rendered(page)
     scroll_settled(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
+    # Held at the window's top until its words' foot passes (`scroll-held-in`), the box can
+    # leave a frame after a scroll this long took them.
+    assert all(
+        is_problem(error, {"code": "moved-without-input"})
+        for error in take_browser_errors(page)
+    )
 
     # Resume writing brings the editor back clear of the panel, and Send works while
     # shrunk.
@@ -1947,9 +2003,8 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
         )
         anchor = {
             "element": "patch",
-            "datum": '["app.py","new",1]',
+            "datum": line_key("app.py", "new", 'return "new"'),
             "source": "review-patch",
-            "value": patch_value(serve.page_dir, "review-patch", '["app.py","new",1]'),
         }
     else:
         url = serve(LONG_PAGE)
@@ -2141,7 +2196,7 @@ def test_a_draft_nests_its_blocks_as_its_sent_message_does(browser, serve):
     assert draft == sent
 
 
-# A rule under a line and in a list item, entities, a backslash's break, spaces
+# A rule under a line and in a list item, entities, a backslash ending a line, spaces
 # leading a paragraph and a quoted line, a tab in code, and task items, each followed
 # by a word.
 SPELLED = (

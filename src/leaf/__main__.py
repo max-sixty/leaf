@@ -10,10 +10,19 @@ Claude Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`
 which forwards its arguments to Leaf unparsed.
 """
 
+import atexit
+import gc
+
+# isort: off
+import leaf.base.loaded_copy  # noqa: F401  Reads which copy this is before the rest loads.
 from leaf.commands.cli import cli
+# isort: on
 
 
 def main() -> None:
+    # Skips the interpreter's last collections, so a file left open or a generator
+    # left suspended at exit may never be flushed or run its `finally`.
+    atexit.register(gc.freeze)
     cli(prog_name="leaf")
 
 

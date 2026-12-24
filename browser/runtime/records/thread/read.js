@@ -12,11 +12,10 @@
    encounter with the message's visible surface, not exhaustive inspection.
    Each observation pass batches newly completed versions into one `read` event, which
    the application sends outside the gesture queue (host/delivery.js). A refused receipt
-   leaves the message unread and is retried only on a new visit. A leaf.page visitor who
-   has only read the page has no private page to record a read in, so exposure counts
-   only while the session is active (transport/server-client.js), as panel/reader.js reports the reader snapshot
-   only then, and a pass runs when it turns active; the edge refuses a read sent
-   before. A pass also runs on each change to what the page shows of its window
+   leaves the message unread and is retried only on a new visit. Exposure counts only
+   while a person is reading the page (transport/person-reading.js). A pass runs when the
+   session turns active, which is when a leaf.page visitor starts to count, and on each
+   change to what the page shows of its window
    (dom/geometry.js, `watchRoom`), which includes a nonmodal surface closing: it can reveal
    a body without moving it or closing its permanent native ancestor; on each change of a
    body's size; and as a body enters the window or comes wholly into it, which a layout
@@ -31,31 +30,38 @@
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 
-   The first unread destination belongs to this reading too: a row of the page's that
-   Go-to reaches (`g u`, `through`), waiting for the saved reading and running while a
-   message of the page's reading is still unread. It and a thread's Next unread
-   (thread-card.js), which goes to that thread's first, share the same exact-message
-   arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
-   in.
+   Go to first unread (`g u`) runs while the page has unread messages. It and a
+   thread's Next unread open the exact message `firstUnreadIn` selects, even inside a
+   fold. Ordinary `u` stays paired with `d` in the current reading region.
 
    Its Layers hold what it hears in the document's scope: `layer` the first unread's
    row, which every page offers, and `watching` the passes' watches, which a live page
    keeps. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import {                readAtom } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
+import { personIsReading } from "../../transport/person-reading.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { getService } from "../../base/document-context.js";
 import { reachAtom } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
-import { moved } from "../../state/thread/model.js";
-import { threadCollectionAtom,                       } from "./state.js";
+import {
+  firstUnreadIn,
+  hasUnread,
+  moved,
+  versionKey,
+} from "../../state/thread/model.js";
+import {
+  threadList,
+  threadNamed,
+  threadStateAtom,
+
+} from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
-import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
 import {
   frameVisibility,
   onFrameVisibility,
@@ -91,7 +97,6 @@ import { registered } from "../../lib/effect-helpers.js";
 
 
 
-const keyOf = (item                ) => `${item.message}\u0000${item.version}`;
 const EPSILON = 1;
 
 function mergeIntervals(intervals            ) {
@@ -185,28 +190,38 @@ export function createReadTracking({
     unreached.clear();
   }
 
+  // A body is read only in the version it draws. The thread's reading
+  // already excludes versions this tab is marking read.
   const unreadIn = (threads                             ) =>
-    threads.flatMap((thread) => {
-      const unread = new Map(thread.unread.map((item) => [item.message, item]));
-      return thread.msgs.flatMap((message) => {
-        const item = unread.get(message.id);
-        return item ? [{ thread, item, message }] : [];
-      });
-    });
-  // Unread in the current reading: a version this tab is marking read, or another tab
-  // or update already did, is not offered again. A body is read only in the version it
-  // draws (`observeBody`), so a version no view has drawn yet waits for one to.
-  const actionableUnread = (get          ) =>
-    unreadIn(get(threadCollectionAtom).threads);
+    new Set(threads.flatMap(({ unread }) => unread.map(versionKey)));
 
-  // The first unread message on the page, or in the thread keyed `thread`.
+  // Across threads, the oldest unread version picks the conversation.
+  // Within it, open the same message as an ordinary visit.
+  function longestWaiting(threads                             ) {
+    let first = null;
+    let earliest = Infinity;
+    for (const thread of threads) {
+      if (!hasUnread(thread)) continue;
+      for (const message of thread.msgs) {
+        if (!message.unread) continue;
+        const seq = moved(message).seq ?? Infinity;
+        if (seq < earliest) {
+          earliest = seq;
+          first = thread;
+        }
+      }
+    }
+    return first;
+  }
+
   function firstUnread(thread                = null) {
-    const target = actionableUnread(readAtom)
-      .filter((each) => thread === null || each.thread.key === thread)
-      .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq))[0];
-    return target
-      ? openThread(target.item.message, { part: "message" })
-      : Promise.resolve();
+    const state = readAtom(threadStateAtom);
+    const target = firstUnreadIn(
+      thread === null
+        ? longestWaiting(state.collection.threads)
+        : threadNamed(thread, state),
+    );
+    return target ? openThread(target.id, { part: "message" }) : Promise.resolve();
   }
 
   // The first unread's row, for as long as the document's root stands.
@@ -224,11 +239,7 @@ export function createReadTracking({
                 title: "first unread",
                 keys: [],
                 through: { command: GO_TO_OPEN, binding: "u" },
-                does: !savedReadingSettled(get)
-                  ? "pending"
-                  : actionableUnread(get).length > 0
-                    ? "runs"
-                    : "unavailable",
+                does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
                 travels: true,
               },
             ],
@@ -246,20 +257,15 @@ export function createReadTracking({
 
   // What a pass reads of the page's reading (`watching`).
   const readingAtom = Atom.make((get) => ({
-    threads: get(threadCollectionAtom).threads,
+    threads: threadList(get),
     reached: get(reachAtom).reach === "reached",
   })).pipe(Atom.withEquality(sameFields));
 
   function scan(sampleBand                          ) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
-    const candidates = new Map(
-      actionableUnread(readAtom).map(({ item }) => [item.message, item]),
-    );
-    const mayRead =
-      readAtom(reachAtom).reach === "reached" &&
-      document.hasFocus() &&
-      getService(ServerClient).sessionIsActive();
+    const candidates = unreadIn(threadList(readAtom));
+    const mayRead = readAtom(reachAtom).reach === "reached" && personIsReading();
     const clips = new Map();
     const completed = new Map                        ();
     const unseenWords = [];
@@ -282,18 +288,18 @@ export function createReadTracking({
         }
       }
       const owed = mayRead
-        ? items.flatMap(({ message, version }) => {
-            const item = candidates.get(message);
-            return item?.version === version &&
-              !completed.has(keyOf(item)) &&
-              !refusedThisVisit.has(keyOf(item)) &&
-              !unreached.has(keyOf(item))
-              ? [item]
-              : [];
+        ? items.filter((item) => {
+            const key = versionKey(item);
+            return (
+              candidates.has(key) &&
+              !completed.has(key) &&
+              !refusedThisVisit.has(key) &&
+              !unreached.has(key)
+            );
           })
         : [];
       if (!owed.length) continue;
-      const key = owed.map(keyOf).join("\u0001");
+      const key = owed.map(versionKey).join("\u0001");
       const visible = visibleInterval(body, clips, band);
       if (!visible) continue;
       let tracked = coverage.get(body);
@@ -320,7 +326,7 @@ export function createReadTracking({
           ([start, end]) => start <= EPSILON && end >= visible.height - EPSILON,
         )
       ) {
-        for (const item of owed) completed.set(keyOf(item), item);
+        for (const item of owed) completed.set(versionKey(item), item);
       }
     }
     if (unseenWords.length) passAfterFades(unseenWords);
@@ -333,9 +339,9 @@ export function createReadTracking({
       void markRead(items).then((outcome) => {
         if (visit !== visitGeneration) return;
         if (outcome === "refused")
-          for (const item of items) refusedThisVisit.add(keyOf(item));
+          for (const item of items) refusedThisVisit.add(versionKey(item));
         else if (outcome === "unreached")
-          for (const item of items) unreached.add(keyOf(item));
+          for (const item of items) unreached.add(versionKey(item));
       });
     }
     const waiting = passWaiters;
@@ -427,10 +433,10 @@ export function createReadTracking({
       // versions or whether the server is reached. A version refused this visit and no
       // longer unread is let go, and the server coming back within reach lets a version
       // it couldn't take be sent again.
-      let reached = false;
+      let { reached } = registry.get(readingAtom);
       frameWatches.push(
         registry.subscribe(readingAtom, (now) => {
-          const current = new Set(unreadIn(now.threads).map(({ item }) => keyOf(item)));
+          const current = unreadIn(now.threads);
           for (const key of refusedThisVisit)
             if (!current.has(key)) refusedThisVisit.delete(key);
           if (now.reached && !reached) unreached.clear();

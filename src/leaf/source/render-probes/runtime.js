@@ -5,7 +5,6 @@ import {
   readAtom,
   scrolling,
 } from "/runtime/check-api.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { exceptionText } from "/runtime/lib/exception.js";
 import { readThreads } from "/runtime/threads.js";
 import { at } from "./locate.js";
@@ -86,47 +85,17 @@ export const restingIn = (/** @type {string[]} */ ...selectors) => {
   });
 };
 
-// The widgets that say they are still drawing: `aria-busy` on `<tag>`, which Leaf sets
+// Whether a widget says it is still drawing: `aria-busy` on `<tag>`, which Leaf sets
 // while the widget loads or its view places a `Busy`.
-export const busyWidgets = () =>
+const widgetBusy = () =>
   openRoots(document)
     .flatMap((root) => [...root.querySelectorAll('[aria-busy="true"]')])
-    .filter((element) => declarationFor(element))
-    .map(at);
+    .some((element) => declarationFor(element));
 
 // The page is settled once nothing is moving and no widget is still drawing: no finite
 // animation, no scroll in flight, such as a landing's glide, which is no animation and
 // moves every box it scrolls, and no widget `aria-busy`.
-export const pageSettled = () =>
-  moving().length === 0 && !scrolling() && busyWidgets().length === 0;
-
-const formControl = (/** @type {Element} */ node) =>
-  node.ownerDocument.defaultView?.customElements.get(node.localName)?.formAssociated ===
-  true;
-
-// Where a node Chrome raised a DevTools issue about is, and whether the page owns it,
-// or null where it has left the page, as a node of the body Leaf's root drew anew has
-// (records/leaf-root.js). A form-associated control's shadow tree is its module's
-// implementation, so an issue there is the control's to fix; what the page put in its
-// light DOM stays the page's.
-/** @param {Node} initial */
-export function issueNode(initial) {
-  if (!initial.isConnected) return null;
-  /** @type {Node | null} */
-  let node = initial;
-  let owned = true;
-  // Roots and custom-element definitions belong to the node's own window.
-  for (let host = upFrom(node.getRootNode()); host; host = upFrom(host.getRootNode()))
-    if (formControl(host)) owned = false;
-  // Read ownership before placing an embedded document's issue at the frame
-  // the page author can find. Cross-origin frames withhold that element.
-  const view = (/** @type {Node} */ n) =>
-    (n.nodeType === n.DOCUMENT_NODE ? /** @type {Document} */ (n) : n.ownerDocument)
-      ?.defaultView;
-  while (node && view(node) !== globalThis.top) node = view(node)?.frameElement ?? null;
-  if (!node) return null;
-  return { at: at(node), owned };
-}
+export const pageSettled = () => moving().length === 0 && !scrolling() && !widgetBusy();
 
 // Every post this tab has made to /api/event has ended, the page's error reports
 // among them, and no gesture's attempt waits to be sent behind one that has

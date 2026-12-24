@@ -37,9 +37,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
@@ -47,7 +48,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -72,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -91,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -103,7 +103,6 @@ from leaf.pages.render_check import scheme as render_check_model
 from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
-from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     leaf_frame,
     one_frame,
@@ -234,28 +233,53 @@ def wait_for_revision(page, revision: int) -> None:
         "?.content === String(revision)",
         arg=revision,
     )
-    # Navigation installs the marker before the fresh runtime reads authoritative state.
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
 
 
-def with_deck_keys(source: str, *, spares: tuple[str, ...] = ()) -> str:
+def with_deck_keys(source: str) -> str:
     """`source` with a slide deck's shortcut code on the document, as a page's inline
     script adds it. Leaf runs a page's scripts once it has drawn the page
     (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, whether or not Leaf prevented it,
-    as a deck that asks nothing of the key does, and prevents it unless `spares` names
-    it."""
-    script = f"""<script>
+    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
+    asks nothing of the key does."""
+    script = """<script>
 window.deckHeard = [];
-document.addEventListener('keydown', (event) => {{
+document.addEventListener('keydown', (event) => {
   window.deckHeard.push(event.key);
-  if (!{list(spares)!r}.includes(event.key)) event.preventDefault();
-}});
+  event.preventDefault();
+});
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
+
+
+# A widget whose module the page's presentation waits for. A page that holds it stands
+# drawn from the state answer its document carries, but not yet presented, for as long
+# as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
+# interval in which the page starts.
+HELD_WIDGET = (
+    '<section id="held-queue"><p>Queued.</p></section>'
+    '<lf-tally id="held-tally" for="held-queue"></lf-tally>'
+)
+HELD_WIDGET_MODULE = "**/widgets/lf-tally.js"
+
+# The state answer a served document carries for the page's first draw
+# (`PageEndpoint.serve_document`): the element's opening tag, its JSON, and its end.
+_FIRST_ANSWER = re.compile(
+    r"(<script[^>]*data-lf-first-answer[^>]*>)(.*?)(</script>)", re.S
+)
+
+
+def carrying(document: str, answer: Callable[[str], str]) -> str:
+    """`document` with the first state answer it carries rewritten by `answer`, from
+    the JSON the element holds to the text it holds instead."""
+    carried = _FIRST_ANSWER.search(document)
+    assert carried, "the document carries no state answer"
+    return (
+        document[: carried.start(2)] + answer(carried[2]) + document[carried.end(2) :]
+    )
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -272,7 +296,7 @@ LONG_PAGE = leaf_page(
 )
 
 # A passage is quotable only in the form the page itself holds. The shapes the shipped
-# examples already carry are swept by test_every_passage_in_a_real_page_can_be_quoted;
+# examples already carry are swept by test_real_page_passages_can_be_quoted;
 # what this fixture is for is the ones they don't have — inline markup (several text nodes
 # to one selection), a widget whose body the runtime's own chrome sits inside, adjacent
 # blocks (a selection across them reads as one line to the browser and as none to the
@@ -394,10 +418,7 @@ BOARD_PAGE = leaf_page(
 
 
 # Exhibited widgets beside live ones, so a missing affordance can be pinned on the
-# quoting rather than on a broken upgrade. Both forms of a question are quoted, because
-# the card's answer to the pointer is a lift and the row's is a wash — two rules keyed on
-# the form, and a corpus holding only quoted cards leaves the row's pair matching nothing
-# anywhere.
+# quoting rather than on a broken upgrade. Titled options and names alone are both quoted.
 SAMPLE_PAGE = leaf_page(
     "sample",
     """
@@ -713,7 +734,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={token}"
+        return urljoin(server.url, f"versions/v{version}.html?t={token}")
 
     serving = cast(Serving, go)
     servers = []
@@ -733,18 +754,9 @@ def page_registry(page):
     return render_check_model.served(page, page.url, "/registry.json").json()
 
 
-def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render check
-    hands every reading that takes declarations (`version._render_page`). The registry
-    also describes HTML elements and selectors, such as `button`, which no reading asks
-    after as a widget."""
-    return element_declarations(page_registry(page))
-
-
 def post_event(page, url, **kwargs):
-    """An event arriving from another tab running this page's current layer."""
-    identity = page_registry(page)["$layer"]["identity"]
-    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
+    """An event arriving from another tab of this page."""
+    return page.request.post(url, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the
@@ -801,6 +813,13 @@ def _until(page, fact, wanted):
             )
         except PlaywrightTimeout:
             continue
+
+
+def past_a_double_press(page):
+    """Until two presses are apart enough to count as two."""
+    page.wait_for_function(
+        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
+    )
 
 
 def round_trip(page):
@@ -904,7 +923,7 @@ def expect_design_mode(page, on=True):
 def cursor_at(page, x, y):
     """The cursor the user sees at a point of the viewport: the computed cursor of the
     element a press there lands on, through every open shadow tree it crosses, since
-    the runtime paints a cursor on that element and no other (panel/page-geometry.js)."""
+    the runtime paints a cursor on that element and no other (annotations/page-geometry.js)."""
     return page.evaluate(
         """([x, y]) => {
           let at = document.elementFromPoint(x, y);
@@ -962,6 +981,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -972,7 +992,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -995,6 +1015,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -1232,10 +1255,10 @@ def nudge(page_dir):
 
     The page asks for state when its freshness reading says the page has moved, and the
     reading names file stamps. A test that wants the page's next read — to park it, or to
-    watch it refused — doesn't wait for the poll's timer; it moves the revisions
-    directory stamp, which the state fingerprint reads without changing page content.
+    watch it refused — doesn't wait for the poll's timer; it moves the log's stamp,
+    which the state fingerprint reads without changing page content.
     """
-    os.utime(page_dir / "revisions")
+    os.utime(page_dir / "events.jsonl")
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
@@ -1290,6 +1313,60 @@ def refuse(route):
     route.abort("aborted")
 
 
+def next_control(engine):
+    """The key that moves focus to the next control. Safari on a Mac passes over links
+    and buttons on Tab, and reaches them with Option-Tab."""
+    mac_safari = engine == "webkit_browser" and sys.platform == "darwin"
+    return "Alt+Tab" if mac_safari else "Tab"
+
+
+# The page going hidden or shown, as when the user switches tabs, which no page of a
+# headless browser does, since each counts as shown; a hidden tab the browser discards
+# goes with no `pagehide`, so what the tab holds then is what its next load finds. The
+# event bubbles to the window, as the browser's does.
+SHOW_AS = """(state) => {
+  Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
+  document.dispatchEvent(new Event("visibilitychange", {bubbles: true}));
+}"""
+
+
+def hide_and_show(page):
+    """Hide the page and show it again, as a reader does who goes to another tab and
+    comes back, in one task, so nothing else runs while the page is hidden. A hidden
+    page ends its news stream and a shown one asks for another, so routes the test set
+    after the page opened its stream reach the page's news from now on, where a route
+    can't end a stream already open. A shown page reads the reader's preferences again."""
+    page.evaluate(f"""() => {{
+      const showAs = {SHOW_AS};
+      showAs("hidden");
+      showAs("visible");
+    }}""")
+
+
+def prefer_rest(page, rest):
+    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
+    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
+    again."""
+    page.evaluate(
+        "(rest) => { document.cookie = "
+        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
+        rest,
+    )
+    page.reload()
+
+
+def preferred_rest(page):
+    """The reader's choice of where the panel rests, from the host's cookie, or None
+    where the reader has made none."""
+    return page.evaluate(
+        """() => {
+          const kept = document.cookie.split("; ")
+            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
+          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
+        }"""
+    )
+
+
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
 # with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
 # reads or rewrites the reading itself drops the header, so the server answers whole.
@@ -1316,30 +1393,20 @@ def fetch_whole_state(route, **fetch):
 # to arrive later, against drafts the test has moved in the meantime. Registered
 # through `primed`, the route is on the page before it navigates and no read is ever
 # unrouted. Freshness is not a state read and is not refused; failed state reads retry
-# on the two-second clock for as long as the route stands. A drafts read needs none let
-# through, since a served document arrives with its drafts.
-#
-# The first state read is let through because `open_page` waits for the page's readiness facts,
-# including `lf-applied`, which rides on it — and that same wait is what leaves nothing
-# outstanding when the page is handed over. Where the tab has to hear the log again,
-# the test lifts the refusal itself.
+# on the two-second clock for as long as the route stands. Neither read needs any let
+# through, since a served document arrives with its first state answer and its drafts.
+# Where the tab has to hear the log again, the test lifts the refusal itself.
 class CutOff:
     """A page's state and drafts reads, stopped from outside it until the test says it
     can hear again."""
 
-    def __init__(self, lets_through=0):
-        self._lets_through = lets_through
+    def __init__(self):
         self._live = False
 
     def hold(self, page):
-        seen = itertools.count()
         page.route(
             "**/api/state*",
-            lambda route: (
-                route.continue_()
-                if self._live or next(seen) < self._lets_through
-                else refuse(route)
-            ),
+            lambda route: route.continue_() if self._live else refuse(route),
         )
         page.route(
             "**/api/drafts",
@@ -1350,14 +1417,14 @@ class CutOff:
     def restore(self):
         self._live = True
 
-    # Preserve the initial-read count when cutting the page off again.
     def cut(self):
         self._live = False
 
 
 def held_stale(context):
-    """A context whose next page is refused every state read after the one that stamps it."""
-    cut = CutOff(lets_through=1)
+    """A context whose next page is refused every state read: the answer its document
+    carries is the last reading it hears."""
+    cut = CutOff()
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
@@ -1916,7 +1983,7 @@ def restarting(page):
 
     End the block on the assertion that proves the restart landed — the new heading, the
     new layer, the replacement server's answer — since that is what puts the interrupted
-    fetches behind the discard. Current coordinator readiness waited for here is a settle
+    fetches behind the discard. The current readiness waited for here is a settle
     rather than that proof: a page that never reloaded may still become ready again.
     """
     mark = len(page.lf_errors)
@@ -2189,6 +2256,19 @@ def confirming_resize_notices(page, attempt, again=None):
         errors.append(confirming_notices[0].but(values={"confirmation": "recurred"}))
 
 
+def expect_key_faces(badges, *keys):
+    """Each of `badges`, a widget's own (`keys.badge`), shows its key in `keys`, and none
+    where that is empty. CSS draws the key, so it is no text of the page's."""
+    expect(badges).to_have_count(len(keys))
+    for at, key in enumerate(keys):
+        if key:
+            expect(badges.nth(at)).to_have_attribute("data-lf-key-face", key)
+        else:
+            expect(badges.nth(at)).not_to_have_attribute(
+                "data-lf-key-face", re.compile("")
+            )
+
+
 def active_digit_bindings(page):
     """The digits that run a command where the user is, as `1–3` for a run of them: a
     question's answers, which work wherever the user is in it."""
@@ -2231,21 +2311,24 @@ def field_press(page):
 def mode_exit(page):
     """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
     as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
-    names the mode (panel/floating-panel.js, `fieldExit`)."""
+    names the mode (panel/panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/field-controller.ts, `OPEN_LATEST`)."""
-    return field_press(page).filter(has_text="Open latest")
+    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`), or
+    what the panel says while the field is taken (`covered`). A comment box standing in
+    the field's place hides the field with its own press, so this is the one in view."""
+    return page.locator(".lf-floating-panel .lf-compose-press").filter(
+        has_text="Open latest", visible=True
+    )
 
 
 def open_latest(page):
     """Run what Open latest at the panel field's end runs, which moves no focus, for a
-    test whose caret stands in a box. There the press's keys type letters, so the end
-    shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
-    word it shows alone is the route that keeps the caret where it is."""
+    test that takes the latest whatever else the field's end offers (panel/field.ts,
+    `OPEN_LATEST`)."""
     version_picker.open_latest(page)
 
 
@@ -2292,7 +2375,7 @@ def fresh_taps():
     states its own count, but a touch tap takes Chromium's. So two taps a test sends
     back to back near one spot are a double tap wherever the page answers fast
     enough, and the floating panel presses nothing for a run's later press on a
-    control its first press drew there (panel/floating-panel.js, its `mousedown` listener): a test that
+    control its first press drew there (panel/panel.js, its `mousedown` listener): a test that
     taps the menu open and then the row that opened under the finger would pass only on
     a host slow enough to space them. So each tap through `Locator.tap` or
     `Touchscreen.tap`, the suite's Playwright tap routes, waits until `TAP_RUN_S` has
@@ -2400,19 +2483,21 @@ def panel_menu(page, at=None, *, touch=False):
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
-    The menu is the On view's first tab (panel/floating-panel.js, `VIEWS.menu`), which
+    The menu is the On view's first tab (panel/panel.js, `VIEWS.menu`), which
     `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
-    holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
+    holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on
-    the Leaf icon that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened."""
 
     def press(control):
         # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
+            # In a 320px window the tabs overflow, and the current one, Threads, scrolls
+            # Menu out of view, so the user scrolls it back.
+            control.scroll_into_view_if_needed()
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)
@@ -2438,18 +2523,15 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
-    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    On Me (`on-list`) and Threads (`threads`) are tabs at the foot of the On view the
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
     if key == "on-list":
-        leaf = page.locator(".lf-fp-leaf")
-        opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
-        control = leaf if opens_on_me else on_tab(page, "On Me")
+        control = on_tab(page, "On Me")
     elif key == "threads":
         control = threads_tab(page)
     else:
@@ -2471,7 +2553,7 @@ def expect_panel_offers(page, key, *, offered=True, at=None):
 def selection_field(page):
     """Return the page comment's box in the panel's field while it offers the words
     selected on the page: its placeholder quotes them, and a press on it comments on
-    them (panel/field-controller.ts, `selectedWords`). Nothing matches while no words are
+    them (panel/field.ts, `selectedWords`). Nothing matches while no words are
     offered, so the locator reads as hidden then."""
     return page.locator(
         '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]'
@@ -2482,7 +2564,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
+    (panel/field.ts, `face`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the Leaf icon."""
     unfold_row(page)
@@ -2676,11 +2758,21 @@ def over_plain_http(browser, local_url):
     context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
-        response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        route.fulfill(response=response)
+        try:
+            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
+        except PlaywrightError:
+            # The server stops before the context closes, and the page may still ask.
+            refuse(route)
+        else:
+            route.fulfill(response=response)
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)
+
+
+def page_path(url):
+    """The path of `url` below the root its page is served under (`server.page_root`)."""
+    return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
 
 
 def opened_tab(page, destination, press):
@@ -2912,6 +3004,10 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     reaches a test without them is a page whose errors that test does not check and
     whose routes it cannot rely on.
 
+    A test drives the page as its user does, so the page also stands in for the user's
+    browser (`leaf_dev.browser.stand_for_person`), and what it shows counts as read. An
+    `unwatched` page is an agent's, driven by a script.
+
     They are therefore installed where a page is made rather than asked for by each
     test, which is what `WatchedBrowser` is for. A page that already carries them is
     left alone, since a second console listener would report every problem twice.
@@ -2929,6 +3025,7 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     # page's; the page inherits it.
     page.context.set_default_timeout(render_probes_model.SERVED_TIMEOUT_MS)
     page.lf_armed = False
+    dev_browser.stand_for_person(page)
     if getattr(page.context, "lf_routed", False):
         _arm(page)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
@@ -2982,8 +3079,8 @@ class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
     `readable` installs the error collector and interception arm.
-    `unwatched` exposes the underlying browser for product gates that deliberately
-    open faulty pages and report those faults themselves. Ordinary clean-page
+    `unwatched` exposes the underlying browser for an agent's visit, such as a product
+    gate's, which reports a faulty page's faults itself. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,
     "Browser errors"."""
 
@@ -3049,6 +3146,17 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
+def hold_time_at(clock, monkeypatch, moment):
+    """Hold the browser's time and the page server's at `moment` (a timezone-aware
+    datetime), with the page's timers left on real time. The page's clock follows the
+    server's time, which each state reading carries (runtime/state/clock.ts), so a
+    test that moved only the browser's time would have the next reading set the
+    page's clock back. `clock` is a page's or a context's."""
+    now = moment.isoformat(timespec="milliseconds")
+    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    clock.set_fixed_time(moment)
+
+
 # The kit's waits before a resting pointer opens a tooltip or a card, and before one
 # that left closes it, which `Tooltip` and `PreviewCard` state as their defaults and
 # Leaf's own (runtime/annotations/previews.js) match.
@@ -3095,10 +3203,10 @@ def one_user(browser):
 
 @pytest.fixture
 def live_page(tmp_path, monkeypatch):
-    """Stands up a live page for `/api/pages` and cross-page framing tests: published,
-    served by a real handler, and written down under the state home the way `server run`
-    writes it — which is the whole of how one page learns another exists. Each claims to
-    be working, freshly, so its row has a judged state to show."""
+    """Stands up a live page for the list of other pages and cross-page framing tests:
+    published, served by a real handler, and written down under the state home the way
+    `server run` writes it — which is the whole of how one page learns another exists.
+    Each claims to be working, freshly, so its row has a judged state to show."""
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     served = []
     waiters = []
@@ -3125,11 +3233,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.
@@ -3213,7 +3317,8 @@ def caret_truthful_probe(page, draft):
 
     Returns a diagnostic for a discrepancy, otherwise None. Only compare a collapsed
     caret on a line whose visible syntax and inline widgets stay the same, allowing
-    downstream decorations to shift by the inserted length.
+    downstream decorations to shift by the inserted length. At a wrap, where one offset
+    ends a row and starts the next, the letter may land at either.
     """
     before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:
@@ -3234,12 +3339,23 @@ def caret_truthful_probe(page, draft):
         )
     if after["decos"] != before["decos"] or not after["rect"]:
         return None
+
     # A glyph's box stands inside its caret's line-height span (vertical offset can be
     # ~2–3px in Firefox where line-height exceeds the glyph's ascent/descent box).
-    in_caret_band = (
-        after["rect"]["top"] >= before["top"] - 2.0
-        and after["rect"]["bottom"] <= before["bottom"] + 2.0
-    )
+    def in_band(caret):
+        return (
+            after["rect"]["top"] >= caret["top"] - 2.0
+            and after["rect"]["bottom"] <= caret["bottom"] + 2.0
+        )
+
+    in_caret_band = in_band(before)
+    next_row = before["nextRow"]
+    if (
+        next_row
+        and in_band(next_row)
+        and abs(after["rect"]["left"] - next_row["left"]) <= 1.5
+    ):
+        return None
     plain_insert = (
         after["value"]
         == before["value"][: before["head"]] + "Z" + before["value"][before["head"] :]
@@ -3253,13 +3369,7 @@ def caret_truthful_probe(page, draft):
         and after["prevWidth"] is not None
         else 0.0
     )
-    # `gapAround` parts text typed on a blank line into its own block by inserting a
-    # newline at the caret; when the caret stood past spaces on a whitespace-only line,
-    # the new block starts at column 0 rather than past those spaces.
-    settled_from_spaces = not plain_insert and before["blankLine"] and before["col"] > 0
-    if not settled_from_spaces and (
-        in_caret_band or before["blankLine"] or before["roomRight"] > 30
-    ):
+    if in_caret_band or before["blankLine"] or before["roomRight"] > 30:
         if abs(after["rect"]["left"] - (before["left"] + kern_delta)) > 1.5:
             return (
                 f"caret lied horizontally: caret left={before['left']:.1f}px "
@@ -3951,14 +4061,24 @@ def write(box, text):
         box.page.keyboard.insert_text(text)
 
 
-def compare_with(page, version=None):
-    """Mark what changed since a version, the way the page offers it.
+def go_to_versions(page):
+    """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
+    a comparison included, which a press on the Leaf icon ends."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    return page.locator(panel_view("versions"))
 
-    Versions, a list the Leaf menu leads to, lists each version with its Compare
-    beside the note that says in words what it changed. With no version named it is
-    the one before the version being read — the first Compare in the list, a row
-    offering one only where it is older than this."""
-    versions = panel_menu(page, "versions")
+
+def compare_with(page, version=None):
+    """Mark what changed since a version, the way the page offers it, over the
+    comparison standing, if any (`go_to_versions`).
+
+    Versions lists each version with its Compare beside the note that says in words
+    what it changed. With no version named it is the one before the version being read —
+    the first Compare in the list, a row offering one only where it is older than
+    this."""
+    versions = go_to_versions(page)
     press = (
         versions.locator(".lf-fp-compare").first
         if version is None
@@ -4120,6 +4240,22 @@ def still_page(browser, url, width=1200):
     )
     context.clock.set_fixed_time(time.time())
     return open_page(browser, url, context=context)
+
+
+# The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
+# failed read and otherwise only repaints.
+TICK_MS = 2000
+
+
+def ran_its_clock(page):
+    """Wait until the page's shared clock has come round.
+
+    A timer the page sets now, for longer than one round of the clock, fires after each
+    timer that falls due before it, since the page runs its timers in deadline order:
+    the clock's next round comes first, however slowly the machine runs it."""
+    page.evaluate(
+        "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
+    )
 
 
 # Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a

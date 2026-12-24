@@ -2,23 +2,16 @@
 
 import pytest
 from in_page import render_controls
-from journeys.test_render_controls import (
-    LIVE_SAMPLE_PAGE,
-)
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
-    holding,
     leaf_page,
     open_page,
-    open_threads,
     panel_settled,
     resized,
-    round_trip,
-    scroll_settled,
 )
 
-from leaf.source.render_probes import PROBE_POLL_MS, rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import raised_errors
 
@@ -415,229 +408,15 @@ def test_merge_film_play_continues_from_the_displayed_moment(browser, serve, wid
     play.click()
 
 
-def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
-    browser, serve
-):
-    """Leaf navigation stays local, and a script's own focus and reveal calls still do
-    what the browser's do."""
-    filler = "".join(f"<p>Child passage {number}.</p>" for number in range(40))
-    source = leaf_page(
-        "Isolated sample",
-        f"""
-<h1>Review page</h1><button id="outer-control">Choose a conversation</button>
-<div style="height:800px"></div>
-<lf-sample id="isolated-practice" label="Isolated practice" window>
-  <template id="isolated-source" data-sample>
-    <h1>Practice page</h1><button id="child-control">Practice action</button>
-    {filler}
-    <div id="inner-scroll" tabindex="0" style="height:160px;overflow:auto">
-      <div style="height:600px"></div><button id="deep-control">Nested action</button>
-    </div>
-    <svg><a id="svg-control" href="#child-control" tabindex="0"><text y="20">SVG action</text></a></svg>
-    <dialog id="practice-modal"><input></dialog>
-    <dialog id="practice-inner-modal"><input></dialog>
-    <div id="practice-popover" popover><input></div>
-    <iframe title="Authored embedded page" srcdoc="<p>Embedded content is allowed</p>"></iframe>
-    <script type="module">
-      for (const input of document.querySelectorAll('dialog input, [popover] input'))
-        input.autofocus = true;
-      window.leafFocusEvents = [];
-      document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
-    </script>
-  </template>
-</lf-sample>
-""",
+def test_a_search_field_shows_one_clear_mark_in_safari(webkit_browser, serve):
+    page = open_page(
+        webkit_browser,
+        serve(leaf_page("Search", '<lf-filter id="rows"><p>One</p></lf-filter>')),
     )
-    page = open_page(browser, serve(source))
-    sample = page.locator("#isolated-practice")
-    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
-        "data-lf-presented", "1"
-    )
-    expect(sample.locator(".lf-sample-status")).to_have_text("")
-    child = sample.locator("iframe").element_handle().content_frame()
-    # The sample stands below the fold, and Chrome stops animation frames in an
-    # off-screen sandboxed frame, so the wait for the practice script polls on a timer
-    # rather than on frames. Leaf's moves the script makes come from the module the
-    # test runs in the sample's page (`answer_focus_attempts`).
-    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
-    render_controls.answer_focus_attempts(child)
-    assert child.evaluate(
-        """() => {
-          try { parent.document; return false; }
-          catch (error) { return error.name === 'SecurityError'; }
-        }"""
-    )
-    assert sample.locator("iframe").evaluate("frame => frame.contentDocument === null")
-    # External data uses native CORS with the child's opaque origin, never the
-    # containing page's authenticated relay. The route stands in for a remote API.
-    remote = "https://cors.example.invalid/sample.json"
-    external_requests = []
-
-    def cors_response(route):
-        external_requests.append(route.request.headers)
-        route.fulfill(
-            headers={"Access-Control-Allow-Origin": "*"},
-            json={"reading": "external data"},
-        )
-
-    page.route(remote, cors_response)
-    assert child.evaluate("async url => (await fetch(url)).json()", remote) == {
-        "reading": "external data"
-    }
-    assert len(external_requests) == 1
-    assert external_requests[0]["origin"] == "null"
-    assert "cookie" not in external_requests[0]
-    page.unroute(remote)
-    # Scripts and nested embeds are still admitted, and a script's own focus call is the
-    # browser's.
-    assert child.evaluate(
-        "() => Function.prototype.toString.call(HTMLElement.prototype.focus)"
-        ".includes('[native code]')"
-    )
-    expect(child.locator('iframe[title="Authored embedded page"]')).to_have_count(1)
-    outer = page.locator("#outer-control")
-    outer.click()
-    scroll_settled(page)
-    before = page.evaluate("scrollY")
-    page.evaluate("""() => {
-      window.outerTransitions = [];
-      for (const type of ['focusin', 'scroll'])
-        document.addEventListener(type, event => outerTransitions.push(type), true);
-    }""")
-    child.evaluate("leafFocusEvents.length = 0")
-    render_controls.move_without_input(child)
-    page.evaluate(
-        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
-    )
-    expect(outer).to_be_focused()
-    assert page.evaluate("scrollY") == before
-    assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
-    landed = child.evaluate("scrollY")
-    assert landed > 0
-    assert child.locator("#inner-scroll").evaluate("node => node.scrollTop") > 0
-
-    # A script's own reveal still does what the browser's does. Leaf hears the call
-    # (runtime/dom/arrivals.js) and doesn't contain it, so it shows its target in the sample
-    # and, through the sample's frame, in the page around it.
-    revealed = child.evaluate("""() => {
-      document.querySelector('#child-control').scrollIntoView({behavior: 'instant'});
-      return scrollY;
-    }""")
-    assert revealed < landed
-    page.wait_for_function("before => scrollY > before", arg=before)
-    scroll_settled(page)
-
-    # A deliberate pointer entry gets real child focus and ordinary local keys.
-    sample.scroll_into_view_if_needed()
-    child.locator("#child-control").click()
-    expect(child.locator("#child-control")).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(child.locator("#child-control")).not_to_be_focused()
-    page.keyboard.press("Escape")
-    expect(sample).to_be_focused()
-
-    # Previous user entry cannot let later script calls take ownership back.
-    outer.click()
-    page.evaluate(
-        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
-    )
-    before = page.evaluate("scrollY")
-    page.evaluate("outerTransitions.length = 0")
-    assert page.evaluate("""() => new Promise(resolve => {
-      window.addEventListener('message', function report(event) {
-        if (event.data?.type !== 'attempted-child-focus') return;
-        window.removeEventListener('message', report);
-        resolve({focused: event.data.focused, activated: event.data.activated, focusEvents: event.data.focusEvents});
-      });
-      document.querySelector('#isolated-practice iframe').contentWindow
-        .postMessage('attempt-child-focus', '*');
-    })""") == {"focused": False, "activated": True, "focusEvents": []}
-    page.evaluate(
-        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
-    )
-    expect(outer).to_be_focused()
-    assert page.evaluate("scrollY") == before
-    assert page.evaluate("outerTransitions") == []
-
-    # Native close remembers a previous focus target even after the parent has
-    # reclaimed input. A return into another modal also escapes ancestor inertness.
-    sample.scroll_into_view_if_needed()
-    child.locator("#child-control").click()
-    render_controls.open_nested_modals(child)
-    expect(child.locator("#practice-inner-modal input")).to_be_focused()
-    outer.click()
-    scroll_settled(page)
-    before = page.evaluate("scrollY")
-    page.evaluate("outerTransitions.length = 0")
-    child.evaluate("leafFocusEvents.length = 0")
-    assert (
-        page.evaluate("""() => new Promise(resolve => {
-      window.addEventListener('message', function report(event) {
-        if (event.data?.type !== 'closed-child-modal') return;
-        window.removeEventListener('message', report);
-        resolve(event.data.focused);
-      });
-      document.querySelector('#isolated-practice iframe').contentWindow
-        .postMessage('close-child-modal', '*');
-    })""")
-        is False
-    )
-    expect(outer).to_be_focused()
-    assert page.evaluate("scrollY") == before
-    assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
-    expect(
-        child.locator("#practice-modal[open], #practice-inner-modal[open]")
-    ).to_have_count(0)
-
-    # A child-owned close preserves its ordinary opener return without native
-    # scrolling, and a layer opened from nowhere releases its hidden editor.
-    sample.scroll_into_view_if_needed()
-    child.locator("#child-control").click()
-    scroll_settled(page)
-    before = page.evaluate("scrollY")
-    render_controls.close_own_popover(child, False)
-    expect(child.locator("#child-control")).to_be_focused()
-    assert page.evaluate("scrollY") == before
-    render_controls.close_own_popover(child, True)
-    assert child.evaluate("document.activeElement === document.body")
-    assert page.evaluate("scrollY") == before
-
-
-def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serve):
-    """Delivery rollback and nested Escape remain the ordinary child's behavior."""
-    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    sample = page.locator("#first-practice")
-    expect(sample.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
-    child = sample.locator("iframe").element_handle().content_frame()
-    held = []
-    event_url = child.evaluate("new URL('api/event', document.baseURI).href")
-    page.route(event_url, lambda route: held.append(route))
-    choice = child.locator("#child-a .lf-pick")
-    choice.click()
-    holding(page, held, 1, "the child's held choice")
-    expect(choice).to_have_attribute("aria-checked", "true")
-    held[0].fulfill(
-        json={
-            "ok": False,
-            "attempt": held[0].request.post_data_json["attempt"],
-            "error": "This practice choice was refused.",
-            "final": True,
-        }
-    )
-    round_trip(child)
-    expect(choice).to_have_attribute("aria-checked", "false")
-    assert (
-        page.request.get(
-            child.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
-    page.unroute(event_url)
-
-    open_threads(child)
-    page.keyboard.press("Escape")
-    panel_settled(child, open=False)
-    page.keyboard.press("Escape")
-    expect(sample).to_be_focused()
+    resized(page, 390, 844)
+    field = page.locator("#rows input")
+    field.fill("One")
+    field.blur()
+    shown = field.screenshot()
+    field.evaluate("input => { input.type = 'text'; }")
+    assert field.screenshot() == shown

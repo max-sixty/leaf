@@ -214,9 +214,9 @@ VIEWS: tuple[View, ...] = (
                 target="Close search",
             ),
             DiscoveryTask(
-                id="page-menu",
-                ask="Open the menu",
-                target="Menu",
+                id="page-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
         ),
     ),
@@ -234,9 +234,9 @@ VIEWS: tuple[View, ...] = (
         ),
         tasks=(
             DiscoveryTask(
-                id="open-waiting",
-                ask="Open the panel showing items waiting on you",
-                target="On Me",
+                id="open-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
             DiscoveryTask(
                 id="open-comment",
@@ -246,13 +246,13 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="comment-decision",
-                ask="Start a new comment on the patch decision box",
+                ask="Start a new comment on the box asking whether the resend is good enough",
                 target="Comment",
             ),
             DiscoveryTask(
                 id="change-choice",
-                ask="Switch the patch decision to hold the patch for a native fix",
-                target="Hold the patch",
+                ask="Switch the answer about the resend to holding the release",
+                target="Hold the release",
             ),
         ),
     ),
@@ -663,7 +663,7 @@ def capture_views(out: Path) -> list[dict]:
     arm = {"head": Arm(ROOT, arm_commit(None))}
 
     with (
-        tempfile.TemporaryDirectory(prefix="leaf-legibility-") as built,
+        tempfile.TemporaryDirectory(dir=out) as built,
         launch("chromium") as browser,
     ):
         scratch = Path(built)

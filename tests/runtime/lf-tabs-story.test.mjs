@@ -1,6 +1,6 @@
 /* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
-   press, step and reveal opens and what it asks to be done with it, when the selection
-   underline travels, and what each tab says of its panel, with no page, element or
+   press, step and reveal opens and what it asks to be done with it, and
+   what each tab says of its panel, with no page, element or
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,7 +10,8 @@ import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
+import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
@@ -19,13 +20,11 @@ import {
   FollowStrip,
   HideDrawer,
   OpenPanel,
-  PageStrip,
   ShowTab,
   TabSearch,
   TabViews,
   TabsMessage,
   WatchDrawerBar,
-  TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
 
@@ -120,40 +119,18 @@ test("the set opens on the panel the runtime chose for it, and dresses its panel
     opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a press opens its panel, and only a pointer's on the neighbour moves the underline", () =>
+test("a press opens its panel", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "one", how: "press" });
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      {
-        open: "two",
-        travel: true,
-      },
-    );
-    // Two tabs off, the line lands at once.
-    s.send(TabsMessage.PressedTab({ id: "one", pointer: false })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.PressedTab({ id: "three", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    assert.equal(s.model.travel, false);
+    assert.equal(s.model.open, "two");
   }));
 
-test("a step opens its panel as a walk's step, without moving the underline", () =>
+test("a step opens its panel as a walk's step", () =>
   tell((s) => {
     s.send(TabsMessage.SteppedToTab({ id: "two" }));
     opened(s, { open: "two", previous: "one", how: "step" });
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      {
-        open: "two",
-        travel: false,
-      },
-    );
+    assert.equal(s.model.open, "two");
   }));
 
 test("a reveal opens its panel as travel into it, which highlights its name", () =>
@@ -165,65 +142,9 @@ test("a reveal opens its panel as travel into it, which highlights its name", ()
 
 test("a press on the open tab opens nothing new, and still brings its tab back", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
+    s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "two", how: "press" });
-    // The line keeps travelling to where it was going.
-    assert.equal(s.model.travel, true);
-  }));
-
-test("a press at the strip's edge pages its names and opens nothing", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedStripEdge({ to: "end" }))
-      .expectExact(PageStrip.make({ to: "end" }))
-      .resolve(PageStrip, Component.noop);
-    assert.equal(s.model.open, "one");
-  }));
-
-test("scrolling or finishing the transition ends the underline's travel", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.ScrolledStrip());
-    assert.equal(s.model.travel, false);
-    s.expectNone();
-    s.send(TabsMessage.PressedTab({ id: "three", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    assert.equal(s.model.travel, true);
-    s.send(TabsMessage.EndedTravel());
-    assert.equal(s.model.travel, false);
-    s.expectNone();
-  }));
-
-test("a vertical side list never enables underline travel on pointer selection", () =>
-  tell(
-    (s) => {
-      s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-        OpenPanel,
-        Component.noop,
-      );
-      assert.equal(s.model.travel, false);
-    },
-    { side: true },
-  ));
-
-test("a resized horizontal strip ends underline travel and keeps its open tab in it", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.ResizedStrip())
-      .expectExact(ShowTab.make({ id: "two" }))
-      .resolve(ShowTab, Component.noop);
-    assert.equal(s.model.travel, false);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -274,18 +195,15 @@ test("a root side list closes its thin drawer when widened back to a side rail",
     { side: true, root: true, flow: true },
   ));
 
-test("an arrival sync updates the open tab without re-opening or travelling", () =>
+test("an arrival sync updates the open tab without re-opening", () =>
   tell((s) => {
     s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      { open: "two", travel: false },
-    );
+    assert.equal(s.model.open, "two");
   }));
 
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "gone", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "gone" }));
     assert.equal(s.model.open, "one");
     s.expectNone();
   }));
@@ -384,7 +302,7 @@ function pick({ answer, icon, description }) {
   return { answer, icon, description };
 }
 
-test("Tabs badges matching and active-match panels in a Scene, grouped side lists included", () =>
+test("Tabs marks matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({
       side: true,
@@ -399,10 +317,8 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: false }));
-    // Side lists omit horizontal-only edges, selection underline, and idle observers.
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
-    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 0);
+    // A side list's column never wraps, so its rows go unwatched.
+    scene.expectMount(FollowStrip({ watchRows: false }));
     // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
     scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
     // In a side list each panel and the list itself are reading regions immediately.
@@ -442,57 +358,19 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
       "1 / 3",
     );
 
-    // Chips stay mounted with no children so updates touch only attributes (never
-    // changing the page's words via childList/characterData mutations).
-    const chips = () =>
-      scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
-        hidden: chip.attrs["aria-hidden"],
-        count: chip.attrs["data-lf-tab-matches"],
-        tone: chip.attrs["data-lf-tone"],
-        match: chip.attrs["data-lf-tab-match"],
-        children: chip.children,
-      }));
+    const marks = () =>
+      scene
+        .all(Locator.attr("role", "tab"))
+        .map((tab) => tab.attrs["data-lf-tab-mark"]);
     const descriptions = () =>
       scene
         .all(Locator.attr("role", "tab"))
         .map((tab) => tab.attrs["aria-description"]);
 
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
 
     scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
-    assert.deepEqual(chips(), [
-      { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
-    ]);
+    assert.deepEqual(marks(), ["match", undefined, "active"]);
     assert.deepEqual(descriptions(), [
       "Alpha group. 2 matches. Answered",
       "Alpha group",
@@ -500,29 +378,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
 
     scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
     assert.deepEqual(descriptions(), [
       "Alpha group. Answered",
       "Alpha group",
@@ -530,7 +386,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabViews watches strip width and only mounts TrackTravel while travelling", () =>
+test("horizontal TabViews watches its strip's rows", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
@@ -538,20 +394,9 @@ test("horizontal TabViews watches strip width and only mounts TrackTravel while 
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: true }));
+    scene.expectMount(FollowStrip({ watchRows: true }));
     for (const id of ["one", "two", "three"])
-      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
-    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 1);
-    scene
-      .click(Locator.attr("aria-controls", "two"))
-      .resolve(OpenPanel, Component.noop);
-    scene.expectMount(TrackTravel);
-    scene.mounted(TrackTravel, TabsMessage.EndedTravel());
-    assert.equal(
-      scene.all(Locator.className("lf-tabstrip"))[0].attrs["data-lf-selection-travel"],
-      undefined,
-    );
+      scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
@@ -573,10 +418,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +
     "</lf-tabs>";
   document.body.append(main);
-  t.after(() => {
-    publishPageSearch(EMPTY_PAGE_SEARCH);
-    main.remove();
-  });
+  t.after(() => main.remove());
 
   const shadow = /** @type {HTMLElement} */ (
     main.querySelector("#t3-host")
@@ -611,10 +453,16 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   // An equal scope finds the same member, so a re-pick keeps the set's counts.
   assert.equal(TabSearch.family(scope(partsEl, ":scope > lf-tab")), partsAtom);
   const unsub = [
+    registry.mount(PageSearch.atom),
     registry.mount(partsAtom),
     registry.mount(innerAtom),
     registry.mount(otherAtom),
   ];
+  // What the page's search says, as Select mode's reading of its own state would say it
+  // (select-mode.js, `PageSearch`), set on the reading's node so the counts follow it.
+  /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
+  const showSearch = (state) =>
+    registry.getNodes().get(PageSearch.atom)?.setValue(state);
   t.after(() => unsub.forEach((stop) => stop()));
 
   const t1Text = /** @type {Node} */ (main.querySelector("#t1-p")?.firstChild);
@@ -629,7 +477,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   ];
 
   // First streaming slice: matches 0..3
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -646,7 +494,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active within tab-1 (match 2 -> 3) returns the exact same object reference.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -656,7 +504,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(innerAtom), innerAt2);
 
   // Second streaming slice appends shadow match in inactive tab-3.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -668,7 +516,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
 
   // Third streaming slice appends match in inactive part-b (outside inner-tabs):
   // partsAtom updates while innerAtom keeps the exact same state reference.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: false,
@@ -684,7 +532,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active into part-b marks part-b active and clears active on inner-tabs.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: false,
@@ -703,7 +551,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   });
 
   // Closing search returns EMPTY_TAB_SEARCH everywhere.
-  publishPageSearch(EMPTY_PAGE_SEARCH);
+  showSearch(EMPTY_PAGE_SEARCH);
   assert.equal(registry.get(partsAtom), EMPTY_TAB_SEARCH);
   assert.equal(registry.get(innerAtom), EMPTY_TAB_SEARCH);
 });

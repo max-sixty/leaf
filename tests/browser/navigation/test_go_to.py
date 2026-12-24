@@ -25,6 +25,7 @@ from render_cases_navigation import (
     address_code,
     address_codes,
     go_to_address,
+    line_key,
 )
 from render_harness import (
     BOARD_PAGE,
@@ -69,8 +70,8 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
 
-    # A source revision compares authored hrefs, not the marker prepaint lent the
-    # first document. An unrelated edit leaves the same link and its mark.
+    # A source revision compares authored hrefs, not the mark the runtime put on
+    # the link. An unrelated edit leaves the same link and its mark.
     page.evaluate("window.keptLink = document.getElementById('ext')")
     (serve.page_dir / "index.html").write_text(
         source.replace("Other words.", "Revised other words.")
@@ -159,7 +160,7 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
     nav = page.get_by_role("navigation", name="On this page")
     links = nav.get_by_role("link")
     expect(links).to_have_count(4)
-    expect(nav.locator(".lf-toc-labels")).to_have_css("opacity", "0")
+    expect(links.first).to_have_css("opacity", "0")
 
     page.keyboard.press("g")
     chips = page.locator(f'{CHIPS}[data-lf-go-to-kind="Link"]')
@@ -232,7 +233,7 @@ def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
     assert page.evaluate(
-        """() => document.querySelector('#contents .lf-toc-labels')
+        """() => document.querySelector('#contents li a')
           .getBoundingClientRect().right
           < document.getElementById('wide-fold').getBoundingClientRect().left"""
     )
@@ -392,8 +393,8 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
 def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve):
     """Adjacent footnote markers are narrower than a key, so no chip beside one could say
-    which it names: each is withheld, while the page's other links keep theirs and each
-    marker's code still takes it."""
+    which it names: each is withheld, while the page's other links keep theirs. The walk
+    shows the chip of the marker it stands on, and each marker's code still takes it."""
     page = open_page(browser, serve(CROWDED_PAGE))
     resized(page, 1280, 800)
     page.keyboard.press("g")
@@ -403,8 +404,50 @@ def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve
     markers = {address_code(page, "Link", f"fn{n}") for n in (1, 2, 3)}
     assert len(shown) == 2, shown
     assert not markers & set(shown), (markers, shown)
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+        if walked.count() and walked.get_attribute("data-lf-hint-code") in markers:
+            break
+    expect(walked).to_be_visible()
+    assert len(address_codes(page, ROUTE_CHIPS)) == 3
     page.keyboard.type(address_code(page, "Link", "fn1"))
     page.wait_for_url(re.compile(r"#s1$"))
+
+
+def test_the_walk_s_chip_is_drawn_over_the_chips_beside_it(browser, serve):
+    """Rows shorter than a chip leave some without one, and the walk shows such a row's
+    chip where another already stands."""
+    rows = "".join(f'<a href="#top">row {at}</a>' for at in range(12))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Short rows",
+                "<style>#rows { position: absolute; left: 0 } #rows a { display: block; "
+                f'font-size: 10px; line-height: 12px }}</style><h1 id="top">Short rows</h1>'
+                f'<div id="rows">{rows}</div>',
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    shown = set(address_codes(page, ROUTE_CHIPS))
+    walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if walked.get_attribute("data-lf-hint-code") not in shown:
+            break
+    assert walked.get_attribute("data-lf-hint-code") not in shown, shown
+    rendered(page)
+    # The keycap, inside the chip's translucent edge.
+    x, y, width, height = walked.bounding_box().values()
+    box = {"x": x + 3, "y": y + 3, "width": width - 6, "height": height - 6}
+    drawn = page.screenshot(clip=box)
+    page.add_style_tag(
+        content=".lf-key-hint:not(.lf-current) { visibility: hidden !important }"
+    )
+    assert page.screenshot(clip=box) == drawn
 
 
 @pytest.mark.parametrize(
@@ -642,9 +685,9 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     """Go-to stands over the page and claims every key while focus stays on the page, so
     its keys are Leaf's before any listener of the page's: a code typed under it takes
     its link past a listener on `body` that prevents every letter but `g`, and a miss
-    puts it away, and neither reaches that listener or a slide deck's on the document,
-    which would act on a key whether or not Leaf had."""
-    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    puts it away, and neither reaches that listener. The `g` that opens it does, and
+    Leaf takes it after, so a slide deck's listener on the document hears nothing."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS)))
     resized(page, 1280, 900)
     page.evaluate(
         """() => {
@@ -668,7 +711,7 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
         ["g", "g"],
-        ["g", "g"],
+        [],
     ]
 
 
@@ -717,13 +760,7 @@ def test_go_to_s_chips_stand_only_near_the_window(browser, serve):
 
 
 def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, serve):
-    """`g` pressed while a `t` walk glides lands the glide and names what the page shows
-    where the walk left it, as `g` pressed after the walk does. There the thread card the
-    walk opened covers the thread's margin entry, so the entry gets no hint. Read in the
-    task that landed the glide, the card still stood where the glide had carried it, a
-    frame behind the scroll, and the map named the entry, which Tab then walked to first;
-    read again as that scroll ended, before the frame that moved the card, it named it
-    again (dom/arrivals.js, `scrollDrawn`)."""
+    """An immediate Go-to map omits the margin entry the arriving card covers."""
     source = LONG_PAGE.replace(
         "<p id='p20'>Paragraph 20.", "<p id='p20'>Paragraph 20. <a href='#p20'>Mid</a>"
     ).replace(
@@ -738,17 +775,9 @@ def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, s
         page.locator("#p20 a").focus()
         scroll_settled(page)
         rendered(page)
-        start = page.evaluate("scrollY")
         if during:
-            with held_frames(page) as step:
+            with held_frames(page):
                 page.keyboard.press("t")
-                for _ in range(30):
-                    if page.evaluate("scrollY") != start:
-                        break
-                    step()
-                else:
-                    raise AssertionError("the walk's glide never set off")
-                step()
                 page.keyboard.press("g")
         else:
             page.keyboard.press("t")
@@ -907,9 +936,7 @@ def test_the_g_chord_opens_an_empty_page_map(browser, serve):
         header_box,
         ink_end,
     )
-    expect(sheet).to_contain_text(
-        "No margin controls, status indicators or locations yet"
-    )
+    expect(sheet).to_contain_text("Nothing here yet")
     expect(sheet.locator(".lf-page-map-action")).to_have_count(0)
 
 
@@ -1008,8 +1035,9 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     scroll_settled(page)
     armed("g", "G")
     navigation_go_to.record_said_and_confirmed(page)
-    page.keyboard.press("Shift+g")
-    page.wait_for_function(foot)
+    with held_frames(page):
+        page.keyboard.press("Shift+g")
+        assert page.evaluate(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
     assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.bottom", "Shift+g"]],
@@ -1019,7 +1047,7 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     armed("g")
     navigation_go_to.record_said_and_confirmed(page)
     jumps.locator("visible=true").click()
-    page.wait_for_function("() => scrollY === 0")
+    assert page.evaluate("scrollY") == 0
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
     assert navigation_go_to.said_and_confirmed(page) == [
@@ -1195,7 +1223,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     presses it. Each tab's chip stands on the tab's words rather than on its box's
     corner, in the padding it shares with the tab before it. The ✕ and the field's Close
     that end Go-to wear none, since each would only do what Escape does
-    (panel/floating-panel.js, `heldByMode`)."""
+    (panel/panel.js, `heldByMode`)."""
     page = open_page(
         browser,
         serve(
@@ -1568,7 +1596,7 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     panel_comment(
         serve.page_dir,
         "Check this line.",
-        {"element": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": line_key("app.py", "new", "new")},
     )
     page = open_page(browser, url)
     reply = page.locator("#patch .lf-thread-reply leaf-text")

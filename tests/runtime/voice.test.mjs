@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import {
   ageSince,
   agentSays,
@@ -138,7 +138,7 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.children(statusNodes(h, run, null)),
+    view: (h) => h.div.children(statusNodes(h, run)),
   });
   const host = document.createElement("div");
   const root = mountChrome(Seat, host, Atom.make({}));

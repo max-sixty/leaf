@@ -1,7 +1,7 @@
 /* Summary ranges over retained thread messages on every surface.
 
-   The server names each active contiguous range with the exact message ids it covers.
-   This module only places those ranges into message order and keeps disclosure
+   The server names each fold with the exact message ids it covers.
+   This module places those disjoint folds in message order and keeps disclosure
    mechanical. Original message nodes remain connected inside their range, so the
    widgets in messages, direct arrivals, and focus identities keep their native lifetime.
    Progress stands in no range: the transcript draws a step as a face, and each face,
@@ -19,42 +19,29 @@ export type MessageRange<M> =
       message?: never;
     };
 
-export function summaryRanges<M extends { id: string }>(
+export function summaryRanges<M extends { id: string; progress: boolean }>(
   messages: readonly M[],
   summaries: readonly Summary[],
 ): readonly MessageRange<M>[] {
-  const index = new Map(messages.map((message, at) => [message.id, { message, at }]));
-  const byStart: Map<number, { summary: Summary; messages: [M, ...M[]] }> = new Map();
-  const covered = new Set();
-  for (const summary of summaries) {
-    // Reaction replies may be absent from the visible turns. Resolve identities once,
-    // keeping the originals shown in the same contiguous order as the server range.
-    const visible = summary.covers.flatMap((id) => index.get(id) ?? []);
-    const first = visible.at(0);
-    if (!first) continue;
-    for (const { message } of visible) covered.add(message.id);
-    byStart.set(first.at, {
-      summary,
-      messages: [first.message, ...visible.slice(1).map(({ message }) => message)],
-    });
-  }
+  // Reactions drawn as strips are absent. A step stands among the ranges as a face.
+  const turns = messages.filter((message) => !message.progress);
+  const owner = new Map<string, Summary>();
+  for (const summary of summaries)
+    for (const id of summary.covers) owner.set(id, summary);
+  const groups = Map.groupBy(turns, ({ id }) => owner.get(id) ?? id);
   const ranges: MessageRange<M>[] = [];
-  let skipThrough = -1;
-  for (const [at, message] of messages.entries()) {
-    if (at <= skipThrough) continue;
-    const range = byStart.get(at);
-    if (range) {
+  for (const [key, group] of groups) {
+    // Every group starts with the turn that created it.
+    if (typeof key === "string")
+      ranges.push(Object.freeze({ kind: "message", message: group[0]! }));
+    else
       ranges.push(
         Object.freeze({
           kind: "summary",
-          summary: range.summary,
-          messages: Object.freeze(range.messages),
+          summary: key,
+          messages: Object.freeze(group as [M, ...M[]]),
         }),
       );
-      skipThrough = at + range.messages.length - 1;
-    } else if (!covered.has(message.id)) {
-      ranges.push(Object.freeze({ kind: "message", message }));
-    }
   }
   return Object.freeze(ranges);
 }

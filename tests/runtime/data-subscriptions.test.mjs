@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  Command,
   Html,
   Mount,
   Schema,
@@ -11,6 +12,7 @@ import {
   Component,
   FiberHandle,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-dressing.js";
 import { Busy, drawRoot, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
@@ -23,7 +25,7 @@ import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 
@@ -545,8 +547,7 @@ test("data readiness does not wait for an unrelated widget region", async () => 
   await scene();
   const { attachApplicationPresentation } =
     await import("/runtime/state/semantic-state.js");
-  const unrelated = attachApplicationPresentation("widget:unrelated:render");
-  const held = unrelated.present();
+  const release = attachApplicationPresentation("widget:unrelated:render");
   let ready = false;
   const data = notifyDataSubscribers().then(() => {
     ready = true;
@@ -554,9 +555,8 @@ test("data readiness does not wait for an unrelated widget region", async () => 
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const beforeRelease = ready;
-  held.resolve();
-  await Promise.all([held.ready, data]);
-  unrelated.disconnect();
+  release();
+  await data;
   assert.equal(beforeRelease, true);
 });
 
@@ -824,6 +824,93 @@ test("source readiness includes asynchronous output consumers", async () => {
     await completed;
     assert.equal(presented, true);
   } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// A widget bound by `reference=` that answers a value it is given a flush later: its
+// update answers the new value with a Command, whose answer places the `Busy` it holds
+// until the value is drawn (`drawn`).
+function answeringConsumer() {
+  const drawn = createStateAtom("Running");
+  const Drawn = UiAtom.share(drawn.atom, { name: `Answered-${++seq}` });
+  const Given = UiSchema.TaggedEnum({ Arrived: {}, Started: { given: Schema.Any } });
+  const Start = Command.make(`test/Start-${seq}`, { given: Schema.Any }, ({ given }) =>
+    Effect.succeed(Given.Started({ given })),
+  );
+  const givenOf = (props) => props.value?.value?.[0]?.value ?? null;
+  return {
+    tag: `lf-answering-${seq}`,
+    drawn,
+    declaration: {
+      inputs: { rows: { reference: "for", contract: "rows", property: "value" } },
+    },
+    component: Html.component({
+      name: `Answering-${seq}`,
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+      model: Schema.Struct({ started: Schema.Any }),
+      message: Given,
+      reads: { drawn: Drawn },
+    }).make({
+      init: () => ({ started: null }),
+      onPropsChange: (props, previous) =>
+        props.value === previous.value ? undefined : Given.Arrived(),
+      update: {
+        Arrived: ($) => $.run(Start.make({ given: givenOf($.props) })),
+        Started: ($, { given }) => $.evolve({ started: () => given }),
+      },
+      view: (h, { started }) => {
+        const given = givenOf(h.props);
+        return drawRoot(h, (root) =>
+          root.children(
+            h.span.children(
+              h.reads.drawn,
+              started === given && given !== h.reads.drawn ? Busy(h, {}) : null,
+            ),
+          ),
+        );
+      },
+    }),
+  };
+}
+
+// The consumer's seat is behind from the step its producer publishes until its place has
+// reported again after its draw of the value committed (host/widget-seat.ts, `settle`),
+// by when the `Busy` its answer places stands.
+test("the page stands presented after a publication only once a consumer that answers it a flush later has drawn", async () => {
+  await scene();
+  const producer = rowsProducer();
+  const consumer = answeringConsumer();
+  defineWidgets(producer, consumer);
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(
+      `<${producer.tag} id="feed" source="deployments"></${producer.tag}>` +
+        `<${consumer.tag} id="consumer" for="feed"></${consumer.tag}>`,
+    ),
+  );
+  // What the consumer showed when the page next stood presented after the producer
+  // published "Published", which a wait started as it published reads.
+  let presentedShowing = null;
+  window.lfOutputPublished = ({ widget, outputs }) => {
+    if (widget !== "feed" || outputs.rows?.[0]?.value !== "Published") return;
+    void whenApplicationPresented().then(() => {
+      presentedShowing = host.querySelector(consumer.tag)?.textContent ?? null;
+    });
+  };
+  try {
+    await settle();
+    await deliverRow("Published");
+    assert.equal(host.querySelector(consumer.tag)?.textContent, "Running");
+    assert.equal(presentedShowing, null, "the page waits for the consumer's drawing");
+    consumer.drawn.set("Published");
+    await settle();
+    assert.equal(presentedShowing, "Published");
+  } finally {
+    delete window.lfOutputPublished;
     tree.close();
     host.remove();
   }

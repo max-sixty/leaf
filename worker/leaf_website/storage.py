@@ -12,7 +12,9 @@ release at the same page protocol serves the visitor's page as they left it, as 
 local Leaf serves a page an earlier Leaf wrote, rather than reading their log against
 the revisions it publishes itself. Captured responses are disposable delivery output
 and never an input to a fold. Responses retain their exact bytes: the separately
-bundled public assets are a different module graph.
+bundled public assets are a different module graph. A page that owes an answer saves no
+`api/news`, so a tab left open on it wakes the next container, which takes the answer up
+(`server.take_up`).
 
 The user's drafts change with every keystroke and move no page reading
 (`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's
@@ -22,7 +24,8 @@ replacement container
 restores every write a tab was answered for. The object's copy is the store of
 record: it takes a save only over the store the container's file held, so a save that
 reaches it late finds a newer store and changes nothing. While the container sleeps,
-the object serves that copy as `api/drafts` and as `api/news`'s `drafts`, in place of
+the object serves that copy as `api/drafts` and as the `drafts` of `api/news`'s
+event, in place of
 what the page's last commit captured. A page's record leaves `drafts.json` out, so no
 commit, however late it lands, puts an older store back.
 """
@@ -56,7 +59,14 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
+from leaf.base.files import (
+    STAGED,
+    file_stamp,
+    latest_revision,
+    revision_name,
+    version_name,
+    version_revisions,
+)
 from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
@@ -68,9 +78,11 @@ from leaf.base.schema import (
     SESSION_FILES,
 )
 from leaf.base.state import record_name
+from leaf.log.event_log import read_events
 from leaf.log.file_changes import FileChanges
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.revisioning import activate_source, held_activation
+from leaf.records.revision_activation import Activation
+from leaf.records.revisioning import activated_page, held_activation
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import DRAFTS, read_drafts
 from leaf.serving.http_assets import assets_path
@@ -355,6 +367,10 @@ def _current(page_dir: Path) -> str:
     return hashlib.sha256(repr(stamps).encode()).hexdigest()
 
 
+def _last_seq(events: list[dict]) -> int:
+    return events[-1]["seq"] if events else 0
+
+
 def _record(page_dir: Path, blobs: _BlobSet) -> dict:
     """The record of the page's files (`_record_files`), into `blobs`."""
     record = {}
@@ -387,7 +403,7 @@ async def _responses(
         page.page_dir,
         source.document,
         revision,
-        url=f"/revisions/{revision_path(page.page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page.page_dir, revision)}.html",
         transaction=page,
         process=False,
     )
@@ -398,18 +414,14 @@ async def _responses(
     snapshot = replace(
         snapshot, source_error=source_error, frozen_drafts=read_drafts(page.page_dir)
     )
-    paths = {"", "api/state", "api/news", "api/drafts", "registry.json"}
+    paths = {"", "api/state", "api/drafts", "registry.json"}
+    if not snapshot.context.work.answers:
+        paths.add("api/news")
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
     page_entry = manifest["pages"][root]
-    published = set(page_entry["revisions"])
     for item, name in snapshot.revision_names.items():
-        if name.removesuffix(".html") in published:
-            continue
         paths.add(f"revisions/{name}")
-        if (
-            published_revision_root(page.page_dir, snapshot, page_entry, item)
-            is not None
-        ):
+        if published_revision_root(page.page_dir, snapshot, page_entry, item):
             continue
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
@@ -420,7 +432,8 @@ async def _responses(
             if not logical.startswith(f"/{MEDIA_DIR}/"):
                 paths.add(f"{served}{logical}")
     paths.update(
-        f"versions/v{version['version']}.html" for version in snapshot.context.versions
+        f"versions/{version_name(version)}"
+        for version in version_revisions(snapshot.events())
     )
     paths.update(
         f"media/{path.name}"
@@ -474,13 +487,17 @@ async def _responses(
 
 
 def _capture(
-    page: PageTransaction, site_root: Path, manifest: dict, root: str, blobs: _BlobSet
+    page: PageTransaction,
+    activation: Activation,
+    site_root: Path,
+    manifest: dict,
+    root: str,
+    blobs: _BlobSet,
 ) -> tuple[dict, str]:
-    """Activate the page's source and capture its record and responses as the site's
-    `root` into `blobs`, under the caller's append lease, with the page's reading
-    (`_current`) as the activation left it, so a write that lands while the files are
-    read moves the page past the reading, to publish again."""
-    activation = activate_source(page.page_dir, transaction=page)
+    """Capture the page's record and responses as the site's `root` into `blobs`, under
+    the caller's append lease, with the page's reading (`_current`) as its `activation`
+    left it, so a write that lands while the files are read moves the page past the
+    reading, to publish again."""
     reading = _current(page.page_dir)
     record = _record(page.page_dir, blobs)
     # Serve the frozen GETs on one private loop, reusing its worker threads.
@@ -521,10 +538,12 @@ def save_drafts(
 class _Page:
     """What the server keeps of one page it publishes: the lock that runs its
     publications one at a time, the reading the store holds it at (`_current`, None
-    where that is unknown), whether a thread follows it, and the page's memory, which
-    keeps its activation answer (`revisioning.held_activation`)."""
+    where that is unknown), the last event it holds of the page's log, whether a thread
+    follows it, and the page's memory, which keeps its activation answer
+    (`revisioning.held_activation`)."""
 
     published: str | None
+    saved_seq: int
     memory: PageMemory
     lock: threading.Lock = field(default_factory=threading.Lock)
     followed: bool = False
@@ -538,9 +557,11 @@ class Publications:
 
     The server opens each page a request binds before the request reads or writes it
     (`open`), and settles it before answering (`settle`), so a write is answered only
-    once the store holds it, and failing to publish fails the request. A read waits
-    for no publication already under way, since the page's follower publishes what
-    the read shows. An opened page
+    once the store holds it, and failing to publish fails the request. A read is
+    answered during a publication, since the page's follower publishes what the read
+    shows, except where the log holds an event of the visitor's that the store doesn't:
+    a tab stops sending an event once a read shows it (`browser/runtime/host/delivery.ts`,
+    `deliver`), so a container that stopped then would lose it. An opened page
     is followed: a thread waits on changes to the files its record carries, and
     settles the page after each, so what the agent writes between requests reaches
     the store as it lands, as a development server publishes what an editor saves. A
@@ -576,17 +597,18 @@ class Publications:
         self.watches: dict[Path, FileChanges] = {}
         self.closing = threading.Event()
 
-    def open(self, page_dir: Path) -> None:
+    def open(self, page_dir: Path) -> bool:
         """Take `page_dir` as the store holds it, where the server hasn't yet, and
-        follow it from now on, in a thread of its own. A page the site doesn't serve
-        is left alone."""
+        follow it from now on, in a thread of its own. Return whether this is the first
+        opening of a page the server restored. A page the site doesn't serve is left
+        alone."""
         page_dir = page_dir.resolve()
         if page_dir not in self.roots:
-            return
+            return False
         page = self._page(page_dir)
         with self.lock:
             if page.followed or self.closing.is_set():
-                return
+                return False
             page.followed = True
             follower = threading.Thread(
                 target=self._follow,
@@ -596,6 +618,7 @@ class Publications:
             )
             self.followers.append(follower)
         follower.start()
+        return self.roots[page_dir] in self.restored
 
     def close(self) -> None:
         """Stop following the site's pages, as the server does when it stops, and
@@ -613,14 +636,20 @@ class Publications:
     def settle(self, page_dir: Path, *, wait: bool = True) -> None:
         """Publish `page_dir` where it moved from what the store holds, and return
         once the store holds it. Without `wait`, return at once where a publication of
-        the page is under way, whose follower publishes what moved since. A page the
-        site doesn't serve is left alone."""
+        the page is under way, whose follower publishes what moved since, unless the
+        visitor has an event the store lacks. A page the site doesn't serve is left
+        alone."""
         page_dir = page_dir.resolve()
         if (root := self.roots.get(page_dir)) is None:
             return
         page = self._page(page_dir)
         if not page.lock.acquire(blocking=wait):
-            return
+            if not any(
+                event["author"] == "user" and event["seq"] > page.saved_seq
+                for event in read_events(page_dir)
+            ):
+                return
+            page.lock.acquire()
         try:
             self._publish(page_dir, root, page)
         finally:
@@ -632,14 +661,16 @@ class Publications:
         page.published = None
         with TemporaryFile() as buffer:
             blobs = _BlobSet(buffer)
-            with PageTransaction(page_dir) as transaction:
+            with activated_page(page_dir) as (transaction, activation):
                 publication, reading = _capture(
-                    transaction, self.site_root, self.manifest, root, blobs
+                    transaction, activation, self.site_root, self.manifest, root, blobs
                 )
                 # Asked under the lease, where no other read of the page can activate
                 # it again and replace the answer the capture used.
                 covered = held_activation(page_dir, source_readings(page_dir)[0])
+                captured_seq = _last_seq(transaction.events)
             _store(self.manifest["release"], publication, blobs)
+        page.saved_seq = captured_seq
         if covered is not None:
             page.published = reading
 
@@ -659,6 +690,7 @@ class Publications:
                 restored = self.roots[page_dir] in self.restored
                 page = self.pages[page_dir] = _Page(
                     published=None if restored else _current(page_dir),
+                    saved_seq=_last_seq(read_events(page_dir)),
                     memory=memory_of(page_dir),
                 )
             return page

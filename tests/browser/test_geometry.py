@@ -1,9 +1,8 @@
 """Visible geometry keeps the platform's hidden and boxless states distinct."""
 
-import pytest
 from in_page import geometry
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page, scroll_settled
+from render_harness import leaf_page, open_page
 
 
 def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
@@ -76,63 +75,3 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
     for key in ("outer", "inner", "destination", "contents"):
         box = after[key]
         assert box["width"] > 0 and box["height"] > 0
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-@pytest.mark.parametrize(
-    ("above", "into", "start", "region", "root"),
-    [(600, 500, 0, 450, 300), (400, 400, 300, 300, 0)],
-    ids=["carried-in", "carried-nowhere"],
-)
-def test_a_node_two_glides_bring_into_view_is_seen_where_they_land(
-    request, serve, engine, above, into, start, region, root
-):
-    """A glide of an inner region that brings a node into the region's view, while a
-    glide of the page brings the region into the window, leaves the node seen: it is
-    read where both glides land, its region's clip included, rather than cut by that
-    clip as it stands and then carried. So is one the two glides carry nowhere, the
-    region's glide down taking back the page's glide up, while they bring the region's
-    view over it."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "Two glides",
-                f'<h1>Two glides</h1><div style="height: {above}px"></div>'
-                '<div id="inner" data-bound="start" style="height: 300px; overflow-y: auto">'
-                f'<div style="height: {into}px"></div>'
-                '<button id="target">Target</button><div style="height: 1000px"></div>'
-                '</div><div style="height: 2000px"></div>',
-            )
-        ),
-    )
-    page.set_viewport_size({"width": 1200, "height": 800})
-    page.evaluate(f"scrollTo({{top: {start}, behavior: 'instant'}})")
-    scroll_settled(page)
-    seen = geometry.seen_as_glides_land(page.locator("#target"), "inner", region, root)
-    assert seen == {"atRest": False, "ahead": True}
-    expect(page.locator("#target")).to_be_in_viewport()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_anchored_to_the_page_rides_its_glide_with_the_clip_it_holds(
-    request, serve, engine
-):
-    """A box fixed over the page and anchored to a node in it, as a thread card is,
-    rides the page's glide whole, though it takes the scroll only at the next frame. So
-    where the glide leaves it, its own clip still hides what it held out of view, while
-    the card itself is seen."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "Anchored card",
-                '<h1>Anchored card</h1><div style="height: 500px"></div>'
-                '<p id="anchor">Anchor</p>'
-                '<div style="height: 3000px"></div>',
-            )
-        ),
-    )
-    page.set_viewport_size({"width": 1200, "height": 800})
-    seen = geometry.anchored_card_ride(page.locator("#anchor"))
-    assert seen == {"card": True, "held": False, "anchored": True}

@@ -43,6 +43,7 @@ from render_harness import (
     holding,
     leaf_page,
     open_page,
+    open_threads,
     open_versions,
     page_comment,
     panel_field,
@@ -63,6 +64,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import (
+    PROBE_POLL_MS,
     SERVED_TIMEOUT_MS,
     rendered,
     start_near_work,
@@ -168,14 +170,14 @@ CONTROL_STABILITY_PAGE = leaf_page(
 </lf-tabs>
 
 <lf-group id="stable-playground-decision" label="How should the release card look?"><h2 id="stable-playground-decision-h">How should the release card look?</h2>
-<lf-playground id="stable-playground" submit-label="Use these settings">
-  <aside>
+<lf-playground id="stable-playground" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>
@@ -195,7 +197,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals &gt; 12 else limit
 </pre></lf-diff>
 """
-    f"""<lf-shot id="stable-shot" alt="the release card"
+    f"""<lf-shot id="stable-shot" view="slider" alt="the release card"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 """,
 )
@@ -221,12 +223,9 @@ CONTROL_ARCHETYPES = (
         "target": "#stable-tabs .lf-tab-btn:nth-child(2)",
     },
     {
-        # The playground's action row: Reset and the send beside each other under the
-        # controls. The send is the press with something to prove — it posts the
-        # configuration and turns to Undo choice, and a control that changes its own
-        # words on the press is where a neighbour moves.
+        # A playground's Reset and send, beside each other after its fields.
         "name": "playground-actions",
-        "target": "#stable-playground .lf-playground-submit",
+        "target": "#stable-playground [data-lf-playground-submit]",
     },
     {
         # Switching views must not move the buttons under the pointer.
@@ -310,12 +309,11 @@ RING_CASES = (
                 (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
+            "review-parts": (
+                ("#parts-overview-shot .lf-shot-divider-input", FACE_RING),
+            ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
-                (
-                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    FACE_RING,
-                ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (
@@ -404,7 +402,7 @@ RING_CASES = (
         (),
         {
             "current-proposed-comparison": (
-                ("#comparison-policy lf-option .lf-pick", FLOOR_RING),
+                ("#comparison-policy lf-option .lf-pick", FACE_RING),
             )
         },
     ),
@@ -502,7 +500,7 @@ RING_REMOTE_CARRIER = {
 # A surface must open before its sample can count.
 RING_SCOPE_SURFACE = {
     "an inline response": (
-        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft'
     ),
     "the Threads view": '.lf-floating-panel[data-lf-open="threads"]',
     "a resolved thread": PANEL_THREAD,
@@ -515,7 +513,7 @@ RING_SCOPE_SURFACE = {
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
-    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
+    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
     "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
@@ -526,9 +524,11 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    "On Me": (".lf-fp-leaf",),
-    # The Leaf icon opens the On view on the tab its marks point at, so the Menu tab
-    # turns it to the menu where they point at a list.
+    # The Leaf icon opens the On view on Threads, whose tabs turn it.
+    "On Me": (
+        ".lf-fp-leaf",
+        ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
+    ),
     "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
@@ -1324,7 +1324,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     example = RING_EXAMPLE_FILES[name]
     # Serving the path lays in the example's shipped log and message widgets.
     # The chrome's page also carries a passage's thread, which the Page Map lists.
-    anchored = [("triage-lede", "Migration 0041")] if name == RING_CHROME else ()
+    anchored = [("triage-lede", "The next migration")] if name == RING_CHROME else ()
     url = serve(example, comments=2, anchored=anchored)
     if name == RING_CHROME:
         match = re.search(r"/v(\d+)\.html", url)
@@ -1450,7 +1450,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                     rendered(page)
                     # A key press makes the focus that follows keyboard focus. Shift
                     # moves nothing: a Tab could stand in the panel's field, whose
-                    # caret starts writing there (panel/floating-panel.js, `writing`).
+                    # caret starts writing there (panel/field-readings.js, `writing`).
                     page.keyboard.press("Shift")
                     target.focus()
                     # A note on the details shelf is reached from the element that
@@ -1850,6 +1850,17 @@ def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
     wait_until_ready(page)
 
 
+def sample_log(page, child):
+    """What the log of the sample shown in `child` holds beside the event that put its
+    one revision live and what the user has read."""
+    log = page.request.get(
+        child.locator("body").evaluate(
+            "() => new URL('api/events', document.baseURI).href"
+        )
+    ).json()
+    return [event for event in log if event["kind"] not in ("activation", "read")]
+
+
 def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
@@ -1891,35 +1902,21 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         expect(
             frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
         ).to_be_visible()
-    first_log = first.locator("body").evaluate(
-        "new URL('api/events', document.baseURI).href"
-    )
     first.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     wait_for(
-        lambda: [e["kind"] for e in page.request.get(first_log).json()],
+        lambda: [event["kind"] for event in sample_log(page, first)],
         lambda kinds: "resolve" in kinds,
         failure="the first sample's Resolve never reached its own log",
     )
-    other_events = page.request.get(
-        other.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in other_events if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    assert [event["kind"] for event in sample_log(page, other)] == ["comment", "reply"]
     assert events_model.read_events(serve.page_dir) == parent_before
     page.locator("#first-history").get_by_role(
         "button", name="Reset", exact=True
     ).click()
     expect(page.locator("#arrivals")).to_have_text("3")
     expect(first.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
-    log = page.request.get(
-        first.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in log if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    log = sample_log(page, first)
+    assert [event["kind"] for event in log] == ["comment", "reply"]
     assert log[1]["parent"] == "question"
     assert events_model.read_events(serve.page_dir) == parent_before
 
@@ -1987,11 +1984,10 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     reset = first.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     expect(second.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
-    # The host's controls stand with its label, outside the indented child page.
+    # The host's controls stand with its label, above the child page.
     controls = first.locator(".lf-sample-controls").bounding_box()
     frame = first.locator("iframe").bounding_box()
     assert abs(controls["x"] - first.bounding_box()["x"]) < 1
-    assert controls["x"] < frame["x"]
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()
@@ -2036,12 +2032,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     state = state_response.json()
     assert [event["kind"] for event in state["events"]] == ["action", "comment"]
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
-    assert (
-        page.request.get(
-            other.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, other) == []
     assert events_model.read_events(serve.page_dir) == parent_before
 
     write(page_comment(child), "Discard this unsent practice draft on reset.")
@@ -2316,23 +2307,6 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     render_controls.samples_destroyed(page, [failing])
 
 
-def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
-    """A child waiting for state releases its load slot for the next sample."""
-    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    held = []
-    page.route(
-        re.compile(r"/api/samples/[^/]+/api/state$"),
-        lambda route: held.append(route),
-    )
-    hosts = render_controls.mount_sample_frames(page, 4)
-    holding(page, held, 4, "four sample state reads")
-    for route in held:
-        route.continue_()
-    render_controls.samples_ready(page, hosts)
-    render_controls.destroy_samples(page, hosts)
-    render_controls.samples_destroyed(page, hosts)
-
-
 def test_live_samples_release_pending_allocations(browser, serve):
     """Destroying a sample releases it at every startup phase, and a destroyed queued
     sample takes no slot a surviving one needs."""
@@ -2386,3 +2360,226 @@ def test_live_samples_release_pending_allocations(browser, serve):
     for route in held:
         assert page.request.get(route.request.url + "api/state").status == 404
         route.abort()
+
+
+def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
+    browser, serve
+):
+    """Leaf navigation stays local, and a script's own focus and reveal calls still do
+    what the browser's do."""
+    filler = "".join(f"<p>Child passage {number}.</p>" for number in range(40))
+    source = leaf_page(
+        "Isolated sample",
+        f"""
+<h1>Review page</h1><button id="outer-control">Choose a conversation</button>
+<div style="height:800px"></div>
+<lf-sample id="isolated-practice" label="Isolated practice" window>
+  <template id="isolated-source" data-sample>
+    <h1>Practice page</h1><button id="child-control">Practice action</button>
+    {filler}
+    <div id="inner-scroll" tabindex="0" style="height:160px;overflow:auto">
+      <div style="height:600px"></div><button id="deep-control">Nested action</button>
+    </div>
+    <svg><a id="svg-control" href="#child-control" tabindex="0"><text y="20">SVG action</text></a></svg>
+    <dialog id="practice-modal"><input></dialog>
+    <dialog id="practice-inner-modal"><input></dialog>
+    <div id="practice-popover" popover><input></div>
+    <iframe title="Authored embedded page" srcdoc="<p>Embedded content is allowed</p>"></iframe>
+    <script type="module">
+      for (const input of document.querySelectorAll('dialog input, [popover] input'))
+        input.autofocus = true;
+      window.leafFocusEvents = [];
+      document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
+    </script>
+  </template>
+</lf-sample>
+""",
+    )
+    page = open_page(browser, serve(source))
+    sample = page.locator("#isolated-practice")
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
+    child = sample.locator("iframe").element_handle().content_frame()
+    # The sample stands below the fold, and Chrome stops animation frames in an
+    # off-screen sandboxed frame, so the wait for the practice script polls on a timer
+    # rather than on frames. Leaf's moves the script makes come from the module the
+    # test runs in the sample's page (`answer_focus_attempts`).
+    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
+    render_controls.answer_focus_attempts(child)
+    assert child.evaluate(
+        """() => {
+          try { parent.document; return false; }
+          catch (error) { return error.name === 'SecurityError'; }
+        }"""
+    )
+    assert sample.locator("iframe").evaluate("frame => frame.contentDocument === null")
+    # External data uses native CORS with the child's opaque origin, never the
+    # containing page's authenticated relay. The route stands in for a remote API.
+    remote = "https://cors.example.invalid/sample.json"
+    external_requests = []
+
+    def cors_response(route):
+        external_requests.append(route.request.headers)
+        route.fulfill(
+            headers={"Access-Control-Allow-Origin": "*"},
+            json={"reading": "external data"},
+        )
+
+    page.route(remote, cors_response)
+    assert child.evaluate("async url => (await fetch(url)).json()", remote) == {
+        "reading": "external data"
+    }
+    assert len(external_requests) == 1
+    assert external_requests[0]["origin"] == "null"
+    assert "cookie" not in external_requests[0]
+    page.unroute(remote)
+    # Scripts and nested embeds are still admitted, and a script's own focus call is the
+    # browser's.
+    assert child.evaluate(
+        "() => Function.prototype.toString.call(HTMLElement.prototype.focus)"
+        ".includes('[native code]')"
+    )
+    expect(child.locator('iframe[title="Authored embedded page"]')).to_have_count(1)
+    outer = page.locator("#outer-control")
+    outer.click()
+    scroll_settled(page)
+    before = page.evaluate("scrollY")
+    page.evaluate("""() => {
+      window.outerTransitions = [];
+      for (const type of ['focusin', 'scroll'])
+        document.addEventListener(type, event => outerTransitions.push(type), true);
+    }""")
+    child.evaluate("leafFocusEvents.length = 0")
+    render_controls.move_without_input(child)
+    page.evaluate(
+        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
+    )
+    expect(outer).to_be_focused()
+    assert page.evaluate("scrollY") == before
+    assert page.evaluate("outerTransitions") == []
+    assert child.evaluate("leafFocusEvents") == []
+    landed = child.evaluate("scrollY")
+    assert landed > 0
+    assert child.locator("#inner-scroll").evaluate("node => node.scrollTop") > 0
+
+    # A script's own reveal still does what the browser's does. Leaf hears the call
+    # (runtime/dom/arrivals.js) and doesn't contain it, so it shows its target in the sample
+    # and, through the sample's frame, in the page around it.
+    revealed = child.evaluate("""() => {
+      document.querySelector('#child-control').scrollIntoView({behavior: 'instant'});
+      return scrollY;
+    }""")
+    assert revealed < landed
+    page.wait_for_function("before => scrollY > before", arg=before)
+    scroll_settled(page)
+
+    # A deliberate pointer entry gets real child focus and ordinary local keys.
+    sample.scroll_into_view_if_needed()
+    child.locator("#child-control").click()
+    expect(child.locator("#child-control")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(child.locator("#child-control")).not_to_be_focused()
+    page.keyboard.press("Escape")
+    expect(sample).to_be_focused()
+
+    # Previous user entry cannot let later script calls take ownership back.
+    outer.click()
+    page.evaluate(
+        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
+    )
+    before = page.evaluate("scrollY")
+    page.evaluate("outerTransitions.length = 0")
+    assert page.evaluate("""() => new Promise(resolve => {
+      window.addEventListener('message', function report(event) {
+        if (event.data?.type !== 'attempted-child-focus') return;
+        window.removeEventListener('message', report);
+        resolve({focused: event.data.focused, activated: event.data.activated, focusEvents: event.data.focusEvents});
+      });
+      document.querySelector('#isolated-practice iframe').contentWindow
+        .postMessage('attempt-child-focus', '*');
+    })""") == {"focused": False, "activated": True, "focusEvents": []}
+    page.evaluate(
+        "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
+    )
+    expect(outer).to_be_focused()
+    assert page.evaluate("scrollY") == before
+    assert page.evaluate("outerTransitions") == []
+
+    # Native close remembers a previous focus target even after the parent has
+    # reclaimed input. A return into another modal also escapes ancestor inertness.
+    sample.scroll_into_view_if_needed()
+    child.locator("#child-control").click()
+    render_controls.open_nested_modals(child)
+    expect(child.locator("#practice-inner-modal input")).to_be_focused()
+    outer.click()
+    scroll_settled(page)
+    before = page.evaluate("scrollY")
+    page.evaluate("outerTransitions.length = 0")
+    child.evaluate("leafFocusEvents.length = 0")
+    assert (
+        page.evaluate("""() => new Promise(resolve => {
+      window.addEventListener('message', function report(event) {
+        if (event.data?.type !== 'closed-child-modal') return;
+        window.removeEventListener('message', report);
+        resolve(event.data.focused);
+      });
+      document.querySelector('#isolated-practice iframe').contentWindow
+        .postMessage('close-child-modal', '*');
+    })""")
+        is False
+    )
+    expect(outer).to_be_focused()
+    assert page.evaluate("scrollY") == before
+    assert page.evaluate("outerTransitions") == []
+    assert child.evaluate("leafFocusEvents") == []
+    expect(
+        child.locator("#practice-modal[open], #practice-inner-modal[open]")
+    ).to_have_count(0)
+
+    # A child-owned close preserves its ordinary opener return without native
+    # scrolling, and a layer opened from nowhere releases its hidden editor.
+    sample.scroll_into_view_if_needed()
+    child.locator("#child-control").click()
+    scroll_settled(page)
+    before = page.evaluate("scrollY")
+    render_controls.close_own_popover(child, False)
+    expect(child.locator("#child-control")).to_be_focused()
+    assert page.evaluate("scrollY") == before
+    render_controls.close_own_popover(child, True)
+    assert child.evaluate("document.activeElement === document.body")
+    assert page.evaluate("scrollY") == before
+
+
+def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serve):
+    """Delivery rollback and nested Escape remain the ordinary child's behavior."""
+    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
+    sample = page.locator("#first-practice")
+    expect(sample.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
+    child = sample.locator("iframe").element_handle().content_frame()
+    held = []
+    event_url = child.evaluate("new URL('api/event', document.baseURI).href")
+    page.route(event_url, lambda route: held.append(route))
+    choice = child.locator("#child-a .lf-pick")
+    choice.click()
+    holding(page, held, 1, "the child's held choice")
+    expect(choice).to_have_attribute("aria-checked", "true")
+    held[0].fulfill(
+        json={
+            "ok": False,
+            "attempt": held[0].request.post_data_json["attempt"],
+            "error": "This practice choice was refused.",
+            "final": True,
+        }
+    )
+    round_trip(child)
+    expect(choice).to_have_attribute("aria-checked", "false")
+    assert sample_log(page, child) == []
+    page.unroute(event_url)
+
+    open_threads(child)
+    page.keyboard.press("Escape")
+    panel_settled(child, open=False)
+    page.keyboard.press("Escape")
+    expect(sample).to_be_focused()

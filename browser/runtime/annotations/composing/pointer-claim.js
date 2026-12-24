@@ -39,6 +39,8 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { pageModeStands } from "../../dom/page-modes.js";
+import { refreshCrosshair } from "./aim.js";
+import { drawPointer } from "./drawing.js";
 import { pressHolds, pressRecords } from "../../dom/press.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
@@ -82,95 +84,88 @@ const claim = (event       ) => {
 };
 const outside = (event       ) => !leafSurface(event.composedPath()[0]);
 
-/** The claim, for as long as the document stands: Draw mode's strokes hear their events
- *  through `stroke`, and a pointer mode coming or going, or a move Capture area claimed
- *  off its press, reads the crosshair again through `crosshair`. */
-export const pointerClaimLayer = ({
-  stroke,
-  crosshair,
-}
+/** The claim, for as long as the document stands: Draw mode's strokes hear their events,
+ *  and a pointer mode coming or going, or a move Capture area claimed off its press, reads
+ *  the crosshair again. */
+export const pointerClaimLayer = Layer.effect(
+  PointerClaim,
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const area = yield* PubSub.unbounded             ();
+    const claimed = pressRecords      ();
+    const mode = () => registry.get(standingMode);
 
+    const pointer = (event              ) => {
+      const standing = mode();
+      const held = Boolean(claimed.kept()) && pressHolds(event);
+      if (event.type === "pointerdown") {
+        if (!standing) return;
+        if (!event.isPrimary) {
+          if (standing === "draw") drawPointer(event);
+          return;
+        }
+        if (event.button !== 0 || !outside(event)) return;
+        claimed.keep(event, true);
+        (
+          elementFromPointAcross(event.clientX, event.clientY) ??
+          document.documentElement
+        ).setPointerCapture(event.pointerId);
+      } else if (!held && !(standing === "area" && outside(event))) return;
+      claim(event);
+      if (standing === "draw") drawPointer(event);
+      else if (standing === "area" && (held || event.type === "pointerdown"))
+        PubSub.publishUnsafe(area, {
+          type: event.type                       ,
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+        });
+      else if (standing === "area" && event.type === "pointermove") refreshCrosshair();
+    };
+    const mouse = (event            ) => {
+      if (pressIsKeyboardActivation(event)) return;
+      if (claimed.kept() || (mode() === "area" && outside(event))) claim(event);
+    };
+    const touch = (event            ) => {
+      if (outside(event)) claim(event);
+    };
 
- ) =>
-  Layer.effect(
-    PointerClaim,
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const area = yield* PubSub.unbounded             ();
-      const claimed = pressRecords      ();
-      const mode = () => registry.get(standingMode);
+    let marked                                = null;
+    const follow = (standing                               ) => {
+      if (standing === marked) return;
+      const root = document.documentElement;
+      if (marked) setRuntimeRootAttribute(root, ROOT_MARK[marked], null);
+      if (marked === "area")
+        document.removeEventListener("touchstart", touch, { capture: true });
+      if (standing) setRuntimeRootAttribute(root, ROOT_MARK[standing], "");
+      if (standing === "area")
+        document.addEventListener("touchstart", touch, {
+          capture: true,
+          passive: false,
+        });
+      marked = standing;
+      refreshCrosshair();
+    };
 
-      const pointer = (event              ) => {
-        const standing = mode();
-        const held = Boolean(claimed.kept()) && pressHolds(event);
-        if (event.type === "pointerdown") {
-          if (!standing) return;
-          if (!event.isPrimary) {
-            if (standing === "draw") stroke(event);
-            return;
-          }
-          if (event.button !== 0 || !outside(event)) return;
-          claimed.keep(event, true);
-          (
-            elementFromPointAcross(event.clientX, event.clientY) ??
-            document.documentElement
-          ).setPointerCapture(event.pointerId);
-        } else if (!held && !(standing === "area" && outside(event))) return;
-        claim(event);
-        if (standing === "draw") stroke(event);
-        else if (standing === "area" && (held || event.type === "pointerdown"))
-          PubSub.publishUnsafe(area, {
-            type: event.type                       ,
-            id: event.pointerId,
-            x: event.clientX,
-            y: event.clientY,
-          });
-        else if (standing === "area" && event.type === "pointermove") crosshair();
-      };
-      const mouse = (event            ) => {
-        if (pressIsKeyboardActivation(event)) return;
-        if (claimed.kept() || (mode() === "area" && outside(event))) claim(event);
-      };
-      const touch = (event            ) => {
-        if (outside(event)) claim(event);
-      };
-
-      let marked                                = null;
-      const follow = (standing                               ) => {
-        if (standing === marked) return;
-        const root = document.documentElement;
-        if (marked) setRuntimeRootAttribute(root, ROOT_MARK[marked], null);
-        if (marked === "area")
-          document.removeEventListener("touchstart", touch, { capture: true });
-        if (standing) setRuntimeRootAttribute(root, ROOT_MARK[standing], "");
-        if (standing === "area")
-          document.addEventListener("touchstart", touch, {
-            capture: true,
-            passive: false,
-          });
-        marked = standing;
-        crosshair();
-      };
-
-      yield* Effect.acquireRelease(
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        for (const type of POINTER_EVENTS)
+          document.addEventListener(type, pointer, { capture: true });
+        for (const type of MOUSE_EVENTS)
+          document.addEventListener(type, mouse, { capture: true });
+        return registry.subscribe(standingMode, follow, { immediate: true });
+      }),
+      (unfollow) =>
         Effect.sync(() => {
+          unfollow();
+          follow(null);
           for (const type of POINTER_EVENTS)
-            document.addEventListener(type, pointer, { capture: true });
+            document.removeEventListener(type, pointer, { capture: true });
           for (const type of MOUSE_EVENTS)
-            document.addEventListener(type, mouse, { capture: true });
-          return registry.subscribe(standingMode, follow, { immediate: true });
+            document.removeEventListener(type, mouse, { capture: true });
         }),
-        (unfollow) =>
-          Effect.sync(() => {
-            unfollow();
-            follow(null);
-            for (const type of POINTER_EVENTS)
-              document.removeEventListener(type, pointer, { capture: true });
-            for (const type of MOUSE_EVENTS)
-              document.removeEventListener(type, mouse, { capture: true });
-          }),
-      );
-      yield* Effect.addFinalizer(() => PubSub.shutdown(area));
-      return PointerClaim.of({ area: Stream.fromPubSub(area) });
-    }),
-  );
+    );
+    yield* Effect.addFinalizer(() => PubSub.shutdown(area));
+    return PointerClaim.of({ area: Stream.fromPubSub(area) });
+  }),
+);

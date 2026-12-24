@@ -456,22 +456,3 @@ export function offerActionElement<T extends Element>(
   if (face.action !== undefined) drawAction(node, role, face.action);
   return node;
 }
-
-// A role's symbol whose action follows its state, as Expand all turns to Collapse
-// all, takes its new symbol and name from its action:
-// `nameAction(button, action, {label, className})`. It shows `action`'s symbol and
-// says the action's name as accessible name, unless `label` says more, as a symbol
-// role does, so the name and the symbol can't drift apart.
-export function nameAction(
-  control: Element,
-  action: string,
-  {
-    label,
-    className,
-  }: { label?: string | undefined; className?: string | undefined } = {},
-) {
-  const name = label ?? actionName(action);
-  keeps(control, "aria-label", name);
-  keeps(control, "title", name);
-  showAction(control, action, className);
-}

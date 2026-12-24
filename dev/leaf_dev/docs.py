@@ -47,8 +47,8 @@ EXAMPLES = ROOT / WORKED_EXAMPLES
 SCRIPTS = ROOT / "src" / "leaf"
 SERVED_SCHEMA = SCRIPTS / "serving" / "served_state" / "state.schema.json"
 INTERACTION_SCHEMA = SCRIPTS / "log" / "interaction-batch.schema.json"
-# Where each event kind's meaning is written: its row of the kinds table that opens
-# the file, at the anchor `kind-<kind>`.
+# Where each event kind's meaning is written: its entry under "Event kinds", at the
+# anchor `kind-<kind>`.
 EVENTS_REFERENCE = "https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
 
 # The site's route bar, the brand first.
@@ -105,8 +105,6 @@ def site_nav(current: str) -> list[str]:
 
 def markup_record(verb_state: dict) -> str:
     """What a verb's current state reads as in markup."""
-    if "creates" in verb_state:
-        return f"creates an <code>{verb_state['creates']['child']}</code>"
     shape = verb_state.get("record")
     if shape is None:
         return "none"
@@ -168,42 +166,23 @@ def registry_keys() -> dict[str, str]:
 
 
 # The reference's sections, each by the key it opens on and running to the next one's,
-# in `$keys` order, with the reader that needs its keys declared. The registry carries
+# in `$keys` order, with what its keys say of the element. The registry carries
 # no layout: these are the site's headings over the keys `$keys` documents.
 KEY_SECTIONS = {
-    "attributes": (
-        "Element",
-        "The element's attributes and its content, each of which a declaration may "
-        "leave to its default.",
-    ),
-    "verbs": (
-        "State",
-        "What the server admits as actions and keeps on the On lists, which it can't "
-        "learn by running the widget's module.",
-    ),
-    "owners": (
-        "Structure",
-        "Where the element may stand and what it names, which `page check` and message "
-        "markup hold markup to without running a module.",
-    ),
+    "attributes": ("Element", "The element's attributes and what it holds."),
+    "verbs": ("State", "What the user can do with the element, and what it asks them."),
+    "owners": ("Structure", "Where the element may stand, and what it names."),
     "verbatim": (
         "Words",
-        "How the element's words read to the passage reader, a version comparison and "
-        "a browser that hasn't run its module.",
+        "How the element's words and parts take comments, and whether it stands in a "
+        "line of text.",
     ),
     "views": (
         "Paint",
-        "How the element's box is laid out at first paint, before any module runs.",
+        "How much room the element takes, and which of its views shows.",
     ),
-    "inputs": (
-        "Data",
-        "The typed values the server checks against `$data.contracts` and the browser "
-        "delivers.",
-    ),
-    "example": (
-        "Authoring",
-        "What an agent reads once it has chosen the element.",
-    ),
+    "inputs": ("Data", "The values the element reads and publishes."),
+    "example": ("Authoring", "What an agent reads before it writes the element."),
 }
 
 
@@ -566,8 +545,8 @@ def event_entries() -> list[str]:
 
 
 def record_entries() -> list[str]:
-    """Each record Leaf keeps outside a page's log and document, the anchored comment box's draft
-    among them, with the `format` it is stored at."""
+    """Each numbered record Leaf keeps outside a page's log and document, the anchored
+    comment box's draft among them, with the `format` it is stored at."""
     draft = read_json(KERNEL_REGISTRY)["$events"]["draft"]
     records = {
         kind: (record.since, record.schema)
@@ -584,8 +563,6 @@ def record_entries() -> list[str]:
             f"<code>{kind}</code>",
             schema,
             [f"Stored with <code>format</code> <code>leaf-{kind}/{since}</code>."],
-            collapsed=kind != "delivery",
-            gist=kind == "delivery",
         )
         for kind, (since, schema) in sorted(records.items())
     ]

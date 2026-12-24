@@ -9,7 +9,7 @@ from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
-from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
+from render_cases_navigation import CHIPS, DIFF_PAGE, _publish, line_key
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -292,15 +292,15 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About line {line}.",
+                "text": f"About {words}.",
                 "anchor": {
                     "element": "patch",
-                    "datum": f'["app.py","new",{line}]',
+                    "datum": line_key("app.py", "new", words),
                     "source": "review-patch",
                     "data_revision": 1,
                 },
             }
-            for line in (1, 2)
+            for words in ("a = 10", "b = 20")
         ]
     else:
         body = "".join(
@@ -458,6 +458,267 @@ def test_history_returns_a_selection_with_its_trailing_space(request, serve, eng
     page.wait_for_function("navigation.transition === null")
     page.go_back()
     page.wait_for_function("() => getSelection().toString() === 'keeps the '")
+
+
+ROUTED_PAGE = leaf_page(
+    "Routed by address",
+    """
+<h1 id="shown">Nothing yet</h1>
+<p><a id="to-one" href="#one">One</a> <a id="to-lost" href="#lost">Lost</a>
+<a id="to-astray" href="#astray">Astray</a></p>
+<div style="height:1600px"></div>
+<section id="one"><h2>One</h2></section>
+<section id="two"><h2>Two</h2></section>
+<section id="lost"><h2>Lost</h2></section>
+<section id="astray"><h2>Astray</h2></section>
+""",
+    head="""<script>
+window.heard = [];
+const elsewhere = { "#lost": "first", "#astray": "one" };
+addEventListener("hashchange", (event) => {
+  const { hash } = new URL(event.newURL);
+  heard.push(`${new URL(event.oldURL).hash} ${hash}`);
+  if (hash in elsewhere) return void (location.hash = elsewhere[hash]);
+  const [shown, view] = [document.querySelector("#shown"), hash || "Nothing yet"];
+  if (shown.textContent !== view) shown.textContent = view;
+});
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engine):
+    """A page that shows a view for each address draws it on `hashchange`. It hears one for
+    each step that changes the fragment, as it would without Leaf, whether Leaf lands the
+    step (a link or a script's address that names an element, Back and Forward, for which
+    Firefox fires its own) or leaves it to the browser. So a page that sends an address it
+    doesn't know to another view ends on that view, whether an element has its name
+    (`#one`) or none does (`#first`). `pushState` and a link to the address already shown
+    fire none."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(ROUTED_PAGE)))
+
+    def set_address():
+        page.evaluate(
+            "() => { location.hash = 'two'; heard.push('the script goes on'); }"
+        )
+
+    def push_then_follow_unknown():
+        page.evaluate("history.pushState(null, '', '#two')")
+        page.locator("#to-lost").click()
+
+    for step, heard, shown in (
+        (page.locator("#to-one").click, [" #one"], "#one"),
+        (page.locator("#to-one").click, [], "#one"),
+        (set_address, ["the script goes on", "#one #two"], "#two"),
+        (page.go_back, ["#two #one"], "#one"),
+        (page.go_back, ["#one "], "Nothing yet"),
+        (page.go_forward, [" #one"], "#one"),
+        (page.go_forward, ["#one #two"], "#two"),
+        (page.locator("#to-astray").click, ["#two #astray", "#astray #one"], "#one"),
+        (page.go_back, ["#one #astray", "#astray #one"], "#one"),
+        (page.go_back, ["#one #astray", "#astray #one"], "#one"),
+        (push_then_follow_unknown, ["#two #lost", "#lost #first"], "#first"),
+        (page.go_back, ["#first #lost", "#lost #first"], "#first"),
+        (page.go_back, ["#first #lost", "#lost #first"], "#first"),
+    ):
+        step()
+        page.wait_for_function("count => heard.length >= count", arg=len(heard))
+        page.wait_for_function("navigation.transition === null")
+        assert page.evaluate("heard.splice(0)") == heard
+        expect(page.locator("#shown")).to_have_text(shown)
+
+
+QUEUE_PAGE = leaf_page(
+    "Queue",
+    """
+<h1>Queue</h1>
+<p><a id="to-first" href="#first">First</a></p>
+<details name="queue" id="first"><summary>First</summary>
+<p><a id="to-second" href="#second">Second</a></p></details>
+<details name="queue" id="second"><summary>Second</summary><div style="height:1600px"></div>
+<p><a id="to-end" href="#end">End</a></p></details>
+<div style="height:1600px"></div><p id="end">The end.</p><div style="height:1600px"></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_opens_the_disclosure_its_address_names(request, serve, engine):
+    """In a group that holds one `<details>` open, a link to another closes the one the
+    reader came from, and Back opens that one again."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(QUEUE_PAGE)))
+    first, second = page.locator("#first"), page.locator("#second")
+    page.locator("#to-first").click()
+    expect(first).to_have_attribute("open", "")
+    page.locator("#to-second").click()
+    expect(second).to_have_attribute("open", "")
+    expect(first).not_to_have_attribute("open", "")
+    page.go_back()
+    expect(first).to_have_attribute("open", "")
+    page.go_forward()
+    expect(second).to_have_attribute("open", "")
+
+
+def test_back_keeps_a_disclosure_the_reader_left_closed(browser, serve):
+    """A reader can open another `<details>` than the one their address names, which
+    closes that one, and read on there. Back returns them to it."""
+    page = open_page(browser, live_url(serve(QUEUE_PAGE)))
+    page.locator("#to-first").click()
+    expect(page.locator("#first")).to_have_attribute("open", "")
+    page.locator("#second > summary").click()
+    link = page.locator("#to-end")
+    link.click()
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.go_back()
+    expect(link).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    expect(link).to_be_in_viewport()
+    expect(page.locator("#second")).to_have_attribute("open", "")
+
+
+LINK_IN_REACH = leaf_page(
+    "Link in reach",
+    """
+<h1>Link in reach</h1>
+<nav style="position:sticky;top:0"><a id="to-end" href="#end">End</a></nav>
+<div style="height:5000px"></div>
+<section id="end"><h2>End</h2><div style="height:1600px"></div></section>
+""",
+)
+
+
+@pytest.mark.parametrize("read_to", [0, 200, 3000])
+def test_back_from_a_link_returns_to_where_the_user_was_reading(
+    webkit_browser, serve, read_to
+):
+    """WebKit gives a step Back no state of the entry it returns to, which holds where
+    the user was reading as they pressed the link."""
+    page = open_page(webkit_browser, live_url(serve(LINK_IN_REACH)))
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    # A locator's click could scroll the page first.
+    box = page.locator("#to-end").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end h2")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "top => navigation.transition === null && Math.abs(scrollY - top) <= 2",
+        arg=read_to,
+    )
+
+
+LINKS_BY_A_PANEL = leaf_page(
+    "Links by a panel",
+    """
+<h1>Links by a panel</h1>
+<p><a id="above" href="#end">End</a></p>
+<div style="height:300px"></div>
+<div id="panel" tabindex="0"><p>The panel starts.</p><div style="height:1200px"></div>
+<p><a id="inside" href="#end">End</a></p><div style="height:3000px"></div>
+<h2 id="end">End</h2><div style="height:1600px"></div></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("focused", [True, False])
+@pytest.mark.parametrize(("link", "read_to"), [("above", 20), ("inside", 1300)])
+def test_back_returns_past_a_place_that_takes_focus(
+    request, serve, engine, focused, link, read_to
+):
+    """Where the entry's address names an element that takes focus, as a tab's names its
+    panel, WebKit applies the step by focusing that element and scrolling to it, and
+    scrolls to it again a frame later."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(LINKS_BY_A_PANEL)) + "#panel"
+    )
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    pressed = page.locator(f"#{link}")
+    if not focused:
+        pressed.evaluate(
+            "a => a.addEventListener('mousedown', e => e.preventDefault())"
+        )
+        page.evaluate("document.activeElement.blur()")
+    # WebKit on a Mac gives a pressed link no focus, and the panel around it takes it.
+    pressed.evaluate(
+        "a => a.addEventListener('click', () => window.held = document.activeElement)"
+    )
+    box = pressed.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "navigation.transition === null && location.hash === '#panel'"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(read_to, abs=2)
+    page.wait_for_function("document.activeElement === held")
+
+
+FOCUSES_ITS_TARGET = leaf_page(
+    "Focuses its target",
+    """
+<h1>Focuses its target</h1>
+<section id="one" tabindex="-1"><h2>One</h2><p><a id="to-two" href="#two">Two</a></p></section>
+<div style="height:1600px"></div>
+<section id="two" tabindex="-1"><h2>Two</h2></section>
+""",
+    head="""<script>
+addEventListener("hashchange", () => document.querySelector(location.hash).focus());
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_back_leaves_focus_where_the_page_moved_it(request, serve, engine):
+    """A page that focuses its own target as it hears the step keeps that focus. WebKit
+    is left out: it may have focused the same element first, and nothing can tell the
+    two apart."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(FOCUSES_ITS_TARGET)) + "#one"
+    )
+    page.locator("#to-two").click()
+    expect(page.locator("#two")).to_be_focused()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function("navigation.transition === null && location.hash === '#one'")
+    rendered(page)
+    expect(page.locator("#one")).to_be_focused()
+
+
+NAMES_ITS_PLACE = leaf_page(
+    "Names its place",
+    """
+<h1>Report</h1>
+<p><button id="push" onclick="history.pushState(null, '', '#far')">Push</button>
+<button id="replace" onclick="history.replaceState(null, '', '#also')">Replace</button>
+<button id="keep" onclick="history.replaceState({ read: 1 }, '', location.href)">Keep</button>
+<a id="follow" href="#also">Also far</a></p>
+<div style="height:3000px"></div>
+<section id="far"><h2>Far</h2></section>
+<details id="fold"><summary>More</summary><section id="also"><h2>Also far</h2></section></details>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_s_own_history_writes_leave_the_reader_in_place(request, serve, engine):
+    page = open_page(request.getfixturevalue(engine), live_url(serve(NAMES_ITS_PLACE)))
+    for press, address in (
+        ("#push", "#far"),
+        ("#replace", "#also"),
+        ("#keep", "#also"),
+    ):
+        page.locator(press).click()
+        page.wait_for_function("navigation.transition === null")
+        assert page.evaluate("[location.hash, scrollY]") == [address, 0], press
+
+    page.locator("#follow").click()
+    expect(page.locator("#also")).to_be_focused()
 
 
 UNNAMED_PROSE = """
@@ -652,6 +913,33 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
     # A reload keeps the browser's restored offset, over the item the URL names.
     page.reload()
     expect(part("b", 1)).to_be_in_viewport()
+
+
+def test_a_reload_keeps_what_the_user_picked_since_a_url_named_a_part(browser, serve):
+    """The user follows a link that filters a list, then clears the filter. A reload keeps
+    the whole list, though the address still names the filter's part; the filter comes
+    back where they left it on."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Items", '<h1 id="top">Items</h1><lf-items id="items"></lf-items>'
+            ),
+            layer_registry=ITEMS_LAYER,
+            layer_widgets=ITEMS_WIDGETS,
+        )
+    )
+    page = open_page(browser, url + "#items:b/3")
+    part = page.locator('#items [data-item="b"][data-part="3"]')
+    expect(part).to_be_visible()
+    page.reload()
+    expect(part).to_be_visible()
+    page.get_by_role("button", name="Item a").click()
+    expect(part).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    assert page.url.endswith("#items:b/3")
+    expect(page.locator('#items [data-item="a"][data-part="3"]')).to_be_visible()
+    expect(part).to_have_count(0)
 
 
 def test_a_reload_keeps_the_tab_chosen_since_a_url_named_a_part_in_another(
@@ -861,8 +1149,11 @@ def test_back_returns_the_passage_chosen_between_trips(
 
     if focusable:
         # Keep the card in its closing frame through Forward: a painted but inert
-        # card is already put away, so history must return through its page target.
-        page.locator(".lf-margin-preview").evaluate("""preview => {
+        # card is already put away, so history must return through its page target. One
+        # closed before it has begun to fade in goes with no fade to hold.
+        preview = page.locator(".lf-margin-preview")
+        expect(preview).to_have_css("opacity", "1")
+        preview.evaluate("""preview => {
           preview.addEventListener('transitionrun', event => {
             if (event.propertyName === 'opacity' && preview.inert)
               preview.getAnimations().forEach(animation => animation.pause());
@@ -1992,7 +2283,7 @@ def test_align_current_tall_block_in_a_pane_in_a_pane_lands_its_opening(browser,
         '<div style="height:1000px"></div></div><div style="height:3000px"></div>',
     )
     page = open_page(browser, serve(source))
-    page.set_viewport_size({"width": 1440, "height": 900})
+    resized(page, 1440, 900)
     page.emulate_media(reduced_motion="reduce")
     page.locator("#tall").evaluate("el => el.focus({preventScroll: true})")
     page.evaluate(
@@ -2273,8 +2564,7 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()
-    # Nothing is on the user, so the Leaf icon opens Threads, where the put-away draft
-    # waits.
+    # The Leaf icon opens Threads, where the put-away draft waits.
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page, view="threads")
     page.keyboard.press("g")
@@ -2347,7 +2637,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     url = serve(authored)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, live_url(url))
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
@@ -2356,7 +2646,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
-    diff_holds.hold_diffs(page, None)
+    diff_holds.hold_diffs(page)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2375,7 +2665,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    diff_holds.holds.wait(page, None)
+    diff_holds.holds.wait(page, 1)
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before
@@ -2683,7 +2973,13 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         "+that text and the files it points to.\n",
     )
     page = open_page(request.getfixturevalue(engine), url)
-    first, last = '["AGENTS.md","new",11]', '["AGENTS.md","new",12]'
+    first, last = (
+        line_key("AGENTS.md", "new", words)
+        for words in (
+            "Instructions must reach a reader who has only",
+            "that text and the files it points to.",
+        )
+    )
     page.locator("#patch").evaluate(
         """(diff, [first, last]) => {
           const at = (key, word, after) => {

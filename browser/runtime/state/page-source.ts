@@ -118,6 +118,13 @@ export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
+/** The page's source as the document's root has drawn it: `pageSourceAtom`'s value once
+ *  the draw that shows it has committed, and null before the root's first draw. The root's flush is its one writer
+ *  (records/leaf-root.js, `SourceDrawn`). A reader that reads the live page beside the
+ *  source, as a comparison of versions does, follows this rather than `pageSourceAtom`,
+ *  and so does a wait for a revision's draw (features/version.js). */
+export const pageSourceDrawn = createStateAtom<readonly SourceNode[] | null>(null);
+
 /** Whether the page's scripts have run over the page Leaf drew, each through its
  *  synchronous prefix, or on a page with none, whether that page stands drawn: from then
  *  on the page's words are its author's to change, and every route that names some may

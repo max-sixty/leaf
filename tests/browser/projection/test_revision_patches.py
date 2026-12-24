@@ -2,10 +2,11 @@
 widgets and editors it keeps, and the markup it releases."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import projection_revision_patches, widget_verbs
-from interact_support import WIDGET_FIXTURES
+from interact_support import WIDGET_FIXTURES, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
@@ -27,9 +28,37 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools
+from leaf_dev.browser import devtools, open_on_me
+from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def paused_after_a_tick(page):
+    """Pause the page's time just after its shared clock ticks (host/state-feed.js),
+    which waits 2 s of that time before its next tick. The page's context installed the
+    clock before the page loaded, so every timer the page sets waits on it."""
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    clock.await_tick(page)
+    for _ in range(60):
+        if clock.has_ticked(page):
+            return
+        page.clock.run_for(50)
+    raise AssertionError("the page's clock never ticked")
+
+
+def before_the_next_tick(page, done):
+    """Whether `done()` comes to hold as the paused page's time runs on, 50 ms at a
+    time, for 1.5 s: short of the clock's next tick, when `paused_after_a_tick` paused
+    it. The page's time then runs as the browser's again."""
+    try:
+        for _ in range(30):
+            if done():
+                return True
+            page.clock.run_for(50)
+        return done()
+    finally:
+        page.clock.resume()
 
 
 def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser, serve):
@@ -179,6 +208,44 @@ def test_a_revision_keeps_what_a_script_changed_on_the_roots(browser, serve):
     publish("Fifth", "Ship Friday.", 'class="compact"')
     again = {"class": "compact", "script": True, "view": None}
     assert page.evaluate(ROOTS) == [again, again]
+
+
+def test_a_section_an_author_names_keeps_what_the_page_s_script_drew(browser, serve):
+    """A page's script holds the elements it found as it started. An author who names a
+    section, and adds one above it, in a later save leaves those elements in place, so
+    the script's sums still stand and still answer the user."""
+    script = """<script>
+      const hours = document.getElementById("hours");
+      const total = document.getElementById("total");
+      const draw = () => {
+        total.textContent = "$" + hours.value / 2;
+      };
+      hours.addEventListener("input", draw);
+      draw();
+    </script>"""
+
+    def revision(opening, words):
+        doc = leaf_page(
+            "Cost",
+            f"""<h1 id="title">Cost</h1>{opening}<h2>{words}</h2>
+              <label>Hours <input id="hours" type="number" value="420"></label>
+              <output id="total"></output></section>""",
+        )
+        assert doc.count("</body>") == 1
+        return doc.replace("</body>", f"{script}</body>")
+
+    page = open_page(browser, live_url(serve(revision("<section>", "Work it out"))))
+    expect(page.locator("#total")).to_have_text("$210")
+    (serve.page_dir / "index.html").write_text(
+        revision(
+            '<section id="short"><p>Go.</p></section><section id="sums">', "The sums"
+        )
+    )
+    told(page)
+    expect(page.locator("#sums h2")).to_have_text("The sums")
+    expect(page.locator("#total")).to_have_text("$210")
+    page.locator("#hours").fill("500")
+    expect(page.locator("#total")).to_have_text("$250")
 
 
 def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
@@ -437,6 +504,281 @@ def test_a_revision_leaves_the_page_everything_it_did_not_write(browser, serve):
         "twinKept": True,
         "twinConnected": True,
     }, f"the revision did not reach what it rewrote in place: {rewritten}"
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_of_the_head_swaps_only_the_nodes_it_changes(engine, request, serve):
+    """The author's sheets stand in the revision's order, which decides the cascade, and
+    a sheet the revision leaves as it was keeps its node and doesn't load again. A sheet
+    the page's own script added is left alone. An authored node that script changed goes
+    back to what the author wrote."""
+
+    def source(title, *head):
+        return leaf_page(
+            title,
+            '<p id="first">First</p><p id="second">Second</p>'
+            "<script>document.querySelector('meta[name=theme-color]').content = 'red';"
+            "document.head.append(Object.assign(document.createElement('style'),"
+            " {id: 'scripted', textContent: '#second { color: rgb(9, 9, 9); }'}));"
+            "</script>",
+            head="".join(head),
+        )
+
+    def sheet(name):
+        return f'<link rel="stylesheet" href="/page/{name}.css">'
+
+    theme = '<meta name="theme-color" content="blue">'
+    inline = "<style>#first {{ outline-width: {}px; }}</style>".format
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                source("One", theme, sheet("a"), inline(1), sheet("b"), sheet("c")),
+                page_files={
+                    f"{name}.css": f"#first {{ color: rgb(0, 0, {n}); }}"
+                    for n, name in enumerate("abc", 1)
+                },
+            )
+        ),
+    )
+    first = page.locator("#first")
+    expect(first).to_have_css("color", "rgb(0, 0, 3)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "red")
+    page.evaluate(
+        """() => {
+          window.kept = Object.fromEntries(['a', 'b', 'c'].map((name) =>
+            [name, document.querySelector(`link[href$="/${name}.css"]`)]));
+          window.kept.scripted = document.getElementById('scripted');
+        }"""
+    )
+    asked = []
+    page.on("request", lambda r: r.url.endswith(".css") and asked.append(r.url))
+
+    # `b` moves below `c`, and the inline sheet between them changes.
+    (serve.page_dir / "index.html").write_text(
+        source("Two", theme, sheet("a"), inline(2), sheet("c"), sheet("b"))
+    )
+    told(page)
+    expect(page).to_have_title("Two")
+    expect(first).to_have_css("color", "rgb(0, 0, 2)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "blue")
+    expect(page.locator("#second")).to_have_css("color", "rgb(9, 9, 9)")
+    assert page.evaluate(
+        """() => ({
+          kept: Object.values(window.kept).every((node) => node.isConnected),
+          order: [...document.head.querySelectorAll('link[href*="/page/"], style')]
+            .filter((node) => !node.hasAttribute('data-lf-runtime') &&
+              node.id !== 'scripted')
+            .map((node) => node.href?.match(/(\\w)\\.css$/)[1] ?? node.textContent),
+        })"""
+    ) == {"kept": True, "order": ["a", "#first { outline-width: 2px; }", "c", "b"]}
+    # A sheet that moves may load again where the engine has no `moveBefore`.
+    assert not [url for url in asked if not url.endswith("/b.css")], asked
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
+    engine, request, serve
+):
+    """A file the agent edits, whether or not it saves the page too, shows wherever the
+    markup names it, and a stylesheet in the frame that links it. A
+    save of the page's words, or of another frame's file, leaves a frame its document and
+    what the user typed in it. Nothing around a frame that loads again moves, and Back
+    still leaves the page."""
+
+    def source(title):
+        frames = "".join(
+            f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
+            for name in ("edited", "styled", "kept")
+        )
+        return leaf_page(
+            title,
+            f'<img id="picture" alt="A dot" src="/page/dot.svg">{frames}'
+            '<picture><source srcset="/page/dot.svg 1x, /page/dot.svg 2x">'
+            '<img id="source" alt="A dot" src="/page/other.svg"></picture>'
+            '<p id="after">After the frames.</p><div style="height: 9000px"></div>'
+            '<iframe id="lazy" loading="lazy" src="/page/edited.html"></iframe>',
+        )
+
+    def dot(width):
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20"></svg>'
+
+    def preview(words, head=""):
+        return f"<!doctype html><title>{words}</title>{head}<p>{words}</p><input>"
+
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                source("Before"),
+                page_files={
+                    "edited.html": preview("loose rows"),
+                    "styled.html": preview(
+                        "styled", '<link rel="stylesheet" href="rows.css">'
+                    ),
+                    "rows.css": "p { line-height: 40px; }",
+                    "kept.html": preview("kept"),
+                    "dot.svg": dot(20),
+                    "other.svg": dot(20),
+                },
+            )
+        ),
+    )
+
+    def words(frame):
+        return page.frame_locator(f"#{frame}").locator("p")
+
+    expect(words("edited")).to_have_text("loose rows")
+    expect(words("styled")).to_have_css("line-height", "40px")
+    typed = page.frame_locator("#kept").locator("input")
+    typed.fill("typed")
+    page.locator("#after").click()
+    page.frame_locator("#edited").locator("input").click()
+    before = page.evaluate("() => history.length")
+
+    def back_still_leaves(step):
+        assert page.evaluate("() => history.length") == before, step
+
+    page.locator("#after").scroll_into_view_if_needed()
+    stood = page.locator("#after").bounding_box()
+
+    (serve.page_dir / "index.html").write_text(source("Words alone"))
+    told(page)
+    expect(page).to_have_title("Words alone")
+    expect(typed).to_have_value("typed")
+    back_still_leaves("a save of the page's words")
+
+    files = serve.page_dir / "page"
+    (files / "edited.html").write_text(preview("tight rows"))
+    told(page)
+    expect(words("edited")).to_have_text("tight rows")
+    expect(typed).to_have_value("typed")
+    assert page.locator("#after").bounding_box() == stood
+    expect(page.locator("#edited")).to_be_focused()
+    back_still_leaves("a save of a framed page")
+
+    (files / "rows.css").write_text("p { line-height: 20px; }")
+    (files / "dot.svg").write_text(dot(60))
+    (serve.page_dir / "index.html").write_text(source("After"))
+    told(page)
+    expect(words("styled")).to_have_css("line-height", "20px")
+    for picture in ("picture", "source"):
+        expect(page.locator(f"#{picture}")).to_have_js_property("naturalWidth", 60)
+    back_still_leaves("a save of a stylesheet, a picture and the page")
+    page.locator("#lazy").scroll_into_view_if_needed()
+    expect(words("lazy")).to_have_text("tight rows")
+    expect(typed).to_have_value("typed")
+    back_still_leaves("a lazy frame's first load")
+
+
+def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
+    """A color tweak to the page around a preview, or to a design beside it, leaves what
+    the user typed in the preview, and a save of any file the preview draws with, by
+    whatever route, shows in it."""
+    dot = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
+    files = {
+        "styles.css": "h1 { color: rgb(1, 1, 1); }",
+        "a/form.html": '<!doctype html><link rel=stylesheet href=form.css><p class="dot">'
+        'Form</p><img alt="" src="shown%201@2x.svg"><input>'
+        "<script>fetch('rows.json').catch(() => {})</script>",
+        "a/form.css": '@import "../base.css"; .dot { background: url(dot.svg); }',
+        "base.css": "p { color: rgb(1, 1, 1); }",
+        "a/rows.json": "[1]",
+        "a/dot.svg": dot,
+        "a/shown 1@2x.svg": dot,
+        "pair.html": '<!doctype html><input><iframe src="a/form.html"></iframe>',
+        "b/form.html": "<!doctype html><link rel=stylesheet href=wide-form.css><input>",
+        "b/wide-form.css": "input { margin: 0; }",
+        "b/form.css": "",
+    }
+    shown = ("a/form", "pair", "b/form")
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Preview",
+                    "<h1>Preview</h1>"
+                    + "".join(
+                        f'<iframe id="{name[0]}" src="/page/{name}.html"></iframe>'
+                        for name in shown
+                    ),
+                    head='<link rel="stylesheet" href="/page/styles.css">',
+                ),
+                page_files=files,
+            )
+        ),
+    )
+    previews = [page.frame_locator(f"#{name[0]}") for name in shown]
+
+    def save(name, words):
+        """Which previews keep their document as the agent saves the file."""
+        for preview in previews:
+            preview.locator("input").fill("typed")
+            preview.locator("html").evaluate("(root) => { root.held = true; }")
+        (serve.page_dir / "page" / name).write_text(words)
+        told(page)
+        for frame in page.frames[1:]:
+            frame.wait_for_load_state()
+        return [
+            preview.locator("html").evaluate("(root) => root.held === true")
+            for preview in previews
+        ]
+
+    assert save("styles.css", "h1 { color: rgb(2, 2, 2); }") == [True, True, True]
+    expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
+    for preview in previews:
+        expect(preview.locator("input")).to_have_value("typed")
+    assert save("b/wide-form.css", "input { margin: 9px; }") == [True, True, False]
+    # No preview names this one, though a name in one ends with its name.
+    assert save("b/form.css", "p { margin: 0; }") == [True, True, True]
+    for name, words in {
+        "base.css": "p { color: rgb(2, 2, 2); }",
+        "a/form.css": files["a/form.css"] + " p { margin: 0; }",
+        "a/dot.svg": dot.replace("9", "8"),
+        "a/shown 1@2x.svg": dot.replace("9", "8"),
+        "a/rows.json": "[2]",
+    }.items():
+        assert save(name, words) == [False, False, True], name
+    expect(previews[0].locator("p")).to_have_css("color", "rgb(2, 2, 2)")
+
+
+def test_a_changed_picture_shows_wherever_the_markup_names_it(browser, serve):
+    """The agent saves a picture named in an `<img>`, a `<source>`, a style attribute and
+    a drawing, and each takes the new file."""
+
+    def dot(width):
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="9">'
+            f'<g id="a"><rect width="{width}" height="9"/></g></svg>'
+        )
+
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Pictures",
+                    '<img id="named" alt="" src="/page/dot.svg"><picture>'
+                    '<source srcset="/page/dot.svg 1x"><img id="source" alt=""'
+                    ' src="/page/other.svg"></picture><p id="styled"'
+                    ' style="background-image: url(/page/dot.svg)">Styled</p>'
+                    '<svg id="drawing" width="60" height="9">'
+                    '<use href="/page/dot.svg#a"/></svg>',
+                ),
+                page_files={"dot.svg": dot(9), "other.svg": dot(9)},
+            )
+        ),
+    )
+    named = page.locator("#named")
+    expect(named).to_have_js_property("naturalWidth", 9)
+    first = named.get_attribute("src").removesuffix("page/dot.svg")
+    (serve.page_dir / "page/dot.svg").write_text(dot(30))
+    told(page)
+    for name in ("named", "source"):
+        expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
+    for part in ("styled", "drawing"):
+        assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
 
 
 def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serve):
@@ -1075,10 +1417,10 @@ def test_a_revision_redraws_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
 def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focus(
     browser, serve
 ):
-    """A group draws its options inside its own view (effect-widget.js, `authored`), so
-    a revision that rewrites one option replaces it where the group holds it. The group
-    and the option the revision left alone stay the same nodes, and the words the user
-    is typing in the group's own field keep their place and the focus."""
+    """A group draws its options inside its own view (lf-options.js), so a revision that
+    rewrites one option replaces it where the group holds it. The group and the option
+    the revision left alone stay the same nodes, and the words the user is typing in the
+    group's own field keep their place and the focus."""
     first = leaf_page(
         "Held first",
         """
@@ -1096,7 +1438,7 @@ def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focu
         .replace("After.", "After, rewritten.")
     )
     page = open_page(browser, live_url(serve(first)))
-    field = page.locator("#store .lf-another leaf-text")
+    field = page.locator("#store .lf-options-write leaf-text")
     field.click()
     page.keyboard.type("A third way")
     expect(field).to_have_js_property("value", "A third way")
@@ -1328,15 +1670,22 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
     wait_for_revision(page, 2)
     rendered(page)
     cdp = devtools(page)
-    try:
+
+    def held():
         cdp.send("HeapProfiler.collectGarbage")
-    finally:
-        cdp.detach()
-    assert page.evaluate("() => window.__control.deref() === undefined")
-    held = page.evaluate(
-        "() => window.__held.map((ref) => ref.deref()?.id).filter(Boolean)"
+        assert page.evaluate("() => window.__control.deref() === undefined")
+        return page.evaluate(
+            "() => window.__held.map((ref) => ref.deref()?.id).filter(Boolean)"
+        )
+
+    # The suite's own watch (`input_work_watch.js`) holds an input, and so what it was
+    # on, until every callback the input scheduled has run, as the timer that says the
+    # user has stopped does.
+    wait_for(
+        held,
+        lambda ids: ids == [],
+        failure="the revision left served markup in memory",
     )
-    assert held == [], f"the revision left the served {held} in memory"
 
 
 @pytest.mark.parametrize("subject", ["diff", "selection"])
@@ -1359,7 +1708,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     second = first.replace(reading, questions + reading)
     page = open_page(browser, live_url(serve(first, packages=("diff",))))
     door = page.locator(".lf-fp-leaf")
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     target = (
         page.locator("#reading")
         if subject != "diff"
@@ -1378,7 +1727,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 3 waiting on me · ")
+        "aria-label", re.compile(r"^Threads · 3 waiting on me · ")
     )
     if subject == "selection":
         assert (
@@ -1394,9 +1743,9 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     editor.evaluate("node => node.setSelectionRange(5, 9)")
     (serve.page_dir / "index.html").write_text(first)
     expect(page.locator("lf-options")).to_have_count(0)
-    # With nothing on the user, the door opens the menu again: the comment they are
-    # writing stands open in its box, so the door counts no draft put away.
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    # The comment they are writing stands open in its box, so the icon counts no draft
+    # put away.
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
@@ -1406,7 +1755,8 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
 
 
 def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
-    """A retained paragraph is insufficient if the quote becomes ambiguous."""
+    """A retained paragraph is insufficient if the quote becomes ambiguous. The
+    revision installs as the user puts the box away, not on the clock's next tick."""
     paragraph = "<p>Work under discussion.</p>"
     first = leaf_page(
         "Comment scope",
@@ -1418,7 +1768,9 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         '<lf-options id="options"><lf-option id="yes">Yes</lf-option>'
         "</lf-options></lf-group></main>",
     )
-    page = open_page(browser, live_url(serve(first)))
+    context = browser.new_context()
+    context.clock.install()
+    page = open_page(browser, live_url(serve(first)), context=context)
     page.locator("#subject p").click(click_count=3)
     editor = page.locator(".lf-response-control")
     write(editor, "This occurrence matters.")
@@ -1427,16 +1779,48 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")
 
+    paused_after_a_tick(page)
     editor.press("Escape")
-    expect(page.locator("#subject p")).to_have_count(2)
+    assert before_the_next_tick(
+        page, lambda: page.locator("#subject p").count() == 2
+    ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 1 waiting on me, 1 draft unsent · ")
+        "aria-label", re.compile(r"^Threads · 1 waiting on me, 1 draft unsent · ")
     )
+
+
+def test_a_revision_held_by_a_selection_installs_as_the_selection_goes(browser, serve):
+    """Words the user selected in a passage a revision rewrites hold the revision, and
+    it installs as the selection goes, not on the clock's next tick."""
+    first = leaf_page(
+        "Selection scope",
+        '<h1 id="h">Decisions</h1><p id="subject">Work under discussion.</p>',
+    )
+    second = first.replace("Work under discussion.", "Work settled on Tuesday.")
+    context = browser.new_context()
+    context.clock.install()
+    page = open_page(browser, live_url(serve(first)), context=context)
+    page.evaluate("""() => {
+      const text = document.getElementById('subject').firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, 'Work under'.length);
+    }""")
+
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page.locator("#subject")).to_have_text("Work under discussion.")
+    assert page.evaluate("getSelection().toString()") == "Work under"
+
+    paused_after_a_tick(page)
+    page.locator("#h").click()
+    assert before_the_next_tick(
+        page,
+        lambda: page.locator("#subject").text_content() == "Work settled on Tuesday.",
+    ), "the revision waited for the clock after the selection went"
 
 
 def test_a_live_revision_preserves_an_unchanged_authored_editor(browser, serve):
@@ -1467,6 +1851,69 @@ def test_a_live_revision_preserves_an_unchanged_authored_editor(browser, serve):
     expect(editor).to_have_attribute("placeholder", "New instruction")
 
 
+# A field in markup its holder's draw sets whole: a declared shadow root's, and a
+# block's that the browser draws from its markup.
+MARKUP_HOLDERS = {
+    "shadow root": (
+        '<div id="holder" class="first"><template shadowrootmode="open">'
+        '<p>Old words.</p><input id="plan" aria-label="Plan" autocomplete="off">'
+        "</template></div>"
+    ),
+    "preformatted block": (
+        '<pre id="holder" class="first">Old words.\n'
+        '<input id="plan" aria-label="Plan" autocomplete="off"></pre>'
+    ),
+}
+
+
+@pytest.mark.parametrize("holder", MARKUP_HOLDERS)
+def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
+    browser, serve, holder
+):
+    """While the user types in a field inside markup Leaf draws whole, a revision that
+    leaves that markup alone installs around them, even as it revises the element that
+    holds it, and one that rewrites the markup waits until they leave the field."""
+    first = leaf_page(
+        "Markup holder",
+        f'<h1 id="h">Form</h1>{MARKUP_HOLDERS[holder]}<p id="after">First.</p>',
+    )
+    page = open_page(browser, live_url(serve(first)))
+    field = page.locator("#holder #plan")
+    field.click()
+    page.keyboard.type("Paris")
+    field.evaluate("node => { window.heldField = node; }")
+
+    second = first.replace('class="first"', 'class="second"').replace(
+        "First.", "Second."
+    )
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page.locator("#after")).to_have_text("Second.")
+    expect(page.locator("#holder")).to_have_class("second")
+
+    third = second.replace("Old words.", "New words.").replace("Second.", "Third.")
+    (serve.page_dir / "index.html").write_text(third)
+    told(page)
+    page.keyboard.type(" trip")
+    expect(page.locator("#after")).to_have_text("Second.")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("Paris trip")
+    assert field.evaluate("node => node === window.heldField")
+
+    page.locator("#h").click()
+    expect(page.locator("#after")).to_have_text("Third.")
+    expect(page.locator("#holder")).to_contain_text("New words.")
+    if holder == "shadow root":
+        # No field of its id stands in the page's own tree, so its words join the page's
+        # draft after its label, where the words watch doesn't follow them.
+        expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+        consume_browser_errors(
+            page, {"code": "words-left-screen", "words": "Paris trip"}
+        )
+    else:
+        expect(field).to_have_value("Paris trip")
+
+
 def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     browser, serve
 ):
@@ -1495,7 +1942,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     )
     page = open_page(browser, live_url(serve(first)))
     expect_questions_answered(page, "0/3")
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     panel_settled(page, view="on-list")
     cards = f"{panel_view('on-list')} .lf-fp-on-item"
     expect(page.locator(cards)).to_have_count(3)
@@ -1531,7 +1978,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     expect(page.locator(cards)).to_have_count(2)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     panel_settled(page, view="on-list")
     expect(page.locator(cards)).to_have_count(2)
     assert asked() == [

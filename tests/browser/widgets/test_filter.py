@@ -3,9 +3,10 @@
 import json
 import re
 
+import pytest
 from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
-from render_harness import FEATURE_GALLERY, leaf_page, open_page
+from render_harness import FEATURE_GALLERY, leaf_page, open_page, resized
 
 
 def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
@@ -205,10 +206,9 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     expect(page.locator("#opt-4")).to_be_hidden()
 
     # Done still records the group's selection normally.
-    page.get_by_role("button", name=re.compile(r"Done")).click()
-    expect(
-        page.get_by_role("button", name=re.compile(r"Take back Done"))
-    ).to_be_visible()
+    done = page.get_by_role("button", name="Done")
+    done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
 
 
 def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
@@ -379,3 +379,78 @@ def test_a_row_revealed_in_a_nested_filter_leaves_the_outer_filter_alone(
     expect(inner.locator("[data-lf-filter-hidden]")).to_have_count(0)
     expect(outer.get_by_role("status").first).to_have_text("1 of 2")
     expect(page.get_by_text("Outer two")).to_be_hidden()
+
+
+def test_options_in_a_filter_wider_than_the_column_are_as_wide_as_the_filter(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Wide filter",
+                '<lf-group id="ask" label="Which one?">'
+                '<lf-filter id="wide"><lf-options id="picks">'
+                '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
+                "</lf-options></lf-filter></lf-group>",
+                head="<style>#wide { width: 1000px; max-width: none }</style>",
+            )
+        ),
+    )
+    page.set_viewport_size({"width": 1600, "height": 900})
+    width = "el => el.getBoundingClientRect().width"
+    whole = page.locator("#wide").evaluate(width)
+    assert whole > 900
+    assert page.locator("#picks").evaluate(width) == pytest.approx(whole, abs=1)
+
+
+def test_a_filtered_list_of_names_takes_its_ends_from_the_names_that_show(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Filtered names",
+                '<lf-group id="ask" label="Which one?">'
+                '<lf-filter id="names"><lf-options id="picks" closed>'
+                '<lf-option id="one">Alder</lf-option><lf-option id="two">Birch oak</lf-option>'
+                '<lf-option id="three">Cedar oak</lf-option><lf-option id="four">Elm</lf-option>'
+                "</lf-options></lf-filter></lf-group>",
+            )
+        ),
+    )
+    ends = """option => { const s = getComputedStyle(option);
+      return [s.marginTop, s.borderTopLeftRadius, s.borderBottomLeftRadius]; }"""
+    first, last = (page.locator(at).evaluate(ends) for at in ("#one", "#four"))
+    page.locator("#names").get_by_role("searchbox").fill("oak")
+    expect(page.locator("#names [data-lf-filter-hidden]")).to_have_count(2)
+    assert page.locator("#two").evaluate(ends) == first
+    assert page.locator("#three").evaluate(ends) == last
+
+
+def test_a_filter_s_clear_stays_whole_beside_a_long_field_name(browser, serve):
+    field = "team-that-owns-the-service-and-answers-for-it-when-it-breaks-at-night"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Services",
+                f'<lf-filter id="services" by="{field}">'
+                f'<p data-{field}="Payments">Checkout</p>'
+                f'<p data-{field}="Search">Index</p></lf-filter>',
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    page.get_by_role("button", name=re.compile("^Filter by")).click()
+    clear = page.get_by_role("button", name="Clear", exact=True)
+    expect(clear).to_be_visible()
+    assert (
+        clear.evaluate("""clear => {
+          const words = document.createRange();
+          words.selectNodeContents(clear);
+          return words.getClientRects().length;
+        }""")
+        == 1
+    )

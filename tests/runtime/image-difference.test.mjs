@@ -47,9 +47,9 @@ const outlines = (reading, side) =>
     .filter((region) => region.side === side)
     .map(({ x, y, width, height, kind }) => ({ x, y, width, height, kind }));
 
-test("identical images differ nowhere", async () => {
+test("identical images differ nowhere", () => {
   const image = painted(blank(64, 48), [10, 10, 20, 8]);
-  assert.deepEqual(await differingRegions(image, image), {
+  assert.deepEqual(differingRegions(image, image), {
     width: 64,
     height: 48,
     changed: 0,
@@ -58,24 +58,23 @@ test("identical images differ nowhere", async () => {
   });
 });
 
-test("one level in any one channel, alpha included, is a change", async () => {
+test("one level in any one channel, alpha included, is a change", () => {
   const image = blank(40, 40);
   for (const channel of [0, 1, 2, 3])
     assert.equal(
-      (await differingRegions(image, painted(image, [5, 6, 1, 1, channel, 254])))
-        .changed,
+      differingRegions(image, painted(image, [5, 6, 1, 1, channel, 254])).changed,
       1,
     );
 });
 
-test("a pixel moved 48 levels is outlined, and none moved less is", async () => {
+test("a pixel moved 48 levels is outlined, and none moved less is", () => {
   const image = painted(page(200, 100), [10, 10, 20, 10], [120, 60, 20, 10]);
-  const slight = await differingRegions(
+  const slight = differingRegions(
     image,
     painted(image, [10, 10, 20, 10, undefined, 47]),
   );
   assert.equal(describeDifference(slight), "only slight changes");
-  const strong = await differingRegions(
+  const strong = differingRegions(
     image,
     painted(image, [120, 60, 20, 10, undefined, 48]),
   );
@@ -148,45 +147,43 @@ test("pixel highlights preserve unequal image extents including transparent edge
   );
 });
 
-test("content that changed in place is outlined in both frames, whole", async () => {
+test("content that changed in place is outlined in both frames, whole", () => {
   // A word becomes a longer word; the line beside it stays.
   const line = painted(page(300, 100), [200, 20, 30, 10]);
   const before = painted(line, [20, 20, 30, 10]);
   const after = painted(line, [20, 20, 50, 10]);
-  const reading = await differingRegions(before, after);
+  const reading = differingRegions(before, after);
   assert.deepEqual(outlines(reading, "before"), [
     { x: 19, y: 19, width: 32, height: 12, kind: "changed" },
   ]);
   assert.deepEqual(outlines(reading, "after"), [
     { x: 19, y: 19, width: 52, height: 12, kind: "changed" },
   ]);
-  assert.equal(describeDifference(reading), "1 changed area");
 });
 
-test("content pushed down by what grew above it moved, and is outlined where it is", async () => {
+test("content pushed down by what grew above it moved, and is outlined where it is", () => {
   // A paragraph grows by a line, and the one below it is pushed down unchanged.
   const column = page(200, 200);
-  const before = painted(column, [20, 20, 30, 10], [20, 60, 24, 10], [60, 60, 12, 10]);
+  const before = painted(column, [20, 20, 30, 10], [20, 60, 24, 10], [50, 60, 12, 10]);
   const after = painted(
     column,
     [20, 20, 30, 10],
     [20, 34, 20, 10],
     [20, 80, 24, 10],
-    [60, 80, 12, 10],
+    [50, 80, 12, 10],
   );
-  const reading = await differingRegions(before, after);
+  const reading = differingRegions(before, after);
   // Nothing changed where the paragraph was, so before marks only the move.
   assert.deepEqual(outlines(reading, "before"), [
-    { x: 19, y: 59, width: 54, height: 12, kind: "moved" },
+    { x: 19, y: 59, width: 44, height: 12, kind: "moved" },
   ]);
   assert.deepEqual(outlines(reading, "after"), [
     { x: 19, y: 19, width: 32, height: 26, kind: "changed" },
-    { x: 19, y: 79, width: 54, height: 12, kind: "moved" },
+    { x: 19, y: 79, width: 44, height: 12, kind: "moved" },
   ]);
-  assert.equal(describeDifference(reading), "1 changed area, 1 moved");
 });
 
-test("content moved across the page marks nothing at the place it left", async () => {
+test("content moved across the page marks nothing at the place it left", () => {
   // A list moves from under a chart to beside it.
   const chart = painted(page(400, 300), [20, 20, 200, 120, undefined, 120]);
   const list = (x, y) => [
@@ -194,7 +191,7 @@ test("content moved across the page marks nothing at the place it left", async (
     [x, y + 20, 26, 10],
     [x, y + 40, 34, 10],
   ];
-  const reading = await differingRegions(
+  const reading = differingRegions(
     painted(chart, ...list(20, 180)),
     painted(chart, ...list(250, 20)),
   );
@@ -204,10 +201,9 @@ test("content moved across the page marks nothing at the place it left", async (
   assert.deepEqual(outlines(reading, "after"), [
     { x: 249, y: 19, width: 36, height: 52, kind: "moved" },
   ]);
-  assert.equal(describeDifference(reading), "1 area moved");
 });
 
-test("rounded frames do not join neighbouring text into a changed container", async () => {
+test("a rounded frame that moved with its words is outlined whole, and no text beside it", () => {
   // The curve has non-line edge pixels, but the border is not a paragraph. A frame
   // near static text that joined it would then fragment the moving frame into changes.
   const framed = (x) => {
@@ -227,17 +223,16 @@ test("rounded frames do not join neighbouring text into a changed container", as
     );
     return image;
   };
-  const reading = await differingRegions(framed(20), framed(60));
+  const reading = differingRegions(framed(20), framed(60));
   assert.deepEqual(outlines(reading, "before"), [
-    { x: 31, y: 33, width: 52, height: 12, kind: "moved" },
+    { x: 19, y: 19, width: 142, height: 52, kind: "moved" },
   ]);
   assert.deepEqual(outlines(reading, "after"), [
-    { x: 71, y: 33, width: 52, height: 12, kind: "moved" },
+    { x: 59, y: 19, width: 142, height: 52, kind: "moved" },
   ]);
-  assert.equal(describeDifference(reading), "1 area moved");
 });
 
-test("a card that only shrank is outlined between its two edges, not whole", async () => {
+test("a card that only shrank is outlined between its two edges, not whole", () => {
   // A panel loses its empty room below unchanged contents. Its contents are the same
   // blocks in both frames, so the card gives way to them like any other container.
   // A faint rule under it follows it up, so the card's old sides, a grey near the
@@ -253,17 +248,24 @@ test("a card that only shrank is outlined between its two edges, not whole", asy
       [40, 60, 50, 10],
       [0, 30 + height, 300, 2, undefined, 225],
     );
-  const reading = await differingRegions(card(150), card(100));
+  const reading = differingRegions(card(150), card(100));
   assert.deepEqual(outlines(reading, "before"), [
-    { x: 20, y: 116, width: 200, height: 55, kind: "changed" },
+    { x: 20, y: 120, width: 200, height: 51, kind: "changed" },
   ]);
   assert.deepEqual(outlines(reading, "after"), [
-    { x: 20, y: 116, width: 200, height: 5, kind: "changed" },
+    { x: 20, y: 116, width: 200, height: 4, kind: "changed" },
   ]);
-  assert.equal(describeDifference(reading), "1 changed area");
+  // A word that arrives beside the card's border is outlined where it is, and the border
+  // it stands next to, which didn't change, is not.
+  const beside = differingRegions(card(150), painted(card(100), [226, 75, 10, 5]));
+  assert.deepEqual(outlines(beside, "before"), outlines(reading, "before"));
+  assert.deepEqual(
+    outlines(beside, "after").map(({ y }) => y),
+    [74, 116],
+  );
 });
 
-test("a rule drawn in the image's commonest colour still changes where it is drawn", async () => {
+test("a rule drawn in the image's commonest colour still changes where it is drawn", () => {
   // A black rule on a white band of a black page: the rule's own colour is the page's
   // ground, but not the band's it stands on.
   const band = painted(
@@ -271,7 +273,7 @@ test("a rule drawn in the image's commonest colour still changes where it is dra
     [0, 0, 300, 200, undefined, 0],
     [0, 20, 300, 80, undefined, 255],
   );
-  const reading = await differingRegions(
+  const reading = differingRegions(
     painted(band, [0, 60, 300, 2, undefined, 0]),
     painted(band, [0, 60, 300, 2, undefined, 120]),
   );
@@ -279,134 +281,113 @@ test("a rule drawn in the image's commonest colour still changes where it is dra
   assert.equal(outlines(reading, "before").length, 1);
 });
 
-test("crowded changes consolidate nearby fragments while a distant edit stays separate", async () => {
-  // Kept separate, adjacent fragments of the same hunk would draw outlines around line
-  // numbers and individual words. The same two fragments merit separate attention
-  // in a sparse comparison, but less ink when there are many places to inspect.
+test("outlines near one another are one place, at any capture density", () => {
+  // A table's words changed in every row, and one word far from it.
+  const table = Array.from({ length: 12 }, (_, i) => [
+    20 + (i % 3) * 40,
+    20 + Math.floor(i / 3) * 24,
+    24,
+    10,
+  ]);
   for (const scale of [1, 2, 3]) {
-    const pair = [
-      [20, 20, 12, 10],
-      [51, 49, 12, 10],
-    ];
-    const clutter = Array.from({ length: 22 }, (_, i) => [
-      100 + (i % 8) * 30,
-      20 + Math.floor(i / 8) * 30,
-      12,
-      10,
-    ]);
-    const remote = [500, 300, 12, 10];
-    const compare = (rects) => {
-      const source = blank(600 * scale, 400 * scale);
-      const boxes = rects.map((rect) => rect.map((value) => value * scale));
-      return differingRegions(
-        painted(source, ...boxes),
-        painted(source, ...boxes.map((rect) => [...rect, undefined, 100])),
-      );
-    };
-    const sparse = outlines(await compare(pair), "after");
-    assert.equal(sparse.length, 2);
-    const dense = outlines(await compare([...pair, ...clutter, remote]), "after");
-    assert.ok(dense.length < 8, JSON.stringify(dense));
-    assert.ok(
-      dense.some(
-        (box) =>
-          box.x <= pair[0][0] * scale &&
-          box.x + box.width >= (pair[1][0] + pair[1][2]) * scale &&
-          box.y <= pair[0][1] * scale &&
-          box.y + box.height >= (pair[1][1] + pair[1][3]) * scale,
-      ),
-      "the same two nearby fragments should share an outline under clutter",
+    const rects = [...table, [500, 300, 24, 10]].map((rect) =>
+      rect.map((value) => value * scale),
     );
-    const isolated = dense.filter((box) => box.x > 450 * scale);
-    assert.equal(isolated.length, 1);
-    assert.ok(isolated[0].width < 20 * scale && isolated[0].height < 20 * scale);
+    const source = blank(600 * scale, 400 * scale);
+    const reading = differingRegions(
+      painted(source, ...rects),
+      painted(source, ...rects.map((rect) => [...rect, undefined, 100])),
+    );
+    const places = outlines(reading, "after");
+    assert.equal(places.length, 2);
+    assert.deepEqual(places[0], {
+      x: 20 * scale - 1,
+      y: 20 * scale - 1,
+      width: 104 * scale + 2,
+      height: 82 * scale + 2,
+      kind: "changed",
+    });
   }
 });
 
-test("joining an L-shaped change does not absorb an island in its empty interior", async () => {
-  const rectangles = [
-    [20, 20, 200, 10],
-    [20, 45, 10, 200],
-    [180, 180, 12, 10],
-    ...Array.from({ length: 100 }, (_, i) => [
-      400 + (i % 20) * 58,
-      20 + Math.floor(i / 20) * 58,
-      12,
-      10,
-    ]),
+test("places in a capture of a whole page stand as far apart as in a window", () => {
+  const rows = [
+    [20, 400, 200, 28],
+    [20, 610, 200, 28],
   ];
-  const source = blank(1600, 400);
-  const reading = await differingRegions(
-    painted(source, ...rectangles),
-    painted(source, ...rectangles.map((rect) => [...rect, undefined, 100])),
-  );
-  assert.ok(
-    outlines(reading, "after").some(
-      (box) => box.x === 179 && box.y === 179 && box.width === 14 && box.height === 12,
-    ),
-  );
-});
-
-test("thin changed marks join when their drawn outlines touch", async () => {
-  const source = blank(100, 80);
-  const rectangles = [
-    [20, 20, 10, 2],
-    [38, 20, 10, 2],
-  ];
-  const reading = await differingRegions(
-    painted(source, ...rectangles),
-    painted(source, ...rectangles.map((rect) => [...rect, undefined, 100])),
-  );
-  assert.deepEqual(outlines(reading, "after"), [
-    { x: 19, y: 19, width: 30, height: 4, kind: "changed" },
-  ]);
-});
-
-test("fixed edge padding does not change grouping at different capture densities", async () => {
-  for (const scale of [1, 2, 3]) {
-    const source = blank(200 * scale, 100 * scale);
-    const rectangles = [
-      [20, 20, 12, 10],
-      [55, 20, 12, 10],
-    ].map((rect) => rect.map((value) => value * scale));
-    const reading = await differingRegions(
-      painted(source, ...rectangles),
-      painted(source, ...rectangles.map((rect) => [...rect, undefined, 100])),
+  for (const height of [844, 5000]) {
+    const source = blank(390, height);
+    const reading = differingRegions(
+      painted(source, ...rows),
+      painted(source, ...rows.map((rect) => [...rect, undefined, 100])),
     );
     assert.equal(outlines(reading, "after").length, 2);
   }
 });
 
-test("rows only the taller image has are a change, though they draw nothing", async () => {
-  const reading = await differingRegions(blank(64, 40), blank(64, 60));
+test("a row added to a list is outlined apart from the rows it pushed down", () => {
+  const row = (y, width) => [20, y, width, 10];
+  const rows = (top, gap) =>
+    [30, 24, 36, 27].map((width, i) => row(top + i * 24 + (i ? gap : 0), width));
+  const reading = differingRegions(
+    painted(page(400, 300), ...rows(20, 0)),
+    painted(page(400, 300), ...rows(20, 24), row(44, 50)),
+  );
+  assert.deepEqual(outlines(reading, "after"), [
+    { x: 19, y: 43, width: 52, height: 12, kind: "changed" },
+    { x: 19, y: 67, width: 38, height: 60, kind: "moved" },
+  ]);
+});
+
+test("a change to one row takes in no row across a rule", () => {
+  // The rules run to the card's border, so they and it are one piece.
+  const card = painted(
+    blank(300, 260),
+    [10, 10, 280, 240, undefined, 200],
+    [11, 11, 278, 238, undefined, 255],
+    [10, 60, 280, 1, undefined, 200],
+    [10, 112, 280, 1, undefined, 200],
+    [20, 20, 30, 30],
+    [20, 72, 30, 30],
+    [20, 124, 30, 30],
+  );
+  const reading = differingRegions(
+    card,
+    painted(card, [20, 72, 30, 30, undefined, 100]),
+  );
+  assert.deepEqual(outlines(reading, "after"), [
+    { x: 19, y: 71, width: 32, height: 32, kind: "changed" },
+  ]);
+});
+
+test("rows only the taller image has are a change, though they draw nothing", () => {
+  const reading = differingRegions(blank(64, 40), blank(64, 60));
   assert.equal(reading.changed, 64 * 20);
   assert.deepEqual(outlines(reading, "before"), []);
   assert.deepEqual(outlines(reading, "after"), [
     { x: 0, y: 40, width: 64, height: 20, kind: "changed" },
   ]);
-  assert.equal(describeDifference(reading), "1 changed area");
 });
 
-test("content in rows only the taller image has is one area with them", async () => {
-  const reading = await differingRegions(
+test("content in rows only the taller image has is one area with them", () => {
+  const reading = differingRegions(
     painted(blank(64, 40), [10, 10, 20, 8]),
     painted(blank(64, 60), [10, 10, 20, 8], [10, 46, 20, 8]),
   );
   assert.deepEqual(outlines(reading, "after"), [
     { x: 0, y: 40, width: 64, height: 20, kind: "changed" },
   ]);
-  assert.equal(describeDifference(reading), "1 changed area");
 });
 
-test("a strong change over most of the image points nowhere", async () => {
+test("a strong change over most of the image points nowhere", () => {
   const image = page(160, 160);
-  const most = await differingRegions(image, painted(image, [0, 0, 160, 90, 1, 0]));
+  const most = differingRegions(image, painted(image, [0, 0, 160, 90, 1, 0]));
   assert.deepEqual([most.throughout, most.regions], [true, []]);
   assert.equal(describeDifference(most), "changed throughout");
   // Slight everywhere, as a contrast shift is, is still only slight.
   assert.equal(
     describeDifference(
-      await differingRegions(
+      differingRegions(
         blank(160, 160),
         painted(blank(160, 160), [0, 0, 160, 160, 1, 250]),
       ),

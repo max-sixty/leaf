@@ -1,17 +1,17 @@
 """Lifecycle and trusted inputs for the page the render check reads."""
 
+import base64
 import re
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from leaf.agents.presence import live_servers
+from leaf.agents.presence import live_pages
 from leaf.base.files import version_num
 from leaf.base.findings import Finding
 from leaf.base.refusals import Refused
 from leaf.base.server import page_origin
 from leaf.serving.event_endpoint import event_rejection
-from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     PageNotReady,
@@ -22,9 +22,9 @@ from leaf.source.render_probes import (
 OTHER_LEAF = "<!doctype html><p>Another Leaf page, checked on its own.</p>"
 
 
-def stand_in_other_pages(target) -> None:
-    """Answer a frame of each other live Leaf page on this machine with a stand-in
-    in `target`, a page or a browser context.
+def stand_in_other_pages(page) -> None:
+    """Answer a frame of each other live Leaf page on this machine with a stand-in in
+    `page`.
 
     A page may frame another live Leaf page (validation.md, "Delivery policy"),
     whose faults are its own check's. The gate's browser holds no key for that page,
@@ -35,14 +35,45 @@ def stand_in_other_pages(target) -> None:
     navigation stands in: a script, stylesheet, image or fetch the page loads from
     that server is one of the page's own dependencies and reaches the server as it
     would. A frame of any other address, a mistyped port included, loads and fails as
-    it would."""
+    it would.
+
+    Chromium is asked for those navigations alone. A Playwright route pauses every
+    request the page makes and turns off the browser's cache, which a page of several
+    hundred modules pays for at each load, on any machine serving a second page."""
     origins = sorted(
         {
-            page_origin(host, service["port"])
-            for *_, service in live_servers()
-            for host in (service["host"], "127.0.0.1")
+            page_origin(host, address.port)
+            for _, listing in live_pages()
+            for address in [urlsplit(listing["url"])]
+            for host in (address.hostname, "127.0.0.1")
         }
     )
+    if not origins:
+        return
+    if page.context.browser.browser_type.name == "chromium":
+        cdp = page.context.new_cdp_session(page)
+        main = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+
+        def stand_in(paused) -> None:
+            if paused["frameId"] == main:
+                cdp.send("Fetch.continueRequest", {"requestId": paused["requestId"]})
+                return
+            cdp.send(
+                "Fetch.fulfillRequest",
+                {
+                    "requestId": paused["requestId"],
+                    "responseCode": 200,
+                    "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                    "body": base64.b64encode(OTHER_LEAF.encode()).decode(),
+                },
+            )
+
+        cdp.on("Fetch.requestPaused", stand_in)
+        patterns = [
+            {"urlPattern": f"{o}/*", "resourceType": "Document"} for o in origins
+        ]
+        cdp.send("Fetch.enable", {"patterns": patterns})
+        return
 
     def frame_or_fallback(route) -> None:
         request = route.request
@@ -51,11 +82,9 @@ def stand_in_other_pages(target) -> None:
         else:
             route.fallback()
 
-    if origins:
-        target.route(
-            re.compile(f"^(?:{'|'.join(map(re.escape, origins))})/"),
-            frame_or_fallback,
-        )
+    page.route(
+        re.compile(f"^(?:{'|'.join(map(re.escape, origins))})/"), frame_or_fallback
+    )
 
 
 def served(page, url: str, path: str, timeout_ms: int | None = None):
@@ -72,43 +101,14 @@ def served(page, url: str, path: str, timeout_ms: int | None = None):
     return page.request.get(urljoin(url, path), timeout=timeout_ms)
 
 
-def answer_reports(page) -> None:
-    """Answer here the events the runtime sends on its own, an error report and a
-    bookkeeping event, so a reading neither writes to the page's log nor draws the
-    refusal a read-only server gives the post. The reading takes a report's words from
-    the console instead (`page_code.PageCode`).
-
-    An error report is answered with no content. A bookkeeping event, such as the
-    `read` a page sends once it has shown an agent message whole, is refused as final,
-    so the page doesn't send it again. It is refused under a 200, because Chrome
-    reports a failed fetch as a console error, which the gate counts against the page.
-    Every other event goes through, so a page that writes without a gesture still
-    draws the server's refusal. Firefox hands the route no post's body over WebDriver
-    BiDi, so there every post is refused here, under a 200 as well, since a refusal
-    from the server would read as a failed request beside the page's real reports.
-    Firefox puts no failed fetch in its console, so a page there that writes without
-    a gesture goes unreported either way."""
-    bookkeeping = kinds_declaring("bookkeeping")
-
-    def report(route):
-        event = route.request.post_data_json
-        if event is None or event["kind"] in bookkeeping:
-            _refuse(route, event)
-        elif event["kind"] == "error":
-            route.fulfill(status=204)
-        else:
-            route.continue_()
-
-    page.route("**/api/event", report)
-
-
 def answer_presses(page) -> None:
     """From now on, answer here every event the page sends but an error report, for a
     reading that presses the page's controls (`widget_quality`). A press's event is
-    refused as final, under a 200, as `answer_reports` refuses a bookkeeping event, so
-    the press writes nothing, draws no refusal from the read-only server, and isn't
-    sent again; the page changes only as far as the widget changes itself. An error
-    report falls through to the `answer_reports` the reading registered first.
+    refused as final, under a 200, so the press writes nothing, draws no refusal from
+    the read-only server, and isn't sent again; the page changes only as far as the
+    widget changes itself. An error report goes on to the server
+    (`http_routes.capture_gate`). Firefox hands the route no
+    post's body over WebDriver BiDi, so there an error report is refused too.
 
     A press that would take the page elsewhere, by a form, a link, history or
     `location`, is held: the page asks before it unloads, and the reading declines,
@@ -178,16 +178,16 @@ _REFUSED = Refused("a render check records no reading")
 
 
 def _refuse(route, event: dict | None) -> None:
-    """Answer `event` as refused for good, under a 200 (`answer_reports`)."""
+    """Answer `event` as refused for good, under a 200 (`answer_presses`)."""
     route.fulfill(status=200, json=event_rejection(event or {}, _REFUSED)[1])
 
 
 def rendered_revision(url: str, state: dict) -> int:
     """Resolve the immutable revision shown at ``url`` from the public state."""
-    name = Path(urlsplit(url).path).name
-    if not name:
+    path = urlsplit(url).path
+    if path.endswith("/"):
         return state["active"]["revision"]
-    version = version_num(name)
+    version = version_num(Path(path).name)
     return next(
         stamped["revision"]
         for stamped in state["versions"]
@@ -272,7 +272,7 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
 
 def window_finding(error: dict) -> Finding:
     """An error a window raised with no exception behind it (`install_window_errors`)."""
-    code = "resize-loop" if error["resizeLoop"] else "window-error"
+    code = "resize-loop" if error["resizeLoop"] else "page-exception"
     return Finding(code, values={"text": error["text"]})
 
 

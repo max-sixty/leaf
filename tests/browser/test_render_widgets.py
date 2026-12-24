@@ -15,6 +15,7 @@ from render_cases_widgets import (
 from render_harness import (
     BOARD_PAGE,
     consume_browser_errors,
+    expect_key_faces,
     leaf_page,
     open_page,
     round_trip,
@@ -77,8 +78,10 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     page.locator('[data-lf-margin-for="route-ask"] .lf-margin-marker').click()
     page.locator("#route .lf-pick").first.focus()
     badges = page.locator("#route lf-option .lf-key-badge")
-    expect(page.locator("#route lf-option .lf-key-badge:not(:empty)")).to_have_count(2)
-    expect(badges).to_have_text(["1", "2"])
+    expect(
+        page.locator("#route lf-option .lf-key-badge[data-lf-key-face]")
+    ).to_have_count(2)
+    expect_key_faces(badges, "1", "2")
 
     # The emphasis is painted with static ranges, read here as live ones.
     emphasis = """() => [...(CSS.highlights.get('lf-sug-ins') ?? [])].map(painted => {
@@ -94,7 +97,7 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
         f"""nodes => {{
           const ranges = ({emphasis})();
           return nodes.map(node =>
-            ranges.some(range => range.intersectsNode(node.firstChild)));
+            ranges.some(range => range.intersectsNode(node)));
         }}"""
     ) == [
         False,
@@ -119,6 +122,7 @@ def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve
         "bad-height": "as data-height on the element",
         "bad-offset": "marks[0] (text): dy is not a number",
         "bad-inset": "marks[0] (bar): insetTop is not a number",
+        "bad-column": 'a mark reads "hour", a column no row has. The rows have week, hours',
     }
     # Each refusal is the chart's own, so every bad body stands on one page.
     source = leaf_page(

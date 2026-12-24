@@ -54,6 +54,7 @@ import {
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -73,6 +74,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
+import { isFormula } from "../lib/formulas.js";
 import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
@@ -120,13 +122,16 @@ const isExecutableScriptAttrs = (attrs: Readonly<Record<string, string>>): boole
 };
 
 const elementAttrs = (element: Element): Record<string, string> => {
-  const attrs: Record<string, string> = {};
+  // `loading` comes first: WebKit fetches a lazy picture at once where a script writes
+  // its `src` before its `loading`.
+  const loading = element.getAttribute("loading");
+  const attrs: Record<string, string> = loading === null ? {} : { loading };
   // Works around Effect: Effect UI writes no attribute in a namespace.
   // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
   // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
   // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
   // `setAttributeNS` (Effect-TS/effect#11760).
-  for (const { name, value } of element.attributes) {
+  for (const { name, value } of builtIn(element, "attributes")) {
     if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
   }
@@ -163,7 +168,7 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Effect UI's Phase 1 MathML seam creates MathML elements natively.
+ *  included: Leaf's edit to Effect UI (build/vendor.mjs) creates MathML elements natively.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
 const holdsMarkup = (
@@ -171,8 +176,7 @@ const holdsMarkup = (
   declarations?: Readonly<Record<string, WidgetDeclaration | undefined>>,
 ): boolean => {
   if (element.localName === "template") return true;
-  if (element.localName === "code" && element.classList.contains("language-math"))
-    return true;
+  if (isFormula(element)) return true;
   if (element.localName !== "pre") return false;
   if (declarations) {
     for (const descendant of element.querySelectorAll("*"))
@@ -208,7 +212,7 @@ const extractShadow = (
       consumedTemplate: null,
     };
   }
-  for (const child of element.children) {
+  for (const child of builtIn(element, "children")) {
     if (child.localName !== "template") continue;
     const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
     if (mode !== "open" && mode !== "closed") continue;
@@ -769,7 +773,7 @@ const drawPlainElement = (
 
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
- *  of the panel's icon (panel/panel-host.js, `leafIconLayer`). */
+ *  of the panel's icon (panel/panel.js, `features`). */
 const HiddenLeafIcon = Html.component({
   name: "leaf/HiddenLeafIcon",
   props: LeafIconFeature.props,

@@ -18,7 +18,7 @@ def test_motion_recordings_share_native_playback_and_a_sticky_transport(browser,
                 "Recorded comparison",
                 """<h1>Recorded comparison</h1>
 <div id="holder">
-  <lf-motion id="study" duration="8000" aria-label="Two recordings">
+  <lf-motion id="study" duration="8000" label="Two recordings">
     <figure style="margin: 0; padding-block-end: 160px">
       <video muted playsinline width="320" height="180"
         aria-label="Current" src="/media/2930ad3df7819c50.mp4"></video>

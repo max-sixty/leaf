@@ -1,15 +1,12 @@
 /* Compiled from markdown-file.ts by build/typescript.mjs; edit that file. */ /* A Markdown file read with the HTML its author wrote, as a file's preview draws it:
    `markdownFileFragment`, which a file widget walks into Source (`markdownSource`) or
-   dresses in place. The sanitizer loads with this module, so the reading is a function
-   of its text that a view can call. The module stands among the widgets that read a
-   file, which import it at `/widgets/markdown-file.js`, rather than in the runtime's
-   library, which every page loads as one bundle, so a page without such a widget
-   never fetches the sanitizer. */
+   dresses in place. The module stands among the widgets that read a file, which import
+   it at `/widgets/markdown-file.js`. */
 import { makeMarkdown,                    } from "/runtime/lib/markdown.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 
 
-const parser = makeMarkdown(false, true);
+const parser = makeMarkdown({ file: true, html: true });
 
 const holdsHtml = (token       )          =>
   token.type === "html_block" ||

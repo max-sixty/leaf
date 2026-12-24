@@ -8,6 +8,7 @@ dispatch. Everything below depends only on `leaf.base` primitives below harnesse
 
 from __future__ import annotations
 
+import mmap
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,10 +23,7 @@ from leaf.base.sessions import hooks_ran
 # - `transcript`: the harness may still drop hook context (for example, Escape
 #   before hooks finish), so the hook records an opened pickup and later hooks
 #   record the ack from the harness's transcript (`entered_context`).
-# - `record`: hooks offer from the detached adapter's shared delivery record and
-#   the agent confirms deliveries via `leaf delivery read` (for pointers) or
-#   `leaf delivery ack`.
-DeliveryAck = Literal["none", "on_return", "transcript", "record"]
+DeliveryAck = Literal["none", "on_return", "transcript"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
 # `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
@@ -35,6 +33,32 @@ HOOK_TIMEOUT_S = 20
 # What opens every nudge Leaf sends a session (`wake.wake_page`); the hooks module
 # draws the nudge's row by it.
 NUDGE_OPENING = "leaf wake: "
+
+
+def lines_holding(transcript: Path, marker: str) -> list[bytes]:
+    """The lines of a harness's transcript that hold `marker`, text that JSON writes
+    unescaped, oldest first; none where the transcript is missing or unreadable.
+
+    Every hook of a session holding a page reads it, and a long session's
+    transcript runs to hundreds of MB, so this maps the file: 34 ms on a 200 MB
+    transcript, where reading and splitting it took 105 ms and 500 MB of memory."""
+    found = marker.encode()
+    lines = []
+    try:
+        with (
+            transcript.open("rb") as file,
+            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
+        ):
+            at = 0
+            while (hit := mapped.find(found, at)) != -1:
+                start = mapped.rfind(b"\n", 0, hit) + 1
+                end = mapped.find(b"\n", hit)
+                at = len(mapped) if end == -1 else end
+                lines.append(mapped[start:at])
+    except (OSError, ValueError):
+        # mmap refuses an empty file with ValueError.
+        return []
+    return lines
 
 
 @dataclass(frozen=True)
@@ -54,9 +78,9 @@ class Harness:
     What differs between harnesses is how a page's input reaches the session:
 
     - `delivery_ack` (fixed per class): how hooks hand input into a turn and
-      record its ack (`none`, `on_return`, `transcript`, or `record`). Also
-      selects whether the detached Codex delivery adapter and record apply
-      (`"record"`).
+      record its ack (`none`, `on_return` or `transcript`).
+    - `adapter` (fixed per class): whether a detached process of Leaf's opens the
+      session's turns for input between them (`codex_run.py`).
     - `watches_between_turns()` (live per session): whether a hook or extension
       runs `leaf hook --watch` between turns, so Stop lets the turn end on its
       answer rather than carrying pending input or nudging.
@@ -64,7 +88,7 @@ class Harness:
       the session (for example, Antigravity's `agentapi`, a turn whose prompt
       ran before the session held a page, or a retired background-job worker).
 
-    The envelope states what the transport decides (`../../../../skills/leaf/references/conversation-loop.md`).
+    What the agent reads states what the transport decides (`../../agents/delivery.py`).
     """
 
     session: str
@@ -73,13 +97,21 @@ class Harness:
     name: ClassVar[str]
     # How a hook confirms input it hands into a turn (`DeliveryAck`).
     delivery_ack: ClassVar[DeliveryAck] = "none"
+    # Whether an update of Leaf replaces the copy this harness runs, rather than
+    # installing another beside it (`loaded_copy.py`).
+    updates_in_place: ClassVar[bool] = True
+    # Whether a detached adapter opens this session's turns for input between them.
+    adapter: ClassVar[bool] = False
+    # Whether what a Stop hook prints continues the turn. Where it doesn't, Stop only
+    # closes it.
+    stop_continues: ClassVar[bool] = True
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
-    # How Leaf asks the harness's model a tool-free structured question, which
-    # `inference.dispatch.harness_generator` reads: a completion on the session's
-    # own model client (Claude Code or Pi), a private App Server, or Antigravity
-    # CLI; None where Leaf can't.
+    # How Leaf asks the harness's model a structured question, which
+    # `inference.dispatch.harness_generator` reads: a completion with no tools on the
+    # session's own model client (Claude Code or Pi), a read-only thread on a private
+    # App Server (Codex), or Antigravity CLI; None where Leaf can't.
     inference: ClassVar[
         Literal["claude-completion", "pi-completion", "app-server", "antigravity"]
         | None
@@ -144,11 +176,15 @@ class Harness:
             self.session
         )
 
+    def hooks_silent(self) -> bool:
+        """Whether nothing hands this session its input, as this command's environment
+        shows it, so that only a `leaf wait` the agent runs brings it any."""
+        return False
+
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
         hooks hand pending input into the turn between steps and as it would end.
-        Every harness's tool hook and Stop hook do, Codex's through its delivery
-        record (`codex.offer_hook_delivery`), so any Leaf hook run in this session's
+        Every harness's tool hook and Stop hook do, so any Leaf hook run in this session's
         instance, such as the turn's prompt hook, shows its turns take input from
         their start. The page's status reads such a turn as ready between two
         waits (`activity.takes_input`)."""
@@ -183,16 +219,8 @@ class Harness:
     @classmethod
     def hook_context(cls, event: str, message: str) -> dict:
         """The output of hook `event` that puts `message` in the turn's context:
-        at a prompt, before the turn's work; at Stop, as new context that keeps
-        the ending turn going.
-
-        Every harness Leaf's hooks run under reads `additionalContext` at a prompt.
-        At Stop, Claude Code continues a turn on it as it does on a block, and
-        labels it "Stop hook additional context" rather than "Stop hook error":
-        its schema calls that field non-error feedback after which the
-        conversation continues, and a probe at 2.1.284 saw the turn go on and the
-        next Stop arrive with `stop_hook_active`. Nothing Leaf's Stop hook says is
-        an error, so it takes this channel where the harness has one."""
+        at a prompt, before the turn's work; at Stop, where it continues the turn
+        (`stop_continues`), as new context that keeps the ending turn going."""
         return {
             "hookSpecificOutput": {"hookEventName": event, "additionalContext": message}
         }
@@ -202,12 +230,6 @@ class Harness:
         """A hook's payload as `hooks` reads it, with the harness's own name for the
         turn under `turn_id`, where it names one."""
         return payload
-
-    @classmethod
-    def hook_empty(cls, event: str) -> dict | None:
-        """The JSON output a hook prints when it has nothing to inject into `event`,
-        or None where empty stdout is the harness's no-op."""
-        return None
 
     def reconcile_turn(self, payload: dict, expected: dict | None) -> dict | None:
         """The session's lifecycle as a hook goes on to read it, from `expected`, the
@@ -223,12 +245,6 @@ class Harness:
         is asked, and the asker reads its inputs out of each
         (`delivery.confirm_entered`)."""
         return []
-
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the harness's own record, named in hook `payload`, shows that the
-        prompt of `turn` never reached the conversation: an interrupt dropped it
-        while its prompt hooks ran. False where the record can't tell."""
-        return False
 
     def nudge(
         self,
@@ -246,6 +262,18 @@ class Harness:
         watcher that is a process of its own is either running, and needs no
         telling, or gone along with the session it served."""
         return False
+
+    def input_reaches(self) -> bool:
+        """Whether Leaf brings this session its input, as another process, such as the
+        page's server, can tell. Where it doesn't, the message that wakes the session
+        names the command that does (`wake.input_line`)."""
+        return True
+
+    def moved_from(self) -> str | None:
+        """The session whose conversation the harness moved into this one, ending that
+        one, or None where it says of no such move. A copy of a session that can go on
+        is no move."""
+        return None
 
     def input_wakes(self) -> bool:
         """Whether `nudge` would now start a turn of this session's for the page's

@@ -101,7 +101,7 @@ const PIP_STATES                           = {
   "": "",
   done: "answered",
   agent: "waiting on agent",
-  waiting: "waiting",
+  waiting: "waiting on me",
 };
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
@@ -545,6 +545,7 @@ const WatchDeck = Mount.makeStream(
                     noteIntent();
                 });
                 signal.addEventListener("abort", stopKeys);
+                host.addEventListener("click", noteIntent, { signal, capture: true });
                 host.addEventListener(
                   "pointerdown",
                   (event) => {
@@ -725,7 +726,6 @@ const WatchDeck = Mount.makeStream(
                   layoutChanged(host);
                   if (above && canMove())
                     scrollIntoView(host, {
-                      behavior: move.rapid ? "instant" : "smooth",
                       block: "start",
                     });
                   yield* FiberHandle.run(
@@ -1214,8 +1214,10 @@ export const Deck = Html.component({
       .children(
         h.p.children(
           left
-            ? `${left === 1 ? "One card still waits" : `${left} cards still wait`} on you.`
-            : "All cards answered.",
+            ? `${counted(left, "card")} waiting on me.`
+            : reading
+              ? "Nothing waiting on me."
+              : "",
         ),
         actionPress(
           h,

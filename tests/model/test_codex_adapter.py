@@ -1,61 +1,60 @@
-"""The Codex adapter and the delivery records it shares with Codex's hooks and the
-website's App Server turns: capturing a page's input, offering it through `codex
-queue`, the desktop app, or a tool or Stop hook, acknowledging it on each page,
-recovering after a restart, and the adapter process's lifetime."""
+"""Codex's input: what its hooks hand into a running turn, what the adapter offers the
+task between turns through `codex queue`, how each is confirmed on the
+page, the website's App Server turns, and the adapter process's lifetime."""
 
-import itertools
+import html
 import json
 import os
+import re
 import select
 import shlex
 import shutil
-import socket
+import signal
 import subprocess
 import sys
-import threading
-from contextlib import ExitStack, contextmanager
-from datetime import UTC, datetime, timedelta
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND
+from conftest import HOOKED_SESSIONS, LEAF_COMMAND
 from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
-    _watched,
-    acknowledge_through,
+    CodexRollout,
     acknowledged_through,
     activity_reading,
     adapter_lease,
+    answer_refs,
     append_carried_log_record,
     append_command,
-    codex_records,
     declare_work,
     delivered,
     delivered_ref,
     fresh_imports,
     inlined,
-    last_deliverable_seq,
     leaf,
+    owed_answers,
     page_state,
-    receive_through,
+    playing_starter,
     record_claim,
     serving,
     stamp_version,
     unlisted_dependencies,
+    wait_for,
 )
 
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
-from leaf.agents import codex_desktop as codex_desktop_model
-from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import codex_transcript as codex_transcript_model
-from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
@@ -69,11 +68,16 @@ from leaf.commands import codex_run as codex_run_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands import reconnect as reconnect_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+from leaf.source import layer as layer_model
+
+# The task whose adapter a test runs in its own process.
+CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
 
 
 def codex_start_announcement(process) -> str:
@@ -138,32 +142,203 @@ def claim_command(page, program):
     ]
 
 
-def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
-    page_dir, monkeypatch
-):
-    minted = iter(["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"])
-    monkeypatch.setattr(codex_model, "new_delivery_id", lambda: next(minted))
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "hello"}
+def adapter_log(session_id: str) -> str:
+    return codex_adapter_model.adapter_log_path(session_id).read_text(encoding="utf-8")
+
+
+def comment(page_dir, text="Use the shorter title") -> dict:
+    return append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": text}
     )
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        append_batch_result = codex_model.append_batch(
-            "collision-test", page_dir, transaction, transaction.events
+
+
+def hook(event: str, turn: str | None = "user-turn", **payload) -> None:
+    """Run the task's hook for `event`, which Codex names the turn and transcript to."""
+    record = sessions_model.session_record("codex-thread") or {}
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": event,
+            "session_id": "codex-thread",
+            "turn_id": turn,
+            "transcript_path": record.get("transcript_path"),
+            **payload,
+        },
+    )
+
+
+def hook_context(output: str) -> str:
+    """What a hook printed for the model."""
+    answer = json.loads(output)
+    return (
+        answer["reason"]
+        if "decision" in answer
+        else answer["hookSpecificOutput"]["additionalContext"]
+    )
+
+
+def pointed(context: str) -> str:
+    """The delivery a hook's context points at."""
+    [delivery_id, *_] = re.findall(r'<leaf-delivery id="(\w+)"', context)
+    return delivery_id
+
+
+def hook_prompt(reason: str) -> str:
+    """A Stop hook's reason as Codex writes it in the transcript."""
+    return f'<hook_prompt hook_run_id="stop:0">{html.escape(reason)}</hook_prompt>'
+
+
+def pickups(page_dir) -> list[tuple[str, str | None, list[str]]]:
+    return [
+        (event["phase"], event["turn"], event["events"])
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "pickup"
+    ]
+
+
+class Adapter:
+    """The task's adapter, run one pass at a time as `codex_run.run_adapter`'s loop runs
+    it, holding its leases. `queued` gathers the deliveries it pointed `codex queue` at."""
+
+    def __init__(self, monkeypatch):
+        self.harness = codex_harness_model.CodexHarness("codex-thread", "Codex")
+        self.queued: list[str] = []
+        monkeypatch.setattr(
+            codex_adapter_model,
+            "queue_delivery",
+            lambda _codex, _session, prompt: self.queued.append(pointed(prompt)),
         )
-        assert append_batch_result is not None
-        path, _, _ = append_batch_result
-    assert path.stem == "aaaaaaaaaaaaaaaa"
-    delivery_model.freeze_delivery([], delivery_id=path.stem, created_at=0)
+        self.start()
 
-    record_2 = codex_model.read_record(path)
-    assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    prepared = codex_model.offer_delivery(path, record_2)
+    def start(self) -> None:
+        self.lease = adapter_lease("codex-thread")
+        self.watch = session_model.Watch(self.harness)
+        assert self.watch.acquire()
+        self.offers = codex_adapter_model.Offers("codex", self.harness)
 
-    assert prepared.payload["id"] == "bbbbbbbbbbbbbbbb"
-    assert codex_model.RECORD.file(
-        codex_model.record_path("collision-test", "bbbbbbbbbbbbbbbb")
-    ).is_file()
-    assert not codex_model.RECORD.file(path).exists()
+    def stop(self) -> None:
+        self.watch.release()
+        leases_model.release_lease(self.lease)
+
+    def restart(self) -> None:
+        """Another process takes over, knowing only what the last one wrote."""
+        self.stop()
+        self.start()
+
+    def run(self) -> bool:
+        return codex_run_model.adapter_pass(self.watch, self.offers)
+
+
+@pytest.fixture
+def task(page_dir, codex_loop, monkeypatch, tmp_path):
+    """An idle Codex task holding the page, with its adapter and the transcript its
+    hooks name."""
+    codex_loop(page_dir)
+    sessions_model.close_session_turn("codex-thread")
+    rollout = CodexRollout(tmp_path / "rollout.jsonl")
+    codex_transcript_model.sync_transcript_turn("codex-thread", rollout.path)
+    adapter = Adapter(monkeypatch)
+    yield SimpleNamespace(rollout=rollout, adapter=adapter)
+    adapter.stop()
+
+
+def begin(task, turn: str = "user-turn") -> None:
+    """The user's prompt opens `turn`."""
+    task.rollout.started(turn)
+    hook("UserPromptSubmit", turn)
+
+
+def draft_page(page_dir) -> None:
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+
+
+def save_draft(page_dir, words: str) -> dict:
+    return append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": words},
+            "answered": True,
+        },
+    )
+
+
+def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
+    page_dir, task, capsys
+):
+    """A saved draft opens no delivery by any of Codex's routes: a host's start, the tool
+    hook, or a pass of the adapter, which wakes for any deliverable input. A comment takes
+    it along through the tool hook, and an edit saved after that offer waits for the next
+    comment."""
+    draft_page(page_dir)
+
+    def offered():
+        hook("PostToolUse")
+        output = capsys.readouterr().out
+        if not output:
+            return []
+        [batch] = inlined(hook_context(output))["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    save_draft(page_dir, "Pay by 13 January.")
+    saved = save_draft(page_dir, "Pay by 15 January.")
+    task.adapter.run()
+    assert task.adapter.queued == []
+    begin(task)
+    capsys.readouterr()
+    assert offered() == []
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
+
+    asked = comment(page_dir, "Please send it.")
+    assert offered() == [saved["id"], asked["id"]]
+    later = save_draft(page_dir, "Pay by 17 January.")
+    assert offered() == []
+    asked = comment(page_dir, "And this one.")
+    assert offered() == [later["id"], asked["id"]]
+
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    with transaction_model.PageTransaction(page_dir) as page:
+        delivery_model.record_ack(page, page.events[-1]["seq"])
+    save_draft(page_dir, "Pay by 19 January.")
+    owed = codex_model.prepare_codex_delivery(page_dir, host).payload["batches"][0]
+    assert {event["id"] for event in owed["events"]} >= {asked["id"]}
+
+
+def test_a_saved_draft_s_mark_says_codex_s_queue_holds_it(page_dir):
+    """Codex's queue holds the edit with the comment it went with, so its mark reads
+    queued, past the time after which one nothing took reads still queued."""
+    draft_page(page_dir)
+    saved = save_draft(page_dir, "Pay by 13 January.")
+    asked = comment(page_dir, "Please send it.")
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    offer = codex_model.prepare_codex_delivery(page_dir, host).payload
+    assert codex_model.record_taken(offer, "hosted", None) == [page_dir]
+    assert pickups(page_dir) == [("queued", None, [saved["id"], asked["id"]])]
+    events = events_model.read_events(page_dir)
+    # What the mark's word follows (`activity._stand_workflows`).
+    [mark] = [
+        workflow["pickup"]
+        for workflow in read_work(page_dir, events).durable.workflows
+        if workflow["input"] == saved["id"]
+    ]
+    assert mark == "queued"
+
+    again = comment(page_dir, "Please send it.")
+    with transaction_model.PageTransaction(page_dir) as page:
+        carried = [event["id"] for event in delivery_model.deliverable(page)]
+    # A queued message no turn has read keeps its input waiting, and the edit with it.
+    assert carried == [saved["id"], asked["id"], again["id"]]
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
@@ -173,18 +348,14 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     """leaf.page's container runs the plugin's hooks, so a comment sent while the
     host's turn runs reaches that turn at its next tool call or as it would stop,
     rather than waiting for the host to start another."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
-    )
+    comment(page_dir, "make this editable")
     harness = harness_base_model.EmbeddedHarness(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
-    later = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
-    )
+    codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
+    later = comment(page_dir, "and keep the colours")
 
     hooks_model.cmd_hook(
         "codex",
@@ -195,14 +366,42 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
         },
     )
 
-    output = json.loads(capsys.readouterr().out)
-    context = (
-        output["reason"]
-        if delivery_hook == "Stop"
-        else output["hookSpecificOutput"]["additionalContext"]
-    )
-    envelope = inlined(context)
+    envelope = inlined(hook_context(capsys.readouterr().out))
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
+
+
+def test_a_hook_that_beats_the_hosts_record_of_its_start_hands_nothing_over_twice(
+    page_dir, capsys, tmp_path
+):
+    """A hosted turn starts on the delivery itself, and its first tool step can end
+    before the host records that. The hook finds the delivery in the transcript, so the
+    page says the turn has it and the turn isn't given it again."""
+    asked = comment(page_dir, "make this editable")
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
+    started = codex_model.prepare_codex_delivery(page_dir, harness).payload
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
+    rollout = CodexRollout(tmp_path / "rollout.jsonl", "hosted-thread")
+    rollout.started("app-turn")
+    rollout.tool_output("app-turn", delivery_model.inline_context(started))
+
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "hosted-thread",
+            "turn_id": "app-turn",
+            "transcript_path": str(rollout.path),
+        },
+    )
+
+    assert not capsys.readouterr().out
+    taken = [("opened", "app-turn", [asked["id"]])]
+    assert pickups(page_dir) == taken
+    assert acknowledged_through(page_dir) == asked["seq"]
+    assert codex_model.record_taken(started, "hosted-thread", "app-turn") == [page_dir]
+    assert pickups(page_dir) == taken
 
 
 def test_a_codex_tool_step_hears_a_command_s_note(page_dir, codex_loop, capsys):
@@ -238,85 +437,60 @@ def test_a_codex_tool_step_hears_a_command_s_note(page_dir, codex_loop, capsys):
 def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     page_dir, capsys
 ):
-    """An agent can answer a comment its tool hook handed it without running the
-    delivery's acknowledgement, which leaves the hook's offer unaccepted. The
-    host's next turn asks for answers only to the comments still owed one, the
-    unanswered rest of that offer and the visitor's newer comments, and still
-    carries the offer's page error, which owes no answer."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
-    )
+    """The transcript of a turn that ended can lack what its hooks handed it. The
+    host's next turn takes that input up again, and asks for answers only to the
+    comments still owed one, beside the page error, which owes no answer."""
+    comment(page_dir, "make this editable")
     harness = harness_base_model.EmbeddedHarness(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
+    codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
     error = append_carried_log_record(
         page_dir, {"kind": "error", "author": "page", "text": "a widget threw"}
     )
-    answered = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
-    )
-    unanswered = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "and the font"}
-    )
+    answered = comment(page_dir, "and keep the colours")
+    unanswered = comment(page_dir, "and the font")
     tool_hook = {
         "hook_event_name": "PostToolUse",
         "session_id": "hosted-thread",
         "turn_id": "app-turn",
     }
     hooks_model.cmd_hook("codex", tool_hook)
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    offered = inlined(context["additionalContext"])
-    [address] = [
-        address
-        for address in delivery_model.answer_addresses(offered)
-        if address["input"]["id"] == answered["id"]
+    offered = inlined(hook_context(capsys.readouterr().out))
+    [ref] = [
+        event["answer"]["ref"]
+        for event in offered["batches"][0]["events"]
+        if event["id"] == answered["id"]
     ]
-    thread_model.post_answer(address["ref"], "Done.")
-    # The next tool hook collects a newer comment behind the unaccepted offer.
-    later = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
-    )
-    hooks_model.cmd_hook("codex", tool_hook)
-    capsys.readouterr()
+    thread_model.post_answer(ref, "Done.")
     sessions_model.close_session_turn("hosted-thread")
-    newest = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "and the header"}
-    )
+    newest = comment(page_dir, "and the header")
 
     following = codex_model.prepare_codex_delivery(page_dir, harness)
 
     owed = codex_model.delivery_owed_updates(following.payload)
-    assert [update["responds"] for update in owed] == [
-        unanswered["id"],
-        later["id"],
-        newest["id"],
-    ]
+    assert [update["responds"] for update in owed] == [unanswered["id"], newest["id"]]
     [batch] = following.payload["batches"]
     assert error["id"] in [event["id"] for event in batch["events"]]
 
 
-def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
+def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_input(
     page_dir, capsys, dead_pid
 ):
     """The website starts App Server again when it dies, and resumes the thread in
-    the new process. A comment a tool hook offered the old process's turn, which
-    nothing read, reaches the new process's first turn with the comment that
-    started it."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
-    )
+    the new process. A comment a tool hook handed the old process's turn, which no
+    transcript shows it read, reaches the new process's first turn with the comment
+    that started it."""
+    comment(page_dir, "make this editable")
     harness = harness_base_model.EmbeddedHarness(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
-    unread = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
-    )
+    codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
+    unread = comment(page_dir, "and keep the colours")
     hooks_model.cmd_hook(
         "codex",
         {
@@ -331,9 +505,7 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
         record = sessions_model.session_record("hosted-thread")
         assert record is not None
         sessions_model.write_session({**record, "owner": {"app_server": dead_pid}})
-    newest = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
-    )
+    newest = comment(page_dir, "now the footer")
 
     following = codex_model.prepare_codex_delivery(page_dir, harness)
 
@@ -342,31 +514,33 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
 
 
-def test_embedded_codex_delivery_is_durable(page_dir):
-    comment = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "make this editable"},
-    )
+def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
+    """The turn a host started takes its input once, and a page write that failed is
+    made good by recording it again."""
+    asked = comment(page_dir, "make this editable")
     harness = harness_base_model.EmbeddedHarness(
         "hosted-thread", "Leaf guide", os.getpid()
     )
 
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     sessions_model.prompt_turn("hosted-thread", "app-turn")
-    [accepted] = codex_model.accept_codex_delivery(
-        "hosted-thread", prompt.payload["id"], "app-turn"
-    )
+
+    def failed_pickup(*args, **kwargs):
+        raise OSError("page storage unavailable")
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(codex_model, "record_pickup", failed_pickup)
+        with pytest.raises(OSError, match="page storage unavailable"):
+            codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
+    assert acknowledged_through(page_dir) == 0
+    for _ in range(2):
+        assert codex_model.record_taken(
+            prompt.payload, "hosted-thread", "app-turn"
+        ) == [page_dir]
 
     [batch] = prompt.payload["batches"]
-    assert set(batch) == {
-        "page",
-        "claim",
-        "through_seq",
-        "threads",
-        "handling",
-        "events",
-    }
-    assert batch["events"][0]["id"] == comment["id"]
+    assert set(batch) == {"page", "threads", "handling", "events"}
+    assert batch["events"][0]["id"] == asked["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
     assert {key: claim[key] for key in ("id", "harness", "app_server", "agent")} == {
@@ -375,23 +549,13 @@ def test_embedded_codex_delivery_is_durable(page_dir):
         "app_server": os.getpid(),
         "agent": "Leaf guide",
     }
-    assert claim is not None
     assert (claim["turn"], claim["turn_closed"]) == ("app-turn", None)
-    assert accepted == {"page": page_dir, "events": (comment["id"],)}
-    assert acknowledged_through(page_dir) == 1
+    assert pickups(page_dir) == [("opened", "app-turn", [asked["id"]])]
+    assert acknowledged_through(page_dir) == asked["seq"]
     activity = activity_reading(page_dir)
     assert (activity["state"], activity["reason"]) == ("running", None)
     assert [item["handling"] for item in activity["answers"]] == [True]
     assert activity["answers"][0]["delivery_turn"] == claim["turn"]
-    [history] = codex_model.RECORD.glob(
-        codex_state_model.delivery_dir("hosted-thread") / "history"
-    )
-    queue = files_model.read_json(codex_model.RECORD.file(history))
-    assert queue["state"] == "opened"
-    assert queue["pending"] == []
-    assert delivery_model.DELIVERY.file(
-        delivery_model.delivery_path(history.stem)
-    ).is_file()
 
 
 def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir):
@@ -404,9 +568,7 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
     )
     prepared = codex_model.prepare_codex_delivery(page_dir, harness)
     sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.accept_codex_delivery(
-        "hosted-thread", prepared.payload["id"], "app-turn"
-    )
+    codex_model.record_taken(prepared.payload, "hosted-thread", "app-turn")
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     first_turn = claim_record["turn"]
@@ -416,9 +578,7 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
         {"kind": "comment", "author": "user", "text": "also change the title"},
     )
     prepared = codex_model.prepare_codex_delivery(page_dir, harness)
-    codex_model.accept_codex_delivery(
-        "hosted-thread", prepared.payload["id"], "app-turn"
-    )
+    codex_model.record_taken(prepared.payload, "hosted-thread", "app-turn")
 
     claim = service_model.page_claim(page_dir)
     state = page_state(page_dir)
@@ -444,53 +604,23 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
     )
 
 
-@pytest.mark.parametrize("ownership_transferred", [False, True])
-def test_a_repeated_embedded_start_offers_the_same_input_afresh(
-    page_dir, ownership_transferred
-):
+def test_a_repeated_embedded_start_offers_the_same_input_afresh(page_dir):
     """A start the host makes again, as after it died before App Server took the
-    first, retires the first offer and captures the same input in a delivery of its
-    own. Where the page has passed to another session, it refuses, and the first
-    envelope still reads as it was."""
-    append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "make this editable"},
-    )
+    first, captures the same input in a delivery of its own."""
+    comment(page_dir, "make this editable")
     harness = harness_base_model.EmbeddedHarness(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     first = codex_model.prepare_codex_delivery(page_dir, harness)
-
-    if ownership_transferred:
-        with transaction_model.PageTransaction(page_dir) as page:
-            page.take_claim(
-                harness_base_model.EmbeddedHarness(
-                    "successor", "Successor", os.getpid()
-                )
-            )
-            successor = page.active_claim
-        with pytest.raises(delivery_model.DeliveryRefused, match="no longer owns"):
-            codex_model.prepare_codex_delivery(page_dir, harness)
-        assert service_model.same_claim(service_model.page_claim(page_dir), successor)
-        assert delivery_model.read_delivery(first.payload["id"]) == first.payload
-        return
-
     second = codex_model.prepare_codex_delivery(page_dir, harness)
 
     assert second.payload["id"] != first.payload["id"]
-    [(path, queue)] = codex_model.delivery_records("hosted-thread")
-    assert path.stem == second.payload["id"]
-    payload = files_model.read_json(
-        delivery_model.DELIVERY.file(delivery_model.delivery_path(path.stem))
-    )
-    assert queue.state == "offering"
-    assert [event["text"] for event in payload["batches"][0]["events"]] == [
-        "make this editable"
-    ]
+    [batch] = second.payload["batches"]
+    assert [event["text"] for event in batch["events"]] == ["make this editable"]
 
 
 def test_a_start_after_a_failed_one_asks_only_for_the_visitors_retry(page_dir):
-    """A start App Server never took leaves its delivery unaccepted, and the website
+    """A start App Server never took leaves its input unread, and the website
     tells the visitor to send again. The next start asks for an answer to the
     comment they sent then, not to the one that failure answered, and the failed
     start's envelope still reads."""
@@ -561,16 +691,12 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
         {"kind": "resolve", "author": "user", "thread": settled["id"]},
     )
 
-    codex_model.prepare_codex_delivery(
+    prepared = codex_model.prepare_codex_delivery(
         page_dir,
         harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
 
-    [(path, _queue)] = codex_model.delivery_records("hosted-thread")
-    payload = files_model.read_json(
-        delivery_model.DELIVERY.file(delivery_model.delivery_path(path.stem))
-    )
-    [batch] = payload["batches"]
+    [batch] = prepared.payload["batches"]
     delivered_events = {event["id"]: event for event in batch["events"]}
     assert list(delivered_events) == [
         action["id"],
@@ -578,31 +704,13 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
         fresh["id"],
         resolved["id"],
     ]
-    assert batch["through_seq"] == resolved["seq"]
     assert "answer" not in delivered_events[settled["id"]]
     assert delivered_events[fresh["id"]]["answer"]["responds"] == fresh["id"]
 
 
-def adapter_log(session_id: str) -> str:
-    return codex_adapter_model.adapter_log_path(session_id).read_text(encoding="utf-8")
-
-
-def current_codex_record(session_id: str) -> tuple[Path, dict]:
-    current = [
-        (path, epoch)
-        for path, epoch in codex_records(session_id)
-        if epoch["state"] == "collecting"
-    ]
-    assert len(current) == 1
-    return current[0]
-
-
-def test_a_delivery_and_its_codex_records_go_once_their_pages_do(
-    claimed, capsys, tmp_path
-):
-    """Readable delivery records disappear once their pages do. Other versions'
-    records survive every shared-directory scan as they were, because their
-    sessions may still need them."""
+def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
+    """A delivery this Leaf reads disappears once its pages do. Another version's
+    survives the scan as it was, because its session may still need it."""
     gone = tmp_path / "gone"
 
     def record(path, value):
@@ -615,14 +723,6 @@ def test_a_delivery_and_its_codex_records_go_once_their_pages_do(
         return path.with_name(f"{path.stem}@999{path.suffix}")
 
     def envelope(delivery_id, page, file=delivery_model.DELIVERY.file):
-        batch = {
-            "page": str(page),
-            "claim": None,
-            "through_seq": 1,
-            "threads": [],
-            "handling": {},
-            "events": [],
-        }
         return record(
             file(delivery_model.delivery_path(delivery_id)),
             {
@@ -630,9 +730,7 @@ def test_a_delivery_and_its_codex_records_go_once_their_pages_do(
                 if file == delivery_model.DELIVERY.file
                 else "leaf-delivery/999",
                 "id": delivery_id,
-                "created_at": 0,
-                "acknowledge": None,
-                "batches": [batch],
+                "batches": [{"page": str(page), "events": []}],
             },
         )
 
@@ -658,9 +756,7 @@ def test_a_delivery_and_its_codex_records_go_once_their_pages_do(
     ]
     held = {path: path.read_bytes() for path in others}
     serving(claimed, 1)
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "new input"}
-    )
+    comment(claimed, "new input")
     assert session_model.cmd_wait(claimed) == 0
     payload, _, _ = delivered(capsys)
     frozen = delivery_model.DELIVERY.file(delivery_model.delivery_path(payload["id"]))
@@ -669,169 +765,31 @@ def test_a_delivery_and_its_codex_records_go_once_their_pages_do(
     assert kept.exists() and frozen.exists()
     assert not retired.exists()
     assert all(path.exists() for path in pageless)
-
-    def task_record(delivery_id, page, **fields):
-        return {
-            "format": codex_model.RECORD.format,
-            "state": "queued",
-            "created_at": 0,
-            "pending": [],
-            "batches": [
-                {
-                    "page": str(page),
-                    "session": "t",
-                    "events": [{"id": "captured", "seq": 1}],
-                }
-            ],
-            **fields,
-        }
-
-    for identity, page in (
-        ("000000000000000d", claimed),
-        ("000000000000000e", gone),
-        ("000000000000000f", gone),
-        ("0000000000000011", claimed),
-    ):
-        envelope(identity, page)
-    task = codex_model.RECORD.file
-    live = record(
-        task(codex_model.record_path("t", "000000000000000d")),
-        task_record("d", claimed),
-    )
-    stale = record(
-        task(codex_model.record_path("t", "000000000000000e")), task_record("e", gone)
-    )
-    history = live.parent / "history"
-    archived_gone = record(task(history / "0000000f.json"), task_record("f", gone))
-    archived_other = record(
-        task(history / "00000010.json"),
-        {"format": codex_model.RECORD.format, "batches": []},
-    )
-    archived_incomplete = record(
-        task(history / "00000012.json"), {"format": codex_model.RECORD.format}
-    )
-    archived_kept = record(task(history / "00000011.json"), task_record("g", claimed))
-    archived_foreign = record(
-        another_shape(history / "00000014.json"),
-        task_record("h", gone, format="leaf-codex-delivery/999"),
-    )
-    held[archived_foreign] = archived_foreign.read_bytes()
-    with cleanup_model.flocked(codex_state_model.delivery_lock_path("t")):
-        assert codex_model.delivery_records("t") == []
-        assert not stale.exists()
-    assert sorted(history.iterdir()) == sorted(
-        [
-            history / live.name,
-            archived_kept,
-            archived_other,
-            archived_incomplete,
-            archived_foreign,
-        ]
-    )
-    assert not archived_gone.exists()
-    codex_model.retire_gone_task_records()
-    assert all(
-        path.exists() for path in (archived_kept, archived_other, archived_incomplete)
-    )
     assert {path: path.read_bytes() for path in held} == held
 
 
-def test_codex_drops_a_record_whose_delivery_it_cannot_read(page_dir):
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "hello"}
-    )
+def freeze_for(page_dir, *events) -> dict:
     with transaction_model.PageTransaction(page_dir) as transaction:
-        append_batch_result_2 = codex_model.append_batch(
-            "handling-test", page_dir, transaction, transaction.events
-        )
-        assert append_batch_result_2 is not None
-        path, _, _ = append_batch_result_2
-    record_3 = codex_model.read_record(path)
-    assert isinstance(record_3, (codex_model.Collecting, codex_model.Offering))
-    payload = codex_model.offer_delivery(path, record_3).payload
-    # The envelope is one a Leaf of another shape froze.
-    envelope = delivery_model.delivery_path(payload["id"])
-    delivery_model.DELIVERY.remove(envelope)
-    cleanup_model.write_json(
-        envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-        {**payload, "format": "leaf-delivery/999"},
-    )
-    with pytest.raises(Refused, match="another Leaf version as leaf-delivery/999"):
-        delivery_model.read_delivery(payload["id"])
-    assert codex_model.delivery_records("handling-test") == []
-
-
-def test_codex_ack_leaves_input_for_the_new_page_owner(page_dir):
-    append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "id": "accepted", "author": "user", "text": "hi"},
-    )
-    delivered = events_model.read_events(page_dir)[-1]
-    successor = record_claim(page_dir, id="successor", harness="codex", agent="Codex")
-    with transaction_model.PageTransaction(page_dir) as page:
-        assert codex_adapter_model.capture_batch("original", page, [delivered])
-    epoch_path, epoch = current_codex_record("original")
-    record_4 = codex_model.read_record(epoch_path)
-    assert isinstance(record_4, (codex_model.Collecting, codex_model.Offering))
-    codex_model.offer_delivery(epoch_path, record_4)
-    epoch = files_model.read_json(codex_model.RECORD.file(epoch_path))
-    epoch.update(state="queued", pending=list(range(len(epoch["batches"]))))
-    cleanup_model.write_json(codex_model.RECORD.file(epoch_path), epoch)
-    batch = epoch["batches"][0]
-
-    codex_model.finish_codex_batch(
-        epoch_path, 0, batch, codex_model.Accepted(0, (batch,), (0,))
-    )
-    codex_model.finish_codex_batch(
-        epoch_path, 0, batch, codex_model.Accepted(0, (batch,), (0,))
-    )
-
-    assert acknowledged_through(page_dir) == 0
-    assert service_model.page_claim(page_dir) == successor
-    pickups = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert pickups == []
+        batch = delivery_model.batch_data(page_dir, transaction, list(events))
+    return delivery_model.record_delivery([batch])
 
 
 @pytest.mark.parametrize(
-    ("leaving", "confirmed"),
+    ("leaving", "recorded"),
     [("restart", True), ("transfer", False), ("end", False)],
 )
-def test_a_codex_ack_holds_while_the_claim_still_names_its_session(
-    page_dir, codex_loop, leaving, confirmed
+@pytest.mark.parametrize("turn", ["took-it", None])
+def test_codex_taking_a_delivery_is_recorded_while_the_claim_names_its_session(
+    page_dir, codex_loop, leaving, recorded, turn
 ):
-    """A restart's new generation leaves the claim naming an older one of the same
-    session, and the ack still lands. Another session's claim or the session's
-    end lets the page go, and the batch retires without advancing the cursor."""
+    """A turn that took a delivery has read it, and Codex's queue has not. A restart's
+    new generation leaves the claim naming an older one of the same
+    session, and the record still lands. Another session's claim or the session's
+    end lets the page go: nothing is written there, and the input waits for whoever
+    holds the page next."""
     codex_loop(page_dir)
-    event = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Taken"}
-    )
-    directory = codex_state_model.delivery_dir("codex-thread")
-    directory.mkdir(parents=True)
-    cleanup_model.write_json(
-        codex_model.RECORD.file(directory / "aaaaaaaaaaaaaaaa.json"),
-        {
-            "format": codex_model.RECORD.format,
-            "state": "queued",
-            "created_at": 1,
-            "pending": [0],
-            "batches": [
-                {
-                    "page": str(page_dir),
-                    "session": "codex-thread",
-                    "threads": [],
-                    "events": [event],
-                }
-            ],
-        },
-    )
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        batch = delivery_model.batch_data(page_dir, transaction, [event])
-    delivery_model.freeze_delivery([batch], delivery_id="aaaaaaaaaaaaaaaa")
+    asked = comment(page_dir, "Taken")
+    payload = freeze_for(page_dir, asked)
     if leaving == "restart":
         sessions_model.ensure_session("codex-thread", {"pid": os.getppid()})
     elif leaving == "transfer":
@@ -841,475 +799,398 @@ def test_a_codex_ack_holds_while_the_claim_still_names_its_session(
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.active_claim is None or leaving == "transfer"
 
-    assert codex_model.recover_codex_acks("codex-thread")
-    assert not codex_records("codex-thread")
-    assert acknowledged_through(page_dir) == (event["seq"] if confirmed else 0)
-    assert [
-        pickup["events"]
-        for pickup in events_model.read_events(page_dir)
-        if pickup["kind"] == "pickup"
-    ] == ([[event["id"]]] if confirmed else [])
+    taken = codex_model.record_taken(payload, "codex-thread", turn)
+
+    assert taken == ([page_dir] if recorded else [])
+    assert acknowledged_through(page_dir) == (asked["seq"] if recorded and turn else 0)
+    phase = "opened" if turn else "queued"
+    assert pickups(page_dir) == ([(phase, turn, [asked["id"]])] if recorded else [])
 
 
-def test_a_reinitialized_page_does_not_starve_later_codex_acks(tmp_path):
+def test_a_replaced_page_does_not_keep_other_pages_from_being_recorded(
+    tmp_path,
+):
     replaced = tmp_path / "a-replaced-page"
     kept = tmp_path / "z-kept-page"
-    for page, event_id in ((replaced, "old"), (kept, "kept")):
+    batches = []
+    for page in (replaced, kept):
         vendoring_model.cmd_init(page)
         record_claim(page, id="codex-thread", harness="codex", agent="Codex")
-        append_carried_log_record(
-            page,
-            # A page error owes no reply, so both pages' inputs share one record,
-            # which carries at most one.
-            {
-                "kind": "error",
-                "id": event_id,
-                "author": "page",
-                "text": "TypeError: x is undefined",
-            },
-        )
-        delivered = events_model.read_events(page)[-1]
+        asked = comment(page)
         with transaction_model.PageTransaction(page) as transaction:
-            assert codex_adapter_model.capture_batch(
-                "codex-thread", transaction, [delivered]
-            )
-    epoch_path, epoch = current_codex_record("codex-thread")
-    record_5 = codex_model.read_record(epoch_path)
-    assert isinstance(record_5, (codex_model.Collecting, codex_model.Offering))
-    codex_model.offer_delivery(epoch_path, record_5)
-    epoch = files_model.read_json(codex_model.RECORD.file(epoch_path))
-    epoch.update(state="queued", pending=list(range(len(epoch["batches"]))))
-    cleanup_model.write_json(codex_model.RECORD.file(epoch_path), epoch)
-
+            batches.append(delivery_model.batch_data(page, transaction, [asked]))
+    payload = delivery_model.record_delivery(batches)
     shutil.rmtree(replaced)
     vendoring_model.cmd_init(replaced)
-    append_carried_log_record(
-        replaced,
-        {
-            "kind": "comment",
-            "id": "replacement",
-            "author": "user",
-            "text": "new page",
-        },
-    )
+    comment(replaced, "new page")
 
-    assert codex_model.recover_codex_acks("codex-thread")
-    assert files_model.read_json(codex_model.RECORD.file(epoch_path))["pending"] == [1]
-    assert codex_model.recover_codex_acks("codex-thread")
-
-    history = codex_model.RECORD.file(epoch_path.parent / "history" / epoch_path.name)
-    assert files_model.read_json(history)["pending"] == []
-    assert acknowledged_through(kept) == 1
-    pickups = [
-        event for event in events_model.read_events(kept) if event["kind"] == "pickup"
-    ]
-    assert [pickup["events"] for pickup in pickups] == [["kept"]]
+    assert codex_model.record_taken(payload, "codex-thread", None) == [kept]
+    assert pickups(replaced) == []
+    assert pickups(kept) == [("queued", None, [asked["id"]])]
 
 
-def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
-    monkeypatch, tmp_path
+def test_a_codex_adapter_with_no_page_left_leaves_only_unheld_coordination_files(
+    monkeypatch,
 ):
-    """Retiring removes readable records whose pages are gone and its own log.
-    A persistent page's records survive, and stable coordination files stay unheld
-    for the next holder."""
+    """Retiring removes the adapter's own log, and leaves its leases for the next."""
     # The suite's hook marks (`isolated_session`) are not records this test makes.
     for session in HOOKED_SESSIONS:
         sessions_model.SESSION_RUNTIME.remove(
             cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
         )
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
-    persistent = tmp_path / "persistent"
-    persistent.mkdir()
-    for task, page, identity in (
-        ("ended-task", tmp_path / "gone", "dddddddddddddddd"),
-        ("codex-thread", persistent, "eeeeeeeeeeeeeeee"),
-    ):
-        delivery_model.delivery_path(identity).parent.mkdir(parents=True, exist_ok=True)
-        delivery_model.DELIVERY.write(
-            delivery_model.delivery_path(identity),
-            {
-                "id": identity,
-                "created_at": 0,
-                "acknowledge": None,
-                "batches": [
-                    {
-                        "page": str(page),
-                        "claim": None,
-                        "through_seq": 1,
-                        "threads": [],
-                        "handling": {},
-                        "events": [],
-                    }
-                ],
-            },
-        )
-        path = codex_model.record_path(task, identity)
-        path.parent.mkdir(parents=True)
-        cleanup_model.write_json(
-            codex_model.RECORD.file(path),
-            {
-                "format": codex_model.RECORD.format,
-                "state": "queued",
-                "created_at": 0,
-                "pending": [],
-                "batches": [
-                    {
-                        "page": str(page),
-                        "session": task,
-                        "events": [{"id": "delivered", "seq": 1}],
-                    }
-                ],
-            },
-        )
+    codex_adapter_model.adapter_log_path("codex-thread").parent.mkdir(
+        parents=True, exist_ok=True
+    )
     codex_adapter_model.adapter_log_path("codex-thread").write_text("started\n")
 
-    assert codex_run_model.run_adapter("codex") == 0
-    kept = codex_state_model.delivery_dir("codex-thread")
-    assert not codex_state_model.delivery_dir("ended-task").exists()
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert not codex_adapter_model.adapter_log_path("codex-thread").exists()
-    coordination = [
-        path for path in cleanup_model.sessions_home().iterdir() if path != kept
-    ]
+    coordination = list(cleanup_model.sessions_home().iterdir())
     assert leases_model.adapter_lease_path("codex-thread") in coordination
     assert all(
         path.is_file() and not leases_model.lock_is_held(path) for path in coordination
     )
-    assert [path.name for path in kept.rglob("*.json")] == [
-        codex_model.RECORD.file(kept / "eeeeeeeeeeeeeeee.json").name
-    ]
 
 
 def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch):
     """A failed start keeps the original error and releases both listening proofs."""
-    harness = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
-    monkeypatch.setattr(codex_run_model, "session_harness", lambda: harness)
 
     def unsupported(_path):
         raise Refused("queue unsupported")
 
     monkeypatch.setattr(codex_run_model, "check_queue_command", unsupported)
     with pytest.raises(Refused, match="queue unsupported"):
-        codex_run_model.run_adapter("codex")
-    assert not leases_model.adapter_is_live(harness.session)
-    assert not leases_model.wait_is_live(None, harness.session)
+        codex_run_model.run_adapter(CODEX_TASK, "codex")
+    assert not leases_model.adapter_is_live(CODEX_TASK.session)
+    assert not leases_model.wait_is_live(None, CODEX_TASK.session)
 
 
-class _NextPass(BaseException):
-    """Ends an adapter's loop from inside its retry boundary, which catches only
-    `Exception`."""
-
-
-@pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "unchanged"])
-def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
-    monkeypatch, tmp_path, installed_copy, replaced
+@pytest.mark.parametrize("answered", [True, False])
+def test_the_adapter_reads_from_the_page_whether_a_comment_still_needs_a_turn(
+    page_dir, task, answered
 ):
-    """Codex replaces its copy by moving it aside and renaming a new one into its
-    path. The adapter the old copy started reads no page after that: it starts its
-    successor through the new copy's launcher once its own leases are gone, while it
-    holds the start lock that keeps a claim from starting another adapter meanwhile,
-    and tries again when the successor refuses. An unreplaced copy goes on."""
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
-    for directory in (".git", ".venv"):
-        (root / directory).mkdir(parents=True)
-    installed_copy(root)
-    monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
-    monkeypatch.setattr(
-        codex_run_model, "held_pages", lambda _session: [tmp_path / "page"]
-    )
-    monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
-    passes = itertools.count()
+    """The agent can answer a comment no hook has handed it, as one it read in `leaf page
+    state`. The adapter saw it arrive while the turn ran, and once the turn ends it asks
+    the page again, so an answered comment opens no turn and an unanswered one does."""
+    begin(task)
+    asked = comment(page_dir)
+    assert not task.adapter.run()
+    if answered:
+        thread_model.post_reply(
+            page_dir, {"parent": asked["id"], "responds": asked["id"]}, "Done."
+        )
+    task.rollout.completed("user-turn")
 
-    def maybe_replace(_session):
-        if next(passes):
-            if replaced:
-                pytest.fail("the adapter went on after Codex replaced its copy")
-            raise _NextPass
-        if replaced:
-            root.rename(tmp_path / "replaced")
-            (root / ".git").mkdir(parents=True)
-        return True
+    task.adapter.run()
+    task.adapter.run()
 
-    monkeypatch.setattr(codex_model, "recover_codex_acks", maybe_replace)
-    refusals = iter([Refused("the new copy's adapter could not reach Codex")])
-    started = []
-
-    @contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        start_lock = codex_adapter_model.adapter_start_lock_path(harness.session)
-        assert leases_model.lock_is_held(start_lock)
-        assert not leases_model.adapter_is_live(harness.session)
-        assert not leases_model.wait_is_live(None, harness.session)
-        started.append((arguments, launcher))
-        if refusal := next(refusals, None):
-            raise refusal
-        yield {}
-
-    monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
-    if not replaced:
-        with pytest.raises(_NextPass):
-            codex_run_model.run_adapter("codex")
-        assert started == []
-        return
-    assert codex_run_model.run_adapter("codex") == 0
-    launcher = (root / "bin" / "leaf").resolve()
-    assert started == [(["codex", "run", "--codex-path", "codex"], launcher)] * 2
+    assert len(task.adapter.queued) == (0 if answered else 1)
+    assert pickups(page_dir) == ([] if answered else [("queued", None, [asked["id"]])])
 
 
-@pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
-def test_codex_tool_hook_delivers_into_the_running_turn_once(
-    page_dir, codex_loop, capsys, monkeypatch, delivery_hook
+@pytest.mark.parametrize("delivery_hook", ["UserPromptSubmit", "PostToolUse", "Stop"])
+def test_a_codex_hook_hands_input_into_the_running_turn_once(
+    page_dir, task, capsys, delivery_hook
 ):
-    """Hook completion offers input; its actual read proves same-turn pickup.
-
-    The idle queue never takes an already-read pointer, and parallel tool hooks
-    cannot recapture its unacknowledged events or emit it twice.
-    """
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    assert not capsys.readouterr().out
-    comment = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Keep the existing layout"},
-    )
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": delivery_hook,
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    output = json.loads(capsys.readouterr().out)
-    context = (
-        output["reason"]
-        if delivery_hook == "Stop"
-        else output["hookSpecificOutput"]["additionalContext"]
-    )
-    [(path, record)] = codex_records("codex-thread")
-    inline = delivery_model.inline_delivery(context)
-    assert inline is not None
-    envelope, after = inline
-    if delivery_hook == "Stop":
-        assert "no delivery adapter" in after
+    """A comment goes whole into the turn that is running or opening, at the first hook
+    that runs, and reads Delivered at once. The task's transcript then shows it reached
+    the model, so no later hook repeats it, the agent has nothing to acknowledge, and the
+    adapter opens no turn for it."""
+    if delivery_hook != "UserPromptSubmit":
+        begin(task)
+        hook("PostToolUse")
+        assert not capsys.readouterr().out
     else:
-        assert after == ""
-    assert envelope == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    assert envelope["ack"] == "required"
-    assert envelope["acknowledge"] == delivery_model.pointer_acknowledgement(path.stem)
-    assert envelope["batches"][0]["events"][0]["id"] == comment["id"]
-    assert (record["state"], record["turn"]) == ("hook", "user-turn")
-    assert not any(
-        event["kind"] == "pickup" for event in events_model.read_events(page_dir)
-    )
-    # Outside the owning task, default read refuses while `--no-ack` leaves the offer.
-    monkeypatch.delenv("CODEX_THREAD_ID")
-    with pytest.raises(Refused, match="no longer owns"):
-        delivery_ack_model.cmd_delivery_read(path.stem)
-    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    assert codex_records("codex-thread")[0][1]["state"] == "hook"
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
+        task.rollout.started("user-turn")
+    asked = comment(page_dir, "Keep the existing layout")
+    assert not task.adapter.run()
+
+    hook(delivery_hook)
+    output = capsys.readouterr().out
+    envelope = inlined(hook_context(output))
+    assert (envelope["ack"], envelope["acknowledge"]) == ("confirmed", None)
+    assert [event["id"] for event in envelope["batches"][0]["events"]] == [asked["id"]]
+    assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
+    assert acknowledged_through(page_dir) == 0
+
+    # Codex runs a hook for each of a step's parallel tool calls.
+    hook("PostToolUse")
     assert not capsys.readouterr().out
-    assert len(codex_records("codex-thread")) == 1
-    delivery_ack_model.cmd_delivery_ack(path.stem)
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
+    task.rollout.hooked(output)
+    hook("PostToolUse")
+    assert not capsys.readouterr().out
+    assert acknowledged_through(page_dir) == asked["seq"]
+    task.rollout.completed("user-turn")
+    assert not task.adapter.run()
+    assert task.adapter.queued == []
+    assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_a_turn_a_crash_left_open_leaves_the_adapter_only_what_it_never_read(
+    page_dir, task, capsys, monkeypatch, read
+):
+    """Codex can die just after a hook hands a comment over, and nothing then says the
+    turn ended. Once the turn has been silent too long to count as running, a comment the
+    transcript doesn't show gets a turn of its own, and one it shows doesn't, since the
+    turn may only be in a long step."""
+    begin(task)
+    asked = comment(page_dir)
+    hook("PostToolUse")
+    output = capsys.readouterr().out
+    if read:
+        task.rollout.hooked(output)
+    assert not task.adapter.run()
+
+    later = datetime.now().astimezone() + timedelta(minutes=20)
+    monkeypatch.setattr(presence_model, "now_iso", later.isoformat)
+
+    assert task.adapter.run() == (not read)
+    assert acknowledged_through(page_dir) == (asked["seq"] if read else 0)
+    assert len(task.adapter.queued) == (0 if read else 1)
+    assert not task.adapter.run()
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_an_interrupted_turn_leaves_the_adapter_only_what_it_never_read(
+    page_dir, task, capsys, read
+):
+    """Codex can drop what a hook printed when the user interrupts it, and no later hook
+    of that turn runs to notice. The adapter reads the transcript once the turn has ended:
+    a comment it shows was read, and one it doesn't show gets a turn of its own."""
+    begin(task)
+    asked = comment(page_dir)
+    hook("PostToolUse")
+    output = capsys.readouterr().out
+    if read:
+        task.rollout.hooked(output)
+    task.rollout.aborted("user-turn")
+    hook("Interrupt")
+
+    assert task.adapter.run() == (not read)
+    assert acknowledged_through(page_dir) == (asked["seq"] if read else 0)
+    assert pickups(page_dir) == [
+        ("opened", "user-turn", [asked["id"]]),
+        *([] if read else [("queued", None, [asked["id"]])]),
     ]
-    assert (pickup["phase"], pickup["session"], pickup["turn"]) == (
-        "opened",
-        "codex-thread",
-        "user-turn",
-    )
-    sessions_model.close_session_turn("codex-thread", "user-turn")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert not queued
+    assert not task.adapter.run()
 
 
 def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
-    page_dir, codex_loop, capsys, monkeypatch
+    page_dir, task, capsys
 ):
     """While the adapter runs, a comment that arrives as the turn ends goes into that
     turn through Stop: the turn the adapter's queue would open instead begins on a
-    pointer Codex shows as the user's own message, so the adapter queues nothing. A
-    task that waits with `leaf wait` has nothing to open a later turn, so its Stop
-    hands the comment over too
-    (`test_codex_tool_hook_delivers_into_the_running_turn_once`)."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    sessions_model.record_hook_seen("codex-thread")
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
+    pointer Codex shows as the user's own message, so the adapter queues nothing."""
+    begin(task)
+    asked = comment(page_dir, "And the footer?")
+    hook("Stop")
+    output = capsys.readouterr().out
+    assert json.loads(output)["decision"] == "block"
+    assert [
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [asked["id"]]
+    record = sessions_model.session_record("codex-thread")
+    assert sessions_model.turn_open(record, "user-turn")
+    assert not task.adapter.run()
+    task.rollout.hooked(output)
+    thread_model.post_reply(
+        page_dir, {"parent": asked["id"], "responds": asked["id"]}, "Done."
     )
-    try:
-        comment = append_carried_log_record(
-            page_dir, {"kind": "comment", "author": "user", "text": "And the footer?"}
-        )
-        # The adapter's watch collects it as it arrives, and holds it back while
-        # the running turn's hooks may still offer it.
-        with transaction_model.PageTransaction(page_dir) as transaction:
-            codex_model.append_batch("codex-thread", page_dir, transaction, [comment])
-        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "Stop",
-                "session_id": "codex-thread",
-                "turn_id": "user-turn",
-            },
-        )
-        answer = json.loads(capsys.readouterr().out)
-        assert answer["decision"] == "block"
-        envelope = inlined(answer["reason"])
-        assert [event["id"] for event in envelope["batches"][0]["events"]] == [
-            comment["id"]
-        ]
-        turn_record_2 = sessions_model.session_record("codex-thread")
-        assert turn_record_2 is not None
-        assert not turn_record_2["turn_closed"]
-        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        delivery_ack_model.cmd_delivery_ack(envelope["id"])
-        [pickup] = [
-            event
-            for event in events_model.read_events(page_dir)
-            if event["kind"] == "pickup"
-        ]
-        assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
-            "opened",
-            "user-turn",
-            [comment["id"]],
-        )
-        assert not queued
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
+    hook("Stop", stop_hook_active=True)
+    assert not capsys.readouterr().out
+    assert not task.adapter.run()
+    assert task.adapter.queued == []
+
+
+LONG_INPUT = "Long input\n" + "漢" * 4000
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
 def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
-    page_dir, codex_loop, capsys, delivery_hook
+    page_dir, task, capsys, delivery_hook
 ):
-    """Codex's native preview must never replace a complete delivery in context."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    text = "Long input\n" + "漢" * 4000
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": text}
+    """Codex's native preview must never replace a complete delivery in context. The turn
+    is pointed at the input once: its later tool steps, each of which renews the turn, say
+    nothing more of it until the agent reads it."""
+    begin(task)
+    asked = comment(page_dir, LONG_INPUT)
+    hook(delivery_hook)
+    context = hook_context(capsys.readouterr().out)
+    delivery_id = pointed(context)
+    assert context == delivery_model.pointer_context(
+        delivery_model.read_delivery(delivery_id)
     )
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": delivery_hook,
-                "session_id": "codex-thread",
-                "turn_id": "user-turn",
-            },
-        )
-        output = json.loads(capsys.readouterr().out)
-        context = (
-            output["reason"]
-            if delivery_hook == "Stop"
-            else output["hookSpecificOutput"]["additionalContext"]
-        )
-        [(path, record)] = codex_records("codex-thread")
-        assert record["state"] == "hook"
-        assert context == delivery_model.pointer_context(
-            delivery_model.read_delivery(path.stem)
-        )
-        assert acknowledged_through(page_dir) == 0
-        reading = delivery_ack_model.cmd_delivery_read(path.stem)
-        assert reading["ack"] == "confirmed"
-        assert reading["batches"][0]["events"][0]["text"] == text
-        assert not codex_records("codex-thread")
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
+    for _ in range(2):
+        hook("PostToolUse")
+        assert not capsys.readouterr().out
+    assert pickups(page_dir) == []
+
+    reading = delivery_ack_model.cmd_delivery_read(delivery_id)
+    assert reading["ack"] == "confirmed"
+    assert reading["batches"][0]["events"][0]["text"] == LONG_INPUT
+    assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
+    assert acknowledged_through(page_dir) == asked["seq"]
 
 
-@pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
-def test_codex_hooks_leave_collected_input_after_ownership_transfers(
-    page_dir, codex_loop, capsys, delivery_hook
+@pytest.mark.parametrize(
+    "text", ["Keep the layout", LONG_INPUT], ids=["inline", "pointer"]
+)
+@pytest.mark.parametrize("beside", ["read_plans", "record_delivery"])
+def test_two_codex_hooks_at_once_hand_a_comment_over_once(
+    page_dir, task, capsys, monkeypatch, text, beside
 ):
-    """A collecting delivery stays inactive after its task loses its last page."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "active")
-    event = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Keep the decision"}
-    )
-    with transaction_model.PageTransaction(page_dir) as tx:
-        codex_model.append_batch("codex-thread", page_dir, tx, [event])
-    record_claim(page_dir, id="successor", harness="codex", agent="Codex")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": delivery_hook,
-            "session_id": "codex-thread",
-            "turn_id": "active",
-        },
-    )
+    """Codex runs a tool hook for each of a step's parallel tool calls. Here the second
+    runs whole while the first is reading the pages (`beside`), or has read them and is
+    about to hand over what it found. Only one of the two hands the comment over, and the
+    turn's later steps say nothing more of it."""
+    begin(task)
+    asked = comment(page_dir, text)
+    paused = getattr(hook_transport_model, beside)
+    printed = []
+
+    def run_the_other_hook(*args, **kwargs):
+        monkeypatch.setattr(hook_transport_model, beside, paused)
+        hook("PostToolUse")
+        printed.append(capsys.readouterr().out)
+        return paused(*args, **kwargs)
+
+    monkeypatch.setattr(hook_transport_model, beside, run_the_other_hook)
+    hook("PostToolUse")
+    printed.append(capsys.readouterr().out)
+
+    assert len(printed) == 2
+    [context] = [hook_context(output) for output in printed if output]
+    inline = delivery_model.inline_delivery(context)
+    envelope = inline[0] if inline else delivery_model.read_delivery(pointed(context))
+    assert [event["id"] for event in envelope["batches"][0]["events"]] == [asked["id"]]
+    hook("PostToolUse")
     assert not capsys.readouterr().out
-    assert codex_records("codex-thread")[0][1]["state"] == "collecting"
-    turn_record_3 = sessions_model.session_record("codex-thread")
-    assert turn_record_3 is not None
-    assert bool(turn_record_3["turn_closed"]) == (delivery_hook == "Stop")
 
 
-def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
-    page_dir, codex_loop, capsys
+def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
+    page_dir, task, capsys, monkeypatch
 ):
-    """The ack proves the reserved turn, rather than whichever turn reads later."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "offered")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Keep the decision"}
+    """A tool call's hook can finish while Stop is about to hand over a comment. That
+    hook hands it over, Stop says nothing, and the check Stop would have made on the
+    agent's running item is still made as the turn ends."""
+    begin(task)
+    declare_work(
+        page_dir, "reading the traces", session="codex-thread", turn="user-turn"
     )
-    hooks_model.cmd_hook(
-        "codex",
-        {"hook_event_name": "Stop", "session_id": "codex-thread", "turn_id": "offered"},
+    comment(page_dir)
+    freeze = hook_transport_model.record_delivery
+    overtaking = []
+
+    def overtaken(batches):
+        monkeypatch.setattr(hook_transport_model, "record_delivery", freeze)
+        hook("PostToolUse")
+        overtaking.append(capsys.readouterr().out)
+        return freeze(batches)
+
+    monkeypatch.setattr(hook_transport_model, "record_delivery", overtaken)
+    hook("Stop")
+    assert not capsys.readouterr().out
+    [handed] = overtaking
+    assert inlined(hook_context(handed))
+    task.rollout.hooked(handed)
+
+    hook("Stop")
+    assert "reading the traces" in hook_context(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    "joined",
+    [
+        "Another plugin asks for tests.\n\n{}",
+        "{}\n\nAnother plugin asks for tests.",
+    ],
+    ids=["Leaf's last", "Leaf's first"],
+)
+@pytest.mark.parametrize("wrapped", ["together", "apart"])
+def test_a_stop_reason_joined_to_another_plugins_still_shows_its_input_was_read(
+    page_dir, task, capsys, joined, wrapped
+):
+    """Codex can hand the model several plugins' Stop reasons in one text. The transcript
+    shows Leaf's among them, so the comment it carried opens no second turn."""
+    begin(task)
+    asked = comment(page_dir, "Is 3 < 4 & 5 > 4?")
+    hook("Stop")
+    reason = json.loads(capsys.readouterr().out)["reason"]
+    if wrapped == "together":
+        text = hook_prompt(joined.format(reason))
+    else:
+        other, leaf_first = "Another plugin asks for tests.", joined.startswith("{}")
+        parts = [reason, other] if leaf_first else [other, reason]
+        text = "".join(map(hook_prompt, parts))
+    task.rollout.write(
+        "response_item",
+        type="message",
+        role="user",
+        content=[{"type": "input_text", "text": text}],
     )
-    capsys.readouterr()
-    [(path, _)] = codex_records("codex-thread")
-    sessions_model.prompt_turn("codex-thread", "newer")
-    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    with pytest.raises(Refused, match="receiving turn"):
-        delivery_ack_model.cmd_delivery_read(path.stem)
-    with pytest.raises(delivery_model.DeliveryRefused, match="receiving turn"):
-        delivery_ack_model.cmd_delivery_ack(path.stem)
-    assert codex_records("codex-thread")[0][1]["state"] == "hook"
-    assert not any(e["kind"] == "pickup" for e in events_model.read_events(page_dir))
+    task.rollout.completed("user-turn")
+
+    for _ in range(2):
+        assert not task.adapter.run()
+    assert task.adapter.queued == []
+    assert acknowledged_through(page_dir) == asked["seq"]
+
+
+def test_a_transcript_confirms_input_only_on_the_page_it_came_from(
+    page_dir, task, capsys, tmp_path
+):
+    """A copy of a page repeats its log, ids included. What the agent read from the page
+    is still unread on the copy, whose thread is another one to answer."""
+    begin(task)
+    asked = comment(page_dir)
+    copy = tmp_path / "copy"
+    shutil.copytree(page_dir, copy)
+    hook("PostToolUse")
+    output = capsys.readouterr().out
+    record_claim(copy, id="codex-thread", harness="codex", agent="Codex")
+    task.rollout.hooked(output)
+
+    delivery_model.confirm_entered(
+        task.adapter.harness, {"transcript_path": str(task.rollout.path)}
+    )
+
+    assert acknowledged_through(page_dir) == asked["seq"]
+    assert acknowledged_through(copy) == 0
+    assert pickups(copy) == []
+
+
+@pytest.mark.parametrize("ending", ["Stop", "Interrupt"])
+def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
+    page_dir, task, capsys, ending
+):
+    """Input a turn was pointed at and never read opens a turn of its own. Stop points at
+    it once more first, since a turn that ends on it needs no message in the user's name,
+    and a turn that leaves it unread again ends."""
+    begin(task)
+    asked = comment(page_dir, LONG_INPUT)
+    hook("PostToolUse")
+    assert pointed(hook_context(capsys.readouterr().out))
+    if ending == "Stop":
+        hook("Stop")
+        assert pointed(hook_context(capsys.readouterr().out))
+        hook("PostToolUse")
+        hook("Stop", stop_hook_active=True)
+    else:
+        hook("Interrupt")
+    assert not capsys.readouterr().out
+    assert sessions_model.turn_closed(sessions_model.session_record("codex-thread"))
+    # A late tool hook cannot reopen the turn or point at the input again.
+    hook("PostToolUse")
+    assert not capsys.readouterr().out
+
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    [queued] = task.adapter.queued
+    [batch] = delivery_model.read_delivery(queued)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"]]
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
 
 
 @pytest.mark.parametrize(
@@ -1317,161 +1198,85 @@ def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
     [("PostToolUse", True), ("Stop", True), ("Stop", False)],
 )
 def test_codex_resume_without_input_delivers_in_its_first_hook(
-    page_dir, codex_loop, capsys, monkeypatch, tmp_path, delivery_hook, prior_step
+    page_dir, task, capsys, delivery_hook, prior_step
 ):
     """Native turn starts cover resumes that produce no UserPromptSubmit hook.
 
-    The watcher reads that start before reserving the queue, even while the
+    The adapter reads that start before it offers anything, even while the
     resumed turn's first command is running or its first boundary is Stop. Late
     old callbacks and transcript lag cannot replace that provider identity or
     reopen a closed one.
     """
-    codex_loop(page_dir)
-    source = tmp_path / "rollout.jsonl"
-    source.write_text(
-        json.dumps({"type": "session_meta", "payload": {"id": "codex-thread"}}) + "\n"
-    )
-
-    def append(kind, turn, *, partial=False):
-        line = json.dumps(
-            {
-                "type": "event_msg",
-                "timestamp": cleanup_model.now_iso(),
-                "payload": {"type": kind, "turn_id": turn},
-            }
+    rollout = task.rollout
+    begin(task, "prior")
+    if not prior_step:
+        sessions_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file("codex-thread", sessions_model.RUNTIME_SUFFIX)
         )
-        with source.open("a") as stream:
-            stream.write(line if partial else line + "\n")
-
-    append("task_started", "prior")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "UserPromptSubmit",
-            "session_id": "codex-thread",
-            "turn_id": "prior",
-            "transcript_path": str(source),
-        },
-    )
-    capsys.readouterr()
-    if prior_step:
-        sessions_model.record_hook_seen("codex-thread")
-    with source.open("a") as stream:
-        stream.write(
-            json.dumps({"type": "response_item", "payload": {"output": "x" * 150_000}})
-            + "\n"
-        )
-    append("turn_aborted", "prior")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "Interrupt",
-            "session_id": "codex-thread",
-            "turn_id": "prior",
-        },
-    )
-    capsys.readouterr()
-    append("task_started", "resumed", partial=True)
+    rollout.write("response_item", output="x" * 150_000)
+    rollout.aborted("prior")
+    hook("Interrupt", "prior")
     before = sessions_model.session_record("codex-thread")
+    with rollout.path.open("a") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "type": "event_msg",
+                    "timestamp": cleanup_model.now_iso(),
+                    "payload": {"type": "task_started", "turn_id": "resumed"},
+                }
+            )
+        )
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == before
-    with source.open("a") as stream:
+    with rollout.path.open("a") as stream:
         stream.write("\n")
     # Hooks start cold in separate processes; their ordering proof must also
     # work without the resident adapter's earlier source reading.
     codex_transcript_model.transcript_turns.cache_clear()
-    comment = append_carried_log_record(
-        page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "Keep the earlier decision",
-        },
-    )
-    monkeypatch.setattr(
-        codex_adapter_model,
-        "queue_delivery",
-        lambda *_: pytest.fail("resumed turn was queued"),
-    )
+    asked = comment(page_dir, "Keep the earlier decision")
     if prior_step:
-        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        turn_record_4 = sessions_model.session_record("codex-thread")
-        assert turn_record_4 is not None
-        assert turn_record_4["turn"] == "resumed"
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "prior",
-        },
-    )
-    assert not capsys.readouterr().out
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": delivery_hook,
-                "session_id": "codex-thread",
-                "turn_id": "resumed",
-            },
+        assert not task.adapter.run()
+        assert sessions_model.turn_open(
+            sessions_model.session_record("codex-thread"), "resumed"
         )
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
-    offer = json.loads(capsys.readouterr().out)
-    [(path, _)] = codex_records("codex-thread")
-    context = delivery_model.inline_context(
-        delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
+    hook("PostToolUse", "prior")
+    assert not capsys.readouterr().out
+    hook(delivery_hook, "resumed")
+    output = capsys.readouterr().out
+    assert [
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [asked["id"]]
+    assert sessions_model.turn_open(
+        sessions_model.session_record("codex-thread"), "resumed"
     )
-    if delivery_hook == "Stop":
-        assert offer == {"decision": "block", "reason": context}
-    else:
-        assert offer["hookSpecificOutput"]["additionalContext"] == context
-    turn_record_5 = sessions_model.session_record("codex-thread")
-    assert turn_record_5 is not None
-    assert turn_record_5["turn_closed"] is None
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    delivery_ack_model.cmd_delivery_read(path.stem)
-    [pickup] = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
-    assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
-        "opened",
-        "resumed",
-        [comment["id"]],
-    )
-    append("task_complete", "prior")
-    sync_transcript_turn_result = codex_transcript_model.sync_transcript_turn(
-        "codex-thread"
-    )
-    assert sync_transcript_turn_result is not None
-    assert sync_transcript_turn_result["turn_closed"] is None
-    append("task_complete", "resumed")
+    assert not task.adapter.run()
+    assert pickups(page_dir) == [("opened", "resumed", [asked["id"]])]
+    rollout.hooked(output)
+    rollout.completed("prior")
+    reading = codex_transcript_model.sync_transcript_turn("codex-thread")
+    assert sessions_model.turn_open(reading, "resumed")
+    rollout.completed("resumed")
     codex_transcript_model.transcript_turns.cache_clear()
     closed = codex_transcript_model.sync_transcript_turn("codex-thread")
-    assert closed is not None
-    assert closed["turn_closed"] is not None
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "resumed",
-        },
-    )
+    assert sessions_model.turn_closed(closed, "resumed")
+    hook("PostToolUse", "resumed")
     assert sessions_model.session_record("codex-thread") == closed
+    assert not task.adapter.run()
+    assert task.adapter.queued == []
     # A newer prompt can precede its native transcript append.
     newest = sessions_model.prompt_turn("codex-thread", "newest")
     codex_transcript_model.transcript_turns.cache_clear()
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == newest
-    foreign = tmp_path / "other.jsonl"
-    foreign.write_text(source.read_text().replace('"codex-thread"', '"other-session"'))
+    foreign = rollout.path.with_name("other.jsonl")
+    foreign.write_text(
+        rollout.path.read_text().replace('"codex-thread"', '"other-session"')
+    )
     assert (
         codex_transcript_model.sync_transcript_turn("codex-thread", foreign) == newest
     )
     # Replacing the source with an earlier prefix is another lagging reading,
     # rather than proof that the new prompt ended or moved backwards.
-    source.write_text("\n".join(source.read_text().splitlines()[:2]) + "\n")
+    rollout.path.write_text("\n".join(rollout.path.read_text().splitlines()[:2]) + "\n")
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == newest
 
 
@@ -1479,7 +1284,7 @@ def test_codex_tool_hook_reads_a_quiet_page_without_the_page_model(
     page_dir, codex_loop
 ):
     """Codex runs its tool hook after every tool call, so where the task's page holds
-    no new input the hook reads the claim, the log and the delivery records without
+    no new input the hook reads the claim, the log and the transcript without
     importing the page model and its validators, which cost about 70 ms of CPU a
     call (measured on macOS). Input to deliver may import them, as may the status
     check each renewal interval (`sessions.take_status_check`), which this
@@ -1505,44 +1310,6 @@ cmd_hook(
     )
     offer, _ = fresh_imports(program)
     assert json.loads(offer)["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
-
-
-def test_codex_tool_hook_offers_only_what_the_cursor_has_not_passed(
-    page_dir, codex_loop, capsys
-):
-    """A comment the adapter queued as the task's next message, which its ack
-    passed, is the queue's: the running turn's tool hook offers the newer comment
-    alone, never the queued one again beside it."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    queued = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "First, queued"}
-    )
-    with transaction_model.PageTransaction(page_dir) as page:
-        [event] = [e for e in page.events if e["id"] == queued["id"]]
-        delivery_model.record_pickup(
-            page, [event], phase="queued", session="codex-thread", turn=None
-        )
-        delivery_model.record_ack(page, event["seq"])
-    newer = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Second, new"}
-    )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    assert [
-        event["id"]
-        for batch in inlined(context)["batches"]
-        for event in batch["events"]
-    ] == [newer["id"]]
 
 
 def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
@@ -1579,125 +1346,53 @@ def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
 def test_a_page_claimed_mid_turn_keeps_its_first_comment_for_the_tool_hook(
     page_dir, codex_loop, capsys, monkeypatch
 ):
-    """Capture before the first page-bound tool hook still delivers in this turn."""
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "UserPromptSubmit",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
+    """A comment that comes before the first tool hook since the page was claimed still
+    enters this turn."""
+    hook("UserPromptSubmit")
+    hook("PostToolUse")
     codex_loop(page_dir)
-    comment = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Change this before finishing"},
-    )
-    with transaction_model.PageTransaction(page_dir) as page:
-        assert codex_adapter_model.capture_batch("codex-thread", page, [comment])
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert not queued
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    [(path, record)] = codex_records("codex-thread")
-    assert inlined(
-        json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
-    ) == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    assert (record["state"], record["turn"]) == ("hook", "user-turn")
-    delivery_ack_model.cmd_delivery_read(path.stem)
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
-        "opened",
-        "user-turn",
-        [comment["id"]],
-    )
+    adapter = Adapter(monkeypatch)
+    try:
+        asked = comment(page_dir, "Change this before finishing")
+        assert not adapter.run()
+        hook("PostToolUse")
+        assert [
+            event["id"]
+            for event in inlined(hook_context(capsys.readouterr().out))["batches"][0][
+                "events"
+            ]
+        ] == [asked["id"]]
+        assert adapter.queued == []
+        assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
+    finally:
+        adapter.stop()
 
 
-def _comment_before_the_first_tool_step(
-    page_dir, codex_loop, monkeypatch, tmp_path, observed
-):
-    """A comment captured while a queue adapter's task runs a turn whose first tool
-    step hasn't come, with the pointers the adapter has queued and a function that
-    appends a turn's start or end to the task's Codex transcript.
+def _comment_before_the_first_tool_step(page_dir, task, observed) -> dict:
+    """A comment that arrives while the task runs a turn whose first tool step hasn't
+    come, which the adapter leaves to the turn's hooks.
 
     `observed` is how Leaf learned the turn started: its prompt hook, or, where no
     hook has run yet since an earlier instance ended, as when the desktop app has
     unloaded an idle chat (`sessions.end_harness_instance`), Codex's transcript, which
     that earlier instance's hooks named."""
-    codex_loop(page_dir)
-    source = tmp_path / "rollout.jsonl"
-    source.write_text(
-        json.dumps({"type": "session_meta", "payload": {"id": "codex-thread"}}) + "\n"
-    )
-
-    def append(kind: str, turn: str) -> None:
-        line = {
-            "type": "event_msg",
-            "timestamp": cleanup_model.now_iso(),
-            "payload": {"type": kind, "turn_id": turn},
-        }
-        with source.open("a") as stream:
-            stream.write(json.dumps(line) + "\n")
-
-    def prompt(turn: str) -> None:
-        append("task_started", turn)
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "UserPromptSubmit",
-                "session_id": "codex-thread",
-                "turn_id": turn,
-                "transcript_path": str(source),
-            },
-        )
-
     if observed == "prompt":
-        prompt("user-turn")
+        begin(task)
     else:
-        prompt("earlier-turn")
-        append("task_complete", "earlier-turn")
+        begin(task, "earlier-turn")
+        task.rollout.completed("earlier-turn")
         codex_transcript_model.sync_transcript_turn("codex-thread")
         sessions_model.SESSION_RUNTIME.remove(
             cleanup_model.session_file("codex-thread", sessions_model.RUNTIME_SUFFIX)
         )
-        append("task_started", "user-turn")
-    comment = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Rename the column"}
+        task.rollout.started("user-turn")
+    asked = comment(page_dir, "Rename the column")
+    assert not task.adapter.run()
+    assert sessions_model.turn_open(
+        sessions_model.session_record("codex-thread"), "user-turn"
     )
-    with transaction_model.PageTransaction(page_dir) as page:
-        assert codex_adapter_model.capture_batch("codex-thread", page, [comment])
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    turn_record_6 = sessions_model.session_record("codex-thread")
-    assert turn_record_6 is not None
-    assert turn_record_6["turn"] == "user-turn"
-    assert not queued
-    return comment, queued, append
+    assert task.adapter.queued == []
+    return asked
 
 
 @pytest.mark.parametrize(
@@ -1705,65 +1400,33 @@ def _comment_before_the_first_tool_step(
     [("prompt", "PostToolUse"), ("prompt", "Stop"), ("transcript", "PostToolUse")],
 )
 def test_a_comment_before_a_turns_first_tool_step_enters_that_turn(
-    page_dir, codex_loop, capsys, monkeypatch, tmp_path, observed, boundary
+    page_dir, task, capsys, observed, boundary
 ):
     """On the queue route the adapter leaves a running turn's input to its hooks
     from the turn's start, so a comment that arrives before the first tool step
     enters at that step, or at Stop in a turn that runs none, rather than opening
     a turn of its own on a message in the user's name. That holds where the
     transcript shows the turn before its prompt hook has run."""
-    lease = adapter_lease("codex-thread")
-    try:
-        comment, queued, _ = _comment_before_the_first_tool_step(
-            page_dir, codex_loop, monkeypatch, tmp_path, observed
-        )
-        capsys.readouterr()
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": boundary,
-                "session_id": "codex-thread",
-                "turn_id": "user-turn",
-            },
-        )
-        [(path, record)] = codex_records("codex-thread")
-        assert (record["state"], record["turn"]) == ("hook", "user-turn")
-        assert capsys.readouterr().out
-        delivery_ack_model.cmd_delivery_ack(path.stem)
-        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        assert not queued
-        [pickup] = [
-            event
-            for event in events_model.read_events(page_dir)
-            if event["kind"] == "pickup"
-        ]
-        assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
-            "opened",
-            "user-turn",
-            [comment["id"]],
-        )
-    finally:
-        leases_model.release_lease(lease)
+    asked = _comment_before_the_first_tool_step(page_dir, task, observed)
+    capsys.readouterr()
+    hook(boundary)
+    task.rollout.hooked(capsys.readouterr().out)
+    assert not task.adapter.run()
+    assert task.adapter.queued == []
+    assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
 
 
 def test_a_comment_left_to_a_turn_whose_hooks_never_run_is_queued_as_it_ends(
-    page_dir, codex_loop, monkeypatch, tmp_path
+    page_dir, task
 ):
     """A turn whose hooks never run still ends in Codex's transcript, which the
     queue adapter reads, so the comment it held back is queued then, when a
     pointer queued at once would have opened its own turn too."""
-    comment, queued, append = _comment_before_the_first_tool_step(
-        page_dir, codex_loop, monkeypatch, tmp_path, "transcript"
-    )
-    append("task_complete", "user-turn")
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert len(queued) == 1
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert (pickup["phase"], pickup["events"]) == ("queued", [comment["id"]])
+    asked = _comment_before_the_first_tool_step(page_dir, task, "transcript")
+    task.rollout.completed("user-turn")
+    assert task.adapter.run()
+    assert len(task.adapter.queued) == 1
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
 
 
 @pytest.mark.parametrize("ending", ["Stop", "Interrupt"])
@@ -1822,212 +1485,92 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
     assert claim_record_6["turn"] == "user-turn"
 
 
-def test_a_late_codex_tool_hook_cannot_replace_a_newer_turn(page_dir, codex_loop):
-    """An old async callback neither captures input nor reopens its ended turn."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "old-turn")
-    old = sessions_model.session_record("codex-thread")
-    sessions_model.close_session_turn("codex-thread", "old-turn")
-    sessions_model.close_session_turn("codex-thread", "old-turn")
-    sessions_model.prompt_turn("codex-thread", "new-turn")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "For the new turn"}
+def test_a_late_codex_tool_hook_cannot_replace_a_newer_turn(page_dir, task, capsys):
+    """An old async callback neither takes input nor reopens its ended turn."""
+    begin(task, "old-turn")
+    task.rollout.completed("old-turn")
+    hook("Stop", "old-turn")
+    begin(task, "new-turn")
+    comment(page_dir, "For the new turn")
+    hook("PostToolUse", "old-turn")
+    hook("Stop", "old-turn")
+    assert not capsys.readouterr().out
+    assert pickups(page_dir) == []
+    assert sessions_model.turn_open(
+        sessions_model.session_record("codex-thread"), "new-turn"
     )
-    assert codex_model.offer_hook_delivery("codex-thread", old) == (None, old)
-    sessions_model.close_session_turn("codex-thread", "old-turn")
-    claim_record_7 = service_model.page_claim(page_dir)
-    assert claim_record_7 is not None
-    assert claim_record_7["turn"] == "new-turn"
-    assert sessions_model.turn_open(sessions_model.session_record("codex-thread"))
-    assert not codex_records("codex-thread")
 
 
-def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
-    page_dir, codex_loop, monkeypatch
+@pytest.mark.parametrize("newer", ["prompt", "step"])
+def test_a_turn_that_moves_while_the_adapter_reads_takes_the_input_itself(
+    page_dir, task, capsys, monkeypatch, newer
 ):
-    """Route reservation rechecks a tool renewal even within the same turn.
+    """The adapter finds the task idle, or its turn gone quiet, and then a prompt or a
+    tool step comes before it has offered what waits. That turn's hook hands the input
+    over, so the adapter queues nothing beside it."""
+    begin(task)
+    if newer == "prompt":
+        task.rollout.completed("user-turn")
+    asked = comment(page_dir, "Before you finish")
+    waiting = codex_adapter_model.waiting_delivery
 
-    A queue offer that saw stale activity pauses before taking its delivery lock;
-    a fresh hook step renews the claim and offers the pointer in that interval.
-    """
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    sessions_model.record_hook_seen("codex-thread")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Before you finish"}
-    )
-    prompts = []
+    def read_then_moved(session_id):
+        payload = waiting(session_id)
+        if newer == "prompt":
+            begin(task, "next-turn")
+        else:
+            hook("PostToolUse")
+        return payload
 
-    def stale_activity(session_id):
-        prompt, _ = codex_model.offer_hook_delivery(
-            session_id, sessions_model.session_record(session_id)
-        )
-        prompts.append(prompt)
-
-    monkeypatch.setattr(codex_adapter_model, "delivery_turn", stale_activity)
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert prompts[0] is not None
-    assert not queued
-    [(path, record)] = codex_records("codex-thread")
-    assert record["state"] == "hook"
-    delivery_ack_model.cmd_delivery_read(path.stem)
-    assert not codex_records("codex-thread")
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert (pickup["phase"], pickup["turn"]) == ("opened", "user-turn")
+    with monkeypatch.context() as moving:
+        moving.setattr(codex_adapter_model, "waiting_delivery", read_then_moved)
+        if newer == "step":
+            moving.setattr(
+                codex_adapter_model, "session_turn_running", lambda _session: False
+            )
+        assert not task.adapter.run()
+    assert inlined(hook_context(capsys.readouterr().out))
+    assert not task.adapter.run()
+    assert task.adapter.queued == []
+    turn = "next-turn" if newer == "prompt" else "user-turn"
+    assert pickups(page_dir) == [("opened", turn, [asked["id"]])]
 
 
 @pytest.mark.parametrize("loss", ["transfer", "remove"])
 def test_a_codex_hook_read_survives_page_loss_after_offer(
-    page_dir, codex_loop, tmp_path, loss
+    page_dir, task, capsys, tmp_path, loss
 ):
-    """A lost batch page cannot prevent the ack of the envelope's healthy sibling."""
+    """A lost page cannot keep a pointer's healthy sibling from being acknowledged."""
     sibling = tmp_path / "sibling"
     shutil.copytree(page_dir, sibling)
-    codex_loop(page_dir)
-    codex_loop(sibling)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    sessions_model.record_hook_seen("codex-thread")
-    comment = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Retain this input"}
-    )
-    settled = append_carried_log_record(
-        sibling, {"kind": "comment", "author": "user", "text": "Already settled"}
-    )
-    thread_model.post_reply(
-        sibling, {"parent": settled["id"], "responds": settled["id"]}, "Settled."
-    )
-    resolved = append_carried_log_record(
-        sibling, {"kind": "resolve", "author": "user", "thread": settled["id"]}
-    )
-    acknowledge_through(sibling, settled["seq"])
-    codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    [(path, record)] = codex_records("codex-thread")
-    assert len(record["batches"]) == 2
+    record_claim(sibling, id="codex-thread", harness="codex", agent="Codex")
+    begin(task)
+    asked = comment(page_dir, LONG_INPUT)
+    beside = comment(sibling, "On the other page")
+    hook("PostToolUse")
+    delivery_id = pointed(hook_context(capsys.readouterr().out))
+    assert len(delivery_model.read_delivery(delivery_id)["batches"]) == 2
     if loss == "transfer":
         record_claim(page_dir, id="successor", harness="codex", agent="Codex")
     else:
         shutil.rmtree(page_dir)
-    envelope = delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    with pytest.raises(delivery_model.DeliveryRefused, match="no longer owns"):
-        delivery_ack_model.cmd_delivery_ack(path.stem)
-    assert {
-        event["id"] for batch in envelope["batches"] for event in batch["events"]
-    } == {comment["id"], resolved["id"]}
+    with pytest.raises(Refused):
+        delivery_ack_model.cmd_delivery_ack(delivery_id)
     if loss == "transfer":
-        claim_record_8 = service_model.page_claim(page_dir)
-        assert claim_record_8 is not None
-        assert claim_record_8["id"] == "successor"
-        assert acknowledged_through(page_dir) == 0
-        assert not any(
-            event["kind"] == "pickup" for event in events_model.read_events(page_dir)
-        )
-    assert acknowledged_through(sibling) == resolved["seq"]
-    assert not codex_records("codex-thread")
-    [pickup] = [
-        event
-        for event in events_model.read_events(sibling)
-        if event["kind"] == "pickup"
-    ]
-    assert (pickup["phase"], pickup["turn"]) == ("opened", "user-turn")
-
-
-@pytest.mark.parametrize("ending", ["Stop", "Interrupt"])
-def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
-    page_dir, codex_loop, capsys, monkeypatch, ending
-):
-    """A hook finishing too late never loses input or falsely records pickup."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    sessions_model.record_hook_seen("codex-thread")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "One more question"}
-    )
-    offered, _ = codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    [(path, _)] = codex_records("codex-thread")
-    lease = adapter_lease("codex-thread")
-    lease_path = leases_model.waiter_lease_path(page_dir, "codex-thread")
-    assert lease_path is not None
-    waiter = leases_model.take_wait_lease(lease_path)
-    assert waiter
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": ending,
-                "session_id": "codex-thread",
-                "turn_id": "user-turn",
-            },
-        )
-        assert not capsys.readouterr().out
-        assert codex_state_model.delivery_turn("codex-thread") is None
-        # A late tool hook cannot reopen the turn or duplicate the pointer.
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "PostToolUse",
-                "session_id": "codex-thread",
-                "turn_id": "user-turn",
-            },
-        )
-        assert not capsys.readouterr().out
-        queued = []
-        monkeypatch.setattr(
-            codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-        )
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        assert offered is not None
-        assert delivery_model.reader_envelope(
-            offered.payload
-        ) == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-        assert [args[2] for args in queued] == [
-            delivery_model.delivery_pointer_xml(offered.payload["id"])
-        ]
-        assert not codex_model.recover_codex_acks("codex-thread")
-        pickups = [
-            event
-            for event in events_model.read_events(page_dir)
-            if event["kind"] == "pickup"
-        ]
-        assert [(event["phase"], event["turn"]) for event in pickups] == [
-            ("queued", None)
-        ]
-        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        assert not codex_model.RECORD.file(path).exists()
-    finally:
-        leases_model.release_lease(lease)
-        leases_model.release_lease(waiter)
+        claim = service_model.page_claim(page_dir)
+        assert claim is not None and claim["id"] == "successor"
+        assert acknowledged_through(page_dir) < asked["seq"]
+        assert pickups(page_dir) == []
+    assert acknowledged_through(sibling) == beside["seq"]
+    assert pickups(sibling) == [("opened", "user-turn", [beside["id"]])]
 
 
 @pytest.mark.parametrize("wake", ["ok", "failed", "terminal"])
 def test_desktop_wake_follows_queue_acceptance_without_resending(
-    page_dir, codex_loop, monkeypatch, capsys, wake
+    page_dir, task, monkeypatch, capsys, wake
 ):
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Wake the chat"}
-    )
-    codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    [(path, _)] = codex_records("codex-thread")
-    sessions_model.close_session_turn("codex-thread", "user-turn")
-    queued, opened = [], []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
+    asked = comment(page_dir, "Wake the chat")
+    opened = []
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setenv(
         "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
@@ -2035,21 +1578,18 @@ def test_desktop_wake_follows_queue_acceptance_without_resending(
     )
 
     def open_app(arguments, **kwargs):
-        # A failed wake must leave the accepted delivery intact, so the next
-        # adapter pass cannot send its pointer a second time.
-        record = files_model.read_json(
-            codex_model.RECORD.file(path.parent / "history" / path.name)
-        )
-        assert record["state"] == "queued"
+        # The page says the queue has the input before the wake, so a failed wake
+        # cannot have the next pass send its pointer a second time.
+        assert pickups(page_dir) == [("queued", None, [asked["id"]])]
         opened.append(arguments)
         if wake == "failed":
             raise subprocess.CalledProcessError(1, arguments)
         return subprocess.CompletedProcess(arguments, 0)
 
     monkeypatch.setattr(subprocess, "run", open_app)
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert len(queued) == 1
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    assert len(task.adapter.queued) == 1
     assert opened == (
         []
         if wake == "terminal"
@@ -2058,471 +1598,306 @@ def test_desktop_wake_follows_queue_acceptance_without_resending(
     assert ("input remains queued" in capsys.readouterr().err) == (wake == "failed")
 
 
-@contextmanager
-def desktop_router(monkeypatch, home: Path, answers: dict):
-    """Serve the Codex desktop app's IPC router for one connection under `home`, a
-    `socket_dir` short enough to hold its socket, as it was observed
-    in app 26.1029 (`codex_desktop.py`): each message a length and JSON, `initialize`
-    answered with a client id, and every answer preceded by another client's traffic.
-    `answers` maps a method to its response fields, or to any other JSON value, which
-    is sent as the whole frame. A method it omits gets silence, as the app's router
-    gives a chat nobody owns. Yield the requests received."""
-    requests = []
+def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
+    page_dir, task, tmp_path, capsys
+):
+    """A page can go to another session before the agent reads a pointer to it and to a
+    second page. Leaf acknowledges the second page's comment, so the agent is shown it,
+    with a note of what was refused. A later turn that opens on the same pointer is told
+    that too, and that an earlier turn took the second page's comment."""
+    other = tmp_path / "other"
+    vendoring_model.cmd_init(other)
+    record_claim(other, id="codex-thread", harness="codex", agent="Codex")
+    begin(task)
+    batches = []
+    for page in (page_dir, other):
+        asked = comment(page)
+        with transaction_model.PageTransaction(page) as transaction:
+            batches.append(delivery_model.batch_data(page, transaction, [asked]))
+    payload = delivery_model.record_delivery(batches)
+    record_claim(page_dir, id="another-session", harness="codex", agent="Codex")
+    capsys.readouterr()
 
-    def serve(listener):
-        connection, _ = listener.accept()
-        with connection, connection.makefile("rb") as stream:
+    reading = delivery_ack_model.cmd_delivery_read(payload["id"])
 
-            def send(message):
-                data = json.dumps(message).encode()
-                connection.sendall(len(data).to_bytes(4, "little") + data)
+    assert reading["batches"] == payload["batches"][1:]
+    [noted] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert noted["code"] == "delivery-partly-acknowledged"
+    assert str(page_dir) in noted["text"]
+    assert acknowledged_through(page_dir) == 0
+    assert acknowledged_through(other) == asked["seq"]
 
-            while header := stream.read(4):
-                request = json.loads(stream.read(int.from_bytes(header, "little")))
-                requests.append(request)
-                send({"type": "broadcast", "method": "client-status-changed"})
-                answer = (
-                    {"resultType": "success", "result": {"clientId": "client-7"}}
-                    if request["method"] == "initialize"
-                    else answers.get(request["method"])
-                )
-                if isinstance(answer, dict):
-                    send(
-                        {
-                            "type": "response",
-                            "requestId": request["requestId"],
-                            **answer,
-                        }
-                    )
-                elif answer is not None:
-                    send(answer)
-
-    monkeypatch.setenv("CODEX_HOME", str(home))
-    (home / "ipc").mkdir()
-    with socket.socket(socket.AF_UNIX) as listener:
-        listener.bind(str(home / "ipc" / "ipc.sock"))
-        listener.listen()
-        server = threading.Thread(target=serve, args=(listener,), daemon=True)
-        server.start()
-        yield requests
-        server.join(timeout=STATED_TIMEOUT)
-
-
-OWNED = {
-    "resultType": "success",
-    "handledByClientId": "window",
-    "result": {"supportsUntrustedAppInput": True},
-}
-STARTED = {
-    "resultType": "success",
-    "result": {"result": {"turn": {"id": "desktop-turn"}}},
-}
-
-
-@pytest.fixture
-def idle_desktop_chat(page_dir, codex_loop, monkeypatch, tmp_path):
-    """A desktop chat holding one offered update, its turn over, and its transcript.
-    Its `transcript(kind, at=None, **payload)` appends a record there, written now
-    or at the datetime `at`, and `tool_output(turn, output)` appends the record of a
-    `leaf_delivery` tool output entering `turn`. It also gathers what the
-    two older routes would have done: messages `queued` and deep links `opened`."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Wake the chat"}
-    )
-    codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    sessions_model.close_session_turn("codex-thread", "user-turn")
-    source = tmp_path / "rollout.jsonl"
-    ordinals = itertools.count()
-
-    def transcript(kind, at=None, **payload):
-        # Codex stamps each record in UTC to the millisecond, with a `Z`.
-        written = (at or datetime.now(UTC)).astimezone(UTC)
-        record = {
-            "timestamp": written.isoformat(timespec="milliseconds").replace(
-                "+00:00", "Z"
-            ),
-            "ordinal": next(ordinals),
-            "type": kind,
-            "payload": payload,
-        }
-        with source.open("a") as stream:
-            stream.write(json.dumps(record) + "\n")
-
-    def tool_output(turn, output):
-        # The fields of the record the app's bundled Codex wrote for a tool output,
-        # which `notes/codex-integration.md` holds.
-        written = datetime.now(UTC)
-        at_ms = int(written.timestamp() * 1000)
-        transcript(
-            "event_msg",
-            at=written,
-            type="item_completed",
-            thread_id="codex-thread",
-            turn_id=turn,
-            item={
-                "type": "FunctionCallOutput",
-                "id": f"fco_{turn}",
-                "name": "leaf_delivery",
-                "output": output,
-            },
-            started_at_ms=at_ms,
-            completed_at_ms=at_ms,
-        )
-
-    transcript("session_meta", id="codex-thread")
-    transcript("event_msg", type="task_started", turn_id="user-turn")
-    transcript("event_msg", type="task_complete", turn_id="user-turn")
-    session = sessions_model.session_record("codex-thread")
-    assert session is not None
-    sessions_model.write_session({**session, "transcript_path": str(source)})
-    chat = SimpleNamespace(
-        queued=[], opened=[], transcript=transcript, tool_output=tool_output
-    )
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: chat.queued.append(args)
-    )
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop")
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda arguments, **kwargs: (
-            chat.opened.append(arguments) or subprocess.CompletedProcess(arguments, 0)
-        ),
-    )
-    return chat
-
-
-def desktop_pickups(page_dir):
-    return [
-        (event["phase"], event["turn"], event.get("failure"))
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
+    [repeat, refused] = _read_in("second-turn", payload["id"], capsys)
+    assert refused["code"] == "delivery-partly-acknowledged"
+    assert repeat["code"] == "delivery-repeated"
+    assert repeat["values"]["answers"] == [
+        f"`leaf thread reply {delivered_ref(other, asked['id'])}`"
     ]
 
 
-def test_an_open_desktop_chat_takes_input_with_no_message_in_the_users_name(
-    page_dir, idle_desktop_chat, monkeypatch, socket_dir
-):
-    chat = idle_desktop_chat
-    [(path, _)] = codex_records("codex-thread")
-    payload = delivery_model.read_delivery(path.stem)
-    with desktop_router(
-        monkeypatch,
-        socket_dir,
-        {"thread-owner-discovery": OWNED, "thread-follower-start-turn": STARTED},
-    ) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+def queue_prompt(delivery_id: str) -> str:
+    """The message Codex's queue opens a turn with."""
+    return delivery_model.delivery_pointer_xml(delivery_id)
 
-    assert chat.queued == [] and chat.opened == []
+
+def test_input_codex_queued_and_never_opens_is_queued_once_and_stays_unread(
+    page_dir, task
+):
+    """Codex can take a pointer and keep it: its chat is closed, or it lost the message.
+    However long the session stays idle, and whichever adapter looks, the comment is
+    queued once, and the page goes on saying the agent hasn't read it."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    for _ in range(3):
+        assert not task.adapter.run()
+    task.adapter.restart()
+    assert not task.adapter.run()
+    assert len(task.adapter.queued) == 1
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
+    assert [(item["state"], item["taken_in"]) for item in owed_answers(page_dir)] == [
+        ("waiting", False)
+    ]
+    assert page_state(page_dir)["user_unacknowledged"] == 1
+
+
+def test_comments_sent_while_a_pointer_waits_share_the_turn_it_opens(
+    page_dir, task, capsys
+):
+    """Codex can take seconds to open a queued pointer, and the user goes on commenting.
+    The turn it opens is handed the later comment by its hooks, so a second pointer would
+    only open a second turn on input the first had read."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    later = comment(page_dir, "And the footer")
+    assert not task.adapter.run()
+    [queued] = task.adapter.queued
+
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    delivery_ack_model.cmd_delivery_read(queued)
+    capsys.readouterr()
+    hook("PostToolUse", "queued-turn")
+    output = capsys.readouterr().out
     assert [
-        (
-            r["method"],
-            r["version"],
-            r["sourceClientId"],
-            r["targetClientId"],
-            r["params"],
-        )
-        for r in requests
-    ] == [
-        ("initialize", 0, "initializing-client", None, {"clientType": "leaf"}),
-        (
-            "thread-owner-discovery",
-            1,
-            "client-7",
-            None,
-            {"hostId": "local", "conversationId": "codex-thread"},
-        ),
-        (
-            "thread-follower-start-turn",
-            2,
-            "client-7",
-            "window",
-            {
-                "conversationId": "codex-thread",
-                "turnStart": {
-                    "request": codex_model.app_server_turn_start_params(
-                        "codex-thread", payload
-                    ),
-                    "context": {},
-                },
-            },
-        ),
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [later["id"]]
+    task.rollout.hooked(output)
+    task.rollout.completed("queued-turn")
+    for _ in range(2):
+        assert not task.adapter.run()
+    assert task.adapter.queued == [queued]
+    assert pickups(page_dir)[1:] == [
+        ("opened", "queued-turn", [asked["id"]]),
+        ("opened", "queued-turn", [later["id"]]),
     ]
-    assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
-    assert sessions_model.turn_open(
-        sessions_model.session_record("codex-thread"), "desktop-turn"
+
+
+def test_a_comment_after_a_pointer_codex_never_opened_gets_a_turn_of_its_own(
+    page_dir, task, monkeypatch
+):
+    """Codex can lose the pointer it queued, as where the user deletes it. Leaf waits on
+    it only as long as Codex may take to open one, so a comment that comes after it
+    still reaches the idle session."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    later = comment(page_dir, "And the footer")
+    assert not task.adapter.run()
+    past = time.monotonic() + codex_adapter_model.POINTER_WINDOW + 1
+    monkeypatch.setattr(
+        codex_adapter_model, "time", SimpleNamespace(monotonic=lambda: past)
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    [_, second] = task.adapter.queued
+    [batch] = delivery_model.read_delivery(second)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"], later["id"]]
 
 
-@pytest.mark.parametrize(
-    ("answers", "reason"),
-    [
-        pytest.param(None, "FileNotFoundError", id="the app isn't running"),
-        pytest.param(
-            {
-                "thread-owner-discovery": {
-                    "resultType": "error",
-                    "error": "no-client-found",
-                }
-            },
-            "no-client-found",
-            id="no owner, or a discovery version the app doesn't know",
-        ),
-        pytest.param({}, "within 0.1 s", id="the router stays silent"),
-        pytest.param(
-            {"thread-owner-discovery": ["a later app's frame"]},
-            "list frame",
-            id="a frame that isn't an object",
-        ),
-        pytest.param(
-            {
-                "thread-owner-discovery": OWNED,
-                "thread-follower-start-turn": {
-                    "resultType": "error",
-                    "error": "no-handler-for-request",
-                },
-            },
-            "no-handler-for-request",
-            id="the owner refuses before running the start",
-        ),
-    ],
-)
-def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
-    page_dir, idle_desktop_chat, monkeypatch, capsys, answers, reason, socket_dir
+def test_a_comment_after_an_interrupted_queued_turn_gets_a_turn_with_what_it_left(
+    page_dir, task
 ):
-    chat = idle_desktop_chat
-    [(path, _)] = codex_records("codex-thread")
-    monkeypatch.setattr(codex_desktop_model, "OWNER_TIMEOUT", 0.1)
-    with ExitStack() as stack:
-        if answers is None:
-            monkeypatch.setenv("CODEX_HOME", str(socket_dir))
-        else:
-            stack.enter_context(desktop_router(monkeypatch, socket_dir, answers))
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+    """The user interrupts the turn a pointer opened before the agent read it. The
+    pointer is spent, so their next comment opens a turn, which carries both."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    task.rollout.started("queued-turn")
+    hook(
+        "UserPromptSubmit",
+        "queued-turn",
+        prompt=queue_prompt(task.adapter.queued[0]),
+    )
+    task.rollout.aborted("queued-turn")
+    hook("Interrupt", "queued-turn")
+    assert not task.adapter.run()
 
-    [(_, _, prompt)] = chat.queued
-    assert prompt == delivery_model.delivery_pointer_xml(path.stem)
-    assert chat.opened == [["open", "-g", "codex://threads/wake/codex-thread"]]
-    [logged] = capsys.readouterr().err.splitlines()
-    assert "queueing instead" in logged and reason in logged
-    assert desktop_pickups(page_dir) == [("queued", None, None)]
+    later = comment(page_dir, "And the footer")
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    [_, second] = task.adapter.queued
+    [batch] = delivery_model.read_delivery(second)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"], later["id"]]
 
 
-def test_queued_delivery_read_on_resume_before_any_hook(
-    page_dir, idle_desktop_chat, monkeypatch
+@pytest.mark.parametrize("answered", [True, False])
+def test_queued_input_enters_the_next_turn_and_its_old_pointer_asks_nothing_new(
+    page_dir, task, capsys, answered
 ):
+    """The user prompts Codex themselves before it has opened the pointer it was queued.
+    That turn's hook hands the comment over whole. When Codex then opens the pointer, no
+    hook asks for the comment again, and reading it says which turn already took it, with
+    the answer still owed only where that turn left it."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    [queued] = task.adapter.queued
+
+    begin(task, "typed-turn")
+    output = capsys.readouterr().out
+    assert [
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [asked["id"]]
+    task.rollout.hooked(output)
+    hook("PostToolUse", "typed-turn")
+    if answered:
+        thread_model.post_reply(
+            page_dir, {"parent": asked["id"], "responds": asked["id"]}, "Done."
+        )
+    capsys.readouterr()
+    hook("Stop", "typed-turn")
+    if not answered:
+        assert "1 acknowledged user update with no answer" in capsys.readouterr().out
+        hook("Stop", "typed-turn", stop_hook_active=True)
+    task.rollout.completed("typed-turn")
+    assert not capsys.readouterr().out
+    assert not task.adapter.run()
+
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    prompted = capsys.readouterr().out
+    if answered:
+        assert not prompted
+    else:
+        assert delivery_model.inline_delivery(hook_context(prompted)) is None
+    delivery_ack_model.cmd_delivery_read(queued)
+    repeat = json.loads(capsys.readouterr().err.splitlines()[0])
+    assert repeat["code"] == "delivery-repeated"
+    assert repeat["values"]["turns"] == ["typed-turn"]
+    assert len(repeat["values"]["answers"]) == (0 if answered else 1)
+    if answered:
+        hook("Stop", "queued-turn")
+        assert not capsys.readouterr().out
+        assert owed_answers(page_dir) == []
+    task.rollout.completed("queued-turn")
+    assert not task.adapter.run()
+    assert task.adapter.queued == [queued]
+
+
+def test_the_turn_a_queued_pointer_opens_is_not_handed_its_input_twice(
+    page_dir, task, capsys
+):
+    """The pointer is the turn's prompt, so its hooks say nothing of that input while the
+    agent has yet to read it, and Stop hands it over whole to a turn that never did."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    [queued] = task.adapter.queued
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    for _ in range(2):
+        hook("PostToolUse", "queued-turn")
+    assert not capsys.readouterr().out
+
+    hook("Stop", "queued-turn")
+    context = hook_context(capsys.readouterr().out)
+    assert [event["id"] for event in inlined(context)["batches"][0]["events"]] == [
+        asked["id"]
+    ]
+
+
+def test_queued_delivery_read_on_resume_before_any_hook(page_dir, task):
     """After a restart only the transcript may know which turn reads the queue."""
-    [(path, _)] = codex_records("codex-thread")
-    monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+    begin(task)
+    task.rollout.completed("user-turn")
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    [queued] = task.adapter.queued
     with pytest.raises(Refused, match="receiving provider turn has ended"):
-        delivery_ack_model.cmd_delivery_read(path.stem)
+        delivery_ack_model.cmd_delivery_read(queued)
 
-    idle_desktop_chat.transcript("event_msg", type="task_started", turn_id="resumed")
-    delivery_ack_model.cmd_delivery_read(path.stem)
-    assert desktop_pickups(page_dir) == [
-        ("queued", None, None),
-        ("opened", "resumed", None),
+    task.rollout.started("resumed")
+    delivery_ack_model.cmd_delivery_read(queued)
+    assert pickups(page_dir) == [
+        ("queued", None, [asked["id"]]),
+        ("opened", "resumed", [asked["id"]]),
     ]
 
 
-def sent_delivery(requests):
-    """The tool output of the one start `requests` hold, failing if they hold more."""
-    [start] = [r for r in requests if r["method"] == "thread-follower-start-turn"]
-    return start["params"]["turnStart"]["request"]["toolOutput"]["output"]
+def test_a_wait_is_acknowledged_in_a_turn_no_hook_has_recorded(page_dir, task):
+    """A task whose hooks aren't running reads its input with `leaf wait`, in a turn
+    only the transcript names. Its acknowledgement records the input as read in that
+    turn, so the page shows it delivered and the next wait has nothing to return."""
+    begin(task)
+    task.rollout.completed("user-turn")
+    asked = comment(page_dir)
+    task.adapter.watch.release()
+    waited = leaf("wait", page_dir)
+    assert waited.exit_code == 0, waited.output
+    delivery = json.loads(waited.stdout)["id"]
+    with pytest.raises(Refused, match="receiving provider turn has ended"):
+        delivery_ack_model.cmd_delivery_ack(delivery)
+
+    task.rollout.started("resumed")
+    delivery_ack_model.cmd_delivery_ack(delivery)
+    assert pickups(page_dir) == [("opened", "resumed", [asked["id"]])]
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
 
 
-@pytest.mark.parametrize(
-    "start",
-    [
-        pytest.param(None, id="the answer is lost"),
-        pytest.param(
-            {"resultType": "error", "error": "thread-follower-start-turn-timeout"},
-            id="the owner's own timeout",
-        ),
-        pytest.param(
-            {"resultType": "success", "result": {"turn": {"id": "desktop-turn"}}},
-            id="a success of another shape",
-        ),
-        pytest.param(["a later app's frame"], id="a frame that isn't an object"),
-    ],
-)
-def test_a_desktop_start_the_app_may_have_run_is_settled_from_the_transcript(
-    page_dir, idle_desktop_chat, monkeypatch, capsys, start, socket_dir
-):
-    chat = idle_desktop_chat
-    if start is None:
-        # Only a lost answer waits out the bound. An answer arriving after a short
-        # one would read as lost too, and the arm would test nothing of its own.
-        monkeypatch.setattr(codex_desktop_model, "START_TIMEOUT", 0.2)
-    answers = {"thread-owner-discovery": OWNED, "thread-follower-start-turn": start}
-    with desktop_router(monkeypatch, socket_dir, answers) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    output = sent_delivery(requests)
-    assert "unconfirmed" in capsys.readouterr().err
-    [(_, record)] = codex_records("codex-thread")
-    assert record["state"] == "starting"
-
-    # The chat's next adapter may start outside the app, as a terminal resume does.
-    monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
-    # Until the transcript settles it, nothing else is offered or sent, and another
-    # delivery's tool output doesn't settle it.
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    chat.transcript("event_msg", type="task_started", turn_id="other-turn")
-    chat.tool_output(
-        "other-turn",
-        delivery_model.inline_context({**inlined(output), "id": "0badc0de"}),
-    )
-    chat.transcript("event_msg", type="task_complete", turn_id="other-turn")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert [record["state"] for _, record in codex_records("codex-thread")] == [
-        "starting"
-    ]
-    chat.transcript("event_msg", type="task_started", turn_id="desktop-turn")
-    chat.tool_output("desktop-turn", output)
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert chat.queued == [] and chat.opened == []
-    assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
-
-
-@pytest.mark.parametrize(
-    ("last_turn", "abandoned"),
-    [
-        pytest.param(None, True, id="no turn since"),
-        # A start may still steer into a running turn at its next boundary.
-        pytest.param(0, False, id="a turn running now"),
-        pytest.param(3600, True, id="a turn a crash left open an hour ago"),
-    ],
-)
-def test_a_desktop_start_the_transcript_never_shows_is_abandoned_once_idle(
-    page_dir, idle_desktop_chat, monkeypatch, last_turn, abandoned, socket_dir
-):
-    chat = idle_desktop_chat
-    monkeypatch.setattr(codex_desktop_model, "START_TIMEOUT", 0.2)
-    with desktop_router(
-        monkeypatch, socket_dir, {"thread-owner-discovery": OWNED}
-    ) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    sent_delivery(requests)
-    [(path, _)] = codex_records("codex-thread")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert desktop_pickups(page_dir) == []
-
-    file = codex_model.RECORD.file(path)
-    reserved = file.stat().st_mtime - codex_desktop_model.SETTLE_WINDOW - 1
-    os.utime(file, (reserved, reserved))
-    if last_turn is not None:
-        started = datetime.now().astimezone() - timedelta(seconds=last_turn)
-        chat.transcript(
-            "event_msg",
-            at=started,
-            type="task_started",
-            turn_id="later-turn",
-        )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert chat.queued == [] and chat.opened == []
-    assert desktop_pickups(page_dir) == (
-        [("failed", None, codex_model.UNCONFIRMED_DELIVERY)] if abandoned else []
-    )
-    assert [
-        event.get("failure")
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ] == ([codex_model.UNCONFIRMED_DELIVERY] if abandoned else [])
-    assert [record["state"] for _, record in codex_records("codex-thread")] == (
-        [] if abandoned else ["starting"]
-    )
-
-
-def test_a_refused_desktop_start_stays_for_the_queue_when_the_queue_fails(
-    page_dir, idle_desktop_chat, monkeypatch, socket_dir
-):
-    chat = idle_desktop_chat
-    refused = {
-        "thread-owner-discovery": OWNED,
-        "thread-follower-start-turn": {
-            "resultType": "error",
-            "error": "no-handler-for-request",
-        },
-    }
+def test_a_delivery_the_queue_refuses_is_offered_again(page_dir, task, monkeypatch):
+    asked = comment(page_dir)
 
     def time_out(*args):
         raise Refused("Codex queue command timed out")
 
-    with (
-        monkeypatch.context() as failing,
-        desktop_router(monkeypatch, socket_dir, refused),
-    ):
+    with monkeypatch.context() as failing:
         failing.setattr(codex_adapter_model, "queue_delivery", time_out)
         with pytest.raises(Refused):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert len(chat.queued) == 1
-    assert desktop_pickups(page_dir) == [("queued", None, None)]
+            task.adapter.run()
+    assert pickups(page_dir) == []
+    assert task.adapter.run()
+    assert len(task.adapter.queued) == 1
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
 
 
-def test_an_adapter_stopped_after_the_apps_answer_sends_no_second_start(
-    page_dir, idle_desktop_chat, monkeypatch, socket_dir
+def failing_page_writes(monkeypatch):
+    """Page writes that fail, as on a full disk, inside the context this returns."""
+
+    @contextmanager
+    def failing():
+        def fail(*args, **kwargs):
+            raise OSError("page storage unavailable")
+
+        with monkeypatch.context() as interrupted:
+            interrupted.setattr(codex_model, "record_pickup", fail)
+            yield
+
+    return failing()
+
+
+def test_codex_takes_a_delivery_once_though_its_page_writes_fail(
+    page_dir, task, monkeypatch
 ):
-    chat = idle_desktop_chat
-    answers = {"thread-owner-discovery": OWNED, "thread-follower-start-turn": STARTED}
-
-    def stop(*args):
-        raise OSError("the adapter stopped")
-
-    with (
-        monkeypatch.context() as stopped,
-        desktop_router(monkeypatch, socket_dir, answers) as sent,
-    ):
-        stopped.setattr(codex_desktop_model, "accept_codex_delivery", stop)
-        with pytest.raises(OSError):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    output = sent_delivery(sent)
-
-    # The router is gone, so a second start would show as a queued message.
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    chat.transcript("event_msg", type="task_started", turn_id="desktop-turn")
-    chat.tool_output("desktop-turn", output)
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert chat.queued == []
-    assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
-
-
-def _queued_with_lost_acceptance(page_dir, monkeypatch) -> tuple[Path, dict, list]:
-    """A comment the queue adapter handed to `codex queue`, then failed before
-    recording that the queue accepted it, as an adapter that dies or a state write
-    that fails in that gap leaves it; with the delivery's record and the pointers
-    queued so far."""
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    comment = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Name the release"}
-    )
-    codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    [(path, _)] = codex_records("codex-thread")
-    sessions_model.close_session_turn("codex-thread", "user-turn")
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
-    )
-
-    def lost_acceptance(*args, **kwargs):
-        raise OSError("state home unavailable")
-
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(
-            codex_adapter_model, "accept_codex_delivery", lost_acceptance
-        )
-        with pytest.raises(OSError, match="state home unavailable"):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    return path, comment, queued
+    """Codex has the delivery and the page can't be written. The adapter writes the page
+    on a later pass and sends nothing again meanwhile."""
+    asked = comment(page_dir)
+    with failing_page_writes(monkeypatch):
+        for _ in range(3):
+            with pytest.raises(OSError, match="page storage unavailable"):
+                task.adapter.run()
+    assert pickups(page_dir) == []
+    assert not task.adapter.run()
+    assert not task.adapter.run()
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
+    assert len(task.adapter.queued) == 1
 
 
 def _read_in(turn: str, delivery_id: str, capsys) -> list[dict]:
@@ -2537,209 +1912,152 @@ def _read_in(turn: str, delivery_id: str, capsys) -> list[dict]:
 
 
 @pytest.mark.parametrize("answered", [True, False])
-def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
-    page_dir, codex_loop, monkeypatch, capsys, answered
+def test_codex_input_queued_twice_tells_its_second_turn_it_repeats(
+    page_dir, task, monkeypatch, capsys, answered
 ):
-    """`codex queue` takes no message id, so the adapter's retry queues the same
-    pointer again and Codex runs a turn for each. The second turn's read says an
-    earlier turn already picked the delivery up, and names what its updates still
-    owe, so that turn repeats no work."""
-    codex_loop(page_dir)
-    path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    pointer = delivery_model.delivery_pointer_xml(path.stem)
-    assert [args[2] for args in queued] == [pointer, pointer]
+    """`codex queue` takes no message id and lists nothing back, so an adapter that dies
+    before the page says the queue has the input leaves its successor to queue it again,
+    and Codex runs a turn for each. The second turn's read says an earlier turn already
+    picked the input up, and names what it still owes, so that turn repeats no work."""
+    asked = comment(page_dir, "Name the release")
+    with failing_page_writes(monkeypatch), pytest.raises(OSError):
+        task.adapter.run()
+    task.adapter.restart()
+    assert task.adapter.run()
+    [first, second] = task.adapter.queued
 
-    [first_ack] = _read_in("first-queued-turn", path.stem, capsys)
+    [first_ack] = _read_in("first-queued-turn", first, capsys)
     assert first_ack["code"] == "delivery-acknowledged"
-    assert first_ack["values"] == {"delivery": path.stem}
-    owed = f"`leaf thread reply {delivered_ref(page_dir, comment['id'])}`"
     if answered:
         thread_model.post_reply(
-            page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Named it."
+            page_dir, {"parent": asked["id"], "responds": asked["id"]}, "Named it."
         )
-    [repeat, second_ack] = _read_in("second-queued-turn", path.stem, capsys)
+    [repeat, second_ack] = _read_in("second-queued-turn", second, capsys)
     assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]
+    owed = (
+        f"`leaf thread reply {delivered_ref(page_dir, asked['id'])}`"
+        if not answered
+        else None
+    )
     assert repeat["values"]["answers"] == ([] if answered else [owed])
 
 
-def test_a_queued_turn_that_acks_before_the_retry_takes_the_delivery_once(
-    page_dir, codex_loop, monkeypatch, capsys
+def test_a_queued_turn_that_reads_before_the_retry_takes_the_delivery_once(
+    page_dir, task, monkeypatch, capsys
 ):
-    """A turn that opens on the first pointer and reads it before the adapter
-    retries proves the queue took it, so confirmation accepts the delivery and the
-    adapter queues nothing more."""
-    codex_loop(page_dir)
-    path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
-
-    [first_ack] = _read_in("queued-turn", path.stem, capsys)
+    """A turn that opens on the first pointer and reads it before the next adapter looks
+    leaves nothing waiting, so that adapter queues nothing more."""
+    asked = comment(page_dir, "Name the release")
+    with failing_page_writes(monkeypatch), pytest.raises(OSError):
+        task.adapter.run()
+    [queued] = task.adapter.queued
+    [first_ack] = _read_in("queued-turn", queued, capsys)
     assert first_ack["code"] == "delivery-acknowledged"
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    assert len(queued) == 1
-    pickups = [
-        (event["phase"], event["turn"], event["events"])
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert pickups == [
-        ("queued", None, [comment["id"]]),
-        ("opened", "queued-turn", [comment["id"]]),
-    ]
+    task.adapter.restart()
+    assert not task.adapter.run()
+    assert task.adapter.queued == [queued]
+    assert pickups(page_dir) == [("opened", "queued-turn", [asked["id"]])]
 
 
-@pytest.mark.parametrize("transport", ["hook", "queue"])
-def test_codex_acceptance_survives_interruption_before_page_ack(
-    page_dir, codex_loop, monkeypatch, transport
+def test_a_comment_behind_a_codex_approval_says_where_it_waits(
+    page_dir, codex_loop, codex_env, app_server, socket_dir, spawn, tmp_path
 ):
-    """Every transport commits acceptance before page IO, and recovery acks it once."""
+    """Codex asks for an approval in its terminal, and nothing reaches the agent before
+    the user answers. The task's adapter hears that from the server Codex's terminals
+    share, so a comment sent meanwhile says it waits there, until the approval is
+    answered."""
+    asked = ["waitingOnApproval"]
+
+    def shared_server(socket):
+        for raw in socket:
+            request = json.loads(raw)
+            if "id" in request:
+                status = {"type": "active", "activeFlags": asked}
+                socket.send(
+                    json.dumps(
+                        {"id": request["id"], "result": {"thread": {"status": status}}}
+                    )
+                )
+
+    control = socket_dir / "app-server-control"
+    control.mkdir()
+    app_server(shared_server, control / "app-server-control.sock")
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")
-    comment = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Do not lose this"}
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Say it shorter"}
     )
-    if transport == "hook":
-        sessions_model.record_hook_seen("codex-thread")
-    codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    [(path, _)] = codex_records("codex-thread")
-    if transport == "queue":
-        sessions_model.close_session_turn("codex-thread", "user-turn")
-    queued = []
-    monkeypatch.setattr(
-        codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
+    program, log = fake_codex_cli(tmp_path)
+    adapter = spawn_codex_adapter(
+        spawn,
+        program,
+        env=codex_env
+        | {
+            "CODEX_HOME": str(socket_dir),
+            "FAKE_CODEX_LOG": str(log),
+        },
     )
 
-    def failed_pickup(*args, **kwargs):
-        raise OSError("ack storage unavailable")
+    def standing() -> tuple:
+        activity = activity_reading(page_dir)
+        [answer] = activity["answers"]
+        return activity["intervention"], answer["state"], answer["reason"]
 
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(codex_model, "record_pickup", failed_pickup)
-        with pytest.raises(OSError, match="ack storage unavailable"):
-            if transport == "hook":
-                delivery_ack_model.cmd_delivery_read(path.stem)
-            else:
-                codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    accepted = files_model.read_json(codex_model.RECORD.file(path))
-    assert accepted["state"] == ("queued" if transport == "queue" else "opened")
-    assert accepted["pending"] == [0]
-    assert acknowledged_through(page_dir) == 0
-    assert bool(queued) == (transport == "queue")
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(codex_model, "_ack_completed", failed_pickup)
-        with pytest.raises(OSError, match="ack storage unavailable"):
-            codex_model.recover_codex_acks("codex-thread")
-    assert acknowledged_through(page_dir) == comment["seq"]
-    assert files_model.read_json(codex_model.RECORD.file(path))["pending"] == [0]
-    rename = Path.replace
-
-    def failed_archive(source, destination):
-        if source == codex_model.RECORD.file(path):
-            raise OSError("archive storage unavailable")
-        return rename(source, destination)
-
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(Path, "replace", failed_archive)
-        with pytest.raises(OSError, match="archive storage unavailable"):
-            codex_model.recover_codex_acks("codex-thread")
-    assert files_model.read_json(codex_model.RECORD.file(path))["pending"] == []
-    assert not codex_model.recover_codex_acks("codex-thread")
-    assert codex_model.RECORD.file(path.parent / "history" / path.name).is_file()
-    assert not codex_records("codex-thread")
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert pickup["events"] == [comment["id"]]
-    assert (pickup["phase"], pickup["turn"]) == (
-        ("queued", None) if transport == "queue" else ("opened", "user-turn")
+    wait_for(
+        standing,
+        lambda read: read == ("terminal", "waiting", "terminal"),
+        failure=lambda: f"no wait in the terminal: {adapter_log('codex-thread')}",
     )
-
-
-def test_embedded_codex_acceptance_retries_its_unfinished_ack(page_dir, monkeypatch):
-    """The hosted provider opening itself recovers acceptance without an adapter."""
-    comment = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Recover this reply"}
+    # A tool that ends beside the open approval renews the turn, and it still waits.
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "codex-thread",
+            "turn_id": "user-turn",
+        },
     )
-    prepared = codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+    assert standing() == ("terminal", "waiting", "terminal")
+    asked.clear()
+    wait_for(
+        standing,
+        lambda read: read == (None, "waiting", None),
+        failure="the answered approval still reads as waiting",
     )
-    sessions_model.prompt_turn("hosted-thread", "provider-turn")
-
-    def failed_pickup(*args, **kwargs):
-        raise OSError("ack storage unavailable")
-
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(codex_model, "record_pickup", failed_pickup)
-        with pytest.raises(OSError, match="ack storage unavailable"):
-            codex_model.open_app_server_delivery(
-                page_dir,
-                "hosted-thread",
-                prepared.payload["id"],
-                (comment["id"],),
-                "provider-turn",
-            )
-    [(path, record)] = codex_records("hosted-thread")
-    assert record["state"] == "opened"
-    assert record["pending"] == [0]
-    assert acknowledged_through(page_dir) == 0
-    sessions_model.close_session_turn("hosted-thread", "provider-turn")
-    for _ in range(2):
-        codex_model.open_app_server_delivery(
-            page_dir,
-            "hosted-thread",
-            prepared.payload["id"],
-            (comment["id"],),
-            "provider-turn",
-        )
-    claim_record_9 = service_model.page_claim(page_dir)
-    assert claim_record_9 is not None
-    assert claim_record_9["turn_closed"]
-    assert acknowledged_through(page_dir) == comment["seq"]
-    assert not codex_records("hosted-thread")
-    history = files_model.read_json(
-        codex_model.RECORD.file(path.parent / "history" / path.name)
+    # A dialog the adapter left open says nothing once the adapter is gone.
+    asked.append("waitingOnUserInput")
+    wait_for(
+        standing,
+        lambda read: read == ("terminal", "waiting", "terminal"),
+        failure="a question in the terminal does not read as waiting",
     )
-    assert (history["state"], history["turn"]) == ("opened", "provider-turn")
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
-    assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
-        "opened",
-        "provider-turn",
-        [comment["id"]],
-    )
+    adapter.terminate()
+    adapter.wait(timeout=STATED_TIMEOUT)
+    assert standing() == (None, "waiting", None)
 
 
 def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
-    """Run `leaf codex run` as `leaf page claim` does, accepting its announcement,
-    so the adapter returns holding its leases with its start committed."""
-    caller, end = socket.socketpair()
-    adapter = spawn(
-        [
-            *LEAF_COMMAND,
-            "codex",
-            "run",
-            "--codex-path",
-            str(program),
-            "--handshake",
-            str(end.fileno()),
-        ],
-        pass_fds=(end.fileno(),),
-        **options,
-    )
-    end.close()
-    caller.settimeout(STATED_TIMEOUT)
-    with caller, caller.makefile("rb") as reader:
-        assert json.loads(reader.readline()) == {}
-        caller.sendall(b"\n")
-        assert json.loads(reader.readline()) == {}
+    """Run `leaf codex run` as `leaf page claim` does, and return the adapter once it
+    holds its leases."""
+    with playing_starter() as (answer, starter):
+        adapter = spawn(
+            [
+                *LEAF_COMMAND,
+                "codex",
+                "run",
+                "--codex-path",
+                str(program),
+                "--harness",
+                harness_model.harness_argument(CODEX_TASK),
+                "--starter",
+                *map(str, starter),
+            ],
+            pass_fds=starter,
+            **options,
+        )
+        assert json.loads(answer.readline()) == {}
     return adapter
 
 
@@ -2770,17 +2088,11 @@ def test_failed_codex_delivery_start_restores_the_previous_page_claim(
 
 @pytest.mark.parametrize("pending", [False, True])
 def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
-    page_dir, codex_loop, monkeypatch, capsys, pending
+    page_dir, task, monkeypatch, capsys, pending
 ):
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "provider")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
+    begin(task, "provider")
     if pending:
-        append_carried_log_record(
-            page_dir,
-            {"kind": "comment", "author": "user", "text": "For the new prompt"},
-        )
+        comment(page_dir, "For the new prompt")
     policy = hook_transport_model.stop_continues
     newer = []
 
@@ -2789,93 +2101,14 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
         return policy(plans, handing, **policy_input)
 
     monkeypatch.setattr(hook_transport_model, "stop_continues", supersede)
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "Stop",
-                "session_id": "codex-thread",
-                "turn_id": "provider",
-            },
-        )
-        assert capsys.readouterr().out == ""
-        assert sessions_model.session_record("codex-thread") == newer[0]
-        assert not codex_records("codex-thread")
-        assert acknowledged_through(page_dir) == 0
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
-
-
-def test_a_codex_stop_keeps_the_revision_returned_by_its_offer(
-    page_dir, codex_loop, monkeypatch, capsys
-):
-    """A prompt can renew the same provider id after an offer returns no pointer.
-    That Stop still belongs to the offer's exact revision, never the newest one.
-    """
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "provider")
-    waiter = _watched(page_dir)
-    append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "An old unanswered move"},
-    )
-    receive_through(page_dir, last_deliverable_seq(page_dir))
-    sessions_model.prompt_turn("codex-thread", "provider")
-    offering = codex_model.offer_hook_delivery
-    newer = []
-
-    def renew_after_offer(*args, **kwargs):
-        result = offering(*args, **kwargs)
-        newer.append(sessions_model.prompt_turn("codex-thread", "provider"))
-        return result
-
-    monkeypatch.setattr(codex_model, "offer_hook_delivery", renew_after_offer)
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "Stop",
-                "session_id": "codex-thread",
-                "turn_id": "provider",
-            },
-        )
-        assert capsys.readouterr().out == ""
-        assert sessions_model.session_record("codex-thread") == newer[0]
-        assert not codex_records("codex-thread")
-    finally:
-        leases_model.release_lease(waiter)
-
-
-def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
-    page_dir, codex_loop, capsys
-):
-    """Codex offers from its delivery record only when Stop names a turn_id. A
-    Stop with no turn_id cannot offer pending batches, so it closes the turn
-    rather than leaving the page reading the agent as still working."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "provider")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Pending while turn ends"},
-    )
-    try:
-        hooks_model.cmd_hook(
-            "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
-        )
-        assert capsys.readouterr().out == ""
-        closed = sessions_model.session_record("codex-thread")
-        assert closed is not None
-        assert closed["turn_closed"] is not None
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
+    hook("Stop", "provider")
+    assert capsys.readouterr().out == ""
+    assert sessions_model.session_record("codex-thread") == newer[0]
+    assert pickups(page_dir) == []
 
 
 def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
-    """Comment text sized so `inline_context(cmd_delivery_read(...))` fits Codex's
+    """Comment text sized so an inline delivery of it fits Codex's
     hook-context limit on its own, while combining the inline delivery with a
     trailing reminder or renewal pushes it over."""
     limit = codex_harness_model.CodexHarness.hook_context_bytes
@@ -2897,90 +2130,62 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
             delivery_owner=tx.delivery_owner,
         )
         batch = delivery_model.batch_data(page_dir, snapshot, [probe])
-    delivery = delivery_model.envelope(
-        "0" * 16,
-        1_700_000_000.123456,
-        [
-            delivery_model.handled(
-                batch, delivery_model._registry(page_dir), "0" * 16, 0
-            )
-        ],
-        acknowledge=delivery_model.pointer_acknowledgement("0" * 16),
+    delivery = {"id": "0" * 16, "batches": [batch]}
+    return "x" * (limit - inline_bytes(delivery) - headroom)
+
+
+def inline_bytes(delivery: dict) -> int:
+    return len(delivery_model.inline_context(delivery).encode())
+
+
+def fits_alone(delivery: dict) -> bool:
+    """Whether Codex would show the delivery whole with nothing beside it."""
+    return codex_harness_model.CodexHarness.fits_hook_context(
+        delivery_model.inline_context(delivery)
     )
-    base = len(
-        delivery_model.inline_context(delivery_model.reader_envelope(delivery)).encode()
-    )
-    return "x" * (limit - base - headroom)
 
 
 @pytest.mark.parametrize("mode", ["inline", "pointer"])
 def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
-    page_dir, codex_loop, capsys, mode
+    page_dir, task, capsys, mode
 ):
-    """Codex Stop composes an offered delivery with owed reminders and sizes the
+    """Codex Stop composes the input it hands over with owed reminders and sizes the
     combined output against `CodexHarness.fits_hook_context`, so an older owed
     answer is not dropped before the repeated Stop and combined output never
     exceeds Codex's spill limit."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "provider")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    older = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Older comment A"}
-    )
-    with transaction_model.PageTransaction(page_dir) as tx:
-        batch = delivery_model.batch_data(page_dir, tx, [older])
-    older_delivery = delivery_model.freeze_delivery([batch])
+    begin(task, "provider")
+    older_delivery = freeze_for(page_dir, comment(page_dir, "Older comment A"))
     delivery_model.receive(older_delivery, "codex-thread")
     new_text = "New comment B" if mode == "inline" else _near_codex_limit_text(page_dir)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": new_text}
-    )
-    try:
-        hooks_model.cmd_hook(
-            "codex",
-            {
-                "hook_event_name": "Stop",
-                "session_id": "codex-thread",
-                "turn_id": "provider",
-            },
-        )
-        reason = json.loads(capsys.readouterr().out)["reason"]
-        [(path, _)] = codex_records("codex-thread")
-        assert codex_harness_model.CodexHarness.fits_hook_context(reason)
-        assert "Leaf needs attention:" in reason
-        assert older_delivery["id"] in reason
-        if mode == "inline":
-            inline = delivery_model.inline_delivery(reason)
-            assert inline is not None
-            envelope, after = inline
-            assert envelope["batches"][0]["events"][0]["text"] == new_text
-            assert older_delivery["id"] in after
-        else:
-            # The raw inline envelope fits on its own; only combining it with
-            # the owed reminder pushes it past Codex's spill limit.
-            assert codex_harness_model.CodexHarness.fits_hook_context(
-                delivery_model.inline_context(
-                    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-                )
-            )
-            assert (
-                delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
-                in reason
-            )
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
+    comment(page_dir, new_text)
+    hook("Stop", "provider")
+    reason = hook_context(capsys.readouterr().out)
+    fits = codex_harness_model.CodexHarness.fits_hook_context
+    assert fits(reason)
+    assert "Leaf needs attention:" in reason
+    [older] = answer_refs(older_delivery)
+    assert f"`leaf thread reply {older}`" in reason
+    if mode == "inline":
+        inline = delivery_model.inline_delivery(reason)
+        assert inline is not None
+        envelope, after = inline
+        assert envelope["batches"][0]["events"][0]["text"] == new_text
+        assert older in after
+    else:
+        # The inline envelope fits on its own; only combining it with
+        # the owed reminder pushes it past Codex's spill limit.
+        delivery = delivery_model.read_delivery(pointed(reason))
+        assert fits_alone(delivery)
+        assert delivery_model.pointer_context(delivery) in reason
 
 
 def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_limit(
-    page_dir, codex_loop, capsys
+    page_dir, task, capsys
 ):
     """A near-limit inline delivery combined with a due status renewal falls back
     to its pointer so the whole PostToolUse context stays under Codex's spill
     limit."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "provider")
+    begin(task, "provider")
     stood = datetime.now().astimezone() - timedelta(minutes=5)
     declare_work(
         page_dir,
@@ -2995,39 +2200,20 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
             "status_checked_at": stood.timestamp(),
         },
     )
-    append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": _near_codex_limit_text(page_dir)},
-    )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "provider",
-        },
-    )
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    [(path, _)] = codex_records("codex-thread")
-    assert codex_harness_model.CodexHarness.fits_hook_context(
-        delivery_model.inline_context(
-            delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-        )
-    )
+    comment(page_dir, _near_codex_limit_text(page_dir))
+    hook("PostToolUse", "provider")
+    context = hook_context(capsys.readouterr().out)
+    delivery = delivery_model.read_delivery(pointed(context))
+    assert fits_alone(delivery)
     assert codex_harness_model.CodexHarness.fits_hook_context(context)
-    assert (
-        delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
-        in context
-    )
+    assert delivery_model.pointer_context(delivery) in context
     [offer] = read_observations(page_dir, types=("hook_delivery",))
     assert (offer["harness"], offer["session"], offer["hook"]) == (
         "codex",
         "codex-thread",
         "PostToolUse",
     )
-    assert offer["delivery"] == path.stem and offer["reason"] == "context_limit"
+    assert offer["delivery"] == delivery["id"] and offer["reason"] == "context_limit"
     assert (
         offer["candidateBytes"]
         > offer["limitBytes"]
@@ -3035,3 +2221,60 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         == len(context.encode())
     )
     assert "working on thing" in context
+
+
+def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
+    codex_claimed_page, codex_env, tmp_path, spawn, monkeypatch
+):
+    """After an update in place, the adapter the old copy started goes on carrying
+    input until the task's next prompt, whose hook starts this copy's. The prompt waits
+    neither for the new one to start nor for an old one still in a pass, and the new one
+    holds the adapter's lease, without which it offers nothing, only once the old one has
+    ended. A prompt under the same copy keeps its adapter."""
+    program, log = fake_codex_cli(tmp_path)
+    environment = codex_env | {
+        "CODEX_THREAD_ID": "codex-thread",
+        "FAKE_CODEX_LOG": str(log),
+    }
+    old = spawn_codex_adapter(spawn, program, env=environment)
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
+
+    reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+    assert old.poll() is None
+
+    running = leases_model.adapter_leaf("codex-thread")
+    assert running is not None
+    updated = {**running, "commit": "0a0a0a0a0a0a"}
+    leases_model.adapter_lease_path("codex-thread").write_text(json.dumps(updated))
+    waits = []
+    starting = codex_adapter_model.start_detached
+
+    def recorded(*arguments, deadline, **options):
+        waits.append(deadline > time.monotonic())
+        return starting(*arguments, deadline=deadline, **options)
+
+    monkeypatch.setattr(codex_adapter_model, "start_detached", recorded)
+    # Stopped between its passes, since each holds the start lock for a moment.
+    with cleanup_model.flocked(
+        codex_adapter_model.adapter_start_lock_path("codex-thread")
+    ):
+        old.send_signal(signal.SIGSTOP)
+    try:
+        reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+        assert waits == [False]
+        assert leases_model.adapter_leaf("codex-thread") == updated
+    finally:
+        old.send_signal(signal.SIGCONT)
+    assert old.wait(timeout=STATED_TIMEOUT) == 0
+    wait_for(
+        lambda: leases_model.adapter_leaf("codex-thread"),
+        lambda leaf: leaf is not None and layer_model.is_running_leaf(leaf),
+        failure="this copy's adapter did not take over",
+    )
+    sessions_model.end_session("codex-thread")
+    wait_for(
+        lambda: leases_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the new adapter outlived its session",
+    )

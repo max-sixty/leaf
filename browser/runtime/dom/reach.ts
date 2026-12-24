@@ -1,21 +1,26 @@
 /* Sticky-header slots and continuation paint for scrollable page and shadow content.
 
-   A box is a scroll surface while its owner holds it (`reachSurface`), and this module
-   reads only the boxes held. A view holds a box it draws from the Mount on that box,
-   `asReadingRegion`, whether it names a region or not (readings/reading-regions.js), and
-   draws the box's `data-lf-scroll`; the authored tree does so for the blocks the theme
-   scrolls sideways and bounded blocks (readings/authored-tree.js). A reading region holds
-   its body without marking it (`reachReadingScroller`). The one watch here, at its end,
-   holds each mark that declares a scroll surface for as long as the mark stands: the
-   page's `lf-scroll` class, and `data-lf-scroll`, which a view draws on a box of its own
-   and a package writes on a box a dependency builds. The marks are what CSS and a
-   subtree's reading find a surface by.
+   A box is a scroll surface while something holds it, and this module reads only the
+   boxes held. A mark holds its box for as long as it stands: the page's `lf-scroll`
+   class, and `data-lf-scroll`, which a view draws on a box of its own
+   (`asReadingRegion`, readings/reading-regions.js), the authored tree draws on the
+   blocks the theme scrolls sideways and on bounded blocks (readings/authored-tree.js),
+   and a package writes on a box a dependency builds. A reading region holds its body
+   too, marked or not, for the body's vertical cues (`reachReadingScroller`).
+
+   Each box held has one record (`surfaces`), and one function reads and writes what the
+   boxes wear (`paint`). Whatever may change that asks for it: a hold or its end, a
+   scroll, the runtime's or the browser's, a widget's layout signal, a change in what a
+   box holds, in its size or in the styles around it. It answers every request made so
+   far as the script that asked ends, so a box let go and held again within a script, as
+   one a script moves is, keeps what it wore.
 
    Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
    `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
 import {
+  builtIn,
   isElement,
   renderedParent,
   skipped,
@@ -30,123 +35,57 @@ import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy } from "./geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
 import { afterScript } from "../base/rendering.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   SIDEWAYS_BLOCK_TAGS,
   sidewaysBlock,
 } from "../base/page-paint.js";
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
-import { declaredRoot } from "./shadow.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { eventSource } from "../base/pointer.js";
 import { keeps } from "../lib/keeps.js";
 
-type Scope = Document | Element | ShadowRoot;
-type ScrollStyle = Pick<
-  CSSStyleDeclaration,
-  "overflowX" | "overflowY" | "position" | "direction"
->;
-
-// The marks that declare a scroll surface: the page's markup the `lf-scroll` class, and a
-// box Leaf or a package draws `data-lf-scroll`, a name a page's own CSS can't reach by
-// accident. Their CSS owns overflow, including changes at breakpoints; the shared rule
+// The marks that hold a box as a scroll surface: the page's markup the `lf-scroll` class,
+// and a box Leaf or a package draws `data-lf-scroll`, a name a page's own CSS can't reach
+// by accident. Their CSS owns overflow, including changes at breakpoints; the shared rule
 // contains positioned descendants. A view's reading region wears the mark with the
 // region's name (readings/reading-regions.js).
 const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
-// Each surface held, with how many hold it: a region's body is held by the view that
-// draws it and by its region.
-const surfaces = new Map<Element, number>();
-const scrollAncestors = new WeakSet<Node>();
-const styleRoots = new WeakSet<Node>();
-const ancestorStyles = new MutationObserver((records) => {
-  for (const { target } of records)
-    if (isElement(target) && scrollAncestors.has(target)) reread(target);
-});
-function watchAncestorStyles(scope: Scope) {
-  const tree = scope.getRootNode();
-  const root = "documentElement" in tree ? tree.documentElement : tree;
-  if (styleRoots.has(root) || !root.isConnected) return;
-  styleRoots.add(root);
-  ancestorStyles.observe(root, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["class", "style", "dir"],
-  });
-  // A slot assigned other nodes changes what the boxes around it hold, and no box of
-  // theirs need resize for it, as when a widget moves from one pane's slot to another's.
-  root.addEventListener("slotchange", ({ target }) => {
-    if (target instanceof Node) paintReach([target]);
-  });
+
+type Surface = {
+  /** Whether a mark holds the box. */
+  marked: boolean;
+  /** Whether it is a reading region's body, which wears the vertical cues. */
+  region: boolean;
+  /** Whether its styles let the user scroll it sideways. */
+  sideways: boolean;
+  /** Whether what it holds is watched (`follow`). */
+  followed: boolean;
+  /** Whether it waits to be drawn, and is read again once it is. */
+  waiting: boolean;
+};
+const surfaces = new Map<Element, Surface>();
+function surfaceOf(el: Element) {
+  let surface = surfaces.get(el);
+  if (!surface) {
+    surface = {
+      marked: false,
+      region: false,
+      sideways: false,
+      followed: false,
+      waiting: false,
+    };
+    surfaces.set(el, surface);
+  }
+  return surface;
 }
-// Continuation cues for overflowing sideways scrollers. Scrolling is the layer's honest
-// degrade for a box whose content is wider than the room it was given — a diagram at the
-// size it was drawn, a board's columns, a line of code — and on a platform that draws
-// overlay scrollbars the only sign of it is a bar the platform hides until it is used.
-// Measured: a twelve-node flowchart in a tab panel showed seven, cut 356px of 1026 at
-// every window width from 1200 to 1920, with nothing on the page saying so. A user can
-// guess that a line of code continues; nobody can guess a graph does.
-//
-// `paintReach` asks whether each candidate has something out of sight whenever layout
-// moves it. The scroll listener adds which side still has content beyond it. The marks
-// sit on the composed box, so authored, package, and theme scrollers follow the same
-// rule without separate declarations.
-//
-// Across the box and not down it, which is the axis every reading of a cut takes: a box
-// cut off below its container is usually cut on purpose — a collapsed disclosure, a
-// draft's box, a shot's frame are all a height with the rest hidden — where one cut at
-// the side never is. The page itself is the down direction and the window's own bar
-// answers for it.
-//
-// The marks are paint (controls.css, [data-lf-more-before/after]). Writing them from a
-// resize observation moves nothing and cannot feed itself. Among declared surfaces,
-// computed `overflow-x` decides which can scroll sideways. `overflow-x: visible`
-// computes to `auto` beside vertical scrolling, but the mark still requires measured
-// horizontal overflow. A board reached through its controls still needs the cue when its
-// columns are cut.
-const sideways = new Map<Element, string>();
-// A reading region is the narrower vertical case. Ordinary vertical overflow is often
-// intentional and self-explanatory (a text box, disclosure, or the document itself),
-// so reach must not infer this mark from overflow-y. Reading-region owners
-// opt their bounded body in when they register it. The cue follows remaining content,
-// because the pane's fixed lower edge would otherwise keep promising another part of
-// the reading after the user reaches the end. The body carries `data-lf-more-above`
-// while some of it is scrolled away above, and `data-lf-more-below` while some stands
-// below, for its owner's rules to read, as the rules showing a thread's jumps to its
-// ends do (annotation-chrome.css, floating-panel.css). Each body is held with how many
-// regions hold it, since two may share one, as a bound and a named region do, or a
-// region handing its box to another, and one letting go leaves the other its cues.
-const downwards = new Map<Element, number>();
-watchScrolls((box) => {
-  if (!box) return;
-  if (downwards.has(box)) paintReadingReach(box);
-  if (sideways.has(box)) paintSidewaysReach(box, true);
-});
-export function reachReadingScroller(el: Element) {
-  const letGo = reachSurface(el);
-  downwards.set(el, (downwards.get(el) ?? 0) + 1);
-  paintReach(sweep([el]));
-  watchReach(el);
-  paintReadingReach(el);
-  // A host moved in one script lets go of its body and registers it again before the
-  // script ends, so the cue leaves when the script does, and only a body nobody reached again
-  // by then loses it.
-  return () => {
-    letGo();
-    const left = (downwards.get(el) ?? 1) - 1;
-    if (left) {
-      downwards.set(el, left);
-      return;
-    }
-    downwards.delete(el);
-    if (!watched(el)) unwatchReach(el);
-    afterScript(() => {
-      if (!downwards.has(el)) {
-        keeps(el, PAGE_PAINT_ATTRIBUTE.moreAbove, null);
-        keeps(el, PAGE_PAINT_ATTRIBUTE.moreBelow, null);
-      }
-    });
-  };
+
+/** Hold `el` as a reading region's body, or let go of it. */
+export function reachReadingScroller(el: Element, holds: boolean) {
+  surfaceOf(el).region = holds;
+  if (holds) oweReading(el);
+  else owePaint([el]);
 }
 
 // A composition change, such as a view holder switching, puts each reading region's place
@@ -158,199 +97,190 @@ export function holdReach(owner: Element) {
   changing.add(owner);
   return () => {
     changing.delete(owner);
-    for (const el of downwards.keys()) if (under(el, owner)) paintReadingReach(el);
+    owePaint([...surfaces.keys()].filter((el) => under(el, owner)));
   };
 }
 
-const readingPaints = new Set<Element>();
-function paintReadingReach(el: Element) {
-  // End-following owners finish their scroll after registering or resizing the
-  // region. Read its final position after this script, including resize delivery,
-  // so the cue paints with the content.
-  readingPaints.add(el);
-  afterScript(paintReadingReachNow);
+// The nodes whose layout may have changed since the last paint, named by whatever heard
+// the change, and the roots under which styles may have, whose boxes are read for them
+// again.
+const owed = new Set<Node>();
+const restyled = new Set<Element>();
+function owePaint(nodes: Iterable<Node>) {
+  for (const node of nodes) owed.add(node);
+  afterScript(paint);
 }
-function paintReadingReachNow() {
-  const pending = [...readingPaints];
-  readingPaints.clear();
-  for (const el of pending) {
-    if (!downwards.has(el) || unpainted(el)) continue;
-    if ([...changing].some((owner) => under(el, owner))) continue;
-    const style = getComputedStyle(el);
-    const scrolling = userScrollport(style.overflowY);
-    keeps(
-      el,
-      PAGE_PAINT_ATTRIBUTE.moreAbove,
-      scrolling && el.scrollTop > SCROLL_SLACK ? "" : null,
-    );
-    keeps(
-      el,
-      PAGE_PAINT_ATTRIBUTE.moreBelow,
-      scrolling && !atScrollEnd(el) ? "" : null,
-    );
-  }
+function oweReading(root: Element) {
+  restyled.add(root);
+  afterScript(paint);
 }
 
-// Hidden surfaces wait for a size delivery, and so does one not yet in the document,
-// as a card's transcript registered before the card is placed: it has no style to read
-// until then, and its first delivery comes once it stands drawn. Only a surface's
-// ancestors can be containers whose queries change its overflow; its contents need no
-// style reading.
-const waiting = new Set<Element>();
-
-// Hold `el` as a scroll surface until the returned release, which each holder calls
-// once. It is read as the script that holds it ends, with every other box held in that
-// script, or once it stands drawn where it doesn't yet. Holders may overlap, each for a
-// declaration of its own, and the surface is let go when the last of them releases.
-const arrived = new Set<Element>();
-const readArrived = () => {
-  const roots = outermost(arrived);
-  arrived.clear();
-  paintReach([...roots, ...sweep(roots)]);
-};
-export function reachSurface(el: Element) {
-  surfaces.set(el, (surfaces.get(el) ?? 0) + 1);
-  arrived.add(el);
-  afterScript(readArrived);
-  return () => {
-    const left = (surfaces.get(el) ?? 1) - 1;
-    if (left) surfaces.set(el, left);
-    else {
-      surfaces.delete(el);
-      forgetSurface(el);
-    }
-  };
-}
-
-const wait = (el: Element) => {
-  waiting.add(el);
-  reachSizes.observe(el);
-};
-// The trees at and under `roots` that reach reads, the document's and every stage
-// (dom/arrivals.js, `stageOf`), and the held surfaces they hold, whatever marks them,
-// found by walking what the trees hold, so a read costs what its subtrees do.
-const readStage = (host: Element) => declaredRoot(host) ?? stageOf(host);
-function surfacesUnder(roots: Iterable<Scope>) {
-  const scopes = new Set([...roots].flatMap((root) => treesUnder(root, readStage)));
-  const held = [...scopes].flatMap((scope) =>
-    elementsIn(scope, "*").filter((el) => surfaces.has(el)),
-  );
-  return { scopes, held };
-}
-// The roots of `due` that no other root of it holds, so a subtree is read once.
-const outermost = (due: ReadonlySet<Scope>) =>
-  [...due].filter((root) => {
-    for (let at = upFrom(root); at; at = upFrom(at)) if (due.has(at)) return false;
+function paint() {
+  // A root another root holds is read with it.
+  const roots = [...restyled].filter((root) => {
+    for (let at = upFrom(root); at; at = upFrom(at)) if (restyled.has(at)) return false;
     return true;
   });
-// Reads every surface held under `roots`, then classifies them, and answers them for the
-// paint that follows (`paintReach`).
-function sweep(roots: Iterable<Scope>) {
-  const { scopes, held } = surfacesUnder(roots);
-  for (const scope of scopes) watchAncestorStyles(scope);
-  const read: { el: Element; style: ScrollStyle }[] = [];
+  const due = [...owed, ...roots];
+  owed.clear();
+  restyled.clear();
+  // The boxes under a root, in every stage there too, are found by walking what it
+  // holds, so a reading costs what its subtree does.
+  const unread = new Set<Element>();
+  for (const root of roots)
+    for (const tree of treesUnder(root, stageOf))
+      for (const el of elementsIn(tree, "*")) if (surfaces.has(el)) unread.add(el);
+  // A box's overflow can change with what it holds, so each box around a changed node is
+  // read too, slots included; a box elsewhere holds nothing that changed.
+  const boxes = new Set(unread);
+  const climbed = new Set<Node>();
+  for (const node of due)
+    for (let at: Node | null = node; at && !climbed.has(at); at = renderedParent(at)) {
+      climbed.add(at);
+      if (isElement(at) && surfaces.has(at)) boxes.add(at);
+    }
+
+  const slots: [Element, string | null][] = [];
   const containers = new Set<Element>();
-  for (const el of held) {
-    if (!el.isConnected || skipped(el)) {
-      wait(el);
+  for (const el of boxes) {
+    const surface = surfaces.get(el)!;
+    if (!surface.marked && !surface.region) {
+      surfaces.delete(el);
+      unfollow(el, surface);
+      slots.push([el, null]);
       continue;
     }
-    const style = getComputedStyle(el);
-    read.push({
-      el,
-      style: {
-        overflowX: style.overflowX,
-        overflowY: style.overflowY,
-        position: style.position,
-        direction: style.direction,
-      },
-    });
-    let node: Element | null = el;
-    for (; node; node = upFrom(node)) {
-      scrollAncestors.add(node);
-      if (containers.has(node)) break;
-      containers.add(node);
+    // A box that isn't drawn keeps what it last wore: measuring one in skipped content
+    // would force that content's style, and a box on no screen shows no edge. It is read
+    // once a size delivery says it is drawn, for which it is observed afresh: a box shown
+    // again at the size an observation last gave brings that observation nothing. A body
+    // registered before its card is placed waits so too, and one its holder keeps while
+    // it stands outside the page.
+    if (!el.isConnected || skipped(el)) {
+      if (!surface.waiting) {
+        sizes.unobserve(el);
+        sizes.observe(el);
+      }
+      surface.waiting = true;
+      boxes.delete(el);
+      continue;
     }
+    if (surface.waiting || unread.has(el)) {
+      surface.waiting = false;
+      slots.push([el, readStyles(el, surface, containers)]);
+    }
+    if (surface.sideways || surface.region) follow(el, surface);
+    else unfollow(el, surface);
   }
-  // Finish all style readings before slot marks invalidate descendants' styles.
-  const queriesRead = [...containers].map((el) => ({
-    el,
-    containerType: getComputedStyle(el).containerType,
-  }));
-  for (const reading of queriesRead) noteQueries(reading.el, reading);
-  for (const { el, style } of read) {
-    const waited = waiting.delete(el);
-    classify(el, style);
-    if (waited) release(el);
-  }
-  return held;
+  // Every style is read before the first slot mark is written, since a mark dirties the
+  // styles of what its box holds. Every mark is written before the first box is measured,
+  // since it contains the box's positioned descendants. And every box is measured before
+  // the first cue is written, so the measurements share one layout.
+  for (const [el, slot] of slots) keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, slot);
+  const worn = [...boxes].map((el) => [el, cuesOf(el, surfaces.get(el))] as const);
+  for (const [el, cues] of worn)
+    for (const [name, value] of cues) keeps(el, name, value);
 }
 
-function forgetSurface(el: Element) {
-  sideways.delete(el);
-  waiting.delete(el);
-  keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, null);
-  keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, null);
-  keeps(el, PAGE_PAINT_ATTRIBUTE.moreBefore, null);
-  keeps(el, PAGE_PAINT_ATTRIBUTE.moreAfter, null);
-  if (!watched(el)) unwatchReach(el);
-}
-
-// Responsive overflow determines whether the surface restarts the sticky slot.
-// Sideways surfaces preserve covering headers for landings inside them. Sticky
-// owners set their focus inset beside their position declaration in CSS.
-function paintSlot(el: Element, style: ScrollStyle) {
-  const sticks = style.position === "sticky";
-  const scrolls = scrollsBy(style) && !sticks && !el.matches(TEXT_BOX);
-  const across = userScrollport(style.overflowX) && !userScrollport(style.overflowY);
-  keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, scrolls ? (across ? "across" : "") : null);
-}
-
-function classify(el: Element, style: ScrollStyle) {
-  paintSlot(el, style);
+// Read whether the user can scroll `el` sideways, and answer the value of its
+// sticky-header slot mark, or null for none: responsive overflow determines whether the
+// surface restarts the slot, and a sideways surface keeps the covering headers for
+// landings inside it. Sticky owners set their focus inset beside their position
+// declaration in CSS. Only what stands around a box can be a container whose queries
+// change its overflow, so what it holds needs no reading.
+function readStyles(el: Element, surface: Surface, containers: Set<Element>) {
+  const style = getComputedStyle(el);
+  const textBox = el.matches(TEXT_BOX);
+  const across = userScrollport(style.overflowX);
   // `hidden="until-found"` keeps a measurable box in Firefox whose apparent overflow is
   // not shown, and a text box scrolls a value the user is writing and already knows
-  // continues; neither wears sideways continuation marks.
-  const scrollsSideways =
-    !el.hasAttribute("hidden") &&
-    userScrollport(style.overflowX) &&
-    !el.matches(TEXT_BOX);
-  if (!scrollsSideways) {
-    if (sideways.delete(el)) {
-      keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, null);
-      keeps(el, PAGE_PAINT_ATTRIBUTE.moreBefore, null);
-      keeps(el, PAGE_PAINT_ATTRIBUTE.moreAfter, null);
-    }
-    if (!watched(el)) unwatchReach(el);
-    return;
+  // continues; neither wears sideways cues.
+  surface.sideways = across && !textBox && !el.hasAttribute("hidden");
+  for (let at: Element | null = el; at && !containers.has(at); at = upFrom(at)) {
+    containers.add(at);
+    watchStyles(at);
+    noteQueries(at);
   }
-  if (!sideways.has(el)) watchReach(el);
-  sideways.set(el, style.direction);
+  if (!scrollsBy(style) || style.position === "sticky" || textBox) return null;
+  return across && !userScrollport(style.overflowY) ? "across" : "";
 }
+
+// What a box wears to say it shows less than it holds. Scrolling is the layer's honest
+// degrade for a box whose content is wider than the room it was given — a diagram at the
+// size it was drawn, a board's columns, a line of code — and on a platform that draws
+// overlay scrollbars the only sign of it is a bar the platform hides until it is used.
+// Measured: a twelve-node flowchart in a tab panel showed seven, cut 356px of 1026 at
+// every window width from 1200 to 1920, with nothing on the page saying so. A user can
+// guess that a line of code continues; nobody can guess a graph does. The marks sit on
+// the composed box, so authored, package, and theme scrollers follow the same rule
+// without separate declarations.
+//
+// Across the box and not down it, which is the axis every reading of a cut takes: a box
+// cut off below its container is usually cut on purpose — a collapsed disclosure, a
+// draft's box, a shot's frame are all a height with the rest hidden — where one cut at
+// the side never is. The page itself is the down direction and the window's own bar
+// answers for it. Computed `overflow-x` decides which boxes can scroll sideways. It
+// computes to `auto` from `visible` beside vertical scrolling, so a cue still requires
+// measured horizontal overflow. A board reached through its controls still needs the cue
+// when its columns are cut.
+//
+// A reading region is the narrower vertical case. Ordinary vertical overflow is often
+// intentional and self-explanatory (a text box, disclosure, or the document itself),
+// so reach must not infer this cue from overflow-y. Reading-region owners opt their
+// bounded body in when they register it. The cue follows remaining content, because the
+// pane's fixed lower edge would otherwise keep promising another part of the reading
+// after the user reaches the end. The body carries `data-lf-more-above` while some of it
+// is scrolled away above, and `data-lf-more-below` while some stands below, for its
+// owner's rules to read, as the rules showing a thread's jumps to its ends do
+// (annotation-chrome.css, floating-panel.css).
+//
+// The cues are paint (controls.css, [data-lf-more-before/after]) and move no box, so
+// writing them from a size delivery cannot feed itself. A box nothing holds any longer
+// wears none. `scrollLeft` follows the inline direction: it starts at zero and becomes
+// negative in a right-to-left scroller. A pixel of tolerance keeps a fade drawn for
+// sub-pixel rounding from promising more with nothing behind it.
+type Cue = readonly [name: string, value: string | null];
+function cuesOf(el: Element, surface: Surface | undefined): Cue[] {
+  const cue = (name: string, worn: boolean): Cue => [name, worn ? "" : null];
+  const maximum = surface?.sideways ? el.scrollWidth - el.clientWidth : 0;
+  const cut = maximum > 1;
+  const position = cut ? Math.min(maximum, Math.abs(el.scrollLeft)) : 0;
+  const cues: Cue[] = [
+    [PAGE_PAINT_ATTRIBUTE.scrollDirection, cut ? getComputedStyle(el).direction : null],
+    cue(PAGE_PAINT_ATTRIBUTE.moreBefore, cut && position > SCROLL_SLACK),
+    cue(PAGE_PAINT_ATTRIBUTE.moreAfter, cut && position < maximum - SCROLL_SLACK),
+  ];
+  if (surface && [...changing].some((owner) => under(el, owner))) return cues;
+  const down =
+    surface?.region === true && userScrollport(getComputedStyle(el).overflowY);
+  cues.push(
+    cue(PAGE_PAINT_ATTRIBUTE.moreAbove, down && el.scrollTop > SCROLL_SLACK),
+    cue(PAGE_PAINT_ATTRIBUTE.moreBelow, down && !atScrollEnd(el)),
+  );
+  return cues;
+}
+
 // What a box holds moves its overflow as much as its own size does, and can move
 // without it: text rewrapping at a new width inside a pane of fixed height, frames a
 // widget sizes a pass after its host, words a view, a revision or a script draws anew
 // that widen a line no box around them resizes for, a picture or canvas given a new
-// `width`. So a candidate's children are watched beside it for their size, whichever
-// children it holds: one a widget swaps in is watched from its arrival, and one it takes
-// out is let go. And whatever changes in what the box holds, however deep, reads the box
-// again (`paintReach` climbs from the change to the boxes around it). What a shadow tree
-// inside the box holds, and a size a deeper box takes from its `style`, go unheard until
-// something the box holds resizes.
-const childrenWatched = new WeakSet<Node>();
+// `width`. So a box that wears cues has its children watched beside it for their size,
+// whichever children it holds: one a widget swaps in is watched from its arrival, and one
+// it takes out is let go. And whatever changes in what the box holds, however deep, owes
+// the boxes around the change a paint. What a shadow tree inside the box holds, and a size
+// a deeper box takes from its `style`, go unheard until something the box holds resizes.
 const contents = new MutationObserver((records) => {
   for (const { target, addedNodes, removedNodes } of records) {
-    if (!childrenWatched.has(target) || !isElement(target)) continue;
+    if (!isElement(target) || !surfaces.get(target)?.followed) continue;
     for (const node of removedNodes) if (isElement(node)) release(node);
-    for (const node of addedNodes) if (isElement(node)) reachSizes.observe(node);
+    for (const node of addedNodes) if (isElement(node)) sizes.observe(node);
   }
-  paintReach(records.map(({ target }) => target));
+  owePaint(records.map(({ target }) => target));
 });
-function watchReach(el: Element) {
-  reachSizes.observe(el);
-  if (childrenWatched.has(el)) return;
-  childrenWatched.add(el);
-  for (const child of el.children) reachSizes.observe(child);
+function follow(el: Element, surface: Surface) {
+  if (surface.followed) return;
+  surface.followed = true;
+  for (const node of [el, ...builtIn(el, "children")]) sizes.observe(node);
   contents.observe(el, {
     childList: true,
     characterData: true,
@@ -359,142 +289,61 @@ function watchReach(el: Element) {
     attributeFilter: ["width", "height"],
   });
 }
-// A MutationObserver lets go of no single target, so a box no longer watched is only
+// A MutationObserver lets go of no single target, so a box no longer followed is only
 // left out of what its deliveries do.
-function unwatchReach(el: Element) {
-  const heldChildren = childrenWatched.delete(el);
-  release(el);
-  if (heldChildren) for (const child of el.children) release(child);
+function unfollow(el: Element, surface: Surface) {
+  const nodes = surface.followed ? [el, ...builtIn(el, "children")] : [el];
+  surface.followed = false;
+  for (const node of nodes) release(node);
 }
-// One observation serves every reason to watch a box: a candidate in its own right,
-// and the child of one. It ends only when neither holds, so a nested scroller moved
-// out of its parent keeps the watch it has as a candidate.
+// One observation serves every reason to watch a box: it is followed or waits, or it is
+// the child of a box followed. It ends only when none holds, so a nested scroller moved
+// out of its parent keeps the watch it has of its own.
 function release(node: Element) {
-  if (
-    !watched(node) &&
-    !(node.parentElement && childrenWatched.has(node.parentElement))
-  )
-    reachSizes.unobserve(node);
+  const own = surfaces.get(node);
+  const holder = node.parentElement && surfaces.get(node.parentElement);
+  if (!own?.followed && !own?.waiting && !holder?.followed) sizes.unobserve(node);
 }
-const watched = (el: Element) =>
-  sideways.has(el) || downwards.has(el) || waiting.has(el);
-// Re-read each candidate after layout moves it. A delivery names the boxes that resized,
-// so only those candidates, and the candidates holding a resized child, are read again
-// (`paintReach`), and a keystroke that resizes one widget's box reads no other widget's.
-// The paint attributes move no box, which keeps the pass safe inside ResizeObserver
-// delivery.
-const reachSizes = sizeObserver((entries) =>
-  paintReach(
-    entries.flatMap(({ target }) => {
-      const holder = target.parentElement;
-      return holder && childrenWatched.has(holder) ? [target, holder] : [target];
-    }),
-  ),
-);
-// A pixel of tolerance so a fade drawn for sub-pixel rounding never promises more with
-// nothing behind it. scrollLeft follows the inline direction: it starts at zero and
-// becomes negative in a right-to-left scroller.
-function paintSidewaysReach(el: Element, readStyle: boolean = false) {
-  // An allocating owner can resize a pane before its image or table owner fits the
-  // contents. Like vertical reading cues, read the completed layout for this script.
-  afterScript(() => {
-    const prior = sideways.get(el);
-    if (prior === undefined || unpainted(el)) return;
-    const direction = readStyle ? getComputedStyle(el).direction : prior;
-    if (readStyle) sideways.set(el, direction);
-    const maximum = Math.max(0, el.scrollWidth - el.clientWidth);
-    const scrolling = maximum > 1;
-    const raw = Math.abs(el.scrollLeft);
-    const position = Math.min(maximum, Math.max(0, raw));
-    keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, scrolling ? direction : null);
-    el.toggleAttribute(
-      PAGE_PAINT_ATTRIBUTE.moreBefore,
-      scrolling && position > SCROLL_SLACK,
-    );
-    el.toggleAttribute(
-      PAGE_PAINT_ATTRIBUTE.moreAfter,
-      scrolling && position < maximum - SCROLL_SLACK,
-    );
-  });
-}
-// A surface its holder keeps while it stands outside the page, as an anchored comment box it puts
-// away keeps its shelf, waits there with the observation it has, and is read again
-// once it returns drawn.
-function gone(el: Element) {
-  if (el.isConnected) return false;
-  if (surfaces.has(el)) waiting.add(el);
-  else waiting.delete(el);
-  sideways.delete(el);
-  downwards.delete(el);
-  if (queried.delete(el)) queries.unobserve(el);
-  unwatchReach(el);
-  return true;
-}
-// A box that stands in skipped content keeps what it last wore until it is drawn: measuring
-// it would force that content's style, and a box on no screen shows no edge. The reading
-// and sideways edge paints ask it themselves, since a reading region is painted as it
-// registers, and a block can register in a hidden panel (readings/bounds.js).
-const unpainted = (el: Element) => gone(el) || skipped(el);
-// The nodes whose layout may have changed since the last paint, named by whatever heard
-// the change: a size delivery, a sweep and the root it swept, or a widget's layout
-// signal. The paint reads them and the candidates around them as rendered, slots
-// included, and no other.
-const owed = new Set<Node>();
-function paintReach(changed: Iterable<Node>) {
-  for (const node of changed) owed.add(node);
-  // A retained widget can resize its scroller through several intermediate boxes in
-  // one script. Read continuation marks from the final box only.
-  afterScript(paintReachNow);
-}
-function paintReachNow() {
-  const due = [...owed];
-  owed.clear();
-  for (const node of due)
-    if (isElement(node) && waiting.has(node) && !unpainted(node))
-      due.push(...sweep([node]));
-  // A box's overflow can change with what it holds, so each candidate around a changed
-  // node is read again too; a candidate elsewhere holds nothing that changed.
-  const boxes = new Set<Element>();
-  const climbed = new Set<Node>();
-  for (const node of due)
-    for (let at: Node | null = node; at && !climbed.has(at); at = renderedParent(at)) {
-      climbed.add(at);
-      if (isElement(at) && watched(at)) boxes.add(at);
-    }
-  for (const el of boxes) {
-    if (unpainted(el)) continue;
-    if (sideways.has(el)) paintSidewaysReach(el);
-    if (downwards.has(el)) paintReadingReach(el);
-  }
-}
+// A delivery names the boxes that resized, so only the boxes around them are read again,
+// and a keystroke that resizes one widget's box reads no other widget's.
+const sizes = sizeObserver((entries) => owePaint(entries.map(({ target }) => target)));
 
-// Overflow may change at a breakpoint without changing a surface's own dimensions.
-// Re-read declared surfaces after a window/container resize or an owner's layout
-// signal. This work scales with scroll surfaces, so it needs no quiet-time scheduler.
-const rereads = new Set<Scope>();
-let rereadQueued = false;
-function reread(root: Scope) {
-  rereads.add(root);
-  if (rereadQueued) return;
-  rereadQueued = true;
-  nextRender(() => {
-    rereadQueued = false;
-    const roots = outermost(rereads).filter((root) => root.isConnected);
-    rereads.clear();
-    paintReach([...roots, ...sweep(roots)]);
+watchScrolls((box) => {
+  if (box && surfaces.has(box)) owePaint([box]);
+});
+
+// The elements whose styles decide a box's overflow, each box and what stands around it,
+// and the trees they stand in, each heard by one observation.
+const styled = new WeakSet<Node>();
+const heard = new WeakSet<Node>();
+const styles = new MutationObserver((records) => {
+  for (const { target } of records)
+    if (isElement(target) && styled.has(target)) oweReading(target);
+});
+function watchStyles(el: Element) {
+  styled.add(el);
+  const root = el.getRootNode();
+  if (heard.has(root)) return;
+  heard.add(root);
+  styles.observe(root, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "style", "dir"],
+  });
+  // A slot assigned other nodes changes what the boxes around it hold, and no box of
+  // theirs need resize for it, as when a widget moves from one pane's slot to another's.
+  root.addEventListener("slotchange", ({ target }) => {
+    if (target instanceof Node) owePaint([target]);
   });
 }
 
-// Each container is held with the size its queries last read, an inline size or both,
-// taken from its first observation. It is observed from the next frame, not as the
-// sweep finds it, since a sweep of a waiting box runs inside a size delivery (above).
+// Overflow may change at a breakpoint without changing a surface's own dimensions, so a
+// container whose size changes, like the window, has the boxes in it read again. Each
+// container is held with the size its queries last read, an inline size or both, taken
+// from its first observation.
 const queried: Map<Element, { both: boolean; size: string | null }> = new Map();
-const unobserved = new Set<Element>();
-function noteQueries(
-  el: Element,
-  { containerType }: Pick<CSSStyleDeclaration, "containerType">,
-) {
-  const kinds = containerType.split(" ");
+function noteQueries(el: Element) {
+  const kinds = getComputedStyle(el).containerType.split(" ");
   const both = kinds.includes("size");
   if (!both && !kinds.includes("inline-size")) {
     if (queried.delete(el)) queries.unobserve(el);
@@ -502,64 +351,61 @@ function noteQueries(
   }
   if (queried.get(el)?.both === both) return;
   queried.set(el, { both, size: null });
-  if (!unobserved.size) nextRender(observeQueried);
-  unobserved.add(el);
-}
-function observeQueried() {
-  for (const el of unobserved) if (queried.has(el)) queries.observe(el);
-  unobserved.clear();
+  queries.observe(el);
 }
 const queries = sizeObserver(
   (entries) => {
     for (const { target, contentBoxSize } of entries) {
       const query = queried.get(target);
-      if (!query || gone(target)) continue;
+      if (!query) continue;
+      if (!target.isConnected) {
+        queried.delete(target);
+        queries.unobserve(target);
+        continue;
+      }
       const sizeReading = contentBoxSize[0];
       if (!sizeReading) continue;
       const { inlineSize, blockSize } = sizeReading;
       const size = query.both ? `${inlineSize} ${blockSize}` : `${inlineSize}`;
-      if (query.size !== null && query.size !== size) reread(target);
+      if (query.size !== null && query.size !== size) oweReading(target);
       query.size = size;
     }
   },
   { counted: false },
 );
-addEventListener("resize", () => reread(document.documentElement));
+addEventListener("resize", () => oweReading(document.documentElement));
+
 // A widget can rearrange descendants without changing its outer box. ResizeObserver
-// cannot hear that case; the layer's shared geometry signal can. One repaint updates
-// the candidates and registered reading regions in and around what was rearranged after
-// the new layout is stated, and what was rearranged is read again, since a box in it may
-// scroll now.
+// cannot hear that case; the layer's shared geometry signal can. What was rearranged is
+// read again, since a box in it may scroll now.
 document.addEventListener(LAYOUT, (event) => {
-  const changed = eventSource(event);
-  if (!isElement(changed)) return;
-  reread(changed);
-  paintReach([changed, ...surfacesUnder([changed]).held]);
+  const rearranged = eventSource(event);
+  if (isElement(rearranged)) oweReading(rearranged);
 });
 
-// The marks that declare a box a scroll surface, each held for exactly as long as it
-// stands, whatever else holds the box: the page's `lf-scroll` class and the
-// `data-lf-scroll` a view or a dependency draws. A block the theme scrolls sideways
-// (`sidewaysBlock`) that the page's author wrote and no view draws, as a page script
-// or a Markdown body writes it, takes the mark as it arrives, so it holds as a block
-// whatever its class says.
+// Each mark holds its box for exactly as long as it stands, whatever else holds the box.
+// A block the theme scrolls sideways (`sidewaysBlock`) that the page's author wrote and
+// no view draws, as a page script or a Markdown body writes it, takes the mark as it
+// arrives, so it holds as a block whatever its class says.
 // Installed last, since it holds what stands at once.
-const declared = new WeakMap<Element, () => void>();
 watchArrivals(
   [SCROLL_SURFACE, ...SIDEWAYS_BLOCK_TAGS].join(", "),
   ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface],
   {
     arrive(el) {
-      if (declared.has(el)) return;
+      if (surfaces.get(el)?.marked) return;
       const block =
         sidewaysBlock(el.localName, (name) => el.getAttribute(name)) && authorWrote(el);
       if (!block && !el.matches(SCROLL_SURFACE)) return;
       if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-      declared.set(el, reachSurface(el));
+      surfaceOf(el).marked = true;
+      oweReading(el);
     },
     leave(el) {
-      declared.get(el)?.();
-      declared.delete(el);
+      const surface = surfaces.get(el);
+      if (!surface?.marked) return;
+      surface.marked = false;
+      owePaint([el]);
     },
   },
 );

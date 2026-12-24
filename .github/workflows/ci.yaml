@@ -13,8 +13,8 @@ name: ci
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
-# The daily schedule also runs the developer-tool tests in dev/tests, which no other
-# event runs.
+# The daily schedule also runs the developer-tool tests in dev/tests and a new user's
+# first run on a bare machine, which no other event runs.
 # Relevant pushes to main run the website gate in publish-site before deploy.
 on:
   push:
@@ -240,12 +240,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      # Ubuntu 24.04's AppArmor refuses user namespaces to programs it has no profile
+      # for, Bubblewrap among them, so the sandbox eval authors run in on Linux
+      # (`leaf_dev.sandbox.linux_sandbox`) fails here until the runner allows them.
+      - name: Let Bubblewrap make user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: 🧪 Python developer-tool tests
         timeout-minutes: 60
         run: uv run pytest dev/tests -n 3 -v
       - name: 🧪 Node developer-tool tests
         if: ${{ !cancelled() }}
         run: pnpm run test:dev-node
+      # Every other job runs Leaf where setup has put uv, Python and a browser's
+      # libraries. This installs the commit in a container that has none of them
+      # (dev/leaf_dev/commands/journey/first_run.py).
+      - name: 🧪 A new user's first run on a bare machine
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: uv run leaf-dev journey first-run
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.
@@ -279,7 +291,7 @@ jobs:
       # size and arm (`lowest`), which the server's run leaves empty, and keeps what a
       # failed run read before it failed.
       - name: Measure the pages in the browser
-        timeout-minutes: 240
+        timeout-minutes: 300
         shell: bash
         run: |
           mkdir -p .tmp/bench-report

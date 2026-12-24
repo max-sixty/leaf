@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
-from in_page import render_sample_delivery
+from in_page import render_sample_delivery, sample_loads
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -29,14 +29,36 @@ from render_harness import (
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
+# The records name each sample by its template, which only a full trace keeps.
+pytestmark = pytest.mark.usefixtures("full_trace")
+
+
+def test_a_sample_in_its_own_tab_keeps_its_frames_sandbox(browser, serve):
+    """A sample's address opened by itself runs apart from the page, as its frame does."""
+    source = leaf_page(
+        "Sample in a tab",
+        '<h1>Sample in a tab</h1><lf-sample id="practice" label="Practice">'
+        '<template id="practice-source" data-sample><h1>Practice</h1></template>'
+        "</lf-sample>",
+    )
+    context = browser.new_context()
+    page = open_page(browser, serve(source), context=context)
+    expect(page.locator("#practice")).to_have_attribute("data-lf-load-state", "ready")
+    frame = page.locator("#practice iframe")
+    tab = context.new_page()
+    answer = tab.goto(frame.element_handle().content_frame().url)
+    policy = answer.headers["content-security-policy"]
+    assert policy == f"sandbox {frame.get_attribute('sandbox')}"
+    assert tab.evaluate("self.origin") == "null"
+
 
 @pytest.mark.parametrize("surface", ["panel", "page"])
-@pytest.mark.parametrize("newer_input", [False, True])
-def test_sample_upgrade_does_not_wait_for_child_saved_state(
-    browser, serve, surface, newer_input
+def test_a_sample_s_thread_request_yields_to_the_draft_its_panel_view_would_take(
+    browser, serve, surface
 ):
-    """A saved-thread request waits for history and yields to a newer child draft, and
-    in the panel to any draft in the field its view would take."""
+    """A host's request to show a sample's saved thread shows it on the sample's page,
+    and in the sample's panel yields to the draft in the field the thread's view would
+    take; the host's own draft stands either way."""
     source = leaf_page(
         "Independent sample startup",
         '<h1>Independent sample startup</h1><p id="outer">Parent passage.</p>'
@@ -52,21 +74,12 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         </script>""",
     )
     page = browser.new_page(viewport={"width": 1400, "height": 900})
-    held = []
-    route_pattern = re.compile(r"/api/samples/[^/]+/api/state")
-    page.route(route_pattern, lambda route: held.append(route))
     page.goto(serve(source), wait_until="load")
-    holding(page, held, 1, "the child's unanswered saved-state read")
-    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     sample = page.locator("#practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
-    expect(child.locator("body")).to_have_attribute("data-lf-upgraded", "1")
+    expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(child.locator("html")).not_to_have_attribute("inert")
-    expect(child.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-    expect(child.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Menu · Loading comments and choices…"
-    )
     # The page's own panel floats over the window's foot, where the sample's stands
     # too until the page is scrolled to its end, which the column's end padding keeps
     # above the page's panel.
@@ -86,29 +99,11 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         }))""",
         surface,
     )
-    # The child has received this command before newer input supersedes it.
     render_sample_delivery.thread_request_is.wait(child, "received")
-    assert not render_sample_delivery.thread_request_is(child, "answered")
-    child_words = "Child draft"
-    if newer_input:
-        inner_box = page_comment(child)
-        child_words = "A newer child draft owns this view"
-        write(inner_box, child_words)
-    expect(outer_box).to_have_js_property("value", "Parent draft")
-    expect(inner_box).to_have_js_property("value", child_words)
-    page.unroute(route_pattern)
-    for route in held:
-        route.continue_()
     render_sample_delivery.thread_request_is.wait(child, "answered")
-    # The panel's view of a thread would stand its reply in the field the child's words
-    # stand in, so it yields to them as it does to newer input; the page's card doesn't.
-    shown = not newer_input and surface == "page"
-    expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(outer_box).to_have_js_property("value", "Parent draft")
-    expect(inner_box).to_have_js_property("value", child_words)
-    if newer_input:
-        expect(inner_box).to_be_focused()
-    if not shown:
+    expect(inner_box).to_have_js_property("value", "Child draft")
+    if surface == "panel":
         expect(child.locator(PANEL)).not_to_have_attribute(
             "data-lf-open", re.compile(".")
         )
@@ -140,6 +135,13 @@ def interaction_records(page, page_dir, *, document=None):
         .read_text()
         .splitlines()
     ]
+
+
+def _expect_sample_ready(sample):
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
 
 
 def sample_records(page, serve, *, wait_phase=None):
@@ -498,12 +500,14 @@ def test_sample_native_departure_keeps_destination_and_reset(
     )
     render_sample_delivery.thread_command_waits.wait(child)
     assert take_browser_errors(page) == []
-    # Exercise departure while the real feed has a native read outstanding.
-    # WebKit stops the old document's loads when navigation starts, before
-    # pagehide. Reads during that interval are logged as access-control refusals.
+    # Exercise departure while the departing document has a native request out: its
+    # report of a click, which a sample sends to its own capability. WebKit stops the
+    # old document's loads when navigation starts, before pagehide. Requests during
+    # that interval are logged as access-control refusals.
     held = []
-    page.route(previous + "api/news", lambda route: held.append(route))
-    holding(page, held, 1, "the departing document's freshness read")
+    page.route(previous + "api/interaction", lambda route: held.append(route))
+    child.get_by_role("heading").click()
+    holding(page, held, 1, "the departing document's report of a click")
     with page.expect_event(
         "requestfailed", predicate=lambda request: request == held[0].request
     ):
@@ -578,3 +582,119 @@ def test_sample_native_departure_keeps_destination_and_reset(
         == 404
     )
     consume_browser_errors(page, http_error_console(404))
+
+
+def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
+    """The sample reapplies a requested view to the next document after a reload."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Reloading sample",
+                """
+<h1>Containing page</h1>
+<button id="show-panel" type="button" commandfor="practice" command="--show-thread" value="panel">Show panel</button>
+<lf-sample id="practice" label="Practice" window>
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>
+""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    child = sample.locator("iframe").element_handle().content_frame()
+    render_sample_delivery.hold_thread_command(child)
+    page.locator("#show-panel").click()
+    render_sample_delivery.thread_command_waits.wait(child)
+    sample_loads.hear(page)
+    before = sample.element_handle()
+    with child.expect_navigation(wait_until="domcontentloaded"):
+        child.evaluate("location.reload()")
+    sample_loads.heard_ready.wait(page)
+    # The sample that says its reloaded page is ready is the one that held it before.
+    assert sample_loads.first_ready_from(page, before)
+    _expect_sample_ready(sample)
+    expect(child.locator(".lf-floating-panel")).to_have_attribute(
+        "data-lf-open", "threads"
+    )
+    assert take_browser_errors(page) == []
+
+
+def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):
+    """A block sample hides its own scrollbar, since its frame takes its page's height;
+    Full view makes it a window, which scrolls inside, and Return to page makes it a
+    block again."""
+    filler = "".join(f"<p>Line {i} of a long page.</p>" for i in range(80))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Block sample",
+                f"""
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1>{filler}</template>
+</lf-sample>""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    root = sample.frame_locator("iframe").locator(":root")
+    expect(root).to_have_css("overflow-y", "hidden")
+    sample.get_by_role("button", name="Full view", exact=True).click()
+    expect(root).not_to_have_css("overflow-y", "hidden")
+    box = sample.locator("iframe").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 300)
+    expect(root).to_have_js_property("scrollTop", 300)
+    sample.get_by_role("button", name="Return to page", exact=True).click()
+    expect(root).to_have_css("overflow-y", "hidden")
+
+
+@pytest.mark.parametrize("response_type", ["json", "html"])
+def test_sample_release_failure_records_the_retired_allocation(
+    browser, serve, response_type
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Release failure",
+                '<lf-sample id="practice">'
+                '<template id="practice-source" data-sample><h1>Practice</h1></template>'
+                "</lf-sample>",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    response = (
+        {"json": {"error": "Release unavailable"}}
+        if response_type == "json"
+        else {"content_type": "text/html", "body": "<h1>Proxy unavailable</h1>"}
+    )
+    page.route("**/api/release", lambda route: route.fulfill(status=503, **response))
+    sample.get_by_role("button", name="Reset", exact=True).click()
+    records = sample_records(page, serve, wait_phase="failed")
+    failure = next(row for row in records if row["phase"] == "failed")
+    assert failure["operation"] == "release"
+    assert failure["error"]["name"] == "RequestError"
+    assert failure["error"]["status"] == 503
+    assert failure["error"]["message"] == (
+        "Release unavailable" if response_type == "json" else "sample: HTTP 503"
+    )
+    assert failure["sample"] == next(
+        row["sample"] for row in records if row["phase"] == "allocated"
+    )
+    body = failure["error"]["body"]
+    if response_type == "json":
+        assert json.loads(body) == response["json"]
+    else:
+        assert body == response["body"]
+    assert failure["allocation"] == 1
+    assert failure["document"] == next(
+        row["document"] for row in records if row["phase"] == "connected"
+    )
+    page.unroute("**/api/release")
+    consume_browser_errors(page, http_error_console(503))

@@ -5,9 +5,9 @@
    event at the document and reads what it needs off the element's place in the page. A
    widget's own work doesn't need it: its view holds the page with a `Busy`.
 
-   Each task holds a region of its own and the page's rendering until it settles or its
-   element leaves the document, whichever comes first. The region is named under the
-   widget the element stands in, where that widget has an id, so a wait on the widget's
+   Each task holds a region of the page's presentation and the page's rendering until it
+   settles or its element leaves the document, whichever comes first. The region is named
+   under the widget the element stands in, where that widget has an id, so a wait on the widget's
    drawing includes it. It also holds the data version (host/data.ts) while any element
    around it declares inputs, since what it draws may come from them. Neither asks which
    seat drew the widget, so a task is held alike in a widget with no id, in each drawing of
@@ -39,7 +39,6 @@ const hearTasks = () => {
 
 
    ();
-  let tasks = 0;
   return (event                  ) => {
     const { complete } = event;
     const path = event.composedPath().filter(isElement);
@@ -58,12 +57,9 @@ const hearTasks = () => {
       widget?.id && !widget.matches("[data-lf-exhibit] *")
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
-    const name = `${place}:task:${++tasks}`;
-    // A region stands unfinished from its start, and this one never presents: it goes
-    // with the task.
-    const region = attachApplicationPresentation(name);
+    const release = attachApplicationPresentation(`${place}:task`);
     const rendered = holdRendering();
-    const data = path.some((around) => declarationFor(around)?.inputs)
+    const leaveData = path.some((around) => declarationFor(around)?.inputs)
       ? joinDataDelivery()
       : null;
     let standing = true;
@@ -74,8 +70,8 @@ const hearTasks = () => {
       stopWatch();
       const landed = element.isConnected;
       rendered(landed ? "settle" : "cancel");
-      data?.leave();
-      region.disconnect();
+      leaveData?.();
+      release();
       return landed;
     };
     const stopWatch = watchOwner(element, { disconnect: end });

@@ -6,7 +6,7 @@
    draws its own `<tag>`. */
 
 import {
-
+  AtomRegistry,
   Command as UiCommand,
   Component,
   Effect,
@@ -77,7 +77,8 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 
-export { PageSearch,                      } from "./state/page-search.js";
+export { PageSearch } from "./annotations/composing/select-mode.js";
+
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
@@ -650,7 +651,12 @@ let nextHoldReading = 0;
 export function HoldReading                                         (
   args    ,
   options                                             ,
-)                                                                    {
+)
+
+
+
+
+  {
 
   const { current, shown: readShown, release: readRelease, regions, moves } = options;
   const hasShown = readShown !== undefined;
@@ -659,7 +665,7 @@ export function HoldReading                                         (
     `HoldReading:${++nextHoldReading}`,
     { args },
     (node         , initial      , changes                     ) =>
-      Stream.callback                     ((queue) =>
+      Stream.callback                                                       ((queue) =>
         Effect.gen(function* () {
           let latest = initial;
           let lastRelease = readRelease?.(initial);
@@ -673,8 +679,8 @@ export function HoldReading                                         (
               createHeldReading   (
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
-                (reason) => {
-                  evaluate(latest, reason === "show");
+                () => {
+                  evaluate(latest, true);
                 },
                 hasShown ? undefined : rememberedBy.get(owner),
               ),

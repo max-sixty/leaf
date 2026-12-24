@@ -36,6 +36,7 @@ from render_harness import (
 from browser.navigation import expect_walk_position, walk_position
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -461,7 +462,7 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
 
 
 def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, serve):
-    """Travel shows the place it takes the user to (panel/panel-keyboard-controller.ts, `clearFor`). `m`
+    """Travel shows the place it takes the user to (panel/keys.ts, `clearFor`). `m`
     from a thread the panel opened to a place the landing brings clear above the view
     leaves the thread open, and the field names the stop rather than the thread's turn;
     to one at the page's foot, which the view would stand over, it puts the view away."""
@@ -572,7 +573,7 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
 def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     """On Me stays open over a place `m` reaches, whose card it rings, and gives way to
     one it doesn't list: `t` to a thread at the page's foot, which On Me would stand
-    over, puts it away (panel/panel-keyboard-controller.ts, `clearFor`). Opened by a key, On Me stands on
+    over, puts it away (panel/keys.ts, `clearFor`). Opened by a key, On Me stands on
     its first row, the channel question, so `m` steps on from it to the second."""
     url = serve(UNDER_PANEL_PAGE, anchored=[("tail", "The notes go out")])
     page = open_page(browser, url)
@@ -593,10 +594,67 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     assert navigation_on_panel.seen_share(page.locator("#tail")) > 0.99
 
 
+FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
+    "</main>",
+    '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2>'
+    '<lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group>'
+    "</main>",
+)
+NO_FOOT_PAGE = re.sub(
+    '<p id="tail">.*?</p>',
+    "<style>body, main { padding-bottom: 0; margin-bottom: 0 }</style>",
+    UNDER_PANEL_PAGE,
+)
+
+
+@pytest.mark.parametrize(
+    "engine, html, offer, field, walked",
+    [
+        ("browser", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", False),
+        ("iphone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", True),
+        ("browser", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", True),
+    ],
+    ids=["computer", "phone", "draft"],
+)
+def test_words_typed_from_on_me_are_never_under_its_list(
+    request, serve, engine, html, offer, field, walked
+):
+    """Something else and Edit, on a question's On Me card, put the caret in the
+    question's own field. At the page's foot On Me would cover that field, so it closes,
+    though it stays open over the question itself, where `m` takes the user. Where the
+    page ends at the field, the row would cover it too, so the panel folds."""
+    lent = request.getfixturevalue(engine)
+    phone = engine == "iphone"
+    page = open_page(
+        None if phone else lent, serve(html), context=lent if phone else None
+    )
+    if not phone:
+        resized(page, 1280, 900)
+    open_on_me(page)
+    panel_settled(page, view="on-list")
+    items = page.locator(".lf-fp-on-item")
+    if walked:
+        for at in range(items.count()):
+            page.keyboard.press("m")
+            expect_walk_position(page, f"{at + 1} of {items.count()} waiting on me")
+        scroll_settled(page)
+        panel_settled(page, view="on-list")
+    button = items.last.get_by_role("button", name=offer, exact=True)
+    button.tap() if phone else button.click()
+    expect(page.locator(field)).to_be_focused()
+    page.keyboard.type("Ask again")
+    panel_settled(page, open=False)
+    scroll_settled(page)
+    if html is NO_FOOT_PAGE:
+        expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    else:
+        assert navigation_on_panel.seen_share(page.locator(field)) > 0.99
+
+
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):
-    """`o` presses the Leaf icon, which names it, so with a question waiting it opens
-    On Me with the question's card under the user, and a second `o` puts the view away,
-    leaving the user on the page rather than on nothing. ← and → turn the view's tabs
+    """`o` presses the Leaf icon, which names it, so with a question waiting it still
+    opens Threads, and a second `o` puts the view away, leaving the user on the page
+    rather than on nothing. ← and → turn the view's tabs
     round from either end, landing on each list as a key opening it lands, or, from the
     tab strip, on the tab, stepping from the tab focus stands on. A tab the view
     doesn't show names the door that opens its list. `g A` opens the agent's list as
@@ -609,9 +667,10 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("aria-keyshortcuts", "o")
     page.locator("#h").click()
     page.keyboard.press("o")
-    expect(tab).to_contain_text("On Me")
-    expect(page.locator(".lf-fp-on-item").first).to_be_focused()
+    expect(tab).to_contain_text("Threads")
     for name, route in (
+        ("Menu", "menu"),
+        ("On Me", "on-list"),
         (agent, "on-list"),
         ("Threads", "threads"),
         ("Menu", "menu"),
@@ -1026,7 +1085,7 @@ def test_on_me_says_when_a_revision_removes_its_last_question(browser, serve):
 
 
 # The motion the Leaf icon plays, named by the turn it reaches first
-# (panel/box-motion-controller.ts, `MOTIONS`).
+# (panel/leaf-gestures.ts, `MOTIONS`).
 LEAF_MOTIONS = {
     "rotate(-12deg) scale(1.15)": "nod",
     "translateX(-3px) rotate(-5deg)": "shake",

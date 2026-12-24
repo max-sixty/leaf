@@ -34,13 +34,13 @@
    deliberate: a CSS anchor positions a box only against a target laid out before it, so
    a surface that anchors to another's boxes comes after it. The floating comment box
    and the margin's thread card come first, the margin's bars and ink next, then the
-   live region, a live page's status and the page's jumps; the corner chips follow the
-   margin's rows and the comment box they name, and Go-to's chips, drawn among the keys'
-   views after the floating panel (panel/panel-host.ts) and the dialogs, follow the
+   live region, a live page's status and the page's jumps; Go-to's chips, drawn among the keys'
+   views after the floating panel (panel/panel.ts) and the dialogs, follow the
    jumps they name. The margin's chrome is a feature the annotation overlay implements
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
    a page that presents its own annotations. */
 import {
+  Atom,
   AtomRegistry,
   Cause,
   Command,
@@ -63,36 +63,30 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
-import { FloatingPanel } from "./panel/panel-host.js";
+import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 import type { SampleAppearance, SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
-import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
+import { recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
-import { scrollBehavior } from "./dom/motion.js";
 import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { currentTargetInputsLayer } from "./records/current-target.js";
-import { retainUserIntent } from "./dom/user-intent.js";
-import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
+import { pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
   captureAreaCommands,
 } from "./annotations/composing/capture-area.js";
-import {
-  MarginReactions,
-  marginReactionCommands,
-  RaisedReactions,
-} from "./annotations/reactions.js";
+import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -111,34 +105,29 @@ import {
   GoToKeys,
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
-import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
-import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
+import { contents } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import {
-  type AuthoredRequirements,
-  drawNodes,
-  flushSubscription,
-} from "./readings/authored-tree.js";
+import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
-import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
-import { createTypedWordsHook } from "./records/typed-words.js";
+import { SourceDrawn } from "./records/leaf-root.js";
+import { KeepTypedWords } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
+import { DocumentConfig, offlineInteractive } from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxStands,
-  CommentSeat,
   LeaveBox,
-} from "./annotations/composing/anchored-comment-box.js";
+} from "./annotations/composing/box-view.js";
+import { CommentSeat } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -146,10 +135,9 @@ import {
   type AuthoredRoot,
 } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { livePagesLayer } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
-import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { AboutView, ShowOnPage, aboutOpening } from "./panel/page-about.js";
 import { onUserCountAtom } from "./state/on-list-api.js";
 import {
   CommandReference,
@@ -179,25 +167,21 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
-const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
+const waitingAtom = Atom.make((get) => (offlineInteractive ? 0 : get(onUserCountAtom)));
+const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
+const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
 const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
 const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
-const ElementRefSchema = elementRef();
-const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
-
 export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedAbout: {},
-  ShowRequested: {
-    target: ElementRefSchema,
-    revision: Schema.NullOr(Schema.Number),
-    intent: IntentSchema,
-  },
+  // Show on page found its element: About goes and `ShowOnPage` shows what it recorded.
+  ShowRequested: {},
   AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
@@ -226,28 +210,6 @@ const reportAboutErrorLayer = ReportAboutError.toLayer(
         if (report) reportError(error);
       });
   }),
-);
-
-export const ShowOnPage = Command.make(
-  "Chrome.showOnPage",
-  {
-    args: {
-      target: ElementRefSchema,
-      revision: Schema.NullOr(Schema.Number),
-      intent: IntentSchema,
-    },
-  },
-  ({ target, revision, intent }) =>
-    Effect.promise(async () => {
-      const stands = () => target.isConnected && runtime.currentRevision === revision;
-      if (!intent() || !stands()) return Component.noop;
-      const exposure = reveal(target, intent);
-      await exposure.ready;
-      if (!intent() || !stands()) return Component.noop;
-      focusDestination(target, "move");
-      scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
-      return Component.noop;
-    }),
 );
 
 /** Works around Effect: `Component.lazy` notifies no parent when its module load fails.
@@ -303,6 +265,7 @@ export const ChromeRoot = Html.component({
   message: ChromeMessage,
   reads: {
     hidden: AnnotationsHidden,
+    pressesMark: PressesMark,
     about: AboutOpening,
     reference: ReferenceOpening,
     map: MapOpening,
@@ -310,7 +273,7 @@ export const ChromeRoot = Html.component({
     comment: CommentSeat,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
-    // committed (annotations/composing/anchored-comment-box.js, `LeaveBox`).
+    // committed (annotations/composing/box-view.js, `LeaveBox`).
     box: {
       provider: BoxStands,
       onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
@@ -332,8 +295,7 @@ export const ChromeRoot = Html.component({
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     LeftBox: ($) => $.run(LeaveBox.make({})),
-    ShowRequested: ($, { target, revision, intent }) =>
-      $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
+    ShowRequested: ($) => $.run(AboutOpening.set(null)).run(ShowOnPage.make({})),
     AboutLoadFailed: ($, { error }) =>
       $.run(AboutOpening.set(null)).run(
         ReportAboutError.make({ error, report: false }),
@@ -345,11 +307,12 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
+      .attr("data-lf-presses-mark", h.reads.pressesMark ? "" : undefined)
       // A key pressed in the chrome is Leaf's before any listener of the page's.
       .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
-        // outlet draws it (annotations/composing/anchored-comment-box.js); a page that draws its
+        // outlet draws it (annotations/composing/box-view.js); a page that draws its
         // own annotations stands it in the floating panel's row instead. It stands
         // first, as the box Tab leaves for the page behind it and the panel after it.
         h.reads.comment === "floating"
@@ -375,10 +338,6 @@ export const ChromeRoot = Html.component({
         // (panel/page-keys/go-to-sequence.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
-        // The corner chips of the keys the faces of the routes from where the user is
-        // can't wear, after the margin's rows and the comment box they name, so their
-        // anchors reach them (readings/key-badges/command-hints.js).
-        CommandChips(h, {}),
         // Capture area's way in and the capture standing, over the chips
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
@@ -390,15 +349,20 @@ export const ChromeRoot = Html.component({
               props: h.reads.reactions,
             })
           : null,
-        FloatingPanel(h, { key: "panel" }),
+        // The floating panel, which the application provides (panel/panel.js,
+        // `features`).
+        FloatingPanel.render(h, {
+          key: "panel",
+          props: {},
+          fallback: () => contents(h, []),
+        }),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),
               props: { intent: h.reads.about.intent },
               onEmit: {
                 RequestedClose: () => ChromeMessage.ClosedAbout(),
-                RequestedShow: ({ target, revision, intent }) =>
-                  ChromeMessage.ShowRequested({ target, revision, intent }),
+                RequestedShow: () => ChromeMessage.ShowRequested(),
               },
               onFailure: (failure) =>
                 ChromeMessage.AboutFailed({ error: Cause.squash(failure.cause) }),
@@ -448,10 +412,12 @@ const Authored = Schema.Struct({
 });
 
 /** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
- *  and title (state/page-source.js, `deliveredRoot`), and in a live sample, the
- *  settings its host offered with the port. */
+ *  and title (state/page-source.js, `deliveredRoot`), what waits on the user in the
+ *  page's first answer, and in a live sample, the settings its host offered with the
+ *  port. */
 export type DocumentProps = Readonly<{
   authored: AuthoredRoot;
+  waiting: number;
   sample: Readonly<{ window: boolean; appearance: SampleAppearance | null }> | null;
 }>;
 
@@ -521,6 +487,7 @@ const LeafDocument = Html.component({
   name: "leaf/Document",
   props: Schema.Struct({
     authored: Authored,
+    waiting: Schema.Number,
     sample: Schema.NullOr(
       Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
     ),
@@ -547,7 +514,7 @@ const LeafDocument = Html.component({
 }).make({
   init: ({ props }) => ({
     authored: props.authored,
-    waiting: 0,
+    waiting: props.waiting,
     sample: props.sample && { window: props.sample.window },
   }),
   update: {
@@ -567,7 +534,8 @@ const LeafDocument = Html.component({
   subscriptions: ({ model: { authored, waiting } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
-    flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    KeepTypedWords,
+    SourceDrawn,
     ShelfRelations,
     ReadingPlace,
   ],
@@ -622,7 +590,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
     const { input, reading } = mirrored;
     const drawn = new Set(
       [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
-        key.textContent.trim(),
+        (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
       ),
     );
     const around = new Set(
@@ -677,20 +645,16 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
- *  the drafts and the sessions editing them (`EditorSessions`), the machine's other
- *  live pages (`livePagesLayer`), the walk of the page's words (`PageWalk`) and where
- *  its blocks stand on screen
+ *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
+ *  words (`PageWalk`) and where its blocks stand on screen
  *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
  *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(
-    Drafts.layer,
-    EditorSessions.layer,
-    PageWalk.layer,
-    livePagesLayer,
-  ).pipe(Layer.provideMerge(coreClientLayer)),
+  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(coreClientLayer),
+  ),
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
@@ -741,7 +705,6 @@ const chromeCommands = Layer.mergeAll(
   reportAboutErrorLayer,
   tellStatusLayer,
   commandReferenceLayer,
-  marginReactionCommands,
   captureAreaCommands,
 );
 
@@ -777,16 +740,21 @@ type RootRequirements = Exclude<
 type TreeProvided = AuthoredRequirements | Component.Shared.Any;
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`rootLayers`), then removes what
- *  the body held as parsed (the source template, and where an early fault revealed it,
- *  the locked copy of the authored content and the notice of the fault), and reloads if
- *  the root fails. `rootLayer` supplies the rest of what the root requires
- *  (`RootRequirements`), so a page whose application leaves out a service any view or
- *  Command under the root needs fails to type-check where it calls this. `authored` is
- *  what the document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument(
+ *  complete context once with the root's own Layers (`rootLayers`). There it first runs
+ *  `first`, which applies the page's first state answer, so the root's first draw shows
+ *  the reading rather than the author's starting values. Once the root has drawn, it
+ *  removes what the body held as parsed (the source template, and where an early fault
+ *  revealed it, the locked copy of the authored content and the notice of the fault),
+ *  then builds
+ *  `startup` in the same scope and context, the page's startup over the page the root
+ *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
+ *  of what the root requires (`RootRequirements`), so a page whose application leaves
+ *  out a service any view or Command under the root needs fails to type-check where it
+ *  calls this, and `startup` may ask what `rootLayer` provides. `authored` is what the
+ *  document delivery wrote says of its `lang`, `dir` and title. */
+export async function mountDocument<Provided = never>(
   rootLayer: Layer.Layer<
-    RootRequirements,
+    Provided | RootRequirements,
     never,
     AtomRegistry.AtomRegistry | TreeProvided
   >,
@@ -794,12 +762,25 @@ export async function mountDocument(
     authored,
     connection,
   }: { authored: AuthoredRoot; connection: SampleConnection | undefined },
+  first: Effect.Effect<
+    void,
+    unknown,
+    Provided | RootRequirements | Layer.Success<ReturnType<typeof rootLayers>>
+  >,
+  startup: Layer.Layer<
+    never,
+    never,
+    | Provided
+    | RootRequirements
+    | Layer.Success<ReturnType<typeof rootLayers>>
+    | AtomRegistry.AtomRegistry
+  >,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
   const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
-  const props: DocumentProps = {
+  const props = {
     authored,
     sample: connection
       ? {
@@ -810,7 +791,7 @@ export async function mountDocument(
   };
   try {
     const docContext = openDocumentLayer<
-      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements,
+      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements | Provided,
       TreeProvided
     >(
       document,
@@ -819,22 +800,40 @@ export async function mountDocument(
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafRoot, props, document.body, {
-        key: "document",
-        head: true,
-        // The fallback draws over the page, its editors included, so the reload's
-        // checkpoint is read first, while the words the user typed still stand.
-        fallback: (_failure, h) => {
-          holdCheckpoint();
-          queueMicrotask(() => reloadAt(new URL(location.href)));
-          return h.span;
-        },
-      }).pipe(Effect.provideContext(docContext), Scope.provide(scope)),
+      first.pipe(
+        Effect.andThen(() =>
+          mountRoot(
+            LeafRoot,
+            { ...props, waiting: readAtom(waitingAtom) },
+            document.body,
+            {
+              key: "document",
+              head: true,
+              // The fallback draws over the page, its editors included, so the reload's
+              // checkpoint is read first, while the words the user typed still stand.
+              fallback: (_failure, h) => {
+                holdCheckpoint();
+                queueMicrotask(() => reloadAt(new URL(location.href)));
+                return h.span;
+              },
+            },
+          ),
+        ),
+        Effect.andThen(
+          // Emptied as it goes: the root's own closures share this function's scope, and
+          // would hold what the body held as parsed for as long as the page stands.
+          Effect.sync(() => {
+            for (const node of parsed.splice(0)) node.remove();
+          }),
+        ),
+        Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),
+        Effect.provideContext(docContext),
+        Scope.provide(scope),
+      ),
     );
   } catch (error) {
     await close().catch(() => {});
     throw error;
   }
-  for (const node of parsed) node.remove();
   return close;
 }

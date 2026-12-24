@@ -1,18 +1,34 @@
 /* Pure state machine and document-scoped Effect Atom store for the floating panel
-   (`panel/panel-state.ts`): route transitions, openingId invariants, trailAtom
-   selectivity, and the thread the reading puts over the panel's lists. */
+   (`panel/panel-state.ts`): route transitions, openingId invariants, trail
+   identity, and the thread the reading puts over the panel's lists. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
-import { createOpening } from "/runtime/panel/panel-routes.js";
+import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { heldHeight, letGoHeight } from "/runtime/panel/box-motion.js";
+import {
+  closePanel,
+  goBack,
+  openPanel,
+  viewArrival,
+} from "/runtime/panel/panel-nav.js";
+import { standView } from "/runtime/panel/panel-nodes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
+  pushRoute,
+  setQuery,
+  panelAtom,
+  panelNow,
+  panelShows,
+  panelTop,
+  panelTrail,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
+import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { drawnNow, record } from "/runtime/records/thread/destination.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
@@ -293,44 +309,41 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
   assert.equal(reducePanel(q2, { _tag: "Close" }).openItem, null);
 });
 
-test("createPanelStore backs state in documentRuntime.registry and keeps trailAtom selective", () => {
+test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
   const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
   let atomRuns = 0;
-  let trailAtomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
     atomRuns += 1;
   });
-  const stopTrailAtom = runtime.registry.subscribe(store.trailAtom, () => {
-    trailAtomRuns += 1;
-  });
+  const trail = () => runtime.registry.get(store.atom).trail;
   try {
     assert.equal(atomRuns, 0);
-    assert.equal(trailAtomRuns, 0);
+    const none = trail();
     assert.equal("trail" in store, false);
 
-    // Non-trail writes (query, expand, onListTab, unfold) update the Atom without waking trailAtom.
+    // Non-trail writes (query, expand, onListTab, unfold) update the Atom and keep the trail itself.
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, true);
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
     store.dispatch({ _tag: "ToggleExpand" });
     store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
     store.dispatch({ _tag: "ToggleFoldGroup", key: "resolved" });
-    assert.equal(trailAtomRuns, 0);
+    assert.equal(trail(), none);
     assert.equal(atomRuns, 4);
     assert.equal(runtime.registry.get(store.atom).query, "find");
     assert.equal(runtime.registry.get(store.atom).onListTab, "agent");
 
-    // Opening a route updates Atom and trailAtom synchronously.
+    // Opening a route updates the trail synchronously.
     store.dispatch({ _tag: "Open", route: { view: "threads" } });
-    assert.equal(trailAtomRuns, 1);
-    assert.equal(runtime.registry.get(store.trailAtom).length, 1);
+    assert.equal(trail().length, 1);
 
-    // Closing twice only notifies trailAtom once (empty trail identity preserved).
+    // Closing twice changes the trail once.
     store.dispatch({ _tag: "Close" });
-    assert.equal(trailAtomRuns, 2);
+    const closed = trail();
+    assert.equal(closed.length, 0);
     assert.equal(store.dispatch({ _tag: "Close" }).changed, false);
-    assert.equal(trailAtomRuns, 2);
+    assert.equal(trail(), closed);
 
     // Resetting the registry resets the Atom back to INITIAL_PANEL_STATE.
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
@@ -339,7 +352,6 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     assert.deepEqual(store.peek(), INITIAL_PANEL_STATE);
   } finally {
     stopAtom();
-    stopTrailAtom();
     runtime.registry.reset();
   }
 });
@@ -517,135 +529,139 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   }
 });
 
-test("box-motion-controller syncRoom clears held height on refit and re-locks the new natural height", async (t) => {
-  const host = document.createElement("div");
-  const card = document.createElement("div");
-  const head = document.createElement("div");
-  const stage = document.createElement("div");
-  const view = document.createElement("div");
-  stage.append(view);
-  card.append(head, stage);
-  host.append(card);
-  document.body.append(host);
-  t.after(() => host.remove());
-
-  let naturalHeight = 240;
-  view.getBoundingClientRect = () => ({
-    top: 0,
-    left: 0,
-    width: 320,
-    height: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
-    right: 320,
-    bottom: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
-  });
-
-  const opening = createOpening(1);
-  opening.drawn = true;
-  let roomHeldCalls = 0;
-  const controller = createBoxMotionController({
-    restBox: host,
-    host,
-    card,
-    head,
-    stage,
-    getTop: () => ({ view: "menu" }),
-    getOpening: () => opening,
-    listed: () => true,
-    openView: () => null,
-    shownView: () => view,
-    readCorner: () => {},
-    onNewsPress: () => {},
-    onRoomHeld: () => {
-      roomHeldCalls += 1;
-    },
-  });
-  t.after(controller.release);
-
-  // Initial hold locks the list's natural height without needing a follow-up paint.
-  assert.equal(controller.holdRoom({ fit: false }), true);
-  assert.equal(opening.room, 240);
-  assert.equal(view.style.height, "240px");
-  assert.equal(roomHeldCalls, 0);
-
-  // Refitting clears opening.room; syncRoom() clears the inline height so the view
-  // measures at its new natural height on the next frame and invokes onRoomHeld.
-  naturalHeight = 140;
-  controller.refit({ instant: true });
-  assert.equal(opening.room, null);
-  controller.syncRoom();
-  assert.equal(view.style.height, "");
-
-  // Wait for nextRender's animation frame to re-lock the new natural height.
-  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  assert.equal(opening.room, 140);
-  assert.equal(view.style.height, "140px");
-  assert.equal(roomHeldCalls, 1);
+// Effect rebuilds a derived atom once a batch ends, but an atom's direct readers read its
+// write at once, so an act inside a batch reads what the acts before it left
+// (`createPanelStore`).
+test("an act inside a batch, however deep, reads the view the last one left", async () => {
+  await standingPanel();
+  const heard = [];
+  const stop = documentRuntime.registry.subscribe(panelAtom, () =>
+    heard.push(panelTop()?.view ?? null),
+  );
+  try {
+    Atom.batch(() => {
+      openPanel({ view: "menu" }, { focus: false });
+      assert.equal(panelTop()?.view, "menu");
+      Atom.batch(() => {
+        openPanel({ view: "versions" }, { focus: false });
+        assert.equal(panelShows("versions"), true);
+        assert.equal(panelTrail().length, 2);
+        goBack();
+        assert.equal(panelShows("menu"), true);
+      });
+      setQuery("words");
+      assert.equal(panelNow().query, "words");
+      closePanel();
+      assert.equal(panelTop(), undefined);
+      openPanel({ view: "threads" }, { focus: false });
+      assert.equal(panelShows("threads"), true);
+    });
+    // One change, to where the last act left it.
+    assert.deepEqual(heard, ["threads"]);
+  } finally {
+    stop();
+    await standingPanel();
+  }
 });
 
-// A press in a thread's view is judged as the draw it causes commits, which the panel
-// runs from its flush (box-motion-controller.js, `judgePress`): where what it grows
+test("a door that takes the view from a thread, inside a batch, lets go of it once and reads its own view", async (t) => {
+  await standingPanel({ thread: "t" });
+  await standingBox(t);
+  t.after(() => standingPanel());
+  const stop = documentRuntime.registry.subscribe(panelAtom, () => {});
+  t.after(stop);
+  assert.equal(panelTop()?.thread, "t");
+  Atom.batch(() => {
+    setQuery("");
+    Atom.batch(() => {
+      openPanel({ view: "threads" }, { focus: false });
+      assert.deepEqual(panelTop(), { view: "threads" });
+    });
+    assert.equal(panelTop()?.thread, undefined);
+    closePanel();
+    assert.equal(panelTop(), undefined);
+  });
+  // The view let go of the thread, which closed (destination.js, `leave`).
+  assert.equal(drawnNow(), null);
+  assert.equal(panelTop(), undefined);
+  // The thread opened anew is a thread the view shows again.
+  record("t", "primary");
+  assert.equal(panelTop()?.thread, "t");
+});
+
+// What waits on a view the panel shows waits on the view's own mount
+// (panel-nodes.js, `standView`): its arrival completes once the view of its opening
+// stands, at once where it stands already, and as false once a newer opening replaces
+// it first (panel-nav.js, `viewArrival`).
+test("a view's arrival completes as its view stands, and as false once another opening replaces it", async (t) => {
+  await standingPanel();
+  t.after(() => standingPanel());
+  pushRoute({ view: "menu" });
+  const menu = viewArrival();
+  const unstand = standView(panelNow().opening, "menu");
+  t.after(unstand);
+  assert.equal(await menu, true);
+  assert.equal(await viewArrival(), true);
+  pushRoute({ view: "versions" });
+  const versions = viewArrival();
+  closePanel();
+  assert.equal(await versions, false);
+});
+
+// The box holds a list at the height it fits once the draw that shows it commits, and
+// lets go of it as the user narrows what it shows, holding what it fits next a frame on
+// (box-motion.js, `held`, `refit`).
+test("a list holds the height it fits as it is drawn, and the height it fits next once its search narrows it", async (t) => {
+  await standingPanel();
+  t.after(() => standingPanel());
+  const view = document.createElement("div");
+  let fits = 240;
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? fits);
+  pushRoute({ view: "menu" });
+  t.after(standView(panelNow().opening, "menu"));
+  const { box } = await standingBox(t, view);
+
+  box.before();
+  box.after(true);
+  assert.equal(heldHeight(), 240);
+
+  fits = 140;
+  setQuery("words");
+  assert.equal(heldHeight(), null);
+  box.before();
+  box.after(true);
+  assert.equal(heldHeight(), null);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  assert.equal(heldHeight(), 140);
+});
+
+// A press in a thread's view is judged as the draw it causes commits, which the box
+// runs after each draw (box-motion.js, `judgePress`): where what it grows
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
-  const host = document.createElement("div");
-  const card = document.createElement("div");
-  const head = document.createElement("div");
-  const stage = document.createElement("div");
+  await standingPanel({ thread: "t" });
+  t.after(() => standingPanel());
   const view = document.createElement("div");
+  view.dataset.lfThreadView = "";
   const pressed = document.createElement("p");
   const below = document.createElement("div");
   view.append(pressed, below);
-  stage.append(view);
-  card.append(head, stage);
-  host.append(card);
-  document.body.append(host);
-  t.after(() => host.remove());
-
-  const box = (top, height) => ({
-    top,
-    left: 0,
-    width: 320,
-    height,
-    right: 320,
-    bottom: top + height,
-  });
   let grown = 0;
-  view.getBoundingClientRect = () =>
-    box(0, view.style.height ? Number.parseFloat(view.style.height) : 200);
-  pressed.getBoundingClientRect = () => box(10, 20);
-  below.getBoundingClientRect = () => box(40, 100 + grown);
-
-  const opening = createOpening(1);
-  const controller = createBoxMotionController({
-    restBox: host,
-    host,
-    card,
-    head,
-    getTop: () => ({ view: "thread", thread: "t" }),
-    getOpening: () => opening,
-    listed: () => true,
-    openView: () => view,
-    shownView: () => view,
-    readCorner: () => {},
-    onRoomHeld: () => {},
-    isAnchored: () => false,
-    isFlipped: () => false,
-    isFolded: () => false,
-    getLeaf: () => null,
-  });
-  t.after(controller.release);
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? 200);
+  pressed.getBoundingClientRect = () => new DOMRect(0, 10, 320, 20);
+  below.getBoundingClientRect = () => new DOMRect(0, 40, 320, 100 + grown);
+  const { box } = await standingBox(t, view);
 
   pressed.click();
   grown = 50;
-  controller.judgePress();
-  assert.equal(view.style.height, "200px");
+  box.after(false);
+  assert.equal(heldHeight(), 200);
 
-  opening.room = null;
-  controller.syncRoom(view);
-  assert.equal(view.style.height, "");
+  letGoHeight();
   pressed.click();
   await new Promise((resolve) => setTimeout(resolve));
   grown = 120;
-  controller.judgePress();
-  assert.equal(view.style.height, "");
+  box.after(false);
+  assert.equal(heldHeight(), null);
 });

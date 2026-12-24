@@ -5,7 +5,11 @@ import re
 import pytest
 from browser.margin import _comment_on
 from browser.margin.test_pins import (
+    FOLDING_PAGE,
     SEATS,
+    _meets,
+    pin_distance,
+    pin_reading,
 )
 from in_page import focus, margin_pins
 from playwright.sync_api import expect
@@ -322,3 +326,74 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rewrite("grow", grown)
     compare("they grow, carrying the pin to the other column's button")
     assert differ == {}, differ
+
+
+def test_a_pin_with_no_room_for_its_actions_stands_folded_and_unfolds_in_place(
+    browser, serve
+):
+    """Under a finger a suggestion's Accept and Reject form a pair. Where no room
+    for the pair lies within reach of its run, the pin folds to one 44px control, the
+    toggle to its actions, seated as any pin is, so it takes the room right of the
+    paragraph and covers none of its words. A tap unfolds the actions leftward with the
+    toggle staying where it was pressed, and Accept decides; the keyboard reaches the
+    same actions by arriving on the toggle."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(FOLDING_PAGE), context=context)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="s"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    expect(row).to_have_attribute("data-lf-folded", "")
+    toggle = row.locator(".lf-margin-more")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(toggle.locator("[data-lf-icon]")).to_have_attribute("data-lf-icon", "change")
+    expect(toggle).to_have_attribute("aria-label", re.compile(r"^Change, rewrite"))
+    reading = pin_reading(page, "s")
+    # The toggle alone, over no word of the page.
+    assert len(reading["entries"]) == 1, reading["entries"]
+    (entry,) = reading["entries"]
+    covered = [word for word in reading["words"] if _meets(word, entry)]
+    assert not covered, (entry, covered)
+    assert pin_distance(reading["carrier"], reading["parts"]) <= 12, reading
+
+    pressed = toggle.bounding_box()
+    toggle.tap()
+    accept = row.locator("[data-lf-margin-entry-key=accept]")
+    expect(accept).to_be_visible()
+    expect(row.locator("[data-lf-margin-entry-key=reject]")).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    margins_laid_out(page)
+    assert toggle.bounding_box() == pressed, (toggle.bounding_box(), pressed)
+    assert accept.bounding_box()["x"] < pressed["x"]
+    # Touch focus can remain on the toggle; keyboard arrival is checked below.
+    opened = row.locator(".lf-margin-entry:visible").evaluate_all(
+        "els => els.map(el => { const b = el.getBoundingClientRect();"
+        " return [el.getAttribute('aria-label'), b.left, b.right]; })"
+    )
+    assert len(opened) == 3, opened
+    for label, left, right in opened:
+        assert 0 <= left < right <= 390, (label, opened)
+    assert accept.evaluate(
+        "el => { const b = el.getBoundingClientRect();"
+        " return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)"
+        "?.closest('.lf-margin-entry') === el; }"
+    )
+    accept.tap()
+    expect(page.locator("#s")).to_have_attribute("data-lf-state", "accept")
+    page.close()
+
+    keyboard = open_page(browser, serve(FOLDING_PAGE), context=context)
+    margins_laid_out(keyboard)
+    row = keyboard.locator('.lf-margin-cluster[data-lf-margin-for="s"]')
+    expect(row).to_have_attribute("data-lf-folded", "")
+    # Tab through the page until focus arrives in the pin, which it does on the toggle,
+    # the one control it shows; arriving unfolds it onto Accept.
+    for _ in range(40):
+        keyboard.keyboard.press("Tab")
+        if row.evaluate("row => row.contains(document.activeElement)"):
+            break
+    accept = row.locator("[data-lf-margin-entry-key=accept]")
+    expect(accept).to_be_focused()
+    keyboard.keyboard.press("Enter")
+    expect(keyboard.locator("#s")).to_have_attribute("data-lf-state", "accept")

@@ -19,7 +19,7 @@ import {
 
 
 } from "./page-source.js";
-import { emptied } from "./registry.js";
+import { emptied, registry } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
 
 
@@ -52,21 +52,9 @@ export const widgetKey = (scope             , id        )         =>
 const outputAtom = Atom.family((_key        ) =>
   Atom.make                        (null),
 );
-const outputObservers = new Set                                      ();
-
-/** Observe every `WidgetOutput` publication (used by render probes installed before
- *  entry execution to validate declared output contracts across page and samples). */
-export function observePublishedOutputs(
-  listener                                      ,
-)             {
-  outputObservers.add(listener);
-  return () => {
-    outputObservers.delete(listener);
-  };
-}
 
 /** A producer's `Output` atom, its own from now until the scope closes. What it gives
- *  publishes `outputs` and says whether they differ from the last it published. */
+ *  publishes `outputs` where they differ from the last it published. */
 export const outputProducer = ({
   id,
   tag,
@@ -93,15 +81,17 @@ export const outputProducer = ({
         }),
     ),
     ({ atom, token }) =>
-      (outputs                                   )          => {
+      (outputs                                   ) => {
         const published = Object.freeze({ widget: id, tag, outputs, token });
         const changed = documentRuntime.registry.modify(atom, (last) =>
           last?.token === token && Equal.equals(last.outputs, outputs)
             ? [false, last]
             : [true, published],
         );
-        if (changed) for (const listener of outputObservers) listener(published);
-        return changed;
+        // A checking browser defines this before any page code runs, to judge each
+        // published value by its contract (render-probes/outputs.js).
+        if (changed)
+          window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
       },
   );
 
@@ -154,14 +144,14 @@ export function readWidgetOutput(
     : get(outputAtom(widgetKey(at, producerId)));
 }
 
-/** What a widget's data holds for a key its view hasn't drawn, from the key and the data
- *  the widget draws from (its `id` and `scope` and the readings its inputs give it, as
- *  its props carry them):
- *  the keys of the places that stand in for it, nearest first, of which Leaf takes the
- *  first the widget has drawn, as a diff's file head stands in for a line of a folded
- *  file; none, where the data holds the key but shows nothing for it, which stands on
- *  the widget; or `"gone"`, where the data no longer holds it, which reads as outdated.
- *  Whether a place is drawn is the page's to say, not the data's. */
+/** Where an item a widget's view hasn't drawn stands, from its key and the data the
+ *  widget draws from (its `id` and `scope` and the readings its inputs give it, as its
+ *  props carry them): the item's own key first, while the data holds it, and then the
+ *  keys of the places that stand in for it, nearest first. Leaf takes the first the
+ *  widget has drawn, as a diff's file head stands in for a line of a folded file, and
+ *  the widget where none is. An item whose own key isn't named is gone from the data,
+ *  and a comment on it reads as outdated there. Whether a place is drawn is the page's
+ *  to say, not the data's. */
 
 
 

@@ -22,6 +22,7 @@ import {
   type KeyAddress,
   type KeyLocation,
 } from "../../dom/keyboard/key-reading.js";
+import { keyLocationAt } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -49,10 +50,10 @@ const ON_THE_PAGE: KeyLocation = {
   },
   around: [],
 };
-// What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
-// of the page's controls reaches its command while focus sits in a box that keeps the
-// command's key.
-const onThePage = Atom.make((get) => {
+/** What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
+ *  of the page's controls reaches its command while focus sits in a box that keeps the
+ *  command's key. */
+export const onThePage = Atom.make((get) => {
   const mirrored = keyReading(get);
   return mirrored
     ? readKeys(
@@ -61,6 +62,18 @@ const onThePage = Atom.make((get) => {
       ).commands
     : [];
 });
+/** What `?` would list on `on`, as the command reference lists it opening there. */
+export const commandsAt = Atom.family((on: Element) =>
+  Atom.make((get) => {
+    const mirrored = keyReading(get);
+    return mirrored
+      ? readKeys(
+          { location: get(keyLocationAt(on)), scopes: mirrored.input.scopes },
+          get(quickShortcutsAtom),
+        ).commands
+      : [];
+  }),
+);
 /** The address of the command `id` where the user is now, falling back to the page-level
  *  reading so clicking a panel control while focus sits inside a box still reaches it. */
 export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
@@ -139,9 +152,12 @@ export const touchControlsLayer = Layer.effectDiscard(
       Stream.runForEach((commands) =>
         Effect.sync(() => {
           if (!commands) return;
-          if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
-          for (const command of commands)
-            if (!placed.has(command)) placed.set(command, place(command));
+          // Every row this reading lists, as one change to the page's controls.
+          Atom.batch(() => {
+            if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
+            for (const command of commands)
+              if (!placed.has(command)) placed.set(command, place(command));
+          });
         }),
       ),
       Effect.forkScoped({ startImmediately: true }),

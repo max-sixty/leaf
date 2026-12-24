@@ -1,0 +1,66 @@
+{
+  "lf-table": {
+    "description": "A table whose rows each get an answer: the author's own `<table>`, with a mark on every row for each answer it can take, starting from the one the agent proposes. Use it wherever a table would hold a status, verdict or recommendation column the user might disagree with, at 5 rows or 50, such as findings to act on, branches to delete or invoices to query.",
+    "attributes": {
+      "properties": {
+        "answers": {
+          "type": "string",
+          "pattern": "^[^,]*[^,\\s][^,]*(,[^,]*[^,\\s][^,]*){1,8}$"
+        }
+      },
+      "required": ["id", "answers"]
+    },
+    "space": "wide",
+    "verbatim": true,
+    "awaits": {
+      "value": "done"
+    },
+    "verbs": {
+      "answer": {
+        "detail": {
+          "properties": {
+            "row": {
+              "type": "string",
+              "minLength": 1
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["row", "answer"]
+        },
+        "unit": "row",
+        "unsent": true
+      },
+      "done": {
+        "attention": true,
+        "detail": {
+          "properties": {
+            "answered": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "left": {
+              "type": "object",
+              "additionalProperties": {
+                "type": ["string", "null"]
+              }
+            }
+          },
+          "required": ["answered", "changed", "left"]
+        }
+      }
+    },
+    "instructions": "`answers` names what a row can be told, two to nine separated by commas, such as `answers=\"Delete, Keep\"`. Each becomes a column of marks after yours, so write no status or recommendation column. Give each row an `id`, name its subject in its first cell (`<th scope=\"row\">` or `<td>`), and put the answer you propose in `data-answer`. Leave `data-answer` off a row you can't call. Name every column in a `<thead>` of one row. To group rows, open a `<tbody>` for each group with a row whose one cell is `<th colspan=\"3\" scope=\"rowgroup\">`, where `colspan` counts your columns. Where cells hold sentences, or there are more than six columns of facts, `data-width=\"available\"` on the `lf-table` gives them the page's width. The widget labels your proposals and says what Done sends. An untouched row is no answer, even where the user agrees, so never tell them, on the page or in chat, to change only the rows they disagree with. The user confirms or changes rows, comments on one to say why, and may press Done with rows left. Done delivers `answered`, the user's answer by row id; `changed`, the ids of answered rows that go against your proposal; and `left`, the rows not answered, each with your proposal or null. Act on `answered` alone: the user hasn't ruled on `left`, and may answer those rows and press Done again. An answer stays with its row's `id` through your revisions. Once every row is answered and sent, the question is closed: to ask about a row again, or about one you add, mark the row `restated` in that revision.",
+    "example": "<lf-group id=\"old-branches\">\n  <h2>Which of these branches should I delete?</h2>\n  <lf-table id=\"branches\" answers=\"Delete, Keep\">\n    <table>\n      <thead><tr><th>Branch</th><th>Last commit</th><th>Unmerged commits</th></tr></thead>\n      <tbody>\n        <tr><th colspan=\"3\" scope=\"rowgroup\">Merged, or empty</th></tr>\n        <tr id=\"branch-csv\" data-answer=\"Delete\"><td>csv-import</td><td>9 months ago</td><td>0</td></tr>\n        <tr id=\"branch-pdf\" data-answer=\"Delete\"><td>pdf-footer</td><td>4 months ago</td><td>0</td></tr>\n      </tbody>\n      <tbody>\n        <tr><th colspan=\"3\" scope=\"rowgroup\">Holds work that is nowhere else</th></tr>\n        <tr id=\"branch-nav\" data-answer=\"Keep\"><td>new-nav</td><td>2 days ago</td><td>14</td></tr>\n        <tr id=\"branch-tax\"><td>tax-spike</td><td>5 months ago</td><td>3</td></tr>\n      </tbody>\n    </table>\n  </lf-table>\n</lf-group>"
+  }
+}

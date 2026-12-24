@@ -7,16 +7,16 @@ import re
 import sys
 import time
 from bisect import bisect_left
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from itertools import accumulate
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
 
+from leaf.base.event_reader import revision_events
 from leaf.base.locations import path_location
-from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
-from leaf.base.schema import REVISION_NAME, VERSION_NAME
-from leaf.base.state import replace_bytes
+from leaf.base.schema import PAGE_WRITTEN, VERSION_NAME
+from leaf.base.state import record_name, replace_bytes
 
 # The name an atomic write stages under, beside its target, for the moment before the
 # rename (`replace_files` below). A reader of the directory looks past it: it is not yet
@@ -55,9 +55,9 @@ def file_stamp(path: Path, *, changed: bool = False):
     file, its permissions and its modification time among them. So it moves for a
     file that becomes unreadable, and for a same-size rewrite that puts the old
     modification time back, which leave the plain stamp as it was. A file someone
-    else edits takes it (`file_bindings.observed`). Leaf's own files don't, since a
-    hard link moves the change time too, and Leaf links a revision's files into the
-    next revision.
+    else edits takes it (`file_bindings.observed`). The page's own files don't, since a
+    change to a file's attributes alone moves the change time too, and says nothing new
+    of what the page holds.
 
     Every freshness key in leaf is built from these stamps — the page's reading that
     `leaf wait`, browser freshness reads and activation follow, neighbour discovery, and the
@@ -114,21 +114,7 @@ def _contents(path: Path, mode: int) -> bytes | None:
     return hashlib.blake2b(held, digest_size=16).digest()
 
 
-def entry_stamps(directory: Path, ignored: Collection[str]) -> list[tuple[str, object]]:
-    """Each direct child of a directory by name and stamp, in name order.
-
-    Leaves out the names in `ignored`, which each caller chooses by what its reading
-    depends on, and every file an atomic write is still staging (`STAGED`), which no
-    reader depends on."""
-    return sorted(
-        (entry.name, file_stamp(entry))
-        for entry in directory.iterdir()
-        if entry.name not in ignored and not STAGED.fullmatch(entry.name)
-    )
-
-
 VERSION_FILE = re.compile(rf"{VERSION_NAME}\.html")
-REVISION_FILE = re.compile(rf"{REVISION_NAME}\.html")
 
 
 def version_num(name: str) -> int:
@@ -147,67 +133,35 @@ def version_name(version: int) -> str:
     return f"v{version}.html"
 
 
-def revision_num(name: str) -> int:
-    """The ordered identity carried by an immutable revision file."""
-    match = REVISION_FILE.fullmatch(name)
-    assert match is not None
-    return int(match.group("revision"))
-
-
-class _RevisionFiles(Slot):
-    """The revision markers a page's `revisions/` holds, by order, kept under that
-    directory's stamp. A marker appears by a link into the directory
-    (`revision_artifact.activate_artifact`), and every entry added, removed or renamed
-    there moves the stamp, so a held listing is the directory's current one. A server
-    answers each of a document's few hundred module requests from this listing,
-    which would otherwise be a directory scan apiece."""
-
-
-def _revision_files(page_dir: Path) -> dict[int, tuple[str, ...]]:
-    """Each revision's marker file names, in revision order."""
-    directory = page_dir / "revisions"
-    stamp = file_stamp(directory)
-    if stamp is None:
-        return {}
-    return memo(page_dir, _RevisionFiles).get(stamp, lambda: _scan_revisions(directory))
-
-
-def _scan_revisions(directory: Path) -> dict[int, tuple[str, ...]]:
-    found: dict[int, list[str]] = {}
-    with os.scandir(directory) as entries:
-        for entry in entries:
-            if REVISION_FILE.fullmatch(entry.name) and entry.is_file():
-                found.setdefault(revision_num(entry.name), []).append(entry.name)
-    return {revision: tuple(sorted(found[revision])) for revision in sorted(found)}
+def revision_name(page_dir: Path, revision: int) -> str:
+    """What names `revision` in its address: its number and part of the digest of what
+    its author wrote."""
+    return revision_event(page_dir, revision)["activation"]
 
 
 def revision_names(page_dir: Path) -> dict[int, str]:
-    """Each revision's immutable marker file name, in revision order."""
-    markers = _revision_files(page_dir)
-    if any(len(names) > 1 for names in markers.values()):
-        raise Refused("more than one immutable revision has the same order")
-    return {revision: names[0] for revision, names in markers.items()}
+    """Each revision's document in its address, in revision order."""
+    return {
+        revision: event["activation"] + ".html"
+        for revision, event in revision_events(page_dir).items()
+    }
 
 
 def list_revisions(page_dir: Path) -> list[int]:
-    return list(revision_names(page_dir))
+    return list(revision_events(page_dir))
 
 
-def revision_path(page_dir: Path, revision: int) -> Path:
-    """Resolve one ordered revision to its content-addressed immutable file."""
-    revisions = page_dir / "revisions"
-    names = _revision_files(page_dir).get(revision, ())
-    if len(names) != 1:
-        if not names:
-            raise Refused(f"no revision r{revision} in {revisions}")
-        raise Refused(f"more than one immutable file records revision r{revision}")
-    return revisions / names[0]
+def revision_event(page_dir: Path, revision: int) -> dict:
+    """The event that put `revision` live."""
+    event = revision_events(page_dir).get(revision)
+    if event is None:
+        raise Refused(f"no revision r{revision} in {page_dir}")
+    return event
 
 
 def latest_revision(page_dir: Path) -> int | None:
     """The newest valid revision, or None on a page with none yet."""
-    revisions = list_revisions(page_dir)
-    return revisions[-1] if revisions else None
+    return max(revision_events(page_dir), default=None)
 
 
 def missing_revision(page_dir: Path) -> str:
@@ -222,16 +176,31 @@ def require_revision(page_dir: Path) -> int:
     return revision
 
 
-def unfinished_activations(page_dir: Path, events: list) -> list[dict]:
-    """The first admitted event naming each activation whose revision marker is
-    not yet written: an activation interrupted between its prerequisite and its
-    marker (`revision_artifact`), in log order."""
-    written = set(list_revisions(page_dir))
-    unfinished: dict[int, dict] = {}
-    for event in events:
-        if event.get("activation") and event["revision"] not in written:
-            unfinished.setdefault(event["revision"], event)
-    return list(unfinished.values())
+def stray_link(page_dir: Path) -> Path | None:
+    """A symbolic link in a page's directory under a name Leaf alone writes
+    (`schema.PAGE_WRITTEN`), or None. Leaf makes none, and what it wrote through one
+    would go wherever the link leads, so a command naming the page refuses it, as does
+    whatever writes the page's layer record (`refuse_stray_link`)."""
+    try:
+        with os.scandir(page_dir) as entries:
+            return next(
+                (
+                    page_dir / entry.name
+                    for entry in entries
+                    if entry.is_symlink() and record_name(entry.name) in PAGE_WRITTEN
+                ),
+                None,
+            )
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def refuse_stray_link(page_dir: Path) -> None:
+    if link := stray_link(page_dir):
+        raise Refused(
+            f"{link} is a symbolic link, and Leaf keeps the page's own files there;"
+            " put what it leads to in its place, or remove it"
+        )
 
 
 def version_revisions(events: list) -> dict[int, int]:
@@ -255,17 +224,15 @@ def stamped_version(events: list, revision: int) -> int | None:
     )
 
 
-def version_descriptors(events: list, revisions: Collection[int]) -> list[dict]:
-    """The stamps whose `version` event names an available immutable revision."""
-    mappings = version_revisions(events)
+def version_descriptors(events: list) -> list[dict]:
+    """Each stamped version, the revision it stamped and its address, in order."""
     return [
         {
             "version": version,
-            "revision": mappings[version],
+            "revision": revision,
             "url": f"/versions/{version_name(version)}",
         }
-        for version in sorted(mappings)
-        if mappings[version] in revisions
+        for version, revision in sorted(version_revisions(events).items())
     ]
 
 
@@ -279,8 +246,7 @@ def document_descriptor(
 ) -> dict:
     """One revision's live address, stamp or draft label, and captured identity.
 
-    Filesystem readers supply the immutable marker and capture metadata; the log
-    alone determines whether this document is a stamped version or a draft.
+    The log determines whether this document is a stamped version or a draft.
     A client compares the executable identity with its delivered document to
     decide whether it needs a fresh document; a new stamp alone does not.
     """
@@ -319,14 +285,6 @@ def revision_labels(events: list, revisions: Iterable[int]) -> dict[int, str]:
         else:
             labels[revision] = "Draft"
     return labels
-
-
-def stamped_versions(page_dir: Path, events: list) -> list:
-    """Stamped versions whose stamp and mapped immutable revision both exist."""
-    return [
-        item["version"]
-        for item in version_descriptors(events, list_revisions(page_dir))
-    ]
 
 
 def read_json(path: Path):

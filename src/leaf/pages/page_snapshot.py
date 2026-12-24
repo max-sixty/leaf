@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import time
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
@@ -15,7 +16,6 @@ from leaf.base.files import (
     document_descriptor,
     list_revisions,
     revision_names,
-    version_descriptors,
 )
 from leaf.base.state import now_iso
 from leaf.records.transaction import PageTransaction
@@ -31,6 +31,7 @@ from leaf.source.revision_artifact import (
     artifact_name,
     capture_artifact,
     capture_local_resource,
+    executable_identity,
     read_artifact,
     read_revision,
 )
@@ -95,14 +96,6 @@ class PageSnapshot:
 
     def events(self) -> list[dict]:
         return list(self.context.events)
-
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return {item["version"] for item in self.context.versions}
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None]:
-        active = self.context.active
-        assert active is not None
-        return self.candidate, active["revision"], active["version"]
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         return self.artifact(revision), list(self.context.events), self.context.data
@@ -169,7 +162,6 @@ def capture_page_snapshot(
     ):
         events = tuple(copy.deepcopy(page.events if log is None else log))
         names = revision_names(page_dir)
-        versions = tuple(copy.deepcopy(version_descriptors(list(events), names)))
         data = read_data(page_dir, registry) if data is None else data
         present = presence(page_dir, list(events), process=process)
         observed_at = now_iso()
@@ -199,7 +191,8 @@ def capture_page_snapshot(
         revision,
         list(events),
         url=url,
-        executable=selected.executable,
+        # Over the document in hand, which `selected.executable` would parse again.
+        executable=executable_identity(document, json.loads(selected.manifest)),
         activated_at=activated_at,
     )
     files_reading = hashlib.sha256(
@@ -209,12 +202,12 @@ def capture_page_snapshot(
                 events[-1]["seq"] if events else 0,
                 data["version"],
                 selected.identity,
-                versions,
             )
         ).encode()
     ).hexdigest()[:16]
     return PageSnapshot(
         context=PageRead(
+            page_dir=page_dir,
             active=snapshot_active,
             events=list(events),
             revisions=frozenset({*names, revision}),
@@ -224,7 +217,6 @@ def capture_page_snapshot(
             registry=registry,
             stored_data=lambda: data,
             bound_files=dict,
-            versions=versions,
             presence=copy.deepcopy(present),
             now=observed_at,
             taken=taken,

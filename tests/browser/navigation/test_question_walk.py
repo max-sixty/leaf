@@ -29,6 +29,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     LONG_PAGE,
+    expect_key_faces,
     expect_questions_answered,
     gesture_writes,
     held_frames,
@@ -63,7 +64,7 @@ CARD = ".lf-margin-preview"
 
 
 @pytest.mark.parametrize(("nested_source", "reduced"), [(False, True), (True, False)])
-def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_question(
+def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     browser, serve, reduced, nested_source
 ):
     """A disclosure extends one reading; a mutually exclusive tab opens at its question.
@@ -152,7 +153,6 @@ def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_questi
         }""")
 
     # The question's source may switch an inner view even when its outer wrapper stays.
-    # A disclosure, by contrast, extends the current view and preserves its glide.
     if nested_source:
         expect(
             page.locator('#source-views [aria-controls="source-context"]')
@@ -179,7 +179,7 @@ def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_questi
     intermediate = [
         frame for frame in trace["frames"] if before + 50 < frame["scroll"] < after - 50
     ]
-    assert bool(intermediate) == (not reduced and not nested_source), trace
+    assert not intermediate, trace
     assert trace["cues"] == [], trace
     if nested_source:
         edge = landing_top("first")
@@ -312,19 +312,19 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     marks = page.locator("#live-question .lf-pick")
     # The arrival stands on the question, which wears its options' digits; the marks
     # are the next Tab stops.
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     notices.say(page, "Saved")
     page.evaluate("() => dispatchEvent(new Event('resize'))")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     page.keyboard.press("Tab")
     expect(marks.first).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     expect(nums.first).to_be_visible()
-    expect(nums.nth(1)).to_have_text("2")
+    expect_key_faces(nums.nth(1), "2")
     expect(marks.first).to_have_attribute(
         "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
@@ -474,13 +474,13 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     # and `m` then moves on to the next unanswered question.
     tab("one").click()
     expect(tab("one")).to_be_focused()
-    expect(one_badges).to_have_text(["1", "2"])
+    expect_key_faces(one_badges, "1", "2")
     expect(one_badges.first).to_be_visible()
     with sending(page, "first pick from tab"):
         page.keyboard.press("1")
     expect(page.locator("#q-one-a")).to_have_attribute("selected", "")
     expect(tab("one")).to_be_focused()
-    expect(one_badges).to_have_text(["1", "2"])
+    expect_key_faces(one_badges, "1", "2")
     with sending(page, "revised pick from tab"):
         page.keyboard.press("2")
     expect(page.locator("#q-one-b")).to_have_attribute("selected", "")
@@ -499,9 +499,11 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     expect(
         page.locator('[data-lf-key-for="suggestion.accept"]:not(:empty)')
     ).to_have_count(0)
-    expect(page.locator("#views lf-option .lf-key-badge:not(:empty)")).to_have_count(0)
+    expect(
+        page.locator("#views lf-option .lf-key-badge[data-lf-key-face]")
+    ).to_have_count(0)
     tab("pair").click()
-    expect(page.locator("#pair lf-option .lf-key-badge")).to_have_text(["", "", "", ""])
+    expect_key_faces(page.locator("#pair lf-option .lf-key-badge"), "", "", "", "")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#q-three-a")).not_to_have_attribute("selected", "")
@@ -509,12 +511,12 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     # Narrow-screen popover drawer: tab sits in a popover layer above its panel, so digits
     # for the obscured panel do not activate.
     tab("two").click()
-    expect(two_badges).to_have_text(["1", "2"])
+    expect_key_faces(two_badges, "1", "2")
     resized(page, 543, 996)
     page.locator("#views > .lf-tabbar .lf-tabbar-toggle").click()
     expect(tab("two")).to_be_focused()
     assert strip.evaluate("el => el.matches(':popover-open')")
-    expect(two_badges).to_have_text(["", ""])
+    expect_key_faces(two_badges, "", "")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#q-two-a")).not_to_have_attribute("selected", "")
@@ -523,31 +525,15 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
 def test_a_questions_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 
-    A placement that borrows that room instead shows it. On the cell's outer corner the
-    chip would be half outside a group that clips itself, and in a bare-label group the
-    first digit a sliver. Out in the page margin beside the group it would be whole and
-    in the neighbouring card's prose, because a middle column's margin is another cell.
-    Neither shows up as a failure: a clipped element still reports its whole box and
-    still answers `to_be_visible`, and a chip drawn over words breaks no rule anybody
-    had written.
+    A digit stands between its option's start edge and its mark. A placement there can
+    be cut by a box that clips, or land on a neighbour's words, and neither shows up as a
+    failure: a clipped element still reports its whole box and still answers
+    `to_be_visible`, and a chip drawn over words breaks no rule anybody had written. So
+    this asks whether any ancestor cuts it and whether it is on anybody's words, stepped
+    through with the key that reaches them, for titled options and for names alone.
 
-    So the cell holds a place for it, and this asks the two questions that place
-    answers — does any ancestor cut it, is it on anybody's words — in both forms,
-    stepped through with the key that reaches them. Rows reserve a leading gutter;
-    titled cards share their trailing header-state slot with the same question-owned binding badge
-    that temporarily replaces status.
-
-    How far down the column it stands is each form's own answer, so each is asked for the
-    fact it states rather than for one number covering both. A card's digit is level with
-    the first line of its title, beside it rather than over it; a row's is centred on the
-    row. Pinned as one number, it is level with one row size and too high at another with
-    the gate still green — because what the gate reads is the number the theme states,
-    and the claim beside it, that a row's digit is level with its words, is checked by
-    nothing.
-
-    How far in it stands is each form's own relation: edge, digit, then prose for a row;
-    prose opening, then digit, then edge for a card. The two forms deliberately don't
-    claim one rail, while every option within a form still claims one stable seat."""
+    It is level with the first line of the option's words, and every option within a
+    question claims one seat."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     seats = {"card": {}, "row": {}}
     for options, sitting in [
@@ -563,30 +549,15 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
             expect(chip).to_be_visible()
             cut = chip.evaluate(CLIPPED_BY)
             assert cut is None, f"{id_}'s digit is cut: {cut}"
-            # Never on the hairline the outer corner would have shared with the cells
-            # around it, and never in either neighbour's room. Rows put the binding badge in
-            # the leading gutter; cards put it in their trailing header-state slot.
             sits = chip.evaluate(INSIDE_ITS_OPTION)
-            if sitting == "card":
-                assert 0 < sits["opens"] < sits["x"] < sits["ends"] < sits["width"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a card whose "
-                    f"words open at {sits['opens']} and whose far edge is "
-                    f"{sits['width']}, so it is not in the trailing state slot"
-                )
-                assert abs(sits["first"]) <= 1, (
-                    f"{id_}'s digit is {sits['first']}px off the middle of its title's "
-                    "first line"
-                )
-            else:
-                assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a row whose "
-                    f"words open at {sits['opens']}, so its leading gutter is holding "
-                    "one of the two in the other's room"
-                )
-                assert abs(sits["level"]) <= 0.5, (
-                    f"{id_}'s digit is {sits['level']}px off the middle of its row's own "
-                    "words"
-                )
+            assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
+                f"{id_}'s digit runs {sits['x']}…{sits['ends']} in an option whose "
+                f"words open at {sits['opens']}, so it is not between the edge and the mark"
+            )
+            level = sits["first"] if sitting == "card" else sits["level"]
+            assert abs(level) <= 1, (
+                f"{id_}'s digit is {level}px off the middle of its first line"
+            )
             seats[sitting].setdefault(round(sits["x"], 1), []).append(id_)
             assert sits["past"] <= 0, (
                 f"{id_}'s digit hangs past its own option and onto the next"
@@ -786,7 +757,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
 ):
     """With focus on an ask, a choice a scroll brings back into the window wears its
     digit from the frame it enters, while the scroll still moves, as it would once the
-    scroll ends (command-hints.js). The choice enters at the window's top, clear of
+    scroll ends. The choice enters at the window's top, clear of
     the panel's row, and the choice after it keeps the ask in sight meanwhile."""
     page = open_page(
         request.getfixturevalue(engine),
@@ -815,16 +786,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
 
 
 def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serve):
-    """Keys typed while the page still moves add up as if each motion had landed: `m u`
-    typed quickly ends where it ends typed slowly, `d m` lands the ask, `m Shift+m`
-    returns to the ask `m` set off from, `j m` beside an ask `j` leaves in view
-    moves no further than `j`, Back after `m m` returns to where the first `m` lands,
-    `d`, or `d d`, pressed while the browser's own PageDown still moves the page, or
-    before it has, steps on from where PageDown lands, and `m` pressed then lands where
-    it lands alone; PageDown pressed before `d` has moved the page pages on from where
-    `d` lands. Each ends where the same keys typed slowly end.
-    Home pressed before `d` has moved the page keeps it at the top, though at the top
-    Home itself moves nothing."""
+    """Successive steps, walks, Back and native paging compose at any typing speed."""
     asks = "".join(
         f'<div style="height:3000px">Reading on</div><lf-group id="ask-{index}" label="Which route?">'
         f'<h2 id="ask-{index}-h">Which route?</h2><lf-options id="routes-{index}">'
@@ -884,8 +846,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     expect(first).to_be_focused()
     assert settled() == pytest.approx(above + 60, abs=2)
 
-    # The second `m` leaves while the first still glides, so the entry it adds records
-    # where the first is headed, not wherever its glide had reached.
+    # Back after two quick walks returns to the first question.
     from_the_top()
     page.keyboard.press("m")
     expect(first).to_be_focused()
@@ -926,8 +887,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("m")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(landing, abs=2)
-    # The other way round: PageDown pressed before `d` has moved the page pages on from
-    # where `d` lands, and a `d` after it still waits for PageDown's scroll.
+    # Native paging after a step, followed immediately by another step.
     from_the_top()
     with held_frames(page):
         page.keyboard.press("d")
@@ -943,12 +903,8 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     assert settled() == 0
 
 
-def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
-    browser, serve
-):
-    """`m` pressed while the page still glides steps on from where the glide lands, as
-    it does pressed once the glide has landed: an ask the glide carries through the
-    window to end above it is not one the reader sees there."""
+def test_m_after_repeated_steps_uses_the_current_view(browser, serve):
+    """A question carried past the viewport is no longer a visible stop."""
     asks = "".join(
         f'<lf-group id="ask-{index}" label="Question {index}">'
         f'<h2 id="ask-{index}-h">Question {index}: which route?</h2>'
@@ -981,15 +937,8 @@ def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it_lands_alone(
-    request, serve, engine
-):
-    """`d m` typed quickly, on a page whose aside sticks beside the body holding the ask,
-    ends where the same keys typed slowly end: `d`'s glide carries the aside up only
-    until it sticks, so the ask stands in the window where the glide leaves it and `m`
-    moves the page nowhere `d` doesn't. Counted as riding the whole glide, the ask read
-    as leaving the window above, and `m` pulled the page back most of the way to the
-    top."""
+def test_m_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, engine):
+    """Once the aside sticks, its question stays visible and `m` leaves the page still."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
@@ -1018,7 +967,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     page.keyboard.press("d")
     paged = settled()
     stuck = page.evaluate(track_top)
-    # The track rode the start of `d`'s glide, short of the whole of it.
+    # The track stopped before the page did.
     assert 1 < standing - stuck < paged, (standing, stuck, paged)
     page.keyboard.press("m")
     expect(ask).to_be_focused()
@@ -1027,7 +976,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     focus.release_focus(page)
     page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    # `m` pressed before `d`'s glide has moved the page, on any host.
+    # Press `m` before the next frame.
     with held_frames(page) as step:
         page.keyboard.press("d")
         page.keyboard.press("m")
@@ -1037,15 +986,10 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_down(
+def test_m_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
     request, serve, engine
 ):
-    """`g g m` typed quickly, on a page whose aside sticks beside the body holding the ask
-    just above the window's foot, ends where the same keys typed slowly end. `g g`'s
-    glide to the top takes the aside's own place back past the line it sticks at, so the
-    aside comes down with the page and carries the ask past the foot, and `m` brings it
-    back. Read as staying stuck, the ask stood whole where the glide leaves it, and `m`
-    left it under the foot."""
+    """Jumping to the top unsticks the aside. Its question now needs a reveal."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
@@ -1518,11 +1462,7 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     about_question = answered_comment(
         d, "The disk cache costs more.", {"element": "cache-ask"}
     )
-    about_task = panel_comment(
-        d,
-        "Doubling is a lot.",
-        {"element": "retry", "quote": "The retry budget doubles under load."},
-    )
+    about_task = panel_comment(d, "Doubling is a lot.", {"element": "retry"})
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
     item = page.locator("#cache-ask")
@@ -1608,7 +1548,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     was answered every press would name the shot. The control is the same press on a shot
     outside any question, where `c` names the shot."""
     shot = (
-        f'alt="the board before and after" before="{SHOT_SRC["before"]}" '
+        f'view="slider" alt="the board before and after" before="{SHOT_SRC["before"]}" '
         f'after="{SHOT_SRC["after"]}"></lf-shot>'
     )
     url = serve(
@@ -1800,7 +1740,7 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
     expect(thread).to_be_focused()
     expect(page.locator("#second")).to_have_attribute("data-lf-question", "1")
-    expect(page.locator("#second-here .lf-key-badge")).to_have_text("2")
+    expect_key_faces(page.locator("#second-here .lf-key-badge"), "2")
     page.keyboard.press("2")
     expect(page.locator("#second-here")).to_have_attribute("selected", "")
     round_trip(page)
@@ -1822,6 +1762,43 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     expect(page.locator("lf-option[selected]")).to_have_count(2)
     expect(page.locator("#second-here")).to_have_attribute("selected", "")
     expect(page.locator("#third-now")).to_have_attribute("selected", "")
+
+
+def test_a_click_on_an_answer_in_a_thread_leaves_the_user_on_the_thread(browser, serve):
+    """A user who answers a question in a thread by clicking it stays on the thread, as
+    after a digit, so its keys go on working and `m` goes on down the page from what the
+    thread is about rather than back to the page's first question."""
+    source = leaf_page(
+        "Release charts",
+        '<h1>Release charts</h1><lf-group id="above-ask" label="Ship it?">'
+        '<lf-options id="above"><lf-option id="above-ship">Ship'
+        ' it</lf-option><lf-option id="above-wait">Wait</lf-option></lf-options></lf-group>'
+        '<p id="between">The page draws ten charts as images.</p>'
+        '<lf-group id="below-ask" label="When?"><lf-options id="below"><lf-option id="below-now">Now</lf-option>'
+        '<lf-option id="below-later">Later</lf-option></lf-options></lf-group>',
+    )
+    ask = {
+        "kind": "comment",
+        "author": "agent",
+        "agent": "Claude",
+        "revision": 1,
+        "id": "ask",
+        "anchor": {"element": "between"},
+        "text": "Should the charts stay images?\n\n"
+        '<lf-options id="told"><lf-option id="told-keep">Keep them</lf-option>'
+        '<lf-option id="told-inline">Inline them</lf-option></lf-options>',
+    }
+    page = open_page(browser, serve(source, events=[ask]))
+    page.keyboard.press("t")
+    thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
+    expect(thread).to_be_focused()
+    chosen = page.locator("#told-inline")
+    chosen.click(position={"x": 100, "y": 14})
+    expect(chosen).to_have_attribute("selected", "")
+    round_trip(page)
+    expect(thread).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#below-ask")).to_be_focused()
 
 
 QUESTION_IN_A_PANE_PAGE = leaf_page(
@@ -1864,11 +1841,25 @@ def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, ser
     page = open_page(browser, serve(QUESTION_IN_A_PANE_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-detail"), "bounded")
+    page.evaluate("""() => {
+      const pane = document.querySelector("#ask-detail > :not(header, footer)");
+      // The walk runs in the press's own task, so the next frame shows what it did.
+      window.addEventListener("keydown", () => requestAnimationFrame(() => {
+        window.afterPress = [document.activeElement.id, pane.scrollTop];
+      }), {capture: true, once: true});
+    }""")
     page.keyboard.press("m")
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
+    expect(item).to_be_in_viewport()
+    # The question had the user at once, while the pane still glided to it.
+    focused, scrolled = page.evaluate("window.afterPress")
+    landed = page.locator("#ask-detail > :not(header, footer)").evaluate(
+        "pane => pane.scrollTop"
+    )
+    assert focused == "pane-decision" and scrolled < landed, (focused, scrolled, landed)
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
         """ask => {

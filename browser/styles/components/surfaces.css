@@ -5,13 +5,21 @@
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
+/* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
+ * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
+ * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
+ * holds a shadow tree with a sheet of its own (browser/browser-support.md,
+ * "State-preserving content reordering"). */
+lf-age {
+  white-space: nowrap;
+}
 /* Words for a user listening, silent on screen: real text, the one thing every
    screen reader announces in every mode, clipped to nothing where paint already says
    the same fact to the eye (renderQuiet, lf-code's highlighted lines). Worn with
    .lf-ui, since an invisible word is apparatus the anchor pass must not offer — a
    quote resolved into a clipped box would paint a mark nobody can see. Out of flow,
-   so it holds no room, and unpadded, since a holder that pads every child, as a
-   live option group pads its cells, would make it a box that cuts off its own words;
+   so it holds no room, and unpadded, since a holder that pads every child
+   would make it a box that cuts off its own words;
    the covered-words gate skips this class.
 
    And out of the selection, which the clip does not do on its own: a word standing
@@ -176,13 +184,14 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   user-select: none;
   -webkit-user-select: none;
 }
-.lf-key-badge:empty {
+.lf-key-badge:empty:not([data-lf-key-face]) {
   display: none;
 }
-/* A lent command hint never participates in flow, whether empty, filled or restored.
-   Its widget positions the external seat beside the control it labels. It takes no
-   pointer, as a corner chip takes none (chrome.css, `.lf-chip-seat`;
-   readings/key-badges/command-hints.js says what that gives a press). */
+.lf-key-badge[data-lf-key-face]::before {
+  content: attr(data-lf-key-face);
+}
+/* A key badge beside a control takes no part in flow, whether empty or filled, and no
+   pointer, so a press on it lands on what it stands over. */
 .lf-binding-seat {
   position: absolute;
   pointer-events: none;
@@ -191,17 +200,22 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 :host {
   --lf-external-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22M6.5 3H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.5M9 3h4v4M13 3 7.5 8.5%22/%3E%3C/svg%3E");
 }
-/* The mark after a link that leaves the page, on the page and in a field, where it
-   follows the link's words on their last line
-   (annotations/composing/field-editor-preview.js, `externalLink`). It is the padding
-   of an empty inline box at the link's end. Line breaks fall between characters, and an empty inline box
-   adds none, so the mark stays on the line of the link's last character; an
-   inline-block would allow a break on each side of it (CSS Text 3, "Line Breaking
-   Details"). The icon is centred in the box, which is as tall as the link's font. Its
-   height applies only in a link that lays out its contents as a flex or grid
-   container, which makes the mark a block. The second, transparent mask layer stops
-   WebKit painting the box's background where the icon doesn't reach. */
-a[data-lf-external]::after,
+/* The mark after a link that leaves the page, where Leaf draws the link, or a widget
+   draws it in a shadow tree or marked `data-lf-gen`, and in a field, where it follows the
+   link's words on their last line (annotations/composing/field-editor-preview.js,
+   `externalLink`). A link in a message or a draft, and an author's own on a themed page,
+   take the same mark from code-face.css.
+   It is the padding of an empty inline box at the link's end. Line breaks fall between
+   characters, and an empty inline box adds none, so the mark stays on the line of the
+   link's last character; an inline-block would allow a break on each side of it (CSS
+   Text 3, "Line Breaking Details"). The icon is centred in the box, which is as tall as
+   the link's font. Its height applies only in a link that lays out its contents as a flex
+   or grid container, which makes the mark a block. The second, transparent mask layer
+   stops WebKit painting the box's background where the icon doesn't reach. */
+:host a[data-lf-external]::after,
+a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
+    [data-lf-authored] *
+  )::after,
 ::part(lf-external-mark)::after {
   content: "";
   margin-inline-start: 0.24em;
@@ -234,8 +248,8 @@ a[data-lf-external]::after,
  * The ground and not the ink, because ink is what a widget spends on its own meaning:
  * an operation's press is inked by whether it is live, a pick's mark by whether it is
  * taken. A wash toward the ink leaves both of those readable and reads the same way on
- * the paper-white palette and the dark one — the joined option group's own answer to
- * this question, arrived at there for the same reason (packages/default/defaults.css).
+ * the paper-white palette and the dark one — an option's own answer to
+ * this question, arrived at there for the same reason (packages/default/styles/options.css).
  *
  * An inset shadow rather than a background, because it composes instead of competing.
  * `background` is the one property a control's own dress is written in, and every layer
@@ -285,6 +299,8 @@ a[data-lf-external]::after,
      tab panel, listing, diff block, or floating panel view;
    - or on an authored pane (`[data-lf-reading-role="pane"]`) whose direct `[data-lf-scroll]`
      body holds visible focus.
+   The nested faces are written out: Firefox takes an `:is()` of them as asking about
+   every element that joins or leaves the page.
    The box is positioned so its ::after covers it at zero specificity; a surface's own
    rule sets only `z-index` or `inset` when it needs custom stacking or anchor bounds. */
 [data-lf-reading-role="pane"] > [data-lf-scroll]:focus-visible {
@@ -296,7 +312,9 @@ a[data-lf-external]::after,
       [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
     ):not(
       :has(
-        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+        [data-lf-focus-face=""]
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
+        [data-lf-focus-face="over"]
           [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
       )
     )
@@ -393,18 +411,15 @@ button.lf-inline-action,
    sweeps (tests/in_page/aims.ts) scroll each control into view and press its
    reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the
-   face's. A native field, picker or range can draw no box, so it stands at the line;
-   a row of a stack, such as a group's Done, has no room for a reach and keeps the
-   floor as its face.
+   face's. A native field, picker or range can draw no box, so it stands at the line.
 
    A control on this list leaves the floor's block axis (above) to its reach. No box
    inherits that, so a control inside one keeps its own floor.
 
    Where a surface knows its control's face already meets the floor, the reach would
-   be the control's own box, so the surface drops it, as options.css does for Done
-   and, under a mouse, Add: each reach and its control are positioned boxes, which
-   Chromium's hit test visits on every call wherever the point is. A kind whose face
-   can run short, such as a mark or inline action, keeps its reach. */
+   be the control's own box, so the surface drops it: each reach and its control are
+   positioned boxes, which Chromium's hit test visits on every call wherever the point
+   is. A kind whose face can run short, such as a mark or inline action, keeps its reach. */
 @property --lf-face-floor {
   syntax: "*";
   inherits: false;
@@ -554,7 +569,8 @@ summary {
   --lf-transcript-top: calc(var(--lf-thread-frame) - 1px);
 }
 [data-lf-thread-surface] .lf-thread-reply {
-  margin-inline: calc(-1 * var(--lf-thread-pad));
+  margin-inline-start: calc(-1 * var(--lf-thread-pad));
+  margin-inline-end: calc(-1 * var(--lf-thread-pad));
   margin-block-end: calc(-1 * var(--lf-thread-pad));
 }
 .lf-page-thread::after {
@@ -616,7 +632,8 @@ summary {
 }
 .lf-thread-transcript {
   min-width: 0;
-  padding-inline: var(--lf-thread-text-inset) 0;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 0;
 }
 /* The positioning parent stays outside the transcript's scroll clip, so the thread's
    controls and its notice of news, placed beside the first head, keep their focus
@@ -642,6 +659,23 @@ summary {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
+}
+/* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
+   where words only get taller, so beside one a scrollbar could come and go on every
+   frame. A thread that holds one keeps the bar's room, in a margin card and in the
+   panel. */
+.lf-margin-thread
+  .lf-thread-transcript:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ),
+.lf-fp-view[data-lf-route="thread"]:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ) {
+  scrollbar-gutter: stable;
 }
 /* A message and a step's face arrive in one tint (messages.js, `arrivalTint`). */
 .lf-msg,
@@ -692,10 +726,12 @@ summary {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);
   --lf-ring-at: var(--lf-focus-ring-inset);
   margin-block: 0;
-  margin-inline: calc(-1 * var(--lf-transcript-start, 0px))
-    calc(-1 * var(--lf-transcript-end, 0px));
-  padding-block: calc(var(--lf-msg-gap) / 2);
-  padding-inline: var(--lf-transcript-start, 0px) var(--lf-transcript-end, 0px);
+  margin-inline-start: calc(-1 * var(--lf-transcript-start, 0px));
+  margin-inline-end: calc(-1 * var(--lf-transcript-end, 0px));
+  padding-block-start: calc(var(--lf-msg-gap) / 2);
+  padding-block-end: calc(var(--lf-msg-gap) / 2);
+  padding-inline-start: var(--lf-transcript-start, 0px);
+  padding-inline-end: var(--lf-transcript-end, 0px);
   &[data-lf-author="user"] {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
@@ -887,11 +923,6 @@ summary {
 .lf-thread-transcript > .lf-msg[data-lf-summarized] + .lf-thread-checkpoint {
   margin-block-start: var(--lf-msg-gap);
 }
-/* A closed fold hides its messages until found, which keeps each one's box, empty and
-   so without the gap between messages. */
-.lf-thread-transcript > .lf-msg[hidden="until-found"] {
-  margin-block: 0;
-}
 /* A summary's region starts at the frame's padding, reaching back over the words'
    inset as a rewrite's frame does, and ends at the messages' edge, which stands at
    the frame's padding too. So it stands as far inside the frame on both sides, clear
@@ -972,8 +1003,13 @@ summary {
    wrap as a message's do, so the whole step shows however narrow the surface. Its
    arrival, its departure and a new step that replaces its words are held when they
    would move what the reader sees (held-news.js). */
+.lf-thread-working {
+  display: grid;
+  grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
+  row-gap: var(--lf-msg-body-gap);
+}
 .lf-thread-working-words {
-  margin-top: var(--lf-msg-body-gap);
+  align-self: start;
   inline-size: fit-content;
   max-inline-size: calc(100% - var(--lf-msg-text-end, 0px));
   font: var(--lf-font-message);
@@ -1146,10 +1182,10 @@ summary {
 .lf-thread-jump[data-lf-jump] {
   position: sticky;
   z-index: 2;
-  margin-inline: auto
-    calc(
-      (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
-    );
+  margin-inline-start: auto;
+  margin-inline-end: calc(
+    (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
+  );
   opacity: 0;
   visibility: hidden;
   transition:
@@ -1169,8 +1205,8 @@ summary {
 .lf-thread-jump[data-lf-jump="end"] {
   --lf-jump-overhang: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size)) / 2);
   inset-block-end: var(--lf-sp-2);
-  margin-block: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)))
-    var(--lf-jump-overhang);
+  margin-block-start: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)));
+  margin-block-end: var(--lf-jump-overhang);
 }
 .lf-thread-jump:focus {
   opacity: 1;
@@ -1265,8 +1301,8 @@ button.lf-thread-news {
   color: var(--lf-warn-ink);
 }
 /* What an answer leaves standing reads beside its time like a receipt. An own task's word
-   is a press in the head's ink instead (records/thread/messages.js, `#leavesWord`). The press
-   clips its words rather than hiding their overflow, since a box that hides it
+   is a press in the head's ink instead (records/thread/messages.js, `leaves`). The
+   press clips its words rather than hiding their overflow, since a box that hides it
    scrolls, and focus scrolled its words up out of the head's line. */
 .lf-msg-head span.lf-msg-leaves {
   color: var(--lf-ink-2);
@@ -1276,7 +1312,7 @@ button.lf-thread-news {
 }
 /* A quote of the words a thread is about, where its container asks for one, as the
    floating panel's view does, or where the page no longer reads as the quote does
-   (thread-card.js, `#drawQuote`). The panel and a margin card stand in the chrome and a
+   (thread-view.js, `quoteView`). The panel and a margin card stand in the chrome and a
    thread drawn by a package's reader stands in the page, so the face is stated here,
    where every surface reads it. Only the quoted words stand behind the rule, which
    with the quiet ink says they are quoted, so they take no marks. Leaf's words about
@@ -1294,7 +1330,8 @@ button.lf-thread-news {
    the words and the label start on its text. */
 .lf-quote-label {
   margin: 0;
-  padding-inline: var(--lf-thread-text-inset) 8px;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 8px;
   color: var(--lf-muted);
   font: var(--lf-font-status);
   overflow-wrap: anywhere;
@@ -1309,8 +1346,11 @@ button.lf-thread-news {
 .lf-thread-quote {
   margin: 0;
   padding-block: 2px;
-  padding-inline: calc(var(--lf-thread-text-inset) - 1px) 8px;
-  border-inline-start: 1px solid var(--lf-border);
+  padding-inline-start: calc(var(--lf-thread-text-inset) - 1px);
+  padding-inline-end: 8px;
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-border);
   min-width: 0;
   color: var(--lf-muted);
   font: var(--lf-font-compact);

@@ -230,70 +230,78 @@ assets.
 
 ## Repository map
 
-The repository root is the plugin root harnesses install (`.claude-plugin/`,
-`.agents/plugins/`, `package.json` `pi` key); `bin/leaf` is its launcher, `hooks/`
-registers `leaf hook` per harness, `sidecars/` holds Antigravity's Desktop sidecar,
-`skills/leaf/` is the shipped skill for page/package authors, and
+The repository root is the plugin root harnesses install: `bin/leaf` is its launcher,
+`hooks/` registers `leaf hook` per harness, `sidecars/` holds Antigravity's Desktop
+sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
 it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
+The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
+is, something to look at, and how to install it. Leaving a fact out of them needs no
+reason, and one that some readers will look for goes in the other site pages.
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
-`notes/` holds research the work draws on and plans for designs under way; open
-work, parked designs included, lives in GitHub issues (`/developing-leaf`, "File or
-triage an issue"). Work being built on a
-branch keeps its contract in its own code, not a note, and once a design lands its
-contract moves beside the code and its note is deleted. Keep tool
-config under `.config/` unless a tool requires a root file. Keep tracked binary or
-large files out of the repository apart from generated `vendor/` bundles; publish new
-images to `max-sixty/leaf-assets` as part of the change without separate approval
-(`dev/leaf_dev/leaf_assets.py` covers pin conflicts).
+`notes/` holds research the work draws on and plans for designs under way. Work being
+built on a branch keeps its contract in its own code rather than in a note, and a
+design's note is deleted once the design lands. Open work, parked designs included,
+lives in GitHub issues. Keep tool config under `.config/` unless a tool requires a root
+file. Commit no binary or large file apart from generated `vendor/` bundles; publish
+images to `max-sixty/leaf-assets` as part of the change, without separate approval
+(`dev/leaf_dev/leaf_assets.py`).
 
 ### Where instructions live
 
-Open each section of rules with the goal it serves; a rule whose goal nobody can name
-is a candidate to cut once `git log -S` shows no failure behind it. Place each
-instruction at the lowest level every actor who needs it reads, and keep one home per
-rule. Because skills often do not reach subagents or Tend runs, an `AGENTS.md` holds
-what would break something if missed (this file for repo-wide principles and
-invariants; an area's `AGENTS.md` for area contracts), while `/developing-leaf` holds
-task procedures whose omission only makes a task slower or worse. Every session that
-works in an area reads the whole of its `AGENTS.md`, so an area's file holds only what
-most changes there must weigh. A trap that only some changes meet, such as an engine
-behavior that makes a style rule costly, is explained where those changes meet it: in
-the comment of the check that refuses it, or in the header of the module whose code
-avoids it. The area's `AGENTS.md` names the goal the trap would break, and the check
-that guards it where one does. Put one module's
-contract and product decisions (with what the maintainer approved and what alternatives
-cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
-measurements in commit messages. Other files neither repeat this file's rules nor send
-their reader back to them, though they may point to a detail it holds. A call the
-maintainer makes that will come up again goes into the guidance its next case will read,
-in the change that carries it out; a note in one agent's memory reaches no other agent.
-How they like their own pages ships as a default, unless it suits only them
+Each instruction has one home, at the lowest level that every agent who needs it reads.
+Skills often don't reach subagents or Tend, so an instruction whose loss would break
+something goes in an `AGENTS.md`: this file where it holds for the whole repository, or
+an area's where most changes there must weigh it, since every session in the area reads
+that file whole. A task's procedure, whose loss only slows the task, goes in
+`/developing-leaf`. An instruction that only some changes need goes where those changes
+will meet it. A trap, such as an engine behavior that makes a style rule costly, is
+explained in the comment of the check that refuses it or the header of the module that
+avoids it; the area's `AGENTS.md` names only the goal it breaks and that check. No other
+file repeats the rules of this `AGENTS.md` or sends its reader back to them, though one
+may point to a detail here.
+
+Where a reader needs one, a module's header holds a high-level spec: what the module is
+for, the decisions that shape it, and what other code may rely on. `src/leaf/*.md` holds
+the boundaries that modules share. Other comments are few, since the code, its names and
+its tests say how it works, and the commit message holds the detail behind a change,
+where `git blame` leads. A comment belongs beside its code where a later agent would
+otherwise make a mistake that no test stops, or undo a choice of the maintainer's, an
+accepted exception included. Name that choice in the code even where a guide or contract
+explains it. A change that makes a passage wrong corrects or cuts it rather than adding
+to it.
+
+State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
+no failure behind it, cut the rule. Text in the tree says what holds now; how it came to
+be, and measurements, go in the commit message. Point to a list the code holds rather
+than copying it.
+
+When the maintainer makes a call that will come up again, the change that carries it out
+also puts it in the guidance or code that its next case will meet; a note in one agent's
+memory reaches no other agent. Their preferences for their own pages ship as defaults,
+except those that suit only them
 (`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell a fault, a
-default and one user's preference apart"). Text in the tree says what holds now, never
-how it came to be, and points to code lists rather than copying them into prose.
+default and one user's preference apart").
 
 In shipped text and agent instructions, a review reports these defects:
 
-- text written for a reader other than the one it addresses, such as a sentence
-  explaining how the diff's code works in maintainer guidance instead of a module
-  header;
-- a second copy of a rule another text owns;
-- a rule or example that a change to Leaf's own code would make unnecessary, such as
-  one that has each caller repeat a step a shared helper or Layout could take, or avoid
-  a trap a different default would remove. The review names that change ("Fix the
-  underlying issue");
+- text written for another reader, such as a sentence in guidance that explains how the
+  diff's code works;
+- a second copy of a rule;
+- a rule or example that a change to Leaf's own code would make unnecessary, such as a
+  step each caller repeats that a shared helper could take. The review names that
+  change;
 - a sentence its reader can parse only on a second read (undefined coined terms, vague
-  pronouns, or a rule joined in one sentence to its mechanism and exceptions);
-- a sentence about how a rule came to be.
+  pronouns, or a rule joined to its mechanism and exceptions);
+- how a rule came to be.
 
-On the site's pages (`docs/`), a review reports a sentence its reader can parse only on
-a second read, a story or thesis heading where a topic's name belongs, and an opening
-sentence that restates the heading over it.
+On the site's pages (`docs/`), a review reports a sentence that takes a second read, a
+story or thesis heading where a topic's name belongs, and an opening sentence that
+restates its heading.
 
 ## Cross-runtime invariants
 
@@ -301,126 +309,110 @@ sentence that restates the heading over it.
 
 Authored markup is initial state and the append-only event log records each change
 (`src/leaf/events.md`, `src/leaf/page-storage.md`). Every reading of current state
-starts from live markup and applies standing events: never add a database,
-current-state file, per-widget replay list, or DOM attribute as a source of truth.
-Record anything current state needs from replaced versions on the log when learned so
-no current-state read parses an earlier version. User decisions survive revisions
-unless the changed element is marked `restated`; `undo` names the withdrawn update and
-never deletes or negates an event. Python computes one consistent reading of the log
-(`src/AGENTS.md`) and browser `applicationState` combines authored state, the server's
-reading and unresolved tab gestures (`browser/runtime/AGENTS.md`).
+starts from live markup and applies standing events, so never add another source of
+truth, such as a database, a replay list or a DOM attribute that code reads back. Where
+current state needs a fact from a replaced version, Leaf records the fact on the log
+when it learns it, so no reading of current state parses an earlier version. User
+decisions survive revisions unless the changed element is marked `restated`; `undo`
+names the withdrawn update and deletes nothing.
 
 ### Validate once and share readings
 
-Validate each input once at entry (`src/leaf/validation.md`): admission stamps declared
-widget meaning onto events so later readers use those fields directly, and events name
-dependencies by declared ids rather than prose words. Derive each page fact once and
-share readings (`event_facts.py`) rather than storing second copies.
-
-A passage, the text a comment points at, is a list of `{node, start, end}` segments;
-`says` is visible text and `wrote` is authored text. Every anchor an agent gives a
-section resolves, to its words or to its element. When a quoted passage appears more
-than once and no surrounding context picks one copy, the comment stands on its section
-or in Threads rather than taking a copy by its order or offset.
+Validate each input once, at entry (`src/leaf/validation.md`). Admission writes what a
+widget's declaration says an event means into fields of that event, and later readers
+use those fields. Derive each page fact once and share the reading. Events name
+dependencies by declared ids rather than words.
 
 ### Read what the page states
 
-Take every fact about a page from declared HTML structure, standard attributes, Leaf
-attributes on Leaf elements, registry entries, or the event log—never from how content
-looks or what its words say. Restyling changes no fact Leaf holds; rewording changes
-only words.
+Take every fact about a page, a name to show included, from declared HTML structure,
+standard attributes, Leaf attributes on Leaf elements, registry entries or the event
+log. A rule that guesses a fact from how content looks or what it says has to agree in
+both runtimes and gets patched for each page it misreads, so where nothing declares the
+fact, have the author declare it. Restyling changes no fact Leaf holds; rewording
+changes only words.
 
 ### Keep the layer open
 
-A content widget is one a package ships, unlike Leaf's own elements in
-`browser/registry.json` (such as `lf-suggestion`), which core code may name. Core
-runtime, server and stylesheets never branch on or list content widgets' tag names;
-they read declared facts from each tag's registry declaration, which is that tag's
-complete schema, so a new content widget needs only its own package's files. Leaf's own
-instructions (`skills/leaf/`, `browser/registry.json`, `kernel-registry.json`) name
-forms or declared facts rather than package widget tags, naming a package widget only
-as an example (`.claude/skills/developing-leaf/references/instruction-changes.md`,
-"Keep authoring a page fast"). Packages, tests and `leaf-dev` may name the widgets they
-compose or exercise.
+Core runtime, server and stylesheets never name, list or branch on a widget that a
+package ships. They read the facts in each tag's registry declaration, which is the
+tag's complete schema, so a new widget needs only its own package's files. Core may name
+Leaf's own elements (`browser/registry.json`). Leaf's own instructions (`skills/leaf/`,
+`browser/registry.json`, `kernel-registry.json`) ask for a form, such as a chart, or a
+declared fact, and name a package's widget only as an example. Packages, tests and
+`leaf-dev` may name the widgets they compose or exercise.
 
 ### Keep the package interface small
 
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
-package interface"); `browser/runtime/lib/` is shared web code outside the interface.
-The interface sprawls through additions that each look reasonable alone, so keep it
-small and coherent. Prioritize parsimony of the interface; keep its cardinality low.
-One name with which Leaf does some work itself can leave authors less to learn than a
-rule that every widget needing the work follows. Meet each widget need with the
-smallest interface possible (`packages/AGENTS.md`, "A widget's need of Leaf"); a
-smaller interface is worth a small visible difference.
+package interface"); `browser/runtime/lib/` is shared web code outside the interface, so
+adding a module there needs no approval. The interface sprawls through additions that
+each look reasonable alone. Prioritize parsimony of the interface; keep its cardinality
+low. Adding one name with which Leaf does some work itself can leave authors less to
+learn than a rule that every widget needing the work must follow. Meet each widget need
+with the smallest interface possible (`packages/AGENTS.md`, "A widget's need of Leaf");
+a smaller interface is worth a small visible difference.
 
 ### Wait for the event that ends the work
 
 Code waits for the event that ends the work (a response, process exit, lease release or
 socket close), so a slow machine only makes the wait longer. Set a deadline only to cap
-a cost or where an outside party imposes one (at least 10× the work on a loaded
-machine, shared across steps), taking a slower fallback path when one expires rather
-than failing.
+a cost, or where an outside party imposes one. Make it at least 10× the work on a loaded
+machine, shared across steps, and when it expires take a slower path rather than fail.
 
 ## Weigh what a change adds
 
-Weigh each addition against what it costs later changes and users, by the same bar
-`.claude/skills/developing-leaf/references/removals.md` sets for keeping existing code:
+Weigh each addition, such as a mode, special case, tolerance, retry, timer, option or
+reliance on a dependency's internals, against what it costs later changes and users, by
+the bar `.claude/skills/developing-leaf/references/removals.md` sets for keeping
+existing code. Keep one whose benefit is concrete and which no cheaper change could
+replace; otherwise make the cheaper change, or ask for it in review.
 
-- **What it adds**: a mode, branch, special case, allowlist/tolerance member, wait,
-  retry, timer, public option, speculative layout space, or reliance on dependency
-  internals.
-- **What it repeats**: search across directories, languages and packages by the
-  question a helper, constant, selector or check answers, not its name; export, move or
-  generate rather than copy.
+- **What it repeats**: search the whole tree, across languages, by the question a
+  helper, constant, selector or check answers, not its name; export, move or generate
+  rather than copy.
 - **What it puts between the author and HTML**: add a tag, class, attribute, markup
   reader or rewrite only for what HTML and CSS can't say.
 - **What it buys**: a behavior a user sees, an outcome the maintainer asked for, or a
-  cost it measurably removes (a green test buys only what it protects).
-- **Where its cost lands**: judge what the change reaches, not what it claims—compare a
-  selector's or guard's scope with its condition, check what inherits from or sits
-  inside the box, and count how often a guard fires on a correct setup. A cost paid on
-  every page usually outweighs a fix for one transition.
-- **The cheaper change**: a platform/dependency primitive, fixing the owning layer,
-  deleting a stale copy, or leaving the gap open with an issue filed. When `git log -L`
-  shows repeated patches around one gap, ask whether the underlying primitive is wrong.
-  When every option keeps the same behavior, as a patch to a dependency and a
-  mechanism of Leaf's own around it often do, separate the result the user needs from
-  the design that makes keeping it costly. Before fixing the dependency or building
-  around it, weigh changing that design by what the user would see.
+  cost it measurably removes. A green test buys only what it protects.
+- **Where its cost lands**: what the change reaches, whatever it claims. Compare a
+  selector's or guard's scope with its condition, and count how often a guard fires on a
+  correct setup. A cost paid on every page usually outweighs a fix for one transition.
+- **The cheaper change**: the platform or a dependency, a fix in the owning layer,
+  deleting a stale copy, or leaving the gap with an issue filed. Repeated patches around
+  one gap (`git log -L`) suggest that the primitive under it is wrong. When every option
+  keeps the same behavior, as patching a dependency and building Leaf's own mechanism
+  around it often do, first weigh changing the design that needs that behavior, and
+  judge that change by what the user would see.
 
-Keep an addition when its benefit is concrete and no cheaper change buys the same;
-otherwise make the cheaper change, or ask for it in review. A review tests contract
-claims with cases of its own. Where a claim fails only on a path nothing in the tree
-takes, narrow the claim unless package authors can take the path and a break there
-would pass silently into something the user relies on ("Leaf's role"). When a review
-fix adds another branch or flag, ask first whether the approach is wrong.
+A review tests a contract's claims with cases of its own. Narrow a claim that fails only
+on a path nothing in the tree takes, unless package authors can take that path and a
+break there would pass silently into something the user relies on. When a review fix
+adds another branch or flag, ask first whether the approach is wrong.
 
 ## Working on the repository
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
-  kind or identifier, read `.claude/skills/developing-leaf/references/glossary.md`.
-- Before finishing a feature: update the feature gallery when materially changing a
-  core feature (`examples/AGENTS.md`), update `skills/leaf/SKILL.md` or the owning
-  reference when changing what an agent can do or how (`/developing-leaf`,
-  `references/instruction-changes.md`), and score ambiguous instruction changes
-  (`/developing-leaf`, "Score an instruction change").
-- When changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
-  that harness (`/developing-leaf`, "Run the agent journey").
-- Run focused tests for what the change touches, and never the broad suite or whole
-  browser tiers by hand on a shared host. `pnpm run check` runs the three gates
-  pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
-  "Selecting checks").
+  kind or identifier, search `.claude/skills/developing-leaf/references/glossary.md` for
+  the words you have in mind: each matching line is a whole entry, with the name to use.
+- When you add a core feature or materially change one, update the feature gallery
+  (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
+  update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change
+  that an agent could read two ways (`/developing-leaf`, "Score an instruction change").
+  After changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
+  that harness.
+- Run focused tests for what the change touches, including the browser tests of whatever
+  uses it, since a pull request's CI runs only the browser tests the change edits and
+  the rest run after the merge. Never run the broad suite or whole browser tiers by hand
+  on a shared host (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run
+  check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
   hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
-  seconds. Their pinned oxfmt and ruff are the formatters; `npx prettier` or a bare
-  `ruff format` rewraps lines the hooks won't restore.
-- Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
-  asked). Tend reviews each pull request and merges one it approves if CI has passed by
-  the time it approves. If CI is still running then, Tend lands the pull request later
-  only when a bot pushed its head. Otherwise the pull request stays open, and the
-  session that opened it merges it (`gh pr merge --squash`) once Tend has approved its
-  current head and CI passes. A Tend review that comments instead of approving holds the
-  merge until its finding is fixed, or, for a change the maintainer decides, until they
-  approve. An inherited failing check blocks nothing; Tend follows
-  `.claude/skills/running-tend/SKILL.md`.
+  seconds. `npx prettier` or a bare `ruff format` rewraps lines the hooks won't restore.
+- Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
+  when asked). Tend reviews it, and merges it on approval if CI has passed by then.
+  Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has
+  approved its current head and CI passes. Code written by anyone but the maintainer or
+  Tend waits for the maintainer to merge it. A failure that `main` also shows doesn't
+  block the merge. A Tend review that comments instead of approving holds the merge
+  until its finding is fixed or, for a change the maintainer decides, they approve.

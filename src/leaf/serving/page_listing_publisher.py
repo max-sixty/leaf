@@ -5,7 +5,7 @@ activity fold to state-home page-listings/<page-key>.json, together with its tit
 working directory, its agent name, the user's On Me items and open unread thread
 headers, and its thread counts, which neighbors, `leaf page list`, and Leaf's Claude
 Code band show.
-The record is bound to service.server_id, so another server
+The listing names service.server_id and its address, so another server
 incarnation cannot inherit it; the server lease decides whether any listing exists.
 Deleting every listing only hides neighbors until their next maintenance look. No
 server removes its own listing, since a server can die without a last word; the reader
@@ -25,6 +25,8 @@ interrupted turn left input nothing will carry (`wake.wake_interrupted`). Each r
 also dispatches model title inference (`thread_titles.title_untitled_threads`) for open
 untitled threads once the claimant can answer, so a session's first page whose
 follower starts after `leaf server start` or `leaf page claim` still gets model titles.
+Each change also sets `moved`, which the render check of handed-over work sleeps on
+(`handover_pass.HandoverPass`).
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in page-listing publication is recorded in
 `observations.jsonl` (`page_listing_publication_failed`), once while its traceback
@@ -38,6 +40,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from leaf.agents.page_listings import page_listing_path
 from leaf.agents.presence import (
     PRESENCE_CACHE_S,
     live_facts,
@@ -45,11 +48,10 @@ from leaf.agents.presence import (
 from leaf.agents.thread_titles import title_untitled_threads
 from leaf.agents.wake import wake_interrupted, wake_retry_at
 from leaf.base.detached import retry_delay
-from leaf.base.page_listings import PAGE_LISTING, page_listing_path
 from leaf.base.page_memory import memory_of
 from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
-from leaf.base.state import page_key
+from leaf.base.state import write_json
 from leaf.serving.served_state.service import PageStateService
 from leaf.serving.server_lifetime import note_server_fault
 from leaf.source.page_inputs import page_reading
@@ -58,16 +60,18 @@ from leaf.source.page_inputs import page_reading
 class PageListingPublisher:
     """The serving process's held input key and last delivered compact page listing."""
 
-    def __init__(self, page_dir: Path, server_id: str):
+    def __init__(self, page_dir: Path, server_id: str, url: str):
         self.page_dir = page_dir
         self.memory = memory_of(page_dir)
         self.server_id = server_id
+        self.url = url
         self.service = PageStateService(page_dir, preview=preview_metadata(page_dir))
         self.reading = None
         self.live = None
         self.live_until = 0.0
         self.transition = None
         self.listing = None
+        self.moved = threading.Event()
         self._titled_for: tuple[str, str] | None = None
         self._wake = threading.Event()
         self.path = page_listing_path(page_dir)
@@ -125,15 +129,18 @@ class PageListingPublisher:
             reading == self.reading
             and live == self.live
             and not due
-            and PAGE_LISTING.file(self.path).is_file()
+            and self.path.is_file()
         ):
             return
+        # Read before the fold, so that a deadline passing during it is due at once.
+        now = time.time()
         # Only an idle harness record with no watcher can mean an interrupted turn
         # left input nothing carries; `wake.wake_interrupted` decides from there.
         assert live is not None
         wake_interrupted(self.page_dir, live)
         listing, self.reading, self.live = self.service.page_listing()
-        now = time.time()
+        # Once the fold has taken a change in, no later look finds it moved.
+        self.moved.set()
         deadline = listing["activity"]["next_transition_at"]
         activity_due = (
             datetime.fromisoformat(deadline).timestamp() if deadline else None
@@ -141,14 +148,14 @@ class PageListingPublisher:
         retry_due = wake_retry_at(page_claim(self.page_dir))
         deadlines = [t for t in (activity_due, retry_due) if t is not None and t > now]
         self.transition = min(deadlines) if deadlines else None
-        if listing != self.listing or not PAGE_LISTING.file(self.path).is_file():
-            PAGE_LISTING.write(
+        if listing != self.listing or not self.path.is_file():
+            write_json(
                 self.path,
                 {
                     "page": str(self.page_dir),
-                    "page_key": page_key(self.page_dir),
                     "server_id": self.server_id,
-                    "listing": listing,
+                    "url": self.url,
+                    **listing,
                 },
             )
             self.listing = listing

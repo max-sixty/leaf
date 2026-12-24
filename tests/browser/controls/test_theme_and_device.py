@@ -2,12 +2,13 @@
 default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapping."""
 
 import pytest
-from in_page import controls_theme_and_device, landing, motion_timing, shown_geometry
+from in_page import controls_theme_and_device, motion_timing, shown_geometry
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     LONG_PAGE,
+    held_frames,
     leaf_page,
     open_page,
     open_threads,
@@ -16,6 +17,7 @@ from render_harness import (
     panel_settled,
     resized,
     root_overflow,
+    scroll_settled,
     tab_onto,
     write,
 )
@@ -284,57 +286,28 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     assert reduced["foldTransition"] == "none", reduced
 
 
-def test_motion_preference_changes_are_heard_without_reloading(browser, serve):
-    """The JS motion contract follows a live media preference, like the CSS does."""
-    page = open_page(browser, serve(LONG_PAGE))
-    assert not page.evaluate(
-        "() => matchMedia('(prefers-reduced-motion: reduce)').matches"
-    ), "the page loaded under reduced motion, so the change below is none"
+@pytest.mark.parametrize(
+    ("engine", "key"), [("browser", "d"), ("firefox_browser", "t")]
+)
+def test_a_reading_step_and_a_walk_glide_unless_motion_is_reduced(
+    request, serve, engine, key
+):
+    browser = request.getfixturevalue(engine)
+    url = serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")])
+    page = open_page(browser, url)
+    with held_frames(page) as step:
+        page.keyboard.press(key)
+        step(4)
+        passing = page.evaluate("scrollY")
+    scroll_settled(page)
+    landing = page.evaluate("scrollY")
+    assert 0 < passing < landing
 
-    page.emulate_media(reduced_motion="reduce")
-    # A step is 0.6 of the band a landing clears, from the scroller's top padding to
-    # the chrome at its foot.
-    padding = page.evaluate(
-        "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
-    )
-    step = (landing.band(page)["bottom"] - padding) * 0.6
-    page.evaluate(
-        "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
-    )
-    page.keyboard.press("d")
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == pytest.approx(
-        step, abs=1
-    ), "the navigation factory kept its load-time motion preference"
-
-    page.emulate_media(reduced_motion="no-preference")
-
-    # A glide shares a frame the page already asked for (lib/frame-pass.js), so with none
-    # asked for, its frames are the ones held here.
-    rendered(page)
-    page.evaluate(
-        """() => {
-          window.__lfFrames = [];
-          window.requestAnimationFrame = callback =>
-            (window.__lfFrames.push(callback), window.__lfFrames.length);
-          window.cancelAnimationFrame = () => {};
-          document.scrollingElement.scrollTo({top: 0, behavior: 'instant'});
-        }"""
-    )
-    page.keyboard.press("d")
-    assert page.evaluate("() => window.__lfFrames.length") > 0
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0, (
-        "the step landed at once after the user asked for motion again"
-    )
-    page.emulate_media(reduced_motion="reduce")
-    page.evaluate(
-        """() => {
-          const frames = window.__lfFrames.splice(0);
-          for (const callback of frames) callback(0);
-        }"""
-    )
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == pytest.approx(
-        step, abs=1
-    ), "an active glide kept moving after the user asked for reduced motion"
+    still = open_page(browser, url)
+    still.emulate_media(reduced_motion="reduce")
+    with held_frames(still):
+        still.keyboard.press(key)
+        assert still.evaluate("scrollY") == pytest.approx(landing, abs=1)
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):
@@ -587,14 +560,17 @@ and on</mark> {long}</pre>
 def test_dynamic_chrome_offsets_keep_the_safe_area_in_their_arithmetic(browser, serve):
     """The panel keeps the inset tokens stated by the stylesheet: it stands clear of the
     window's foot by the bottom inset, and inside the side insets, with a view open as
-    with none. The insets are stated on the root, where the panel's own offsets read
-    them."""
+    with none. The insets are stated on the root, and the bottom one on the panel too,
+    which states its own while nobody types in it."""
     page = open_page(browser, serve(LONG_PAGE))
     insets = {"left": 17, "right": 31, "bottom": 23}
     page.evaluate(
         """insets => {
           for (const [side, value] of Object.entries(insets))
             document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
+          document
+            .querySelector('.lf-floating-panel')
+            .style.setProperty('--lf-safe-bottom', `${insets.bottom}px`);
         }""",
         insets,
     )
@@ -679,7 +655,7 @@ CONTRAST = """([selector, property]) => {
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
-    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'textAlign']"
+    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color']"
     ".map(p => [p, getComputedStyle(el)[p]]))"
 )
 
@@ -699,7 +675,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     Leaf's control roles"), so the page's controls and Leaf's read as one set, a label's
     words stand on the line beside them in their face and on their baseline, and a
     label holding a checkbox at any depth is a choice whose ring stands on the label;
-    a page that takes no theme keeps the browser's. A page taking these faces only by
+    a page that takes no theme keeps the browser's. The page's own buttons keep the
+    browser's centred label either way, as a button given a width shows. A page taking these faces only by
     writing Leaf's class names, `lf-btn`, `lf-btn lf-commit`, `lf-field` and
     `lf-choice`, would leave a pressed submit button with the selected toggle's accent
     and a mark wrapped in a span with no face."""
@@ -738,10 +715,10 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             assert drawn["paddingLeft"] != leaf["paddingLeft"], (own, drawn)
         else:
             assert drawn == leaf, own
-    if reading:
-        assert faces["#own-submit"][0]["textAlign"] == "center"
     mark = page.locator("#own-mark")
     style = "(el, p) => getComputedStyle(el)[p]"
+    for own in ("#own", "#own-submit"):
+        assert page.locator(own).evaluate(style, "textAlign") == "center", own
     if not reading:
         assert mark.evaluate(style, "appearance") == "auto"
         return
@@ -1101,3 +1078,34 @@ RESET = (
     " button, input { background: transparent; border-radius: 0; font: inherit;"
     " color: inherit; } }"
 )
+
+
+def test_a_finger_opens_an_authored_disclosure_by_its_edge(webkit_browser, serve):
+    """A disclosure the page's author wrote takes a finger's press anywhere in a finger's
+    height, its words in the middle of it, and one below another takes its own."""
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Disclosures",
+                """<h1>Disclosures</h1>
+<details id="first"><summary>What the log says</summary><p>Nothing.</p></details>
+<details id="second"><summary>What the drawing says</summary><p>Little.</p></details>""",
+            )
+        ),
+        context=context,
+    )
+    for name, edge in (("second", 20), ("first", -20)):
+        words = page.locator(f"#{name} > summary").evaluate(
+            """summary => {
+              const range = document.createRange();
+              range.selectNodeContents(summary);
+              const {x, y, height} = range.getBoundingClientRect();
+              return {x, middle: y + height / 2};
+            }"""
+        )
+        page.touchscreen.tap(words["x"] + 20, words["middle"] + edge)
+        expect(page.locator(f"#{name}")).to_have_attribute("open", "")

@@ -76,18 +76,6 @@ new MutationObserver((_, observer) => {
 });"""
 
 
-def resize_notice_after_last_probe(page):
-    """Schedule the notice for the rendering turn after the gate's last probe."""
-    evaluate = page.evaluate
-
-    def with_notice(expression, *args, **kwargs):
-        if "requestFrame()" in expression:
-            evaluate("() => requestAnimationFrame(() => {" + RESIZE_LOOP_EVENT + "})")
-        return evaluate(expression, *args, **kwargs)
-
-    page.evaluate = with_notice
-
-
 def arrival_transition_findings(page, arrival):
     return [
         f"[{arrival}] {transition['property']} transitioned on "
@@ -556,7 +544,6 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    # the ceiling doubles per approval
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>"""
-CODE_DIFF = CODE_DIFF_BODY.format(id="code-diff") + "\n</main>"
 
 # Palette overrides reach native theme spans and a diff's spans. A comment using
 # the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
@@ -1264,30 +1251,6 @@ def overlapped_words(page):
     return unread
 
 
-# Chips whose words are a price and nothing else, which is two or three characters and
-# about 30px — and an inline suggestion swapping one letter for another, about the same.
-# Nothing else on the page is unusual, so these are the only things on it that a floor
-# written for widgets laying out a region could catch.
-SHORT_CHIP_PAGE = leaf_page(
-    "chips",
-    """
-<h1 id="t">Feeder extras</h1>
-<p id="p">The bracket order goes in on Friday and there is room in it. Change the
-rack flag from <lf-suggestion id="sug-flag"><lf-old>x</lf-old><lf-new>y</lf-new></lf-suggestion>
-before it ships.</p>
-<lf-group id="extras-decision" label="Which extras should we add?"><h2 id="extras-decision-h">Which extras should we add?</h2>
-<lf-options id="extras" multiple>
-<lf-option id="x-tray" label="Seed tray"><lf-gloss>£9<span popover>Price</span></lf-gloss> <strong>Seed tray</strong>
-Catches the spill under the south pair.
-</lf-option>
-<lf-option id="x-dome" label="Weather dome"><lf-gloss>£15<span popover>Price</span></lf-gloss> <strong>Weather dome</strong>
-Keeps the seed dry through a wet week.
-</lf-option>
-</lf-options></lf-group>
-""",
-)
-
-
 def solid_png(width: int, height: int, rgb: tuple, patch: tuple = ()) -> bytes:
     """A solid-colour PNG, written here rather than committed, so the pair a shot
     test flips between is two files whose only difference is the one the test made.
@@ -1321,7 +1284,7 @@ SHOT_SRC = {
 SHOT_PAGE = LONG_PAGE.replace(
     "</main>",
     f"""<p id="lede">What moved, in words, because the picture cannot say it.</p>
-<lf-shot id="shot-nav" alt="the navigation rail"
+<lf-shot id="shot-nav" view="slider" alt="the navigation rail"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 </main>""",
 )

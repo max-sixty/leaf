@@ -1,64 +1,45 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Choose a code reader treatment</title>
+    <title>Should long lines of code wrap?</title>
     <meta
       name="description"
-      content="Compare scrolling and wrapping code readers in a narrow panel, adjust their spacing, and choose the treatment to keep."
+      content="Two ways to show long lines of code in a narrow panel. Adjust each one, then keep the one you prefer."
     />
     <style>
-      #code-comparison-workspace > header {
-        --lf-block-frame: 1;
+      #code-comparison-playground form > button:not([type="reset"]) {
+        margin-block-start: var(--lf-sp-4);
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        background: var(--lf-accent);
+        color: var(--lf-paper);
       }
 
-      lf-code-reader-comparison {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr);
-        gap: var(--lf-sp-3);
-        align-items: end;
-        min-width: 0;
-        container-type: inline-size;
-      }
-
-      /* This stylesheet explicitly styles the controls this module builds. */
-      lf-code-reader-comparison
-        :is(.code-comparison-toolbar, .code-candidate-controls) {
-        display: flex;
-        flex-wrap: wrap;
-        /* Wrapped rows keep each button's reach, which stands past its face
-           under a finger, clear of the row above it. */
-        gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
+      #width {
+        display: inline-flex;
         align-items: center;
-      }
-
-      /* The viewport's reading stands at the end of its words' line, above its
-         slider. */
-      .code-width {
-        position: relative;
+        gap: var(--lf-sp-3);
+        inline-size: min(100% - 4rem, 36rem);
+        margin-block-end: var(--lf-sp-4);
         font: var(--lf-font-ui);
-      }
-
-      .code-width > label {
-        display: grid;
-        gap: var(--lf-sp-1);
         font-weight: 600;
       }
 
-      .code-width input {
-        margin: 0;
-        accent-color: var(--lf-accent);
+      #width > input {
+        flex: 1;
+        min-width: 0;
       }
 
-      .code-width > output {
-        position: absolute;
-        inset-block-start: 0;
-        inset-inline-end: 0;
+      #code-comparison-playground > details {
+        margin-block-start: var(--lf-sp-4);
+      }
+
+      #code-comparison-workspace > header {
+        --lf-block-frame: 1;
       }
 
       /* The two treatments stand side by side, each a card the user selects by
          pressing it, the chosen one in the accent. */
       #code-treatment {
-        grid-column: 1 / -1;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--lf-sp-3);
@@ -89,13 +70,24 @@
         background: var(--lf-card);
       }
 
-      .treatment:has(:checked) {
+      .treatment:has(> label :checked) {
         border-color: var(--lf-accent);
         box-shadow: inset 0 0 0 1px var(--lf-accent);
       }
 
       .treatment > label {
         font: var(--lf-font-title);
+      }
+
+      .treatment-settings {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--lf-sp-2) var(--lf-sp-3);
+        align-items: flex-end;
+      }
+
+      .treatment .code-candidate {
+        width: calc(var(--lf-playground-field-width) * 1px);
       }
 
       #code-reader-feedback {
@@ -111,7 +103,6 @@
         max-width: 100%;
       }
 
-      .code-candidate-title,
       .reader-treatment-title {
         margin: 0 0 var(--lf-sp-1);
         font: 650 var(--lf-t-5) / 1.3 var(--lf-sans);
@@ -124,17 +115,20 @@
         max-width: 100%;
       }
 
-      .code-candidate[data-density="compact"] lf-code .lf-code-source {
-        line-height: 1.25;
+      #treatment-a .lf-code-source,
+      #treatment-b .lf-code-source {
+        line-height: 1.65;
       }
 
-      .code-candidate[data-density="comfortable"] lf-code .lf-code-source {
-        line-height: 1.65;
+      [data-lf-playground-field-a-density="compact"] #treatment-a .lf-code-source,
+      [data-lf-playground-field-b-density="compact"] #treatment-b .lf-code-source {
+        line-height: 1.25;
       }
 
       /* The built reader wraps a line longer than its block. A scrolled candidate gives
          each line its source's width back, so the block scrolls instead. */
-      .code-candidate[data-wrap="false"] .lf-code-line {
+      [data-lf-playground-field-a-wrap="false"] #treatment-a .lf-code-line,
+      [data-lf-playground-field-b-wrap="false"] #treatment-b .lf-code-line {
         width: max-content;
         min-width: 100%;
         box-sizing: border-box;
@@ -147,130 +141,186 @@
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
-      @container (width <= 40rem) {
-        lf-code-reader-comparison {
-          grid-template-columns: minmax(0, 1fr);
-        }
-
+      @media (width <= 44rem) {
         #code-treatment {
           grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      /* Too narrow for the widths it offers, the window sets the code's width itself. */
+      @media (width < 36rem) {
+        #code-comparison-playground > form:has(#width) {
+          display: none;
         }
       }
     </style>
   </head>
   <body>
     <main class="layout-workspace" id="code-comparison-workspace">
-      <header><h1>Choose a code reader treatment</h1></header>
+      <header><h1>Should long lines of code wrap?</h1></header>
       <lf-tabs id="code-comparison-parts" flow="page">
         <lf-tab
           id="code-comparison-choose"
           label="Compare"
-          summary="Tune both treatments and keep one"
+          summary="Adjust both and keep one"
         >
           <lf-group
             id="code-comparison-ask"
-            label="Which code-reader treatment should the agent keep?"
+            label="Which way of showing code should I keep?"
           >
-            <h2>Which code-reader treatment should the agent keep?</h2>
-            <lf-playground
-              id="code-comparison-playground"
-              contract="code-comparison-values"
-              submit-label="Apply treatment"
-            >
-              <lf-code-reader-comparison id="code-reader-comparison">
-                <div class="code-width" id="width">
-                  <label
-                    >Comparison viewport, px
-                    <input
-                      type="range"
-                      name="width"
-                      min="280"
-                      max="520"
-                      step="20"
-                      value="420"
-                    />
-                  </label>
-                  <output for="width">420</output>
+            <h2>Which way of showing code should I keep?</h2>
+            <lf-playground id="code-comparison-playground"
+              ><form>
+                <label id="width"
+                  >Width, px
+                  <input
+                    type="range"
+                    name="width"
+                    min="280"
+                    max="520"
+                    step="20"
+                    value="420"
+                /></label>
+                <output for="width">420</output>
+              </form>
+              <form>
+                <div id="code-reader-comparison">
+                  <fieldset id="code-treatment">
+                    <legend>Version</legend>
+                    <div id="treatment-a" class="treatment">
+                      <label
+                        ><input type="radio" name="chosen" value="A" checked /> A</label
+                      >
+                      <div class="treatment-settings">
+                        <fieldset class="lf-radio-group" id="a-density">
+                          <legend>Line spacing</legend>
+                          <label
+                            ><input
+                              type="radio"
+                              name="a-density"
+                              value="compact"
+                              checked
+                            />
+                            Compact</label
+                          >
+                          <label
+                            ><input type="radio" name="a-density" value="comfortable" />
+                            Comfortable</label
+                          >
+                        </fieldset>
+                        <label id="a-wrap"
+                          ><input type="checkbox" name="a-wrap" /> Wrap long
+                          lines</label
+                        >
+                      </div>
+                      <section
+                        class="code-candidate"
+                        data-candidate="A"
+                        id="compact-code-candidate"
+                      >
+                        <p class="code-measurement" aria-live="polite">Measuring…</p>
+                        <lf-code id="compact-built-code" hi="2-4">
+                          <pre><code class="language-javascript">export function releaseLabel(service, checks) {
+  const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
+  const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
+  return `${service} (${state}): ${detail}`;
+}
+
+export function releaseLabels(releases) {
+  return releases
+    .filter((release) => release.checks.total > 0)
+    .map((release) => releaseLabel(release.service, release.checks));
+}</code></pre>
+                        </lf-code>
+                      </section>
+                    </div>
+                    <div id="treatment-b" class="treatment">
+                      <label><input type="radio" name="chosen" value="B" /> B</label>
+                      <div class="treatment-settings">
+                        <fieldset class="lf-radio-group" id="b-density">
+                          <legend>Line spacing</legend>
+                          <label
+                            ><input type="radio" name="b-density" value="compact" />
+                            Compact</label
+                          >
+                          <label
+                            ><input
+                              type="radio"
+                              name="b-density"
+                              value="comfortable"
+                              checked
+                            />
+                            Comfortable</label
+                          >
+                        </fieldset>
+                        <label id="b-wrap"
+                          ><input type="checkbox" name="b-wrap" checked /> Wrap long
+                          lines</label
+                        >
+                      </div>
+                      <section
+                        class="code-candidate"
+                        data-candidate="B"
+                        id="wrapped-code-candidate"
+                      >
+                        <p class="code-measurement" aria-live="polite">Measuring…</p>
+                        <lf-code id="wrapped-built-code" hi="2-4">
+                          <pre><code class="language-javascript">export function releaseLabel(service, checks) {
+  const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
+  const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
+  return `${service} (${state}): ${detail}`;
+}
+
+export function releaseLabels(releases) {
+  return releases
+    .filter((release) => release.checks.total > 0)
+    .map((release) => releaseLabel(release.service, release.checks));
+}</code></pre>
+                        </lf-code>
+                      </section>
+                    </div>
+                  </fieldset>
                 </div>
-
-                <fieldset id="code-treatment">
-                  <legend>Treatment</legend>
-                  <div id="treatment-a" class="treatment">
-                    <label
-                      ><input type="radio" name="chosen" value="A" checked /> A</label
-                    >
-                    <section
-                      class="code-candidate"
-                      data-candidate="A"
-                      id="compact-code-candidate"
-                    >
-                      <h3 class="code-candidate-title">compact · scroll</h3>
-                      <p class="code-measurement" aria-live="polite">Measuring…</p>
-                      <lf-code id="compact-built-code" hi="2-4">
-                        <pre><code class="language-javascript">
-export function releaseLabel(service, checks) {
-  const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
-  const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
-  return `${service} (${state}): ${detail}`;
-}
-
-export function releaseLabels(releases) {
-  return releases
-    .filter((release) => release.checks.total > 0)
-    .map((release) => releaseLabel(release.service, release.checks));
-}</code></pre>
-                      </lf-code>
-                    </section>
-                  </div>
-                  <div id="treatment-b" class="treatment">
-                    <label><input type="radio" name="chosen" value="B" /> B</label>
-                    <section
-                      class="code-candidate"
-                      data-candidate="B"
-                      id="wrapped-code-candidate"
-                    >
-                      <h3 class="code-candidate-title">comfortable · wrap</h3>
-                      <p class="code-measurement" aria-live="polite">Measuring…</p>
-                      <lf-code id="wrapped-built-code" hi="2-4">
-                        <pre><code class="language-javascript">
-export function releaseLabel(service, checks) {
-  const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
-  const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
-  return `${service} (${state}): ${detail}`;
-}
-
-export function releaseLabels(releases) {
-  return releases
-    .filter((release) => release.checks.total > 0)
-    .map((release) => releaseLabel(release.service, release.checks));
-}</code></pre>
-                      </lf-code>
-                    </section>
-                  </div>
-                </fieldset>
-              </lf-code-reader-comparison>
-              <lf-playground-output id="code-comparison-instruction">
-                Update the built Leaf code reader and show the focused browser
-                measurement test.
-              </lf-playground-output>
-            </lf-playground>
+                <button>Apply treatment</button>
+                <button type="reset">Reset</button>
+              </form>
+              <details>
+                <summary>Instruction to agent</summary>
+                <lf-playground-output id="code-comparison-instruction">
+                  <p>
+                    Give the built Leaf code reader in
+                    <code>packages/default/widgets/lf-code.ts</code> treatment
+                    <output for="chosen"></output>. Preserve syntax and line anchors,
+                    then show the focused browser measurement test.
+                  </p>
+                  <ul>
+                    <li>
+                      A: <output for="a-density"></output> line spacing, wrap long
+                      lines:
+                      <output for="a-wrap"></output>
+                    </li>
+                    <li>
+                      B: <output for="b-density"></output> line spacing, wrap long
+                      lines:
+                      <output for="b-wrap"></output>
+                    </li>
+                  </ul>
+                </lf-playground-output></details
+            ></lf-playground>
           </lf-group>
         </lf-tab>
         <lf-tab
           id="code-comparison-comment"
-          label="Comment on the reader"
-          summary="Point at the part to change"
+          label="Comment on the code"
+          summary="Point at what to change"
         >
           <article id="code-comparison-reading">
             <section id="code-reader-feedback">
-              <h2>Point at the reader element you want changed</h2>
+              <h2>Point at what you want changed</h2>
               <p id="code-reader-feedback-guide">
-                Turn on Design mode with <kbd>l</kbd> or Annotations in the Leaf menu,
-                then press the heading or code reader below. For a keyboard choice,
-                press <kbd>s</kbd>, browse targets with <kbd>Tab</kbd>, and choose with
-                <kbd>Enter</kbd>. Your comment stays beside that element as its
-                treatment changes. Describe a shared change in the comment when both
-                readers should inherit it.
+                Press <kbd>l</kbd>, then click the heading or the code below and say
+                what to change. Without a mouse, press <kbd>s</kbd> instead, move with
+                <kbd>Tab</kbd> and choose with <kbd>Enter</kbd>.
               </p>
               <section
                 id="target-reader-artifact"
@@ -278,11 +328,10 @@ export function releaseLabels(releases) {
                 data-width="available"
               >
                 <h3 id="target-reader-heading" class="reader-treatment-title">
-                  Reader sample
+                  Code sample
                 </h3>
                 <lf-code id="target-built-code" hi="2">
-                  <pre><code class="language-javascript">
-export const summarize = checks =>
+                  <pre><code class="language-javascript">export const summarize = checks =>
   `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;</code></pre>
                 </lf-code>
               </section>
@@ -291,5 +340,25 @@ export const summarize = checks =>
         </lf-tab>
       </lf-tabs>
     </main>
+    <script type="module">
+      // Each candidate's caption gives the size its reader draws at.
+      const sizes = new ResizeObserver(() => {
+        for (const candidate of document.querySelectorAll(
+          ".treatment .code-candidate",
+        )) {
+          const reader = candidate.querySelector(".lf-code-source");
+          const caption = candidate.querySelector(".code-measurement");
+          if (!reader) continue;
+          const height = Math.round(reader.getBoundingClientRect().height);
+          const words = `${height}px tall · ${reader.scrollWidth}px source width`;
+          if (caption.textContent !== words) caption.textContent = words;
+        }
+      });
+      document.addEventListener("lf-page-interface", () => {
+        sizes.disconnect();
+        for (const candidate of document.querySelectorAll(".treatment .code-candidate"))
+          sizes.observe(candidate);
+      });
+    </script>
   </body>
 </html>

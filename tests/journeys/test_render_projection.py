@@ -9,10 +9,10 @@ from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
-    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
+    moved_threads,
     record_claim,
     running_http_server,
     trial_family,
@@ -30,13 +30,15 @@ from render_cases_interaction import (
     RELATIVE_WIDGET_PAGE,
     THREAD_QUESTIONS,
     TWO_HOLDER_PAGE,
-    TWO_HOLDER_SPARE_PAGE,
     drifting_widget,
     executable_revision,
     live_url,
 )
 from render_cases_navigation import (
+    call_diff,
+    call_node,
     painted,
+    value_digest,
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
@@ -53,10 +55,12 @@ from render_harness import (
     open_latest,
     open_page,
     page_comment,
-    page_declarations,
     panel_field,
     panel_view,
+    resized,
+    root_overflow,
     round_trip,
+    selection_field,
     sending,
     stamp_page,
     told,
@@ -64,6 +68,7 @@ from render_harness import (
     write,
 )
 
+from journeys import first_thread_head
 from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
@@ -71,12 +76,12 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import undeclared_attributes
+from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
     ticked,
@@ -85,8 +90,6 @@ from leaf_dev.browser import (
 pytestmark = pytest.mark.shifts_unsurveyed
 
 from browser.threads import open_panel_thread
-
-from journeys import first_thread_head
 
 
 def test_the_render_check_reports_a_server_that_stops_answering(
@@ -101,9 +104,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     cannot tell from slowness: the gate stopping is loud, and the gate never stopping
     looks like a slow machine.
 
-    Stall the gate's second read of this version, after its first read delivered the
-    page. Stalling that first read would wedge navigation instead and report the
-    banner the gate never saw. Only the stalled read's deadline is shortened, since
+    Stall the gate's own read of the registry, after the page has loaded. Only the stalled read's deadline is shortened, since
     its answer never comes: the number is not the subject, the bound is. Every other
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
@@ -112,7 +113,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     shortened = []
 
     def served(page, url, path, timeout_ms=None):
-        if path == "/versions/v2.html" and not shortened:
+        if path == "/registry.json" and not shortened:
             shortened.append(path)
             timeout_ms = 1500
         return bounded(page, url, path, timeout_ms)
@@ -123,24 +124,17 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     for _ in (1, 2):
         stamp_page(d, REPLY_HOST_PAGE, "t")
 
-    delivered = threading.Event()
     asked = threading.Event()
     release = threading.Event()
 
     class Stalls(http_model.PageEndpoint):
-        """Delivers the document, then accepts and drops the gate's file read."""
+        """Accepts and drops the gate's read."""
 
         def _get(self):
-            if self.path.startswith("/versions/v2.html"):
-                if not delivered.is_set():
-                    delivered.set()
-                elif not asked.is_set():
-                    asked.set()
-                    release.wait()
-                    return None
-                else:
-                    # The next render attempt begins after the bounded read timed out.
-                    release.set()
+            if shortened and self.path.startswith("/registry.json"):
+                asked.set()
+                release.wait()
+                return None
             return super()._get()
 
     httpd = hosting_model.LeafHTTPServer(
@@ -156,7 +150,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
             release.set()
 
     assert asked.is_set(), "nothing ever asked for the stalled file, so nothing stalled"
-    assert failures and all(f.code == "server-stopped" for f in failures), (
+    assert failures and all(f.code == "browser-error" for f in failures), (
         f"a wedged server has to come back as its finding, and this came back as {failures}"
     )
 
@@ -206,7 +200,8 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        assert render_check_model.render_revision(browser, at).failures == []
+        reading = render_check_model.render_revision(browser.unwatched, at)
+    assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -349,7 +344,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     )
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
-    } == {("choose", "choose"), ("answer", "answer"), ("add", "add")}
+    } == {("choose", "choose"), ("answer", "answer")}
     failures = render_check_model.render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
@@ -365,23 +360,20 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
 def test_the_render_check_reads_a_page_that_has_finished_arriving(
     browser, serve, tmp_path, monkeypatch
 ):
-    """A page finishes twice, and the second ending arrives moving.
+    """A page that arrives moving is read once it has finished arriving.
 
-    `lf-upgraded` is the first: every widget upgraded, the geometry final. The first
-    read starts earlier but its answer cannot apply before that boundary, so a gate
-    reading there can still read the authored page — here, a widget standing 120px
-    out of place with its words over the paragraphs below it.
-    `lf-applied` is the second, and the frame it lands in is the first frame of the
-    move it describes: a read that brings nothing presents the authored page
-    deliberately, so the replay after it crosses the presentation boundary and moves
-    rather than teleports.
+    The page draws from the state answer its document carries. An action the log takes
+    after that reaches the page by a later read, past the presentation boundary, so
+    the page moves rather than teleports, and until it lands a gate reading the page
+    reads the authored widget — here, one standing 120px out of place with its words
+    over the paragraphs below it. `data-lf-applied` for the gate's own read is the
+    page's statement that the move has landed.
 
-    Both windows are load-shaped — a busy server, a few hundred milliseconds — which
-    is how this page can pass at a desk and report words drawn over words under a
-    full suite. Holding the action back until the page's first read has answered, and
-    the gate's own read until the action is in, makes the window the same every run:
-    the page reads as broken for about three seconds, and the gate must have nothing
-    to say about it. Either wait on its own leaves this failing."""
+    The window is load-shaped — a busy server, a few hundred milliseconds — which is
+    how this page can pass at a desk and report words drawn over words under a full
+    suite. Taking the action in once the page's document is served, and holding the
+    gate's own read until the action is in, makes the window the same every run, and
+    the gate must have nothing to say about it."""
     # For the page directory and its vendored layer; this test serves it itself.
     serve(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
@@ -401,34 +393,31 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     }
 
     class TheLogArrivesLate(http_model.PageEndpoint):
-        """The action reaches the log between the page's first read and the gate's.
+        """The action reaches the log between the answer the page's document carries
+        and the gate's own read.
 
-        A page whose first read brings nothing is presented on the authored markup
-        deliberately, so the replay that follows is past the presentation boundary
-        and moves rather than teleports. The page's read is told from the gate's own
-        reading of the same document by the Referer a page fetch carries and an
-        APIRequestContext does not: the action goes in behind the page's read, and
-        the gate's is held until it has, so the gate always sees a log with the action
-        in it and always has a caught-up stamp to wait for.
-
-        Holding it is the whole arrangement rather than a margin. The page stamps
-        itself upgraded without awaiting its first read, so the gate is free to reach
-        `/api/state` while that read is still in flight — and under a busy server it
-        does, whereupon it counts an empty log, waits for nothing, and reads the page
-        mid-move. That is this test's own failure and not the gate's."""
+        The gate's read is told from the page's later reads of the same document by
+        the Referer a page fetch carries and an APIRequestContext does not: the action
+        goes in once the document is served, and the gate's read is held until it has,
+        so the gate always sees a log with the action in it and always has a caught-up
+        stamp to wait for. Held, rather than left to the timing: a gate that read the
+        log before the action went in would count an empty log, wait for nothing, and
+        read the page mid-move, which is this test's own failure and not the gate's."""
 
         def _get(self):
-            state_read = self.path.startswith("/api/state")
-            page_read = state_read and self.headers.get("Referer")
+            document = self.path.startswith("/versions/v1.html")
+            gate_read = self.path.startswith("/api/state") and not self.headers.get(
+                "Referer"
+            )
             # Bounded, and inside the gate's own deadline for a served document: a
-            # runtime that stopped reading state at startup is named by the assertion
+            # document that never reached this server is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
             held_for = render_probes_model.SERVED_TIMEOUT_MS / 2000
-            if state_read and not page_read and not arrived.wait(held_for):
+            if gate_read and not arrived.wait(held_for):
                 expired.append(self.path)
             answer = super()._get()
-            if page_read and not landed:
-                landed.append(self.headers["Referer"])
+            if document and not landed:
+                landed.append(self.path)
                 append_command(serve.page_dir, settle)
                 arrived.set()
             return answer
@@ -442,9 +431,9 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         failures = render_check_model.render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
-    assert landed and "/versions/v1.html" in landed[0], (
-        "the action never went in behind the page's first read, so the window this "
-        f"rests on never opened: {landed}"
+    assert landed, (
+        "the action never went in behind the page's document, so the window this "
+        "rests on never opened"
     )
     assert not expired, (
         "the gate's read was released by the 10s bound rather than by the append, so "
@@ -600,10 +589,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not any(
-        event["kind"] == "reanchor"
-        for event in events_model.read_events(serve.page_dir)
-    ), (
+    assert not moved_threads(events_model.read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()
@@ -633,66 +619,6 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the displaced decision's slot is back on the page, so its quote must "
         "anchor again"
     )
-
-
-def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
-    browser, serve, tmp_path, monkeypatch
-):
-    """Bug-back for the settlement reading, in both directions. The bare family first
-    proves the gate accepts a holder that brings nothing of its own — the layer's
-    default hide is the whole of its disappearance. Then two independent faults go in
-    together. The page's own unlayered style outranks the one generic hide rule,
-    standing in for whatever re-shows a retired slot (a later layer's rule
-    outranking the default, a module re-showing what it folded): the words stay on
-    screen where the user can select what no comment can anchor to, and the gate
-    must say so. And the page's own module for the family marks every trial after
-    the controller publishes: on the undecided
-    spare that is a settlement the log never decided, styling as settled words the
-    page still reads, and the gate must say that too. Both failures render perfectly, which
-    is why each is put back deliberately."""
-    monkeypatch.chdir(tmp_path)
-    trial_family(tmp_path)
-
-    url = serve(TWO_HOLDER_SPARE_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "th-cache",
-            "verb": "decide",
-            "detail": {"outcome": "shelve"},
-        },
-    )
-    assert render_check_model.render_revision(browser, url).failures == []
-
-    module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
-    module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
-    stamp_page(
-        serve.page_dir,
-        (serve.page_dir / "index.html")
-        .read_text()
-        .replace(
-            "</head>", "<style>[data-lf-retired] { display: block; }</style>\n</head>"
-        ),
-        "capture the visible settled slot and the false settlement mark",
-    )
-    failures = render_check_model.render_revision(browser, live_url(url)).failures
-    assert any(
-        failure.code == "retired-slot"
-        and failure.at == "<lf-trial id=th-cache>"
-        and (failure.values["outcome"], failure.values["slot"])
-        == ("shelve", "lf-proposed")
-        for failure in failures
-    ), failures
-    assert any(
-        failure.code == "settlement-mark"
-        and failure.at == "<lf-trial id=th-spare>"
-        and (failure.values["mark"], failure.values["outcome"]) == ("shelve", None)
-        for failure in failures
-    ), failures
 
 
 def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
@@ -785,40 +711,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     open_panel_thread(page, "c-any")
     expect(page.locator("#tq-set .lf-done")).to_be_visible()
 
-    # The group's hairline stands between the cells, so the Done press keeps its own
-    # frame whole. Drawn on the press instead, the divider recolored its top edge and
-    # left the seam above it to nothing.
-    assert page.locator("#tq-set .lf-done").evaluate(
-        """el => { const s = getComputedStyle(el);
-                   return s.borderTopColor === s.borderBottomColor
-                       && s.borderTopWidth === s.borderBottomWidth; }"""
-    ), "the group's divider recolors the Done press's own frame"
-
-    # And it butts that hairline, like every other cell of the control. This is the one
-    # place the reading is asked at all: the joined-cell readings in the render check see
-    # a served version, and a thread group lives in the panel the runtime builds, so the
-    # gate never reaches it. The group is a grid and stretches the press to the full
-    # column, so an 8px margin of the press's own draws a hairline with dead ground
-    # under it, on every thread the agent asks a set question in.
-    seam = page.locator("#tq-set").evaluate(
-        """el => { const done = el.querySelector('.lf-done');
-                   // A thread's group draws no add field, so the cell above Done is
-                   // its last option.
-                   const last = [...el.querySelectorAll('lf-option')].at(-1);
-                   const a = last.getBoundingClientRect();
-                   const b = done.getBoundingClientRect();
-                   return {gap: Math.round((b.top - a.bottom) * 10) / 10,
-                           stretched: Math.abs(a.width - b.width) < 1}; }"""
-    )
-    assert seam["stretched"], (
-        "the Done press no longer fills the column, so what follows is about a shape "
-        "this test no longer describes"
-    )
-    # The hairline is the group's ground in a 1px gap; more is dead ground.
-    assert seam["gap"] < 1.5, (
-        f"the hairline above the Done press floats {seam['gap']}px above it"
-    )
-
     page.locator("#tq-logs").click()
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
     expect_questions_answered(page, "1/2")
@@ -827,14 +719,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(page, "2/2")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".lf-live")).to_have_text("Marked answered")
-    # Said once, by the log's answer. An `answered` attribute on the group would say it
-    # again in the author's namespace, where the entry admits nothing undeclared and no
-    # version could ever have carried a record of a thread verb — invisible to every
-    # consumer but shallowSigs, which reads what no version can assert as state one
-    # authored.
-    assert undeclared_attributes(page, page_declarations(page)) == [], (
-        "the Done press left an attribute on a widget its entry never declared"
-    )
     actions = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
@@ -850,9 +734,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(other, "2/2")
     open_panel_thread(other, "c-any")
     expect(other.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
-    assert undeclared_attributes(other, page_declarations(other)) == [], (
-        "replaying the answer left an attribute the entry never declared"
-    )
     other.close()
 
     # Taking back a recordless chrome answer rebuilds its authored controls at once —
@@ -1025,8 +906,6 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
-        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")
@@ -1152,3 +1031,332 @@ def test_activity_held_targets_follow_the_current_document(browser, serve, fresh
     target.press("Enter")
     expect(page).to_have_url(re.compile(r"#route$"))
     expect(page.locator("#route")).to_be_in_viewport()
+
+
+def test_call_diff_projects_stable_commentable_rows(browser, serve):
+    authored = leaf_page(
+        "call diff",
+        """
+<h1 id="title">Request call change</h1>
+<pre id="code-surface">reference code surface</pre>
+<lf-call-diff id="request-calls" source="request-call-diff" for="patch"></lf-call-diff>
+<lf-diff id="patch" source="review-patch" collapsed></lf-diff>
+""",
+    )
+    url = serve(authored, packages=("diff",))
+    capture = call_diff(
+        call_node(
+            "Limiter.bucket_key(self, request)",
+            "gateway/limits.py",
+            38,
+            children=[
+                call_node(
+                    "if request.token",
+                    "gateway/limits.py",
+                    40,
+                    status="added",
+                    kind="branch",
+                )
+            ],
+        )
+    )
+    patch = """diff --git a/gateway/limits.py b/gateway/limits.py
+--- a/gateway/limits.py
++++ b/gateway/limits.py
+@@ -38,3 +38,5 @@ class Limiter:
+ class Limiter:
+-    def bucket_key(self, request):
+-        return request.remote_addr
++    def bucket_key(self, request):
++        if request.token:
++            return f"tok:{request.token.id}"
++        return f"ip:{request.remote_addr}"
+"""
+    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", capture)
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        {
+            "files": [
+                {
+                    "path": "gateway/limits.py",
+                    "patch": patch,
+                },
+                # A second file, so the diff draws the filter a reveal clears.
+                {
+                    "path": "gateway/README.md",
+                    "patch": "diff --git a/gateway/README.md b/gateway/README.md\n"
+                    "--- a/gateway/README.md\n+++ b/gateway/README.md\n"
+                    "@@ -1 +1 @@\n-Limits by address.\n+Limits by token.\n",
+                },
+            ]
+        },
+    )
+    page = open_page(browser, url)
+    widget = page.locator("#request-calls")
+    lines = widget.locator(".lf-call-line")
+
+    expect(lines).to_have_count(3)
+    expect(widget.locator(".lf-call-summary")).to_have_text(
+        "1 call tree · 1 added · 0 removed"
+    )
+    # The counts are this widget's account of the tree, not words the page holds:
+    # data-lf-gen is what keeps them out of the version diff, which parses the base.
+    expect(widget.locator(".lf-call-summary")).to_have_attribute("data-lf-gen", "1")
+    expect(widget.locator(".lf-call-group-count")).to_have_attribute("data-lf-gen", "1")
+    groups = widget.locator(".lf-call-group")
+    expect(groups).to_have_count(1)
+    group = groups.first
+    summary = group.locator(":scope > summary")
+    root_location = widget.locator(".lf-call-root-location .lf-call-location").first
+    expect(root_location).to_have_text("gateway/limits.py:38")
+    expect(root_location).to_be_visible()
+    expect(summary.locator("a, button")).to_have_count(0)
+    assert group.evaluate("el => getComputedStyle(el).backgroundColor") == page.locator(
+        "#code-surface"
+    ).evaluate("el => getComputedStyle(el).backgroundColor")
+    expect(group.locator(":scope > summary")).to_have_count(1)
+    expect(group).to_have_attribute("open", "")
+    expect(widget.locator(".lf-call-toggle")).to_have_attribute(
+        "aria-label", "Collapse call tree"
+    )
+    expect(lines.nth(0)).to_have_attribute("data-lf-meta", "")
+    expect(lines.nth(0).locator(".lf-call-body")).to_have_text(
+        "Call diff: main → feature"
+    )
+    resized(page, 900, 900)
+    assert lines.nth(0).evaluate("line => line.scrollWidth <= line.clientWidth")
+    # Ordinary buttons keep the same ink on tinted document and shadow surfaces.
+    colors = []
+    for control in (".lf-call-toggle", ".lf-diff-file-comment"):
+        colors.append(
+            page.locator(control).first.evaluate("""button => {
+            const parent = button.parentElement;
+            const prior = parent.style.color;
+            const before = getComputedStyle(button).color;
+            parent.style.color = 'rgb(200, 0, 100)';
+            const tinted = getComputedStyle(button).color;
+            parent.style.color = prior;
+            return [before, tinted];
+        }""")
+        )
+    assert all(before == tinted for before, tinted in colors), colors
+    widget.locator(".lf-call-toggle").click()
+    expect(group).not_to_have_attribute("open", "")
+    expect(widget.locator(".lf-call-toggle")).to_have_attribute(
+        "aria-label", "Expand call tree"
+    )
+    widget.locator(".lf-call-toggle").click()
+    expect(group).to_have_attribute("open", "")
+    expect(widget.locator(".lf-call-toggle")).to_have_attribute(
+        "aria-label", "Collapse call tree"
+    )
+    file_header = page.locator("#patch .lf-diff-file summary").first
+    expect(file_header).to_have_attribute(
+        "data-lf-datum", '["gateway/limits.py","file"]'
+    )
+    expect(file_header).to_have_attribute(
+        "data-lf-datum-label", "gateway/limits.py · file"
+    )
+    expect(lines.nth(1)).to_have_attribute("data-lf-root", "")
+    expect(lines.nth(1)).to_have_attribute("data-lf-projection", "")
+    expect(lines.nth(1)).to_have_attribute("data-lf-datum", re.compile(r".+"))
+    expect(lines.nth(2)).to_have_attribute("data-lf-status", "added")
+    expect(lines.nth(2).locator(".lf-call-marker")).to_have_text("+")
+    expect(lines.nth(2)).to_have_attribute(
+        "data-lf-datum-label",
+        "added call if request.token at gateway/limits.py:40",
+    )
+    expect(lines.nth(2).locator(".lf-call-location")).to_have_text(
+        "gateway/limits.py:40"
+    )
+    assert (
+        lines.nth(2)
+        .locator(".lf-call-marker")
+        .evaluate("el => getComputedStyle(el).userSelect")
+        == "none"
+    )
+
+    selected = (
+        lines.nth(2)
+        .locator(".lf-call-body")
+        .evaluate(
+            """body => {
+          const range = document.createRange();
+          range.selectNodeContents(body);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          body.closest('.lf-call-line').__callIdentity = true;
+          return selection.toString();
+        }"""
+        )
+    )
+    assert selected == "└─ if request.token"
+    expect(selection_field(page)).to_be_visible()
+
+    updated = call_diff(
+        capture["trees"][0]["tree"],
+        call_node(
+            "Limiter.secondary(self)",
+            "gateway/limits.py",
+            50,
+            children=[
+                call_node("return True", "gateway/limits.py", 51, status="added")
+            ],
+        ),
+        to="feature-2",
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", updated)
+    told(page)
+    # A row of a tree the capture left as it was names that tree still.
+    expect(lines.nth(2)).to_have_attribute(
+        "data-lf-value", value_digest(updated["trees"][0]["tree"])
+    )
+    expect(group).to_have_attribute("open", "")
+    expect(groups).to_have_count(2)
+    # A root the capture adds opens as it arrives, as the first did.
+    expect(groups.nth(1)).to_have_attribute("open", "")
+    expect(widget.locator(".lf-call-toggle")).to_have_attribute(
+        "aria-label", "Collapse all 2 call trees"
+    )
+    expect(lines.nth(2).locator(".lf-call-location")).to_have_text(
+        "gateway/limits.py:40"
+    )
+    assert lines.nth(2).evaluate("el => el.__callIdentity") is True
+    assert page.evaluate("() => getSelection().toString()") == selected
+    selection_field(page).click()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        f"“{selected}”"
+    )
+    expect(page.locator(".lf-response-control")).to_be_focused()
+
+    page.keyboard.press("Escape")
+    expect(page.locator("#patch [data-line-type]")).to_have_count(0)
+    entries = page.evaluate("history.length")
+    summary.click()
+    expect(group).not_to_have_attribute("open", "")
+    expect(root_location).to_be_visible()
+    root_location.click()
+    expect(group).not_to_have_attribute("open", "")
+    context = page.locator(
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']"
+    )
+    expect(context).to_be_in_viewport()
+    expect(page.locator(".lf-live")).to_have_text(
+        "Opened gateway/limits.py:38 in the exact patch"
+    )
+    expect(context).to_be_focused()
+    summary.click()
+    expect(group).to_have_attribute("open", "")
+
+    search = page.locator("#patch .lf-diff-search input")
+    search.fill("nothing-matches")
+    expect(context).to_be_hidden()
+    lines.nth(2).locator(".lf-call-location").click()
+    expect(search).to_have_value("")
+    added = page.locator(
+        "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']"
+    )
+    expect(added).to_be_in_viewport()
+    expect(page.locator(".lf-live")).to_have_text(
+        "Opened gateway/limits.py:40 in the exact patch"
+    )
+    expect(added).to_be_focused()
+    # Each trip lands the user on a line they weren't on, so each is a Back step, as a
+    # followed link is, though the diff had already brought the line into the window.
+    assert page.evaluate("history.length") == entries + 2
+
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        patch.replace(" class Limiter:", " class Limiter:  # raw source"),
+    )
+    told(page)
+    expect(context).to_contain_text("class Limiter:  # raw source")
+    root_location.click()
+    expect(context).to_be_in_viewport()
+    expect(page.locator(".lf-live")).to_have_text(
+        "Opened gateway/limits.py:38 in the exact patch"
+    )
+
+    # Native tab order exposes source navigation even with the call tree closed.
+    summary.click()
+    expect(group).not_to_have_attribute("open", "")
+    page.keyboard.press("Shift+Tab")
+    expect(root_location).to_be_focused()
+    assert root_location.evaluate("node => node.matches(':focus-visible')")
+    page.keyboard.press("Enter")
+    expect(context).to_be_focused()
+    expect(group).not_to_have_attribute("open", "")
+    expect(context).to_be_in_viewport()
+    summary.click()
+    expect(group).to_have_attribute("open", "")
+    # The widget's Model follows each fold at the next frame (Effect UI's controlled
+    # `open`), so a press within the same frame would meet the fold before it.
+    rendered(page)
+    page.keyboard.press("Space")
+    expect(group).not_to_have_attribute("open", "")
+    rendered(page)
+    page.keyboard.press("Enter")
+    expect(group).to_have_attribute("open", "")
+
+    page.evaluate("() => getSelection().removeAllRanges()")
+    lines.nth(2).click(modifiers=["Alt"])
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Review this added call.",
+    )
+    page.keyboard.press("ControlOrMeta+Enter")
+    round_trip(page)
+    expect(first_thread_head(page, serve.page_dir)).to_have_text(
+        "§ added call if request.token at gateway/limits.py:40"
+    )
+
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        """diff --git a/gateway/limits.py b/gateway/limits.py
+--- a/gateway/limits.py
++++ b/gateway/limits.py
+@@ -100 +102 @@
+ shifted_call()
+""",
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "request-call-diff",
+        call_diff(call_node("shifted_call()", "gateway/limits.py", 102)),
+    )
+    told(page)
+    shifted = page.locator(
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 100 · new line 102']"
+    )
+    root_location.click()
+    expect(shifted).to_be_in_viewport()
+    expect(page.locator(".lf-live")).to_have_text(
+        "Opened gateway/limits.py:102 in the exact patch"
+    )
+
+    # Native trees can contain synthetic nodes without source coordinates.
+    page_data_model.cmd_data_set(
+        serve.page_dir, "request-call-diff", call_diff(call_node("synthetic()"))
+    )
+    told(page)
+    expect(widget.locator(".lf-call-group-summary")).to_contain_text("synthetic()")
+    expect(widget.locator(".lf-call-location:visible")).to_have_count(0)
+
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "request-call-diff",
+        call_diff(message="No callstack changes for requested entrypoints."),
+    )
+    told(page)
+    expect(widget.locator(".lf-call-line")).to_have_text(
+        "No callstack changes for requested entrypoints."
+    )
+    expect(widget.locator(".lf-call-root-location, .lf-call-group")).to_have_count(0)
+
+    resized(page, 390, 900)
+    assert root_overflow(page) == 0

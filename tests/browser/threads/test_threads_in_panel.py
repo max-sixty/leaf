@@ -4,6 +4,7 @@ on page chooses cards again (records/thread/threads-in-panel.js; the rule is
 records/thread/destination.js's)."""
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -11,6 +12,7 @@ from render_cases_interaction import (
     SEATED_QUESTION_PAGE,
     panel_comment,
 )
+from render_cases_navigation import compose
 from render_harness import (
     comment_note,
     leaf_page,
@@ -41,6 +43,7 @@ from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import (
     PANEL,
     PANEL_THREAD,
+    panel_tab,
     panel_view,
 )
 from leaf_dev.in_page import threads_in_panel
@@ -162,8 +165,7 @@ def test_open_in_panel_and_show_on_page_choose_where_threads_open(browser, serve
 def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser, serve):
     """On a window too narrow for cards every thread opens in the panel, whatever the
     user chose, and Show on page there goes to the passage and chooses nothing. A window
-    widening gives a thread back to its card under the cards choice, and leaves it in
-    the panel under the panel's."""
+    widening leaves a thread in the panel under the panel's choice."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     cards = page.locator(".lf-margin-preview")
@@ -201,8 +203,8 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
 ):
     """Resume writing a reply in a thread the panel holds only because the window is
     too narrow for its card goes on in the panel, where the thread stands, and leaves
-    the reason Leaf put it there: the window widening gives the thread back to its card,
-    the reply with it."""
+    the reason Leaf put it there: a window that widens once the user has left the panel
+    gives the thread back to its card, the reply with it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 600, 900)
@@ -216,6 +218,7 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(reply).to_be_focused()
+    focus.release_focus(page)
     resized(page, 1440, 900)
     card = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots["near"]}"]'
@@ -538,6 +541,120 @@ def test_t_on_narrow_viewport_switches_threads_directly_and_chains_rapid_presses
     page.keyboard.press("t")
     page.keyboard.press("t")
     expect(view("far")).to_be_focused()
+
+
+def leave_half_written(page):
+    """Leave a comment half written, put away with Escape, between the first section and
+    the second."""
+    compose(page, "p:text-is('Filler paragraph 5.') >> nth=0", "Half a comment")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-response-control")).to_have_count(0)
+    page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+    scroll_settled(page)
+    page.locator("h1").click()
+
+
+def test_t_onto_a_half_written_comment_leaves_the_panel_s_thread(browser, serve):
+    """`t` from a thread in the panel, its reply half written, to a comment the user left
+    half written takes the thread's view away as it stands them on the comment's box, so
+    their typing has one place to go. Both keep their words, and the walk still opens
+    the thread in the panel."""
+    url, roots = threads_page(serve)
+    page = open_page(browser, url)
+    leave_half_written(page)
+    page.keyboard.press("t")
+    page.locator(".lf-margin-preview").get_by_role(
+        "button", name="Open in panel", exact=True
+    ).click()
+    near = page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots["near"]}"]')
+    expect(near).to_be_focused()
+    page.keyboard.press("c")
+    write(page.locator(PANEL_REPLY), "Half a reply")
+    page.keyboard.press("Escape")
+    expect(near).to_be_focused()
+
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field")
+    page.keyboard.press("t")
+    expect(box).to_be_focused()
+    expect(page.locator(".lf-fp-view")).to_have_count(0)
+    page.keyboard.press("c")
+    page.keyboard.type(", finished")
+    expect(page.locator(".lf-response-control")).to_have_js_property(
+        "value", "Half a comment, finished"
+    )
+
+    # The page still stands at its top, so the walk starts there again.
+    page.keyboard.press("Escape")
+    page.keyboard.press("t")
+    expect(near).to_be_focused()
+    expect(page.locator(PANEL_REPLY)).to_have_js_property("value", "Half a reply")
+
+
+@pytest.mark.parametrize("opened", ["from Threads", "from On Me", "by t"])
+def test_resolve_in_the_panel_opens_the_thread_t_would(browser, serve, opened):
+    """Each Resolve in the panel moves the user on to the next open thread in the walk's
+    order, the page's: round from the last to the first, through both threads of one
+    passage and past a half-written comment, whether they opened the thread from Threads
+    or On Me or walked to it. With none left it goes back to Threads."""
+    url = serve(
+        leaf_page(
+            "Resolving through the page",
+            "<h1>Resolving through the page</h1>"
+            + FILLER.join(
+                f"<section id={name}><p>The question about the {name} section.</p>"
+                "</section>"
+                for name in SECTIONS
+            ),
+        )
+    )
+    # Neither the order these were written in nor its reverse is the page's.
+    roots = {
+        name: panel_comment(
+            serve.page_dir,
+            f"About {name}?",
+            {
+                "element": name.split()[0],
+                "quote": f"question about the {name.split()[0]}",
+            },
+            author="agent" if name == "far" else "user",
+            question=name == "far",
+        )
+        for name in ("near", "mid", "far", "near again")
+    }
+    page = open_page(browser, url)
+    leave_half_written(page)
+
+    def view(name):
+        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
+
+    page.keyboard.press("t")
+    page.locator(".lf-margin-preview").get_by_role(
+        "button", name="Open in panel", exact=True
+    ).click()
+    expect(view("near")).to_be_focused()
+    if opened == "by t":
+        page.keyboard.press("Shift+t")
+    else:
+        page.keyboard.press("Escape")
+        open_threads(page)
+        if opened == "from On Me":
+            panel_tab(page, "On Me").click()
+            page.locator(".lf-fp-on-head .lf-fp-reply").click()
+        else:
+            page.locator(
+                f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{roots["far"]}"]'
+            ).click()
+        expect(page.locator(PANEL_REPLY)).to_be_focused()
+        page.keyboard.press("Escape")
+    expect(view("far")).to_be_focused()
+
+    for name in ("near", "near again", "mid"):
+        with sending(page, "the resolve that moves on"):
+            page.keyboard.press("r")
+        expect(view(name)).to_be_focused()
+    with sending(page, "the last resolve"):
+        page.keyboard.press("r")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
 def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):

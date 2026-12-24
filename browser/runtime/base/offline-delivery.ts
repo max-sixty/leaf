@@ -26,7 +26,10 @@ window.setTimeout(() => {
   function address(token: string, resource: Resource): string {
     const held = addresses.get(token);
     if (held !== undefined) return held;
-    const bytes = Uint8Array.fromBase64(resource.base64);
+    // Chrome before 140 has no `Uint8Array.fromBase64`.
+    const decoded = window.atob(resource.base64);
+    const bytes = new Uint8Array(decoded.length);
+    for (let at = 0; at < decoded.length; at++) bytes[at] = decoded.charCodeAt(at);
     const body =
       resource.mime === "text/css"
         ? rebase(new window.TextDecoder().decode(bytes))

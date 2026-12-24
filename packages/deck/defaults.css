@@ -149,6 +149,7 @@ lf-deck {
   padding: var(--lf-sp-2) 0 0;
   border-top: 1px solid var(--lf-rule);
   list-style: none;
+  overflow-wrap: anywhere;
 }
 .lf-deck-recap > li {
   display: grid;
@@ -168,8 +169,14 @@ lf-deck {
     display: none;
   }
 }
-/* The open card stands alone, with the waiting cards' edges beneath it.
- * Without the runtime and on paper, cards stand one after another. */
+/* Without the runtime and on paper, cards stand one after another, ruled apart, since a
+ * card may open with no heading. */
+lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
+  margin-block-start: var(--lf-sp-4);
+  border-block-start: 1px solid var(--lf-rule);
+  padding-block-start: var(--lf-sp-4);
+}
+/* The open card stands alone, with the waiting cards' edges beneath it. */
 @media screen {
   @scope (html[data-lf-interactive] lf-deck) {
     /* The room under the open card holds the edges of the cards waiting under it.

@@ -2,11 +2,11 @@
    Every opening is instant, including a reopen during an unfinished fold, and so is a
    closing from the keyboard on the fold's summary, whose focus the fold reads with a
    `:has()` on itself. The chevron turns at once under keyboard focus in every engine,
-   folds or not, since keys step through folds in runs (`browser/AGENTS.md`, "How often
-   an act repeats decides whether it moves"). The fold states its duration and its content reads it, because a `:has()` before
-   `::details-content` made every focus move restyle the whole page in Chromium
-   (`css-has-typed-subject`). The duration doesn't
-   inherit, so changing it restyles the fold and its content's box, not every line. */
+   folds or not, since keys step through folds in runs (`browser/AGENTS.md`, "Motion
+   shows the reader where the page went"). The fold states its duration and its content
+   reads it, because a `:has()` before `::details-content` made every focus move restyle
+   the whole page in Chromium (`css-has-typed-subject`). The duration doesn't inherit, so
+   changing it restyles the fold and its content's box, not every line. */
 @property --lf-fold-time {
   syntax: "<time>";
   inherits: false;

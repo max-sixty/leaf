@@ -52,13 +52,18 @@ lf-filter {
   align-items: center;
   justify-content: space-between;
   gap: var(--lf-sp-2);
-  padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-1) var(--lf-sp-3);
+  padding-block: var(--lf-sp-1);
+  padding-inline: var(--lf-sp-3) var(--lf-sp-2);
   font: var(--lf-font-heading);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--lf-muted);
 }
+.lf-filter-menu-title {
+  overflow-wrap: anywhere;
+}
 .lf-filter-menu-clear {
+  flex: none;
   font: var(--lf-font-small);
   text-transform: none;
   letter-spacing: 0;
@@ -121,6 +126,9 @@ lf-filter {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
+.lf-filter-results > [role="status"] {
+  unicode-bidi: plaintext;
+}
 /* Nested options fill the filter's width so wide/workspace filtered lists stay flush. */
 lf-filter lf-options {
   max-inline-size: none;
@@ -136,26 +144,6 @@ lf-filter lf-options {
     inset-inline-start: 0;
     block-size: 100dvh;
     inline-size: 1px;
-    pointer-events: none;
-  }
-
-  [data-lf-filter-hidden][hidden="until-found"] {
-    block-size: 0 !important;
-    min-block-size: 0 !important;
-    margin-block: 0 !important;
-    padding-block: 0 !important;
-    border-block-width: 0 !important;
-  }
-
-  /* Joined lf-options is a 1px-gap CSS Grid; pull hidden options out of grid flow so
-     filtered items leave zero gap tracks while keeping hidden="until-found" searchable. */
-  lf-option[data-lf-filter-hidden][hidden="until-found"] {
-    position: absolute !important;
-    inline-size: 0 !important;
-    overflow: hidden;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: 0 !important;
     pointer-events: none;
   }
 }

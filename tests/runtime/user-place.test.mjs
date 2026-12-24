@@ -1,7 +1,7 @@
 /* The user's place in a scroller, and the one hold that keeps it across a change.
 
    Asked over boxes this file states, since happy-dom lays nothing out: focus is where
-   the user is while they see it where the glides under way leave it, a stuck header
+   the user is while they see it on screen, a stuck header
    included, and not once they scrolled it away; a hold puts the node it read
    back where it stood, or its stand-in where the change hid it, paying only for what
    the browser's own anchoring left. The user's place across a reading is the first the
@@ -12,11 +12,14 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
 import { pointerAt } from "/runtime/base/pointer.js";
-import { glideTo, startScroll, stopGlide } from "/runtime/dom/scrolling.js";
+import { startScroll } from "/runtime/dom/scrolling.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { scrollAimLayer } from "/runtime/readings/scroll-containers.js";
 import {
   focusPlace,
   holdPlace,
@@ -70,7 +73,7 @@ function laidOut() {
   };
 }
 
-test("focus is where the user is while they see it where the glides leave it", () => {
+test("focus is where the user is while they see it on screen", () => {
   const { scroller, item, scrollTo } = laidOut();
   const [first, second] = [item("a", 1000), item("b", 1250)];
   first.tabIndex = 0;
@@ -90,24 +93,15 @@ test("focus is where the user is while they see it where the glides leave it", (
   assert.equal(focusPlace(), first);
   scrollTo(3000);
   assert.equal(focusPlace(), null, "focus scrolled away was still where the user is");
-  // A walk focuses its stop before gliding there, so a key pressed on the way is meant
-  // for the stop.
-  glideTo(scroller, 1000);
-  assert.equal(focusPlace(), first, "a glide to focus didn't carry the user there");
-  stopGlide(scroller);
-  assert.equal(focusPlace(), null);
-  // A glide carrying focus out of view, as `g g` does, lets go of it as it sets off,
-  // though it is still on screen, since a key pressed then acts where the glide lands.
+  // Visibility follows the scroll position, even before the next paint.
   scrollTo(1000);
-  glideTo(scroller, 4000);
-  assert.equal(focusPlace(), null, "a glide carrying focus away kept it the place");
-  stopGlide(scroller);
-  // One that moves it but leaves it on screen keeps it.
-  glideTo(scroller, 850);
-  assert.equal(focusPlace(), first, "a glide leaving focus in view let go of it");
-  stopGlide(scroller);
+  assert.equal(focusPlace(), first);
+  scrollTo(4000);
+  assert.equal(focusPlace(), null);
+  scrollTo(850);
+  assert.equal(focusPlace(), first);
   scrollTo(3000);
-  // Nor is a key pressed while a card it moved slides from where it stood, though a box
+  // A card sliding into view keeps focus current even while a box
   // clips it meanwhile; an endless animation, as the sheen's, a fade, a slide held paused
   // and one on a pseudo-element bring the user nowhere.
   const sliding =
@@ -156,10 +150,6 @@ test("focus is where the user is while they see it where the glides leave it", (
     heading,
     "a stuck heading in view was not where the user is",
   );
-  // A glide leaves it stuck where it stands.
-  glideTo(scroller, 4000);
-  assert.equal(focusPlace(), heading, "a glide carried a stuck heading away");
-  stopGlide(scroller);
   scroller.remove();
 });
 
@@ -232,13 +222,17 @@ test("a node the change hid or removed holds nothing", () => {
   scroller.remove();
 });
 
+let stood = 10;
+function pointerMoves(to) {
+  const movement = new Event("pointermove");
+  Object.defineProperties(movement, { clientX: { value: to }, clientY: { value: to } });
+  document.dispatchEvent(movement);
+}
 // The pointer moved to rest over `node`, as the platform reports what lies under it.
 /** @param {Element | null} node */
 function restOn(node) {
   document.elementFromPoint = () => node;
-  const movement = new Event("pointermove");
-  Object.defineProperties(movement, { clientX: { value: 10 }, clientY: { value: 10 } });
-  document.dispatchEvent(movement);
+  pointerMoves(++stood);
 }
 
 test("the keep puts back the first place the change moved", () => {
@@ -273,6 +267,21 @@ test("the keep puts back the first place the change moved", () => {
   restOn(null);
 });
 
+test("a move sent where the pointer already stands names no place", () => {
+  const { scroller, item, scrollTo } = laidOut();
+  const [resting, held] = [item("resting", 1120), item("held", 1150)];
+  scroller.append(resting, held);
+  scrollTo(1100);
+  restOn(resting);
+  held.tabIndex = 0;
+  held.focus();
+  // WebKit sends one as a scroll passes under a still pointer.
+  pointerMoves(stood);
+  assert.equal(recentPlaceInput(), "focus");
+  scroller.remove();
+  restOn(null);
+});
+
 test("a place the change left still keeps its scroller", () => {
   const { scroller, item, at, scrolled, scrollTo } = laidOut();
   const [above, below] = [item("above", 1150), item("below", 1300)];
@@ -295,7 +304,8 @@ test("a place the change left still keeps its scroller", () => {
 
 test("the keep yields to a scroll or the user's own act, and typing leaves it kept", () => {
   /** @param {string} type @param {Element} at */
-  const key = (type, at) => at.dispatchEvent(new Event(type, { bubbles: true }));
+  const key = (type, at) =>
+    at.dispatchEvent(byUser(new Event(type, { bubbles: true })));
   for (const [act, typed, kept] of [
     [
       "a scroll under way",
@@ -337,6 +347,59 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
     assert.equal(scrolled(), kept, act.name);
     scroller.remove();
   }
+});
+
+test("the keep yields to a finger once it travels as a scroll does, not to a tap's slide or a handle's drag", () => {
+  const stop = provideDocumentLayer(document, scrollAimLayer);
+  for (const [
+    across,
+    down,
+    touchAction,
+    kept,
+    on = "words",
+  ] of /** @type {[number, number, string, number, string?][]} */ ([
+    [0, 4, "auto", 1226],
+    [0, 20, "auto", 1100],
+    [0, 20, "pan-y", 1100],
+    [20, 0, "pan-y", 1226],
+    [0, 20, "none", 1226],
+    [0, 20, "auto", 1100, "slider"],
+    [20, 0, "auto", 1226, "slider"],
+  ])) {
+    const { scroller, item, at, scrolled, scrollTo } = laidOut();
+    const read = item("read", 1150);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.style.touchAction = "auto";
+    read.append(slider);
+    scroller.append(read);
+    scrollTo(1100);
+    read.style.touchAction = touchAction;
+    scroller.style.touchAction = "auto";
+    read.tabIndex = 0;
+    read.focus();
+    /** @param {string} type @param {number} clientX @param {number} clientY */
+    const finger = (type, clientX, clientY) =>
+      (on === "slider" ? slider : read).dispatchEvent(
+        byUser(
+          Object.assign(new Event(type, { bubbles: true, composed: true }), {
+            touches: [{ clientX, clientY }],
+          }),
+        ),
+      );
+    finger("touchstart", 200, 200);
+    const keep = holdUserPlace();
+    at.set(read, 1276);
+    finger("touchmove", 200 + across, 200 + down);
+    keep();
+    assert.equal(
+      scrolled(),
+      kept,
+      `${across}px across, ${down}px down on the ${on}, ${touchAction}`,
+    );
+    scroller.remove();
+  }
+  stop();
 });
 
 test("the keep yields to a choice in a box scrolling its place, not in another", () => {

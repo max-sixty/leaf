@@ -1,7 +1,16 @@
 /* Compiled from http.ts by build/typescript.mjs; edit that file. */ /* Shared FetchHttpClient transport layer and Web Request/Response bridge.
    Centralizes FetchHttpClient configuration (`TracerPropagationEnabled: false` so browser
    cross-origin preflights receive no unexpected `b3`/`traceparent` headers) and passes
-   `RequestInit` options such as `keepalive` and `credentials` through Effect context. */
+   `RequestInit` options such as `keepalive` and `credentials` through Effect context.
+   An answer the server holds open, such as the page's news, is read as a stream
+   (`streamHttp`).
+
+   Everything here asks the page's own server, and each request names the page the
+   document is (`pageFetch`). A local server's port passes to another page's server once
+   it stops, while a tab of the first page stays open, and only the name tells that
+   server to refuse the tab rather than take its words or answer with its own
+   (http.py, `_answer`). So lint refuses a plain `fetch` in the runtime
+   (`browserGlobals`, eslint.config.mjs). */
 import {
   Effect,
   FetchHttpClient,
@@ -13,14 +22,27 @@ import {
   HttpClientResponse,
   Layer,
   Option,
+  Stream,
 } from "/vendor/effect-ui.js";
+import { PAGE_SCOPE } from "../state/storage.js";
 
-/** Shared browser HTTP layer using `globalThis.fetch` (passed string URLs so page-level
+/** `fetch` from the page's server, naming the page (`Leaf-Page`). */
+export const pageFetch = (
+  input             ,
+  init              ,
+)                    => {
+  if (!PAGE_SCOPE) return globalThis.fetch(input, init);
+  const headers = new window.Headers(init?.headers);
+  headers.set("Leaf-Page", PAGE_SCOPE);
+  return globalThis.fetch(input, { ...init, headers });
+};
+
+/** Shared browser HTTP layer using `pageFetch` (passed string URLs so page-level
  *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
 export const leafHttpLayer = Layer.mergeAll(
   FetchHttpClient.layer,
   Layer.succeed(FetchHttpClient.Fetch, (input, init) =>
-    globalThis.fetch(input instanceof URL ? input.href : input, init),
+    pageFetch(input instanceof URL ? input.href : input, init),
   ),
   Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );
@@ -111,4 +133,35 @@ export function executeHttp                (
       }).pipe(Effect.mapError(unwrapClientError)),
     ),
   );
+}
+
+/** The body of an answer the server holds open, as it arrives. The request goes out when
+ *  the stream is first pulled, `admit` reads the answer's head before any of its body
+ *  and fails the stream with its own error where it refuses the answer, and ending the
+ *  stream aborts the request (`HttpClient.withScope`).
+ *
+ *  The request bypasses the HTTP cache. Firefox holds a second request for an address
+ *  until the cache entry the first request is writing completes, and a held answer
+ *  never completes, so another tab of the page would hear nothing. */
+export function streamHttp   (
+  url        ,
+  init             ,
+  admit                                                ,
+)                                                            {
+  const { request, fetchInit } = buildHttpRequest(url, { ...init, cache: "no-store" });
+  // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
+  // ties the request's lifetime to.
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      const response = yield* client
+        .execute(request)
+        .pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+          Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+        );
+      yield* admit(toWebResponse(response));
+      return response.stream;
+    }),
+  ).pipe(Stream.mapError(unwrapClientError));
 }

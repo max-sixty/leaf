@@ -19,6 +19,7 @@ import {
   type Task,
 } from "./work/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
+import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -30,7 +31,12 @@ import {
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
-import { foldThreads, readThreadRecords, threadNames } from "./thread/model.js";
+import {
+  foldThreads,
+  readThreadRecords,
+  threadNames,
+  versionKey,
+} from "./thread/model.js";
 import {
   threadForAttempt,
   editForAttempt,
@@ -154,7 +160,6 @@ function advance(
 }
 
 export type Reach =
-  | { reach: "waiting"; fault?: never }
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
 /** The state the server serves (`served_state/state.schema.json`), whose type the
@@ -457,12 +462,10 @@ const shownView = (served: ServedView | undefined): PageView | null =>
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. Flat creates
- * supply additional members to their creator without becoming widget owners. */
+ * position fold supplies current parentage for declared descendants. */
 function currentWidgetRelations(
   descriptors: SemanticDocument["descriptors"],
   widgets: ReadonlyMap<string, FoldedWidget>,
-  desired: ReturnType<typeof foldProjection>["desired"],
 ) {
   const parents = new Map(
     [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
@@ -501,9 +504,6 @@ function currentWidgetRelations(
         break;
       }
     }
-    for (const { e, unit, spec } of desired.values())
-      if (spec.creates && named.has(e.widget) && !descriptors.has(unit))
-        members(e.widget, attr).push(unit);
     for (const owner of named) members(owner, attr).sort();
   }
   return { parents, memberships };
@@ -678,7 +678,7 @@ const widgetParts = (root: SemanticRoot) => ({
   widgets: root.effective.widgets,
   memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
-  ready: root.phase === "ready",
+  ready: root.effective.phase === "ready",
   index: widgetIndex(root),
 });
 
@@ -714,7 +714,6 @@ function widgetReading(
             parts.hostAvailable &&
             parts.ready &&
             !descriptor.quoted,
-          unavailable: parts.hostAvailable ? null : "no agent or server is available",
           inForce: desired
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
@@ -738,11 +737,8 @@ export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor
 
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
-  onBegin,
 }: {
   registry?: AtomRegistry.AtomRegistry;
-  // Invoked synchronously when a publication moves the root, before subscribers hear it.
-  onBegin?: () => void;
 } = {}) {
   // The parts of the root `derive` folds into `effective`.
   type FoldInputs = {
@@ -757,7 +753,12 @@ export function createSemanticApplication({
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
     // `unresolved` ledger; each leaves once the answer carrying it is applied.
     markingRead: ContentVersion[];
-    phase: string;
+    // How the server answered the page's latest read: with a reading the page adopted
+    // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
+    // where it refused this tab's key), with an error of its own (`faulted`, whose
+    // words `fault` keeps), or with one the page could not apply (`broken`). It is
+    // what the page's status says about the server.
+    reach: Reach;
     hostAvailable: boolean;
   };
   const inputs: FoldInputs = {
@@ -771,17 +772,11 @@ export function createSemanticApplication({
     unresolved: [],
     settled: [],
     markingRead: [],
-    phase: "waiting",
+    reach: { reach: "unreachable" },
     hostAvailable: true,
   };
   const initial = {
     ...inputs,
-    // How the server answered the page's latest read: not yet (`waiting`), with a
-    // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
-    // where it refused this tab's key), with an error of its own (`faulted`, whose
-    // words `fault` keeps), or with one the page could not apply (`broken`). It is
-    // what the page's status says about the server.
-    reach: { reach: "waiting" } as Reach,
     data: {
       version: null as string | null,
       sources: {} as Record<string, SourceReading>,
@@ -803,7 +798,7 @@ export function createSemanticApplication({
     unresolved,
     settled,
     markingRead,
-    phase,
+    reach,
     hostAvailable,
   }: FoldInputs) {
     const events = state?.events ?? [];
@@ -855,7 +850,8 @@ export function createSemanticApplication({
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The questions need the log to say which
     // of them the page still holds, so their inventory waits for that reading.
-    const ready = phase === "ready";
+    const ready = state !== null;
+    const phase = ready ? "ready" : "offline";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
       ({ event, thread, pendingName, localId, timestamp }): ThreadGesture[] =>
@@ -876,11 +872,7 @@ export function createSemanticApplication({
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(
-      document.descriptors,
-      widgets,
-      projection.desired,
-    );
+    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,
@@ -949,9 +941,7 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    const unheld = Boolean(
-      state && !state.publication && state.activity.presence === "gone",
-    );
+    const unheld = isUnheld(state);
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -983,6 +973,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
+        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1041,6 +1032,7 @@ export function createSemanticApplication({
       ),
     };
     return {
+      phase,
       hostAvailable,
       projection,
       widgets,
@@ -1062,8 +1054,6 @@ export function createSemanticApplication({
         // (held-news.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served rows and
       // this tab's sends, each on its record's list (`localOnLists`).
       on_lists: onLists,
@@ -1080,20 +1070,17 @@ export function createSemanticApplication({
     };
   }
 
-  // Publish non-fold root fields (`reach`, `data`) without running `derive`.
-  function publishMeta(changes: Pick<Partial<typeof initial>, "reach" | "data">) {
+  // Publish `data`, which is no fold input, without running `derive`.
+  function publishMeta(changes: Pick<Partial<typeof initial>, "data">) {
     const prior = publisher.peek();
-    return publisher.publish({ ...prior, ...changes } as typeof initial, onBegin);
+    return publisher.publish({ ...prior, ...changes } as typeof initial);
   }
 
   // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
   // `effective` only when a fold input moved.
-  function publishFold(
-    changes: Partial<FoldInputs>,
-    extra?: Pick<Partial<typeof initial>, "reach">,
-  ) {
+  function publishFold(changes: Partial<FoldInputs>) {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes, ...extra } as typeof initial;
+    const next = { ...prior, ...changes } as typeof initial;
     if (drawn.size) {
       const active = new Set(next.unresolved.map((item) => item.event.attempt));
       const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));
@@ -1101,8 +1088,8 @@ export function createSemanticApplication({
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
     next.effective = derive(next);
-    // A publication that moves nothing calls neither `onBegin` nor subscribers.
-    return publisher.publish(next, onBegin);
+    // A publication that moves nothing tells no subscriber.
+    return publisher.publish(next);
   }
 
   // An answer taken, read through, or activated before the one already adopted.
@@ -1213,29 +1200,23 @@ export function createSemanticApplication({
       });
     },
     settleMarkRead(items: ContentVersion[]) {
-      const remaining = publisher
-        .peek()
-        .markingRead.filter(
-          (item) =>
-            !items.some(
-              (done) => done.message === item.message && done.version === item.version,
-            ),
-        );
-      return publishFold({ markingRead: remaining });
+      const done = new Set(items.map(versionKey));
+      return publishFold({
+        markingRead: publisher
+          .peek()
+          .markingRead.filter((item) => !done.has(versionKey(item))),
+      });
     },
     captureDocument(document: SemanticDocument) {
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
     },
-    setPhase(phase: string) {
-      return publishFold({ phase });
-    },
     setReach(reach: Reach) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
         return now;
-      return publishMeta({ reach });
+      return publishFold({ reach });
     },
     // Source revisions are digests with no order, so a reading's data is ordered by
     // the moment the server took it: an answer taken before the one already accepted
@@ -1277,16 +1258,13 @@ export function createSemanticApplication({
       // it holds stop drawing from the gesture as the log starts drawing them, and an
       // accepted one leaves with it.
       const { unresolved, left } = transition("log", byAttempt(authoritative.events));
-      publishFold(
-        {
-          document: document ?? prior.document,
-          authoritative,
-          unresolved,
-          ...(left.length && { settled: [...prior.settled, ...left] }),
-          phase: "ready",
-        },
-        { reach: { reach: "reached" } },
-      );
+      publishFold({
+        document: document ?? prior.document,
+        authoritative,
+        unresolved,
+        ...(left.length && { settled: [...prior.settled, ...left] }),
+        reach: { reach: "reached" },
+      });
       return true;
     },
     // Take the user's gesture into the ledger, in one publication that draws it. An

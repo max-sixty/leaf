@@ -15,14 +15,9 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
-from leaf.records.authored_checks.declarations import declaration_advice
-from leaf.source.registry import validation as registry_validation
-from leaf.source.registry.contract import complete_declarations
-from leaf.source.registry.layer import stamp_composition
 from leaf.source.registry.schema import check_schema
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import load_registry
-from leaf_dev import declared_records, docs
+from leaf_dev import corpus, declared_records, docs
 from leaf_dev.docs import EXAMPLES, product_sources
 from leaf_dev.example_data import named_source, published_sources
 from leaf_dev.page_fixtures import authored_markup
@@ -72,7 +67,7 @@ def test_every_published_source_says_what_its_page_is():
             for meta in parsed.authoring.named_metas
             if meta["name"] == "description"
         ]
-        assert parsed.authoring.title.strip(), page.name
+        assert parsed.title, page.name
         assert len(described) == 1, page.name
         assert described[0].strip(), page.name
         descriptions[page.name] = described[0]
@@ -94,14 +89,14 @@ def links(name: str) -> set[tuple[str, str]]:
 
 def test_extension_references_follow_the_concepts_they_explain():
     extending = {href for href, _ in links("extending")}
-    assert {"#keys", "/how-it-works/#event-log"} <= extending
+    assert {"#keys", "/internals/#event-log"} <= extending
     # The developer galleries are listed beside the bundled packages they show.
     assert {
         "/examples/feature-gallery/",
         "/examples/thread-panel-gallery/",
     } <= extending
     assert {("/extending/#keys", "registry"), ("#event-log", "event log")} <= links(
-        "how-it-works"
+        "internals"
     )
 
 
@@ -128,22 +123,29 @@ def test_package_catalog_routes_every_optional_package_to_inspectable_content():
             assert (ROOT / href.removeprefix(source_prefix)).is_file()
 
 
-def test_package_tutorial_registry_entry_is_valid(page_dir):
+def test_extending_declarations_are_valid(tmp_path):
+    """Extending prints the declaration of the example package `docs/verdict`, and its
+    data example passes `leaf package check` as printed."""
     tree = SourceDocument(named_source("extending").read_text()).tree
-    select_one_result = tree.select_one("#callout-registry")
-    assert select_one_result is not None
-    entry = json.loads(select_one_result.text)
-    # As composing the tutorial's package completes each declaration.
-    registry = complete_declarations(load_registry(page_dir) | entry)
-
-    stamp_composition(
-        registry_validation.validate_registry(registry, "package tutorial")
+    verdict, data = (
+        tree.select_one("#verdict-registry"),
+        tree.select_one("#data-registry"),
     )
-    assert declaration_advice(entry, registry, "package tutorial") == []
+    assert verdict is not None and data is not None
+    shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
+    assert json.loads(verdict.text) == json.loads(shipped)
+
+    (tmp_path / "widgets").mkdir()
+    (tmp_path / "registry.json").write_text(data.text)
+    # The check reads that the tag has a module and runs none of it.
+    (tmp_path / "widgets" / "lf-bars.js").write_text("export default null;\n")
+    checked = leaf("package", "check", tmp_path)
+    assert checked.exit_code == 0, checked.output
+    assert json.loads(checked.output)["findings"] == []
 
 
-# The event log is How it works' "Event log" tab.
-EVENT_LOG = named_source("how-it-works")
+# The event log is the internals page's "Event log" tab.
+EVENT_LOG = named_source("internals")
 
 
 def code_block(page: SourceDocument, block_id: str) -> str:
@@ -155,11 +157,12 @@ def code_block(page: SourceDocument, block_id: str) -> str:
     return select_one_result_2.text.lstrip("\n")
 
 
-def test_how_it_works_shows_the_example_widget_as_the_page_runs_it():
-    """How it works' "Package interface" tab reads a whole widget line by line and runs
-    that widget beside the reading, from the package `docs/verdict`. Each file the tab
-    shows is the file that runs, so its notes, which name lines, describe that file."""
-    page = SourceDocument(named_source("how-it-works").read_text())
+def test_internals_shows_the_example_widget_as_the_page_runs_it():
+    """The internals page's "Package interface" tab reads a whole widget line by line
+    and runs that widget beside the reading, from the package `docs/verdict`. Each file
+    the tab shows is the file that runs, so its notes, which name lines, describe that
+    file."""
+    page = SourceDocument(named_source("internals").read_text())
     package = ROOT / "docs" / "verdict"
     for block_id, file in {
         "verdict-declaration": "registry.json",
@@ -263,6 +266,22 @@ def shown_log(records: list[dict]) -> str:
     return "\n".join(shown)
 
 
+def test_how_it_works_shows_records_leaf_writes():
+    """Each step of a comment shows the line it puts in the log, cut to a few fields
+    with an ellipsis for the rest. The fields it does show are ones the kind declares,
+    so a renamed or removed one fails here."""
+    kinds = kernel_registry()["$events"]["kinds"]
+    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    lines = [node.text for node in tree.select("#exchange pre code")]
+    assert len(lines) == 5
+    for line in lines:
+        record = json.loads(line.replace(", …}", "}").replace("[… ", "["))
+        declared = kinds[record["kind"]]["record"]["properties"]
+        assert record.keys() <= declared.keys(), line
+        if "anchor" in record:
+            assert record["anchor"].keys() <= declared["anchor"]["properties"].keys()
+
+
 def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
     """The page's log was captured from its own sample driven in a browser. The
     commands it records go back through the append door on the same markup, and
@@ -286,14 +305,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         at += len(shown_text[at:]) - len(shown_text[at:].lstrip())
         record, at = decoder.raw_decode(shown_text, at)
         shown.append(record)
-    assert [record["kind"] for record in shown] == [
-        "action",
-        "action",
-        "action",
-        "undo",
-        "undo",
-        "undo",
-    ]
+    assert [record["kind"] for record in shown] == ["action", "action", "undo", "undo"]
 
     # The browser's command: what it posts, before the door stamps anything.
     command_fields = (
@@ -358,12 +370,13 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
     expected = [
         starts[0],  # what the browser sent, from the record's first line
         line_of(0, "meaning"),  # stamped meaning, from the line that opens it
+        line_of(0, "facts"),  # what the version said of what it names
         line_of(0, "id"),  # the minted id and seq
         line_of(answered, "answer"),  # the answer that record's meaning names
         starts[undo],  # the gesture an undo names, on its first line
     ]
     notes = source.tree.select("lf-code#captured-log > lf-note")
-    assert '"answer": ' in lines[expected[3] - 1]
+    assert '"answer": ' in lines[expected[4] - 1]
     positions = []
     for note in notes:
         position = note.attrs["at"]
@@ -379,10 +392,7 @@ def test_the_event_log_page_quotes_the_registry():
     entry = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())["lf-options"]
     block = code_block(source, "options-verbs")
     shown = json.loads("{" + block + "}")
-    assert shown == {
-        "verbs": entry["verbs"],
-        "awaits": {"value": entry["awaits"]["value"]},
-    }
+    assert shown == {"verbs": entry["verbs"], "awaits": entry["awaits"]}
     lines = block.splitlines()
     noted = []
     for note in source.tree.select("lf-code#options-verbs > lf-note"):
@@ -392,11 +402,12 @@ def test_the_event_log_page_quotes_the_registry():
     explained = [
         '"choose": ',
         '"record": ',
-        '"unit": "option"',
-        '"creates": ',
+        '"words": ',
         '"answer": ',
         '"awaits": ',
         '"value": ',
+        '"when": ',
+        '"receipt": ',
     ]
     assert [line[: len(key)] for line, key in zip(noted, explained, strict=True)] == (
         explained
@@ -406,7 +417,7 @@ def test_the_event_log_page_quotes_the_registry():
 def test_every_command_the_docs_show_is_one_leaf_has():
     """A shown command is a promise the user will type it.
 
-    The pages narrate the agent's half of the loop and `how-it-works.html` now shows
+    The pages narrate the agent's half of the loop and `internals.html` shows
     it, and a renamed subcommand is what quietly breaks that: the transcript is prose
     to every other gate here, so a stale command would go on being published
     indefinitely. The names are resolved against click's own tree rather than listed
@@ -433,7 +444,10 @@ def test_every_command_the_docs_show_is_one_leaf_has():
     )
 
     def named(tokens):
-        """The subcommand path these tokens walk from the root Click group."""
+        """The subcommand path these tokens walk from the root Click group, or the
+        root's own option they open with."""
+        if any(tokens[0] in param.opts for param in cli_model.cli.params):
+            return tokens[:1]
         command, path = cli_model.cli, []
         for token in tokens:
             if not isinstance(command, click.Group):
@@ -480,13 +494,32 @@ def test_data_structures_page_lists_every_declared_schema():
     assert targets - entries <= {"events"}
 
 
-def test_how_it_works_harness_matrix_covers_every_environment_harness():
-    """How it works' Harnesses tab compares every registered environment harness."""
+def test_the_harness_matrix_covers_every_environment_harness():
+    """The internals page's Harnesses tab compares every registered environment
+    harness."""
     from leaf.base.harness import HOOK_HARNESSES
 
-    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    tree = SourceDocument(named_source("internals").read_text()).tree
     columns = {
         cell.attrs["data-harness"]
         for cell in tree.select("table#harness-support-table thead th[data-harness]")
     }
     assert columns == set(HOOK_HARNESSES)
+
+
+def test_how_it_works_names_every_supported_agent():
+    """Someone deciding whether to install Leaf finds the agent they use."""
+    from leaf.base.harness import HOOK_HARNESSES
+
+    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    rows = {row.attrs["data-harness"] for row in tree.select("tr[data-harness]")}
+    assert rows == set(HOOK_HARNESSES)
+
+
+def test_every_example_keeps_its_own_names_in_the_corpus():
+    """The daily tests drive every example on one page. An id or a page file's name that
+    two examples share stops that page from building, so it fails here first, on the pull
+    request that adds it."""
+    inputs = corpus.sources()
+    corpus.build(inputs)
+    corpus.build_page(inputs)

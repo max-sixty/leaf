@@ -111,7 +111,7 @@ export function landInThread(box: Element | null) {
   bringBackSurfaceOf(box);
   focusDestination(box, "move");
   beginReplyAt(box);
-  scrollIntoView(box, { block: "nearest", behavior: "instant" });
+  scrollIntoView(box, { block: "nearest" });
   return true;
 }
 

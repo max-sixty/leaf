@@ -4,20 +4,33 @@ import re
 
 import pytest
 from playwright.sync_api import expect
+from render_cases_interaction import SUGGESTION_PAGE, live_url
+from render_cases_layout import unfolded_button
+from render_cases_navigation import UNDO_PAGE
 from render_harness import (
     BOARD_PAGE,
     INLINE_PAGE,
+    REPLAYED_PAGE,
     CutOff,
     _traffic,
     _until,
     consume_browser_errors,
+    draft_control,
+    expect_questions_answered,
+    heard_draft_settled,
+    hide_and_show,
     http_error_console,
     open_page,
     page_comment,
     panel_menu,
+    press_draft_control,
     round_trip,
+    stamp_page,
+    suggestion_control,
     told,
+    undo,
     undo_offered,
+    wait_for_revision,
     write,
 )
 
@@ -41,6 +54,9 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     page = open_page(browser, url, context=context)
     context.clear_cookies()
+    # A restarted server ends the news stream the page holds; clearing the jar doesn't,
+    # so the page reopens it as it would after that restart.
+    hide_and_show(page)
 
     def refused(response):
         return "/api/event" in response.url and response.status == 401
@@ -56,13 +72,13 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
         pass
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_have_attribute(
-        "aria-label", re.compile(r" · This tab lost access — open the link again$")
+        "aria-label",
+        re.compile(r" · This tab lost access — open its link in a new tab$"),
     )
     expect(page.locator(PANEL_THREAD)).to_contain_text("Words the server never read")
-    # The Leaf menu says what the user can do about it, and that the tab stays open.
+    # The Leaf menu says what the user can do about it.
     expect(panel_menu(page).locator(".lf-fp-state")).to_have_text(
-        "This tab lost access — open the link again"
-        "Keep this tab open so changes made here go through."
+        "This tab lost access — open its link in a new tab"
     )
     leaf.click()
     expect(pick).to_have_attribute("aria-checked", "true")
@@ -153,3 +169,119 @@ def test_a_withdrawal_restores_what_still_stands_not_what_stood_then(browser, se
     assert fresh.eval_on_selector_all(*order) == in_force, (
         "a tab reading the log fresh disagrees with the tab that heard the undo"
     )
+
+
+def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
+    browser, serve
+):
+    """A withdrawal another tab makes reaches a tab whose draft editor stands. The
+    draft's reading takes it at once, under the editor, and the editor keeps the words
+    the user has open: they are the editor's and the draft store's, never the reading's,
+    so nothing the log says yanks them out from under the user. Closing the editor shows
+    the withdrawn reading, the authored words, with no reload."""
+    url = serve(UNDO_PAGE)
+    one = open_page(browser, url)
+    two = open_page(browser, url)
+    body = "lf-draft .lf-draft-body"
+    authored = one.locator(body).inner_text()
+
+    draft_control(one, "edit", "note-cli").click()
+    write(one.locator("lf-draft leaf-text"), "Rewritten.")
+    one.keyboard.press("Meta+Enter")
+    round_trip(one)
+    expect(two.locator(body)).to_have_text("Rewritten.")
+    # The second tab hears the save from the log and the settled edit from its drafts
+    # in two reads; an editor opened between them stands on the generation the second
+    # read settles, which closes it.
+    heard_draft_settled(two, "widget:edit:note-cli")
+
+    draft_control(two, "edit", "note-cli").click()
+    editor = two.locator("lf-draft leaf-text")
+    expect(editor).to_be_focused()
+    undo(one)
+    expect(one.locator(body)).to_have_text(authored)
+
+    # told() consumes the poll that carries the withdrawal.
+    told(two)
+    expect(two.locator(body)).to_have_text(authored)
+    expect(editor).to_have_js_property("value", "Rewritten.")
+    expect(editor).to_be_focused()
+
+    press_draft_control(two, "cancel", "note-cli")
+    expect(editor).to_have_count(0)
+    assert two.locator(body).inner_text() == authored
+
+
+def test_a_withdrawal_is_heard_by_a_tab_reading_a_later_version(browser, serve):
+    """Which version a gesture was made against decides whether ⌘Z is *offered*, and
+    says nothing about whether an undo must be *heard*. A tab holding an older version
+    can still take back its gesture — `?pin` is a URL a user keeps, and a tab
+    mid-composition holds its version too — so its undo reaches a tab that has moved
+    on, and that tab applied the action being withdrawn (replay takes every action up
+    to the version it reads).
+
+    Refusing to hear it there leaves the newer tab showing a gesture the log no longer
+    holds, and only until someone reloads it. A pick is the case: a later version may
+    leave it to the log, where a later version writes a move in and places the card
+    itself, so a move is no longer the user's to take back."""
+    url = serve(REPLAYED_PAGE)
+    pinned = open_page(browser, url + "&pin")
+    moved_on = open_page(browser, live_url(url))
+
+    pinned.locator("#opt-shim").click()
+    round_trip(pinned)
+    expect(moved_on.locator("lf-option[selected]")).to_have_attribute("id", "opt-shim")
+
+    stamp_page(serve.page_dir, REPLAYED_PAGE, "unchanged")
+    wait_for_revision(moved_on, 2)
+    expect(moved_on).not_to_have_url(re.compile("/versions/"))
+    expect(pinned).to_have_url(re.compile("v1"))
+    # Replay carries the v1 pick onto v2, so this tab is showing it.
+    expect(moved_on.locator("lf-option[selected]")).to_have_attribute("id", "opt-shim")
+
+    undo(pinned)
+    told(moved_on)
+    told(moved_on)
+    expect(moved_on.locator("lf-option[selected]")).to_have_count(0)
+
+
+def test_a_second_tab_takes_the_decision_back_too(browser, serve):
+    """A second tab receives the withdrawal from the log, restores the pending suggestion, and lets the user decide again."""
+    url = serve(SUGGESTION_PAGE)
+    one = open_page(browser, url)
+    two = open_page(browser, url)
+    marks = """(id) => Object.fromEntries(['lf-sug-del', 'lf-sug-ins'].map(name =>
+        [name, [...(CSS.highlights.get(name) ?? [])]
+            .filter(r => document.getElementById(id).contains(r.startContainer))
+            .length]))"""
+    pending = one.evaluate(marks, "sug-refill")
+    assert pending["lf-sug-del"] and pending["lf-sug-ins"]
+
+    suggestion_control(one, "sug-refill", "accept").click()
+    round_trip(one)
+    expect(two.locator("#sug-refill lf-old")).to_be_hidden()
+
+    undo(one)
+    expect(two.locator("#sug-refill lf-old")).to_be_visible()
+    expect_questions_answered(two, "0/3")
+    # Everything the change had when it was pending, including what the theme paints
+    # from ranges the module registers — a rebuild that dropped those would leave a
+    # proposal on the page with nothing marking what it changes.
+    assert one.evaluate(marks, "sug-refill") == pending
+    assert (
+        one.evaluate(
+            "() => document.querySelectorAll('[data-lf-user-override]').length"
+        )
+        == 0
+    )
+
+    unfolded_button(
+        suggestion_control(two, "sug-refill", "reject", visible=False)
+    ).click()
+    round_trip(two)
+    expect(one.locator("#sug-refill lf-new")).to_be_hidden()
+    assert [
+        e["detail"]["outcome"] if e["kind"] == "action" else e["kind"]
+        for e in events_model.read_events(serve.page_dir)
+        if e["kind"] in ("action", "undo")
+    ] == ["accept", "undo", "reject"]

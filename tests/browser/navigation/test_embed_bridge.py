@@ -1,17 +1,22 @@
 """Cross-port embed primitives: zero-reload `#thread=<id>` hash routing without stealing
 parent focus, host `hello` opt-in, Escape-at-floor `postMessage` return, and a hidden
-frame's rest from looking for news, across two distinct localhost ports."""
+frame's quiet news, across two distinct localhost ports."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from interact_support import append_carried_log_record, running_http_server, serving
+from interact_support import (
+    append_carried_log_record,
+    page_publisher,
+    running_http_server,
+    serving,
+)
 from playwright.sync_api import expect
-from render_harness import leaf_page
+from render_harness import PANEL, consume_browser_errors, leaf_page, ran_its_clock
 
+from leaf.base import server as server_model
 from leaf.log import event_log as events_model
-from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
 
 
@@ -81,6 +86,27 @@ def _parent_host_server(leaf_url: str):
             pass
 
     return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+
+
+def test_the_panel_s_rest_carries_between_pages_in_another_site_s_frame(browser, serve):
+    """A harness's pane frames a page from another site, `localhost` beside the page's
+    `127.0.0.1`, where a browser keeps only a cookie marked for that. A fold there
+    stands on the next page the pane frames, on another port."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    for title, stands in (("First", "row"), ("Second", "mark")):
+        url = serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        with running_http_server(_parent_host_server(url)) as host:
+            page = context.new_page()
+            page.goto(f"http://localhost:{host.server_port}/")
+            framed = page.frame_locator("#leaf")
+            expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", stands)
+            if stands == "row":
+                framed.get_by_role("heading", name=title).click()
+                page.keyboard.press(".")
+                expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+            if browser.browser_type.name == "firefox":
+                # Firefox logs each cookie it refuses, here the store's unmarked test.
+                consume_browser_errors(page, "Cookie “lf-cookie-kept-")
 
 
 def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
@@ -220,12 +246,13 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
         leaf_page(
             "Framed child",
             "<h1>Framed child</h1><p id='child-copy'>Click target inside the frame.</p>",
-        )
+        ),
+        token=server_model.host_key(),
     )
     child_port = urlsplit(child_url).port
     assert child_port is not None
     serving(serve.page_dir, child_port)
-    PageListingPublisher(serve.page_dir, "fixture-server").refresh()
+    page_publisher(serve.page_dir, "fixture-server").refresh()
 
     fleet_html = (
         '<!doctype html><html lang="en"><head>'
@@ -235,7 +262,12 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
         '<lf-fleet id="f"><lf-leaf-icon id="t"></lf-leaf-icon></lf-fleet>'
         "</main></body></html>"
     )
-    fleet_url = serve(fleet_html, packages=["ui", "fleet"], reading=False)
+    fleet_url = serve(
+        fleet_html,
+        packages=["ui", "fleet"],
+        reading=False,
+        token=server_model.host_key(),
+    )
 
     browser = request.getfixturevalue(engine)
     page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -296,72 +328,53 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")
 
 
-# Counts, in each document, the looks for news and the state reads it asks, and the
-# requests of either kind still out.
+# Counts, in each document, the news streams and the state reads it asks.
 COUNT_ASKS = """
-window.__asked = {news: 0, state: 0, out: 0};
+window.__asked = {news: 0, state: 0};
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
   const kind = ["news", "state"].find((name) => url.includes(`api/${name}`));
-  const answer = nativeFetch(...args);
-  if (kind) {
-    window.__asked[kind] += 1;
-    window.__asked.out += 1;
-    const back = () => { window.__asked.out -= 1; };
-    answer.then(back, back);
-  }
-  return answer;
+  if (kind) window.__asked[kind] += 1;
+  return nativeFetch(...args);
 };
 """
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_page_in_a_hidden_frame_looks_for_no_news_until_it_is_shown(
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_in_a_hidden_frame_asks_nothing_until_its_page_changes(
     engine, request, serve
 ):
-    """A host that keeps several pages loaded, as Fleet does, hides all but one. Each
-    hidden page still reads as visible, and each engine says otherwise only by running no
-    animation frames in it."""
+    """A host that keeps several pages loaded, as Fleet does, hides all but one. A
+    hidden page still reads as visible, so it keeps its news stream, which asks nothing
+    while the page stands and brings a change at once."""
     leaf_url = serve(leaf_page("Kept page", "<h1>Kept page</h1>"))
     with running_http_server(_parent_host_server(leaf_url)) as host:
-        browser = request.getfixturevalue(engine)
-        page = browser.new_page()
+        page = request.getfixturevalue(engine).new_page()
         page.add_init_script(COUNT_ASKS)
+        # Fleet is a page under the machine's key, so the browser holds the key's
+        # cookie before it frames another page; WebKit sets none from a frame.
+        page.goto(leaf_url)
+        wait_until_ready(page)
         page.goto(f"http://127.0.0.1:{host.server_port}/")
         frame = page.locator("#leaf")
         child = frame.element_handle().content_frame()
         wait_until_ready(child)
-        child.wait_for_function("() => window.__asked.news >= 2")
+        child.wait_for_function("() => window.__asked.news === 1")
 
-        # The same page shown beside it, whose looks say how long the hidden one has had.
-        shown = browser.new_page()
-        shown.add_init_script(COUNT_ASKS)
-        shown.goto(leaf_url)
-        wait_until_ready(shown)
-
-        # The frame that hides it may still run its callbacks, so a look can start then.
         frame.evaluate("frame => { frame.style.display = 'none'; }")
-        page.evaluate(
-            "() => new Promise((resolve) =>"
-            " requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-        )
-        child.wait_for_function("() => window.__asked.out === 0", polling=50)
         hidden = child.evaluate("window.__asked")
-        before = shown.evaluate("window.__asked")
+        # A round of the page's clock, which asks for nothing a page that stands needs.
+        ran_its_clock(child)
+        assert child.evaluate("document.visibilityState") == "visible"
+        assert child.evaluate("window.__asked") == hidden
         append_carried_log_record(
             serve.page_dir,
             {"kind": "comment", "author": "user", "revision": 1, "text": "While away."},
         )
-        shown.wait_for_function(
-            "before => window.__asked.state > before.state"
-            " && window.__asked.news >= before.news + 4",
-            arg=before,
-        )
-        assert child.evaluate("document.visibilityState") == "visible"
-        assert child.evaluate("window.__asked") == hidden
-
-        frame.evaluate("frame => { frame.style.display = ''; }")
+        # A hidden frame runs no animation frames in Chromium or Firefox, which a
+        # wait polls on by default.
         child.wait_for_function(
-            "hidden => window.__asked.state > hidden.state", arg=hidden
+            "hidden => window.__asked.state > hidden.state", arg=hidden, polling=50
         )
+        assert child.evaluate("window.__asked.news") == 1

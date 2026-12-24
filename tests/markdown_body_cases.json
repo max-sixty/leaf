@@ -1,5 +1,40 @@
 [
   {
+    "source": "Take `\nthis\n` home",
+    "words": "Take this home",
+    "blocks": ["p"],
+    "links": [],
+    "gaps": "p:0"
+  },
+  {
+    "source": "Run `leaf page\n  check` and `` a` ``, then:\n\n- `one\n  two`\n\n> `three\n> four`",
+    "words": "Run leaf page check and a`, then: one two three four",
+    "blocks": ["p", "ul", "blockquote"],
+    "links": [],
+    "gaps": "p:0 ul:1 li:0 blockquote:1 p:0"
+  },
+  {
+    "source": "14 Marsh Lane\nLeeds\n\nMany thanks,\nK. Haddad",
+    "words": "14 Marsh Lane Leeds Many thanks, K. Haddad",
+    "blocks": ["p", "p"],
+    "links": [],
+    "gaps": "p:0 p:1"
+  },
+  {
+    "source": "Files go in C:\\temp\\\nthen C:\\new\\\n\nMatch \\d+",
+    "words": "Files go in C:\\temp\\ then C:\\new\\ Match \\d+",
+    "blocks": ["p", "p"],
+    "links": [],
+    "gaps": "p:0 p:1"
+  },
+  {
+    "source": "Steps so far\n1. ",
+    "words": "Steps so far",
+    "blocks": ["p", "ol"],
+    "links": [],
+    "gaps": "p:0 ol:0 li:0"
+  },
+  {
     "source": "**Keep** `--dry-run`.\n\n- One\n- Two",
     "words": "Keep --dry-run. One Two",
     "blocks": ["p", "ul"],
@@ -37,16 +72,16 @@
   {
     "source": "<div>\nHeading\n---",
     "words": "<div> Heading",
-    "blocks": ["h2"],
+    "blocks": ["p", "hr"],
     "links": [],
-    "gaps": "h2:0/1"
+    "gaps": "p:0 hr:0"
   },
   {
     "source": "Title\n=====\n\nSection\n---",
-    "words": "Title Section",
-    "blocks": ["h1", "h2"],
+    "words": "Title ===== Section",
+    "blocks": ["p", "p", "hr"],
     "links": [],
-    "gaps": "h1:0 h2:2/1"
+    "gaps": "p:0 p:1 hr:0"
   },
   {
     "source": "<span>**bold**</span>",
@@ -89,9 +124,9 @@
   {
     "source": "Change it with:\n\n    sed -i 's/^retries: 3$/retries: 5/' config/app.yaml",
     "words": "Change it with: sed -i 's/^retries: 3$/retries: 5/' config/app.yaml",
-    "blocks": ["p", "pre"],
+    "blocks": ["p", "p"],
     "links": [],
-    "gaps": "p:0 pre:1"
+    "gaps": "p:0 p:1"
   },
   {
     "source": "> **Quoted** words\n>\n> - One\n> - Two",
@@ -250,19 +285,19 @@
     "links": []
   },
   {
-    "source": "Setext\n===\nUnder it.\n\n[ref]: /guide\nAfter its [definition][ref].",
-    "words": "Setext Under it. After its definition.",
-    "blocks": ["h1", "p", "p"],
+    "source": "Above it.\n\n[ref]: /guide\nAfter its [definition][ref].",
+    "words": "Above it. After its definition.",
+    "blocks": ["p", "p"],
     "links": [
       {
         "text": "definition",
         "href": "/guide"
       }
     ],
-    "gaps": "h1:0 p:1 p:2"
+    "gaps": "p:0 p:2"
   },
   {
-    "source": "-\n  Words below the marker.\n-\n- > \n  Quoted",
+    "source": "- \n  Words below the marker.\n- \n- > \n  Quoted",
     "words": "Words below the marker. Quoted",
     "blocks": ["ul"],
     "links": [],
@@ -288,5 +323,11 @@
     "blocks": ["p"],
     "links": [],
     "gaps": "p:0"
+  },
+  {
+    "source": "A draft's __context__ words",
+    "words": "A draft's __context__ words",
+    "blocks": ["p"],
+    "links": []
   }
 ]

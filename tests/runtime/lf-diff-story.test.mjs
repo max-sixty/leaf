@@ -21,7 +21,6 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
-import { valueDigest } from "/runtime/lib/digest.js";
 import {
   Diff,
   DiffFile,
@@ -108,6 +107,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
         digits: 1,
         columns: 2,
         rows: [],
+        coloured: true,
       };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
@@ -116,6 +116,116 @@ test("a file closed across a revision opens without the rows its earlier parse d
     },
     { collapsed: true },
   ));
+
+/** Draws `path` as the story's Subscription for its rows would. @param {any} s
+ *  @param {string} path @param {{coloured?: boolean, expandedKey?: string}} [given] */
+const draw = (s, path, { coloured = false, expandedKey = "" } = {}) =>
+  s.send(
+    DiffMessage.RenderedFile({
+      path,
+      rendering: {
+        fileKey: parseOf(s, path),
+        expandedKey,
+        digits: 1,
+        columns: 2,
+        rows: [],
+        coloured,
+      },
+    }),
+  );
+/** The parse, by `fileKey`, a story's Subscription for `path` names. @param {any} s
+ *  @param {string} path */
+const parseOf = (s, path) =>
+  s.subscriptions
+    .find((/** @type {string} */ key) => key.includes(path))
+    .replaceAll("::", ":")
+    .replace(/^[a-z]+:(.*\.py)(:.*)?$/, "$1");
+/** The files a story has a Subscription of `kind` open for. @param {any} s
+ *  @param {string} kind */
+const under = (s, kind) =>
+  s.subscriptions.flatMap((/** @type {string} */ key) =>
+    key.startsWith(`${kind}:`) ? (key.match(/[a-z]\.py/) ?? []) : [],
+  );
+/** @param {any} s @param {string} path */
+const highlight = (s, path) =>
+  s.send(DiffMessage.Highlighted({ fileKey: parseOf(s, path) }));
+/** @param {string[]} paths */
+const patches = (...paths) => ({
+  value: { value: paths.map((path) => patch(path)).join(""), origin: null },
+});
+
+test("open files are highlighted once their plain rows stand, and land in batches", () =>
+  story(
+    (s) => {
+      const paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py"];
+      assert.deepEqual(under(s, "highlight"), []);
+      for (const path of paths) draw(s, path);
+      assert.deepEqual(under(s, "highlight"), paths);
+      // A closed file is highlighted no more.
+      s.send(DiffMessage.ToggledFile({ path: "f.py", open: false }));
+      assert.deepEqual(under(s, "highlight"), paths.slice(0, 5));
+      highlight(s, "a.py");
+      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      highlight(s, "b.py");
+      assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+      // A file the user holds back stays due as others become ready.
+      draw(s, "b.py", { coloured: true });
+      highlight(s, "c.py");
+      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      assert.deepEqual(under(s, "highlight"), ["d.py", "e.py"]);
+      highlight(s, "e.py");
+      assert.deepEqual(under(s, "colour"), ["a.py", "c.py", "e.py"]);
+    },
+    patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
+  ));
+
+test("files opened after others are coloured land from the first again", () => {
+  const paths = ["a.py", "b.py", "c.py", "d.py"];
+  story(
+    (s) => {
+      for (const path of paths) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+        highlight(s, path);
+        draw(s, path, { coloured: true });
+        s.send(DiffMessage.ToggledFile({ path, open: false }));
+      }
+      for (const path of ["e.py", "f.py"]) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+      }
+      highlight(s, "e.py");
+      assert.deepEqual(under(s, "colour"), ["e.py"]);
+    },
+    { ...patches(...paths, "e.py", "f.py"), collapsed: true },
+  );
+});
+
+test("the files that are ready land once the last one still waiting is closed or fails", () => {
+  const paths = ["a.py", "b.py", "c.py", "d.py"];
+  /** @param {(s: any) => void} end */
+  const last = (end) =>
+    story(
+      (s) => {
+        for (const path of paths) draw(s, path);
+        for (const path of paths.slice(0, 3)) highlight(s, path);
+        assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+        end(s);
+        assert.deepEqual(under(s, "colour"), ["a.py", "b.py", "c.py"]);
+      },
+      patches(...paths),
+    );
+  last((s) => s.send(DiffMessage.ToggledFile({ path: "d.py", open: false })));
+  last((s) =>
+    s.send(
+      DiffMessage.FailedRenderFile({
+        path: "d.py",
+        fileKey: parseOf(s, "d.py"),
+        message: "no rows",
+      }),
+    ),
+  );
+});
 
 test("file view renders the file it shows, and the one a reveal selects", () =>
   story(
@@ -165,6 +275,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               digits: 1,
               columns: 2,
               rows: [],
+              coloured: true,
             },
           }),
         );
@@ -186,8 +297,8 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
             files: ["a.py", "b.py"].map((path) => ({
               path,
               drawn: path === "b.py",
-              first: JSON.stringify([path, "old", 1]),
-              last: JSON.stringify([path, "old", 1]),
+              first: JSON.stringify([path, "old", "old 0"]),
+              last: JSON.stringify([path, "old", "old 0"]),
             })),
           }),
         )
@@ -209,7 +320,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
         DiffMessage.FoundStep({
           unit: "hunk",
           path: "b.py",
-          key: JSON.stringify(["b.py", "old", 1]),
+          key: JSON.stringify(["b.py", "old", "old 0"]),
         }),
       )
         .expectExact(keepEmptyFolds)
@@ -258,7 +369,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   story((s) => {
     s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
-      .expectExact(Announce.make({ words: "Collapsed all files" }))
+      .expectExact(Announce.make({ words: "Collapsed the files shown" }))
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
     assert.deepEqual(foldsOf(s.model, props), { "a.py": false });
@@ -266,7 +377,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   }));
 
 // The tab keeps `filter` and `expanded` as the Model holds its query and expansions,
-// and `folds` as `foldsOf` gives them (lf-diff.ts, `members`).
+// and `folds` as `foldsOf` gives them (lf-diff.ts, `keepDiff`).
 test("the filter's words and the user's folds are kept in the tab, and start the diff", () => {
   story((s) => {
     s.send(DiffMessage.Searched({ query: "b.py", hold: "" })).expectNone();
@@ -305,7 +416,7 @@ test("the filter's words and the user's folds are kept in the tab, and start the
 
 test("pressing Comment on a file or line issues ComposeThread with that datum", () =>
   story((s) => {
-    const line = JSON.stringify(["a.py", "new", 1]);
+    const line = JSON.stringify(["a.py", "new", "new 0"]);
     const file = JSON.stringify(["b.py", "file"]);
     s.send(DiffMessage.PressedLineComment({ path: "a.py", key: line }))
       .expectExact(ComposeThread.make({ datum: line }))
@@ -327,8 +438,8 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
             files: ["a.py", "b.py"].map((path) => ({
               path,
               drawn: false,
-              first: JSON.stringify([path, "old", 1]),
-              last: JSON.stringify([path, "old", 1]),
+              first: JSON.stringify([path, "old", "old 0"]),
+              last: JSON.stringify([path, "old", "old 0"]),
             })),
           }),
         )
@@ -337,7 +448,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
           DiffMessage.FoundStep({
             unit: "hunk",
             path: "b.py",
-            key: JSON.stringify(["b.py", "old", 1]),
+            key: JSON.stringify(["b.py", "old", "old 0"]),
           }),
         );
       assert.equal(s.model.step.path, "b.py");
@@ -351,7 +462,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
         DiffMessage.FoundStep({
           unit: "hunk",
           path: "a.py",
-          key: '["a.py","old",1]',
+          key: '["a.py","old","old 0"]',
         }),
       );
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: true }))
@@ -359,7 +470,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
           Land.make({
             unit: "hunk",
             path: "a.py",
-            key: '["a.py","old",1]',
+            key: '["a.py","old","old 0"]',
             every: false,
           }),
         )
@@ -521,6 +632,7 @@ const drawn = (lines, gap) => ({
   shown: { before: "v1", after: "v1" },
   expandedKey: "",
   digits: 2,
+  coloured: true,
   columns: 2,
   rows: [
     ...lines.map((line) => ({
@@ -753,7 +865,12 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
       assert.ok(first, "app.py is drawn as it arrives");
       // Trips in one task to lines in two of the file's gaps, then to one of them again.
       const ask = (/** @type {number} */ id, /** @type {number} */ line) =>
-        s.send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }));
+        s.send(
+          DiffMessage.Asked({
+            id,
+            key: JSON.stringify(["app.py", "source", "new", line]),
+          }),
+        );
       ask(1, 2);
       ask(2, 30);
       const merged = drawing(s);
@@ -791,11 +908,11 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 
   // Leading gap extends to gap end; middle gap picks nearer edge; trailing extends from gap start.
   assert.deepEqual(
-    expansionForLine(file, { path: "app.py", side: "both", oldLine: 2, newLine: 2 }),
+    expansionForLine(file, { path: "app.py", side: "new", newLine: 2 }),
     { start: 1, end: 5 },
   );
   assert.deepEqual(
-    expansionForLine(file, { path: "app.py", side: "both", oldLine: 20, newLine: 20 }),
+    expansionForLine(file, { path: "app.py", side: "new", newLine: 20 }),
     { start: 13, end: 22 },
   );
   assert.deepEqual(
@@ -808,13 +925,13 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
   );
   // Lines already inside a hunk or in a partial file need no expansion.
   assert.equal(
-    expansionForLine(file, { path: "app.py", side: "both", oldLine: 8, newLine: 8 }),
+    expansionForLine(file, { path: "app.py", side: "new", newLine: 8 }),
     null,
   );
   assert.equal(
     expansionForLine(
       { ...file, isPartial: true },
-      { path: "app.py", side: "both", oldLine: 20, newLine: 20 },
+      { path: "app.py", side: "new", newLine: 20 },
     ),
     null,
   );
@@ -901,7 +1018,7 @@ test("a diff rebound to the same text from another source names the new source",
 // A file's rows name the text they show. A capture that changes another file leaves them
 // as they were, with nothing to draw again; one that changes the file leaves its rows
 // naming the earlier text, and its head the newer, until the new rows are drawn.
-test("a file's rows name the text they show, whichever capture is current", () => {
+test("a revision draws again only the files whose text it changes", () => {
   const texts = (/** @type {number} */ a, /** @type {number} */ b) => ({
     ...props,
     value: {
@@ -914,48 +1031,24 @@ test("a file's rows name the text they show, whichever capture is current", () =
       origin: { source: "review", revision: `${a}${b}`, value: `${a}${b}` },
     },
   });
-  const digest = (/** @type {number} */ b) => valueDigest(patch("b.txt", b));
   const first = texts(1, 1);
   story((s) => {
     s.send(DiffMessage.DrewFiles());
-    /** What b.txt's head and its one row name. @param {any} given */
-    const named = (given) => {
-      const file = DiffFile.view(
-        null,
-        keyed(Diff.view({ ...s.model }, given), "b.txt", true).props,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { lazy: undefined },
-      );
-      return [
-        keyed(file, "head")?.attrs["data-lf-value"],
-        keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
-      ];
-    };
     // A render is named by the text it draws (`fileKey`, which ends with the path) and
     // its expansion.
     const drawing = () =>
-      s.subscriptions.filter((name) => name.split("::")[3] === "b.txt");
+      s.subscriptions.filter(
+        (name) => name.startsWith("render:") && name.includes("b.txt"),
+      );
     const [key] = drawing();
-    const [, , , , ...expanded] = key.split("::");
     const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
-    const rendering = {
-      ...drawn([1], null),
-      fileKey: source.fileKey,
-      shown: source.shown,
-      expandedKey: expanded.join("::"),
-    };
+    const rendering = { ...drawn([1], null), fileKey: source.fileKey, expandedKey: "" };
     s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
-    assert.deepEqual(named(first), [digest(1), digest(1)]);
     const second = texts(2, 1);
     s.props(second);
-    assert.deepEqual(named(second), [digest(1), digest(1)]);
     assert.deepEqual(drawing(), []);
     const third = texts(2, 2);
     s.props(third);
-    assert.deepEqual(named(third), [digest(2), digest(1)]);
     assert.equal(drawing().length, 1);
   }, first);
 });

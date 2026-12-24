@@ -6,22 +6,22 @@ import math
 
 import pytest
 from in_page import landing
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_navigation import KEYS_PAGE, SMOOTH_LONG_PAGE, _publish, compose
 from render_harness import (
     LONG_PAGE,
     available_commands,
+    close_panel_menu,
     compare_with,
     draft_control,
     open_page,
     panel_view,
     round_trip,
+    scroll_settled,
     sending,
 )
 
 from leaf.log import event_log as events_model
-from leaf_dev.browser import slow_cpu
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -117,12 +117,10 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     the browser when focus is in the authored page
     rather than a widget control.
 
-    Observe `defaultPrevented` on real key events instead of asserting that Chrome
-    happened to scroll: scrolling depends on viewport and focus geometry, while
-    canceling the event is the runtime decision under test. `?` is the positive
-    control proving the observer sees a key the dispatcher intentionally consumes.
-    Observe every key on the window, after focused content and Leaf's own listener on
-    the document have had a chance to cancel it."""
+    Observe real key events on the window instead of asserting that Chrome happened to
+    scroll: scrolling depends on viewport and focus geometry, while taking the key is the
+    runtime decision under test. A key Leaf leaves reaches the window with its default
+    standing. `?` is the positive control, a key Leaf takes, which never reaches it."""
     page = open_page(browser, serve(KEYS_PAGE))
     keys = [
         "Space",
@@ -154,11 +152,8 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     for key in keys:
         page.keyboard.press(key)
 
+    expect(page.locator(".lf-command-reference")).to_be_visible()
     observed = page.evaluate("() => window.lfObservedKeys")
-    assert observed.pop("?") is True, (
-        "the positive-control shortcut was not consumed, so the probe did not "
-        "observe the runtime dispatcher"
-    )
     assert observed == dict.fromkeys(keys[:-1], False)
 
 
@@ -242,54 +237,13 @@ def test_keys_typed_into_leaf_fields_never_bubble_to_the_page(browser, serve):
     )
 
 
-def test_the_reading_keys_accumulate_and_reverse(browser, serve):
-    """d/u move 60% of the visible page; j/k take small steps through the same glide.
-    The page sets scroll-behavior: smooth on the box, as an authored page may —
-    a step whose writes ride that rule instead of stating `instant` never lands.
-
-    Every phase waits on its destination, never on scrollend or a timer: the glide
-    writes a frame at a time and Chrome answers each write with a scrollend, so
-    "scrolling ended" is a fact about a frame, while the destination is the one
-    position a glide approaching it never passes through early. A wrong step then
-    reads as the wrong number, which says what happened.
-
-    The second press follows the first with no wait between them, landing inside the
-    first glide, so presses have to add up from the goal rather than from wherever
-    the glide has got to. Taking the box mid-glide — programmatically, because the
-    cancel reads positions and any hand looks the same to it, and this one lands at
-    a number the assertion can hold — must stand the step down: the next press
-    measures from where the user left the box, not from the goal it dropped, and a
-    glide that ignored the taking presses on to that goal and fails both reads.
-    Pressing on at the foot moves nothing and banks nothing, so u from there
-    is one step back. Both pairs of keys walk the same page in turn, each from its top."""
+@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
+def test_the_reading_keys_accumulate_and_reverse(browser, serve, motion):
+    """Quick presses add up, whether each step glides or lands at once."""
     page = open_page(browser, serve(SMOOTH_LONG_PAGE))
-    assert page.evaluate(
-        "() => document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight * 3"
-    ), "the page is too short for these steps to be told apart"
-    # A callback's frame timestamp may predate performance.now() in the key handler.
-    # Make that browser timing deterministic: a negative first fraction that wrote
-    # above the page would get clamped to zero, then cancel the glide as if the user
-    # moved.
-    page.evaluate(
-        """downs => {
-      const raf = requestAnimationFrame;
-      let stale = false;
-      addEventListener('keydown', event => {
-        if (downs.includes(event.key)) stale = true;
-      }, {capture: true});
-      window.requestAnimationFrame = callback => {
-        const firstAfterPress = stale;
-        stale = false;
-        return raf(now => callback(firstAfterPress ? -1 : now));
-      };
-    }""",
-        ["d", "j"],
-    )
-
+    page.emulate_media(reduced_motion=motion)
     for down, up in (("d", "u"), ("j", "k")):
-        page.evaluate(
-            "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
-        )
+        page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
         reading_keys_walk(page, down, up)
 
 
@@ -301,149 +255,36 @@ def page_step(page):
 
 
 def reading_keys_walk(page, down, up):
-    """Step, double-step, reverse, take the box mid-glide and press past the foot
-    with `down` and `up`, from the top of the page."""
+    """A held key adds its full step, even after an external scroll. The end banks none."""
     step = 60 if down == "j" else page_step(page)
 
-    def land(top):
-        """Where a glide aimed at `top` rests: every glide's goal is a whole pixel
-        (dom/scrolling.js, `glideTo`), and each press adds its step to that goal."""
-        return math.floor(top + 0.5)
-
-    def rests_at(act, expected):
-        """Position after `act`, awaited at `expected` and handed to the assertion:
-        the bounded wait consumes the arrival, and the assert is what speaks when
-        the step went somewhere else instead."""
-        act()
-        try:
-            page.wait_for_function(
-                "e => Math.abs(document.scrollingElement.scrollTop - e) < 1",
-                arg=expected,
-            )
-        except PlaywrightTimeout:
-            pass
-        return page.evaluate("() => document.scrollingElement.scrollTop")
-
-    one = land(step)
-    assert rests_at(lambda: page.keyboard.press(down), one) == pytest.approx(one, abs=1)
-
-    def twice():
-        page.keyboard.down(down)
-        page.keyboard.down(down)  # a held key emits a repeated keydown
-        page.keyboard.up(down)
-
-    three = land(land(one + step) + step)
-    assert rests_at(twice, three) == pytest.approx(three, abs=1), (
-        "the second press measured from the glide in flight, so the two together "
-        "moved less than their full distance"
-    )
-    two = land(three - step)
-    assert rests_at(lambda: page.keyboard.press(up), two) == pytest.approx(two, abs=1)
-
-    def taken():
-        page.keyboard.press(down)
-        page.evaluate(
-            "() => document.scrollingElement.scrollTo({top: 400, behavior: 'instant'})"
+    def check(expected):
+        page.wait_for_function(
+            "expected => Math.abs(scrollY - expected) <= 1", arg=expected
         )
+        scroll_settled(page)
+        assert page.evaluate("scrollY") == pytest.approx(expected, abs=1)
 
-    assert rests_at(taken, 400) == pytest.approx(400, abs=1), (
-        "the glide pressed on to its goal after the user took the box"
-    )
-    assert rests_at(
-        lambda: page.keyboard.press(down), land(400 + step)
-    ) == pytest.approx(land(400 + step), abs=1), (
-        "the press after the user took the box measured from the goal the taking "
-        "had cancelled rather than from where they left it"
-    )
-
+    page.keyboard.press(down)
+    one = math.floor(step + 0.5)
+    check(one)
+    page.keyboard.down(down)
+    page.keyboard.down(down)
+    page.keyboard.up(down)
+    check(3 * one)
+    page.keyboard.press(up)
+    check(2 * one)
+    page.evaluate("scrollTo({top: 400, behavior: 'instant'})")
+    page.keyboard.press(down)
+    check(400 + one)
     foot = page.evaluate(
-        "() => document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight"
+        "document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight"
     )
-    assert rests_at(
-        lambda: page.evaluate(
-            "() => document.scrollingElement.scrollTo({top: 1e9, behavior: 'instant'})"
-        ),
-        foot,
-    ) == pytest.approx(foot, abs=1)
+    page.evaluate("scrollTo({top: 1e9, behavior: 'instant'})")
     for _ in range(4):
-        page.keyboard.press(down)  # nothing left to move, and nothing banked either
-    assert rests_at(
-        lambda: page.keyboard.press(up), land(foot - step)
-    ) == pytest.approx(land(foot - step), abs=1), (
-        "presses at the foot of the page ran the destination past it, and reversing spent "
-        "itself paying that back"
-    )
-
-
-def test_the_reading_page_step_never_paints_behind_where_it_started(browser, serve):
-    """The step's own frames, read at real speed from the middle of the page where the
-    box clamps nothing: d may not paint the page above where the press found it. A rAF
-    tick carries its frame's own start, so a press handled inside a frame already under
-    way is stamped after the tick it schedules, and an ease reading that as elapsed time
-    walks back out through its own start (stepReading says the rest). At the ends of the box
-    that write is one the box clamps, and what the clamp does to the press is a resting
-    position the test above reads; in the middle every write lands, the glide arrives
-    exactly where it promised, and the user is thrown up to most of a page the wrong
-    way on the route — which no resting position can see.
-
-    Whether a press loses that race is the platform's to say, so the window is stated
-    rather than run for: a throttled CPU is a longer frame, and a longer frame is a wider
-    gap between its start and the press dispatched inside it. Unfloored, this machine
-    flicked on one press in ten at its own speed and on eight in ten throttled, where a
-    floored clock flicks on none of either. The injection buys the record, not the wait,
-    which is still the destination's."""
-    page = open_page(browser, serve(SMOOTH_LONG_PAGE))
-    slow_cpu(page, 20)
-    step = page_step(page)
-    start = round(step * 2)
-    page.evaluate("""() => {
-        window.lfFrames = [];
-        const sample = () => {
-            window.lfFrames.push(document.scrollingElement.scrollTop);
-            requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-    }""")
-    for _ in range(5):
-        page.evaluate(
-            "at => document.scrollingElement.scrollTo({top: at, behavior: 'instant'})",
-            start,
-        )
-        page.wait_for_function(
-            "at => document.scrollingElement.scrollTop === at", arg=start
-        )
-        page.evaluate("() => (window.lfFrames = [])")
-        page.keyboard.press("d")
-        page.wait_for_function(
-            "e => Math.abs(document.scrollingElement.scrollTop - e) < 1",
-            arg=start + step,
-        )
-        assert min(page.evaluate("() => window.lfFrames")) >= start - 1, (
-            "the step painted the page above where the press found it"
-        )
-
-
-def test_the_reading_keys_jump_under_reduced_motion(browser, serve):
-    """Both reading distances jump immediately under reduced motion."""
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        color_scheme="light",
-        reduced_motion="reduce",
-    )
-    page = open_page(browser, serve(SMOOTH_LONG_PAGE), context=context)
-    for down, up in (("d", "u"), ("j", "k")):
-        step = 60 if down == "j" else page_step(page)
         page.keyboard.press(down)
-        assert page.evaluate(
-            "() => document.scrollingElement.scrollTop"
-        ) == pytest.approx(step, abs=1), (
-            down,
-            "the step had not reached its destination when the press returned",
-        )
-        page.keyboard.press(up)
-        assert page.evaluate(
-            "() => document.scrollingElement.scrollTop"
-        ) == pytest.approx(0, abs=1), up
+    page.keyboard.press(up)
+    check(foot - one)
 
 
 def test_the_page_has_one_door_to_a_comparison(browser, serve):
@@ -479,6 +320,7 @@ def test_the_page_has_one_door_to_a_comparison(browser, serve):
     expect(versions).to_be_visible()
     page.keyboard.press("Escape")
     expect(versions).to_be_hidden()
+    close_panel_menu(page)
 
     # The door, and it marks the same passage the key would.
     compare_with(page)

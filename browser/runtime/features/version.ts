@@ -1,15 +1,14 @@
 /* Version travel, live comparison state, and live revision activation.
  *
- * `prepareActivation` installs a live revision; `goActive` also returns from a pinned
- * document, while `goVersion` opens a historical `?pin` address. The controller
- * receives application and travel capabilities as it is made, and its Layer (`layer`)
- * gives the picker its commands for as long as a live page's root stands;
- * `installArrival` (`features/version-continuity.js`) restores continuity once the
- * arriving geometry is ready.
+ * `Versions`, a host service for as long as the document's root stands, admits and
+ * installs a live revision (`prepareActivation`); `showLatest` asks for the live latest
+ * revision, also from a pinned document, and `showVersion` opens a historical `?pin`
+ * address. `installArrival` (`features/version-continuity.js`) restores continuity once
+ * the arriving geometry is ready.
  *
  * The comparison needs no application capability, so its live state and readers stay at
- * module scope, one per document, and other surfaces import them directly; the
- * controller keeps travel and activation, which do. `features/version-picker.js` owns
+ * module scope, one per document, and other surfaces import them directly; `Versions`
+ * keeps activation, which does. `features/version-picker.js` owns
  * the picker commands and immutable presentation model, `features/version-comparison.js`
  * owns the pure block-level diffing, painted-source construction, and redline engine,
  * this module captures what the author wrote (`captureInitialDocument`) and writes what
@@ -22,50 +21,69 @@
  * `comparisonBaseAtom` names the current base. `comparisonChanges(get, owner)` selects the
  * changes inside `owner` from the same comparison reading. Its signal advances after
  * the marked DOM and comparison selection have changed together; a pending picker
- * choice stays separate from that committed reading.
+ * choice stays separate from that committed reading. The base asked for has two
+ * writers: the user's ask (`showComparison`, `endComparison`) and a load that fails,
+ * which ends the comparison. A revision leaves the comparison standing: the comparison
+ * reads the page again once the root has drawn the revision, and its marks stand until
+ * the new reading replaces them.
  *
  * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
  * selection, page declarations, module graph and script elements permit an in-place
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
- * Composition defers a reload or a revision that would discard an active native editor
- * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
- * document reload also defers while the user is focused in a text input or comment box, or
- * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
- * Runtime chrome stands through a revision and follows its own editor continuation.
- * Unresolved delivery defers either install.
- * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
- * deferred reload); Open latest, which the floating panel's field offers at its end
- * while it says the page is an older revision, and the Leaf menu's row for the
- * latest, explicitly release that hold.
+ * A revision waits while the user is mid-gesture in what it would replace: an active
+ * native editor, or a selected passage or open comment whose complete authored anchor
+ * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
+ * would replace is read from the plan its install draws (records/leaf-root.js,
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere,
+ * or has only just stopped (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
+ * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * hold is one reading, which its admission reads and, while it holds, the state feed
+ * follows (`rereads`), so the revision installs as the hold ends. A revision whose
+ * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
+ * which the floating panel's field offers at its end while it says the page is an older
+ * revision, the Leaf menu's row for the latest and Versions' `l` install it over what
+ * the user is doing (`latestAsked`).
  *
  * Explicit historical travel carries reading position and the decision landmark,
  * without mechanical carry or question location. State application serializes
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead, Layer } from "/vendor/effect-ui.js";
-import { registered } from "../lib/effect-helpers.js";
-import { documentRuntime, reportFault } from "../base/effect-runtime.js";
+import {
+  Atom,
+  AtomRegistry,
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  HtmlHead,
+  Layer,
+  Scheduler,
+  Scope,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
-import { isTyping, whenNotTyping } from "../dom/focus.js";
+import { orderChildren } from "../dom/dom-children.js";
+import { midUse } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { UserIntent } from "../dom/user-intent.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
   authoredRootAtom,
   authoredRootOf,
   pageSourceAtom,
-  readPageSource,
+  pageSourceDrawn,
   sourceParentsOf,
   type SourceElement,
   type SourceNode,
@@ -75,9 +93,12 @@ import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
-import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
+import {
+  buildPageSource,
+  planRevision,
+  type RevisionPlan,
+} from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -88,43 +109,49 @@ import {
   LIVE_ROOT,
   PAGE_ROOT,
   layerRoot,
+  pageUrl,
   runtime,
   runtimeAtoms,
 } from "../state/context.js";
+import { Clock } from "../state/clock.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
+  applicationState,
   attachApplicationPresentation,
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { ServerClient } from "../transport/server-client.js";
+import { pageFetch } from "../transport/http.js";
+import {
+  ServerClient,
+  type CompletedState,
+  type ServerClientService,
+} from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
+  revisionBase,
   buildChangeRedline,
+  changeKey,
   changedSince,
   diffWith,
   formatChangeAccount,
   gapHolder,
   hasChangeWords,
   loadBase,
+  ownRange,
   paintedSource,
 } from "./version-comparison.js";
-import type { Change, ComparisonWords } from "./version-comparison.js";
+import type {
+  BaseRevision,
+  Change,
+  ComparisonBase,
+  ComparisonWords,
+} from "./version-comparison.js";
 import { createVersionContinuity } from "./version-continuity.js";
-import {
-  bindComparisonSelection,
-  bindVersionsShown,
-  holdFailedSave,
-  revisionBase,
-  stamped,
-  versionPicker,
-  versionToken,
-} from "./version-picker.js";
-import type { ComparisonBase } from "./version-picker.js";
-import type { ServedReading, ServedRevision } from "../../types/contract.js";
+import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
 
@@ -143,12 +170,18 @@ const versionedHeadNode = (node: Element) =>
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
 
+// The page's own sheets a revision waits for. A link with `disabled` or another `type`
+// never settles, and an `onload` could apply its sheet early.
+const PAGE_SHEET =
+  ':scope > link[rel~="stylesheet" i][href^="/"]:not([href^="//"], [data-lf-runtime], [disabled], [onload], [type]:not([type="text/css" i]))';
+
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
-// The page as delivery wrote it, read from the template it comes in. The template stands
-// until the root draws the page (document-root.js, `mountDocument`), and a startup
-// fault's copy stands beside it rather than in its place (prepaint.js, `revealSource`).
-function captureInitialDocument() {
+/** The page as delivery wrote it, read from the template it comes in, which boot reads
+ *  once (leaf.js). The template stands until the root draws the page (document-root.js,
+ *  `mountDocument`), and a startup fault's copy stands beside it rather than in its
+ *  place (prepaint.js, `revealSource`). */
+export function captureInitialDocument() {
   const body = pageDocument();
   const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source")!;
   // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
@@ -206,9 +239,13 @@ function rawSourceTemplate(html: string): string | null {
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
- *  elements run. */
+ *  elements run. `url` is the address state gives the revision or version, below the
+ *  page's root. */
 async function authoredDocument(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, signal ? { signal } : undefined);
+  const response = await pageFetch(
+    pageUrl(url.slice(1)),
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -236,21 +273,6 @@ const authoredDocumentEffect = (
     try: (signal) => authoredDocument(url, signal),
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
-
-const revisionDocuments = new Map<number, Promise<Document>>();
-function revisionDocument(revision: ServedRevision) {
-  const saved = revisionDocuments.get(revision.revision);
-  if (saved) return saved;
-  const arriving = authoredDocument(revision.url).catch((error) => {
-    revisionDocuments.delete(revision.revision);
-    throw error;
-  });
-  revisionDocuments.set(revision.revision, arriving);
-  return arriving;
-}
-function dropRevisionDocument(revision: number) {
-  revisionDocuments.delete(revision);
-}
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
  *  what they write in `next`, writing only what differs between the two, apart from the
@@ -291,30 +313,26 @@ function reviseAttributes(
   }
 }
 
+/** Bring the head's authored nodes to the revision's, in its order. A node equal to one
+ *  the revision writes stays, so an unchanged sheet doesn't load again and leave the page
+ *  unstyled until it has. One a page script changed is not equal, so the author's own
+ *  goes back in its place. */
 function activateHead(
   doc: Document,
   revision: ServedRevision,
   authoredHeadNodes: Set<Element>,
+  sheets: RevisionSource["sheets"],
 ) {
-  const source = [...doc.head.children].filter(versionedHeadNode);
-  const current = [...document.head.children].filter((node) =>
-    authoredHeadNodes.has(node),
-  );
-  let nextHeadNodes = authoredHeadNodes;
-  if (
-    current.length !== authoredHeadNodes.size ||
-    current.length !== source.length ||
-    current.some((node, index) => !node.isEqualNode(source[index] ?? null))
-  ) {
-    for (const node of authoredHeadNodes) node.remove();
-    const next = new Set<Element>();
-    for (const node of source) {
-      const imported = document.importNode(node, true);
-      document.head.append(imported);
-      next.add(imported);
-    }
-    nextHeadNodes = next;
-  }
+  const leaving = [...authoredHeadNodes];
+  const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
+    const at = leaving.findIndex((held) => held.isEqualNode(node));
+    if (at >= 0) return leaving.splice(at, 1)[0]!;
+    const sheet = sheets.get(node);
+    keeps(sheet, "media", node.getAttribute("media"));
+    return sheet ?? document.importNode(node, true);
+  });
+  for (const node of leaving) node.remove();
+  orderChildren(document.head, next);
   let marker: HTMLMetaElement | null = document.querySelector(
     'meta[name="lf-revision"][data-lf-runtime]',
   );
@@ -325,69 +343,32 @@ function activateHead(
     document.head.append(marker);
   }
   marker.content = String(revision.revision);
-  return nextHeadNodes;
+  return new Set(next);
 }
 
-let initialTaken = false;
+// The version the user last saw, or the draft they left where no version is that old, as
+// their arrival found it (host/since-seen.js).
+const lastSeen = createStateAtom<BaseRevision | null>(null);
+export const lastSeenAtom = lastSeen.atom;
+export const sawLast = (base: BaseRevision | null) => {
+  lastSeen.set(base);
+};
+// A row of Versions older than the one shown, by its revision.
+const listed = (revision: number) =>
+  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
 
-export function takeInitialDocument(): InitialDocument {
-  if (initialTaken)
-    throw new Error("The initial document capture has already been transferred");
-  initialTaken = true;
-  return captureInitialDocument();
-}
+/** The one token that names a revision shown: its version, or Draft where none is
+ *  stamped (version-picker.js says why the picker's closed control holds to it). */
+export const versionToken = (currentStamp: number | null) =>
+  currentStamp === null ? "Draft" : `v${currentStamp}`;
 
 // ---------- live comparison state ----------
-// What is being compared, and whether the comparison is active. Every rendering of
-// the pair — the picker's word and paint, each row's press, the rail down the span —
-// comes from the immutable picker model and is read back by nothing. The comparison
-// owns the marked identities; the CSS marks are only their rendering.
-type ComparisonState = Readonly<{
-  on: boolean;
-  base: ComparisonBase | null;
-  pendingBase: ComparisonBase | null;
-  changes: readonly Change[];
-  opened: Change | null;
-}>;
-const NO_CHANGES: readonly Change[] = Object.freeze([]);
-const comparisonState = createStateAtom<ComparisonState>(
-  Object.freeze({
-    on: false,
-    base: null,
-    pendingBase: null,
-    changes: NO_CHANGES,
-    opened: null,
-  }),
-);
-const comparisonSelectionAtom = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return Object.freeze({
-    base: state.pendingBase ?? (state.on ? state.base : null),
-    on: state.on,
-  });
-});
-export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
-  (get) => get(comparisonSelectionAtom).base,
-);
-export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.base : null;
-});
-export const comparisonChangesAtom: Atom.Atom<readonly Change[]> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.changes : NO_CHANGES;
-});
-export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.opened : null;
-});
-const diffMarked = new Set<Element>();
-// The marked blocks the base held an element of the same id for, each with where that
-// element stood among the base's blocks, or null where it is not one of them.
-const diffPaired = new Map<Element, number | null>();
-// What each marked block said in the base version and says in this revision's source.
-// The marks say a block changed; these say what it changed from, on its change's card,
-// so learning it costs no travel to the other version and back.
+// The comparison's reading on the page (`diffWith`): the blocks it marks; the marked
+// blocks the base held an element of the same id for (`paired`), each with where that
+// element stood among the base's blocks, or null where it is not one of them; and what
+// each marked block said in the base version and says in this revision's source
+// (`words`). The marks say a block changed; the words say what it changed from, on its
+// change's card, so learning it costs no travel to the other version and back.
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
@@ -395,69 +376,146 @@ const diffPaired = new Map<Element, number | null>();
 // words for it, and the block it replaced reads as taken out. An opaque widget holds
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two revisions hold.
-const diffWordsOf: Map<Element, ComparisonWords> = new Map();
-// The comparison being loaded, from its fetches to its marks. Writing a base starts
-// loading it, and a later write interrupts the load before it, which aborts its fetches
-// and lets go of its rendering hold (`comparing`).
-const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
-  const clearComparison = () =>
-    Effect.sync(() => {
-      const current = comparisonState.peek();
-      if (current.pendingBase !== null)
-        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("changes");
+type Committed = Pick<ReturnType<typeof diffWith>, "marked" | "paired" | "words">;
+const NOTHING_COMMITTED: Committed = Object.freeze({
+  marked: new Set<Element>(),
+  paired: new Map<Element, number | null>(),
+  words: new Map<Element, ComparisonWords>(),
+});
+// The comparison: off, loading the base the user asked for, or showing it, with its
+// changes, the change whose card stands open and its reading on the page. Every
+// rendering of the pair — the picker's word and paint, each row's press, the rail down
+// the span — comes from the immutable picker model and is read back by nothing. The
+// comparison owns the marked identities; the CSS marks are only their rendering.
+type ComparisonState =
+  | Readonly<{ phase: "off" }>
+  | Readonly<{ phase: "loading"; base: ComparisonBase }>
+  | Readonly<{
+      phase: "showing";
+      base: ComparisonBase;
+      changes: readonly Change[];
+      opened: Change | null;
+      reading: Committed;
+    }>;
+const NO_CHANGES: readonly Change[] = Object.freeze([]);
+const OFF: ComparisonState = Object.freeze({ phase: "off" });
+const comparisonState = createStateAtom<ComparisonState>(OFF);
+const shownReading = (state: ComparisonState) =>
+  state.phase === "showing" ? state.reading : NOTHING_COMMITTED;
+/** What the comparison has selected, which the picker shows lit (version-picker.js): the
+ *  base asked for or standing, and whether its marks are on. */
+export type ComparisonSelection = Readonly<{
+  base: ComparisonBase | null;
+  on: boolean;
+}>;
+export const comparisonSelectionAtom: Atom.Atom<ComparisonSelection> = Atom.make(
+  (get) => {
+    const state = get(comparisonState.atom);
+    return Object.freeze({
+      base: state.phase === "off" ? null : state.base,
+      on: state.phase === "showing",
     });
-  return Effect.scoped(
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => holdRendering()),
-        (hold, exit) =>
-          Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-      );
-      const loaded = yield* loadBase(base, authoredDocumentEffect);
-      const diff = diffWith(
-        loaded.doc,
-        loaded.baseAuthored,
-        loaded.baseDocument,
-        readPageSource(get),
-      );
-      commitDiff(diff);
-      setDiff(true, base, null, diff.changes);
-      return diff.changes.length;
-    }),
-  ).pipe(
-    Effect.tap((n) =>
+  },
+);
+export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
+  (get) => get(comparisonSelectionAtom).base,
+);
+export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.phase === "showing" ? state.base : null;
+});
+export const comparisonChangesAtom: Atom.Atom<readonly Change[]> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.phase === "showing" ? state.changes : NO_CHANGES;
+});
+export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.phase === "showing" ? state.opened : null;
+});
+// The comparison being loaded, from its fetches to its marks: a reading of the base the
+// user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
+// (`pageSourceDrawn`), mounted for as long as `Versions` stands, with the services its
+// Layer acquired. A press that names a base, or a revision the root draws, reads it
+// again, and the read before it is interrupted, which aborts its fetches and lets go of
+// its rendering hold. A comparison standing keeps its marks until the new reading
+// replaces them (`compare`). A load that fails ends the comparison, so no later revision
+// reads it again. It is an effect atom rather than an `Atom.fn`, since an `Atom.fn` runs
+// again only when written, never when an atom it reads through `get` changes, so a
+// revision could not read it again.
+const comparisonLoad = ({
+  notifications,
+  errors,
+  serverClient,
+}: {
+  notifications: Context.Service.Shape<typeof Notifications>;
+  errors: Context.Service.Shape<typeof Errors>;
+  serverClient: ServerClientService;
+}) =>
+  Atom.make((get) => {
+    const base = get(selectedBaseAtom);
+    const drawn = get(pageSourceDrawn.atom);
+    if (!base || !drawn) return Effect.void;
+    const failed = (report?: () => void) =>
       Effect.sync(() => {
-        // A notice about the comparison, which the page field's standing words say as it
-        // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-        // they don't, as on the folded Leaf icon, and while this comparison stands.
-        getService(Notifications).notice(
-          n
-            ? `${counted(n, "change")} since ${base.name}`
-            : `No changes since ${base.name}`,
-          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+        compare(OFF);
+        report?.();
+      });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Effect.acquireRelease(
+          Effect.sync(() => holdRendering()),
+          (hold, exit) =>
+            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
         );
+        const loaded = yield* loadBase(base, authoredDocumentEffect);
+        const diff = diffWith(
+          loaded.doc,
+          loaded.baseAuthored,
+          loaded.baseDocument,
+          drawn,
+        );
+        // The card the user had open stays open on the same change as now read.
+        const current = comparisonState.peek();
+        const key =
+          current.phase === "showing" && current.opened && changeKey(current.opened);
+        compare({
+          phase: "showing",
+          base,
+          changes: diff.changes,
+          opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
+          reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
+        });
+        return diff.changes.length;
       }),
-    ),
-    Effect.asVoid,
-    Effect.catch(() =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => getService(Errors).raiseError(`${base.name} not loaded`)),
+    ).pipe(
+      Effect.provideService(ServerClient, serverClient),
+      Effect.tap((n) =>
+        Effect.sync(() => {
+          // A notice about the comparison, which the page field's standing words say as it
+          // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
+          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          notifications.notice(
+            n
+              ? `${counted(n, "change")} since ${base.name}`
+              : `No changes since ${base.name}`,
+            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+          );
+        }),
+      ),
+      Effect.asVoid,
+      Effect.catch(() => failed(() => errors.raiseError(`${base.name} not loaded`))),
+      // The atom runs its effect without the document's Layer, so the report brings it,
+      // and with it the logger that tells the agent (base/effect-runtime.js). The report
+      // comes first, since ending the comparison reads this atom again, which interrupts
+      // this effect.
+      Effect.tapDefect((defect) =>
+        Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
+          Effect.provide(documentRuntime.layer),
+          Effect.andThen(failed()),
         ),
       ),
-    ),
-    Effect.tapDefect((defect) =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => reportFault("Version comparison failed", defect)),
-        ),
-      ),
-    ),
-  );
-}).pipe(Atom.keepAlive);
-const comparing = (base: ComparisonBase | null) =>
-  documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
+    );
+  });
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -471,21 +529,12 @@ export function servedElements() {
   return served;
 }
 
-// Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
-function commitDiff({ marked, paired, words }: ReturnType<typeof diffWith>) {
-  for (const block of marked) {
-    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-    diffMarked.add(block);
-  }
-  for (const [block, at] of paired) diffPaired.set(block, at);
-  for (const [block, readings] of words) diffWordsOf.set(block, readings);
-}
-
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
 export function changeAccount(change: Change) {
-  return formatChangeAccount(change, diffPaired, diffWordsOf);
+  const { paired, words } = shownReading(comparisonState.peek());
+  return formatChangeAccount(change, paired, words);
 }
 
 /** What a change's words and card say of the comparison: the version the page is
@@ -510,12 +559,13 @@ export const changeSince = (change: Change, { base }: Comparing) =>
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change: Change, { base, stamp }: Comparing) {
   if (!base) return null;
-  return buildChangeRedline(change, base, versionToken(stamp), diffPaired, diffWordsOf);
+  const { paired, words } = shownReading(comparisonState.peek());
+  return buildChangeRedline(change, base, versionToken(stamp), paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change: Change, { base, opened, stamp }: Comparing) =>
-  base && hasChangeWords(change, diffWordsOf)
+  base && hasChangeWords(change, shownReading(comparisonState.peek()).words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
@@ -529,51 +579,35 @@ export const CHANGE_CARD = "lf-change-card";
 /** Open the change's card, or close it where it stands open: the press, and the sentence
  * to say about it. Opening one card closes any other. */
 export function toggleChangeCard(change: Change) {
-  if (!changeCard(change, comparingWith(readAtom))) return null;
   const current = comparisonState.peek();
+  if (current.phase !== "showing" || !changeCard(change, comparingWith(readAtom)))
+    return null;
   const opened = current.opened === change ? null : change;
-  comparisonState.set(Object.freeze({ ...current, opened }));
+  compare({ ...current, opened });
   return opened ? "showing the change" : "change hidden";
 }
 
 export function closeChangeCard() {
   const current = comparisonState.peek();
-  if (!current.opened) return;
-  comparisonState.set(Object.freeze({ ...current, opened: null }));
+  if (current.phase !== "showing" || !current.opened) return;
+  compare({ ...current, opened: null });
 }
 
-// Whether the comparison is active and what against, or which base a stopped one is
-// waiting on — the only thing that decides it, the marks and the paint being renderings
-// rather than a second copy.
-function setDiff(
-  on: boolean,
-  base: ComparisonBase | null = null,
-  pendingBase: ComparisonBase | null = null,
-  changes: readonly Change[] = NO_CHANGES,
-) {
-  if (!on) {
-    comparing(null);
-    if (pendingBase === null) leavePageMode("changes");
-    diffWordsOf.clear();
-    diffPaired.clear();
-    for (const b of diffMarked) keeps(b, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-    diffMarked.clear();
-  }
-  const current = comparisonState.peek();
-  // Publish after both the selection and its marked DOM have settled.
-  comparisonState.set(
-    Object.freeze({
-      on,
-      base: on ? base : current.base,
-      pendingBase,
-      changes: on ? changes : NO_CHANGES,
-      opened: null,
-    }),
-  );
+// The comparison's one writer: its marks go on the page in place of the ones it stood
+// on, so a block that stays marked across a revision is written once, and the state is
+// published once they have settled. Ending it leaves the page mode it held.
+function compare(next: ComparisonState) {
+  if (next.phase === "off") leavePageMode("changes");
+  const prior = shownReading(comparisonState.peek()).marked;
+  const { marked } = shownReading(next);
+  for (const block of prior)
+    if (!marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  for (const block of marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
+  comparisonState.set(Object.freeze(next));
 }
 
-// The one way a comparison starts, from a row's Compare, from the return notice's Show
-// changes (host/since-seen.js), or from an activation putting back the one it dropped. It states a base rather than toggling
+// The one way a comparison starts, from a row's Compare or from the return notice's Show
+// changes (host/since-seen.js). It states a base rather than toggling
 // one — the toggle is each press's own reading of it. Everything touching the live page
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
@@ -587,8 +621,7 @@ export function showComparison(base: ComparisonBase) {
   // busy. A fast walk then never leaves the last completed base highlighted under focus
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
-  setDiff(false, null, base);
-  comparing(base);
+  compare({ phase: "loading", base });
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -613,8 +646,8 @@ export function changesSince(base: ComparisonBase) {
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
-  if (readAtom(selectedBaseAtom) === null) return;
-  setDiff(false);
+  if (comparisonState.peek().phase === "off") return;
+  compare(OFF);
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
       about: "comparison",
@@ -622,19 +655,16 @@ export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
+// A press names one listed revision, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
 // opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (version: number | null) => {
-  if (version === null) return;
-  const entry = stamped(version);
+export const pressComparison = (revision: number) => {
+  const entry = listed(revision);
   if (!entry) return;
   return readAtom(selectedBaseAtom)?.revision === entry.revision
     ? endComparison()
     : showComparison(revisionBase(entry));
 };
-
-bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
   node: SourceElement | null,
@@ -676,352 +706,493 @@ export function comparisonChanges(
   });
 }
 
-type LocationKeeper = () => ((intent: UserIntent) => unknown) | null;
+// ---------- version travel ----------
 
-export function createVersionController({
-  initialDocument,
-  openThread,
-  midComposition,
-  hasPending,
-  readAndApply,
-  syncLayout,
-  patchLocations,
-  captureQuestionCurrentLocation,
-  restoreQuestionCurrentLocation,
-  // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
-  versionsShown,
-}: {
-  initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;
-  openThread: Parameters<typeof replyDestination>[1];
+// Whether the user asked for the live latest revision over what they are doing: Open
+// latest, the Leaf menu's row for it, or Versions' `l` (`showLatest`). A revision a
+// hold keeps out then waits only on unresolved deliveries (`admitted`), so asking ends
+// the hold, and the page reads its state again (`Versions`, `rereads`). The install it
+// forced spends it, as a load that fails does, after which the lit control asks for a
+// new press.
+const latestAsked = createStateAtom(false);
+
+/** Show the live latest revision: on the live page, install it over what the user is
+ *  doing; from a pinned one, go to the live page. */
+export function showLatest() {
+  if (!runtime.active) return;
+  if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
+  // A reload onto a new Leaf that waits for the user brings the latest page with it.
+  else if (!getService(ServerClient).takeReload() && !runtime.showsActive)
+    latestAsked.set(true);
+}
+
+// A stamped version is historical and always pins. The active working document owns
+// the live root, whether or not that revision has already received a stamp.
+function goVersion(revision: number) {
+  const target = listed(revision);
+  if (!target) return;
+  const url = new URL(pageUrl(target.url.slice(1)));
+  url.searchParams.set("pin", "");
+  location.href = url.href;
+}
+
+/** Show the version a Versions row names: the one shown ends any comparison, the live
+ *  latest installs or opens, and any other opens pinned. */
+export function showVersion(
+  entry: Readonly<{ revision: number; current: boolean; active: boolean }>,
+) {
+  if (entry.current) {
+    endComparison();
+    if (entry.active && !LIVE_ROOT) showLatest();
+  } else if (entry.active) showLatest();
+  else goVersion(entry.revision);
+}
+
+// ---------- live revisions ----------
+
+/** What a revision asks of the chrome above this module, which the root provides
+ *  (application.js): whether the user is mid-gesture in what an install would replace
+ *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
+ *  out again once a revision has drawn (annotations/page-geometry.js), and the page
+ *  question the user works in, to return them to where a revision replaced the control
+ *  they held (records/questions/view.js). The open thread and the reply in it are the
+ *  thread opening's, which outlives the revision (records/thread/destination.js). */
+export type RevisionHostService = Readonly<{
   midComposition: (
-    retains?: (node: Element | null | undefined) => boolean,
-  ) => boolean | undefined;
-  hasPending: (get: AtomRead) => boolean;
-  readAndApply: () => unknown;
-  syncLayout: () => unknown;
-  patchLocations: readonly LocationKeeper[];
+    get: AtomRead,
+    intact?: (node: Element | null | undefined) => boolean,
+  ) => boolean;
+  refreshLayout: () => unknown;
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
-  versionsShown: (get: AtomRead) => boolean;
-}) {
-  bindVersionsShown(versionsShown);
-  // `authoredSource` is the showing revision's `<body>` as authored, in a document of
-  // its own whose `<html>` holds that revision's attributes too.
-  let { authoredHeadNodes, source: authoredSource } = initialDocument;
-  // The delivery root removed when comparing this revision with the next.
-  let authoredRoot = layerRoot(document);
-  const seenAssetRoots: string[] = authoredRoot ? [authoredRoot] : [];
-  let cancelReloadWait: (() => void) | null = null;
+}>;
+export class RevisionHost extends Context.Service<RevisionHost, RevisionHostService>()(
+  "leaf/RevisionHost",
+) {}
 
-  const continuity = createVersionContinuity({
-    openThread,
-    captureQuestionCurrentLocation,
-    restoreQuestionCurrentLocation,
-  });
+// The newest revision's document and its body as Source, loaded and walked once however
+// often its admission is asked, until it draws or fails to load.
+type RevisionSource = Readonly<{
+  doc: Document;
+  nodes: readonly SourceNode[];
+  sheets: ReadonlyMap<Element, HTMLLinkElement>;
+}>;
 
-  // A stamped version is historical and always pins. The active working document owns
-  // the live root, whether or not that revision has already received a stamp.
-  let forceActivation = false;
-  const goVersion = (version: number) => {
-    if (version === runtime.currentStamp) return;
-    const target = stamped(version);
-    if (!target) return;
-    const url = new URL(target.url, location.href);
-    url.searchParams.set("pin", "");
-    location.href = url.href;
-  };
-  const goActive = () => {
-    if (!runtime.active) return;
-    if (LIVE_ROOT) {
-      if (runtime.showsActive) return;
-      forceActivation = true;
-      readAndApply();
-      return;
-    }
-    location.href = PAGE_ROOT ?? "/";
-  };
+// A revision's install, answered by its admission: the document capture adoption takes
+// on, the draw that follows adoption, and the landing after it
+// (host/state-application.js).
+type Install = Readonly<{
+  document: ReturnType<typeof readApplication>["document"];
+  draw: Effect.Effect<void>;
+  land: () => Promise<void>;
+}>;
 
-  // A revision's install in two steps. The capture runs before state application adopts
-  // the reading that speaks for the revision, and returns the document that reading
-  // adopts against; `draw` runs once it has, so a widget the revision inserts first draws
-  // with its adopted state (host/state-application.js). Everything the capture reads of
-  // the page, it reads before the draw changes it.
-  function activateRevision(
-    doc: Document,
-    target: ServedRevision,
-    incomingNodes: readonly SourceNode[],
-  ) {
-    const currentIntent = retainUserIntent();
-    const view = continuity.captureView();
-    const restoreLocations = patchLocations
-      .map((keep) => keep())
-      .filter((restore) => restore !== null);
-    const editingContinuity = continuity.captureEditingContinuity();
-    const comparedFrom = readAtom(selectedBaseAtom);
-    if (comparedFrom !== null) setDiff(false);
-    const live = pageDocument();
-    const outgoing = authoredSource;
-    const outgoingNodes = readPageSource(readAtom);
-    const source = pageDocument(doc);
-    const carry = captureCarry(live, outgoing);
-    const restoreSelection = keepSelectionAcross();
-    const arrivingRoot = layerRoot(doc);
-    if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
-      seenAssetRoots.push(authoredRoot);
-    const plan = planRevision(outgoingNodes, incomingNodes, {
-      held: authoredRoot,
-      arriving: arrivingRoot,
-      pageRoot: PAGE_ROOT,
-      priorRoots: seenAssetRoots,
-    });
-    const prior = readApplication().document;
-    const sourceAuthored = stageAuthoredStates(source);
-    const sourceDescriptors = stageWidgetDescriptors(source, {
-      kind: "page",
-      revision: target.revision,
-    });
-    const nextAuthored = new Map(
-      [...prior.authored].filter(
-        ([id]) => prior.descriptors.get(id)?.document.kind === "thread",
-      ),
-    );
-    for (const [id, value] of sourceAuthored) nextAuthored.set(id, value);
-    // An element the revision keeps keeps the descriptor bound to it for its life.
-    const descriptors = new Map();
-    for (const [id, incoming] of sourceDescriptors) {
-      const liveEl = elementById(id, live);
-      const priorDescriptor = prior.descriptors.get(id);
-      const kept =
-        liveEl &&
-        plan.keeps(liveEl) &&
-        priorDescriptor &&
-        priorDescriptor.tag === liveEl.localName
-          ? priorDescriptor
-          : null;
-      descriptors.set(id, kept ?? incoming);
-    }
-    for (const [id, descriptor] of prior.descriptors)
-      if (descriptor.document.kind === "thread") descriptors.set(id, descriptor);
-    let restoreCarryScroll = () => {};
-    return {
-      document: {
-        ...prior,
-        revision: target.revision,
-        stamp: target.version ?? null,
-        authored: nextAuthored,
-        descriptors,
-      },
-      draw: async () => {
-        dropRevisionDocument(target.revision);
-        drawDescriptors(sourceDescriptors);
-        // The document root's head writes `<html>`'s `lang` and `dir` from the values
-        // the revision publishes below (document-root.js), and puts the author's
-        // values back each time it writes, so a value a page script set there stands
-        // only until then. The head's marker (`HtmlHead.marker`), which delivery
-        // writes on every revision and the head rewrites with what it holds, is the
-        // head's too, so no revision writes it.
-        reviseAttributes(
-          document.documentElement,
-          outgoing.ownerDocument.documentElement,
-          doc.documentElement,
-          ["lang", "dir", HtmlHead.marker],
+/** The answer a state's admission gives at the commit: the revision an install leaves
+ *  showing and the install, or null while the move waits. */
+export type Admission = () => Readonly<{
+  revision: number;
+  install: () => Install | Promise<never>;
+}> | null;
+
+export type VersionsService = Readonly<{
+  /** The move a state asks of the live root, prepared ahead of the commit that makes it,
+   *  or null where there is none to follow. */
+  prepareActivation: (state: CompletedState) => Effect.Effect<Admission | null>;
+  /** Each time the page should read its state again for a revision waiting to install:
+   *  its hold has ended, or the user asked for the latest over it. */
+  rereads: Stream.Stream<void>;
+  installArrival: ReturnType<typeof createVersionContinuity>["installArrival"];
+  /** Where the user stands, as a departure records it (records/history.js). */
+  captureView: ReturnType<typeof createVersionContinuity>["captureView"];
+  /** What a departure carries of the page's controls (records/history.js). */
+  captureControls: () => ReturnType<
+    ReturnType<typeof createVersionContinuity>["departing"]
+  >;
+}>;
+
+/** Version travel and live revisions for as long as the document's root stands: each
+ *  state's admission of a newer revision (`prepareActivation`), which state application
+ *  commits (host/state-application.js); the reads a revision kept out asks for as its
+ *  hold ends (`rereads`), which the state feed makes (host/state-feed.js); and the
+ *  document's arrival and departure (features/version-continuity.js), which the page's
+ *  startup and history run (page-startup.js). */
+export class Versions extends Context.Service<Versions, VersionsService>()(
+  "leaf/Versions",
+) {
+  static readonly layer = (initialDocument: InitialDocument) =>
+    Layer.effect(
+      Versions,
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const host = yield* RevisionHost;
+        const notifications = yield* Notifications;
+        const serverClient = yield* ServerClient;
+        const { edited } = yield* UserInputs;
+        const continuity = createVersionContinuity({
+          host,
+          serverClient,
+          edited,
+          signal: yield* Effect.abortSignal,
+        });
+        yield* Atom.mount(
+          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
         );
-        reviseAttributes(document.body, outgoing, source);
-        keeps(
-          document.documentElement,
-          "data-lf-layout",
-          doc.documentElement.getAttribute("data-lf-layout"),
-        );
-        authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
-        const region = attachApplicationPresentation("document:revision");
-        try {
-          const ticket = region.present();
-          documentRuntime.registry.set(
-            authoredRootAtom,
-            authoredRootOf(doc.documentElement),
+
+        // The revision showing, as its author wrote it: `<body>` in a document of its own
+        // whose `<html>` holds that revision's attributes too (`source`), the head's
+        // nodes it brought (`headNodes`), and the delivery root removed when comparing
+        // it with the next (`root`), beside every root a revision has been served from.
+        let shown = {
+          source: initialDocument.source,
+          headNodes: initialDocument.authoredHeadNodes,
+          root: layerRoot(document),
+        };
+        const seenAssetRoots: string[] = shown.root ? [shown.root] : [];
+        // The newest revision's document, loading or loaded (`RevisionSource`).
+        let arriving: {
+          revision: number;
+          scope: Scope.Closeable;
+          source: Fiber.Fiber<RevisionSource>;
+        } | null = null;
+        const serviceScope = yield* Effect.scope;
+        const loadSheet = Effect.fn(function* (link: HTMLLinkElement) {
+          const sheet = yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const sheet = document.importNode(link, true);
+              sheet.media = "not all";
+              document.head.append(sheet);
+              return sheet;
+            }),
+            (sheet, exit) =>
+              Exit.isFailure(exit) ? Effect.sync(() => sheet.remove()) : Effect.void,
           );
-          documentRuntime.registry.set(pageSourceAtom, plan.nodes);
-          await afterDraw(() => {});
-          ticket.resolve(undefined);
-          await ticket.ready;
-          placeAgain();
-        } finally {
-          region.disconnect();
-        }
-        restoreSelection();
-        restoreCarryScroll = restoreCarry(
-          carry.records,
-          carry.held,
-          currentIntent.handoff,
-        );
-        authoredSource = source;
-        authoredRoot = arrivingRoot;
-      },
-      land: () =>
-        continuity.landContinuity(async () => {
-          continuity.releaseHolds();
-          settleDocumentLayout();
-          syncLayout();
-          if (currentIntent()) {
-            continuity.restoreView(view, currentIntent);
-            restoreCarryScroll();
-            for (const restore of restoreLocations)
-              void continuity.landContinuity(() => restore(currentIntent));
-            await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
-          }
-          if (comparedFrom !== null) showComparison(comparedFrom);
-          const widgets = readApplication().effective.widgets;
-          const outgoingSource = paintedSource(outgoingNodes, widgets);
-          const current = paintedSource(readPageSource(readAtom), widgets);
-          for (const block of changedSince(outgoingSource, current).changed)
-            backgroundFlash(block);
-          getService(Notifications).notice(`Updated to ${target.label}`, {
-            background: true,
-            about: "update",
+          yield* Effect.callback<void>((resume) => {
+            for (const ended of ["load", "error"])
+              sheet.addEventListener(ended, () => resume(Effect.void), { once: true });
           });
-          getService(Notifications).gesture("version");
-        }),
-    };
-  }
+          return [link, sheet] as const;
+        });
+        const loadRevision = Effect.fn(function* (url: string) {
+          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const source = pageDocument(doc);
+          warmWidgetModules(source);
+          const nodes = buildPageSource(source);
+          const held = [...shown.headNodes];
+          const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
+          const sheets = yield* Effect.forEach(
+            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+            loadSheet,
+            { concurrency: "unbounded" },
+          );
+          return { doc, nodes, sheets: new Map(sheets) };
+        });
+        const revisionSource = Effect.fn(function* (revision: ServedRevision) {
+          if (arriving?.revision === revision.revision) return arriving.source;
+          const older = arriving?.scope;
+          const scope = yield* Scope.fork(serviceScope);
+          const source = yield* loadRevision(revision.url).pipe(
+            Effect.onError((cause) => {
+              if (arriving?.scope === scope) arriving = null;
+              return Scope.close(scope, Exit.failCause(cause));
+            }),
+            Scope.provide(scope),
+            Effect.forkIn(scope),
+          );
+          arriving = { revision: revision.revision, scope, source };
+          if (older) yield* Scope.close(older, Exit.interrupt());
+          return source;
+        });
+        // The hold the newest revision waits on, whose end `rereads` follows.
+        const heldBy = Atom.make<Atom.Atom<boolean> | null>(null).pipe(Atom.keepAlive);
 
-  // The move a state asks of the live root, prepared ahead of the commit that makes it.
-  // Null where there is nothing to follow — no newer revision, or a document that failed
-  // to load, which is reported; the commit's own render then lights the chip as the way
-  // to try again. A new package selection arrives here as a revision whose executable
-  // changed, since the server answers this tab in its revision's layer (http.py,
-  // `_named_layer`); only one this Leaf can no longer admit input against is refused
-  // instead, as one whose packages were installed or copied anew is, and the refusal's
-  // probe of the document source reloads it at once (transport/server-client.js,
-  // `sourceMovedOn`).
-  // Whether the move happens now is asked at the commit: an unresolved delivery or
-  // `midComposition` defers it, unless the chip was pressed (goActive)
-  // — the one override, spent by the install it forced or by a load that failed, after
-  // which the lit chip asks for a new press.
-  async function prepareActivation(state: ServedReading) {
-    const target = state.active;
-    if (
-      !LIVE_ROOT ||
-      !target ||
-      runtime.currentRevision === null ||
-      target.revision <= runtime.currentRevision
-    ) {
-      cancelReloadWait?.();
-      cancelReloadWait = null;
-      return null;
-    }
-    const activates = (retains: Parameters<typeof midComposition>[0] = undefined) =>
-      runtime.currentRevision !== null &&
-      target.revision > runtime.currentRevision &&
-      !hasPending(readAtom) &&
-      (!midComposition(retains) || forceActivation);
-    // The revision either install leaves this document showing. State application reads
-    // it to judge the answer before the install edits anything, and adopts the answer
-    // against it afterwards, so the document's revision and the state that speaks for it
-    // become current in one reading.
-    if (!servedExecutable || target.executable !== servedExecutable)
-      return {
-        revision: target.revision,
-        activates: () => {
-          const ready = activates() && (forceActivation || !isTyping());
-          if (
-            !ready &&
-            !forceActivation &&
-            isTyping() &&
-            runtime.currentRevision !== null &&
-            target.revision > runtime.currentRevision &&
-            !cancelReloadWait
-          ) {
-            cancelReloadWait = whenNotTyping(() => {
-              cancelReloadWait = null;
-              if (!runtime.showsActive) readAndApply();
-            });
+        // A revision's install in two steps. The capture runs before state application
+        // adopts the reading that speaks for the revision, and returns the document that
+        // reading adopts against; `draw` runs once it has, so a widget the revision
+        // inserts first draws with its adopted state (host/state-application.js).
+        // Everything the capture reads of the page, it reads before the draw changes it.
+        function activateRevision(
+          { doc, sheets }: RevisionSource,
+          target: ServedRevision,
+          plan: RevisionPlan,
+        ): Install {
+          latestAsked.set(false);
+          const currentIntent = retainUserIntent();
+          const view = continuity.captureView();
+          const editingContinuity = continuity.captureEditingContinuity();
+          const live = pageDocument();
+          const outgoing = shown;
+          const outgoingNodes = registry.get(pageSourceAtom);
+          const source = pageDocument(doc);
+          const carry = captureCarry(live, outgoing.source);
+          const restoreSelection = keepSelectionAcross();
+          if (outgoing.root && !seenAssetRoots.includes(outgoing.root))
+            seenAssetRoots.push(outgoing.root);
+          const prior = readApplication().document;
+          const sourceAuthored = stageAuthoredStates(source);
+          const sourceDescriptors = stageWidgetDescriptors(source, {
+            kind: "page",
+            revision: target.revision,
+          });
+          const nextAuthored = new Map(
+            [...prior.authored].filter(
+              ([id]) => prior.descriptors.get(id)?.document.kind === "thread",
+            ),
+          );
+          for (const [id, value] of sourceAuthored) nextAuthored.set(id, value);
+          // An element the revision keeps keeps the descriptor bound to it for its life.
+          const descriptors = new Map();
+          for (const [id, incoming] of sourceDescriptors) {
+            const liveEl = elementById(id, live);
+            const priorDescriptor = prior.descriptors.get(id);
+            const kept =
+              liveEl &&
+              plan.keeps(liveEl) &&
+              priorDescriptor &&
+              priorDescriptor.tag === liveEl.localName
+                ? priorDescriptor
+                : null;
+            descriptors.set(id, kept ?? incoming);
           }
-          return ready;
-        },
-        install: () => {
-          cancelReloadWait?.();
-          cancelReloadWait = null;
-          return reloadInto(target);
-        },
-      };
-    let doc: Document;
-    let source: HTMLElement;
-    let incomingNodes: readonly SourceNode[];
-    const outgoingNodes = readPageSource(readAtom);
-    try {
-      doc = await revisionDocument(target);
-      source = pageDocument(doc);
-      warmWidgetModules(source);
-      incomingNodes = buildPageSource(source);
-    } catch (error) {
-      forceActivation = false;
-      getService(ServerClient).reportPageError(
-        error,
-        `revision ${target.revision} failed to load`,
-      );
-      return null;
-    }
-    return {
-      revision: target.revision,
-      activates: () =>
-        activates(
-          (node) =>
-            readAtom(selectedBaseAtom) === null &&
-            retains(outgoingNodes, incomingNodes, node, {
-              held: authoredRoot,
+          for (const [id, descriptor] of prior.descriptors)
+            if (descriptor.document.kind === "thread") descriptors.set(id, descriptor);
+          let restoreCarryScroll = () => {};
+          return {
+            document: {
+              ...prior,
+              revision: target.revision,
+              stamp: target.version ?? null,
+              authored: nextAuthored,
+              descriptors,
+            },
+            draw: Effect.gen(function* () {
+              if (arriving?.revision === target.revision) {
+                const { scope } = arriving;
+                arriving = null;
+                yield* Scope.close(scope, Exit.void);
+              }
+              drawDescriptors(sourceDescriptors);
+              // The document root's head writes `<html>`'s `lang` and `dir` from the
+              // values the revision publishes below (document-root.js), and puts the
+              // author's values back each time it writes, so a value a page script set
+              // there stands only until then. The head's marker (`HtmlHead.marker`),
+              // which delivery writes on every revision and the head rewrites with what
+              // it holds, is the head's too, so no revision writes it.
+              reviseAttributes(
+                document.documentElement,
+                outgoing.source.ownerDocument.documentElement,
+                doc.documentElement,
+                ["lang", "dir", HtmlHead.marker],
+              );
+              reviseAttributes(document.body, outgoing.source, source);
+              keeps(
+                document.documentElement,
+                "data-lf-layout",
+                doc.documentElement.getAttribute("data-lf-layout"),
+              );
+              shown = {
+                ...outgoing,
+                headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
+              };
+              // The revision holds its region until the root says it has drawn the
+              // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
+              // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
+              // restores below put the reader back before that draw paints; Effect's
+              // default Scheduler resumes in a later task, and a frame between shows the
+              // revised page out of place.
+              const release = attachApplicationPresentation("document:revision");
+              yield* Effect.gen(function* () {
+                registry.set(authoredRootAtom, authoredRootOf(doc.documentElement));
+                registry.set(pageSourceAtom, plan.nodes);
+                yield* Atom.toStream(pageSourceDrawn.atom).pipe(
+                  Stream.filter((drawn) => drawn === plan.nodes),
+                  Stream.runHead,
+                );
+                placeAgain();
+              }).pipe(
+                Effect.ensuring(Effect.sync(release)),
+                Effect.provideService(Scheduler.Scheduler, syncScheduler),
+                Effect.provideService(AtomRegistry.AtomRegistry, registry),
+              );
+              restoreSelection();
+              restoreCarryScroll = restoreCarry(
+                carry.records,
+                carry.held,
+                currentIntent.handoff,
+              );
+              shown = { ...shown, source, root: layerRoot(doc) };
+            }),
+            land: () =>
+              continuity.landContinuity(async () => {
+                continuity.releaseHolds();
+                settleDocumentLayout();
+                host.refreshLayout();
+                if (currentIntent()) {
+                  continuity.restoreView(view, currentIntent);
+                  restoreCarryScroll();
+                  await continuity.restoreEditingContinuity(
+                    editingContinuity,
+                    currentIntent,
+                  );
+                }
+                const widgets = readApplication().effective.widgets;
+                const outgoingSource = paintedSource(outgoingNodes, widgets);
+                const current = paintedSource(registry.get(pageSourceAtom), widgets);
+                for (const block of changedSince(outgoingSource, current).changed)
+                  if (!ownRange(block)) backgroundFlash(block);
+                notifications.notice("Page updated", {
+                  background: true,
+                  about: "update",
+                });
+                notifications.gesture("version");
+              }),
+          };
+        }
+
+        // Changed executable identity requires a fresh document.
+        const reloadInto = (target: ServedRevision) => {
+          latestAsked.set(false);
+          const marked = new URL(location.href);
+          marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
+          reloadAt(marked);
+          // The new document owns the continuation. Keeping this activation pending
+          // prevents the old realm from applying state while navigation commits.
+          return new Promise<never>(() => {});
+        };
+
+        // The move a state asks of the live root, prepared ahead of the commit that
+        // makes it: its admission, which answers the install and the revision that
+        // leaves this document showing, or null while the move waits. State
+        // application judges the answer against that revision before the install edits
+        // anything, and adopts it against the revision afterwards, so the document's
+        // revision and the state that speaks for it become current in one reading
+        // (host/state-application.js).
+        // Null where there is nothing to follow — no newer revision, or a document that
+        // failed to load, which is reported; the commit's own render then lights the
+        // chip as the way to try again. A new package selection arrives here as a
+        // revision whose executable changed, since the server answers this tab in its
+        // revision's layer (http.py, `_named_layer`). Where a package of that layer was
+        // installed or copied anew, this page can't read the answer, and the probe of
+        // the document source has it reload (transport/server-client.js,
+        // `sourceMovedOn`).
+        // Whether the move happens now is asked at the commit: an unresolved delivery
+        // holds it, and so does what the user is doing (`engaged`), unless they asked
+        // for the latest (`latestAsked`). The hold that keeps it out is the reading
+        // `heldBy` names. The page's first answer, applied before the root draws, can name
+        // a newer revision than its document, as on Back to one the browser stored. An
+        // install changes a drawn page, so that revision waits for the root's first draw.
+        const undrawn = Atom.make((get) => get(pageSourceDrawn.atom) === null);
+        const prepareActivation = Effect.fn(function* (state: CompletedState) {
+          const target = state.active;
+          if (
+            !LIVE_ROOT ||
+            !target ||
+            runtime.currentRevision === null ||
+            target.revision <= runtime.currentRevision
+          ) {
+            registry.set(heldBy, null);
+            return null;
+          }
+          if (registry.get(undrawn)) {
+            registry.set(heldBy, undrawn);
+            return null;
+          }
+          // An answer a newer one has overtaken is dropped at the commit, so it says
+          // nothing of what the newest revision waits on.
+          const admitted =
+            <T>(engaged: (get: AtomRead) => boolean, install: () => T) =>
+            () => {
+              if (
+                runtime.currentRevision === null ||
+                target.revision <= runtime.currentRevision ||
+                applicationState.overtaken(state)
+              )
+                return null;
+              const hold = Atom.make(
+                (get) =>
+                  get(runtimeAtoms.unresolved).length > 0 ||
+                  (!get(latestAsked.atom) && engaged(get)),
+              );
+              const holds = registry.get(hold);
+              registry.set(heldBy, holds ? hold : null);
+              return holds ? null : { revision: target.revision, install };
+            };
+          if (!servedExecutable || target.executable !== servedExecutable)
+            return admitted(
+              (get) => host.midComposition(get) || midUse(get),
+              () => reloadInto(target),
+            );
+          const superseded = () => (arriving?.revision ?? 0) > target.revision;
+          if (superseded()) return null;
+          const exit = yield* Fiber.await(yield* revisionSource(target));
+          if (Exit.isFailure(exit)) {
+            if (superseded()) return null;
+            serverClient.reportPageError(
+              Cause.squash(exit.cause),
+              `revision ${target.revision} failed to load`,
+            );
+            // An answer a newer one has overtaken says nothing of what the newest
+            // revision waits on, nor of what the user asked for it.
+            if (applicationState.overtaken(state)) return null;
+            latestAsked.set(false);
+            // The load goes again as the clock next ticks, or as the user asks for the
+            // latest.
+            const failedAt = registry.get(Clock.atom);
+            registry.set(
+              heldBy,
+              Atom.make(
+                (get) => get(Clock.atom) === failedAt && !get(latestAsked.atom),
+              ),
+            );
+            return null;
+          }
+          const loaded = exit.value;
+          const { doc, nodes } = loaded;
+          // Admission and install run in one serialized step (host/state-application.js,
+          // `runSerialized`), so the plan made as admission is asked is the one the
+          // install draws.
+          return () => {
+            if (superseded()) return null;
+            const plan = planRevision(registry.get(pageSourceAtom), nodes, {
+              held: shown.root,
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
-            }),
-        ),
-      install: () => {
-        cancelReloadWait?.();
-        cancelReloadWait = null;
-        forceActivation = false;
-        return activateRevision(doc, target, incomingNodes);
-      },
-    };
-  }
+            });
+            return admitted(
+              (get) => host.midComposition(get, plan.intact),
+              () => activateRevision(loaded, target, plan),
+            )();
+          };
+        });
 
-  // Changed executable identity requires a fresh document.
-  const reloadInto = (target: ServedRevision) => {
-    forceActivation = false;
-    const marked = new URL(location.href);
-    marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-    reloadAt(marked);
-    // The new document owns the continuation. Keeping this activation pending
-    // prevents the old realm from applying state while navigation commits.
-    return new Promise<never>(() => {});
-  };
+        // A revision a hold keeps out installs as the hold ends: the page reads and
+        // applies its state again, whose admission reads the candidate's hold afresh
+        // (`admitted`). The state is a fresh answer, since adopting one sets the page's
+        // clock by it (host/state-application.js), and the answer in hand is as old as
+        // the hold. The hold is read as each move of it is delivered, once the script
+        // that moved it has ended, so focus a script passes through on its way to
+        // another editor ends none (dom/focus.js, `onCurrentLocation`).
+        const rereads = Atom.toStream(heldBy).pipe(
+          Stream.switchMap((hold) =>
+            hold === null
+              ? Stream.empty
+              : Atom.toStream(hold).pipe(
+                  Stream.filter(() => !registry.get(hold)),
+                  Stream.take(1),
+                ),
+          ),
+          Stream.as(undefined),
+          Stream.provideService(AtomRegistry.AtomRegistry, registry),
+        );
 
-  // The picker's commands, and its failed save's error, for as long as a live page's
-  // root stands.
-  const layer = Layer.merge(
-    holdFailedSave,
-    Layer.effectDiscard(
-      registered(() =>
-        versionPicker.configure({
-          activate: (entry) => {
-            if (entry.current) {
-              if (readAtom(selectedBaseAtom) !== null) endComparison();
-              if (entry.active && !LIVE_ROOT) goActive();
-              return;
-            }
-            if (entry.active) goActive();
-            else if (entry.version !== null) goVersion(entry.version);
-          },
-          compare: pressComparison,
-          latest: goActive,
-        }),
-      ),
-    ),
-  );
-
-  return {
-    prepareActivation,
-    installArrival: continuity.installArrival,
-    captureControls: () =>
-      continuity.departing(pageState(pageDocument(), authoredSource)),
-    layer,
-  };
+        return {
+          prepareActivation,
+          rereads,
+          installArrival: continuity.installArrival,
+          captureView: continuity.captureView,
+          captureControls: () =>
+            continuity.departing(pageState(pageDocument(), shown.source)),
+        };
+      }),
+    );
 }

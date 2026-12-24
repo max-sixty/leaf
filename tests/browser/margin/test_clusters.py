@@ -21,6 +21,7 @@ from render_harness import (
     consume_browser_errors,
     http_error_console,
     leaf_page,
+    margin_control,
     margins_laid_out,
     open_page,
     panel_field,
@@ -534,6 +535,7 @@ def test_a_print_preview_leaves_the_clusters_as_it_found_them(browser, serve):
     )
 
     page.emulate_media(media="print")
+    render_probes_model.rendered(page)
     append_carried_log_record(serve.page_dir, COMMENT_ON_SECOND_SUGGESTION)
     told(page)
     assert page.evaluate(CLUSTER_SHAPE) == shape
@@ -849,8 +851,11 @@ def test_a_contribution_registered_again_keeps_its_user_on_its_one_control(
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
     margin_clusters.offer_again(page)
-    control = page.locator('[data-lf-margin-for="spot"] [data-lf-margin-entry-key=act]')
-    control.focus()
+    row = page.locator('[data-lf-margin-for="spot"]')
+    # The browser ignores focus() on a control the margin hasn't placed yet, which it
+    # keeps hidden, so focus the control once it shows.
+    margin_control(row, "again", "act").focus()
+    control = margin_control(row, "again", "act", visible=False)
     expect(control).to_be_focused()
     margin_clusters.offer_again(page)
     expect(control).to_have_count(1)

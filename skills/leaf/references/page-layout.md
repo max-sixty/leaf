@@ -143,7 +143,8 @@ Keep each region's primary evidence and active decision visible on a ~720px-tall
 window (`authoring-on-me.md`, "On the page"). While the workspace is full-height, a
 workspace or pane `<footer>` stays pinned as long bodies scroll, a non-pane body scrolls
 as a whole (`overflow: auto`), stacked pane rows share the remaining height
-(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. When the
+(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. A pane
+too short for its footer and a line of its body scrolls as a whole too. When the
 workspace flows, panes grow with content.
 
 For a queue of items decided one at a time, make the body a side-list view holder (such as
@@ -167,12 +168,12 @@ end, for a log or live stream. Set its height with `max-block-size` or `--lf-bou
 comments on.
 
 `data-width` widens a block on a column page, overriding its widget default; put it on
-the block itself (`table`, `lf-code`, playground). Leaf widens the block through its own
-width and inline margins, so set neither in page CSS (even `inline-size: 100%` holds it
-to the column's width), and space it with `margin-block`:
+the block itself (`table`, playground). Leaf widens the block through its own width and
+inline margins, so set neither in page CSS (even `inline-size: 100%` holds it to the
+column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
-  `--lf-wide` (good for an `lf-code` listing or 3 option cards).
+  `--lf-wide` (good for 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
   boards, large drawings, or playgrounds).
 
@@ -180,14 +181,12 @@ Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<det
 around an `available`-width child, because `data-width="wide"` on the wrapper stops
 breakout pass-through and caps the child at `wide`.
 
-Without a `data-width`, a `table` in the column or a flow widens to what its columns need
-and a `pre` to its longest line, up to `wide`, so neither needs `data-width="wide"`.
-`data-width="available"` lets a table keep the prose's start edge and widen toward the
-end edge past `wide`, up to the full available margin. Breakout
+Without a `data-width`, a `table` in the column or a flow widens to what its columns
+need, and a `pre` or `lf-code` to its longest line, up to `wide`, so none needs
+`data-width="wide"`. `data-width="available"` lets a table keep the prose's start edge
+and widen toward the end edge past `wide`, up to the full available margin. Breakout
 follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
-
-A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 

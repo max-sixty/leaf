@@ -1,173 +1,90 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Shape a release query</title>
+    <title>Find another Earth</title>
     <meta
       name="description"
-      content="Choose releases for a report: add filters, check the matching rows, and ask the agent to build the query."
+      content="Narrow 5,840 planets by size, sunlight, distance and star, see what each filter would leave before you press it, and ask the agent about exactly the planets showing."
     />
-    <style>
-      lf-release-query-explorer {
-        display: grid;
-        gap: var(--lf-sp-3);
-        min-width: 0;
-      }
-
-      .query-toolbar,
-      .query-row,
-      .query-row-actions {
-        display: flex;
-        flex-wrap: wrap;
-        /* Wrapped rows keep each button's reach, which stands past its face
-           under a finger, clear of the row above it. */
-        gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
-        align-items: center;
-      }
-
-      .query-toolbar {
-        justify-content: space-between;
-      }
-
-      .query-row {
-        --lf-block-frame: 1;
-        padding: var(--lf-sp-2);
-        border: 1px solid var(--lf-border);
-        border-radius: var(--lf-r-s);
-        background: var(--lf-card);
-      }
-
-      .query-row > label {
-        display: grid;
-        gap: var(--lf-sp-1);
-        min-width: 8rem;
-        color: var(--lf-ink-2);
-        font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
-      }
-
-      .query-row-actions {
-        margin-inline-start: auto;
-      }
-
-      .query-result-count {
-        margin: 0;
-        color: var(--lf-ink-2);
-        font: 650 var(--lf-t-5) / 1.3 var(--lf-sans);
-      }
-
-      /* A table on the stage takes the stage's width; its frame scrolls it when the
-         stage is narrower than its columns. Custom widgets render inside `[data-lf-gen]`,
-         where the theme's flow face stops, so the explorer styles its own table cells. */
-      .query-results {
-        display: table;
-        table-layout: fixed;
-        width: 100%;
-        border-collapse: collapse;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .query-results :is(th, td) {
-        padding: var(--lf-sp-2) var(--lf-sp-3);
-        border-bottom: 1px solid var(--lf-rule);
-        vertical-align: top;
-      }
-
-      .query-results :is(th, td):not([align]) {
-        text-align: start;
-      }
-
-      .query-results tr > :first-child {
-        padding-inline-start: 0;
-      }
-
-      .query-results tr > :last-child {
-        padding-inline-end: 0;
-      }
-
-      .query-results th {
-        color: var(--lf-muted);
-        font-size: var(--lf-t-working-label);
-        font-weight: 600;
-        border-bottom-color: var(--lf-border);
-      }
-
-      .query-table-frame {
-        min-width: 0;
-        overflow-x: auto;
-        padding-bottom: 15px;
-        --lf-block-frame: 1;
-      }
-
-      /* On a phone the filters stay short enough that their result shows below them
-         on the first screen, so a change to a filter shows what it matched without a
-         scroll. A filter's three fields share one line down to a 360px window: each
-         select is as wide as its longest option, with the fields' side padding at the
-         smaller step. In a narrower window the value wraps to a line of its own. The
-         buttons take the next line. The table's columns size to their words, since
-         equal columns split words below a 355px window. */
-      @media (width <= 42rem) {
-        .query-row > label {
-          flex: 1 1 auto;
-          grid-template-columns: minmax(0, 1fr);
-          min-width: 0;
-        }
-
-        .query-row > label input {
-          padding-inline: var(--lf-sp-2);
-        }
-
-        .query-row > label select {
-          padding-inline-start: var(--lf-sp-2);
-        }
-
-        .query-row > .query-value {
-          flex-basis: 5rem;
-        }
-
-        .query-row-actions {
-          flex: 1 1 100%;
-          margin-inline-start: 0;
-        }
-
-        .query-results {
-          table-layout: auto;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/page/explorer.css" />
   </head>
   <body>
-    <main class="layout-workspace" id="release-query-workspace">
-      <header><h1>Shape a release query</h1></header>
-      <lf-group
-        id="release-query-ask"
-        label="Which release query should the agent build?"
-      >
-        <h2>Which release query should the agent build?</h2>
-        <lf-playground
-          id="release-query-playground"
-          contract="data-explorer-values"
-          submit-label="Build query"
-        >
-          <aside>
-            <label id="limit"
-              >Maximum results
-              <input type="range" name="limit" min="1" max="6" value="4"
-            /></label>
-          </aside>
-          <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
-            <lf-playground-setting for="limit" value="4"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
-            <lf-playground-setting for="limit" value="6"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-release-query-explorer
-            id="release-query-explorer"
-          ></lf-release-query-explorer>
-          <lf-playground-output id="release-query-instruction">
-            Implement the default release query in <code>release-report.sql</code> and
-            show the query plus its result-table test.
-          </lf-playground-output>
-        </lf-playground>
-      </lf-group>
+    <main id="explorer">
+      <header id="explorer-top">
+        <h1>Find another Earth</h1>
+        <p id="explorer-lede">
+          5,840 planets around other stars.
+          <a href="#planets:size=0.8..1.25&amp;light=0.25..1.6">Twelve</a> are 0.8 to
+          1.25 times Earth’s size and get 0.25 to 1.6 times its sunlight. Planets like
+          ours are among the hardest to find.
+        </p>
+      </header>
+      <lf-planet-explorer id="planets" source="planets">
+        <div class="chart">
+          <div class="plot">
+            <span class="axis axis-y">Size, × Earth</span>
+            <span class="axis axis-x">Sunlight it gets, × Earth’s</span>
+          </div>
+        </div>
+        <div class="summary">
+          <div class="showing">
+            <p class="count"><strong>5,840</strong> planets</p>
+          </div>
+        </div>
+        <div class="filters">
+          <div class="filter name"><b class="sort">Planet</b></div>
+          <div class="filter facet"><b class="sort">Star color</b></div>
+          <div class="filter range">
+            <b class="sort">Size</b><span class="reading">× Earth</span>
+            <div class="bars"></div>
+            <p class="ticks"></p>
+          </div>
+          <div class="filter range">
+            <b class="sort">Sunlight</b><span class="reading">× Earth’s</span>
+            <div class="bars"></div>
+            <p class="ticks"></p>
+          </div>
+          <div class="filter range">
+            <b class="sort">Distance</b><span class="reading">light-years</span>
+            <div class="bars"></div>
+            <p class="ticks"></p>
+          </div>
+          <div class="filter range">
+            <b class="sort">Orbit</b><span class="reading">days</span>
+            <div class="bars"></div>
+            <p class="ticks"></p>
+          </div>
+          <div class="filter range">
+            <b class="sort">Found</b><span class="reading"></span>
+            <div class="bars"></div>
+            <p class="ticks"></p>
+          </div>
+          <div class="filter facet"><b class="sort">Found by</b></div>
+        </div>
+      </lf-planet-explorer>
+      <footer id="explorer-about">
+        <p>
+          Data:
+          <a href="https://exoplanet.eu/catalog/"
+            >Encyclopaedia of exoplanetary systems</a
+          >, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, read
+          on 21 December 2026.
+        </p>
+        <details id="explorer-numbers">
+          <summary>How the numbers were made</summary>
+          <p>
+            The catalog holds 7,091 confirmed planets of up to 13 Jupiter masses. This
+            page has the 5,840 whose size, sunlight, distance, orbit and star are all
+            known. Where only a planet’s mass is known, as for 980 of them, its size is
+            estimated by
+            <a href="https://doi.org/10.3847/1538-4357/834/1/17"
+              >Chen and Kipping’s relation</a
+            >, which puts every giant at 12 to 14 times Earth’s size: the band across
+            the top of the chart. Sunlight is worked out from the star’s size and
+            temperature and the planet’s distance from it.
+          </p>
+        </details>
+      </footer>
     </main>
   </body>
 </html>

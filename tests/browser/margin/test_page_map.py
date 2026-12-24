@@ -817,9 +817,7 @@ def test_g_shift_m_exposes_dense_suggestion_verdicts_as_real_buttons(browser, se
     )
     expect(search).to_be_focused()
     expect(dialog.locator(".lf-page-map-group:visible")).to_have_count(0)
-    expect(
-        dialog.get_by_text("No matching actions, statuses or locations")
-    ).to_be_visible()
+    expect(dialog.get_by_text("Nothing matches.")).to_be_visible()
     page.evaluate(
         """() => {
           const passage = document.querySelector('#bg-neighbors');
@@ -984,7 +982,7 @@ def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
     )
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
-    origin = page.get_by_role("button", name=re.compile(r"^Show Reported state · "))
+    origin = page.get_by_role("button", name=re.compile(r"^Show Agent's change · "))
     origin.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#t-mounts")).to_be_focused()

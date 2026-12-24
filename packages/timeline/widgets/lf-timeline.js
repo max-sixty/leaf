@@ -2,15 +2,18 @@
  * (runtime/effect-widget.js) from the authored lanes, which Seat renders inert until
  * the module loads and replaces with the drawing.
  *
- * Previous and Next, the Left and Right arrows, Home and End, a row of the step list
- * and a press on a mark all set the step. The step is tab-local view state, the
- * Model's `current`, never a page event: two readers stepping the same page don't
- * disagree about anything Leaf records. It is kept for the tab (`members`) by the
- * time it stands at, so a revision that adds a step before it keeps the reader at
- * the same moment. A step moves only the playhead, which stands at its new time at
- * once, since a reader steps in runs and a held arrow repeats (browser/AGENTS.md,
- * "Motion is brief and keeps the user oriented"); every other box keeps its place. A step
- * by Previous, Next, Home or End is said aloud (`Announce`).
+ * It opens whole: every mark is filled and no playhead stands. Previous and Next, the
+ * Left and Right arrows, Home and End, a row of the step list and a press on a mark all
+ * set the step. Next goes from the whole picture to the first step, and Previous from
+ * the first step back to the whole picture. The step is tab-local view state, the
+ * Model's `time`, never a page event: two readers stepping the same page don't
+ * disagree about anything Leaf records. It is kept for the tab (`kept`) by the time it
+ * stands at, so a revision that adds a step before it keeps the reader at the same
+ * moment, and one that removes that moment shows the whole picture. A step moves only
+ * the playhead, which stands at its new time at once, since a reader steps in runs and
+ * a held arrow repeats (browser/AGENTS.md, "Motion is brief and keeps the user
+ * oriented"); every other box keeps its place. A step by Previous, Next, Home or End is
+ * said aloud (`Announce`).
  *
  * Each event is a visual part `event:<id>`, so a comment names the event however the
  * layout changes. Following a comment to an event steps to it.
@@ -30,7 +33,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -92,6 +94,7 @@ import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 
 
+
 // Runs, lanes and events refer to one another by their index in the reading.
 
 
@@ -118,6 +121,11 @@ const attrOf = (
   name        ,
 )                => (attrs && Object.hasOwn(attrs, name) ? attrs[name]  : null);
 
+const lengthOf = (ms        ) => elapsed(ms < 60_000 ? Number(ms.toPrecision(3)) : ms);
+
+const wholeLabel = ({ label, length }               ) =>
+  length === null ? label : `${label} · ${length}`;
+
 /** Authored runs, lanes and events, from the widget's `{ attrs, children }` props, become
  *  the timeline's one ordered reading. */
 export function readTimeline(source
@@ -133,33 +141,44 @@ export function readTimeline(source
   const readLane = (lane               , run               ) => {
     const index = lanes.length;
     const label = attrOf(lane.attrs, "label") ?? "";
-    const held           = [];
+    const first = events.length;
     for (const event of elements(lane.children)) {
       if (event.tag !== "lf-event") continue;
       const id = event.attrs.id ?? "";
+      const label = attrOf(event.attrs, "label") ?? "";
       const at = time(attrOf(event.attrs, "at")) ?? 0;
       let end = time(attrOf(event.attrs, "end"));
       if (end !== null && end < at) {
         problems.push(`lf-event #${id} ends (${end}) before it starts (${at})`);
         end = null;
       }
-      held.push(events.length);
       events.push({
         id,
-        label: attrOf(event.attrs, "label") ?? "",
+        label,
+        length: end === null || end === at ? null : lengthOf(end - at),
         lane: index,
         at,
         end: end === at ? null : end,
         step: 0,
       });
     }
+    const held = events.slice(first);
+    const lineOf = assignRows(
+      held.filter((event) => event.end !== null),
+      (span) => span.at,
+      (span) => span.end ,
+    );
+    const lines             = [[]];
+    held.forEach((event, at) =>
+      (lines[lineOf.get(event.id) ?? 0] ??= []).push(first + at),
+    );
     lanes.push({
       label,
       abbr: attrOf(lane.attrs, "abbr"),
       run,
       name: run === null ? label : `${runs[run]?.label} · ${label}`,
       row: ++row,
-      events: held,
+      lines,
     });
   };
   let bare                       = null;
@@ -211,7 +230,7 @@ export function readTimeline(source
     steps,
     problems,
     start,
-    duration: Math.max(1, ...events.map((event) => event.end ?? event.at)),
+    duration: Math.max(0, ...events.map((event) => event.end ?? event.at)) || 60_000,
   };
 }
 
@@ -221,15 +240,15 @@ export function readTimeline(source
  * toward the roomier side, its words cut short at the ruler's edge. A label moved
  * clear of its mark to show every word would leave its stroke at a time the event
  * isn't, or no stroke at all; the step list below the chart gives every label
- * whole. */
+ * whole. `rows` is how many rows of labels each line of each lane takes. */
 export function timelineLayout(reading                 , width        , font        ) {
   const span = Math.max(1, width - 2 * EDGE);
   const placed = new Map                                                  ();
-  const rows = reading.lanes.map((lane) => {
-    const labels = lane.events.map((index) => {
+  const rowsOf = (line                   ) => {
+    const labels = line.map((index) => {
       const event = reading.events[index] ;
       const anchor = EDGE + (event.at / reading.duration) * span;
-      const wanted = textWidth(event.label, font) + LABEL_CHROME;
+      const wanted = textWidth(wholeLabel(event), font) + LABEL_CHROME;
       const ahead = width - anchor;
       const place                   =
         wanted <= ahead || ahead >= anchor ? "start" : "flip";
@@ -248,7 +267,8 @@ export function timelineLayout(reading                 , width        , font    
         row: rowOf.get(label.id) ,
       });
     return 1 + Math.max(0, ...rowOf.values());
-  });
+  };
+  const rows = reading.lanes.map((lane) => lane.lines.map(rowsOf));
   const axis = axisMarks(
     0,
     reading.duration,
@@ -267,34 +287,22 @@ function stateAt(event               , now        ) {
   return { state: done < 1 ? "running" : "past", done };
 }
 
-/** A step's index, kept within the steps there are. */
-const clamp = (step        , reading                 ) =>
-  Math.max(0, Math.min(reading.steps.length - 1, step));
-
 /** What listeners hear of a step's events, and what names an event as a part. */
 const describe = (reading                 , event               ) =>
-  `${reading.lanes[event.lane]?.name}: ${event.label}`;
+  `${reading.lanes[event.lane]?.name}: ${wholeLabel(event)}`;
 
 const TimelineProps = Schema.Struct(widgetProps);
 
 const TimelineModel = Schema.Struct({
-  current: Schema.Number,
+  /** The time of the step the reader stands at, and null in the whole picture. */
+  time: Schema.NullOr(Schema.Number),
   focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
 
 const NO_CHILDREN                        = [];
 const StepRow = Html.ref("Timeline.step", "span");
-
-/** The time of the step the timeline stands at, which the tab keeps (`kept: ["time"]`),
- *  and nothing while it has no step. */
-export const timeOf = (
-  { current }                           ,
-  props               ,
-) => {
-  const reading = readTimeline(props);
-  return reading.steps[clamp(current, reading)]?.time;
-};
+const StepReach = Html.ref("Timeline.step-reach", "span");
 
 // Previous, Next, Home and End are the presses whose step is said aloud; a row or a
 // mark is pressed where the reader already sees the step, and Leaf following a
@@ -346,39 +354,35 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
   }),
 );
 
-/** The timeline's keys at the step `current`, each row with the step its press goes to
- * (`ListNavigation.target`, staying put at either end), and available only where that
- * step is another, so an empty timeline's keys go nowhere. The Previous and Next rows
- * also drive the widget's own buttons, which stand `aria-disabled` while unavailable.
- * Stepping while focused on a step row moves focus to the destination row via
- * `HtmlCommand.focus`. */
-const timelineKeys = (current        , last        ) => {
-  const row = (action        , title        , key        ) => {
-    const step = ListNavigation.target(key, {
-      at: current,
-      last,
-      orientation: "horizontal",
-      loop: "none",
-    }) ;
+/** The timeline's keys at the step `current`, each row with the step its press goes to,
+ * and available only where that step is another. Step -1 is the whole picture, which
+ * stands before the first step and is all an empty timeline has. The Previous and Next
+ * rows also drive the widget's own buttons, which stand `aria-disabled` while unavailable.
+ * Stepping while focused on a step row (`onRow`) moves focus to the destination row and
+ * brings it into view, since a key pressed at a control out of sight lets go of it. */
+const timelineKeys = (current        , last        , onRow         ) => {
+  const row = (action        , title        , key        , to        ) => {
+    const step = Math.max(-1, Math.min(last, to));
     return {
       id: `timeline.${action}`,
       title,
       keys: [key],
       ...(key.startsWith("Arrow") && { repeat: true }),
-      when: step >= 0 && step !== current,
+      when: step !== current,
+      travels: onRow,
       message: TimelineMessage.PressedStepControl({ step }),
     };
   };
-  const previous = row("previous", "Previous step", "ArrowLeft");
-  const next = row("next", "Next step", "ArrowRight");
+  const previous = row("previous", "Previous step", "ArrowLeft", current - 1);
+  const next = row("next", "Next step", "ArrowRight", current + 1);
   return {
     title: "On a timeline",
     at: "host"         ,
     rows: [
       previous,
       next,
-      row("first", "First step", "Home"),
-      row("last", "Last step", "End"),
+      row("first", "First step", "Home", 0),
+      row("last", "Last step", "End", last),
     ],
     previous,
     next,
@@ -472,28 +476,33 @@ const DeclareTimeline = Mount.makeStream(
 
 
 
+const stepCount = (count        ) => (count === 1 ? "1 step" : `${count} steps`);
+
 function selectStep($                , target        , announce         ) {
   const reading = readTimeline($.props);
-  const current = clamp(target, reading);
-  const selected = reading.steps[current];
-  if (current === $.model.current || !selected) return $.model;
-  const step = $.evolve({ current }).run(
-    Kept.set(
-      { id: $.props.id ?? "", name: "time", scope: $.props.scope },
-      selected.time,
-    ),
+  const selected = reading.steps[target];
+  const time = selected?.time ?? null;
+  if (time === $.model.time) return $.model;
+  const step = $.evolve({ time }).run(
+    Kept.set({ id: $.props.id ?? "", name: "time", scope: $.props.scope }, time),
   );
   if (!announce) return step;
+  const count = reading.steps.length;
+  if (!selected)
+    return step.run(Announce.make({ words: `Whole timeline. ${stepCount(count)}` }));
   const events = selected.events
     .map((index) => describe(reading, reading.events[index] ))
     .join("; ");
   const announced = step.run(
-    Announce.make({
-      words: `Step ${current + 1} of ${reading.steps.length}. ${events}`,
-    }),
+    Announce.make({ words: `Step ${target + 1} of ${count}. ${events}` }),
   );
   return $.model.focusedStep !== null
-    ? announced.run(HtmlCommand.focus(StepRow.at(current), noop))
+    ? announced
+        .run(HtmlCommand.focus(StepRow.at(target), noop))
+        .run(HtmlCommand.scrollIntoView(StepRow.at(target), noop, { block: "nearest" }))
+        .run(
+          HtmlCommand.scrollIntoView(StepReach.at(target), noop, { block: "nearest" }),
+        )
     : announced;
 }
 
@@ -503,18 +512,11 @@ export const Timeline = Html.component({
   model: TimelineModel,
   message: TimelineMessage,
 }).make({
-  // The timeline opens at the step whose time the tab kept, or at its first.
-  init: ({ props }) => {
-    const reading = readTimeline(props);
-    return {
-      current: Math.max(
-        0,
-        reading.steps.findIndex((step) => step.time === props.kept?.time),
-      ),
-      focusedStep: null,
-      ruler: null,
-    };
-  },
+  init: ({ props }) => ({
+    time: typeof props.kept?.time === "number" ? props.kept.time : null,
+    focusedStep: null,
+    ruler: null,
+  }),
   update: {
     MeasuredRuler: ($, { width, font }) => {
       const ruler = $.model.ruler;
@@ -532,17 +534,23 @@ export const Timeline = Html.component({
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);
-    const label = h.props.attrs?.["aria-label"] ?? "Timeline";
-    const current = clamp(model.current, reading);
-    const steps = timelineKeys(current, reading.steps.length - 1);
-    const now = reading.steps[current]?.time ?? 0;
+    const label = h.props.attrs?.label ?? "Timeline";
+    const current = reading.steps.findIndex((step) => step.time === model.time);
+    const step = reading.steps[current];
+    const steps = timelineKeys(
+      current,
+      reading.steps.length - 1,
+      model.focusedStep !== null,
+    );
     const along = (ms        ) => String(ms / reading.duration);
     const layout = model.ruler
       ? timelineLayout(reading, model.ruler.width, model.ruler.font)
       : null;
-    const position = reading.steps.length
-      ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(now, reading.start)}`
-      : "No events";
+    const position = step
+      ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(step.time, reading.start)}`
+      : reading.steps.length
+        ? stepCount(reading.steps.length)
+        : "No events";
     const stepButton = (keys            , action                     , row         ) =>
       actionPress(
         h,
@@ -595,6 +603,42 @@ export const Timeline = Html.component({
         .attr("data-lf-flip", mark.flip ? "" : undefined)
         .style({ "--lf-axis-at": mark.at })
         .children(mark.label ?? null);
+    const lengthAfter = ({ length }               ) =>
+      length === null ? null : [" · ", h.bdi.children(length)];
+    const eventMark = (event               ) => {
+      const placed = layout?.placed.get(event.id);
+      const { state, done } = stateAt(event, step?.time ?? Infinity);
+      const at = along(event.at);
+      return h.div
+        .key(event.id)
+        .class("lf-timeline-event")
+        .attr("data-lf-event", event.id)
+        .attr("data-lf-state", state)
+        .on("click", TimelineMessage.PickedStep({ step: event.step }), {
+          preventDefault: "always",
+        })
+        .children(
+          h.span
+            .class("lf-timeline-label", "lf-on-axis")
+            .attr("data-lf-place", placed?.place ?? "start")
+            .style({
+              "--lf-timeline-row-index": String(placed?.row ?? 0),
+              "--lf-axis-at": at,
+            })
+            .children(
+              h.span.class("lf-timeline-words").children(event.label),
+              lengthAfter(event),
+            ),
+          h.span
+            .class("lf-timeline-mark", "lf-on-axis")
+            .attr("data-lf-kind", event.end === null ? "instant" : "span")
+            .style({
+              "--lf-axis-at": at,
+              "--lf-timeline-span": along((event.end ?? event.at) - event.at),
+              "--lf-timeline-done": String(done),
+            }),
+        );
+    };
     // A click on a chart mark or label enters the timeline's key scope without adding
     // a stop before its controls in Tab order, unless its author gave it a stop.
     return drawRoot(h, (root) =>
@@ -636,13 +680,10 @@ export const Timeline = Html.component({
                     .style({ gridRow: String(run.row) })
                     .children(run.label),
                 ),
-                reading.lanes.map((lane, index) =>
+                reading.lanes.map((lane) =>
                   h.span
                     .class("lf-timeline-name")
-                    .style({
-                      gridRow: String(lane.row),
-                      "--lf-timeline-rows": String(layout?.rows[index] ?? 1),
-                    })
+                    .style({ gridRow: String(lane.row) })
                     .children(lane.label),
                 ),
                 h.div
@@ -655,66 +696,45 @@ export const Timeline = Html.component({
                 reading.lanes.map((lane, index) =>
                   h.div
                     .class("lf-timeline-lane")
-                    .style({
-                      gridRow: String(lane.row),
-                      "--lf-timeline-rows": String(layout?.rows[index] ?? 1),
-                    })
+                    .style({ gridRow: String(lane.row) })
                     .children(
-                      lane.events.map((at) => {
-                        const event = reading.events[at] ;
-                        const placed = layout?.placed.get(event.id);
-                        const { state, done } = stateAt(event, now);
-                        return h.div
-                          .key(event.id)
-                          .class("lf-timeline-event")
-                          .attr("data-lf-event", event.id)
-                          .attr("data-lf-state", state)
-                          .on(
-                            "click",
-                            TimelineMessage.PickedStep({ step: event.step }),
-                            {
-                              preventDefault: "always",
-                            },
-                          )
-                          .children(
-                            h.span
-                              .class("lf-timeline-label", "lf-on-axis")
-                              .attr("data-lf-place", placed?.place ?? "start")
-                              .style({
-                                "--lf-timeline-row-index": String(placed?.row ?? 0),
-                                "--lf-axis-at": along(event.at),
-                              })
-                              .children(event.label),
-                            h.span
-                              .class("lf-timeline-mark", "lf-on-axis")
-                              .attr(
-                                "data-lf-kind",
-                                event.end === null ? "instant" : "span",
-                              )
-                              .style({
-                                "--lf-axis-at": along(event.at),
-                                "--lf-timeline-span": along(
-                                  (event.end ?? event.at) - event.at,
-                                ),
-                                "--lf-timeline-done": String(done),
-                              }),
-                          );
-                      }),
+                      lane.lines.map((line, row) =>
+                        h.div
+                          .class("lf-timeline-line")
+                          .style({
+                            "--lf-timeline-rows": String(
+                              layout?.rows[index]?.[row] ?? 1,
+                            ),
+                          })
+                          .children(line.map((at) => eventMark(reading.events[at] ))),
+                      ),
                     ),
                 ),
-                h.div
-                  .class("lf-timeline-playhead")
-                  .children(
-                    h.span
-                      .class("lf-timeline-playhead-line", "lf-on-axis")
-                      .style({ "--lf-axis-at": along(now) }),
-                  ),
+                step &&
+                  h.div
+                    .class("lf-timeline-playhead")
+                    .children(
+                      h.span
+                        .class("lf-timeline-playhead-line", "lf-on-axis")
+                        .style({ "--lf-axis-at": along(step.time) }),
+                    ),
               ),
             h.ol
               .class("lf-timeline-steps", "lf-rows")
               .attr("data-lf-gen", "1")
+              .attr("data-lf-scroll", "")
               .attr("data-lf-said", "")
-              .style({ "--lf-timeline-columns": String(columns.length) })
+              .style({
+                "--lf-timeline-columns": String(columns.length),
+                "--lf-timeline-time-chars": String(
+                  Math.max(
+                    0,
+                    ...reading.steps.map(
+                      ({ time }) => elapsed(time, reading.start).length,
+                    ),
+                  ),
+                ),
+              })
               .children(
                 reading.runs.length
                   ? h.li
@@ -737,7 +757,6 @@ export const Timeline = Html.component({
                       .attr("data-lf-said", "")
                       .attr("tabindex", "0")
                       .attr("aria-current", index === current ? "step" : undefined)
-                      .attr("data-lf-ahead", index > current ? "" : undefined)
                       .on("focus", TimelineMessage.FocusedStep({ step: index }))
                       .on("blur", TimelineMessage.BlurredStep({ step: index }))
                       .on("click", TimelineMessage.PickedStep({ step: index }), {
@@ -764,12 +783,18 @@ export const Timeline = Html.component({
                                     h,
                                     run === null ? null : reading.runs[run]?.label,
                                   ),
+                                  events[0] === reading.events[step.events[0] ]
+                                    ? h.span
+                                        .ref(StepReach.at(index))
+                                        .class("lf-timeline-step-reach")
+                                    : null,
                                   events.map((event) =>
                                     h.span
                                       .class("lf-timeline-step-event")
                                       .children(
                                         laneName(reading.lanes[event.lane] ),
                                         event.label,
+                                        lengthAfter(event),
                                       ),
                                   ),
                                 )

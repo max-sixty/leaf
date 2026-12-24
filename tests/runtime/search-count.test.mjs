@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { Effect } from "/vendor/effect-ui.js";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { PageMatchCount } from "/runtime/panel/panel-view.js";
-import { EMPTY_PAGE_SEARCH, PageSearch } from "/runtime/state/page-search.js";
+import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 
 test("the panel reports search progress, the active match, and an empty result", () =>
   Effect.gen(function* () {

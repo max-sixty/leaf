@@ -16,28 +16,36 @@ permitted`). Only those readings import it, and `pid_alive` only for a refused
 signal: paths need no third-party library, so ownership discovery need not
 import process inspection."""
 
+from __future__ import annotations
+
 import errno
 import os
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from leaf.base.refusals import Refused
 from leaf.base.state import PLUGIN_ROOT, state_home
 
-SETTINGS: dict[str, type] = {"host": str, "instructions": str}
+if TYPE_CHECKING:
+    import psutil
+
+SETTINGS: dict[str, type] = {"host": str, "instructions": str, "full_trace": bool}
+SETTINGS_FILE = Path("leaf") / "config.toml"
 
 
 def settings_path() -> Path:
     """$XDG_CONFIG_HOME/leaf/config.toml (~/.config/leaf/config.toml)."""
     root = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(root) / "leaf" / "config.toml"
+    return Path(root) / SETTINGS_FILE
 
 
-def settings() -> dict:
+def settings(path: Path | None = None) -> dict:
     """What the user wrote in `settings_path`, once for every Leaf on this machine,
     or nothing where there is no file. The keys are `SETTINGS`, such as the host
-    every new page is served on (`server.page_access`).
+    every new page is served on (`server.page_access`). A caller names another `path`
+    only to ask what the account's own home says (`observation_log.expire_observations`).
 
     A file rather than environment variables, because every harness starts Leaf
     from an environment of its own: a Claude Code background job descends from its
@@ -50,7 +58,7 @@ def settings() -> dict:
     older copy sharing `config.toml`; a mistyped key name is ignored too.
     Malformed TOML and a known key whose value has the wrong type refuse naming
     the file; callers refuse invalid values for the keys they read."""
-    path = settings_path()
+    path = path or settings_path()
     try:
         stated = tomllib.loads(path.read_text())
     except FileNotFoundError:
@@ -63,7 +71,7 @@ def settings() -> dict:
         if expected is None:
             continue
         if type(value) is not expected:
-            kind = "a string" if expected is str else expected.__name__
+            kind = "true or false" if expected is bool else "a string"
             raise Refused(f"{path}: {key} takes {kind}, not {value!r}")
         resolved[key] = value
     return resolved
@@ -223,6 +231,21 @@ def ancestry() -> list[tuple[int, str]]:
     return walked
 
 
+def parent_process(process: psutil.Process) -> psutil.Process | None:
+    """The process above `process`, or None where it has gone or is outside this pid
+    namespace, as under `docker exec`, which gives the parent pid 0.
+
+    Not `Process.parent()`, which lists every process on the machine to find the
+    lowest pid: the listing slows as the machine fills, and Codex's macOS sandbox
+    refuses it."""
+    import psutil
+
+    try:
+        return psutil.Process(pid) if (pid := process.ppid()) else None
+    except psutil.NoSuchProcess:
+        return None
+
+
 def caller_exited() -> Callable[[], bool]:
     """Whether the process that ran this one has exited: a reading taken now and
     repeated by calling the result.
@@ -243,11 +266,8 @@ def caller_exited() -> Callable[[], bool]:
     import psutil
 
     linked = [psutil.Process()]
-    # Not `Process.parent()`, which lists every process to find the lowest pid:
-    # Codex's macOS sandbox refuses that listing. A parent pid of 0, as under
-    # `docker exec`, names a parent outside this pid namespace.
-    parent_pid = linked[0].ppid()
-    if parent_pid and (parent := psutil.Process(parent_pid)).name() == "uv":
+    parent = parent_process(linked[0])
+    if parent is not None and parent.name() == "uv":
         linked.append(parent)
     links = [(process, process.ppid()) for process in linked]
 

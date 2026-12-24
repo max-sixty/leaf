@@ -1,17 +1,18 @@
 """A captured revision as one HTML file that opens offline.
 
-Every export starts from one bundle (`export_document`): the captured revision, its
-resources, the exporting Leaf's runtime (`runtime_selection`), and a state reading of
-the page, which that runtime reads. Neighboring live pages are omitted: their access
-URLs grant machine-wide server access and have no place in an offline record.
+Every export starts from one document (`_compose_offline`): the captured revision, a
+state reading of the page, and addresses for its resources and the exporting Leaf's
+runtime (`runtime_selection`), which reads that state. Neighboring live pages are
+omitted: their access URLs grant machine-wide server access and have no place in an
+offline record.
 
-Most exports are read rather than operated, so by default the file is the page the
-bundle draws, not the bundle (`static_document`): the host's browser boots the
-bundle once, and the file keeps the page's markup with each widget in its current
-state, what each fold draws once opened, its images and fonts as data URLs, and no
-script. It shows the same with scripts off, and it leaves out the runtime, which is
-nearly all of a bundle's bytes. With `runtime` the file is the bundle, for a reader
-who should operate the widgets.
+Most exports are read rather than operated, so by default the file is the page that
+document draws (`static_document`): the host's browser boots the document once, its
+resources answered from memory, and the file keeps the page's markup with each widget
+in its current state, what each fold draws once opened, its images and fonts as data
+URLs, and no script. It shows the same with scripts off, and it leaves out the
+runtime, which is megabytes. With `runtime` the file is a bundle of the document and
+everything it names (`export_document`), for a reader who should operate the widgets.
 
 Widgets draw only in the browser, so a file without the runtime needs either a browser
 at export time or a second, script-free renderer for every widget. A browser keeps one
@@ -46,9 +47,13 @@ embedded graphics, fonts and recordings require JavaScript. Media is
 embedded in full, including recordings: no size cap silently removes content, and
 the reported output byte count includes the base64 expansion.
 
+A file under `page/` that the page links or frames is embedded as its author wrote it.
+An HTML file is a document of its own there: it keeps its scripts, and what it names by
+a relative address, such as its stylesheet, isn't found, since the file holds no folder.
+
 Data is embedded beside media, not in the reading the composed document carries:
 the sources' values are one gzipped JSON object, embedded as one file, so they cost
-startup one object URL. The runtime decodes them when it reads the page's
+startup one request. The runtime decodes them when it reads the page's
 state, as a served page's first state answer brings them (`runtime/state/context.js`). A
 value inside the composed document would cross the bundle's JSON, the HTML parser
 and the reading's JSON before any widget read it, escaped again at each JSON layer.
@@ -60,27 +65,32 @@ import base64
 import gzip
 import hashlib
 import json
+import re
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import count
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from leaf.base.files import (
-    stamped_versions,
     version_name,
     version_revisions,
 )
 from leaf.base.refusals import Refused
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activate_source, check_ahead
 from leaf.records.transaction import PageTransaction
 from leaf.serving.revision_delivery import (
     Delivery,
+    DeliveryAddress,
+    attribute_insertion,
     compose_document,
+    delivered_resource,
     json_script,
     rebase_css,
+    runtime_element,
     runtime_settings,
 )
 from leaf.serving.served_state.service import PageStateService
@@ -100,22 +110,36 @@ from leaf.source.revision_artifact import (
     captured_imports,
     read_artifact,
     read_revision,
+    script_modules,
 )
 from leaf.source.runtime_selection import executing
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import SourceDocument, source_index, splice
+from leaf.source.styles import CssReading
 
 ResourceReader = Callable[[str], Resource]
 
 DRAWING = Path(__file__).with_name("static-export.js")
-# Where the browser opens the bundle to draw it. An https origin is a secure context,
+# Where the browser opens the page to draw it. An https origin is a secure context,
 # as a file is, and `.invalid` never resolves, so a request the page makes beyond
 # itself fails as it would offline. The address's path is `/`, so the drawing carries
 # no local path, as the page's storage scope would from a file (`prepaint.js`).
-DRAWING_URL = "https://leaf.invalid/"
+DRAWING_ORIGIN = "https://leaf.invalid"
+# Where the drawing finds each embedded body. `static-export.js` writes what the file
+# still names here as a data URL.
+DRAWING_EMBEDDED = f"{DRAWING_ORIGIN}/embedded/"
 
 
 def _data_url(resource: Resource) -> str:
     return f"data:{resource.mime};base64,{base64.b64encode(resource.data).decode()}"
+
+
+def _embedded_type(resource: Resource) -> str:
+    """The type an embedded file is held under. Text that a link or a frame opens by
+    itself states its encoding there, as the server's answer does
+    (`http_assets.resource_response`), or the browser would guess one; a stylesheet is
+    read in its page's."""
+    alone = resource.mime.startswith("text/") and resource.mime != "text/css"
+    return f"{resource.mime};charset=utf-8" if alone else resource.mime
 
 
 def _data_body(values: dict) -> bytes:
@@ -135,7 +159,7 @@ def _data_body(values: dict) -> bytes:
 class _CssFrame:
     """One stylesheet's unfinished rewrite in the resource traversal."""
 
-    source: str
+    source: CssReading
     base: str
     references: Iterator[str]
     addresses: dict[str, str | None]
@@ -144,7 +168,7 @@ class _CssFrame:
     @classmethod
     def read(
         cls,
-        source: str,
+        source: CssReading,
         base: str,
         parent_reference: str | None = None,
     ) -> _CssFrame:
@@ -180,7 +204,9 @@ class _Assets(ABC):
     def resource(self, path: str) -> Resource:
         if path not in self.resources:
             resource = self.read(path)
-            self.resources[path] = Resource(resource.data, resource.mime)
+            self.resources[path] = Resource(
+                resource.data, resource.mime, resource.composed
+            )
         return self.resources[path]
 
     def address(self, reference: str) -> str | None:
@@ -191,7 +217,7 @@ class _Assets(ABC):
             resource = Resource(self.stylesheet(path).encode("utf-8"), "text/css")
         return _fragment(self.embed(resource), reference)
 
-    def css(self, css: str, base: str) -> str:
+    def css(self, css: CssReading, base: str) -> str:
         """Rewrite the CSS graph in depth-first order without recursive resource reads."""
         stack = [_CssFrame.read(css, base)]
         active = {base}
@@ -206,7 +232,7 @@ class _Assets(ABC):
                         active.add(path)
                         stack.append(
                             _CssFrame.read(
-                                resource.data.decode("utf-8"),
+                                resource.css,
                                 path,
                                 parent_reference=reference,
                             )
@@ -233,16 +259,16 @@ class _Assets(ABC):
         resource = self.resource(path)
         if resource.mime != "text/css":
             raise ValueError(f"export stylesheet has MIME {resource.mime}: {path}")
-        return self.css(resource.data.decode("utf-8"), path)
+        return self.css(resource.css, path)
 
 
 class AssetInliner(_Assets):
     """Give each resource one embedded body and one document-lifetime URL."""
 
-    def __init__(self, read: ResourceReader):
+    def __init__(self, read: ResourceReader, prefix: str | None = None):
         super().__init__(read)
         self.embedded: dict[str, Resource] = {}
-        self.prefix = f"urn:leaf-resource:{uuid.uuid4().hex}:"
+        self.prefix = prefix or f"urn:leaf-resource:{uuid.uuid4().hex}:"
 
     def embed(self, resource: Resource, *, identity: str | None = None) -> str:
         """One document-lifetime address for exact bytes and their MIME type.
@@ -282,7 +308,7 @@ def _module_urls(
     """Embed the module graph this file can reach, and no other module.
 
     The computed imports an exported page makes are widget modules, asked for only
-    where the widget's tag stands in markup about to be upgraded (`importWidgets` in
+    where the widget's tag stands in markup about to be upgraded (`lazyWidgetFor` in
     `runtime/records/widget-loader.js`). Offline that markup is the captured page, since the
     embedded reading never activates another revision and holds no message. Every
     other import is literal, so the runtime entry, the page's own modules, and the
@@ -305,7 +331,7 @@ def _module_urls(
                 aliases[path] = resolved
             pending.append(resolved)
 
-    for path in artifact.entries:
+    for path in script_modules(document, []):
         resolved = artifact.widget_aliases.get(path, path)
         if (
             resolved in artifact.resources
@@ -318,7 +344,7 @@ def _module_urls(
         if path in urls:
             continue
         resource = artifact.resources[path]
-        imports = list(captured_imports(resource.data, path, artifact.resources))
+        imports = list(captured_imports(resource.data, path))
         for _, _, target in imports:
             enqueue(target)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")
@@ -350,8 +376,8 @@ def _page_log(events: list[dict]) -> list[dict]:
     out with the thread. A stamp's version note is the agent's words to the user, so a
     blank replaces it, since the record's schema requires text. A reply that put a
     revision live keeps only that record, as the `activation` a page read would have
-    appended. An event's `session` names the agent's session, and the page has no use
-    for it.
+    appended. The threads a revision moved (`moved`) go with the conversation. An
+    event's `session` names the agent's session, and the page has no use for it.
     """
     widget_state = {
         event["id"]
@@ -362,7 +388,7 @@ def _page_log(events: list[dict]) -> list[dict]:
     for event in events:
         if event["kind"] == "version":
             event = {**event, "text": " "}
-        elif "replaced" in event:
+        elif "activation" in event:
             event = {
                 **{key: event[key] for key in PUT_LIVE if key in event},
                 "author": "page",
@@ -371,7 +397,11 @@ def _page_log(events: list[dict]) -> list[dict]:
         elif not (event["id"] in widget_state or event.get("undoes") in widget_state):
             continue
         page_log.append(
-            {key: value for key, value in event.items() if key != "session"}
+            {
+                key: value
+                for key, value in event.items()
+                if key not in {"session", "moved"}
+            }
         )
     return page_log
 
@@ -385,25 +415,42 @@ def _page_data(page_dir: Path, document: SourceDocument, registry: dict) -> dict
     return data_of(read_data(page_dir, registry), bound)
 
 
-def export_document(
+def _page_file_fetch(resources: Mapping[str, str | None]) -> str:
+    """The script that answers a page script's `fetch` of a file the page ships, by the
+    path the page names it by (`/page/…`), from the copy the file carries, since no
+    server is there to answer it (`http_routes._serve_page_file`)."""
+    files = {path: url for path, url in resources.items() if path.startswith("/page/")}
+    return runtime_element(
+        "script",
+        {},
+        f"""{{
+  const files = {json_script(files)};
+  const {{ fetch }} = window;
+  window.fetch = (input, init) => {{
+    const page = typeof input === "string" && input.startsWith("/page/");
+    const path = page && decodeURIComponent(
+      new URL(input, "https://page.invalid").pathname);
+    return fetch(files[path] ?? input, init);
+  }};
+}}""",
+    )
+
+
+def _compose_offline(
     artifact: RevisionArtifact,
-    document: SourceDocument,
     state: dict,
     revision: int,
     version: int | None,
     data_resources: Mapping[str, Resource],
+    inliner: AssetInliner,
+    modules: Mapping[str, str],
 ) -> str:
-    """Bundle one captured revision for Leaf's normal runtime without a host.
+    """The captured revision's document as the normal runtime boots it without a host:
+    `modules` addresses each module, and `inliner` every other body.
 
-    `document` is that revision's parsed markup (`read_revision`); a page declaring a
-    live sample is refused before this, by `cmd_export`.
-
-    The import map is an address table: every module is the exact
-    captured module with its parsed local imports rebound to ``leaf:`` names.
-    The shared resource allocator gives each embedded module one object URL.
-    The normal application publisher, widgets, and presentation coordinator boot
-    against the embedded authoritative reading, so the file opens offline wherever the
-    page itself names no other server.
+    The normal application publisher and widgets boot against the embedded authoritative
+    reading, so the document needs nothing beyond those addresses wherever the page
+    itself names no other server.
     """
     # The reading leaves out the values, which the data file holds (the module header).
     values = {
@@ -422,22 +469,6 @@ def export_document(
         },
     }
     resources = {**artifact.resources, **data_resources}
-    inliner = AssetInliner(resources.__getitem__)
-    # Replacement markers belong to delivery, never to authored prose, state or CSS
-    # strings. Reserve a fresh namespace absent from every text it will rewrite. Data
-    # bodies are never rewritten, so their text may hold anything.
-    authored_text = [
-        artifact.html.decode(),
-        json_script(state),
-        *(
-            resource.data.decode()
-            for resource in artifact.resources.values()
-            if resource.mime == "text/css"
-        ),
-    ]
-    while any(inliner.prefix in text for text in authored_text):
-        inliner.prefix = f"urn:leaf-resource:{uuid.uuid4().hex}:"
-    modules = _module_urls(artifact, document, inliner)
     embedded_resources = {
         path: inliner.address(path)
         for path, resource in resources.items()
@@ -459,7 +490,7 @@ def export_document(
         logical = unquote(urlsplit(path).path)
         return modules[logical] if logical in modules else inliner.address(path)
 
-    composed = compose_document(
+    return compose_document(
         artifact.html.decode("utf-8"),
         revision,
         version,
@@ -469,6 +500,7 @@ def export_document(
         delivery=Delivery(
             address=address,
             inline_stylesheet=inliner.stylesheet,
+            head=_page_file_fetch(embedded_resources),
             import_map={
                 "imports": {
                     f"leaf:{path}": url for path, url in sorted(modules.items())
@@ -487,6 +519,36 @@ def export_document(
             ),
         ),
     )
+
+
+def export_document(
+    artifact: RevisionArtifact,
+    document: SourceDocument,
+    state: dict,
+    revision: int,
+    version: int | None,
+    data_resources: Mapping[str, Resource],
+) -> str:
+    """Bundle one captured revision for Leaf's normal runtime without a host.
+
+    `document` is that revision's parsed markup (`read_revision`); a page declaring a
+    live sample is refused before this, by `cmd_export`.
+
+    The import map is an address table: every module is the exact
+    captured module with its parsed local imports rebound to ``leaf:`` names.
+    The shared resource allocator gives each embedded module one object URL.
+    """
+    resources = {**artifact.resources, **data_resources}
+    inliner = AssetInliner(resources.__getitem__)
+    composed = _compose_offline(
+        artifact,
+        state,
+        revision,
+        version,
+        data_resources,
+        inliner,
+        _module_urls(artifact, document, inliner),
+    )
     # Native attributes, inline styles, CSS imports and the runtime address table all
     # name the same tokens. Allocate their object URLs before this composed document
     # enters the HTML parser, so no consumer can fetch an unresolved reference.
@@ -496,7 +558,7 @@ def export_document(
             "prefix": inliner.prefix,
             "resources": {
                 token: {
-                    "mime": resource.mime,
+                    "mime": _embedded_type(resource),
                     "base64": base64.b64encode(resource.data).decode(),
                 }
                 for token, resource in inliner.embedded.items()
@@ -536,26 +598,89 @@ def export_document(
     return fallback[:body] + note + f"<script>{bootstrap}</script>" + fallback[body:]
 
 
-def static_document(bundle: str) -> str:
-    """The page `bundle` (`export_document`) draws, as one file with no script.
+def _addressed(document: SourceDocument) -> str:
+    """`document`'s markup with an id on each heading and each `hgroup` that has none. A
+    contents list takes an entry to one or the other (`destinationOf`, lf-toc.ts),
+    linking to it by its id and scrolling to one without an id by script, which the
+    default file leaves out."""
+    taken = set(document.all_ids)
+    ids = (name for n in count(1) if (name := f"heading-{n}") not in taken)
+    index = source_index(document.html)
+    edits = []
+    for element in document.tree.select("h1, h2, h3, h4, h5, h6, hgroup"):
+        if element.attrs.get("id") or element.closest("template"):
+            continue
+        at = attribute_insertion(element, index)
+        edits.append((at, at, f' id="{next(ids)}"'))
+    return splice(document.html, edits)
 
-    The host's browser opens the bundle at the fixed desktop window
-    (`render_probes.RENDER_VIEWPORT`) and waits until the page is ready, as any reader
-    outside it does. It then opens the page's folds, waiting again after each round,
-    until a round finds none, closes them again, and once the page is ready once more
-    serializes what it drew (`static-export.js`).
+
+def static_document(
+    artifact: RevisionArtifact,
+    state: dict,
+    revision: int,
+    version: int | None,
+    data_resources: Mapping[str, Resource],
+) -> str:
+    """The page the captured revision draws, as one file with no script.
+
+    The host's browser, started while the page's document is composed
+    (`_compose_offline`), opens it with each module and embedded body answered from
+    memory, at the fixed desktop window (`render_probes.RENDER_VIEWPORT`), and waits
+    until the page is ready, as any reader outside it does. It then opens the page's
+    folds, waiting again after each round, until a round finds none, closes them again,
+    and once the page is ready once more serializes what it drew (`static-export.js`).
     Refused where the host has no browser, or the page cannot start, since there is
     then no drawing to keep."""
-    from leaf.pages.render_check.command import NoBrowser, run_in_browser
+    from leaf.pages.render_check.command import NoBrowser, starting_browser
+
+    resources = {**artifact.resources, **data_resources}
+    inliner = AssetInliner(resources.__getitem__, DRAWING_EMBEDDED)
+
+    def at(path: str) -> str:
+        # A link or a frame can name a page's own script, which the file then embeds.
+        root = DRAWING_ORIGIN + ("/embedded" if path.startswith("/page/") else "")
+        return DeliveryAddress(root, root)(path)
+
+    scripts = [
+        path
+        for path, resource in artifact.resources.items()
+        if resource.mime == "application/javascript"
+    ]
+    modules = {path: at(quote(path)) for path in (*scripts, *artifact.widget_aliases)}
+
+    def answer(route) -> None:
+        url = route.request.url.partition("#")[0]
+        path = unquote(urlsplit(url).path).removeprefix("/embedded")
+        if path == "/":
+            route.fulfill(body=composed, content_type="text/html")
+            return
+        resource = inliner.embedded.get(url)
+        if resource is None and url == at(quote(path)):
+            resource = delivered_resource(
+                artifact, path, lambda named: f"leaf:{unquote(named)}"
+            )
+        if resource is None:
+            route.abort("namenotresolved")
+            return
+        body, kind = resource.data, _embedded_type(resource)
+        # The browser asks for each range of a recording to the recording's end.
+        if asked := re.fullmatch(
+            r"bytes=(\d+)-", route.request.headers.get("range", "")
+        ):
+            start, size = int(asked[1]), len(body)
+            span = {"Content-Range": f"bytes {start}-{size - 1}/{size}"}
+            route.fulfill(
+                status=206, body=body[start:], content_type=kind, headers=span
+            )
+        else:
+            route.fulfill(body=body, content_type=kind)
 
     def draw(browser) -> str:
         page = open_render_page(browser, viewport=RENDER_VIEWPORT)
         page.add_init_script(path=DRAWING)
-        page.route(
-            DRAWING_URL,
-            lambda route: route.fulfill(body=bundle, content_type="text/html"),
-        )
-        page.goto(DRAWING_URL, wait_until="load")
+        page.route(f"{DRAWING_ORIGIN}/**", answer)
+        page.goto(f"{DRAWING_ORIGIN}/", wait_until="load")
         wait_until_ready(page, fixed_server=True)
         while page.evaluate("globalThis.__leafStaticExport.unfold()"):
             wait_until_ready(page, fixed_server=True)
@@ -564,7 +689,11 @@ def static_document(bundle: str) -> str:
         return page.evaluate("globalThis.__leafStaticExport.document()")
 
     try:
-        drawn, _ = run_in_browser(draw)
+        with starting_browser() as run:
+            composed = _compose_offline(
+                artifact, state, revision, version, data_resources, inliner, modules
+            )
+            drawn, _ = run(draw)
     except NoBrowser as error:
         raise Refused(
             f"An export draws the page in a browser, and {error} "
@@ -587,12 +716,14 @@ def cmd_export(
     it draws, or with `runtime` as the bundle that draws it (the module header).
 
     Draft export activates source through the same check as a live page, preserving
-    decisions and reanchors without adding a version checkpoint. Selection and the
+    decisions and moving threads without adding a version checkpoint. Selection and the
     authoritative snapshot share one page transaction. The file has no host command
     or transport capability, and no conversation (the module header).
     """
     if draft and version is not None:
         raise Refused("--draft and --version cannot be used together")
+    if draft:
+        check_ahead(page_dir)
     with PageTransaction(page_dir) as page:
         if draft:
             activation = activate_source(page_dir, transaction=page)
@@ -602,19 +733,19 @@ def cmd_export(
             assert revision is not None
             url = "/"
         else:
-            stamped = stamped_versions(page_dir, page.events)
+            stamped = version_revisions(page.events)
             if not stamped:
                 raise Refused(
                     f"{page_dir} has no stamped version to export; "
                     "use --draft for the saved source or run `leaf page stamp` first"
                 )
-            version = stamped[-1] if version is None else version
+            version = max(stamped) if version is None else version
             if version not in stamped:
                 raise Refused(
                     f"v{version} is not stamped — stamped: "
                     + ", ".join(f"v{v}" for v in stamped)
                 )
-            revision = version_revisions(page.events)[version]
+            revision = stamped[version]
             url = f"/versions/{version_name(version)}"
         document = read_revision(page_dir, revision).document
         if document.samples:
@@ -638,16 +769,18 @@ def cmd_export(
         page_dir,
         source=snapshot,
     ).page_state(revision)
-    html = export_document(
-        artifact,
-        document,
-        state,
-        revision,
-        version,
-        snapshot.data_resources,
-    )
-    if not runtime:
-        html = static_document(html)
+    if runtime:
+        html = export_document(
+            artifact, document, state, revision, version, snapshot.data_resources
+        )
+    else:
+        html = static_document(
+            replace(artifact, html=_addressed(document).encode()),
+            state,
+            revision,
+            version,
+            snapshot.data_resources,
+        )
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8-sig")

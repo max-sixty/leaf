@@ -151,10 +151,10 @@ export const deleted = (message
   Boolean(message.withdrawn) ||
   (Boolean(message.edited) && !message.text && !message.drawing);
 
-// A thread record's unread versions (`readThreadRecords`), in log order.
+// A thread record's unread versions (`readThreadRecords`), in transcript order.
 
 /** Whether a thread holds words the user hasn't read. */
-const hasUnread = (thread        ) => thread.unread.length > 0;
+export const hasUnread = (thread               ) => Boolean(thread?.unread.length);
 /** Whether a thread announces the words that reach it: only while it stands open. A
  * resolved thread's unread words are no news, so the news the panel counts never
  * outnumbers the open threads; the user's reply reopens its thread, and the user chose
@@ -387,7 +387,14 @@ export const moved = (message
     ? { seq: message.edited.seq ?? null, ts: message.edited.ts }
     : { seq: message.seq ?? null, ts: message.ts ?? null };
 
-const versionKey = ({ message, version }                ) =>
+// An edit makes a message unread again where it stands. Every route into
+// the thread starts at the first unread message in conversation order so
+// reading down from there never leaves an unread edit above the reader.
+export const firstUnreadIn =                                (
+  thread                               ,
+) => thread?.msgs.find((message) => message.unread);
+
+export const versionKey = ({ message, version }                ) =>
   `${message}\u0000${version}`;
 
 
@@ -534,12 +541,12 @@ const withReactions = (
 
 // One thread's record.
 const threadRecord =
-  /** @param marking what this tab is marking read of its messages */
+  /** @param locallyRead keys of the versions this tab is marking read */
   (
     thread        ,
     ready         ,
     emoji           ,
-    marking                           ,
+    locallyRead                     ,
     workflows                     ,
     questions                     ,
     tasks                 ,
@@ -547,15 +554,6 @@ const threadRecord =
     bodies                          ,
   ) => {
     const key = threadKey(thread);
-    const locallyRead = new Set(marking.map(versionKey));
-    const unread                   = thread.msgs.flatMap(({ id }) => {
-      const version = thread.unread[id];
-      return version !== undefined &&
-        !locallyRead.has(versionKey({ message: id, version }))
-        ? [{ message: id, version }]
-        : [];
-    });
-    const unreadMessages = new Set(unread.map((item) => item.message));
     const unitsIn = grouped(units, (unit) => unit.message);
     const workflowsOf = grouped(workflows, (workflow) => workflow.message);
     const workflowsOn = grouped(workflows, (workflow) =>
@@ -571,17 +569,21 @@ const threadRecord =
       ]);
       return workflows.filter((workflow) => serving.has(workflow));
     };
-    const msgs = thread.msgs.map(
-      (message) =>
-        messageReading(
-          message,
-          key,
-          unreadMessages.has(message.id),
-          messageWorkflows(message),
-          unitsIn.get(message.id) ?? NONE,
-          bodies?.get(message.id),
-        )                    ,
-    );
+    const unread                   = [];
+    const msgs = thread.msgs.map((message) => {
+      const version = thread.unread[message.id];
+      const item = version === undefined ? null : { message: message.id, version };
+      const isUnread = item !== null && !locallyRead.has(versionKey(item));
+      if (isUnread) unread.push(item);
+      return messageReading(
+        message,
+        key,
+        isUnread,
+        messageWorkflows(message),
+        unitsIn.get(message.id) ?? NONE,
+        bodies?.get(message.id),
+      )                    ;
+    });
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
     const reacts = ready && emoji.length > 0;
@@ -651,14 +653,14 @@ export function readThreadRecords(
   const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
   const questionsOf = grouped(questions, (question) => question.thread);
   const tasksOf = grouped(tasks, (task) => task.thread);
-  const marking = grouped(markingRead, (item) => item.message);
+  const locallyRead = new Set(markingRead.map(versionKey));
   const units = unitsByThread(document.descriptors, widgets);
   return threads.map((thread) =>
     threadRecord(
       thread,
       ready,
       emoji,
-      Object.keys(thread.unread).flatMap((id) => marking.get(id) ?? []),
+      locallyRead,
       workflowsOf.get(thread.id) ?? NONE,
       questionsOf.get(thread.id) ?? NONE,
       tasksOf.get(thread.id) ?? NONE,

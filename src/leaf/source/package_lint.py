@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from leaf.base.findings import Finding
-from leaf.base.refusals import Refused
 from leaf.source.css_lint import (
     CssLintOptions,
     lint_css,
@@ -21,79 +20,60 @@ from leaf.source.css_lint import (
     shipped_motion_vars,
 )
 from leaf.source.js_lint import JsLintOptions, lint_js
-from leaf.source.layer import imported_sheets, layer_inputs, package_files
-from leaf.source.registry.contract import read_registry_declarations
+from leaf.source.layer import selected_vocabulary
+from leaf.source.package import Package
+from leaf.source.registry.contract import RegistryError, package_declarations
 from leaf.source.registry.storage import layer_record
+from leaf.source.styles import css_drops
 
 PACKAGE_PAGE_SIDE_ENTRIES = ("defaults.css", "widget-shadow.css", "theme.css")
 
 
 @dataclass(frozen=True, slots=True)
 class PackageLintContext:
-    """Resolved sheet sets, motion variables, and registry facts for one package."""
+    """The sheets of each role by their path in the package, motion variables, and
+    registry facts for one package."""
 
-    page_side: frozenset[Path]
-    shadow_sheets: frozenset[Path]
-    chrome_sheets: frozenset[Path]
+    page_side: set[str]
+    shadow_sheets: set[str]
+    chrome_sheets: set[str]
     motion_vars: frozenset[str]
     bound_end: frozenset[str]
 
 
-def _sheet_tree(entry: Path, root: Path) -> set[Path]:
-    if not entry.is_file():
-        return set()
-    return {entry.resolve(), *(p.resolve() for p in imported_sheets(entry, root))}
-
-
-def package_lint_context(
-    package: Path,
-    *,
-    files: dict[str, bytes] | None = None,
-) -> PackageLintContext:
+def package_lint_context(package: Package) -> PackageLintContext:
     """Collect the sheet roles, motion vars, and `bound: "end"` tags of `package`."""
-    package = package.resolve()
-    registry = read_registry_declarations(package / "registry.json") or {}
-    if files is None:
-        files = package_files(package)
-
-    page_side: set[Path] = set()
-    for name in PACKAGE_PAGE_SIDE_ENTRIES:
-        page_side.update(_sheet_tree(package / name, package))
-    shadow_sheets = _sheet_tree(package / "widget-shadow.css", package)
-    chrome_sheets = _sheet_tree(package / "chrome.css", package)
-
     css_texts = [
         data.decode("utf-8", errors="replace")
-        for rel, data in sorted(files.items())
-        if rel.endswith(".css") and "vendor" not in Path(rel).parts
+        for path, data in sorted(package.files.items())
+        if path.endswith(".css") and "vendor" not in Path(path).parts
     ]
-    motion_vars = motion_vars_from_css(css_texts, shipped_motion_vars())
-    bound_end = frozenset(
-        tag
-        for tag, entry in registry.items()
-        if not tag.startswith("$")
-        and isinstance(entry, dict)
-        and entry.get("bound") == "end"
-    )
     return PackageLintContext(
-        page_side=frozenset(page_side),
-        shadow_sheets=frozenset(shadow_sheets),
-        chrome_sheets=frozenset(chrome_sheets),
-        motion_vars=motion_vars,
-        bound_end=bound_end,
+        page_side=package.sheets(*PACKAGE_PAGE_SIDE_ENTRIES),
+        shadow_sheets=package.sheets("widget-shadow.css"),
+        chrome_sheets=package.sheets("chrome.css"),
+        # Only a sheet's rules read these, and a page's own `page/` holds none.
+        motion_vars=motion_vars_from_css(css_texts, shipped_motion_vars())
+        if css_texts
+        else frozenset(),
+        bound_end=frozenset(
+            tag
+            for tag, entry in package_declarations(package).items()
+            if not tag.startswith("$") and entry.get("bound") == "end"
+        ),
     )
 
 
-def package_css_options(full: Path, ctx: PackageLintContext) -> CssLintOptions:
+def package_css_options(rel: str, ctx: PackageLintContext) -> CssLintOptions:
     """Canonical CSS lint options for one file inside a package."""
     # `chrome.css` (and sheets it imports) restyles Leaf's chrome surfaces, which stand
     # outside a widget container and may query viewport media (`browser/AGENTS.md`).
-    is_chrome = full in ctx.chrome_sheets
+    is_chrome = rel in ctx.chrome_sheets
     return CssLintOptions(
         disallow_media_width=not is_chrome,
         is_package=True,
-        check_selector_subject_key=full in ctx.page_side,
-        check_widget_shadow_scoped=full in ctx.shadow_sheets,
+        check_selector_subject_key=rel in ctx.page_side,
+        check_widget_shadow_scoped=rel in ctx.shadow_sheets,
         motion_vars=ctx.motion_vars,
     )
 
@@ -110,52 +90,37 @@ def package_js_options(rel: str, ctx: PackageLintContext) -> JsLintOptions:
     )
 
 
-def lint_package(
-    package: Path,
-    *,
-    label_prefix: str | None = None,
-) -> list[Finding]:
+def lint_package(package: Package) -> list[Finding]:
     """Lint every CSS and JS file belonging to `package` (excluding `vendor/`)."""
-    package = package.resolve()
-    files = package_files(package)
-    ctx = package_lint_context(package, files=files)
+    ctx = package_lint_context(package)
     findings: list[Finding] = []
-    for rel, data in sorted(files.items()):
+    for rel, data in sorted(package.files.items()):
         if "vendor" in Path(rel).parts:
             continue
-        full = (package / rel).resolve()
-        label = (
-            f"{label_prefix}/{rel}" if label_prefix is not None else str(package / rel)
-        )
+        label = str(package.root / rel)
         if rel.endswith(".css"):
-            findings.extend(
-                lint_css(
-                    data.decode("utf-8", errors="replace"),
-                    label,
-                    package_css_options(full, ctx),
-                )
-            )
+            css = data.decode("utf-8", errors="replace")
+            findings.extend(css_drops(css, label))
+            findings.extend(lint_css(css, label, package_css_options(rel, ctx)))
         elif rel.endswith(".js"):
             findings.extend(lint_js(data, label, package_js_options(rel, ctx)))
     return findings
 
 
-def local_package_dirs(page_dir: Path) -> list[Path]:
-    """Selected local package copies stored inside `page_dir`.
+def local_packages(page_dir: Path) -> list[Package]:
+    """The copies `page_dir` holds of the packages it selects by path.
 
-    Returns `[]` when the layer record names an unavailable package, so callers
+    Returns `[]` when the layer record names a package that is gone or whose registry
+    can't be read, so callers
     outside `check_page` (such as eval graders) can inspect unvalidated pages safely."""
     record = layer_record(page_dir)
     if record is None:
         return []
-    resolved_page = page_dir.resolve()
     try:
-        inputs = layer_inputs(tuple(record["packages"]), resolved_page)
-    except Refused:
+        packages = selected_vocabulary(record, page_dir).packages
+    except RegistryError:
         return []
-    return [
-        root for root in inputs if root.is_relative_to(resolved_page) and root.is_dir()
-    ]
+    return [package for package in packages if package.root.is_relative_to(page_dir)]
 
 
 def lint_page_packages(page_dir: Path) -> list[Finding]:
@@ -163,19 +128,13 @@ def lint_page_packages(page_dir: Path) -> list[Finding]:
     modules, leaving ordinary authored page scripts and styles outside `widgets/`
     untouched (`skills/leaf/SOUL.md`, "Primitives, not a template")."""
     findings: list[Finding] = []
-    for root in local_package_dirs(page_dir):
-        findings.extend(lint_package(root))
-    page_root = page_dir / "page"
-    widgets_dir = page_root / "widgets"
-    if widgets_dir.is_dir():
-        ctx = package_lint_context(page_root, files={})
-        for js_path in sorted(widgets_dir.rglob("*.js")):
-            if not js_path.is_file():
-                continue
-            rel = js_path.relative_to(page_root).as_posix()
-            findings.extend(
-                lint_js(
-                    js_path.read_bytes(), str(js_path), package_js_options(rel, ctx)
-                )
-            )
-    return findings
+    for package in local_packages(page_dir):
+        findings.extend(lint_package(package))
+    root = page_dir / "page"
+    own = [root / "registry.json", *(root / "widgets").rglob("*.js")]
+    files = {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in own
+        if path.is_file()
+    }
+    return [*findings, *lint_package(Package(root, files))]

@@ -1,8 +1,6 @@
 """Static document, version, and page-state tests."""
 
 import json
-import re
-import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -472,89 +470,6 @@ def test_absorption_is_by_id_never_inferred_from_markup(page_dir):
     assert state_json(page_dir)["reports"][0]["disposition"] == "effective"
 
 
-def test_check_reports_a_measurement_whose_source_ran_again(page_dir):
-    """A source write supplies an opaque run receipt, independent of the clock.
-    The authored number is current when pinned to that receipt and stale after
-    another write, even when the measured value is unchanged."""
-
-    def write(run):
-        measured = (
-            '<p>The import takes <lf-num id="p95" source="import-latency" '
-            f'run="{run}" via="uv run bench-import">184 ms</lf-num> at p95.</p>'
-        )
-        html = PAGE.replace("</main>", measured + "\n</main>")
-        (page_dir / "index.html").write_text(html)
-        return html[: html.index("<lf-num")].count("\n") + 1
-
-    write("not-yet-measured")
-    runner = CliRunner()
-
-    def measure():
-        result = runner.invoke(
-            cli_model.cli,
-            ["data", "set", str(page_dir), "import-latency"],
-            input="184",
-        )
-        assert result.exit_code == 0, result.output
-        return json.loads(result.output)["run"]
-
-    captured = measure()
-    captured_line = write(captured)
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "measurement-lag")
-    assert state_json(page_dir)["measurement_lag"] == []
-
-    copied = page_dir.with_name("copied-measurement")
-    shutil.copytree(page_dir, copied, copy_function=shutil.copy2)
-    assert state_json(copied)["measurement_lag"] == []
-    assert read_page_data(copied) == read_page_data(page_dir)
-
-    later = measure()
-    assert later != captured
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert found(
-        findings,
-        "measurement-lag",
-        "<lf-num id=p95>",
-        line=captured_line,
-        source="import-latency",
-        run=captured,
-        current_run=later,
-    )
-    assert state_json(page_dir)["measurement_lag"] == [
-        {
-            "tag": "lf-num",
-            "widget": "p95",
-            "line": captured_line,
-            "source": "import-latency",
-            "run": captured,
-            "current_run": later,
-        }
-    ]
-
-    rejected = runner.invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "import-latency"],
-        input='{"value": 183}',
-    )
-    assert rejected.exit_code != 0
-    assert "value is invalid" in rejected.output
-    assert read_page_data(page_dir)["sources"]["import-latency"]["run"] == later
-
-    write(later)
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "measurement-lag")
-    assert state_json(page_dir)["measurement_lag"] == []
-
-    write("")
-    malformed = check(page_dir)
-    assert malformed.exit_code != 0
-    assert "non-empty" in malformed.output or "too short" in malformed.output
-
-
 def test_a_page_source_can_be_shared_but_needs_one_simultaneous_contract(page_dir):
     """One document cannot tell two consuming widgets to read different contracts
     from the same current source value."""
@@ -663,8 +578,10 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
     """A block a user points at whole needs an id, or the aim falls through to
     the enclosing section. Advice on a passing run, not a gate, and quiet where a
     tight wrapper (a figure around a table) already gives the aim something to
-    hold. One id around several such blocks holds none of them: a comment aimed at
-    one screenshot in a table of them lands on the table."""
+    hold, or where the id around a block encloses nothing else but a heading or caption.
+    A section that opens with a heading still needs its own, which the heading's link names. One id
+    around several such blocks holds none of them: a comment aimed at one screenshot in
+    a table of them lands on the table."""
     drawing = '<svg viewBox="0 0 8 8" role="img" aria-label="{}"><rect width="8" height="8" /></svg>'
     blocks = (
         "<pre><code>uv run backfill --check</code></pre>"
@@ -677,6 +594,19 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         '<td><svg viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" /></svg>'
         '<img alt="" /></td>'
         "</tr></table>"
+        # A comment on any of these lands on the id around it, which holds nothing else.
+        f'<section id="shot"><figure>{drawing.format("Now")}<figcaption>Now</figcaption>'
+        "</figure></section>"
+        '<section id="alone"><h3>Runs</h3><table><tr><td>1</td></tr></table></section>'
+        '<div id="wrapped"><section><p>Wrapped once.</p></section></div>'
+        '<figure id="art"><picture><source media="print" srcset="data:," />'
+        '<img src="data:," alt="Now" /></picture><figcaption>Now</figcaption></figure>'
+        '<section id="run"><header><h3>Run it</h3></header><pre>make</pre></section>'
+        '<div id="titled"><section><h3>Titled</h3><p>Words.</p></section></div>'
+        '<div id="linked"><section><h3 id="own">Linked</h3><p>Words.</p></section></div>'
+        # A header with prose of its own shares its id's aim with the block.
+        '<section id="lead"><header><h3>Lead</h3><p>Prose.</p></header><pre>x</pre></section>'
+        '<section id="twice"><div><article><p>Wrapped twice.</p></article></div></section>'
     )
     (page_dir / "index.html").write_text(
         PAGE.replace("<main>", "<main><h1>Report</h1><p>The standalone summary.</p>")
@@ -694,10 +624,16 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         for f in findings
         if f.code.startswith("unpointable")
     ) == [
-        ("unpointable-section", [("section", None)]),
+        ("unpointable-section", [("section", None), ("section", None)]),
         (
             "unpointable-wide",
-            [("pre", "plan"), ("aside", "plan"), ("svg", "shots"), ("svg", "shots")],
+            [
+                ("pre", "plan"),
+                ("aside", "plan"),
+                ("svg", "shots"),
+                ("svg", "shots"),
+                ("pre", "lead"),
+            ],
         ),
     ]
 
@@ -747,8 +683,8 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     native_open = Path.open
 
     def counted_open(self, *args, **kwargs):
-        if found := re.search(r"/revisions/r([1-9][0-9]*)-", str(self)):
-            opens[int(found.group(1)), self.name] += 1
+        if self.parent.name == "revisions":
+            opens[self.name] += 1
         return native_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", counted_open)
@@ -759,14 +695,9 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     assert state["source"]["error"] is None, state["source"]
     assert state["active"]["revision"] == revisions[-1]
 
-    active = revisions[-1]
-    assert {order for order, _ in opens} == {active}, opens
-    active_metadata = {
-        name: count for (order, name), count in opens.items() if order == active
-    }
-    marker = files_model.revision_path(page_dir, active).name
-    assert set(active_metadata) == {marker, "manifest.json"}
-    assert active_metadata[marker] == 1
+    document = artifact_model.revision_path(page_dir, revisions[-1]).name
+    digest = files_model.revision_name(page_dir, revisions[-1]).partition("-")[2]
+    assert opens == {document: 1, f"{digest}.json": 1}
 
 
 import gc

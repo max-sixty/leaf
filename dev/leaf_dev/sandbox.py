@@ -1,4 +1,4 @@
-"""Isolated harness homes, Codex plugin setup, scratch workspaces, and macOS Seatbelt
+"""Isolated harness homes, Codex plugin setup, scratch workspaces, and operating-system
 sandboxes for child agents.
 
 A child runs from a scratch cwd outside any repository (`scratch`), so no project
@@ -6,7 +6,8 @@ instructions load, under a home of its own beside that cwd, so its bypassed perm
 write to that home rather than the user's `~` (children given the user's home once
 appended to the user's `~/.claude/CLAUDE.md`). The home carries only the host's login;
 on macOS, native authoring sessions run under `authoring_sandbox` to isolate shared
-`/tmp`, host plugin payloads and other processes.
+`/tmp`, host plugin payloads and other processes, and on Linux, Claude Code's single
+turns run under `linux_sandbox`.
 """
 
 import base64
@@ -27,6 +28,7 @@ import psutil
 
 from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.harnesses.codex import codex_home as host_codex_home
+from leaf.base.locations import PATH_LOCKS
 from leaf_dev.arms import environment
 
 
@@ -77,12 +79,12 @@ def kill_process_group(proc: subprocess.Popen) -> None:
         pass
 
 
-def terminate_process_group(proc: subprocess.Popen, *, timeout: float = 5) -> None:
-    """Terminate `proc`, escalating to `kill_process_group` after `timeout` s."""
+def terminate_process_group(proc: subprocess.Popen) -> None:
+    """Terminate `proc`, escalating to `kill_process_group` after 5 s."""
     if proc.poll() is None:
         proc.terminate()
         try:
-            proc.wait(timeout=timeout)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             kill_process_group(proc)
             proc.wait()
@@ -337,6 +339,39 @@ def scratch():
             stop_left_running(root)
 
 
+def host_plugins() -> tuple[Path, ...]:
+    """Where the host's harnesses keep installed plugins and rules: a guessed path
+    there must not replace a sample's installed instructions."""
+    return (
+        host_codex_home() / "plugins",
+        claude_code_config() / "plugins",
+        Path.home() / ".gemini" / "config" / "plugins",
+        Path.home() / ".gemini" / "config" / "rules",
+    )
+
+
+def linux_sandbox(*owned: Path) -> list[str]:
+    """The Bubblewrap command prefix that gives a child on Linux its own `/tmp`,
+    empty but for `owned`, and empty `host_plugins`. A fixed name such as `/tmp/chk`
+    works, and no other sample sees it. Leaf's path locks stay the machine's, since the
+    harness runs `leaf` on the child's page too.
+
+    `bwrap` passes no signal on, so a caller can kill the child but not ask it to shut
+    down, as a live session's close does."""
+    PATH_LOCKS.mkdir(mode=0o700, exist_ok=True)
+    hidden = (Path("/tmp"), *(path for path in host_plugins() if path.is_dir()))
+    return [
+        "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
+        *(arg for path in hidden for arg in ("--tmpfs", str(path.resolve()))),
+        *(
+            arg
+            for path in (PATH_LOCKS, *owned)
+            for arg in ("--bind", str(path.resolve()), str(path.resolve()))
+        ),
+        "--",
+    ]  # fmt: skip
+
+
 def authoring_sandbox(*owned: Path) -> str:
     """Isolate native authoring sessions from the macOS host.
 
@@ -349,8 +384,7 @@ def authoring_sandbox(*owned: Path) -> str:
     unique, Leaf's per-user package locks and each App Server's socket directory,
     and Codex's per-user daemon sockets and locks. Metadata remains readable for
     runtime directory traversal. The sandbox resolves `/tmp` to `/private/tmp`,
-    so the rules name that. Host plugin payloads are inaccessible: a guessed global
-    cache path must not replace the sample's installed instructions. Credentials
+    so the rules name that. `host_plugins` are inaccessible. Credentials
     outside those payloads remain available. Signals stay within the inherited sandbox:
     an author's browser cleanup cannot terminate another sample's or the host's browser.
     A child without a default keychain cannot ask the user to create one, even when
@@ -361,12 +395,6 @@ def authoring_sandbox(*owned: Path) -> str:
         rf"claude-{uid}(/|$)|claude-[0-9a-f]+-cwd$|cc-socks(/|$)|zsh[^/]+$"
         rf"|leaf-path-locks-{uid}(/|$)|leaf-codex-[^/]+(/|$)"
         rf"|codex-daemon-{uid}(/|$)"
-    )
-    host_plugins = (
-        host_codex_home() / "plugins",
-        claude_code_config() / "plugins",
-        Path.home() / ".gemini" / "config" / "plugins",
-        Path.home() / ".gemini" / "config" / "rules",
     )
     return "\n".join(
         [
@@ -379,7 +407,7 @@ def authoring_sandbox(*owned: Path) -> str:
             f'(allow file-read-data file-write* (regex #"^/private/tmp/({names})"))',
             *(
                 f"(deny file-read-data file-write* (subpath {json.dumps(str(path.resolve()))}))"
-                for path in host_plugins
+                for path in host_plugins()
             ),
             *(
                 f"(allow file-read-data file-write* (subpath {json.dumps(str(path.resolve()))}))"

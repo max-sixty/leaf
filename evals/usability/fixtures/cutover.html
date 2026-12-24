@@ -23,12 +23,15 @@
       }
       .consumer-grid {
         display: grid;
-        grid-template-columns: repeat(4, 220px);
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         gap: 12px;
       }
       .consumer-grid > div {
         border: 1px solid var(--lf-border);
         padding: 8px;
+      }
+      .since {
+        display: contents;
       }
     </style>
   </head>
@@ -46,7 +49,12 @@
         <div id="c-billing"><strong>billing</strong><br />on Kafka since Tue</div>
         <div id="c-search"><strong>search-indexer</strong><br />on Kafka since Wed</div>
         <div id="c-email"><strong>email-sender</strong><br />on RabbitMQ</div>
-        <div id="c-fraud"><strong>fraud-scorer</strong><br />on RabbitMQ</div>
+        <div id="c-fraud">
+          <strong>fraud-scorer</strong><br />
+          <div class="since" id="fraud-until">
+            on RabbitMQ until its replay test passes
+          </div>
+        </div>
       </div>
 
       <h2 id="lag-heading">Consumer lag on Kafka</h2>

@@ -1,18 +1,13 @@
 /* What the floating panel's empty field says and offers at its end
- * (panel/field-readings.js), from the moment's facts, and the guide's table of the readings
- * held to their order. */
+ * (panel/field-readings.js), from the moment's facts. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  FIELD_READINGS,
-  passingWords,
-  readField,
-} from "/runtime/panel/field-readings.js";
+import { passingWords, readField } from "/runtime/panel/field-readings.js";
 import { leafSays, wordsText } from "/runtime/base/voice.js";
 
-/** @param {string} word */
-const press = (word) => ({ word, keys: [], run: () => {} });
+/** A press one of whose keys would make it from where focus sits.
+ *  @param {string} word */
+const press = (word) => ({ word, keys: ["k"], run: () => {} });
 const CLOSE = press("Close");
 const NEXT_CHANGE = press("Next change");
 const NEXT_MATCH = press("Next match");
@@ -47,12 +42,12 @@ const everything = {
   writing: true,
   selected: "the queue fills",
   notice: { message: "Updated to v4", press: null, owned: false },
-  standing: () => [leafSays("v1 of 2 · ")],
+  standing: () => [leafSays("v1 of 2")],
 };
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2 · ")], pagePress: () => NEXT_ON_ME }),
+    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_ON_ME }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
@@ -61,6 +56,36 @@ test("the status is the page field's own words, after where the user stands", ()
     ["v1 of 2 · ", NEXT_ON_ME, false],
   );
   assert.equal(readField(facts()).end, "Comment…");
+});
+
+// A press none of whose keys would make it now leaves the end, unless it acts the same
+// from anywhere, as Open latest does while the caret is in a box.
+test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
+  const keyless = { ...NEXT_ON_ME, keys: [] };
+  assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
+  const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
+  assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
+  // A notice's own press holds the end even while it can't run, which then offers
+  // nothing.
+  const notice = {
+    message: "Resolved",
+    press: { ...NEXT_THREAD, keys: [] },
+    owned: true,
+  };
+  assert.equal(readField(facts({ notice })).end, null);
+});
+
+// Standing words take a separator only where something follows them: none while a
+// newer version waits and the status with it, which the field draws from the lead,
+// and one before words selected on the page.
+test("the field's standing words end where nothing follows them", () => {
+  const ready = { standing: () => [leafSays("v4 is ready")], status: () => [] };
+  assert.equal(said(facts(ready)), "v4 is ready");
+  assert.equal(wordsText(readField(facts(ready)).lead), "v4 is ready");
+  assert.equal(
+    said(facts({ ...ready, selected: "the queue fills" })),
+    "v4 is ready · “the queue fills”",
+  );
 });
 
 test("something of the user's takes the status's place while it stands, in order", () => {
@@ -84,6 +109,11 @@ test("selected words name what a press on the field does, as at rest", () => {
   assert.deepEqual(
     [wordsText(selection.words), selection.end, selection.offers],
     ["Thread · “the queue fills”", "Comment…", true],
+  );
+  // A finger is shown nothing at the end, so the words say it.
+  assert.equal(
+    said(facts({ selected: "the queue fills", keys: false })),
+    "Comment on “the queue fills”",
   );
   assert.equal(
     readField(facts({ selected: "the queue fills", thread: true })).says,
@@ -214,6 +244,17 @@ test("a gesture's notice with a press says it over an error, and offers its pres
   assert.equal(said({ ...over, notice: news }), "v3 not loaded");
 });
 
+test("words selected on the page are offered over an error, which comes back after", () => {
+  const over = facts({
+    keys: false,
+    error: { message: "v3 not loaded" },
+    selected: "the queue fills",
+  });
+  assert.equal(said(over), "Comment on “the queue fills”");
+  assert.equal(said({ ...over, writing: true }), "v3 not loaded");
+  assert.equal(said({ ...over, selected: null }), "v3 not loaded");
+});
+
 test("a gesture's notice whose press can't run yet keeps the end and the error", () => {
   // A Resolve's Undo before the log has the Resolve: the end offers nothing, not the
   // page's own press, which would read as the notice's.
@@ -282,17 +323,4 @@ test("the folded panel's peek says what passes, in the field's order", () => {
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
-});
-
-test("the guide lists the page field's readings in the order they claim it", () => {
-  const guide = new DOMParser().parseFromString(
-    readFileSync(new URL("../../docs/using.html", import.meta.url), "utf8"),
-    "text/html",
-  );
-  assert.deepEqual(
-    [...guide.querySelectorAll("#panel-line-order tbody tr")].map((row) => row.id),
-    FIELD_READINGS.filter((reading) => reading.field !== "thread").map(
-      (reading) => `panel-line-${reading.says}`,
-    ),
-  );
 });

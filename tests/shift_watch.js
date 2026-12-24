@@ -19,6 +19,12 @@
 // here: where its motion is native, the general rule already credits it, and where it
 // is scripted, the sensor reports it.
 //
+// A runtime region whose contents rearrange inside it declares `data-lf-reflow` on the
+// box that owns the space: `text` where its labels may rewrap while its controls stay
+// put, `controls` where its own controls may repack inside the stationary box (as walk
+// pips in `slot="start"` do when stops join or leave), and `append` where it grows only
+// at its end. A nested region keeps every guarantee of the regions around it.
+//
 // Leaf's floating surfaces (floating.js) keep two credits for what their solver still
 // writes, until a native mechanism carries it: the inset an attachment limiter rewrites
 // as an anchored surface's target travels (`native_camera`), and a switch between the
@@ -507,18 +513,27 @@ export function watchShifts({
     if (known?.length === length) return known.rules;
     const rules = [];
     let order = 0;
-    const visit = (list, conditions) => {
+    // `within` is the selector of the style rule a nested rule stands in, which its
+    // own `&` names and its bare declarations apply to.
+    const visit = (list, conditions, within) => {
       for (const rule of list) {
-        if (rule instanceof CSSStyleRule) {
+        let selector = within;
+        if (rule instanceof CSSStyleRule)
+          selector = within
+            ? rule.selectorText.replaceAll("&", `:is(${within})`)
+            : rule.selectorText;
+        if (selector && rule.style) {
           const index = order++;
           if (rule.style.getPropertyValue(property))
-            rules.push({ rule, conditions, order: index });
-        } else if (rule.cssRules)
+            rules.push({ rule, selector, conditions, order: index });
+        }
+        if (rule.cssRules)
           visit(
             rule.cssRules,
             rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule
               ? [...conditions, rule]
               : conditions,
+            selector,
           );
       }
     };
@@ -547,13 +562,16 @@ export function watchShifts({
     ]) {
       const matched = [];
       for (const property of properties)
-        for (const { rule, conditions, order } of rulesStating(sheet, property)) {
+        for (const { rule, selector, conditions, order } of rulesStating(
+          sheet,
+          property,
+        )) {
           const value = rule.style.getPropertyValue(property);
           if (!value || (importantOnly && !priority(rule.style, property))) continue;
           if (!conditions.every(holds)) continue;
           let matches = false;
           try {
-            matches = node.matches(rule.selectorText);
+            matches = node.matches(selector);
           } catch {
             // A selector `matches` cannot take, such as a pseudo-element's.
           }
@@ -582,21 +600,24 @@ export function watchShifts({
       ...(outer.styleSheets ?? []),
       ...(outer.adoptedStyleSheets ?? []),
     ])
-      for (const { rule, conditions } of rulesStating(sheet, "anchor-name")) {
+      for (const { rule, selector: list, conditions } of rulesStating(
+        sheet,
+        "anchor-name",
+      )) {
         if (!conditions.every(holds)) continue;
         // The selector list's top-level members, split outside parentheses.
         const selectors = [];
         let depth = 0;
         let from = 0;
-        [...rule.selectorText].forEach((char, i) => {
+        [...list].forEach((char, i) => {
           if (char === "(") depth++;
           else if (char === ")") depth--;
           else if (char === "," && !depth) {
-            selectors.push(rule.selectorText.slice(from, i));
+            selectors.push(list.slice(from, i));
             from = i + 1;
           }
         });
-        selectors.push(rule.selectorText.slice(from));
+        selectors.push(list.slice(from));
         const named = selectors.some((selector) => {
           const found = /^(.*?)::part\(([^)]*)\)$/s.exec(selector.trim());
           if (!found) return false;
@@ -1525,6 +1546,7 @@ export function watchShifts({
       consumers,
     });
     continueMotion(animation);
+    claim(animation);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1546,6 +1568,7 @@ export function watchShifts({
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
+        claim(this);
       }
       return result;
     };
@@ -2432,6 +2455,7 @@ export function watchShifts({
   const presentationState = () => [
     innerWidth,
     innerHeight,
+    window.visualViewport?.height,
     ...presentationMedia.map((query) => query.matches),
   ];
   // Defer the first read until a frame or event arrives: reading `innerWidth` during
@@ -2455,6 +2479,9 @@ export function watchShifts({
     begin(nativePerformance.now());
   };
   listen(window, "resize", presentationChanged);
+  // An on-screen keyboard drawn over the page resizes this alone.
+  if (window.visualViewport)
+    listen(window.visualViewport, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
   const readings = new MutationObserver(() => {
@@ -2462,6 +2489,16 @@ export function watchShifts({
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
   });
+  // The motion an input's own work begins is that input's from the moment it begins, so
+  // a reading adopted before the next tick doesn't take it away (`begun`). A reading's
+  // motion can begin before its stamp in the same task, and no input's work began it.
+  const claim = (animation) => {
+    const source = window.lfInputWork.current();
+    const owner = source && inputRenderings.get(source.event);
+    if (!owner || !moves(animation)) return;
+    for (const rendering of [open, ...landing])
+      if (rendering?.own === owner.own && !rendering.told) owner.own.add(animation);
+  };
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's
@@ -2647,11 +2684,9 @@ export function watchShifts({
   // during its rendering. A scroll the call starts, a smooth one too, is the gesture's
   // through the rendering, on the boxes the call scrolls: the one it names, or for a
   // reveal or focus every box holding its target.
-  // A reading that scrolls a box and puts it back before the task ends scrolls nothing
-  // the user sees (dom/arrivals.js, `readScrolled`).
   const scrollCalled = (target, holders = false) => {
     const aim = open?.aim;
-    if (!aim || /\breadScrolled\b.*arrivals\.js/.test(new Error().stack)) return;
+    if (!aim) return;
     const source = window.lfInputWork.current();
     const owner = source && inputRenderings.get(source.event);
     if (!owner || (owner !== open && owner.own !== open.own)) {
@@ -3051,7 +3086,7 @@ export function watchShifts({
   // standing on its foot with it (its stand): what stands in that stand above the
   // scrollport, such as the view's name, rises with it by the same distance and no
   // more. This is the one place news may carry what is read without a gesture (the
-  // user's choices, recorded at `answersAtOnce` in `panel/panel-thread-controller.ts`, where an answer
+  // user's choices, recorded in `panel/panel.ts`'s header, where an answer
   // the user waits for grows the panel's thread view, and in margin-card.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject). A port whose floating surface switched planes in
@@ -3066,8 +3101,9 @@ export function watchShifts({
     // layout coordinates are read net of.
     let lift = () => 0;
     const read = (node, at, screen = false) => {
-      const rect = screen ? restingBox(node, at) : restingLayout(node, at);
-      if (!rect || screen) return rect;
+      if (screen) return standing(node, at);
+      const rect = restingLayout(node, at);
+      if (!rect) return rect;
       const by = lift(at);
       return { ...rect, top: rect.top - by, bottom: rect.bottom - by };
     };
@@ -3160,7 +3196,7 @@ export function watchShifts({
         port && (placed || around.every(({ at }) => paintAt(port, at)?.rises))
           ? headRise(port)
           : 0;
-      if (rise) {
+      if (rise || placed) {
         const head = restingBox(port, first).top;
         lift = (at) => restingBox(port, at).top - head;
       }
@@ -3526,11 +3562,9 @@ export function watchShifts({
     }
     return motion;
   };
-  const writtenPoint = (selection, axis) =>
+  const writtenPoint = (selection, axis, size = selection.size) =>
     selection.point[axis] -
-    (selection.edges[axis] === axis
-      ? 0
-      : selection.size[axis === "left" ? "width" : "height"]);
+    (selection.edges[axis] === axis ? 0 : size[axis === "left" ? "width" : "height"]);
   // How far `anchor` travelled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
   // what it carries in the next rendering update, after the frame's callbacks, where
@@ -3701,8 +3735,9 @@ export function watchShifts({
       }
       if (sameAttachment && was.plane !== now.plane) {
         // Credit only the plane switch itself: read the first sample on `now.plane`
-        // after `from` so later size growth on the destination plane (credited by
-        // appendGrowth on its own step) is not double-counted across multi-frame runs.
+        // after `from`, and stand both planes' points at the size it was solved at, so
+        // size growth before or after the switch (credited by appendGrowth on its own
+        // step) is not double-counted across multi-frame runs.
         const switched = selections.find(
           (reading) =>
             reading.at > from &&
@@ -3734,7 +3769,7 @@ export function watchShifts({
           for (const axis of ["left", "top"]) {
             if (anchored[axis]) continue;
             const predicted = (selection, frame) =>
-              writtenPoint(selection, axis) + frame[axis];
+              writtenPoint(selection, axis, switched.selection.size) + frame[axis];
             const beforePoint = predicted(was, before),
               afterPoint = predicted(switched.selection, after);
             credit(motion, "floating_plane", owner, axis, afterPoint - beforePoint, {
@@ -5137,11 +5172,16 @@ export function watchShifts({
     // Native frame starts associate painted shifts; poses are sampled later in the
     // callback's synchronous turn. Retaining that frame cannot retire an earlier
     // input pose its readers still need. All coordinate histories keep the same
-    // earliest required reading, back to the frame a run is judged from.
-    retainedFrom = Math.min(
-      needed,
-      runPrior?.at ?? run?.from.at ?? Infinity,
-      frames[0]?.at ?? -Infinity,
+    // earliest required reading, back to the frame a run is judged from. It never goes
+    // back: a frame can start before the poses of the one before it, and histories
+    // have already dropped what preceded the last floor.
+    retainedFrom = Math.max(
+      retainedFrom,
+      Math.min(
+        needed,
+        runPrior?.at ?? run?.from.at ?? Infinity,
+        frames[0]?.at ?? -Infinity,
+      ),
     );
     for (let i = renderings.length - 1; i >= 0; i--) {
       const rendering = renderings[i];

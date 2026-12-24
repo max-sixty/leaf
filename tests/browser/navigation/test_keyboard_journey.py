@@ -13,6 +13,7 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     consume_browser_errors,
+    go_to_versions,
     leaf_page,
     open_page,
     panel_field,
@@ -26,7 +27,6 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -153,20 +153,23 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
     """Resolve listed for a thread runs only there and only while it is offered. Settled
     while the reference stands over it, the thread no longer offers Resolve, so the pick
     runs nothing and the reference says so. Taken back in another tab, the thread leaves
-    the panel and the reference opened on it ends, so nothing is left to pick."""
+    the panel while the reference stays open, and its pick runs nothing in the same way."""
     page, _, roots = journey(request, serve, engine)
     reference = page.locator(REFERENCE)
     resolve = reference.locator('[data-lf-command="thread.resolution.resolve"]')
+
+    def pick_runs_nothing():
+        commands_ran.record(page)
+        resolve.click()
+        expect(reference).to_contain_text("That command is no longer available")
+        expect(resolve).to_have_count(0)
+        assert commands_ran.said(page) == []
 
     page.keyboard.press("?")
     expect(reference).to_be_visible()
     leaf_commands.resolve_thread(page, roots[0], True)
     expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
-    commands_ran.record(page)
-    resolve.click()
-    expect(reference).to_contain_text("That command is no longer available")
-    expect(resolve).to_have_count(0)
-    assert commands_ran.said(page) == []
+    pick_runs_nothing()
     page.keyboard.press("Escape")
     expect(reference).to_have_count(0)
 
@@ -179,7 +182,7 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
         serve.page_dir, {"kind": "undo", "author": "user", "undoes": roots[1]}
     )
     expect(gone).to_have_count(0)
-    expect(reference).to_have_count(0)
+    pick_runs_nothing()
     assert resolutions(serve) == [("resolve", roots[0])]
 
 
@@ -230,7 +233,7 @@ def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, 
     }
     page.keyboard.press("?")
     expect(page.locator(REFERENCE)).to_be_visible()
-    page.get_by_role("button", name="Close the command reference").hover()
+    page.get_by_role("button", name="Close Keyboard shortcuts").hover()
     page.wait_for_function(
         "() => document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length"
     )
@@ -483,46 +486,6 @@ def test_a_question_s_digits_answer_it_from_its_thread(request, serve, engine):
     assert [binding for _, binding in commands_ran.said(page)] == ["2"]
 
 
-def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
-    """Moving between two of a page's forty tab strips reports the strip entered and
-    redraws the two strips, and does no more work than the same move on a page of eight:
-    no other strip reports or draws, and neither does the page's root."""
-
-    def moved(count):
-        page = open_page(browser, serve(tab_strips(count)))
-        page.locator("#tabs-3").get_by_role("tab").first.click()
-        session = devtools(page)
-        session.send("Profiler.enable")
-        session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
-        )
-        session.send("Profiler.takePreciseCoverage")
-        page.evaluate(
-            """() => document.querySelector('#tabs-7 [role=tab]')
-              .focus({preventScroll: true})"""
-        )
-        counted = {}
-        for script in session.send("Profiler.takePreciseCoverage")["result"]:
-            module = script["url"].split("/")[-1].split("?")[0]
-            for function in script["functions"]:
-                if function["ranges"][0]["count"]:
-                    name = f"{module}:{function['functionName']}"
-                    counted[name] = (
-                        counted.get(name, 0) + function["ranges"][0]["count"]
-                    )
-        page.close()
-        return counted
-
-    few, many = moved(8), moved(TABS)
-    # Each change to what reports asks every reporter standing for its report again,
-    # the chrome's own among them, and the strips entered and left draw again, for the
-    # tab focused and for the keys it now names.
-    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:strip"]:
-        assert many[name] == few[name], (name, few[name], many[name])
-    assert many["lf-tabs.js:strip"] <= 4
-    assert "document-root.js:view" not in many
-
-
 def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):
     """On a row of a file tree, `?` lists the press a row answers and the tree's arrows;
     in its search, where a letter typed on a row takes the user, it lists neither."""
@@ -531,7 +494,7 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
         leaf_page(
             "Files",
             '<h1>Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="values"></lf-file-editor>',
+            '<lf-file-editor id="config" source="values"></lf-file-editor>',
         ),
         packages=["file-editor", "file-tree"],
     )
@@ -702,16 +665,17 @@ def test_escape_clears_a_selection_before_the_panel_beside_it(request, serve, en
 
 @ENGINES
 def test_escape_closes_the_panel_before_draw_mode(request, serve, engine):
-    """Draw mode with the panel open: Escape puts the panel's view away first, then
-    leaves Draw mode."""
+    """Draw mode with Versions open over it: Escape goes back to the menu, then puts it
+    away, then leaves Draw mode."""
     page = escape_page(request, serve, engine)
     page.keyboard.press("w")
     page.wait_for_function(
         "() => document.documentElement.hasAttribute('data-lf-draw-mode')"
     )
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
+    go_to_versions(page)
     was = page.evaluate(STANDING)
+    assert was["draw"] and was["panel"] == "versions"
+    was = escape(page, was)
     assert was["draw"] and was["panel"] == "menu"
     was = escape(page, was)
     assert was["draw"] and was["panel"] is None

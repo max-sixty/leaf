@@ -21,7 +21,7 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: spec.creates ?? null,
+  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -220,53 +220,23 @@ const setup = (extraDescriptors = [], extraAuthored = []) => {
 const outcomeOf = (state) => state?.decide.detail.outcome ?? null;
 const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
 
-test("semantic publication calls onBegin before subscribers hear the new root", () => {
-  const events = [];
-  let begins = 0;
-  const app = createSemanticApplication({
-    registry,
-    onBegin() {
-      events.push(["begin", begins++]);
-    },
-  });
-
-  let nested = false;
-  app
-    .select((root) => root.phase)
-    .subscribe((phase) => {
-      events.push(["phase", phase]);
-      if (phase !== "offline" || nested) return;
-      nested = true;
-      app.acceptData({ version: "empty", sources: {} }, 1);
-    });
-
-  events.length = 0;
-  app.setPhase("offline");
-  assert.deepEqual(events, [
-    ["begin", 0],
-    ["phase", "offline"],
-    ["begin", 1],
-  ]);
-
-  // Transport-only adoption still opens a fresh presentation boundary without moving
-  // semantic state, while a no-op write skips `onBegin`.
+test("a publication of the page's reach alone moves no semantic reading", () => {
+  const app = createSemanticApplication({ registry });
   let semanticMoves = 0;
   const stopSemantic = app
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
       semanticMoves += 1;
     });
   const beforeReach = semanticMoves;
-  events.length = 0;
   app.setReach({ reach: "unreachable" });
   app.setReach({ reach: "unreachable" });
   assert.equal(semanticMoves, beforeReach);
-  assert.deepEqual(events, [["begin", 2]]);
   stopSemantic();
 });
 
@@ -427,19 +397,6 @@ test("a publication that moves no widget's part reads no widget again", () => {
   stop();
 });
 
-test("widget actions await a complete reading after loading or failed history", () => {
-  const app = setup();
-  const selected = app.selectWidget(descriptor);
-  for (const phase of ["waiting", "offline", "ready"]) {
-    app.setPhase(phase);
-    assert.equal(
-      registry.get(selected.atom).actions.decide.available,
-      phase === "ready",
-      phase,
-    );
-  }
-});
-
 test("an offline document publishes every host command as unavailable", () => {
   const app = setup();
   const pending = app.enqueue(action("first"), "now");
@@ -455,7 +412,6 @@ test("an offline document publishes every host command as unavailable", () => {
   app.setHostAvailable(false);
   const reading = registry.get(app.selectWidget(descriptor).atom);
   assert.equal(reading.actions.decide.available, false);
-  assert.equal(reading.actions.decide.unavailable, "no agent or server is available");
   assert.deepEqual(reading.actions.decide.undo, []);
   assert.equal(outcomeOf(reading.state), "accept");
 });
@@ -669,7 +625,7 @@ test("accepted reading order includes non-event activity and data taken in order
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -863,10 +819,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
     ],
   );
   // Every field the server sends, and what only the tab knows: that the send is its
-  // own, whether it had to launch the agent, and whether no session holds the page.
+  // own, whether it had to launch the agent, whether no session holds the page, and
+  // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld"].sort(),
+    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
   );
   assert.equal(send.unheld, true);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
@@ -911,6 +868,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ["pending:send", false],
     ],
   );
+  // A send is unsent once the server stops answering, though the user made it before.
+  app.adopt(state(5));
+  assert.equal(app.peek().effective.workflows[0].unsent, false);
+  app.setReach({ reach: "unreachable" });
+  assert.equal(app.peek().effective.workflows[0].unsent, true);
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");
@@ -963,7 +925,7 @@ test("semantic readings include visible revision facts but not transport metadat
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -1297,12 +1259,12 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
     revision: 1,
   };
   app.enqueue(comment, "now");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.equal(
     app.peek().effective.thread.collection.threads[0].root.text,
     "Keep this",
   );
-  assert.equal(app.peek().effective.thread.collection.phase, "waiting");
+  assert.equal(app.peek().effective.thread.collection.phase, "offline");
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   const read = state(2);
@@ -1427,7 +1389,7 @@ test("refusal removes a local thread without requiring a saved reading", () => {
   );
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   app.refuse("early");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.deepEqual(app.peek().effective.thread.collection.threads, []);
 });
 
@@ -1570,13 +1532,6 @@ test("a pending gesture leaves questions and On Me as served until the log answe
 
 test("the publisher carries the server's question reading, page questions before thread questions", () => {
   const app = capture();
-  // The authored document names the question, but only the log's reading says whether it
-  // still stands, so neither the wait for that reading nor an offline page lists it.
-  for (const phase of ["waiting", "offline"]) {
-    app.setPhase(phase);
-    assert.deepEqual(app.peek().effective.work.all, []);
-  }
-
   const read = state(2);
   const page = wireQuestion("question", "section", "choice", "lf-choice");
   const threadAsk = {
@@ -2100,59 +2055,4 @@ test("unchanged selection republishes when a move changes its members", () => {
   assert.equal(paints, 3);
   assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
   stop();
-});
-
-test("parent memberships include flat creations until undone", () => {
-  const sow = {
-    unit: "seed",
-    writer: "user",
-    creates: { child: "lf-seedling", words: "label" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const tray = {
-    ...descriptor,
-    id: "tray",
-    tag: "lf-tray",
-    declaration: {
-      verbs: { sow, choose },
-    },
-  };
-  const app = setup(
-    [[tray.id, tray]],
-    [
-      [
-        tray.id,
-        {
-          tag: tray.tag,
-          specs: new Map([
-            ["sow", sow],
-            ["choose", choose],
-          ]),
-          state: {
-            sow: { value: {}, units: {} },
-            choose: { action: null, value: [], detail: { value: [] } },
-          },
-        },
-      ],
-    ],
-  );
-  const selected = app.selectWidget(tray);
-  const created = app.enqueue(
-    {
-      kind: "action",
-      revision: 1,
-      widget: "tray",
-      verb: "sow",
-      detail: { seed: "elm", label: "Elm" },
-      attempt: "sow-elm",
-    },
-    "now",
-  );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
-  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
 });

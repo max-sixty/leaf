@@ -74,6 +74,7 @@
   :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace)
     > header
     > * {
+    min-inline-size: 0;
     margin-block: 0;
   }
   [data-lf-layout-shell="views"] > header {
@@ -257,7 +258,7 @@
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
    * in, at any depth; one in any other box has none to share. A section that draws a frame is a flow all
    * the same: its box grows round a wide block in it (the reach, below), which runs over
-   * the frame's border and padding, as the render check reports (`outside-frame`).
+   * the frame's border and padding.
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article, disclosure or figure that has
@@ -322,20 +323,24 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        /* A code block that states no width is as wide as its longest line, and a table
-         * that states no width or `wide` is as wide as its columns need, each up to the
-         * wide room, so a line wraps and a table scrolls only past that room. A code
-         * block is never narrower than the prose's measure. Their flow reaches round
-         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
-         * the flow stands clear of the block. A table that states no width sizes so
-         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
-         * the flow face keeps it at least the column wide (prose-face.css); in a
-         * flow a wrapper holds, it keeps its block's width. */
+        /* A code block that states no width, or a widget whose `space` is `content`, is
+         * as wide as its longest line, and a table that states no width or `wide` is as
+         * wide as its columns need, each up to the wide room, so a line wraps and a
+         * table scrolls only past that room. A block sized so is never narrower than the
+         * prose's measure. Their flow reaches round them as round a wide block
+         * (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
+         * block. A table that states no width sizes so only in a flow that shares the
+         * column's measure (`--lf-prose-measure`), where the flow face keeps it at least
+         * the column wide (prose-face.css); in a flow a wrapper holds, it keeps its
+         * block's width. */
         > pre:not([data-lf-space]),
+        > [data-lf-space="content"],
         > table:not([data-lf-space="available"]) {
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-breakout-end));
         }
-        > pre:not([data-lf-space]) {
+        > pre:not([data-lf-space]),
+        > [data-lf-space="content"] {
+          contain: none;
           box-sizing: border-box;
           inline-size: max-content;
           min-inline-size: 100%;
@@ -385,6 +390,12 @@
             calc(-1 * max(0px, var(--lf-breakout-end)));
           padding-inline: max(0px, var(--lf-breakout-start))
             max(0px, var(--lf-breakout-end));
+          /* The room beside its blocks is empty, so a press there is on what stands
+           * behind it, as the contents map does. */
+          pointer-events: none;
+          > * {
+            pointer-events: auto;
+          }
         }
       }
     }
@@ -583,7 +594,7 @@
        * (`--lf-top: 0px`; the theme's head room is the window's) and holds its height
        * on purpose (`--lf-holds-height`, base.css). The workspace leaves it only its
        * gutter's room on top and at the sides, too little for a region's gap, so its
-       * marks stand at a control's gap (base.css, "Where it stands"), as the location
+       * marks stand at a control's gap (tokens.css, "Where it stands"), as the location
        * ring round a question filling the workspace does; the run along its foot falls
        * below the window, which the body meets. Inside it, a mark ran over its first
        * words and under the panes it holds, which paint over their holder's outline. */
@@ -617,6 +628,22 @@
        * playground's Send. */
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {
         overscroll-behavior: contain;
+      }
+      /* Panes a page stacks share the window's height, so one can be shorter than its
+       * footer. Its body then keeps one line in view, to read by scrolling, and the pane
+       * scrolls to the footer's end. An empty box in the body's cell holds the line: a
+       * least height on the body would stretch a small drawing, and one on the row would
+       * let a body whose page gives it a larger one run over the footer. One line,
+       * because CSS can't cap the height at what the body holds, and more would push the
+       * footer of a pane that just fits its one line out of view. */
+      [data-lf-reading-role="pane"]:not([data-lf-generated]):has(> footer) {
+        overflow: hidden auto;
+        --lf-holds-height: 1;
+        &::before {
+          content: "";
+          grid-area: 2 / 1;
+          block-size: calc(1lh + 2 * var(--lf-pane-inset));
+        }
       }
       /* A named group told it has a definite height, as a question that is the workspace's
        * body is, tells its children, and a child claims a share of what the others leave

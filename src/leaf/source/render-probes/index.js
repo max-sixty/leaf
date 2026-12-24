@@ -7,7 +7,6 @@
 export * from "./framing.js";
 export * from "./layout.js";
 export * from "./look.js";
-export * from "./motion.js";
 export * from "./preview-shift.js";
 export * from "./reachability.js";
 export * from "./replay.js";
@@ -16,4 +15,3 @@ export * from "./widgets.js";
 export * from "./words.js";
 export * from "./view.js";
 export * from "./scrollbars.js";
-export * from "./outputs.js";

@@ -6,9 +6,8 @@ state projection. Each unguessable child path is a capability for that child's
 ordinary document, captured dependencies, and APIs. It grants no parent routes.
 Browser updates enter the ordinary page event door. Each page owns its child
 capabilities; releasing one drops its whole subtree. Admitted requests retain their
-samples until delivery ends, and the last reference cleans each temporary directory.
-Nothing reads one after a crash, so revisions are staged without fsync
-(`revision_artifact.Disposable`).
+samples until delivery ends, and the last reference cleans each temporary directory, as
+does the server's end (`server_lifetime.exit_serving`).
 """
 
 import json
@@ -27,7 +26,7 @@ from leaf.records.authored_checks.documents import initial_sample_events
 from leaf.records.revisioning import activate_source
 from leaf.source.data import write_data
 from leaf.source.registry.storage import write_layer
-from leaf.source.revision_artifact import Disposable, RevisionArtifact
+from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
 
@@ -88,7 +87,6 @@ class Samples:
         temporary = TemporaryDirectory(prefix="leaf-sample-")
         child = Path(temporary.name)
         memory = memory_of(child)
-        memory.memo(Disposable).held = True
         try:
             for logical, resource in artifact.resources.items():
                 target = child / logical.removeprefix("/")

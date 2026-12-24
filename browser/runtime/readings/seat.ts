@@ -26,7 +26,7 @@ export class SeatFeature extends Feature.Service<SeatFeature>()("leaf/Seat", {
   props: ElementProps,
 }) {}
 
-/** Built-in `<lf-leaf-icon>` feature contract, provided by `panel/panel-host.ts`
+/** Built-in `<lf-leaf-icon>` feature contract, provided by `panel/panel.ts`
  *  so `authored-tree` (`readings/`) renders the Leaf icon inside the single document root
  *  without importing upward into `panel/`. */
 export class LeafIconFeature extends Feature.Service<LeafIconFeature>()(

@@ -13,6 +13,6 @@ def test_a_page_loaded_from_history_reads_state_from_the_server(browser, serve):
     for revision, sentence in enumerate(("Second.", "Third.", "Fourth."), start=2):
         stamp_page(serve.page_dir, source.replace("First.", sentence), sentence)
         wait_for_revision(page, revision)
-    page.goto(url.split("?")[0].rsplit("/", 1)[0] + "/api/news")
+    page.goto(url.split("?")[0].rsplit("/", 1)[0] + "/api/drafts")
     page.go_back()
     wait_for_revision(page, 4)

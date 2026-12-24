@@ -1,9 +1,7 @@
 /* What the floating panel's comment field says while it is empty, and what its end
  * offers: one reading at a time, the first in `FIELD_READINGS` that claims the field.
  * This is the rule's one home. The panel reads the moment's facts for the field it asks
- * about, the page's or an open thread's reply box (field-controller.ts, `fieldReading`),
- * and the guide's "What the panel's line says" (docs/using.html) lists the page field's
- * readings in this order, which tests/runtime/field-readings.test.mjs holds it to.
+ * about, the page's or an open thread's reply box (field.ts, `fieldReading`).
  *
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
@@ -11,11 +9,11 @@
  * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). Walk pips sit before these
  * words and leave the status readable (records/walk-position.ts). A mode such as Draw
- * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
+ * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
  *
  * What stands before a reading's words (`lead`) is where the user stands ("standing";
- * field-controller.ts, `standing`), or nothing. A notice takes nothing, since news often
+ * field.ts, `standing`), or nothing. A notice takes nothing, since news often
  * announces a change to where the user stands ("Annotations hidden"),
  * which would otherwise be said twice; where the user stands comes back with the status
  * a moment later. The Go-to word follows the standing facts.
@@ -44,7 +42,7 @@
  *   else the page's own press, Open latest on an older revision, or Next On Me while its
  *   walk would take the user anywhere (to a stop where they are on none, or to another,
  *   since on a walk's only stop its press leaves them where they are;
- *   field-controller.ts, `pagePress`); else Comment… and its key. The user chose On Me
+ *   field.ts, `pagePress`); else Comment… and its key. The user chose On Me
  *   alone at rest over Next thread, which an active `t` walk and a Resolve's notice still
  *   offer. In a thread, in a mode its Close; else the thread's own press (Reopen and R on
  *   a resolved thread), else Reply… and its key, after whose turn it is or a notice's
@@ -54,9 +52,11 @@
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
  * (`data-lf-control`). On every surface, a press stands only while one of its keys would
  * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
- * otherwise the end clears: a caret in a text box, a type-ahead widget, or a modal clears
- * the field end (`records/comment-field.js`, `enters`), and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). Key caps paint only when the surface
+ * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
+ * modal clears the field end, and Send or Escape returning
+ * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
+ * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
+ * newer revision held out by the words in a box waits on. Key caps paint only when the surface
  * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings
@@ -67,7 +67,7 @@
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
  * Comment and c, since from reading or backing out `m` is the press they most often make
@@ -84,9 +84,11 @@
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
  * says a mode's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
- * whatever the field says, and the live region still hears what passes. */
+ * whatever the field says, and the live region still hears what passes. A newer page that
+ * waits for the user is said outside the field meanwhile (field.ts, `covered`). */
 import {
   leafSays,
+  saidBy,
   wordsText,
   COMMENT_HINT,
   type Said,
@@ -103,6 +105,7 @@ export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
+  anywhere?: boolean;
   tone?: "user" | "thread";
 } & ({ run: () => unknown } | { reopens: true });
 
@@ -136,7 +139,7 @@ export type FieldFacts = {
   goTo: string | null;
   /** whether a mode stands, so the field takes no words */
   still: boolean;
-  /** where the user stands on the page, each part ending in its separator; nothing in a thread */
+  /** where the user stands on the page, each part bare; nothing in a thread */
   standing: () => readonly (string | Said)[];
   /** where words typed in the field go */
   destination: () => Words;
@@ -164,8 +167,8 @@ type FieldReading = {
 };
 
 /** The readings in the order they claim the field; each names how long it stands. */
-export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
-  // An error about no particular box, until the user's first edit (field-controller.js,
+const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
+  // An error about no particular box, until the user's first edit (field.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
   // at any box (records/comment-field.js). The user chose this over errors riding the
@@ -174,18 +177,20 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // (transport/notifications.js, `showNotice`), is newer, so while it stands with the caret
   // elsewhere the error waits in the menu's Errors, as one the field has passed does,
   // and the field says it again once the notice has gone or the caret comes back, since
-  // the field says nothing that passes under the caret.
+  // the field says nothing that passes under the caret. It waits for selected words too,
+  // which a finger can comment on only through the field.
   {
     says: "error",
     claims: (f) =>
-      f.error && !(f.notice?.owned && !f.notice.news && !f.writing)
+      f.error &&
+      (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
         ? leafSays(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
     end: "key",
   },
   // While the user writes in the field, the word every comment box says there
-  // (field-controller.ts, `whereTo`). Nothing that passes is said over it, and the field
+  // (field.ts, `whereTo`). Nothing that passes is said over it, and the field
   // says what still stands once they stop.
   {
     says: "destination",
@@ -194,18 +199,24 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   },
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word while its sequence waits. A press on the field comments on them
-  // (field-controller.ts, `selectedWords`), the one route a finger has to them; the user
+  // (field.ts, `selectedWords`), the one route a finger has to them; the user
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
-  // chose over c alone after the quote. Under a draft the mode chip names them.
+  // chose over c alone after the quote. Where the page shows no keys, as to a finger,
+  // that end is blank, so the words say Comment themselves. Under a draft the mode chip
+  // names them.
   {
     says: "selection",
     field: "page",
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays([f.goTo, `“${f.selected}”`].filter(Boolean).join(" · ")),
+        : leafSays(
+            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
+              .filter(Boolean)
+              .join(" · "),
+          ),
     lead: "standing",
     end: "comment",
     offers: true,
@@ -225,7 +236,7 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
   // An open thread's reply box shows whose turn it is beside the Leaf icon
-  // (field-controller.ts, `replyTurn`). Its end says Reply with the key that
+  // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
   // thread's view stays open. The user chose this so the next action reads apart from
@@ -273,8 +284,9 @@ export function readField(f: FieldFacts) {
     const said = reading.claims(f);
     if (said === null) continue;
     const leads = typeof reading.lead === "function" ? reading.lead(f) : reading.lead;
-    const lead = leads === "standing" ? f.standing() : [];
-    const words = [...lead, ...[said].flat()];
+    const after = [said].flat();
+    const lead = leads === "standing" ? separated(f.standing(), after.length > 0) : [];
+    const words = [...lead, ...after];
     const end = endOf(reading, f, words);
     return {
       says: reading.says,
@@ -289,6 +301,18 @@ export function readField(f: FieldFacts) {
   throw new Error("No reading claimed the field");
 }
 
+// The standing words with a separator after each that something follows, in its own
+// speaker's face; the last ends bare where nothing follows, as while a newer version
+// waits and the status with it (panel/field.ts, `pageWaits`).
+const separated = (parts: readonly (string | Said)[], more: boolean) =>
+  parts.map((part, at) =>
+    at === parts.length - 1 && !more
+      ? part
+      : typeof part === "string"
+        ? `${part} · `
+        : saidBy(part.voice, `${part.text} · `),
+  );
+
 /** What the field's end offers, by the header's order (`end`). */
 function endOf(
   reading: FieldReading,
@@ -296,16 +320,24 @@ function endOf(
   words: readonly WordPart[],
 ): BoxPress | string | null {
   const own = reading.press?.(f);
-  if (own) return own;
+  if (own) return stands(own);
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
   if (kind === "comment") return COMMENT_HINT;
   if (kind === "moment" && !f.thread) {
-    const walk = f.walkPress();
+    const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  if (f.still) return f.close();
+  if (f.still) return stands(f.close());
   if (kind === "key") return "";
-  if (f.thread) return f.threadPress?.() ?? wordsText(f.destination());
-  return f.pagePress() ?? (wordsText(words) ? COMMENT_HINT : "");
+  if (f.thread) {
+    const reopen = f.threadPress?.();
+    return reopen ? stands(reopen) : wordsText(f.destination());
+  }
+  return stands(f.pagePress()) ?? (wordsText(words) ? COMMENT_HINT : "");
 }
+
+/** A press that stands at the field's end (the header): one a key of its would make from
+ *  where focus sits now, or one that acts the same from anywhere; else nothing. */
+const stands = (press: BoxPress | null | undefined) =>
+  press && (press.keys.length > 0 || press.anywhere) ? press : null;

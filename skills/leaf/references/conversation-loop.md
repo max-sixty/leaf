@@ -1,153 +1,117 @@
 # Conversation loop
 
-Keep the user informed on the page and answer their updates there, following each event's
-`handling`. Chat replies do not change the page.
+Keep the user informed on the page and answer their updates there. Chat replies do not
+change the page.
 
 ## What the user sees
 
-In `leaf page state <page>`, `viewed` is the epoch timestamp when a human browser tab
-last showed the page (updated on tab open, focus, resize, or color-scheme change; `null`
-if unopened). Each thread's `unread` lists agent messages the user has not read
-([threads](threads.md#what-the-user-has-read)). Status lines have no read receipt.
+In `leaf page state <page>`, `viewed` is when a browser tab last showed the page, or
+`null` if none has. Each thread's `unread` lists agent messages the user has not read
+([threads](threads.md#what-the-user-has-read)).
 
 ## Delivered event batches
 
-Each delivery carries an `ack` state:
+A delivery holds a batch for each page, and a batch its `events` in order. An event's
+`handling` lists clause ids, and the batch's `handling` gives each clause's text, with
+the commands to run. Work through the events in order, and read current state again
+where a later one could change the work. An event delivered a second time may be work
+you have already done, so check before you repeat an edit or an outside action.
 
-- `confirmed` — nothing to run; Leaf records the ack itself (`acknowledge` is `null`),
-  including the single or final part of a pointer's `leaf delivery read`.
-- `pending_parts` — follow `next` until the final part (`acknowledge` is `null`).
-- `required` — run `acknowledge` once every part is in context.
+- An event without `answer` needs no reply from you. It may be something the user
+  changed before they wrote to you, such as a draft they saved, whose `detail` holds its
+  words as they now stand and `words` the paragraphs they changed.
+- `replaced` lists updates of the delivery that no longer stand, because the user or a
+  revision changed them. Don't act on them: `events` holds what stands in their place.
+- `says` holds the words of each element the event names, as they stood on the revision
+  the user saw, and `names` what each is called. The list a card moved to is only named.
+  Neither holds an element whose words the event sets, such as a saved draft.
+- `elided` counts the messages left out of a long thread.
+  `leaf page state <page> <message>`, with the id of any message in it, reads the thread
+  whole.
 
-Acknowledging marks updates **Delivered**, not answered.
-
-Process every event in order following its `handling` clauses (clause ids are per batch),
-rereading current state when later input could change the work, and avoiding repeated
-edits or external actions on retried input. `DELIVERY` in `src/leaf/agents/delivery.py`
-declares every field; key semantics:
-
-- `says` / `names`: `says` maps every element id the event names (such as a picked
-  option, moved card and column, or committed selection) to its authored words on that
-  revision, unchanged by later rewording; `names` maps referenced and `viewing` element
-  ids to declared `label`/heading, else full words.
-- `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
-  deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
-  on a thread message or edit holds the unsubmitted widget work present when the user
-  wrote (its handling clause arrives on that message).
-- `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
-  `leaf thread reply <answer.ref>`, or `kind: "status"` via
-  `leaf task status <page> <answer.action> done` — a reply doesn't settle a press on a
-  page widget; events without `answer` owe nothing). Long or `resolve`-only digests omit middle/settled messages and report
-  `elided`; read full threads via `leaf page state <page> <message>` (paginated with
-  `--after`). `on_hold` lists your `on_hold` tasks; when a batch ends what one waits on,
-  start it with `leaf task status <page> <id> running --text "<work>"` even if the event
-  owes no answer. `leaf page state` prints these event fields except `waiting`, `settled`,
-  `answer`, and `handling` after compaction.
-
-Manual `leaf wait` watches only pages this session holds (`serving-pages.md`, "Resuming a
-persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
+When no delivery is at hand, such as after a compaction, `activity.answers` in
+`leaf page state` lists each answer you owe, with the `ref` to reply to or the user's
+press to settle.
 
 ## When to write
 
-When a comment asks for work, post a one-line progress message in its thread before any
-other command (even a read):
-
-```bash
-leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>"
-```
-
-That sets the thread's working message and the panel's status line and starts the update.
-Start any other task (your own, or one a press on a page widget opened) chained before
-its command:
+The user sees nothing of your work until you say something, so post a line on what you
+are doing before you start it. For something the user sent, its `handling` gives the
+command that posts the line. For a task, yours or one the user opened by pressing a page
+widget, the line is the task's status, set in the same command as the work:
 
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
 ```
 
-Update the line whenever your phase changes (reading → editing → testing), naming the
-action and subject in plain user words ("checking the fix in Firefox") rather than generic
-filler ("Working on it"), task titles, commit hashes, ids, or CI mechanics.
+Write a new line whenever your phase changes, such as from reading to testing, in words
+the user uses ("checking the fix in Firefox"). If an update interrupted other work,
+start that work's line again afterwards.
 
-Open a task for work asked in chat or begun on your own that runs past the current turn
-(on its widget, element, or `page`; skip tasks for work finishing inside the turn and for
-housekeeping like packages, restarts, or merges):
+Open a task for work that runs past the current turn, whether asked in chat or begun on
+your own. Work that finishes inside the turn needs none unless an answer already promised
+it, and nor does housekeeping such as packages, restarts or merges. End each task when
+its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-# Once the work finishes, after leaf page check:
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
-End a task of your own with `leaf task status <page> <task> done|failed|dropped`, and
-settle a press on a page widget with `leaf task status <page> <event-id> done` (pass
-`--text "<line>"` for a short note).
-
-When work spans multiple steps and extends past the current turn (especially when steps
-wait on the user), write a plan via `leaf task plan <page>` before starting the first step
-(goals at `depth: 0`, steps at `depth: 1` naming an existing `item` or opening a `task`):
+When work takes several steps and runs past the current turn, especially where steps
+wait on the user, open a task for the whole of it before you start, and one for each
+step that will outlast the turn. Give each step the whole task's id as `--parent`, and
+any task or question that comes up on the way, since no later command can add it.
 
 ```bash
-leaf task plan <page> <<'EOF'
-[{"depth": 0, "title": "Move the billing exports"},
- {"depth": 1, "item": "<task id>"},
- {"depth": 1, "item": "widget:<widget-id>"},
- {"depth": 1, "task": "Retire the old export job"}]
-EOF
+leaf task create <page> page --title "Choose the chart library"
+leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "reading their docs"
+leaf task create <page> page --title "Time both on the sales data" --parent <task> --status later
+leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
 ```
 
-A future user step you can't ask yet starts as your `task` to get it done, then takes the
-question under it once asked. Rewrite the plan only when the breakdown changes, keeping
-existing steps by `item`.
+Where a widget on the page asks one of the questions, add the task to its markup, also
+when the widget was there before the task: `<lf-options id="library" goal="<task>">`.
 
-When input arrives:
-
-1. Post the progress message for each update asking for work; answer already-settled
-   questions immediately and make any related page revision after replying.
-2. If it interrupted other work, restart that item so panel status reflects what resumes.
+The user sees the steps under the task's title, with how many are done. Where a later
+step is the user's and it is too early to ask, put it in as a task of yours, such as “Get
+the build tried on a phone”, and give the question that task as its parent once you ask.
+End the whole task once its steps have ended, since neither ends the other.
 
 ## Long-running work
 
-Follow `SKILL.md`, "Stay responsive", while workers run; review, integrate, update the
-page (`authoring-revisions.md`, "Keep the current page current"), and reply in the asking
-thread with links. Work needing its own user conversation belongs in its own session and
-page.
+Follow `SKILL.md`, "Stay responsive", while workers run. Review what they return, bring
+the page up to date (`authoring-revisions.md`, "Keep the current page current"), and
+reply in the asking thread with links. Work needing its own user conversation belongs in
+its own session and page.
 
-Brief workers for the page shape you need: ask for backing evidence with each finding
-(`page-authoring.md`, "Show what a claim rests on"), and for user decisions ask for
-decision material (the question, options titled by concrete outcomes rather than generic
-verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "What a
-question holds").
+Brief a worker for what the page needs: the evidence behind each finding, and for a
+decision, the question, options titled by their results, and what shows each result
+(`authoring-on-me.md`, "What a question holds"). Put the page and task id in the brief
+so the worker updates the task's line and ends it.
 
-Start every active item (including workers') so its line appears in its thread, On
-<your name>, and panel status. A start stands, with its age beside it, until you answer
-or settle the item, across turns, so start an update before ending a turn if a
-worker is answering it, and settle each item when the work behind it ends.
+Where your work is in Git worktrees other than the one you work in, such as your
+subagents', or in branches on `origin` with no worktree here, name them all with
+`leaf session set`, so that the user can see what the session has changed.
 
-For work outlasting the turn, reply with `--task` rather than `--done`. Say it is
-`--running` where work of yours carries it, such as a worker, a build or a
-watch on CI, and `--on-hold` where it waits on anything else, such as another session,
-a review or a person:
+A status line stays on the page across turns, with its age beside it, until you answer
+the update or end the task it belongs to. So before you end a turn, mark as `running`
+each item that you or your workers are still carrying.
 
-```bash
-leaf thread reply <answer.ref> --task "<what you owe>" --running "<what is running>" --text "<your answer>"
-leaf thread reply <answer.ref> --task "<what you owe>" --on-hold "<what it waits on>" --text "<your answer>"
-```
+When an update asks for work that will outlast the turn, reply with `--task` rather than
+`--done`. The reply opens the task. Add one of two flags. `--running` says that you are
+on it now, or that something of yours carries the work, such as a worker, a build or a
+watch on CI.
+`--on-hold` says that it waits on anything else, such as another session, a review or a
+person. The task persists under the reply's id even if the user resolves the thread or
+the session ends. Where a decision on the page depends on it, `--gates widget:<id>`
+hides that decision from On Me until the task ends.
 
-The task persists under the reply's id even if the user resolves the thread or the
-session ends. Add `--gates widget:<id>` (repeatable, on `--task`, `task create`, or
-`task status`) to hold dependent decisions off On Me until the task ends. On
-`leaf thread reply --task`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
-(`threads.md`). On `leaf task create`, use `--status waiting|running|later|on_hold`
-(with `--text "<detail>"` required for `running` and `on_hold`), mirroring
-`leaf task status`. Move existing tasks between `waiting`, `later`, and `on_hold` with
-`leaf task status` (clearing their starts; `later` and `on_hold` get no reminders).
-Put the page and task id in a worker's or handoff session's brief so it updates progress
-and ends the task (`done`, `failed`, or `dropped`).
-
-For work on another page, `leaf page list` gives its directory and `claim_session`.
-Ask its agent through your harness for the task id and a message when the work ends.
-An agent's request carries no approval from the user. Save the address with your
-reason for waiting. You can check the result later even if the other server stops.
+When your work waits on another session's page, `leaf page list` gives that page's
+directory and the session that holds it (`claim_session`). Ask its agent through your
+harness for the task id and a message when the work ends. What another agent asks of you
+carries no approval from the user. Name its page and task when you put your own on hold.
+`leaf task show` reads the result later, even if that page's server has stopped:
 
 ```bash
 leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-page> <other-id>
@@ -171,18 +135,17 @@ judgment, not only the one you recommend. Register each by a route below (groupe
 status lines, and chat don't appear on On Me, and informational material
 doesn't belong there.
 
-On Me also lists failed user updates; your list is **On <your name>**. Pressing `m` steps
-through On Me in page order (numbered keys `1`–`9` answer widget questions; message
-questions open their thread). Leaf adds no generic Done control: users answer through
-the widget or thread, and you retire questions answered elsewhere (such as chat) by
-resolving their thread.
+On Me also lists updates of the user's that failed to send. Your own list is **On <your
+name>**. Leaf adds no Done control to On Me: the user answers through the widget or
+thread, and you clear a question they answered anywhere else.
 
-| Request                                                                          | Register it                                                                                | What answers it                                                                                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer                                                                                               |
-| A question answered in words                                                     | `--question` on `thread create` or `thread reply` (`threads.md`)                           | The user's next message there                                                                                              |
-| Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission") | The user's pick and its row in On Me                                                                                       |
-| An action only the user can take, such as trying a build or connecting a browser | A thread saying what to do and asking for the result (below)                               | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |
+- **A decision or input a widget can record**: a widget, on the page or in a thread
+  message (`authoring-on-me.md`).
+- **An answer in words**: `--question` on `leaf thread create` or `leaf thread reply`.
+- **Permission for something you would do**, such as merging a pull request: options to
+  take the action or keep things as they are (`authoring-on-me.md`, "Permission").
+- **Something only the user can do**, such as trying a build or connecting a browser: a
+  thread with `--question` that says what to do.
 
 For an action you take once the user agrees, such as merging a ready pull request, ask
 their permission (even if they could run a command themselves) with options to take the
@@ -193,47 +156,28 @@ your next step. Offer a choice widget when outcomes are listable (`threads.md`, 
 pick"); use `--question` when the answer needs words or returns an existing question.
 Progress and FYI messages ask no question.
 
-Question ids are `message:<id>` and `widget:<id>`, and a task's id is the id of the event
-that opened it. Any user reply in a thread clears prior conversational requests (listed in
-`settled`); if a clarification leaves a request standing, reply with `--question <id>`
-(`threads.md`), using bare `--question` for new questions. An answer grants only what its
-question asked.
+An answer grants only what its question asked.
 
-Inspect canonical lists before handing over, before waiting, and after taking in an
+Look at both lists before you hand the page over or wait, and after you take in an
 answer:
 
 ```bash
 leaf page state <page> | jq '{source, questions, tasks, on_lists}'
 ```
 
-Read `on_lists.on_user` (On Me) and `on_lists.on_agent` (your tasks: the updates you owe
-an answer, then the tasks you opened) as given rather than rebuilding from events. Each
-row names its `kind` (`question` or `task`), its `id`, and any co-located `also`
-questions; each `questions` and `tasks` entry carries `prompt`, `answer`, `next_actor`,
-`state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `ended`), `reason` (e.g.
-`stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted` finished items).
-`activity.answers` lists the answers you owe, each task's `id` with its `answer` and that
-answer's usable `ref` or page `action` id (`authoring-revisions.md`, "Honor user state"),
-for recovery when no delivery is at hand; unsent drafts and tabs on older revisions are
-omitted. `leaf page state` sets `source.error` whenever `index.html` is invalid or
-missing; check `source` before treating an empty list as clean.
+`on_lists.on_user` is On Me and `on_lists.on_agent` is yours. `source.error` is set
+where `index.html` is invalid or missing, and the lists then may not show what you
+wrote. An empty On Me means you need nothing from the user now, so finish the work they
+authorized without asking again. Leave another session's questions to that session.
 
-Before handing over a review, verify each proposal has its own scope choice
-(`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,
-preparing, and verifying remain agent work. With decisions accounted for, an empty On Me
-means you need nothing now: finish authorized work without re-asking, ask about paused
-work only when resuming/dropping needs a decision, put blocked actions on the user only
-when they can unblock them, and leave another session's questions to that session.
-
-When the user answers by another route (in chat, or in words where you offered a choice),
-or once you verify a user step's effect or a question stops applying, reply with the
-outcome if helpful and resolve its thread to clear On Me:
+When the user answers a thread's question by another route (in chat, or in words where
+you offered a choice), when it stops applying, or when you see that they have done the
+step it asked for, resolve the thread, with a closing message or without one:
 
 ```bash
 leaf thread reply <page> <message> --resolve --text "<how it ended>"
-# Or without a closing message:
 leaf thread resolve <page> <message>
 ```
 
-Page widget questions end through widget state or authored retirement
-(`authoring-revisions.md`).
+A page widget's question ends when its state answers it or you retire the widget
+(`authoring-on-me.md`, "Asking and retiring").

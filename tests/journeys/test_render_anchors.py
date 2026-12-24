@@ -23,7 +23,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import (
     _publish,
-    patch_value,
+    line_key,
 )
 from render_harness import (
     INLINE_PAGE,
@@ -188,7 +188,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
-    ).to_have_accessible_name("Copy Markdown")
+    ).to_have_accessible_name("Copy draft")
     widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
     expect(widget_copy).to_have_count(1)
     # A document block's Copy is drawn only while it shows.
@@ -507,20 +507,16 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     assert touch_pre.bounding_box() == frame
 
     # The widget's source keeps a tab stop for its reading commands even when wrapping
-    # removes overflow. Touch focus reveals the same corner copy control.
+    # removes overflow. A finger finds the listing's own Copy shown before any tap.
     numbered_pre = touch.locator("#numbered .lf-code-source")
     numbered_bar = touch.locator("#numbered .lf-code-bar")
     numbered_control = numbered_bar.locator(":scope > :last-child")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_bar).to_have_css("opacity", "0")
-    numbered_pre.tap(position={"x": 20, "y": 20})
-    expect(numbered_pre).to_be_focused()
     expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
     assert copied_text(numbered_control, numbered_control.tap) == widget
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_bar).to_have_css("opacity", "0")
 
 
 def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
@@ -560,7 +556,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     # spells a version out in a sentence.
     page = open_page(browser, url, pin=True)
     expect(panel_menu(page).locator('.lf-fp-item[data-lf-row="latest"]')).to_have_text(
-        "New page available → open v10"
+        "Open latest · v10"
     )
 
 
@@ -600,13 +596,15 @@ diff --git a/README.md b/README.md
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
-    old_key = '["app.py","old",2]'
-    new_key = '["app.py","new",2]'
+    old_key = line_key("app.py", "old", '    return f"legacy:{request.token.id}"')
+    new_key = line_key("app.py", "new", '    return f"tok:{request.token.id}"')
+    # A selector reads the backslashes JSON writes before the line's quotes as its own.
+    old_row, new_row = (key.replace("\\", "\\\\") for key in (old_key, new_key))
     deleted = page.locator(
-        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_key}']"
+        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_row}']"
     )
     added = page.locator(
-        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_key}']"
+        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_row}']"
     )
     expect(deleted).to_have_count(1)
     expect(added).to_have_count(1)
@@ -615,8 +613,6 @@ diff --git a/README.md b/README.md
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")
-    value = patch_value(serve.page_dir, "review-patch", new_key)
-    expect(added).to_have_attribute("data-lf-value", value)
 
     details = page.locator("lf-diff details").first
     summary = details.locator("summary")
@@ -668,7 +664,7 @@ diff --git a/README.md b/README.md
     expect(line_comment).to_be_visible()
     line_comment.click()
     anchored_comment_box_outlet = page.locator(
-        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
+        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_row}']"
     )
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
@@ -697,7 +693,8 @@ diff --git a/README.md b/README.md
 
     # Give the page a key to fold the file without moving focus to the summary
     # as a pointer press would. The fold can blur the editor before the outlet
-    # goes. When the file opens again the user is still editing the same words.
+    # goes. The box stays in the window with the words while its line isn't drawn, and
+    # when the file opens again the user is still editing them beside it.
     summary.evaluate("""summary => {
       document.addEventListener('keydown', event => {
         event.preventDefault();
@@ -707,7 +704,7 @@ diff --git a/README.md b/README.md
     }""")
     page.keyboard.press("F9")
     expect(anchored_comment_box_outlet).to_have_count(0)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_in_viewport()
     expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "Review the whole added line."
     )
@@ -829,13 +826,11 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
         },
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
@@ -861,7 +856,8 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    replacement = page.locator("[data-lf-datum-label='app.py · new line 2']")
+    expect(replacement).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -903,11 +899,8 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -1082,7 +1075,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     refused = [case for case in DIFF_PATCH_CASES if "widget" in case]
     # The manifest stores what it is given, so the widget alone refuses a stored
     # file's patch, in that file. The producer groups repeated paths for the widget
-    # to judge; the contract itself refuses an empty manifest at `data set`.
+    # to judge. A manifest of no files is a patch that changes nothing, which draws.
     stored = [case for case in refused if case["id"] != "empty"]
     markup = "".join(
         [
@@ -1094,6 +1087,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
                 f'<lf-diff id="files-{case["id"]}" source="files-{case["id"]}"></lf-diff>'
                 for case in [*accepted, *stored]
             ),
+            '<lf-diff id="files-empty" source="files-empty"></lf-diff>',
             f'<lf-diff id="inert-diff"><pre>{escape(DIFF_INERT_SOURCE)}</pre></lf-diff>',
             (
                 '<lf-diff id="mixed-rename-diff">'
@@ -1110,8 +1104,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         page_data_model.cmd_data_set(
             serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"])
         )
+    page_data_model.cmd_data_set(serve.page_dir, "files-empty", {"files": []})
     page = open_page(browser, url)
     rendered(page)
+    expect(page.locator("#files-empty")).to_have_text("No changes.")
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
           rendered: host.hasAttribute('data-lf-rendered'),
@@ -1310,7 +1306,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-response-control")).to_be_visible()
-        quoted = anchored_comment_box_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)
         return quoted[1:-1]
 
     select(
@@ -1525,10 +1521,10 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(struck).not_to_contain_text("Two years of incident write-ups")
     inserted = card.locator("ins")
     expect(inserted).to_have_count(2)
-    expect(inserted.first).to_contain_text("Aggregates supplied the rate")
+    expect(inserted.first).to_contain_text("In March, only a raw log")
     expect(inserted.first).not_to_contain_text("Two years of incident write-ups")
     # The paragraph the revision added in the same change reads after it, inserted whole.
-    expect(inserted.last).to_contain_text("Keep 5xx request logs for 120 days")
+    expect(inserted.last).to_contain_text("So 5xx logs stay for 120 days")
     expect(
         page.locator('[data-lf-margin-for="ret-cost-keep"] [data-lf-kinds~="change"]')
     ).to_have_count(0)
@@ -1644,7 +1640,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
 
 @pytest.mark.parametrize(
     ("source", "words"),
-    [("extending", "window The workspace"), ("how-it-works", "there The quote")],
+    [("extending", "window The workspace"), ("internals", "there The quote")],
 )
 def test_page_search_reads_a_docs_captions_title_apart_from_its_text(
     browser, source, words, serve
@@ -1673,6 +1669,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    leaf("page", "state", page, "flow")
     flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(

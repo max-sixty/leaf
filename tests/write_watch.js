@@ -107,7 +107,11 @@
     const readAt = (node, boundary) => {
       const children = [...node.childNodes];
       const attributes = new Map(
-        [...(node.attributes ?? [])].map((attribute) => [
+        [
+          ...(node instanceof Element
+            ? Reflect.get(Element.prototype, "attributes", node)
+            : []),
+        ].map((attribute) => [
           JSON.stringify([attribute.namespaceURI, attribute.localName]),
           attribute.value,
         ]),
@@ -245,6 +249,19 @@
   // which draws in the page's own tree.
   const inEditor = (node) =>
     hosts(node).length > 0 || Boolean(node.closest("lf-file-editor"));
+  // Whether an input method's composition is running, through the task that ends it.
+  // Composition events are composed, so they reach this window from any shadow tree.
+  let composition = 0;
+  let composing = false;
+  addEventListener("compositionstart", () => ((composing = true), ++composition), true);
+  addEventListener(
+    "compositionend",
+    () => {
+      const ended = composition;
+      setTimeout(() => composition === ended && (composing = false));
+    },
+    true,
+  );
   const EXPECTED = [
     // Leaf's root draws the page's body from its source once, as the page boots, in
     // place of the nodes the document parsed, which are equal where no script changed
@@ -283,6 +300,10 @@
     // technology hears a fresh arrival even when the words match the previous
     // announcement (runtime/transport/notifications.js, `LiveRegion`).
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
+    // A page's script may work out a hidden field as the page loads. The playground then
+    // puts back what the log holds there and tells the script what the user set, whose
+    // answer, often the same words again, stands (lf-playground.js, `RanScripts`).
+    (what, node) => what === "value" && node.matches('lf-playground [type="hidden"]'),
     // A visual-action press is keyed by the target it stands for, so it keeps focus
     // while that target's label changes. A plan that swaps a target for another with
     // the same label, as a trace's playhead does on reaching another call of the same
@@ -291,6 +312,11 @@
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),
+    // Chromium's commit of a composition in a CodeMirror line writes the composed text
+    // node again with the words it already holds, between the commit's `beforeinput`
+    // and `input`; no script makes that write, and a real input method's commit makes
+    // it too.
+    (what, node) => what === "text" && composing && inEditor(node.parentElement),
     // CodeMirror also restates a line's decoration class when it reconciles an
     // editor update, even when the preview gives that line the same face.
     (what, node) =>
@@ -327,7 +353,7 @@
       is(node, "lf-file-tree div.lf-file-tree-rows"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
-    (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),
+    (what, node) => what === "data-lf-compact" && is(node, "div.lf-toc-rows"),
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),
@@ -412,6 +438,23 @@
   );
   const nativeTransition = (record) =>
     record.attributeName === "open" && dialogTransitions.has(record.target);
+  // Resetting a form also resets each `<output>` in it, and Firefox and WebKit write its
+  // words again where they already are its default.
+  const resetting = new Set();
+  const { listen, later } = window.lfWatchPlatform;
+  listen(
+    window,
+    "reset",
+    ({ target }) => {
+      resetting.add(target);
+      later(() => resetting.delete(target));
+    },
+    true,
+  );
+  const nativeReset = ({ target }) => {
+    const element = target instanceof Element ? target : target.parentElement;
+    return resetting.has(element?.closest("output")?.form);
+  };
   const nativeFocusGuard = ({ record, through }) =>
     record.attributeName === "inert" &&
     record.oldValue === null &&
@@ -460,6 +503,7 @@
         valueOf(record) === record.oldValue &&
         !reflected(record) &&
         !nativeTransition(record) &&
+        !(record.type === "characterData" && nativeReset(record)) &&
         !(through.length && putBack(write))
       )
         report(record.attributeName ?? "text", record.target);
@@ -501,7 +545,8 @@
     if (children.size) {
       const readings = batchReadings(records);
       for (const [target, changed] of children)
-        if (restored(target, changed, readings)) report("children", target);
+        if (restored(target, changed, readings) && !nativeReset({ target }))
+          report("children", target);
     }
     judge();
   };
@@ -579,7 +624,7 @@
   // clamps at the editor's end; Effect UI's own internal writes (`keepingScroll`, controlled
   // input selection restore) run inside `vendor/effect-ui.js` (Leaf's `HtmlCommand`
   // scrolls go through `dom/scrolling.js`, whose frame sits on the stack); and a
-  // landing or a glide stops a scroll the browser drives, which this watch can't see
+  // landing or a step stops a scroll the browser drives, which this watch can't see
   // (dom/arrivals.js, `stopWhereItStands`).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),

@@ -1,31 +1,24 @@
 """The serving process's lifetime: how it ends (`exit_serving`), the signals that
-end it, the check inside the server that stops it once its service ends and hands
-its restart to the copy now at its path (`stop_when_service_ends`), and the start of
-that restart under another copy (`start_follow`)."""
+end it, and the check inside the server that stops it once its service ends
+(`stop_when_service_ends`)."""
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import signal
-import sys
-import threading
 import time
 import traceback
 from pathlib import Path
 from typing import NoReturn
 
-from leaf.base import state
-from leaf.base.detached import retry_delay, starting_detached
-from leaf.base.leases import end_if_terminated
-from leaf.base.loaded_copy import LoadedCopy
-from leaf.base.refusals import Refused
+from leaf.base.leases import ServerChanging, end_if_terminated, serving_locked
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
 from leaf.log.observation_log import append_observations
-from leaf.records.transaction import PageTransaction
 
 
 def exit_serving(
@@ -42,10 +35,10 @@ def exit_serving(
     Before exiting, it notes a `server_exit` observation in `observations.jsonl`
     without waiting for the trace's lock, skipping pages whose event log is gone.
 
-    That exit runs no exit handler, so the App Servers the process started, each in
-    a session of its own, are stopped first (`app_server.stop_private_app_servers`).
-    A server that never loaded `app_server` started none, and avoids importing it
-    from a copy an in-place update may have replaced."""
+    Nothing unwinds, so what the process holds for its life is ended by its exit
+    handlers, run first: each App Server it started, in a session of its own
+    (`app_server.stop_private_app_servers`), and each temporary directory still open,
+    such as a live sample's (`samples.Sample`)."""
     record: dict[str, object] = {
         "source": "server",
         "type": "server_exit",
@@ -57,8 +50,9 @@ def exit_serving(
     with contextlib.suppress(Exception):
         if initialized(page_dir):
             append_observations(page_dir, [record], wait=False)
-    if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
-        app_server.stop_private_app_servers()
+    # The interpreter's own list, which it offers no public call to run and which
+    # `multiprocessing` runs this way before its own `os._exit`.
+    atexit._run_exitfuncs()
     os._exit(status)
 
 
@@ -116,153 +110,47 @@ def exit_serving_on_signals(page_dir: Path) -> None:
         )
 
 
-def stop_when_service_ends(page_dir: Path) -> None:
-    """Apply desired state and session ownership from inside the server, exiting
-    as the shutdown operation (`exit_serving`), and hand the server to the copy of
-    Leaf that replaced its own in place.
+def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
+    """Apply desired state and session ownership from inside the server `server_id`
+    names, exiting as the shutdown operation (`exit_serving`).
 
-    A pass reads service and ownership at least every two seconds, since a
-    claimant that dies without ending its session writes nothing. Maintenance
-    uses this timer alone: retained pages must not each hold a native watcher.
+    A pass reads service and ownership every second, and a persistent server's every two, since a claimant that dies without
+    ending its session writes nothing. Maintenance uses this timer alone: retained pages
+    must not each hold a native watcher.
 
-    A server outlives the hooks that start it. Where Codex, Pi or Antigravity
-    updated the server's copy in place (`session-lifetime.md`, "Which Leaf runs a
-    session"), the server has lost its environment: it would import each module it
-    loads later from the new copy, beside the old modules it holds, and the browser
-    would load the new copy's runtime from it. So each pass, while the service is
-    persistent or held (`page_holder`), asks whether another copy stands at the
-    server's path (`loaded_copy.LoadedCopy.replaced`), and has that copy restart it
-    (`follow_server`). It asks once, so a copy that declines, as one that can't
-    serve the page does, isn't asked on every pass. It asks once more when the
-    page's holder moves to a record shape only another Leaf reads. Across an
-    update that changes the shape of the session's lifecycle or claim, the new
-    copy declines the first time, since it can read no holder, and can restart
-    the server only once the session takes the page under the new shape
-    (`reconnect`, `leaf page claim`). A server whose session has ended retires on
-    its copy after its grace, which leaves its service enabled for a resumed
-    session's prompt to serve again; a restart would instead disable it
-    (`hosting.restarting_server`). A server another Leaf started is moved by the
-    hooks of the session holding its page (`reconnect`)."""
+    A server whose session has ended retires after its grace, for a resumed session to
+    serve again (`reconnect`)."""
 
-    copy = LoadedCopy()
-    asked: set[str] = set()
     orphaned_at = None
     last_error: str | None = None
     while True:
+        delay = 1.0
         try:
             service = read_service(page_dir)
-            if not service or not service["enabled"]:
-                exit_serving(
-                    0,
-                    page_dir,
-                    "disabled" if service is not None else "service-removed",
-                )
-            persistent = service["lifetime"] == "persistent"
-            held = page_claim(page_dir)
-            holder = page_holder(page_dir, held, None)
-            handover = "foreign" if isinstance(holder, str) else "owned"
-            if (
-                (persistent or holder is not None)
-                and handover not in asked
-                and copy.replaced()
-            ):
-                asked.add(handover)
-                threading.Thread(
-                    target=follow_server,
-                    args=(page_dir, service["server_id"]),
-                    daemon=True,
-                ).start()
-            if persistent:
+            if service is None or not service["enabled"]:
+                exit_serving(0, page_dir, "stopped")
+            if service["server_id"] != server_id:
+                exit_serving(0, page_dir, "replaced")
+            # A persistent server runs whoever holds the page. Finding that nobody does
+            # searches every claim on the machine, which would be most of its idle cost.
+            if service["lifetime"] == "persistent":
                 delay = 2.0
-            else:
-                if holder is not None:
-                    orphaned_at = None
-                elif orphaned_at is None:
-                    orphaned_at = time.monotonic()
-                elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
-                    # A transfer may land after the unlocked observation above. Recheck
-                    # beside process exit under the page transaction so a new live owner
-                    # cannot inherit a server already committed to retiring.
-                    try:
-                        with PageTransaction(page_dir) as page:
-                            service = read_service(page_dir)
-                            if not service or not service["enabled"]:
-                                exit_serving(
-                                    0,
-                                    page_dir,
-                                    "disabled"
-                                    if service is not None
-                                    else "service-removed",
-                                )
-                            if (
-                                service["lifetime"] == "persistent"
-                                or page.holder(None) is not None
-                            ):
-                                orphaned_at = None
-                            else:
-                                exit_serving(0, page_dir, "orphaned")
-                    except FileNotFoundError:
-                        # Deleting the page removes its successful-init identity. The
-                        # service has nothing left to preserve and must not recreate it.
-                        exit_serving(0, page_dir, "page-removed")
-                delay = min(2.0, ORPHAN_GRACE_SECS)
+            elif page_holder(page_dir, page_claim(page_dir), None) is not None:
+                orphaned_at = None
+            elif orphaned_at is None:
+                orphaned_at = time.monotonic()
+            elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
+                # A page whose serving lock is held is being seen to, as by the start
+                # that has yet to publish the claim this server is for.
+                with (
+                    contextlib.suppress(ServerChanging),
+                    serving_locked(page_dir, deadline=0.0),
+                ):
+                    if page_holder(page_dir, page_claim(page_dir), None) is None:
+                        exit_serving(0, page_dir, "orphaned")
             last_error = None
         except Exception as error:
             last_error = note_server_fault(
                 page_dir, "lifetime_check_failed", error, last_error
             )
-            delay = 2.0
         time.sleep(delay)
-
-
-def follow_server(page_dir: Path, server_id: str) -> None:
-    """Hand the restart of the server `server_id` names to the copy now at this
-    one's path (`start_follow`), and return once that copy runs and has taken it on,
-    or once the service is disabled or another server has replaced `server_id`.
-
-    It runs through that copy's launcher, since this process's environment may have
-    gone with its own copy. A launch that fails, as one that can't build the
-    environment or one between the two renames that replace a copy does, is tried
-    again on the retry ladder (`detached.retry_delay`) while the service still names
-    `server_id`."""
-    failures = 0
-    while True:
-        service = read_service(page_dir)
-        if (
-            service is None
-            or not service["enabled"]
-            or service["server_id"] != server_id
-        ):
-            return
-        try:
-            start_follow(page_dir, server_id, launcher=state.launcher().resolve())
-            return
-        except (Refused, OSError) as error:
-            failures += 1
-            print(f"Leaf's new copy did not start: {error}", file=sys.stderr)
-        time.sleep(retry_delay(failures))
-
-
-def start_follow(
-    page_dir: Path,
-    server_id: str,
-    *,
-    launcher: Path | None = None,
-    deadline: float | None = None,
-) -> None:
-    """Start `server _follow`, which restarts the server `server_id` names under the
-    copy it runs (`vendoring.follow_copy`), through `launcher` or else this
-    process's interpreter, and return once it has taken the restart on; one not
-    started by `deadline`, a `time.monotonic()` reading, is refused
-    (`detached.starting_detached`).
-
-    The child's environment names no session, as a server a hook starts runs; it
-    reads the session from the page's claim."""
-    with starting_detached(
-        ["server", "_follow", str(page_dir), "--server-id", server_id],
-        harness=None,
-        what=f"the restart of the server for {page_dir} under the new copy",
-        launcher=launcher,
-        deadline=deadline,
-    ):
-        pass

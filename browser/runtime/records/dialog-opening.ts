@@ -33,17 +33,17 @@
    Command issued for the user's gesture from one issued for a reading or a mount
    (eslint.config.mjs).
 
-   Each belongs to the place it opened on, and its opening records the history entry and
-   address the user stood on (`placeHere`). A navigation that commits a move to another
-   entry or address, as the browser's Back or a page's push of a fragment, ends the
-   opening in its own task, and so does one made before the dialog's `keepPlace` Mount
-   starts, as its search takes focus. The dialog closes, the platform returning the user
-   to where they stood as it opened, and the opening ends, so nothing it offered runs on
-   the place they left, and the navigation places them. The words in the dialog's
-   search and their selection, read from the field as it closes, go to the ended
-   opening, since the user didn't put them away, and the next opening starts with them.
-   A write to the entry's state alone (`updateCurrentEntry`), or a navigation the page
-   cancels, leaves the opening standing. */
+   Each belongs to the place it opened on, and its opening records the history entry the
+   user stood on (`placeHere`). A navigation that commits a move to another entry, as the
+   browser's Back or a page's push of a fragment, ends the opening in its own task, and
+   so does one made before the dialog's `keepPlace` Mount starts, as its search takes
+   focus. The dialog closes, the platform returning the user to where they stood as it
+   opened, and the opening ends, so nothing it offered runs on the place they left, and
+   the navigation places them. The words in the dialog's search and their selection, read
+   from the field as it closes, go to the ended opening, since the user didn't put them
+   away, and the next opening starts with them.
+   A write to the entry's own address (`replaceState`) or state (`updateCurrentEntry`), or
+   a navigation the page cancels, leaves the opening standing. */
 import {
   type Atom,
   AtomRegistry,
@@ -65,22 +65,11 @@ import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
 
-/** The history entry and address the user stands on. */
-export const EntryPlaceSchema = Schema.Struct({
-  key: Schema.NullOr(Schema.String),
-  url: Schema.NullOr(Schema.String),
-});
+/** The key of the history entry the user stands on. */
+export const EntryPlaceSchema = Schema.NullOr(Schema.String);
 type EntryPlace = typeof EntryPlaceSchema.Type;
 
-export const placeHere = (): EntryPlace => {
-  const entry = window.navigation.currentEntry;
-  return { key: entry?.key ?? null, url: entry?.url ?? null };
-};
-
-const standsOn = (place: EntryPlace) => {
-  const here = placeHere();
-  return here.key === place.key && here.url === place.url;
-};
+export const placeHere = (): EntryPlace => window.navigation?.currentEntry?.key ?? null;
 
 /** Hand the user on from `layer`, which the update that issued this drew closed or away,
  *  read through `get`: once that draw has committed, let go of a field in it that still
@@ -172,7 +161,7 @@ export const keepPlace = <O extends { readonly key: number }>(
   }: {
     dialog: Renderer.Ref<HTMLDialogElement>;
     search?: Renderer.Ref<HTMLInputElement>;
-    place: (current: O) => EntryPlace | null | undefined;
+    place: (current: O) => EntryPlace | undefined;
     end: (current: O, words: HeldWords) => O | null;
   },
 ) =>
@@ -189,15 +178,17 @@ export const keepPlace = <O extends { readonly key: number }>(
         const at = current?.key === key ? place(current) : null;
         const { navigation } = window;
         const left = () => {
-          if (!at || standsOn(at)) return;
+          if (!at || at === placeHere()) return;
           navigation.removeEventListener("currententrychange", left);
           const words = { query: field?.value ?? "", caret: readCaret(field) };
           if (shown) closeNativeLayer(shown);
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
-        navigation.addEventListener("currententrychange", left);
+        navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => navigation.removeEventListener("currententrychange", left)),
+          Effect.sync(() =>
+            navigation?.removeEventListener("currententrychange", left),
+          ),
         );
         left();
         return Component.noop;

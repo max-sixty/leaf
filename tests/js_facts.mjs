@@ -447,7 +447,7 @@ function objectKeys(node) {
 }
 
 // The classes and data attributes a template literal or an HTML string writes
-// (`marks`), read as `templatePresses` reads its markup.
+// (`marks`).
 function templateMarks(node, parents, add) {
   const expressions = node.expressions ?? [];
   let markup = "";

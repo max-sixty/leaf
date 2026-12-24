@@ -14,6 +14,7 @@ from interact_support import (
     append_command,
     claim_page,
     page_packages,
+    page_publisher,
     record_pick_revision,
     serving,
     stamp,
@@ -38,7 +39,6 @@ from leaf.log.observation_log import read_observations
 from leaf.records import revisioning as revisioning_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import page_listing_publisher as publisher_model
 
 # What Leaf's Claude Code hooks module gives the pages follower of session s1
 # (`hooks.cmd_pages`).
@@ -642,20 +642,29 @@ def test_a_failed_summary_fork_hands_the_range_to_the_agent(claimed):
     assert summaries_written(claimed) == []
 
 
-def test_a_summary_written_meanwhile_drops_the_forks_summary(claimed):
-    """Leaf writes nothing where the fork's summary would no longer be in force, as
-    when one written in the thread since replaces it."""
-    *_, summary = summary_beside(claimed)
-    basis_ = summary["basis"]
-    thread_model.cmd_summarize(
-        claimed, basis_["from"], basis_["through"], "The agent's."
-    )
+@pytest.mark.parametrize("overlap", ["none", "edge", "replaced"])
+def test_a_fork_yields_only_to_a_summary_overlapping_its_choice(claimed, overlap):
+    """The fork chooses a smaller range than the hint. Only a shared message
+    in the chosen range would displace newer work."""
+    opened, later, _, summary = summary_beside(claimed)
+    thread_model.cmd_summarize(claimed, later[3]["id"], later[5]["id"], "The agent's.")
+    if overlap == "replaced":
+        # The agent uncovered message 3 again. Don't fold it back up.
+        thread_model.cmd_summarize(claimed, later[4]["id"], later[5]["id"], "Shorter.")
     answer = {
-        "from": summary["basis"]["from"],
-        "through": summary["basis"]["through"],
+        "from": opened["id"],
+        "through": later[2 if overlap == "none" else 3]["id"],
         "text": "The fork's.",
     }
-    assert summarized(summary, answer) == {"outcome": "dropped"}
+    outcome = summarized(summary, answer)
+    if overlap == "none":
+        assert outcome["outcome"] == "summarized"
+        assert [text for *_, text in summaries_written(claimed)] == [
+            "The agent's.",
+            "The fork's.",
+        ]
+        return
+    assert outcome == {"outcome": "dropped"}
     assert "The fork's." not in [text for *_, text in summaries_written(claimed)]
     assert agent_queue_model.queued("s1") == []
 
@@ -676,7 +685,7 @@ def test_the_pages_follower_lists_a_line_fork_for_each_round_newer_than_itself(
     subscription, so a message wakes it as it is admitted rather than at the next
     presence read."""
     serving(claimed, 1)
-    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    page_publisher(claimed, "fixture-server").refresh()
     older = said(claimed, "Asked before the follower started")
     asked = []
     waiting = file_changes_model.wait
@@ -729,7 +738,7 @@ def test_the_follower_ends_once_its_tree_moves_on_under_it(
     a tree removed. The follower then ends, giving up the lane, with EX_TEMPFAIL for
     the module to start it again from the tree as it stands."""
     serving(claimed, 1)
-    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    page_publisher(claimed, "fixture-server").refresh()
     monkeypatch.setattr(presence_model, "PRESENCE_CACHE_S", 0.0)
     waited = []
 

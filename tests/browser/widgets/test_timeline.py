@@ -9,6 +9,7 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    root_overflow,
     select,
     tab_onto,
     told,
@@ -17,7 +18,7 @@ from render_harness import (
 from leaf.source.render_probes import rendered, wait_until_ready
 
 RACE = """<h1>Race</h1>
-<lf-timeline id="race" aria-label="The race">
+<lf-timeline id="race" label="The race">
   <lf-lane label="Job A">
     <lf-event id="a-read" at="0" label="Reads balance: 100"></lf-event>
     <lf-event id="a-work" at="200" end="4200" label="Adds 50"></lf-event>
@@ -38,7 +39,7 @@ RACE = """<h1>Race</h1>
 # Two labels too long to read either way from their mark in a phone's column, and
 # whole in a desktop's.
 HANDOVER = """<h1>Handover</h1>
-<lf-timeline id="handover" aria-label="A handover">
+<lf-timeline id="handover" label="A handover">
   <lf-lane label="Leaf">
     <lf-event id="hold" at="0" end="12600" label="Holds your question back"></lf-event>
     <lf-event id="post" at="12600" label="Posts the fork's answer"></lf-event>
@@ -57,9 +58,11 @@ HANDOVER = """<h1>Handover</h1>
 LABEL_BOXES = """(timeline) => {
   const host = document.querySelector(timeline);
   const track = host.querySelector('.lf-timeline-ruler').getBoundingClientRect();
-  const lanes = [...host.querySelectorAll('.lf-timeline-lane')].map((lane) =>
+  const lanes = [...host.querySelectorAll('.lf-timeline-line')].map((lane) =>
     [...lane.querySelectorAll('.lf-timeline-event')].map((event) => {
       const label = event.querySelector('.lf-timeline-label');
+      const words = label.querySelector('.lf-timeline-words');
+      const length = label.querySelector('bdi');
       const mark = event.querySelector('.lf-timeline-mark');
       const box = label.getBoundingClientRect();
       const markBox = mark.getBoundingClientRect();
@@ -71,9 +74,10 @@ LABEL_BOXES = """(timeline) => {
         top: box.top,
         stroke: parseFloat(style.borderLeftWidth) ? box.left : parseFloat(style.borderRightWidth) ? box.right : null,
         moment: mark.dataset.lfKind === 'instant' ? (markBox.left + markBox.right) / 2 : markBox.left,
-        // The label's words at full length, with its padding and stroke.
-        whole: label.scrollWidth + box.width - label.clientWidth,
-        clipped: label.scrollWidth > label.clientWidth,
+        // The label at full length, with its padding and stroke. Only its words are cut.
+        whole: box.width + words.scrollWidth - words.clientWidth,
+        clipped: words.scrollWidth > words.clientWidth,
+        length: length && length.getBoundingClientRect().right,
       };
     }),
   );
@@ -115,18 +119,25 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     page = open_page(browser, serve(leaf_page("Race", RACE), packages=("timeline",)))
     position = page.locator("#race .lf-timeline-position")
     rows = page.locator("#race .lf-timeline-step")
-    expect(position).to_have_text("Step 1 of 6 · 0 s")
+    # It opens whole, with no step taken.
+    expect(position).to_have_text("6 steps")
+    expect(page.locator("#race .lf-timeline-playhead")).to_have_count(0)
     # Events that start together share a step, and a span's end is no step.
     expect(rows).to_have_count(6)
-    expect(rows.nth(0)).to_have_attribute("aria-current", "step")
 
     # The position's words change width with each step, so they follow both buttons
     # and never move the one being pressed.
     next_button = page.get_by_role("button", name="Next")
     before = next_button.bounding_box()
     next_button.click()
-    expect(position).to_have_text("Step 2 of 6 · 0.2 s")
+    expect(position).to_have_text("Step 1 of 6 · 0 s")
     assert next_button.bounding_box() == before
+    page.keyboard.press("ArrowLeft")
+    expect(position).to_have_text("6 steps")
+    expect(page.locator(".lf-live")).to_have_text("Whole timeline. 6 steps")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    expect(position).to_have_text("Step 2 of 6 · 0.2 s")
     page.keyboard.press("ArrowRight")
     expect(position).to_have_text("Step 3 of 6 · 1 s")
     # A key's step is said aloud, which Leaf does for the timeline (`Announce`).
@@ -181,6 +192,22 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(position).to_have_text("Step 3 of 6 · 1 s")
+
+
+def test_the_arrows_carry_focus_down_a_step_list_longer_than_the_window(browser, serve):
+    """Each row the arrows reach comes into view, clear of the comment bar, so the next
+    key still steps the timeline."""
+    page = open_page(browser, serve(leaf_page("Race", RACE), packages=("timeline",)))
+    page.set_viewport_size({"width": 1200, "height": 320})
+    rendered(page)
+    rows = page.locator("#race .lf-timeline-step")
+    rows.first.click()
+    for step in range(1, 6):
+        page.keyboard.press("ArrowRight")
+        expect(rows.nth(step)).to_have_attribute("aria-current", "step")
+        expect(rows.nth(step)).to_be_focused()
+    page.keyboard.press("Home")
+    expect(rows.first).to_be_focused()
 
 
 def test_leaving_a_comment_on_an_event_keeps_the_timeline_at_its_step(browser, serve):
@@ -242,10 +269,20 @@ def test_timeline_labels_stay_clear_at_any_width_and_on_paper(browser, serve):
     assert_labels_clear(page)
 
 
+def test_time_runs_left_to_right_on_a_right_to_left_page(browser, serve):
+    source = leaf_page("Race", RACE.replace("<lf-timeline", '<lf-timeline dir="rtl"'))
+    page = open_page(browser, serve(source, packages=("timeline",)))
+    labels = assert_labels_clear(page)
+    assert labels["a-read"]["moment"] < labels["a-write"]["moment"], labels
+    back = page.get_by_role("button", name="Previous").bounding_box()
+    onward = page.get_by_role("button", name="Next").bounding_box()
+    assert back["x"] < onward["x"], (back, onward)
+
+
 def test_a_label_with_no_room_beside_its_mark_keeps_its_stroke_there(browser, serve):
-    """A label too long to read either way from its mark ends its words at the
-    track's edge, its stroke still at its event's moment, rather than move clear of
-    the mark and leave its stroke at a time the event isn't."""
+    """A label too long to read either way from its mark cuts its words short and keeps
+    its length, its stroke still at its event's moment, rather than move clear of the
+    mark and leave its stroke at a time the event isn't."""
     page = open_page(
         browser, serve(leaf_page("Handover", HANDOVER), packages=("timeline",))
     )
@@ -257,10 +294,11 @@ def test_a_label_with_no_room_beside_its_mark_keeps_its_stroke_there(browser, se
     rendered(page)
     labels = assert_labels_clear(page, "#handover")
     assert all(labels[event]["clipped"] for event in crowded), labels
+    assert labels["command"]["length"] <= labels["command"]["right"], labels
 
 
 RUNS = """<h1>Race</h1>
-<lf-timeline id="race" aria-label="The race before and after the fix">
+<lf-timeline id="race" label="The race before and after the fix">
   <lf-run label="Before the fix">
     <lf-lane label="Job A">
       <lf-event id="before-a-work" at="0" end="4200" label="Adds 50"></lf-event>
@@ -292,9 +330,10 @@ def test_a_tall_timeline_s_gridlines_reach_its_last_lane(browser, serve):
     )
     source = leaf_page(
         "Tall",
-        f'<h1>Tall</h1><lf-timeline id="tall" aria-label="Workers">{lanes}</lf-timeline>',
+        f'<h1>Tall</h1><lf-timeline id="tall" label="Workers">{lanes}</lf-timeline>',
     )
     page = open_page(browser, serve(source, packages=("timeline",)))
+    page.get_by_role("button", name="Next").click()
     reading = page.evaluate(
         """() => {
           const tall = document.querySelector('#tall');
@@ -317,6 +356,8 @@ def test_a_tall_timeline_s_gridlines_reach_its_last_lane(browser, serve):
 
 def test_compared_runs_line_up_on_one_axis_under_one_playhead(browser, serve):
     page = open_page(browser, serve(leaf_page("Race", RUNS), packages=("timeline",)))
+    next_button = page.locator("#race").get_by_role("button", name="Next")
+    next_button.click()
     reading = page.evaluate(
         """() => {
           const race = document.querySelector('#race');
@@ -375,7 +416,7 @@ def test_compared_runs_line_up_on_one_axis_under_one_playhead(browser, serve):
         second[2],
     )
 
-    page.locator("#race").get_by_role("button", name="Next").click()
+    next_button.click()
     page.keyboard.press("ArrowRight")
     expect(page.locator(".lf-live")).to_have_text(
         "Step 3 of 4. Before the fix · Job B: Writes 70"
@@ -443,13 +484,14 @@ def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(
         ),
     )
     page.get_by_role("button", name="Next", exact=True).click()
+    page.keyboard.press("ArrowRight")
     source = serve.page_dir / "index.html"
     before = page.locator("#race .lf-timeline-next").bounding_box()
     source.write_text(source.read_text().replace('label="Adds 50"', 'label="Adds 75"'))
     told(page)
     expect(
         page.locator('#race [data-lf-event="a-work"] .lf-timeline-label')
-    ).to_have_text("Adds 75")
+    ).to_have_text("Adds 75 · 4 s")
     assert page.locator("#race .lf-timeline-next").bounding_box() == before
     page.get_by_text("Sequence", exact=True).click()
     source.write_text(
@@ -458,28 +500,37 @@ def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(
             '<lf-event id="a-write"',
             '<lf-event id="a-check" at="300" label="Checks the amount"></lf-event><lf-event id="a-write"',
         )
+        # A step added before the reader's keeps them at their moment.
+        .replace(
+            '<lf-event id="b-read"',
+            '<lf-event id="b-wake" at="100" label="Wakes"></lf-event><lf-event id="b-read"',
+        )
         .replace(
             "</main>",
-            '<lf-timeline id="arriving" aria-label="Arriving timeline"><lf-lane label="Arrival"><lf-event id="arriving-event" at="0" label="Arrives in revision"></lf-event></lf-lane></lf-timeline></main>',
+            '<lf-timeline id="arriving" label="Arriving timeline"><lf-lane label="Arrival"><lf-event id="arriving-event" at="0" label="Arrives in revision"></lf-event></lf-lane></lf-timeline></main>',
         )
     )
     told(page)
     page.get_by_text("Sequence", exact=True).click()
     race = page.locator("#race")
-    expect(race.locator(".lf-timeline-step")).to_have_count(7)
-    expect(race.locator(".lf-timeline-position")).to_have_text("Step 2 of 7 · 0.2 s")
+    expect(race.locator(".lf-timeline-step")).to_have_count(8)
+    expect(race.locator(".lf-timeline-position")).to_have_text("Step 3 of 8 · 0.2 s")
     expect(race.locator('[data-lf-event="a-work"] .lf-timeline-label')).to_have_text(
-        "Adds 75"
+        "Adds 75 · 4 s"
     )
     added = race.locator(".lf-timeline-step").filter(has_text="Checks the amount")
     added.focus()
     added.press("Enter")
-    expect(race.locator(".lf-timeline-position")).to_have_text("Step 3 of 7 · 0.3 s")
+    expect(race.locator(".lf-timeline-position")).to_have_text("Step 4 of 8 · 0.3 s")
     added.press("End")
-    expect(race.locator(".lf-timeline-position")).to_have_text("Step 7 of 7 · 5.2 s")
-    expect(page.locator("#arriving .lf-timeline-position")).to_have_text(
-        "Step 1 of 1 · 0 s"
-    )
+    expect(race.locator(".lf-timeline-position")).to_have_text("Step 8 of 8 · 5.2 s")
+    expect(page.locator("#arriving .lf-timeline-position")).to_have_text("1 step")
+    # A revision that takes the reader's step away shows the whole picture.
+    page.get_by_text("Sequence", exact=True).click()
+    source.write_text(source.read_text().replace('at="5200"', 'at="5400"'))
+    told(page)
+    page.get_by_text("Sequence", exact=True).click()
+    expect(race.locator(".lf-timeline-position")).to_have_text("8 steps")
 
 
 def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, serve):
@@ -494,7 +545,7 @@ def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, se
 <lf-deck id="deck">
   <section id="card-one">
     <h2>First card</h2>
-    <lf-timeline id="tl" aria-label="Two steps">
+    <lf-timeline id="tl" label="Two steps">
       <lf-lane label="Build">
         <lf-event id="e1" at="0" label="Compile"></lf-event>
         <lf-event id="e2" at="1000" label="Ship"></lf-event>
@@ -530,7 +581,7 @@ def test_narrowing_a_timeline_to_stack_labels_raises_no_resize_loop(browser, ser
         """<h1>Resize loop</h1>
 <button id="toggle" type="button">Toggle width</button>
 <div id="holder">
-  <lf-timeline id="narrowing" aria-label="Deployment steps">
+  <lf-timeline id="narrowing" label="Deployment steps">
     <lf-lane label="Pipeline">
       <lf-event id="ev-build" at="0" label="Build container image"></lf-event>
       <lf-event id="ev-stage" at="2200" label="Deploy canary to staging"></lf-event>
@@ -547,8 +598,8 @@ document.getElementById('toggle').addEventListener('click', () => {
         head="<style>#holder { width: 1100px; } #holder.narrow { width: 400px; }</style>",
     )
     page = open_page(browser, serve(source, packages=("timeline",)))
-    read_rows = """() => [...document.querySelectorAll('#narrowing .lf-timeline-lane')]
-      .map((lane) => Number(lane.style.getPropertyValue('--lf-timeline-rows')))"""
+    read_rows = """() => [...document.querySelectorAll('#narrowing .lf-timeline-line')]
+      .map((line) => Number(line.style.getPropertyValue('--lf-timeline-rows')))"""
 
     wide_rows = page.evaluate(read_rows)
     assert wide_rows == [1], wide_rows
@@ -564,3 +615,78 @@ document.getElementById('toggle').addEventListener('click', () => {
     rendered(page)
     assert page.evaluate(read_rows) == wide_rows
     assert_labels_clear(page, "#narrowing")
+
+
+def test_a_timeline_reads_on_a_phone_whatever_its_names_runs_and_dates(
+    browser, serve, subtests
+):
+    unbroken = (
+        "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1"
+    )
+    lanes = "".join(
+        f'<lf-lane label="{label}"><lf-event id="{{0}}{n}" at="0" end="4000" '
+        'label="Starts"></lf-event></lf-lane>'
+        for n, label in enumerate(("Reconcile partly refunded orders " * 4, unbroken))
+    )
+    runs = "".join(
+        f'<lf-run label="Run {n}"><lf-lane label="Job"><lf-event id="run-{n}" '
+        f'at="{n * 90_000_000 + 0.5 * n + 100}" label="Finishes"></lf-event></lf-lane></lf-run>'
+        for n in range(12)
+    )
+    body = f"""<h1>Runs</h1>
+<lf-timeline id="lanes" label="Lanes">{lanes.format("lane")}</lf-timeline>
+<lf-timeline id="named" label="Named"><lf-run label="{unbroken}">{lanes.format("named")}
+</lf-run></lf-timeline>
+<lf-timeline id="many" label="Many" start="2026-11-24T14:03:11">{runs}</lf-timeline>
+<lf-timeline id="night" label="The night" start="2026-11-24T18:05:00">
+  <lf-lane label="On call">
+    <lf-event id="page" at="0" label="Paged"></lf-event>
+    <lf-event id="fix" at="22000500.25" label="Fixed"></lf-event>
+  </lf-lane>
+</lf-timeline>"""
+    context = browser.new_context(viewport={"width": 360, "height": 740})
+    page = open_page(
+        browser, serve(leaf_page("Runs", body), packages=("timeline",)), context=context
+    )
+    assert root_overflow(page) <= 0
+
+    for timeline in ("#lanes", "#named"):
+        with subtests.test("a long name leaves the chart its room", timeline=timeline):
+            assert_labels_clear(page, timeline)
+            ruler = page.locator(f"{timeline} .lf-timeline-ruler").bounding_box()
+            assert ruler["width"] > 360 / 3, ruler
+
+    with subtests.test("compared runs keep their words whole and their times in view"):
+        lines = page.locator("#many .lf-timeline-step-event").evaluate_all(
+            """events => events.map((event) =>
+              event.clientHeight / parseFloat(getComputedStyle(event).lineHeight))"""
+        )
+        assert len(lines) == 12
+        # The lane's name and then the event, each on a line of its own at most.
+        assert max(lines) < 2.5, lines
+        rows = page.locator("#many .lf-timeline-step")
+        rows.first.click()
+        for key, row in (
+            ("End", rows.last),
+            ("ArrowLeft", rows.nth(10)),
+            ("ArrowLeft", rows.nth(9)),
+            ("Home", rows.first),
+        ):
+            page.keyboard.press(key)
+            expect(row).to_be_focused()
+            rendered(page)
+            time = row.locator(".lf-timeline-step-time").bounding_box()
+            words = row.locator(".lf-timeline-step-cell").bounding_box()
+            assert 0 <= time["x"], time
+            assert time["x"] + time["width"] <= words["x"], (key, time, words)
+            assert words["x"] + words["width"] <= 360, (key, words)
+
+    with subtests.test("a step onto a later day leaves the chart where it stood"):
+        night = page.locator("#night")
+        onward = night.get_by_role("button", name="Next")
+        onward.scroll_into_view_if_needed()
+        chart = night.locator(".lf-timeline-chart")
+        before = chart.bounding_box()
+        onward.click(click_count=2)
+        expect(night.locator(".lf-timeline-position")).to_contain_text("2026-11-25")
+        assert chart.bounding_box() == before

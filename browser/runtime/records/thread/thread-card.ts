@@ -54,19 +54,18 @@
    when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
    included, may then have arrived past the box's foot. Where the user
    stood at the box's end and their turn and the answer together fit in the box, its end
-   glides to follow the answer into sight, so the turns above slide up as it comes, as
-   the user asked, rather than jumping up in one frame. Otherwise New reply stands at
+   follows the answer into sight. Otherwise New reply stands at
    the box's foot until a press on it, or the user scrolling there, shows the answer, or
    they send another turn, and a user who stood at the end keeps their turn wholly in
-   sight above the press, its head included. A user whose wheel or key has the box
-   scrolling as the answer arrives stands wherever that scroll takes them, though the
+   sight above the press, its head included. A user whose wheel, finger or key has the
+   box scrolling as the answer arrives stands wherever that scroll takes them, though the
    browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
    before the page heard the input, as it does for macOS's precise wheels. Until then
    the answer is this thread's to place (`answering`), and a box that follows its end,
    as a card's transcript does (margin-card.js), leaves it be. An answer the end
    followed into sight that grows afterwards, as a picture in it loads, is placed again
    by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
-   of the floating panel's growth with it (panel/floating-panel.js, which records it); the
+   of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
 
@@ -80,7 +79,7 @@
    box at settled height immediately so scroll anchoring and window-foot send landings
    hold the page still.
 
-   Two jumps stand over that box, presses that glide it to the messages' start or end
+   Two jumps stand over that box, presses that take it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A
    press moves focus to the thread, as New reply's does, so it doesn't fall to the page
@@ -91,7 +90,7 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -393,7 +392,8 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js).
+  // task's row in On <agent> (messages.js), unless it is a goal that only waits on one of
+  // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -407,7 +407,9 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   const leaves = (message: ThreadRecord["msgs"][number]) => {
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
-    return task ? { word: ownTaskWord(task), task: task.id } : null;
+    if (!task) return null;
+    const listed = task.state !== "waiting" || !task.leading;
+    return { word: ownTaskWord(task), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn
@@ -459,13 +461,15 @@ export const threadRecordAtom = Atom.family((key: string) =>
 );
 /** The reading every place drawing the thread `key` names draws from, read once as its
  *  record or the page's agent changes, or null once the thread has left the page. It
- *  stays one value while neither changes, whether or not a card reads it, since the
- *  thread's places tell a reading they decided on by it (held-news.ts, `decide`). */
+ *  stays one value while it reads the same, whether or not a card reads it: the
+ *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
+ *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
+ *  compares them. */
 export const threadReadingAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? threadReading(record, get(agentAtom)) : null;
-  }).pipe(Atom.keepAlive),
+  }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
 export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {

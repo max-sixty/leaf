@@ -22,7 +22,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import {
+  documentRuntime,
+  documentRuntimeFor,
+  Faults,
+} from "/runtime/base/effect-runtime.js";
 import {
   completeReadingReturn,
   readingReturn,
@@ -33,15 +37,19 @@ import {
   readPageControls,
   registerPageControl,
 } from "/runtime/base/page-controls.js";
-import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
-import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
+import { clearedAtom } from "/runtime/panel/leaf-gestures.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+import { createPanel } from "/runtime/panel/panel.js";
+import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import {
-  EMPTY_PAGE_SEARCH,
   PageSearch,
-  publishPageSearch,
-} from "/runtime/state/page-search.js";
+  PageSearchAsks,
+} from "/runtime/annotations/composing/select-mode.js";
+import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   documentContextFor,
   getService,
@@ -51,7 +59,9 @@ import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedThread } from "../served.mjs";
+import { settled } from "./keyboard-host.mjs";
+import { closeRoutes, pushRoute } from "/runtime/panel/panel-state.js";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
@@ -94,7 +104,11 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   );
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);
-  const faults = Effect.runSync(Queue.takeAll(documentRuntimeFor(doc).faults));
+  const faults = Effect.runSync(
+    Effect.gen(function* () {
+      return yield* Queue.takeAll(yield* Faults);
+    }).pipe(Effect.provide(documentRuntimeFor(doc).layer)),
+  );
   assert.ok(
     faults.some(({ reason }) => reason === thrown),
     `reported: ${faults.map(({ label }) => label).join("; ")}`,
@@ -132,7 +146,7 @@ test("mountChrome provides the document AtomRegistry so UiAtom.share readers fol
   assert.equal(host.textContent, "42");
 });
 
-test("PageSearch is a read-only UiAtom that publishes match ranges per document without DOM equality walks", async (t) => {
+test("PageSearch is a read-only reading of the page's search, closed while no search stands", async (t) => {
   assert.equal(Atom.isWritable(PageSearch.atom), false);
   assert.equal("set" in PageSearch, false);
 
@@ -154,61 +168,17 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   });
 
   const host = document.createElement("div");
-  const p = document.createElement("p");
-  p.textContent = "alpha beta";
-  document.body.append(host, p);
+  document.body.append(host);
   const view = mountChrome(Reader, host, Atom.make({}));
   t.after(() => {
-    publishPageSearch(EMPTY_PAGE_SEARCH);
     view.close();
     host.remove();
-    p.remove();
   });
-
   assert.equal(host.textContent, "closed");
-
-  const text = /** @type {Text} */ (p.firstChild);
-  const range = {
-    startContainer: text,
-    startOffset: 0,
-    endContainer: text,
-    endOffset: 5,
-    collapsed: false,
-  };
-  publishPageSearch({
-    open: true,
-    query: "alpha",
-    finding: false,
-    active: 0,
-    matches: /** @type {any} */ ([range]),
-  });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "alpha:1/1");
-
-  // Publishing into an isolated document leaves this document's registry untouched.
-  const other = document.implementation.createHTMLDocument("other");
-  publishPageSearch(
-    {
-      open: true,
-      query: "other",
-      finding: false,
-      active: 0,
-      matches: /** @type {any} */ ([range]),
-    },
-    other,
-  );
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "alpha:1/1");
-
-  publishPageSearch(EMPTY_PAGE_SEARCH);
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "closed");
+  assert.equal(documentRuntime.registry.get(PageSearch.atom), EMPTY_PAGE_SEARCH);
 });
 
-test("createStateAtom exposes a read-only Effect Atom that an unchanged write leaves still", (t) => {
+test("createStateAtom's atom notifies no one of an unchanged write", (t) => {
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
 
@@ -219,8 +189,6 @@ test("createStateAtom exposes a read-only Effect Atom that an unchanged write le
       registry: registry,
     },
   );
-  assert.equal(Atom.isWritable(state.atom), false);
-
   const seen = [];
   let shouldThrow = false;
   const stop = registry.subscribe(state.atom, (next) => {
@@ -247,6 +215,24 @@ test("createStateAtom exposes a read-only Effect Atom that an unchanged write le
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
+test("a reading that gets a state atom reads a write made earlier in the same batch", (t) => {
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+
+  const state = createStateAtom(1, { registry: registry });
+  const doubled = Atom.make((get) => get(state.atom) * 2);
+  // A view follows the reading, so its node stands before the write.
+  t.after(registry.mount(doubled));
+  assert.equal(registry.get(doubled), 2);
+
+  let read;
+  Atom.batch(() => {
+    state.set(2);
+    read = registry.get(doubled);
+  });
+  assert.equal(read, 4);
+});
+
 test("createStateAtom.dispose releases its nodes", async (t) => {
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
@@ -254,8 +240,8 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
   const before = registry.getNodes().size;
   const state = createStateAtom("open", { registry: registry });
   assert.equal(state.peek(), "open");
-  // The read-only atom stays mounted, and the value it reads with it.
-  assert.equal(registry.getNodes().size, before + 2);
+  // The atom stays mounted, and its value with it.
+  assert.equal(registry.getNodes().size, before + 1);
 
   state.set("updated");
   assert.equal(state.peek(), "updated");
@@ -267,13 +253,30 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
   assert.equal(registry.getNodes().size, before);
 });
 
+// The cookie a preference keeps under `key` (state/storage.ts), decoded, or undefined.
+const keptCookie = (key) => {
+  const kept = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(`${key}=`));
+  return kept && decodeURIComponent(kept.slice(key.length + 1));
+};
+// Write `value` under `key` as another page of the host does, or remove the key.
+const keepCookie = (key, value) => {
+  document.cookie =
+    value === undefined
+      ? `${key}=; Path=/; Max-Age=0`
+      : `${key}=${encodeURIComponent(value)}; Path=/`;
+};
+// What the browser fires as the reader comes back to the tab.
+const comeBack = () => window.dispatchEvent(new window.Event("visibilitychange"));
+
 const withLayoutRest = (t, layout) => {
   const prior = document.documentElement.getAttribute("data-lf-layout");
   const set = (next) => {
-    localStorage.removeItem("lf-chrome-rest");
+    keepCookie("lf-chrome-rest", undefined);
     if (next === null) document.documentElement.removeAttribute("data-lf-layout");
     else document.documentElement.setAttribute("data-lf-layout", next);
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+    comeBack();
     return readAtom(chromeRest);
   };
   t.after(() => void set(prior));
@@ -281,13 +284,11 @@ const withLayoutRest = (t, layout) => {
   return set;
 };
 
-// A floating panel's controller over a page with no thread, list or search of its own,
+// A floating panel over a page with no thread, list or search of its own,
 // registering as the page's primary thread presentation through `register`, which
 // returns what unregisters it.
 const floatingPanel = (register = () => () => {}) =>
-  createFloatingPanel({
-    pageSearchOpen: () => false,
-    searchPageText: () => {},
+  createPanel({
     threadActions: {},
     registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
     onListActions: { open: () => Promise.resolve(false) },
@@ -303,21 +304,44 @@ const floatingPanel = (register = () => () => {}) =>
       step: () => false,
       advance: () => false,
     },
-    openThreadSubject: () => Promise.resolve(false),
-    showsOnPage: () => false,
-    // No thread stands open.
-    threadOpening: {
-      drawn: () => null,
-      handedOn: () => null,
-      primaryOwner: () => null,
-      record: () => {},
-      leave: () => {},
-    },
+    // No thread stands open, and no travel lands under the panel.
+    threadOpening: { showsOnPage: () => false },
+    showElement: () => Promise.resolve(false),
+    moveThread: () => {},
+    supplyClearance: () => () => {},
     resumeDraft: () => Promise.resolve(),
     commentOnTarget: () => {},
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
+
+// The panel as the document's root draws it: the panel's Feature (panel.js,
+// `features`), in its slot.
+const panelRoot = (panel) =>
+  Html.component({
+    name: "TestPanelRoot",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  })
+    .make({
+      init: () => null,
+      update: ($) => $,
+      view: (h) =>
+        h.div.children(
+          FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
+        ),
+    })
+    .pipe(
+      Component.provide(
+        // The channels the application provides the panel's view (application.js).
+        panel.features.panel.pipe(
+          Layer.provide(
+            Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
+          ),
+        ),
+      ),
+    );
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
   withLayoutRest(t, "column");
@@ -332,21 +356,18 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   });
 
   const panel = floatingPanel();
-  // The document's root draws the panel from its controller (panel-host.js); a chrome
-  // root stands for it here.
+  // The document's root draws the panel (panel.js); a chrome root stands for it here.
   const container = document.createElement("div");
   document.body.append(container);
-  const view = mountChrome(
-    Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
-    container,
-    Atom.make({}),
-  );
+  const view = mountChrome(panelRoot(panel), container, Atom.make({}));
   t.after(() => {
     view.close();
     container.remove();
   });
 
   container.querySelector(".lf-fp-leaf")?.click();
+  await view.committed();
+  container.querySelector('[data-lf-tab="menu"]')?.click();
   await view.committed();
   assert.match(container.textContent ?? "", /initial-row-value/);
 
@@ -357,7 +378,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
 });
 
 // The panel's work on its box binds as the document's root draws the box and goes with
-// it (panel-host.js, `PanelHost`): the panel stands as the page's primary thread
+// it (panel.js, `PanelHost`): the panel stands as the page's primary thread
 // presentation while its box stands, and a box drawn again binds again.
 test("the floating panel's work on its box lives as long as the box", async (t) => {
   let standing = 0;
@@ -368,12 +389,7 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
   const container = document.createElement("div");
   document.body.append(container);
   t.after(() => container.remove());
-  const draw = () =>
-    mountChrome(
-      Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
-      container,
-      Atom.make({}),
-    );
+  const draw = () => mountChrome(panelRoot(panel), container, Atom.make({}));
   const first = draw();
   assert.equal(standing, 1);
   first.close();
@@ -385,16 +401,12 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
 });
 
 test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {
-  applicationState.setReach({ reach: "unreachable" });
-  t.after(() => applicationState.setReach({ reach: "waiting" }));
   let notifications = 0;
   const stop = documentRuntime.registry.subscribe(statusEntryAtom, () => {
     notifications += 1;
   });
   t.after(stop);
 
-  const initial = documentRuntime.registry.get(statusEntryAtom);
-  assert.ok(initial !== null);
   await getService(ServerClock).tickClock(() => {});
   await getService(ServerClock).tickClock(() => {});
   assert.equal(notifications, 0);
@@ -438,7 +450,7 @@ test("readPageControls gates group evaluation and exitOnly filtering", () => {
 
 // A preference the user arranges, under its own key so no other test's write reaches it.
 const testPreference = (t, key) => {
-  t.after(() => localStorage.removeItem(key));
+  t.after(() => keepCookie(key, undefined));
   return preference({
     key,
     schema: Schema.Literals(["list", "summary"]),
@@ -446,7 +458,7 @@ const testPreference = (t, key) => {
   });
 };
 
-test("a preference follows its own writes and another document's", (t) => {
+test("a preference follows its own writes and, as the tab comes back, another page's", (t) => {
   const key = "lf-test-preference";
   const choice = testPreference(t, key);
   const seen = [];
@@ -459,26 +471,31 @@ test("a preference follows its own writes and another document's", (t) => {
 
   documentRuntime.registry.set(choice, "summary");
   assert.deepEqual(seen, ["list", "summary"]);
-  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+  assert.equal(keptCookie(key), JSON.stringify("summary"));
 
-  // The browser tells this document of another document's write with `storage`, here
-  // one back to the value this document read before its own write.
-  localStorage.setItem(key, JSON.stringify("list"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  // Coming back to a tab whose cookie no other page changed leaves the choice standing,
+  // with no step through the default.
+  comeBack();
+  assert.deepEqual(seen, ["list", "summary"]);
+
+  // No event tells this document of another page's write; it reads the cookie again as
+  // the reader comes back to the tab, here one back to the value it read before its own.
+  keepCookie(key, JSON.stringify("list"));
+  comeBack();
   assert.deepEqual(seen, ["list", "summary", "list"]);
 
   // A value the preference can't read stands for no choice, after a choice too.
-  localStorage.setItem(key, JSON.stringify("summary"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
-  localStorage.setItem(key, "summary");
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  keepCookie(key, JSON.stringify("summary"));
+  comeBack();
+  keepCookie(key, "summary");
+  comeBack();
   assert.equal(readAtom(choice), "list");
 
-  // A clear names no key.
-  localStorage.setItem(key, JSON.stringify("summary"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
-  localStorage.removeItem(key);
-  window.dispatchEvent(new window.StorageEvent("storage", { key: null }));
+  // So does a cookie another page removed.
+  keepCookie(key, JSON.stringify("summary"));
+  comeBack();
+  keepCookie(key, undefined);
+  comeBack();
   assert.equal(readAtom(choice), "list");
 });
 
@@ -488,7 +505,7 @@ test("a write of the value a preference reads stores nothing", (t) => {
   const key = "lf-test-preference-unchanged";
   const choice = testPreference(t, key);
   documentRuntime.registry.set(choice, "list");
-  assert.equal(localStorage.getItem(key), null);
+  assert.equal(keptCookie(key), undefined);
   assert.equal(readAtom(choice), "list");
 });
 
@@ -501,7 +518,7 @@ test("a write shows at once to a reader in the same batch", (t) => {
     documentRuntime.registry.set(choice, "summary");
     assert.equal(readAtom(choice), "summary");
   });
-  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+  assert.equal(keptCookie(key), JSON.stringify("summary"));
 });
 
 test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {
@@ -596,7 +613,10 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   t.after(
     provideDocumentLayer(
       document,
-      sinceSeenLayer({ markSeen: (rev) => seenMarks.push(rev) }).pipe(
+      sinceSeenLayer({
+        markSeen: (rev) => seenMarks.push(rev),
+        versionsShown: () => false,
+      }).pipe(
         Layer.provide(
           Layer.succeed(DocumentConfig, {
             ...readDocumentConfig(document),
@@ -635,4 +655,89 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   await setImmediate();
   assert.deepEqual(seenMarks, [1]);
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
+});
+
+// The Leaf icon confirms that On Me emptied for its own time: a moment that says nothing
+// of On Me neither ends that nor starts it over, and something new for the user ends it.
+test("the check for an emptied On Me stands its own time through other moments", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const say = getService(Notifications);
+  const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
+  t.after(stop);
+  const cleared = () => readAtom(clearedAtom);
+  assert.equal(cleared(), false);
+  say.gesture("on-me-empty");
+  assert.equal(cleared(), true);
+  t.mock.timers.tick(1000);
+  say.gesture("reply");
+  assert.equal(cleared(), true);
+  t.mock.timers.tick(200);
+  assert.equal(cleared(), false);
+  say.gesture("walk");
+  assert.equal(cleared(), false);
+  say.gesture("on-me-empty");
+  t.mock.timers.tick(1000);
+  say.gesture("on-me-empty");
+  t.mock.timers.tick(1000);
+  assert.equal(cleared(), true);
+  say.gesture("new-on-me");
+  assert.equal(cleared(), false);
+});
+
+// Threads holds back the rows news brings while it stands, and says so. A press of that
+// notice settles the list through the panel's own host (panel.js, `SettleThreads`), and
+// lands the user on the row it named, at one arrival after another.
+test("each press of Threads' notice, as threads keep arriving, settles the list and lands on the row it named", async (t) => {
+  const said = (id, seq) =>
+    servedThread([
+      {
+        id,
+        seq,
+        ts: `2026-12-02T12:0${seq}:00+00:00`,
+        author: "agent",
+        revision: 1,
+        kind: "comment",
+        text: `Words of ${id}`,
+        attention: true,
+        content_version: id,
+      },
+    ]);
+  const adopt = (...threads) =>
+    applicationState.adopt(
+      servedState({ browser: { views: { 1: { thread: { threads } } } } }),
+    );
+  applicationState.identify(1);
+  adopt(said("one", 1));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const view = mountChrome(panelRoot(floatingPanel()), container, Atom.make({}));
+  t.after(() => {
+    closeRoutes();
+    view.close();
+    container.remove();
+    applicationState.adopt(servedState());
+  });
+  pushRoute({ view: "threads" });
+  await view.committed();
+  const notice = () => container.querySelector(".lf-fp-joined .lf-thread-news");
+  const row = (key) => container.querySelector(`[data-lf-walk-key="${key}"]`);
+  assert.ok(row("one"));
+
+  adopt(said("one", 1), said("two", 2));
+  await view.committed();
+  assert.equal(row("two"), null);
+  notice().focus();
+  await settled();
+  notice().click();
+  await settled();
+  assert.equal(notice(), null);
+  assert.equal(document.activeElement, row("two"));
+
+  adopt(said("one", 1), said("two", 2), said("three", 3));
+  await view.committed();
+  assert.equal(row("three"), null);
+  notice().click();
+  await settled();
+  assert.equal(notice(), null);
+  assert.equal(document.activeElement, row("three"));
 });

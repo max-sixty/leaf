@@ -69,15 +69,15 @@ slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-read
 header defines the innermost-first lookup order across all scopes and explains why a
 nearer scope retains a key even while its command is disabled. To give one of a focused
 control's own editing keys an action (such as making Enter submit a comment field; see
-`text-entry.ts` for the keys controls reserve), declare that command in a scope on the
-control itself. A surface that captures the entire keyboard declares `claims: "all"`.
+`key-reading.ts`, `controlKeeps`, for the keys controls reserve), declare that command in
+a scope on the control itself. A surface that captures the entire keyboard declares `claims: "all"`.
 
 Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each
 element around it, `body` among them, the page's included. Any key whose default is
-already prevented by then stays with the handler that prevented it. A page's listeners
-on the document and the window stand after Leaf's and hear a key Leaf took, prevented,
-so one that doesn't check `defaultPrevented` acts on it too.
+already prevented by then stays with the handler that prevented it. A key Leaf takes
+stops there, so a page's listeners on the document and the window, which stand after
+Leaf's, hear only the keys Leaf leaves.
 
 Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
@@ -152,7 +152,7 @@ and tapping it dispatches the command by its address just as pressing the shortc
 Scoped actions already have controls beside the content they act on, so their command
 rows omit `touch`. For the innermost active mode (`mode`, such as Draw mode or page
 search), the floating panel shows its exit action as the `✕` button
-(`panel/floating-panel.ts`). Touch screens have no hover, so tooltips are unreachable by
+(`panel/panel.ts`). Touch screens have no hover, so tooltips are unreachable by
 touch; information a task needs must appear on the page (`browser/AGENTS.md`, "Pointing
 reads; pressing acts").
 

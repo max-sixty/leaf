@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    BrowserContext,
     CDPSession,
     FrameLocator,
     Locator,
@@ -218,21 +219,23 @@ def launch(engine: str, scheme: str = "light"):
 
 
 @cache
-def shell_executable() -> str:
-    """Ask the installed Playwright registry for its pinned headless shell.
+def shell_executable(*, installed: bool = True) -> str:
+    """Ask the installed Playwright registry for its pinned headless shell, refusing a
+    shell that isn't there unless `installed` is false.
 
     A subprocess works even while the caller already holds sync_playwright open.
     """
     from playwright._impl._driver import compute_driver_executable
 
     node, cli = compute_driver_executable()
+    path = "executablePathOrDie('python')" if installed else "executablePath()"
     return subprocess.run(
         [
             node,
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
+                f".findExecutable('chromium-headless-shell').{path})"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
         ],
@@ -240,6 +243,16 @@ def shell_executable() -> str:
         stdout=subprocess.PIPE,
         text=True,
     ).stdout.strip()
+
+
+def stand_for_person(opened: Page | BrowserContext) -> None:
+    """Have a page, or each page of a context, stand in for the user's own browser from
+    its next navigation, so that what it shows counts as read. Leaf counts nothing that
+    a browser a script drives shows (`runtime/transport/person-reading.js`), which is
+    how an agent looks over a page without marking the user's messages read."""
+    opened.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
+    )
 
 
 @contextmanager
@@ -250,11 +263,14 @@ def tab(
     *,
     motion="reduce",
     scale=1,
+    person=True,
 ):
     """A fresh blank tab in `window` and `scheme`, with reduced motion so a still
     never catches a transition midway (pass motion="no-preference" for a journey),
     drawing `scale` device pixels to a CSS pixel. It keeps where a mouse last moved over
-    it (`POINTER`), for `settle`. A caller listens on it before it `load`s."""
+    it (`POINTER`), for `settle`. It stands in for the user's browser
+    (`stand_for_person`); pass person=False for a page a user may really have open. A
+    caller listens on it before it `load`s."""
     width, height = window.size
     context = open_render_context(
         browser,
@@ -266,6 +282,8 @@ def tab(
         is_mobile=window.touch,
     )
     context.add_init_script(POINTER)
+    if person:
+        stand_for_person(context)
     try:
         yield open_render_page(context)
     finally:
@@ -577,14 +595,14 @@ def scroll_settled(page, scroller=None, axis="y"):
 
 
 # The floating panel's row ends in the Leaf icon, which counts what waits on the user
-# on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and opens
-# the On view on the tab those marks point at (panel/floating-panel.js, `leafOpens`).
+# on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and always
+# opens Threads (panel/leaf-press.js, `press`).
 # While a mode or search stands, its way out (`.lf-fp-row > .lf-fp-exit`) stands
 # before it. A view's Close (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another
 # view's head line instead.
 LEAF = ".lf-fp-leaf"
 
-# The floating panel (runtime/panel/floating-panel.js) is Leaf's one chrome: a row of the
+# The floating panel (runtime/panel/panel.js) is Leaf's one chrome: a row of the
 # field and the Leaf icon, with a view opened above it, the Leaf menu among them. Its
 # state stands on its host as attributes: `data-lf-open` names the open view (menu,
 # versions, group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"`
@@ -638,56 +656,31 @@ def mouse_press(control: Locator) -> None:
     control.click()
 
 
-def unfold(page: Page | FrameLocator, press=mouse_press):
-    """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
-    its row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the
-    Leaf icon. When On Me items wait on the user, that press opens On Me in the same
-    step (panel/floating-panel.js, `pressLeaf`)."""
-    host = page.locator(PANEL)
-    if host.get_attribute("data-lf-rest") == "mark":
-        press(page.locator(LEAF))
-        expect(host).to_have_attribute("data-lf-rest", "row")
-
-
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
-    """Stand the floating panel at its resting row with no view open above it,
-    unfolding a folded panel and closing any open view (such as On Me opened by
-    unfolding, or a thread left open by an earlier send). When `<lf-leaf-icon>`
-    anchors the panel (`data-lf-anchored`), closing a view folds back to the seat,
-    so close any open view first and press `.` to stand the bare row."""
+    """Stand the floating panel at its resting row with no view open above it. Closing
+    a view (such as a thread left open by an earlier send) can fold the panel, so the
+    view closes first, and `.` then stands the bare row."""
     host = page.locator(PANEL)
-    if host.get_attribute("data-lf-anchored") is not None:
-        if host.get_attribute("data-lf-open") is not None:
-            press(page.locator(".lf-fp-close"))
-            expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
-        if host.get_attribute("data-lf-rest") == "mark":
-            page.locator("body").press(".")
-            expect(host).to_have_attribute("data-lf-rest", "row")
-        return
-    unfold(page, press)
     if host.get_attribute("data-lf-open") is not None:
         press(page.locator(".lf-fp-close"))
         expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+    if host.get_attribute("data-lf-rest") == "mark":
+        page.locator("body").press(".")
+        expect(host).to_have_attribute("data-lf-rest", "row")
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
-    """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
-    unfolded first (`unfold`). From the row the Leaf icon opens the view on the tab its
-    marks point at; another view, mode or search is closed first by its exit. A press on
-    the Leaf icon that folds a bare anchored row or closes a view the On view led to is
-    followed by a second press to open the On view. `page` may be a live sample's
-    frame."""
+    """Stand the On view open and return its tab `name` (`panel_tab`). The Leaf icon
+    opens the view, over a fold too, ending a mode; where its press put away a view the
+    On view led to, as a thread opened from Threads, the next opens it. `page` may be a
+    live sample's frame."""
     # Read the controls only after the previous input has rendered, a mode's exit
     # included, before choosing a pointer route.
     rendered(
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )
     host = page.locator(PANEL)
-    unfold(page, press)
     if host.get_attribute("data-lf-open") not in ("menu", "on-list", "threads"):
-        exit_control = page.locator(".lf-fp-exit")
-        if exit_control.count():
-            press(exit_control)
         leaf = page.locator(LEAF)
         press(leaf)
         if host.get_attribute("data-lf-open") is None:
@@ -697,30 +690,14 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
 
 def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
-    shows, and return the menu's view. The Leaf icon unfolds a folded panel; a list over
-    the menu goes back to it; otherwise the Leaf icon opens the On view on the tab its
-    marks point at, unless the view stands already, and the Menu tab turns the view to
-    the menu. A press on the Leaf icon that put away a view the On view led to, as a
-    thread opened from Threads, opens the view with the next."""
-    host = page.locator(PANEL)
-    leaf = page.locator(LEAF)
-    on_view = re.compile("^(menu|on-list|threads)$")
-    unfold(page, press)
-    if host.get_attribute("data-lf-open") != "menu":
+    shows, and return the menu's view. A list over the menu goes back to it; otherwise
+    the Menu tab turns the On view to it (`on_tab`)."""
+    menu = page.locator(panel_view("menu"))
+    if page.locator(PANEL).get_attribute("data-lf-open") != "menu":
         back = page.locator(".lf-fp-head").get_by_role(
             "button", name="Back to Menu", exact=True
         )
-        if back.count():
-            press(back)
-        else:
-            if not on_view.match(host.get_attribute("data-lf-open") or ""):
-                press(leaf)
-                if host.get_attribute("data-lf-open") is None:
-                    press(leaf)
-                expect(host).to_have_attribute("data-lf-open", on_view)
-            if host.get_attribute("data-lf-open") != "menu":
-                press(panel_tab(page, "Menu"))
-    menu = page.locator(panel_view("menu"))
+        press(back if back.count() else on_tab(page, "Menu", press))
     menu.wait_for()
     return menu
 
@@ -732,8 +709,7 @@ def threads_tab(page: Page | FrameLocator, press=mouse_press):
 
 def open_on_me(page: Page | FrameLocator):
     """Open On Me by pointer, as a user reaches it: the Leaf icon, which opens the On
-    view on On Me while anything waits on the user, then On Me's tab where it opened on
-    another, and return the view."""
+    view on Threads, then On Me's tab, and return the view."""
     tab = on_tab(page, "On Me")
     if page.locator(PANEL).get_attribute("data-lf-open") != "on-list" or (
         tab.get_attribute("aria-pressed") != "true"
@@ -746,9 +722,9 @@ def open_on_me(page: Page | FrameLocator):
 
 def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
-    thread opened over Threads by its way back, else by the Threads tab (`threads_tab`)
-    unless the Leaf icon opened Threads itself. The view lists the open threads, then
-    the resolved ones folded under a Resolved heading (`show_resolved`)."""
+    thread opened over Threads by its way back, else by the Leaf icon, or the Threads tab
+    (`threads_tab`) where the On view stands on another. The view lists the open threads,
+    then the resolved ones folded under a Resolved heading (`show_resolved`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") == "threads":
         return

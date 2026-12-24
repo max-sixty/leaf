@@ -19,6 +19,46 @@ import {
   isText,
 } from "../lib/shadow-tree.js";
 
+export function composedRanges(
+  selection: Selection,
+  shadowRoots: ShadowRoot[],
+): AbstractRange[] {
+  if (!("getComposedRanges" in selection)) {
+    const held = [selection, ...shadowRoots.map((root) => root.getSelection?.())];
+    const range = held
+      .findLast((own) => own?.rangeCount)
+      ?.getRangeAt(0)
+      .cloneRange();
+    const host = range?.collapsed && edgeAt(range.endContainer, range.endOffset, false);
+    if (host) range.setEndAfter(host);
+    return range ? [range] : [];
+  }
+  return platformRanges(selection, shadowRoots).map(withinNodes);
+}
+function platformRanges(selection: Selection, shadowRoots: ShadowRoot[]) {
+  try {
+    return selection.getComposedRanges({ shadowRoots });
+  } catch {
+    const ranges: StaticRange[] = Reflect.apply(
+      selection.getComposedRanges,
+      selection,
+      shadowRoots,
+    );
+    return ranges;
+  }
+}
+// WebKit puts the caret of a focused field that is removed in the field's parent, and
+// leaves it past the parent's end once the rest is removed too, where a Range throws.
+const withinNodes = (range: StaticRange) =>
+  new StaticRange({
+    startContainer: range.startContainer,
+    startOffset: Math.min(range.startOffset, nodeLength(range.startContainer)),
+    endContainer: range.endContainer,
+    endOffset: Math.min(range.endOffset, nodeLength(range.endContainer)),
+  });
+export const nodeLength = (node: Node) =>
+  node instanceof CharacterData ? node.length : node.childNodes.length;
+
 // The range the user actually drew. Chrome keeps the legacy Range in the light DOM: a
 // drag wholly inside a widget's shadow tree comes back with `commonAncestorContainer` at
 // BODY and its ends clamped to the host, so `sel.toString()` says the right words while
@@ -46,17 +86,20 @@ import {
 // moves out to its host's edge, and the range takes in the whole widget, as it does a
 // whole formula. The legacy Range holds only one side of such a selection, or nothing.
 export function pageRange(sel: Selection) {
-  const [outer] = sel.getComposedRanges({ shadowRoots: [] });
+  const [outer] = composedRanges(sel, []);
   if (!outer) throw new Error("pageRange reads a selection that holds a range");
   const root = declaredRootAt(outer.startContainer, outer.startOffset, false);
   const [ends = outer] =
     root && root === declaredRootAt(outer.endContainer, outer.endOffset, true)
-      ? sel.getComposedRanges({ shadowRoots: [root] })
+      ? composedRanges(sel, [root])
       : [];
   const range = document.createRange();
   range.setStart(ends.startContainer, ends.startOffset);
   range.setEnd(ends.endContainer, ends.endOffset);
-  if (isCaret(sel, outer)) range.collapse(true);
+  // Words selected in a native field are the field's own, and Chromium reports them as a
+  // range round the field: Tab into one selects all it holds.
+  if (isCaret(sel, outer) || soleElement(ends)?.matches("input, textarea"))
+    range.collapse(true);
   return range;
 }
 
@@ -78,12 +121,12 @@ const declaredRootAt = (node: Node, offset: number, end: boolean) => {
 // element to just after it. The platform's type alone can't say it: Firefox also reports
 // "Caret" for a drag that runs from the page into a shadow tree, or over one.
 function isCaret(selection: Selection, range: AbstractRange) {
-  if (selection.type !== "Caret") return false;
-  const host = edgeAt(range.startContainer, range.startOffset, false);
-  return (
-    range.collapsed ||
-    (!!host && host === edgeAt(range.endContainer, range.endOffset, true))
-  );
+  return selection.type === "Caret" && (range.collapsed || soleElement(range) !== null);
+}
+// The element `range` runs from just before to just after, or null.
+function soleElement(range: AbstractRange) {
+  const element = edgeAt(range.startContainer, range.startOffset, false);
+  return element === edgeAt(range.endContainer, range.endOffset, true) ? element : null;
 }
 
 // Where the user's caret stands, or null with no selection. The caret is the
@@ -134,7 +177,7 @@ export function userCaret(): {
 function drawnRange(sel: Selection) {
   const shadowRoots = new Set<ShadowRoot>();
   for (;;) {
-    const [range] = sel.getComposedRanges({ shadowRoots: [...shadowRoots] });
+    const [range] = composedRanges(sel, [...shadowRoots]);
     if (!range) return null;
     const roots = [
       edgeAt(range.startContainer, range.startOffset, false)?.shadowRoot,
@@ -159,7 +202,7 @@ export function drawnEnds(selection: Selection) {
 // `range`'s ends as the selection's anchor and focus.
 function directedEnds(
   selection: Selection,
-  range: StaticRange,
+  range: AbstractRange,
 ): [anchor: SelectionEnd, focus: SelectionEnd] {
   const start: SelectionEnd = [range.startContainer, range.startOffset];
   if (closedCaret(selection, range)) return [start, start];
@@ -168,7 +211,7 @@ function directedEnds(
 }
 // Whether the selection is a caret inside a closed shadow tree. `drawnRange` hands over
 // every open root, so a caret it still reads as a range stands in a closed one.
-const closedCaret = (selection: Selection, range: StaticRange) =>
+const closedCaret = (selection: Selection, range: AbstractRange) =>
   !range.collapsed && isCaret(selection, range);
 // Characters that draw nothing, so a letter made of one has no box to measure or keep:
 // the zero-width space, the joiners, the word joiner and the zero-width no-break space
@@ -296,8 +339,7 @@ export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   // page in Chromium.
   const [anchor, focus] = directedEnds(selection, range);
   const stands = ([node, offset]: SelectionEnd) =>
-    node.isConnected &&
-    offset <= (node instanceof CharacterData ? node.length : node.childNodes.length);
+    node.isConnected && offset <= nodeLength(node);
   return () => {
     const now = selection.rangeCount ? drawnRange(selection) : null;
     const kept =
@@ -334,9 +376,10 @@ export function selectionBackward(
   selection: Selection,
   range: Range = pageRange(selection),
 ) {
-  if (selection.direction !== "none") return selection.direction === "backward";
+  const direction = selection.direction ?? "none";
+  if (direction !== "none") return direction === "backward";
   const anchor = selection.anchorNode;
-  if (!anchor) return false;
+  if (!anchor || range.collapsed) return false;
   if (anchor.getRootNode() !== range.commonAncestorContainer.getRootNode())
     return programmaticSelection(selection) && writtenBackward;
   const probe = document.createRange();

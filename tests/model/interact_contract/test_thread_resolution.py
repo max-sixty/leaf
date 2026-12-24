@@ -448,13 +448,13 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
     registry = vocabulary(page_dir)
     registry["lf-suggestion"]["verbs"]["label"] = {
         "detail": {
-            "properties": {"text": {"type": "string"}},
-            "required": ["text"],
+            "properties": {"part": {"type": "string"}, "text": {"type": "string"}},
+            "required": ["part", "text"],
         },
-        "unit": "widget",
+        "unit": "part",
     }
     declare_vocabulary(page_dir, registry)
-    snippet = '<lf-suggestion id="proposal" resolves="c1"><lf-new><p id="proposed">Ship after validation.</p></lf-new></lf-suggestion>'
+    snippet = '<lf-suggestion id="proposal" resolves="c1"><lf-new><p id="proposed">Ship after validation.</p><p id="dates">In May.</p></lf-new></lf-suggestion>'
     source = PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + snippet)
     (page_dir / "index.html").write_text(source)
     append_carried_log_record(page_dir, dict(COMMENT))
@@ -479,15 +479,15 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
         return json.loads(body)["event"]
 
     accepted = send("decide", {"outcome": "accept"}, "accepted-proposal")
-    labeled = send("label", {"text": "proposed"}, "labelled-proposal")
+    labeled = send("label", {"part": "dates", "text": "proposed"}, "labelled-proposal")
     assert accepted["meaning"]["answer"] == "c1"
     assert "answer" not in labeled["meaning"]
-    assert labeled["meaning"]["depends"] == ["proposal"]
+    assert labeled["meaning"]["depends"] == ["dates", "proposal"]
     # Literal text matching an id is not a dependency; ancestry remains live for
     # declared identities, tested in test_admission.py's named-dependency contrast.
     assert revision is not None
     assert not event_folds_model.restated_under(
-        labeled, {"proposed": revision + 1}, {"proposed": ("proposal", "proposed")}
+        labeled, {"proposed": revision + 1}, {"proposal": {"proposed": None}}
     )
     result = event_folds_model.build_threads(
         events_model.read_events(page_dir),
@@ -576,6 +576,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
             "verb": "decide",
             "detail": {"outcome": outcome},
             "meaning": {"unit": "sug-a", "depends": list(depends), "answer": answer},
+            "facts": {},
         }
 
     comments = [{"kind": "comment", "id": "c1"}, {"kind": "comment", "id": "c2"}]
@@ -695,6 +696,7 @@ def test_every_change_to_a_threads_resolution_reaches_its_membership():
                     "verb": "decide",
                     "detail": {},
                     "meaning": {"unit": "w", "depends": [*step[2]], "answer": step[1]},
+                    "facts": {},
                 }
                 in_force.append(event["id"])
             elif step[0] == "undo":

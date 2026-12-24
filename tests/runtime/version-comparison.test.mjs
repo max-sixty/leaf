@@ -1,7 +1,8 @@
 /* Version comparison cancellation and error recovery (`features/version.ts` and
    `features/version-comparison.ts`): superseding or ending a comparison aborts in-flight
    document and view fetches immediately and releases its rendering hold, and interrupting
-   `changesSince` aborts its in-flight fetches. */
+   `changesSince` aborts its in-flight fetches. The comparison loads while `Versions`
+   stands, so the page's root provides it here as it does on a page. */
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -20,15 +21,42 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 // mode, asks to give way.
 await import("./boot.mjs");
 
-const { Effect } = await import("/vendor/effect-ui.js");
+const { Effect, Layer } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { getService } = await import("/runtime/base/document-context.js");
+const { pageSourceDrawn } = await import("/runtime/state/page-source.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
-const { changesSince, endComparison, selectedBaseAtom, showComparison } =
-  await import("/runtime/features/version.js");
+const {
+  RevisionHost,
+  Versions,
+  captureInitialDocument,
+  changesSince,
+  endComparison,
+  selectedBaseAtom,
+  showComparison,
+} = await import("/runtime/features/version.js");
+
+// A page delivered and drawn with no content, under a chrome that holds no revision out.
+document.body.innerHTML = '<template id="lf-source"></template>';
+pageSourceDrawn.set([]);
+const closeVersions = provideDocumentLayer(
+  document,
+  Versions.layer(captureInitialDocument()).pipe(
+    Layer.provide(
+      Layer.succeed(RevisionHost, {
+        midComposition: () => false,
+        refreshLayout: () => {},
+        captureQuestionCurrentLocation: () => null,
+        restoreQuestionCurrentLocation: () => {},
+      }),
+    ),
+  ),
+);
 
 const clearErrors = () => {
   const { dismissError } = getService(Errors);
@@ -206,7 +234,10 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
         revision: 1,
         url: "https://leaf.test/page/v1.html",
         name: "v1",
-      }).pipe(Effect.ignore),
+      }).pipe(
+        Effect.provideService(ServerClient, getService(ServerClient)),
+        Effect.ignore,
+      ),
     );
     await setImmediate();
     assert.equal(signals.length, 2);
@@ -227,5 +258,6 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
 });
 
 after(() => {
+  closeVersions();
   documentRuntime.registry.reset();
 });

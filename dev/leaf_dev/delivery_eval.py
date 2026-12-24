@@ -14,8 +14,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from leaf.agents.thread import successful_replies
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.log.event_log import read_events
 from leaf.records.page_timings import distribution, page_timings
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf

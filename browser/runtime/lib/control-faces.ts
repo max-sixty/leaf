@@ -3,11 +3,10 @@
    Leaf's controls come from a closed set of roles, and each role wears one face
    (components/controls.css). A widget names the role and never the face's classes,
    so two controls of one kind cannot be drawn two ways; this table is the only place
-   the classes are spelled (`js-controls-by-role` holds that), and
-   every press a bundled module builds wears one (`architecture/press-role`). Only the
-   role's rules in controls.css draw its ink, ground, frame and lift, keyed by its face
-   class and the
-   attributes a press declares, which are its states and the variants named below
+   the classes are spelled, and every press a bundled module builds wears one
+   (`architecture/press-role`). Only the role's rules in controls.css draw its ink,
+   ground, frame and lift, keyed by its face class and the attributes a press declares,
+   which are its states and the variants named below
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
 
@@ -54,11 +53,10 @@
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
-     user's where it is the user's location (`aria-current="location"`). A step
-     still ahead of it (`data-lf-ahead`) stands in the muted ink, and the row of the
-     thread whose passage the pointer is on (`.lf-mark-hover`) in that passage's
-     wash. A row that is its group's band (`data-lf-band`), as Done and Resolved are,
-     takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
+     user's where it is the user's location (`aria-current="location"`). The row
+     of the thread whose passage the pointer is on (`.lf-mark-hover`) stands in that
+     passage's wash. A row that is its group's band (`data-lf-band`), as Done and
+     Resolved are, takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
      sidebar beside coloured status marks, drops the left stripe for rounded corners and
      a neutral current fill (softened via `data-lf-soft` while another surface holds
      focus) with instant tonal press. A thread's row on the user's turn says so in its
@@ -80,7 +78,7 @@
      (`aria-pressed="true"`), as a chosen answer is.
    - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
-     (annotations/composing/anchored-comment-box.js, `responsePress`); a reaction among them is a toggle
+     (annotations/composing/box-view.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the
      box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
@@ -109,10 +107,8 @@
      which nothing but the keys or assistive technology reaches, so any focus on it
      rings its target and brings the target into view (features/details-shelf.js).
 
-   A holder whose presses join into one control says so with `data-lf-joined`, as a
-   block's toolbar of marks and a question's Done cell do: each press in it is square
-   where it meets the next, rings inside its edge, and takes the holder's rounding where
-   it meets the holder's corners (controls.css).
+   A toolbar whose marks join into one control says so with `data-lf-joined`, as a
+   block's does (controls.css).
 
    A difference that was only a past choice is not a role: a symbol once came bordered
    in some widgets and quiet in others, a word framed in some, quiet in others and a

@@ -6,16 +6,16 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    page_publisher,
     read_record,
     wait_for,
 )
 from process.test_interact_claude_code_module import band_lines
 
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
-from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
-from leaf.serving import page_listing_publisher as publisher_model
 
 
 def test_the_band_follows_the_pages_the_session_holds(
@@ -28,7 +28,7 @@ def test_the_band_follows_the_pages_the_session_holds(
     redraws as the listing changes, and empties once the session holds no page."""
 
     def band(expected):
-        publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+        page_publisher(page_dir, server_id).refresh()
         return wait_for(
             lambda: {
                 surface: band_lines(drawn, surface)
@@ -41,21 +41,19 @@ def test_the_band_follows_the_pages_the_session_holds(
         )
 
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
-    read_result = listings_model.PAGE_LISTING.read(
-        listings_model.page_listing_path(page_dir)
-    )
-    assert read_result is not None
-    published = read_result["listing"]
+    page_publisher(page_dir, server_id).refresh()
+    [(_, published)] = presence_model.live_pages({page_dir.resolve()})
     server = server_model.running_server(page_dir)
     assert server is not None
     url, title = server["url"], published["title"]
     band([(f"Leaf {title}", url)])
-    # A /clear ends the session and starts none; the next turn follows again.
+    # A /clear ends the session, and a /resume back to it starts none. The next prompt
+    # takes its pages back, and the turn it opens follows them again.
     claude_code.emit(
         "session.end", {"reason": "clear", "sessionId": claude_code.session}
     )
     band([])
+    claude_code.emit("prompt.submit", {"text": "Carry on."})
     claude_code.emit("turn.start", {"text": "", "turnId": "t"})
     band([(f"Leaf {title}", url)])
     comment = append_carried_log_record(

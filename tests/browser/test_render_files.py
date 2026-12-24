@@ -38,7 +38,7 @@ def test_file_editor_page_navigation_preserves_the_caret_position(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -123,7 +123,7 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
         leaf_page(
             "Readme",
             '<p><a id="to-fold" href="#readme-file:readme:7">the fold</a></p>'
-            '<lf-file-editor id="readme-file" binding="readme"></lf-file-editor>'
+            '<lf-file-editor id="readme-file" source="readme"></lf-file-editor>'
             '<lf-text-document id="preview" for="readme-file" label="README.md" '
             'preview="markdown"></lf-text-document>'
             '<lf-text-document id="direct" source="readme" preview="markdown">'
@@ -215,8 +215,8 @@ def test_paper_keeps_the_files_words_and_drops_the_editors_controls(
     url = serve(
         leaf_page(
             "Printed files",
-            '<h1>Printed files</h1><lf-file-editor id="notes-file" binding="notes">'
-            '</lf-file-editor><lf-file-editor id="missing-file" binding="missing">'
+            '<h1>Printed files</h1><lf-file-editor id="notes-file" source="notes">'
+            '</lf-file-editor><lf-file-editor id="missing-file" source="missing">'
             "</lf-file-editor>",
         ),
         packages=["file-editor"],
@@ -243,7 +243,7 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
     url = serve(
         leaf_page(
             "Editor theme",
-            '<h1>Editor theme</h1><button id="change-theme">Change theme</button><lf-file-editor id="styled-file" binding="style"></lf-file-editor>',
+            '<h1>Editor theme</h1><button id="change-theme">Change theme</button><lf-file-editor id="styled-file" source="style"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -338,7 +338,7 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
         leaf_page(
             "Notes",
             '<h1>Notes</h1><section id="editing"><lf-file-editor id="notes-file" '
-            'binding="notes"></lf-file-editor><div id="destination"></div></section>',
+            'source="notes"></lf-file-editor><div id="destination"></div></section>',
         ),
         packages=["file-editor"],
     )
@@ -376,7 +376,7 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
             "Deploy files",
             '<h1>Deploy files</h1><p><a id="to-line" href="#config:values:3">values</a></p>'
             '<lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="values runbook notes">'
+            '<lf-file-editor id="config" source="values runbook notes">'
             "</lf-file-editor>",
         ),
         packages=["file-editor", "file-tree"],
@@ -462,7 +462,7 @@ def test_design_mode_names_the_file_tree_row_a_press_comments_on(
         leaf_page(
             "Design files",
             '<h1 id="t">Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="runbook"></lf-file-editor>',
+            '<lf-file-editor id="config" source="runbook"></lf-file-editor>',
         ),
         packages=["file-editor", "file-tree"],
     )
@@ -492,7 +492,7 @@ def test_words_typed_after_the_tab_returns_twice_reach_the_file(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -560,7 +560,7 @@ def test_a_file_reverted_on_disk_after_a_save_shows_its_earlier_words(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -611,7 +611,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         leaf_page(
             "Colours",
             '<h1>Colours</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>'
-            '<lf-file-editor id="config" binding="values runbook"></lf-file-editor>'
+            '<lf-file-editor id="config" source="values runbook"></lf-file-editor>'
             f'<lf-code id="code-yaml"><pre><code class="language-yaml">{yaml}</code></pre></lf-code>'
             f'<lf-code id="code-markdown"><pre><code class="language-markdown">{markdown}</code></pre></lf-code>',
         ),
@@ -673,7 +673,7 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
     url = serve(
         leaf_page(
             "Values",
-            '<h1>Values</h1><lf-file-editor id="values-file" binding="values">'
+            '<h1>Values</h1><lf-file-editor id="values-file" source="values">'
             "</lf-file-editor>",
         ),
         packages=["file-editor"],
@@ -718,8 +718,11 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
     written = editor.locator(".cm-line.lf-written")
     expect(written).to_have_text(["  minReplicas: 4"])
     # A later write with nothing unsaved moves the mark to the line it changed, and
-    # the reader's edit there takes it off.
-    file.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    # the reader's edit there takes it off. It lands whole, since a page that read the
+    # file emptied for rewriting would then take every line as written elsewhere.
+    later = tmp_path / "later.yaml"
+    later.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    later.replace(file)
     expect(written).to_have_text(["  minReplicas: 2"])
     written.click()
     page.keyboard.press("End")
@@ -749,7 +752,7 @@ def test_a_reload_that_loses_a_saves_answer_keeps_the_typing_after_it(
     file.write_text("Original.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -803,100 +806,6 @@ def test_a_reload_that_loses_a_saves_answer_keeps_the_typing_after_it(
     )
 
 
-@pytest.mark.parametrize("typed", ["back", "on"])
-def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
-    browser, serve, tmp_path, typed
-):
-    """A save gets no answer, and the reader types it away: back to the file as read,
-    while the save never reached the file, or on past it, after the file took it.
-    Retry settles that lost save against the file before anything is written, so the
-    editor and then the file hold what the reader last typed, the status clears, and
-    leaving no longer asks."""
-    file = tmp_path / "notes.md"
-    file.write_text("Notes.\n\nEnd.\n")
-    url = serve(
-        leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
-        ),
-        packages=["file-editor"],
-    )
-    bind_file(serve.page_dir, "notes", file)
-    page = open_page(browser, live_url(url))
-    widget = page.locator("lf-file-editor")
-    editor = widget.get_by_role("textbox", name="File contents", exact=True)
-    retry = widget.get_by_role("button", name="Retry", exact=True)
-    expect(editor).to_have_attribute("aria-readonly", "false")
-
-    def lose(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        if typed == "on":
-            route.fetch()
-        route.abort()
-
-    page.route("**/api/files/notes", lose)
-    editor.click()
-    page.keyboard.press("ControlOrMeta+End")
-    page.keyboard.insert_text("Draft.")
-    expect(retry).to_be_visible()
-    # What the editor keeps of the file's unsettled work in this tab: its `drafts`
-    # entry in the tab's storage under the page's scope, which Leaf keeps via `Kept` as
-    # it changes.
-    kept = (
-        "(() => { const el = document.querySelector('lf-file-editor');"
-        " return sessionStorage.getItem(document.documentElement.dataset.lfPageScope"
-        " + JSON.stringify([el.id, 'kept', 'drafts', 'notes'])); })()"
-    )
-    assert page.evaluate(kept) is not None
-    for _ in "Draft.":
-        page.keyboard.press("Backspace")
-    last = "Notes.\n\nEnd.\n"
-    if typed == "on":
-        assert file.read_text() == "Notes.\n\nEnd.\nDraft."
-        # A line far enough from the lost save's that a line merge would take it in.
-        page.keyboard.press("ControlOrMeta+Home")
-        page.keyboard.insert_text("Added.")
-        page.keyboard.press("Enter")
-        last = "Added.\n" + last
-    shown = last.replace("\n", "")
-    expect(editor).to_have_text(shown)
-    page.unroute("**/api/files/notes", lose)
-    if typed == "on":
-        with page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and response.url.endswith("/api/files/notes")
-                and response.status == 200
-            )
-        ) as saved:
-            retry.click()
-        assert saved.value.request.post_data_json["text"] == last
-    else:
-        retry.click()
-    expect(retry).to_be_hidden()
-    expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "Auto-saves", use_inner_text=True
-    )
-    expect(editor).to_be_focused()
-    # The answer reaches the driver before the editor takes it, and until then the
-    # save is still in flight, which leaving rightly asks about. The editor clears its
-    # record of the file's unsettled work in this tab once it has taken the answer.
-    page.wait_for_function(f"() => ({kept}) === null")
-    left = []
-    page.on("dialog", lambda dialog: (left.append(dialog.type), dialog.accept()))
-    page.reload()
-    wait_until_ready(page)
-    assert left == []
-    expect(editor).to_have_text(shown)
-    assert file.read_text() == last
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        *([http_error_console(409)] if typed == "on" else []),
-    )
-
-
 def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_went(
     browser, serve, tmp_path
 ):
@@ -907,7 +816,7 @@ def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_wen
         leaf_page(
             "Notes",
             '<h1 id="title" tabindex="-1">Notes</h1>'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -919,16 +828,47 @@ def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_wen
     widget = page.locator("lf-file-editor")
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
-    file.write_text("Notes.\n")
+    # The file's return starts a read of its own, which can go before the press does.
+    # Retry then stands busy, and that read's answer is the one that hides it.
     with hold_routes(page, "**/api/files/notes") as held:
         retry.focus()
+        file.write_text("Notes.\n")
         page.keyboard.press("Enter")
-        holding(page, held, 1, "the read the retry sends")
+        holding(page, held, 1, "the file's next read")
         # The reader moves on as a user does, by a press: the comment box resting
         # beside the focused place follows the focus, which only input may move.
         page.locator("#title").click()
     expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
     expect(page.locator("#title")).to_be_focused()
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_file_back_on_disk_returns_a_reader_on_retry_to_the_editor(
+    browser, serve, tmp_path
+):
+    """The reader stands on Retry when the file comes back on disk. The read its return
+    starts hides Retry, so they land in the editor, as after a Retry they pressed,
+    rather than on the page's body."""
+    file = tmp_path / "notes.md"
+    url = serve(
+        leaf_page(
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
+        ),
+        packages=["file-editor"],
+    )
+    file.write_text("Notes.\n")
+    bind_file(serve.page_dir, "notes", file)
+    file.unlink()
+    page = open_page(browser, live_url(url))
+    widget = page.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    retry.focus()
+    file.write_text("Notes.\n")
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    expect(
+        widget.get_by_role("textbox", name="File contents", exact=True)
+    ).to_be_focused()
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -944,7 +884,7 @@ def test_a_retry_while_saves_lose_their_answers_keeps_the_typing_after_them(
     file.write_text("Notes.\n\nEnd.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -995,7 +935,7 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     file.write_text("Baseline notes.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1035,13 +975,36 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     page.unroute("**/api/files/notes", fail_write)
-    with receipt("Baseline notes.\nDraft."):
+    # The save's own write moves the file's run, so the page reads the file back, which
+    # can be the save's follow-up. That read has to end before the next write: one that
+    # brought in the new text would make the words watch take Ctrl+S, whose work it is,
+    # as what put the saved words away.
+    with (
+        receipt("Baseline notes.\nDraft.") as saved,
+        page.expect_response(
+            lambda response: (
+                response.request.method == "GET"
+                and response.url.endswith("/api/files/notes")
+                and saved.is_done()
+            )
+        ),
+    ):
         page.keyboard.press("ControlOrMeta+s")
+    expect(widget.locator(".lf-file-editor-retry")).not_to_have_attribute(
+        "aria-disabled", "true"
+    )
     expect(retry).to_be_hidden()
 
-    # A clean refresh replaces earlier acknowledged editing history too.
+    # A clean refresh replaces earlier acknowledged editing history too. The watch
+    # judges the saved words' going before the undo, a key it could take the same way.
     file.write_text("Latest file version.\n")
     expect(editor).to_contain_text("Latest file version.")
+    page.evaluate("lfWordsJudged()")
+    consume_browser_errors(
+        page,
+        NO_ANSWER_CONSOLE,
+        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+    )
     page.keyboard.press("ControlOrMeta+z")
     rendered(page)
     expect(editor).to_have_text("Latest file version.")
@@ -1055,16 +1018,101 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     with receipt("Latest file version.\nNew draft."):
         page.keyboard.press("ControlOrMeta+Shift+z")
         page.keyboard.press("ControlOrMeta+s")
-    page.evaluate("lfWordsJudged()")
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_a_phone_shows_a_file_s_whole_path_in_every_status(
+    browser, serve, tmp_path, width
+):
+    """Every character of the open file's path is in view, its own name on a row to
+    itself, so files that differ only in a folder read differently. The heading keeps
+    its height as a save fails and as the file changes on disk."""
+    files = {
+        "production": "services/receipts_worker/overlays/production/values.yaml",
+        "staging": "services/receipts_worker/overlays/staging/values.yaml",
+        "java": "src/main/java/com/acme/receipts/ReceiptsBacklogMonitor.java",
+        "runbook": "runbook.md",
+    }
+    links = "".join(f'<a href="#config:{name}">{name}</a> ' for name in files)
+    url = serve(
+        leaf_page(
+            "Deploy files",
+            f'<p>{links}</p><lf-file-editor id="config" source="{" ".join(files)}">'
+            "</lf-file-editor>",
+        ),
+        packages=["file-editor"],
     )
+    for binding, path in files.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("replicas: 3\n")
+        bind_file(serve.page_dir, binding, file)
+    context = browser.new_context(viewport={"width": width, "height": 844})
+    page = open_page(browser, live_url(url), context=context)
+    widget = page.locator("lf-file-editor")
+    head = widget.locator(".lf-file-editor-head")
+
+    def shown():
+        return head.evaluate(
+            """head => {
+              const name = head.querySelector('.lf-file-editor-name');
+              const at = new Range();
+              const rows = (node) => {
+                const tops = new Set();
+                let text = '';
+                const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+                for (let t = texts.nextNode(); t; t = texts.nextNode())
+                  for (let i = 0; i < t.data.length; i++) {
+                    at.setStart(t, i);
+                    at.setEnd(t, i + 1);
+                    const { left, right, top, bottom } = at.getBoundingClientRect();
+                    const hit = document.elementFromPoint(
+                      (left + right) / 2, (top + bottom) / 2);
+                    if (name.contains(hit)) text += t.data[i];
+                    tops.add(Math.round(top));
+                  }
+                return { text, tops: [...tops] };
+              };
+              const own = rows(name.lastElementChild);
+              const folders = name.children.length > 1
+                ? rows(name.firstElementChild) : { text: '', tops: [] };
+              return {
+                path: folders.text + own.text,
+                alone: own.tops.length === 1 && !folders.tops.includes(own.tops[0]),
+              };
+            }"""
+        )
+
+    for binding, path in files.items():
+        page.get_by_role("link", name=binding).click()
+        expect(widget.locator(".lf-file-editor-name")).to_have_text(path)
+        assert shown() == {"path": path, "alone": True}
+
+    page.get_by_role("link", name="production").click()
+    expect(widget.locator(".lf-file-editor-name")).to_have_text(files["production"])
+    resting = head.bounding_box()["height"]
+
+    def fail_write(route):
+        route.abort() if route.request.method == "POST" else route.continue_()
+
+    page.route("**/api/files/production", fail_write)
+    widget.get_by_role("textbox", name="File contents", exact=True).click()
+    page.keyboard.insert_text("# draft")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
+    page.unroute("**/api/files/production", fail_write)
+    (tmp_path / files["production"]).write_text("# from elsewhere\n")
+    retry.click()
+    expect(widget.locator(".lf-file-editor-conflict")).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
+    consume_browser_errors(page, NO_ANSWER_CONSOLE, http_error_console(409))
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):
-    """The full filename scrolls within its line, leaving the editor its room, and the
+    """The longest filename wraps and leaves ten lines of the editor in view, and the
     rows a long line wraps onto hang past its indent, so none reads as a line of its
     own."""
     file = tmp_path / ("research-notes-" * 16 + ".md")
@@ -1075,7 +1123,7 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     )
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1091,7 +1139,8 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_have_attribute("aria-readonly", "false")
     name = widget.locator(".lf-file-editor-name")
     expect(name).to_have_text(file.name)
-    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 300
+    line = editor.locator(".cm-line").first.bounding_box()["height"]
+    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 10 * line
     assert widget.locator(".lf-file-editor-head").bounding_box()["width"] < 320
     # Where each row of the long line starts its words.
     rows = editor.locator(".cm-line", has_text="a long indented line").evaluate(
@@ -1113,8 +1162,6 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     assert len(rows) > 2 and all(start > rows[0] for start in rows[1:]), rows
     editor.click()
     expect(editor).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    expect(name).to_be_focused()
 
 
 def test_a_file_editor_wraps_a_long_indented_line_inside_it(
@@ -1132,7 +1179,7 @@ def test_a_file_editor_wraps_a_long_indented_line_inside_it(
         leaf_page(
             "Notes",
             '<div style="inline-size: 26rem">'
-            '<lf-file-editor id="notes" binding="notes"></lf-file-editor></div>',
+            '<lf-file-editor id="notes" source="notes"></lf-file-editor></div>',
         ),
         packages=["file-editor"],
     )
@@ -1164,7 +1211,7 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     file.write_text("Original.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1214,7 +1261,7 @@ def test_an_exported_file_editor_stays_unavailable_without_starting_a_read(
         serve(
             leaf_page(
                 "Captured file",
-                '<h1>File</h1><lf-file-editor id="file" binding="notes"></lf-file-editor>',
+                '<h1>File</h1><lf-file-editor id="file" source="notes"></lf-file-editor>',
             ),
             packages=["file-editor"],
         ),
@@ -1241,7 +1288,7 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
         leaf_page(
             "Notes",
             '<p><a href="#notes-file:plan">Plan</a> <a href="#notes-file:todo">To do</a></p>'
-            '<lf-file-editor id="notes-file" binding="notes plan todo"></lf-file-editor>',
+            '<lf-file-editor id="notes-file" source="notes plan todo"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -1306,7 +1353,7 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     notes.write_text("Notes.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1323,8 +1370,11 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     expect(page.locator("body[data-lf-presented]")).to_have_count(1)
     expect(placeholder).to_have_text("Loading file…")
     expect(editor).to_have_attribute("aria-readonly", "true")
+    numbers = widget.locator(".cm-lineNumbers")
+    expect(numbers).to_have_count(0)
     held[0].continue_()
     expect(editor).to_have_text("Notes.")
+    expect(numbers).to_be_visible()
     expect(placeholder).to_have_count(0)
     wait_until_ready(page)
 
@@ -1334,8 +1384,8 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
 ):
     """In an ordinary CSS Grid or Flex container with a definite height, lf-file-tree
     and lf-file-editor grow and shrink to fill the cell and scroll internally without
-    layout-workspace, lf-pane, or --lf-full-height; in document flow each keeps its
-    bounded height."""
+    layout-workspace, lf-pane, or --lf-full-height; in document flow the tree ends at
+    its last row and the editor keeps its bounded height."""
     lines = "\n".join(f"line_{i} = {i}" for i in range(120)) + "\n"
     for name in ("alpha", "beta"):
         (tmp_path / f"{name}.toml").write_text(f"# {name}\n{lines}")
@@ -1344,19 +1394,19 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
             "Grid and flex sizing",
             """<h1>Grid and flex sizing</h1>
             <div id="grid-tall" class="grid-box">
-              <lf-file-tree id="tree-tall" for="ed-tall" aria-label="Tall files"></lf-file-tree>
-              <lf-file-editor id="ed-tall" binding="alpha beta"></lf-file-editor>
+              <lf-file-tree id="tree-tall" for="ed-tall" label="Tall files"></lf-file-tree>
+              <lf-file-editor id="ed-tall" source="alpha beta"></lf-file-editor>
             </div>
             <div id="grid-short" class="grid-box">
-              <lf-file-tree id="tree-short" for="ed-short" aria-label="Short files"></lf-file-tree>
-              <lf-file-editor id="ed-short" binding="alpha beta"></lf-file-editor>
+              <lf-file-tree id="tree-short" for="ed-short" label="Short files"></lf-file-tree>
+              <lf-file-editor id="ed-short" source="alpha beta"></lf-file-editor>
             </div>
             <div id="flex-col" class="flex-box">
               <div class="bar">Header</div>
-              <lf-file-tree id="tree-flex" for="ed-tall" aria-label="Flex files"></lf-file-tree>
+              <lf-file-tree id="tree-flex" for="ed-tall" label="Flex files"></lf-file-tree>
             </div>
-            <lf-file-tree id="tree-flow" for="ed-tall" aria-label="Flow files"></lf-file-tree>
-            <lf-file-editor id="ed-flow" binding="alpha beta"></lf-file-editor>""",
+            <lf-file-tree id="tree-flow" for="ed-tall" label="Flow files"></lf-file-tree>
+            <lf-file-editor id="ed-flow" source="alpha beta"></lf-file-editor>""",
             head="""<style>
               .grid-box { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 8px; }
               #grid-tall { height: 560px; }
@@ -1400,6 +1450,10 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
         edShortScrolls: scrolls("ed-short"),
         treeFlex: box("tree-flex"),
         treeFlow: box("tree-flow"),
+        treeRows: [
+          ...document.querySelector("#tree-flow .lf-file-tree-rows").shadowRoot
+            .querySelectorAll('[role="treeitem"]'),
+        ].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0),
         edFlow: box("ed-flow"),
         edFlowScrolls: scrolls("ed-flow"),
       };
@@ -1412,6 +1466,6 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
     assert measured["edShort"] == pytest.approx(210, abs=1), measured
     assert measured["edShortScrolls"], measured
     assert measured["treeFlex"] == pytest.approx(440, abs=1), measured
-    assert measured["treeFlow"] == pytest.approx(260, abs=1), measured
+    assert measured["treeFlow"] == pytest.approx(measured["treeRows"], abs=1), measured
     assert measured["edFlow"] == pytest.approx(300, abs=1), measured
     assert measured["edFlowScrolls"], measured

@@ -73,6 +73,28 @@ function shadowBand(cs: CSSStyleDeclaration, ringInk: string, mixed: string | nu
   return 0;
 }
 
+// The edges of what a box and the boxes inside it paint, each grown by its outset
+// shadows' reach: a layer reaches past its box by its offset, blur and spread.
+function shadowed(box: Element): Edges {
+  let { left, top, right, bottom } = box.getBoundingClientRect();
+  for (const el of [box, ...box.querySelectorAll("*")]) {
+    const r = el.getBoundingClientRect();
+    for (const layer of getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/)) {
+      const text = layer.trim();
+      if (text === "none" || /(^|\s)inset(\s|$)/.test(text)) continue;
+      const [x = 0, y = 0, blur = 0, spread = 0] = (
+        text.match(/-?(?:\d*\.)?\d+px/g) ?? []
+      ).map(parseFloat);
+      const reach = blur + spread;
+      left = Math.min(left, r.left + x - reach);
+      right = Math.max(right, r.right + x + reach);
+      top = Math.min(top, r.top + y - reach);
+      bottom = Math.max(bottom, r.bottom + y + reach);
+    }
+  }
+  return { left, top, right, bottom };
+}
+
 // The ring's ink as the browser resolves it, in both of the spellings the layer writes
 // it in. Read back through an outline so a comparison is between values of one kind:
 // read straight off an element, a custom property serializes as it was written while
@@ -119,7 +141,7 @@ function stash(boxes: Element[]) {
 // Asked of every box painting one, rather than of the focused one.
 // The two are not the same set: three rules draw the ring on something other than the
 // control holding focus — a decision wears it while the user is on its margin
-// marker, a joined option group wears the one its picks give up, and an element
+// marker, an option wears the one its pick gives up, and an element
 // a focused thread is anchored to wears it with no focus of its own — and a reading that
 // asks only `getComputedStyle(activeElement)` returns `no ring here` for every one, so a
 // cut planted on one of those carriers would pass the entire example corpus.
@@ -525,10 +547,10 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
     // Each run sampled in the middle of the band it is, rather than half a pixel inside
     // its outer edge. Both points are on the ring; the outer one is also the last
     // fraction of a pixel of the control, and hit testing rounds a subpixel edge to the
-    // device pixel it shares with the next box. Butted cells are where that shows: an
-    // options group's rows meet on a fractional line, so the ring on the row the
-    // keyboard is on would report the row below as painting over its bottom edge — the
-    // seam's rounding, not anything drawn there. Floored at half a pixel so a hairline
+    // device pixel it shares with the next box. Butted cells are where that shows:
+    // where rows meet on a fractional line, the ring on the row the keyboard is on would
+    // report the row below as painting over its bottom edge — the seam's rounding, not
+    // anything drawn there. Floored at half a pixel so a hairline
     // ring still samples inside itself.
     const into = Math.max(w / 2, 0.5);
     const samples: [string, number, number][] = shownRun
@@ -762,10 +784,12 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       // only the focused control's own ring is read under it. One its drawer placed at a
       // part of a drawing (`data-lf-placed`) may stand over the control itself, as a
       // chart's point's words do past the chart's edge, so no ring is read under it.
+      // What the tooltip paints reaches past its box by its face's shadow, so the
+      // extent read is the box grown by that shadow's reach.
       const preview = document.querySelector(".lf-preview");
       const previewed =
         preview && (!own || preview.hasAttribute("data-lf-placed"))
-          ? preview.getBoundingClientRect()
+          ? shadowed(preview)
           : null;
       const inside = (r: Edges, x: number, y: number) =>
         x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

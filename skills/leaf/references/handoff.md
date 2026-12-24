@@ -4,51 +4,66 @@
 
 Serve a page with `leaf server start <page>`: it activates saved source, connects
 delivery for this session, prints JSON with the keyed `url`, the On lists' counts
-(`on_user`, `on_agent`) and `source_error`, and returns. Do not run `leaf server run` in an
-agent turn, as it blocks ending the turn. Run `leaf page claim <page>` to hold a page this
+(`on_user`, `on_agent`) and `source_error`, and returns. Don't run `leaf server run` in a
+turn, since it blocks. Run `leaf page claim <page>` to hold a page this
 session did not serve. See `serving-pages.md` for unreachable URLs, `--host`, keys, and
 lifetimes.
 
 ## Hand over the page
 
-Before handing over, check `source_error`, `on_user`, and `on_agent` from
-`leaf server start` or `leaf page claim` (fix a non-null `source_error` before trusting
-the counts; `--lifetime persistent` omits them). Reconcile both On lists
-(`conversation-loop.md`, "The On lists") when either count differs from what you expect,
-when `on_agent` is nonzero, when the page asks for something no widget records, or when
-handing over a review with proposals. Page availability puts nothing on On Me.
+Before handing over, fix a non-null `source_error`; the counts aren't reliable until you
+do. Reconcile both On lists (`conversation-loop.md`, "The On lists") if a count differs
+from what you expect, if `on_agent` is nonzero, if the page asks for something no widget
+records, or if you are handing over a review with proposals.
 
-Tell the user what they can do on the page. From the first handoff on, every turn's final
-response includes the exact page URL (progress messages omit it; exports give their file
-URL; harnesses with an embedded panel use their handoff link).
+From the first handoff on, each turn's final message sends the user to the page, which
+holds the options, findings, answers and results. If chat gives them too, the user reads
+them twice or never opens the page. So say in two or three sentences what is ready or
+done, what is theirs to do next, if anything, and what they should know before they rely
+on it:
 
-Once the page is handed over, end your turn and do not run `leaf wait`. Your harness
-watches every page this session holds and delivers input mid-turn or by waking an idle
-session. When finished with the page, call `leaf page close <page>`
-(`page-checkpoints.md`, "Ending").
+- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
+  build it with tests, uncommitted. Nothing in the repository has changed yet.”
+- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
+  run it against the production data. The page asks whether to commit it.”
+
+Put a question you'd ask next, such as whether to commit, on the page.
+
+Give the exact page URL (exports give their file URL; harnesses with an embedded panel
+use their handoff link). Progress messages omit it. Where the page shows what changed, one
+line beside the URL is enough.
+
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
+`leaf server start <page> --host <name>`, with this computer's name on a network, opens
+every Leaf page this computer serves to that network, where anyone who gets the link can
+read them all and act on them as the user, so ask first.
+`leaf page export <page> --draft -o <file>` makes a copy in one file, which keeps nothing
+done in it and doesn't follow the page.
+
+Then end your turn. Your harness watches every page this session holds and delivers
+input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
+done with the page, run `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
 ## Harness steps
-
-Antigravity and Pi use the shared steps above with no extra handoff tool call.
 
 ### Claude Code
 
 At first handoff, when Claude Desktop offers its built-in Browser pane (`preview_start`
-with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. Still include
-the URL in the final chat reply above, and if the pane is unavailable or the user declines
-access, move on with the chat link rather than retrying.
+with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. If the pane
+is unavailable or the user declines access, the chat link is enough.
 
-**Session list (`claude agents`)** files a session by the last line of its final chat
-message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
-will pick up comments" reads as in progress). When On Me holds anything, end with
-`needs input: <what you want back>` naming those items; end with `result: <what you
-delivered>` only when nothing waits on the user or running work (≤200 chars, own line,
-outside a code block).
+**Session list (`claude agents`)** holds background sessions, the ones where
+`$CLAUDE_JOB_DIR` is set, and files each by the last line of its final chat message, on a
+line of its own, outside a code block and at most 200 characters. In one, end with
+`needs input: <what you want back>` while On Me holds anything, naming those items, and
+with `result: <what you delivered>` once nothing waits on the user and no work is
+running. In any other session the line would only repeat your message, so leave it out.
 
 ### Codex
 
-Applies to desktop, IDE, terminal, and hosted Codex. When Codex offers `open_in_codex`,
-open the keyed URL as a browser target beside the task (still send the final chat reply
-above; a host starting the task on the page has already handed it over).
-`leaf server start` connects delivery even when already running and restarts a stopped
-adapter; follow any refusal before handing over.
+When Codex offers `open_in_codex`, open the keyed URL as a browser target beside the
+task. A host that starts the task on the page has already opened it. `leaf server start`
+connects delivery even when the server is already running, and restarts a stopped
+adapter. If it refuses, do as it says before handing over.

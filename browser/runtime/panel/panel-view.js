@@ -1,13 +1,14 @@
-/* Compiled from panel-view.ts by build/typescript.mjs; edit that file. */ /* The floating panel's view (panel/floating-panel.js), which the document's root draws
-   (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
+/* Compiled from panel-view.ts by build/typescript.mjs; edit that file. */ /* The floating panel's view (panel/panel.js), which the document's root draws
+   (`FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and Threads' held-news notice inline as plain view functions.
 
-   `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
-   and expanded state, derives one reactive props atom (`panelProps`), and handles the
-   domain events this view emits. This component owns the view-local key scopes (on host,
+   `panel.js` owns the panel's navigation trail, openings, holds, search query
+   and expanded state, and derives one reactive reading the view draws (`panelProps`).
+   Each press in a view is a message of this component's, whose update runs the
+   Command that does it (presses.js). This component owns the view-local key scopes (on host,
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
@@ -26,6 +27,7 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. A comment box drawn afresh takes up the caret,
    words and undo history of its draft's editing session (records/editor-sessions.js). */
+import { layoutPx } from "../lib/keeps.js";
 import {
   LandResolution,
   ResolutionPress,
@@ -38,12 +40,12 @@ import {
   Resolution,
   nextUnreadView,
   headNewsView,
-  ThreadHead,
 } from "../records/thread/thread-head.js";
 import {
   Command,
   Component,
   Effect,
+  Feature,
   Equal,
   Html,
   HtmlCommand,
@@ -56,15 +58,17 @@ import {
   Stream,
   Subscription,
   UiSchema,
+  Atom,
+  UiAtom,
 } from "/vendor/effect-ui.js";
-import { Context } from "/vendor/effect-ui.js";
 
 import { coarsePointer } from "../base/pointer.js";
+import { latestOffered,                      } from "../features/version-picker.js";
 import { asSearchField } from "../dom/control-labels.js";
-import { moveScrollerBy } from "../dom/scrolling.js";
+import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { contentTop } from "./box-motion-controller.js";
+import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
   focusLost,
@@ -81,8 +85,7 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { InlineSchema } from "../lib/inline.js";
-import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
+import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -95,32 +98,80 @@ import {
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { actionName, actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
-import {
-  landOn,
-  walkKeys,
-  WalkStopsSchema,
-  walkTarget,
-} from "../records/walk-position.js";
+import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
   VERSIONS_COMPARE_COMMAND,
+
 } from "./panel-routes.js";
-import { PageSearch } from "../state/page-search.js";
-import { PressPicker, SearchSteps } from "../annotations/composing/select-mode.js";
-import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
-import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import {
-  AnchoredCommentBox,
-  CommentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+  PageSearch,
+  PageSearchAsks,
+  PressPicker,
+  SearchPage,
+  SearchSteps,
+} from "../annotations/composing/select-mode.js";
+import { errorsListView } from "./errors-list.js";
+import { menuView, menuWalkStops } from "./menu-view.js";
+import { standView } from "./panel-nodes.js";
+import { declareView } from "./thread.js";
+import { StandPageBox } from "./field.js";
+import { PANEL_EVENTS, PanelAct, PanelActs, TabId } from "./panel-events.js";
+import {
+  Arrange,
+  AskAgent,
+  ClosePanel,
+  CommentOnItem,
+  CompareVersion,
+  Choose,
+  CopyDone,
+  DismissError,
+  EditLastReply,
+  FindCommands,
+  FindThreads,
+  Fold,
+  GoBack,
+  JumpToStop,
+  LandOnReply,
+  NextUnread,
+  OfferUnread,
+  OpenErrors,
+  OpenGroup,
+  OpenThreadRow,
+  PressControl,
+  PressError,
+  PressExit,
+  PressFieldEnd,
+  PressLeaf,
+  PressPanelKey,
+  RefuseCopy,
+  ResumeDraft,
+  SavePage,
+  SavePageWords,
+  SendPage,
+  SetQuery,
+  ShowItem,
+  ShowLatest,
+  ShowNews,
+  ShowThreadOnPage,
+  ShowVersion,
+  TakeLatest,
+  ToggleExpand,
+  ToggleFind,
+  ToggleGroup,
+  ToggleItem,
+  TurnTab,
+  UndoAnswer,
+} from "./presses.js";
+import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
+import { CommentSeat } from "../annotations/composing/box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField, RestPressSchema } from "../records/comment-field.js";
-import { HintWordsSchema } from "../records/field-frame.js";
+import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 
@@ -128,27 +179,19 @@ import {
   keepsFocus,
   ListboxRef,
   PanelRowAnyRef,
-  VoiceWord,
   statusNodes,
   StatusWord,
-  ObserveFeedbackFnSchema,
 } from "./panel-helpers.js";
+import { onListView, onListWalkStops } from "./on-list-view.js";
 import {
-  OnListViewEvents,
-  OnListViewProps,
-  onListView,
-  onListWalkStops,
-} from "./on-list-view.js";
-import {
-  ThreadsListEvents,
-  ThreadsListProps,
   threadsListView,
   threadsSearchStops,
   threadsWalkStops,
 } from "./threads-list.js";
 import {
-  VersionsListEvents,
-  VersionsListProps,
+  opensAt,
+  pressedVersion,
+  versionKey,
   versionsListView,
   versionsWalkModel,
 } from "./versions-list.js";
@@ -157,185 +200,11 @@ const SearchRef = Html.ref("FloatingPanel.search", "input");
 const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
-// Threads' notice of the rows its list holds back (panel/threads-controller.js,
-// `joinedNoticeProps`): what it says, the rows it holds (`keys`), and whether every one
-// of them joined Resolved (`inResolved`).
-const JoinedNoticeProps = Schema.Struct({
-  text: Schema.String,
-  label: Schema.String,
-  keys: Schema.Array(Schema.String),
-  inResolved: Schema.Boolean,
-});
 
-
-const ThreadHeadingWords = Schema.Struct({
-  pending: Schema.Boolean,
-  name: InlineSchema,
-  titled: Schema.Boolean,
-});
-
-const OnPageControl = Schema.Struct({
-  inMessage: Schema.Boolean,
-  // What the press changes besides where the thread shows.
-  says: Schema.NullOr(Schema.String),
-});
-
-const PanelHeadProps = Schema.Struct({
-  threadHead: Schema.NullOr(ThreadHead),
-  threadId: Schema.NullOr(Schema.String),
-  // The question the user in the thread is in (records/thread/thread-keys.ts,
-  // `threadQuestion`).
-  question: Schema.NullOr(Schema.String),
-  backLabel: Schema.NullOr(Schema.String),
-  title: Schema.String,
-  threadHeading: Schema.NullOr(ThreadHeadingWords),
-  quiet: Schema.Boolean,
-  threadKey: Schema.NullOr(Schema.String),
-  onPage: Schema.NullOr(OnPageControl),
-  showClose: Schema.Boolean,
-  closeUnoffered: Schema.Boolean,
-});
-
-
-const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
-
-
-const PanelTabProps = Schema.Struct({
-  id: TabId,
-  label: Schema.String,
-  current: Schema.Boolean,
-  count: Schema.NullOr(Schema.Number),
-  command: Schema.NullOr(Schema.String),
-});
-
-const PanelAuxProps = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("find"),
-    pressed: Schema.Boolean,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("chooser"),
-    label: Schema.String,
-    current: Schema.String,
-    currentName: Schema.String,
-    options: Schema.Array(
-      Schema.Struct({
-        value: Schema.String,
-        label: Schema.String,
-      }),
-    ),
-  }),
-]);
-
-const PanelControlsProps = Schema.Struct({
-  tabs: Schema.Array(PanelTabProps),
-  aux: Schema.NullOr(PanelAuxProps),
-  closeUnoffered: Schema.Boolean,
-});
-
-
-const PanelStageBody = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("errors"),
-    props: ErrorsListProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("versions"),
-    props: VersionsListProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("menu"),
-    props: MenuViewProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("threads"),
-    props: ThreadsListProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("on-list"),
-    props: OnListViewProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("thread"),
-    threadKey: Schema.String,
-  }),
-]);
-
-const PanelStageProps = Schema.Struct({
-  openingKey: Schema.String,
-  route: Schema.String,
-  threadId: Schema.NullOr(Schema.String),
-  // The question the user in the thread is in (records/thread/thread-keys.ts,
-  // `threadQuestion`).
-  question: Schema.NullOr(Schema.String),
-  rises: Schema.Boolean,
-  // How the user entered the list the stage shows (panel-state.js, `PanelEntry`), which
-  // the view lands them in as it draws it (`Entered`).
-  entry: Schema.NullOr(
-    Schema.Struct({
-      at: Schema.String,
-      press: Schema.Boolean,
-      coarse: Schema.Boolean,
-      stood: Schema.NullOr(Schema.String),
-      back: Schema.NullOr(
-        Schema.Struct({
-          row: Schema.NullOr(Schema.String),
-          left: Schema.NullOr(Schema.String),
-          rowTop: Schema.NullOr(Schema.Number),
-          scroll: Schema.NullOr(Schema.Number),
-        }),
-      ),
-    }),
-  ),
-  body: PanelStageBody,
-});
-
-
-const PanelModeProps = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("search"),
-    scope: Schema.String,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("text"),
-    text: Schema.String,
-  }),
-]);
-
-
-const PanelExitProps = Schema.Struct({
-  label: Schema.String,
-  disabled: Schema.Boolean,
-});
-
-
+// What the Leaf icon's tooltip says.
 const LeafSaysProps = Schema.Struct({
-  counts: Schema.String,
+  dot: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
-  observeFeedback: ObserveFeedbackFnSchema,
-});
-const PanelLeafProps = Schema.Struct({
-  name: Schema.String,
-  tone: Schema.String,
-  expanded: Schema.NullOr(Schema.Boolean),
-  // What its tooltip says: what a press does, what waits, and, folded, the page's
-  // status. Null while a notice stands at its side, where its tooltip would stand.
-  says: Schema.NullOr(Schema.Struct({ name: Schema.String, ...LeafSaysProps.fields })),
-});
-
-const PanelBadgesProps = Schema.Struct({
-  unseen: Schema.Boolean,
-  news: Schema.Number,
-  newsOnUser: Schema.Boolean,
-  kept: Schema.Number,
-  onUser: Schema.Number,
-  cleared: Schema.optional(Schema.Boolean),
-});
-
-
-const PanelPeekProps = Schema.Struct({
-  kind: Schema.Literal("notice"),
-  words: Schema.Array(VoiceWord),
 });
 
 
@@ -349,121 +218,13 @@ const PanelPeekProps = Schema.Struct({
 
 
 
-
-
-
-const CallbacksSchema = strictRef                (
-  (value)                          => typeof value === "object" && value !== null,
-);
-
-const MountViewSchema = strictRef                                   (
-  (value)                                             => typeof value === "function",
-);
-
-// What a box in the field says beside its words (records/comment-field.js)
-// and the marks on its editor of whose reading its words are (field-controller.ts).
-const FieldWords = {
-  label: Schema.String,
-  hint: Schema.String,
-  hintParts: Schema.NullOr(HintWordsSchema),
-  enters: Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
-  pips: Schema.NullOr(WalkStopsSchema),
-  closed: Schema.Boolean,
-  marks: Schema.Record(Schema.String, Schema.String),
-};
-// The field's boxes (field-controller.ts): the page's own, and, while a thread's view
-// holds the field (`thread`), the open thread's reply, with the thread's id its outlet
-// names, where its thread stands.
-const PanelFieldProps = Schema.Struct({
-  page: Schema.Struct({
-    ...FieldWords,
-    // Mod+Shift+s's row on the page's box: what it does now, and whether it would.
-    saves: Schema.Struct({
-      title: Schema.String,
-      does: Schema.Literals(["runs", "unavailable"]),
-    }),
-  }),
-  thread: Schema.Boolean,
-  threadId: Schema.NullOr(Schema.String),
-  reply: Schema.NullOr(
-    Schema.Struct({
-      ...FieldWords,
-      thread: Schema.String,
-      hintLead: Schema.NullOr(HintWordsSchema),
-      // Whether the press at the field's end is the thread's Reopen, which the view
-      // presses as the head line's (`PressedReopen`).
-      reopens: Schema.Boolean,
-    }),
-  ),
-});
-
-
-const FloatingPanelProps = Schema.Struct({
-  rest: Schema.Literals(["row", "mark"]),
-  flipped: Schema.Boolean,
-  long: Schema.Boolean,
-  offers: Schema.Boolean,
-  asks: Schema.Boolean,
-  corner: Schema.Boolean,
-  unfocused: Schema.Boolean,
-  resolved: Schema.Boolean,
-  head: Schema.NullOr(PanelHeadProps),
-  joinedNotice: Schema.NullOr(JoinedNoticeProps),
-  stage: Schema.NullOr(PanelStageProps),
-  controls: Schema.NullOr(PanelControlsProps),
-  expanded: Schema.Boolean,
-  field: Schema.NullOr(PanelFieldProps),
-  searchMode: Schema.String,
-  searchPrompt: Schema.String,
-  query: Schema.String,
-  queryEdit: Schema.Number,
-  mode: Schema.NullOr(PanelModeProps),
-  modePreview: Schema.NullOr(Schema.String),
-  exit: Schema.NullOr(PanelExitProps),
-  leaf: PanelLeafProps,
-  badges: PanelBadgesProps,
-  peek: Schema.NullOr(PanelPeekProps),
-  callbacks: Schema.NullOr(CallbacksSchema),
-});
-
-
-export const FloatingPanelEvents = UiSchema.TaggedEnum({
-  PressedBack: {},
-  PressedClose: {},
-  PressedShowOnPage: {},
-  PressedNextUnread: { thread: Schema.String },
-  // The open thread's notice of the news its cards hold back, by its press or key.
-  PressedNews: { thread: Schema.String },
-  // This opening of the open thread offers Next unread on the head line.
-  OfferedUnread: {},
-  ToggledExpand: {},
-  UpdatedQuery: { value: Schema.String },
-  PressedExit: {},
-  PressedLeaf: {},
-  PressedMinimize: {},
-  PressedTab: { tab: TabId },
-  // `/` in Menu or Threads: search the menu, or find a thread.
-  PressedFind: {},
-  TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
-  SelectedArrangement: { value: Schema.String },
-  ToggledFind: {},
-  ErrorsEvent: { event: ErrorsListEvents },
-  VersionsEvent: { event: VersionsListEvents },
-  MenuEvent: { event: MenuViewEvents },
-  ThreadsEvent: { event: ThreadsListEvents },
-  OnListEvent: { event: OnListViewEvents },
-  // The page's box: its words changed, a send, one of its keys, and the press at its
-  // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
-  // the user's message `id`, and the press at its field's end.
-  PageEdited: { value: Schema.String },
-  PageSent: { raw: Schema.String },
-  PageKey: { command: Schema.String },
-  PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
-  PressedWalkStop: { destination: Schema.String },
-  ReplySent: { thread: Schema.String },
-  ReplyEditLast: { id: Schema.String },
-});
-
+/** The floating panel, which the document's root draws in the chrome's slot for it
+ *  (document-root.ts, `ChromeRoot`) and the application provides (panel.js,
+ *  `features`). */
+export class FloatingPanel extends Feature.Service               ()(
+  "leaf/FloatingPanel",
+  { props: Schema.Struct({}) },
+) {}
 
 // Where the user is in the panel, as `update` reads it for the panel's keys and Threads'
 // notice: the walk key of the row they are on, the tab they are on, whether they are on
@@ -502,36 +263,9 @@ const FloatingPanelModel = Schema.Struct({
 });
 
 
-/** What happened outside the panel's view that lands the user in it, as the panel
- *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
- *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); the page's search asked for, which
- *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
- *  open card folded back to its line (`ItemFolded`); an own task's row opened in On
- *  <agent> (`TaskShown`). */
-export const PanelAct = UiSchema.TaggedEnum({
-  PageFieldAsked: {},
-  PutAway: {
-    row: Schema.NullOr(Schema.String),
-    from: Schema.NullOr(Schema.String),
-    rowTop: Schema.NullOr(Schema.Number),
-    scroll: Schema.NullOr(Schema.Number),
-    coarse: Schema.Boolean,
-  },
-  PageSearchAsked: {},
-  ItemFolded: { key: Schema.String },
-  TaskShown: { key: Schema.String, press: Schema.Boolean },
-});
-
-/** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
- *  view hears each act published while it stands, and none before. */
-export class PanelActs extends Context.Service
-
-
- ()("leaf/FloatingPanel.acts") {}
 const FloatingPanelMessage = UiSchema.TaggedEnum({
-  Emit: { event: FloatingPanelEvents },
-  UpdatedQuery: { value: Schema.String },
+  // A press or an edit in the panel's views, which runs what it does (presses.js).
+  ...PANEL_EVENTS,
   Walked: { binding: Schema.String, from: Schema.NullOr(Schema.String) },
   SwitchedVersionColumn: {
     direction: Schema.Literals(["back", "forward"]),
@@ -551,8 +285,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Resolving: { attempt: Schema.String },
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
-  // The open thread's card says this opening offers Next unread.
-  OfferedUnread: {},
   // The stage shows a list the user entered (`PanelStageProps.entry`).
   Entered: {},
   // Threads' list settled at a press of its notice, and draws the rows it held (`keys`);
@@ -563,12 +295,13 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Found: {},
   // The active list tab changed while staying in the On view (`currentTab`).
   ShownTab: { tab: TabId },
-  // Threads' search press, which opens or closes its search.
-  ToggledFind: {},
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
-  // Something outside the view happened that lands the user in it (`PanelActs`).
+  // Something outside the view happened that lands the user in it (`HearOutside`).
   Acted: { act: PanelAct },
+  // The page's search asked for, standing already or not (select-mode.js,
+  // `PageSearchAsks`), which takes the field afresh.
+  SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -576,20 +309,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 });
 
 
-
-const emit = (event                     ) => FloatingPanelMessage.Emit({ event });
-
-// Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
-const onErrorsEvent = (event                  ) =>
-  emit(FloatingPanelEvents.ErrorsEvent({ event }));
-const onVersionsEvent = (event                    ) =>
-  emit(FloatingPanelEvents.VersionsEvent({ event }));
-const onMenuEvent = (event                ) =>
-  emit(FloatingPanelEvents.MenuEvent({ event }));
-const onThreadsEvent = (event                   ) =>
-  emit(FloatingPanelEvents.ThreadsEvent({ event }));
-const onOnListEvent = (event                  ) =>
-  emit(FloatingPanelEvents.OnListEvent({ event }));
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -650,7 +369,7 @@ export const PanelFocus = Mount.makeStream(
                     at: at
                       ? {
                           row: at.dataset.lfWalkKey ?? null,
-                          tab: (tab ?? null)                ,
+                          tab: (tab ?? null)                     ,
                           view: at.classList.contains("lf-fp-view"),
                           notice: at.closest(".lf-fp-joined") !== null,
                           rtl: at.matches(":dir(rtl)"),
@@ -702,129 +421,123 @@ const activeSearchKey = (
 // its controls, which both carry the scope's name. An unavailable one stays declared,
 // so `R` on an open thread runs no outer command. Its messages' copy keys are its
 // transcript's, under the second name those places carry (records/thread/thread-keys.ts).
-const threadScope = ({ head, stage, field }                    )                  => {
-  const resolution = head?.threadHead?.resolution ?? null;
-  if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
-  const onPage = head?.onPage && !head.onPage.inMessage;
+const threadScope = ({ thread, field }                    )                  => {
+  if (!thread) return null;
+  const { onPage, controls } = thread;
+  const resolution = controls?.resolution ?? null;
   return {
     scope: PANEL_THREAD_SCOPE,
-    of: stage.threadId,
+    of: thread.id,
     title: "In a thread",
     stands: "around",
     rows: threadRows({
-      reply: field?.reply ? "runs" : "unavailable",
+      reply: field?.threadId ? "runs" : "unavailable",
       resolution: { reopen: resolution?.reopen ?? false, drawn: Boolean(resolution) },
-      move: onPage ? "Show on page" : null,
-      news: Boolean(head?.threadHead?.news),
+      move: onPage && !onPage.inMessage ? "Show on page" : null,
+      news: Boolean(controls?.news),
     }),
   };
 };
 const EditorsRef = Html.ref("FloatingPanel.editors", "div");
 
-// The field's box (`PanelFieldProps`): the page's comment box, or, while a thread's
-// view holds the field, the thread's reply box, in an outlet that stands for the thread
+// The field's box (field.ts, `face`): the page's comment box, or, while a thread's view
+// holds the field, the thread's reply box, in an outlet that stands for the thread
 // (records/thread/selectors.js, `threadPart`). The page's draft keeps its editing
 // session while its box stands aside, so the box drawn again as the thread's view goes
-// takes up its caret and history (field-controller.ts, `bind`). Each box
-// says what the panel's reading says of the field and tells the panel what the user
-// asked of it.
-const fieldBoxes = (h   , field                 , callbacks                       ) => {
-  const { page, reply } = field;
-  return [
-    field.thread
-      ? null
-      : h.div
-          .key("page")
-          .class("lf-fp-box")
-          .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
-          .children(
-            CommentField(h, {
-              key: PAGE_DRAFT,
-              props: {
-                draft: PAGE_DRAFT,
-                name: "comment",
-                label: page.label,
-                hint: page.hint,
-                hintParts: page.hintParts,
-                enters: page.enters,
-                pips: page.pips,
-                closed: page.closed,
-                cornerAtRest: false,
-                sends: "send",
-                sendClass: "lf-fp-send",
-                cuts: true,
-                marks: page.marks,
-                ring: "surface",
-                rows: [
-                  {
-                    command: "comment.page.draft",
-                    title: page.saves.title,
-                    keys: ["Mod+Shift+s"],
-                    does: page.saves.does,
-                  },
-                ],
-              },
-              onEmit: {
-                Edited: ({ value }) => emit(FloatingPanelEvents.PageEdited({ value })),
-                RequestedSend: ({ raw }) => emit(FloatingPanelEvents.PageSent({ raw })),
-                PressedKey: ({ command }) =>
-                  emit(FloatingPanelEvents.PageKey({ command })),
-                PressedRest: () =>
-                  emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
-                PressedStop: ({ destination }) =>
-                  emit(FloatingPanelEvents.PressedWalkStop({ destination })),
-                RequestedUndoStroke: () => undefined,
-                RequestedRemoveDrawing: () => undefined,
-              },
-            }),
-          ),
-    field.thread
-      ? h.div
-          .key("reply")
-          .class("lf-fp-reply-outlet")
-          .attr("data-lf-thread", field.threadId ?? undefined)
-          .attr("data-lf-thread-view", field.threadId === null ? undefined : "")
-          .onMount(PresentView({ mountView: callbacks?.mountReplyOutlet ?? null }))
-          .children(
-            reply
-              ? ReplyBox(h, {
-                  key: reply.thread,
-                  props: {
-                    thread: reply.thread,
-                    label: reply.label,
-                    hint: reply.hint,
-                    hintParts: reply.hintParts,
-                    hintLead: reply.hintLead,
-                    enters: reply.enters,
-                    pips: reply.pips,
-                    closed: reply.closed,
-                    cornerAtRest: false,
-                    marks: reply.marks,
-                    ring: "surface",
-                  },
-                  onEmit: {
-                    Changed: () => undefined,
-                    EditLast: ({ id }) =>
-                      emit(FloatingPanelEvents.ReplyEditLast({ id })),
-                    Sent: () =>
-                      emit(FloatingPanelEvents.ReplySent({ thread: reply.thread })),
-                    PressedRest: () =>
-                      reply.reopens
-                        ? FloatingPanelMessage.PressedReopen()
-                        : emit(
-                            FloatingPanelEvents.PressedFieldEnd({
-                              thread: reply.thread,
-                            }),
-                          ),
-                    PressedStop: ({ destination }) =>
-                      emit(FloatingPanelEvents.PressedWalkStop({ destination })),
-                  },
-                })
-              : null,
-          )
-      : null,
-  ];
+// takes up its caret and history (panel.ts, `features`).
+const fieldBox = (
+  h   ,
+  { thread, threadId, says, hintLead, reopens, saves }           ,
+) => {
+  const shared = { ...says, cornerAtRest: false, ring: "surface" }         ;
+  const PressedRest = () =>
+    reopens
+      ? FloatingPanelMessage.PressedReopen()
+      : FloatingPanelMessage.PressedFieldEnd();
+  const PressedStop = ({ destination }                         ) =>
+    FloatingPanelMessage.PressedWalkStop({ destination });
+  return thread === null
+    ? h.div
+        .key("page")
+        .class("lf-fp-box")
+        .onMount(StandPageBox())
+        .children(
+          CommentField(h, {
+            key: PAGE_DRAFT,
+            props: {
+              ...shared,
+              draft: PAGE_DRAFT,
+              name: "comment",
+              sends: "send",
+              sendClass: "lf-fp-send",
+              cuts: true,
+              rows: [
+                { ...saves, command: "comment.page.draft", keys: ["Mod+Shift+s"] },
+              ],
+            },
+            onEmit: {
+              Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
+              RequestedSend: ({ raw, lands }) =>
+                FloatingPanelMessage.PageSent({ raw, lands }),
+              PressedKey: () => FloatingPanelMessage.PressedSave(),
+              PressedRest,
+              PressedStop,
+              RequestedUndoStroke: () => undefined,
+              RequestedRemoveDrawing: () => undefined,
+            },
+          }),
+        )
+    : h.div
+        .key("reply")
+        .class("lf-fp-reply-outlet")
+        .attr("data-lf-thread", threadId ?? undefined)
+        .attr("data-lf-thread-view", threadId === null ? undefined : "")
+        .onMount(DeclareThreadParts())
+        .children(
+          threadId !== null
+            ? ReplyBox(h, {
+                key: thread,
+                props: { ...shared, thread, hintLead },
+                onEmit: {
+                  Changed: () => undefined,
+                  EditLast: ({ id }) => FloatingPanelMessage.ReplyEditLast({ id }),
+                  Sent: () => FloatingPanelMessage.ReplySent({ thread }),
+                  PressedRest,
+                  PressedStop,
+                },
+              })
+            : null,
+        );
 };
+// The newer page that waits for the user while the field can't say it (field.ts,
+// `covered`), in the field's own words and with its press beside them: among an open
+// thread's facts on its head line, and with no view open on a line over the words, away
+// from Send. Neither moves a word the user reads or writes. Rejected: the line over the
+// words with a view open too, whose room came out of the view, so the messages being
+// read jumped by its height as the news came. A list has no room for it in its lines, and
+// says nothing until it closes.
+const readyLine = (h   , ready        ) =>
+  h.span
+    .key("ready")
+    .class("lf-fp-ready")
+    .children(
+      h.span.attr("data-lf-voice", "leaf").children(ready),
+      actionPress(
+        h,
+        "inline",
+        "lf-compose-press",
+        undefined,
+        { key: "latest" },
+        (press) =>
+          press
+            .attr("data-lf-control", "")
+            .attr("tabindex", "-1")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FloatingPanelMessage.PressedReady())
+            .onMount(StandsWhereTheUserIs({}))
+            .children(actionName("open-latest")),
+      ),
+    );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -853,17 +566,17 @@ const PANEL_SCOPE = "panel";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live         )                 => (live ? "runs" : "unavailable");
 // Versions' rows the digits show, 1 to 9, in their order.
-const numbered = (versions                   ) =>
+const numbered = (versions                 ) =>
   versions.rows
     .filter(({ version }) => version !== null && version >= 1 && version <= 9)
     .toSorted((a, b) => (a.version ?? 0) - (b.version ?? 0));
 // The version `v` compares with: the row the user is on, its version or its Compare,
 // else the one Versions opened at.
-const comparedRow = (versions                   , { row }                 ) => {
+const comparedRow = (versions                 , { row }                 ) => {
   const key = row?.startsWith("compare:") ? row.slice("compare:".length) : row;
   return (
-    versions.rows.find((one) => one.key === key) ??
-    versions.rows.find(({ at }) => at) ??
+    versions.rows.find((one) => versionKey(one) === key) ??
+    versions.rows.find((one) => opensAt(versions, one)) ??
     null
   );
 };
@@ -891,7 +604,6 @@ const panelScope = (
     focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
   const atTabs =
     tabs.length > 0 && (focus.tab !== null || focus.view || inList) && !column;
-  const names = tabs.map(({ label }) => label);
   const versions = stage?.body.kind === "versions" ? stage.body.props : null;
   const view = stage?.body.kind;
   const digits = versions ? numbered(versions) : [];
@@ -924,7 +636,6 @@ const panelScope = (
       {
         command: "panel.floating.tabs",
         title: "move through the tabs",
-        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
         keys: ["ArrowLeft", "ArrowRight"],
         does: there(atTabs),
         travels: true,
@@ -949,9 +660,9 @@ const panelScope = (
             },
             {
               command: LATEST_VERSION_COMMAND,
-              title: "latest version",
+              title: "open latest",
               keys: ["l"],
-              does: there(versions.latest),
+              does: there(latestOffered(versions)),
             },
             {
               command: VERSIONS_COMPARE_COMMAND,
@@ -1005,57 +716,59 @@ const panelPressed =
       case "panel.floating.threads.find":
         return FloatingPanelMessage.Found();
       case LATEST_VERSION_COMMAND:
-        return onVersionsEvent(VersionsListEvents.RequestedLatest());
+        return FloatingPanelMessage.PressedLatest();
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? onVersionsEvent(
-              VersionsListEvents.RequestedCompare({ version: row.version }),
-            )
+          ? FloatingPanelMessage.PressedCompare({ revision: row.revision })
           : undefined;
       }
       case VERSIONS_PICK: {
         const row = versions?.rows.find(({ version }) => String(version) === binding);
-        return row
-          ? onVersionsEvent(
-              VersionsListEvents.RequestedShow({
-                version: row.version,
-                current: row.current,
-                active: row.active,
-              }),
-            )
-          : undefined;
+        return row && pressedVersion(row);
       }
     }
     return undefined;
   };
 
-// Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
-// `opening.drawn`) to the view element's mount lifetime.
+// The open view standing, from its mount until it goes: it stands for the opening it
+// shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
+// the draw that puts it up (`beforeCommit`), and declares the open thread's parts as its
+// own (thread.js, `declareView`). A thread's view stands on its foot, beside the field,
+// and keeps what stands there as the room the box gives it changes, read back or not
+// (dom/scrolling.js, `keepFoot`). Where the box reaches the window's top, a line the
+// field gains takes its room from the view rather than carrying the view up, so the view
+// gives way at its top and its words move up with the field, as they do while the box
+// has room. The user asked for this over the view keeping its scroll and giving way at
+// its foot, which lets a long reply cover the agent's last line.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
-  {
-    args: {
-      mountView: Schema.NullOr(MountViewSchema),
-    },
-    beforeCommit: true,
-  },
-  (
-    view             ,
-    args
-
-     ,
-  ) => {
-    const unmount = args.mountView?.(view) ?? null;
-    return Effect.never.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          unmount?.();
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
+  { args: { opening: Schema.String, route: Schema.String }, beforeCommit: true },
+  (view             , { opening, route }                                    ) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const unstand = standView(opening, route);
+        declareView(view);
+        const unkeep = route === "thread" ? keepFoot(view) : null;
+        return () => {
+          unkeep?.();
+          unstand();
+        };
+      }),
+      () => Effect.never,
+      (release) => Effect.sync(release),
+    ).pipe(Effect.as(Component.noop)),
+);
+// The field's outlet for the open thread's reply declares the thread's parts as its own
+// (thread.js, `declareView`).
+const DeclareThreadParts = Mount.make(
+  "FloatingPanel.replyParts",
+  { beforeCommit: true },
+  (outlet             ) =>
+    Effect.sync(() => {
+      declareView(outlet);
+      return Component.noop;
+    }),
 );
 
 // Owns the floating panel's roving `tabindex`, its one writer across commits and focus
@@ -1068,7 +781,7 @@ export const PanelWalk = Mount.make(
   "FloatingPanel.walk",
   {
     args: {
-      openingKey: Schema.NullOr(Schema.String),
+      viewKey: Schema.NullOr(Schema.String),
       walkable: Schema.Boolean,
       rovingKeys: Schema.Array(Schema.String),
       defaultAtKey: Schema.NullOr(Schema.String),
@@ -1178,10 +891,10 @@ const LandOnStop = Command.make(
     }),
 );
 
-// What the panel's search field names of the drawn panel: whether Menu or Threads search
-// holds it, and the match the combobox names.
+// What the panel's search field names of the drawn panel: which search holds it, Menu's
+// and Threads' each naming its own list, and the match the combobox names.
 const SearchFacts = {
-  listSearching: Schema.Boolean,
+  searchMode: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
 };
 
@@ -1203,14 +916,14 @@ export const PanelSearchField = Mount.makeStream(
         const describe = (next             ) =>
           Effect.gen(function* () {
             const row =
-              next.listSearching && next.activeKey !== null
+              isListSearch(next.searchMode) && next.activeKey !== null
                 ? Option.getOrNull(
                     yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                   )
                 : null;
             if (input.ariaActiveDescendantElement !== row)
               input.ariaActiveDescendantElement = row;
-            const controls = next.listSearching
+            const controls = isListSearch(next.searchMode)
               ? Option.getOrNull(yield* refs.lookup(ListboxRef))
               : null;
             if ((input.ariaControlsElements?.[0] ?? null) !== controls)
@@ -1279,13 +992,27 @@ const viewCloseButton = (h   , unoffered         ) =>
         .attr("data-lf-carry", "close")
         .attr("data-lf-unoffered", unoffered ? "" : undefined)
         .on("mousedown", () => undefined, keepsFocus)
-        .on("click", emit(FloatingPanelEvents.PressedClose())),
+        .on("click", FloatingPanelMessage.PressedClose()),
   );
 
-const headView = (h   , head                , expanded         ) => {
-  const hasThreadPresses = head.threadKey !== null;
-  const showAux = hasThreadPresses || head.showClose;
-  const onPage = head.onPage;
+// What each part of the panel standing for the open thread, its view and its head line,
+// wears: the thread's id and the scopes its keys stand in.
+const standsForThread = (thread            ) =>
+  thread && {
+    "data-lf-thread": thread.id,
+    "data-lf-thread-view": "",
+    [KEY_SCOPE]: drawingScopes(PANEL_THREAD_SCOPES, thread.question),
+  };
+const asked = (command        ) => FloatingPanelMessage.AskedOfThread({ command });
+const headView = (
+  h   ,
+  head                ,
+  thread            ,
+  expanded         ,
+  closes         ,
+  ready               ,
+) => {
+  const { onPage = null, controls = null } = thread ?? {};
   return [
     h.div
       .key("name")
@@ -1298,49 +1025,41 @@ const headView = (h   , head                , expanded         ) => {
               "lf-fp-back",
               head.backLabel,
               { action: "back", key: "back" },
-              (press) => press.on("click", emit(FloatingPanelEvents.PressedBack())),
+              (press) => press.on("click", FloatingPanelMessage.PressedBack()),
             )
           : null,
         h.h2
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
-          .children(
-            head.threadHeading ? viewHeadingNodes(h, head.threadHeading) : [head.title],
-          ),
-        head.threadKey !== null
+          .children(thread ? viewHeadingNodes(h, thread.heading) : [head.title]),
+        thread
           ? h.span
               .key("facts")
               .class("lf-fp-facts")
               .children(
-                head.threadHead?.news
-                  ? headNewsView(
-                      h,
-                      head.threadHead.news,
-                      FloatingPanelMessage.AskedOfThread({ command: "thread.news" }),
-                      { key: `news:${head.threadKey}` },
-                    )
+                controls?.news
+                  ? headNewsView(h, controls.news, asked("thread.news"), {
+                      key: `news:${thread.key}`,
+                    })
                   : null,
+                ready ? readyLine(h, ready) : null,
               )
           : null,
       ),
-    showAux
+    thread || closes
       ? h.div
           .key("aux")
-          .class(
-            head.threadKey === null ? "lf-fp-aux" : "lf-fp-aux lf-fp-thread-controls",
-          )
+          .class(thread ? "lf-fp-aux lf-fp-thread-controls" : "lf-fp-aux")
           .children(
-            head.threadKey !== null
+            thread
               ? nextUnreadView(
                   h,
-                  head.threadHead?.unread ?? null,
-                  emit(
-                    FloatingPanelEvents.PressedNextUnread({ thread: head.threadKey }),
-                  ),
-                  `unread:${head.threadKey}`,
+                  controls?.unread ?? null,
+                  FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
+                  `unread:${thread.key}`,
                 )
               : null,
-            head.threadKey !== null && onPage !== null
+            onPage
               ? actionPress(
                   h,
                   "symbol",
@@ -1349,15 +1068,14 @@ const headView = (h   , head                , expanded         ) => {
                   {
                     action: onPage.inMessage ? "show" : "show-on-page",
                     key: "on-page",
-                    detail: [onPage.says],
                   },
                   (press) =>
                     press
                       .attr("data-lf-carry", "show")
-                      .on("click", emit(FloatingPanelEvents.PressedShowOnPage())),
+                      .on("click", FloatingPanelMessage.PressedShowOnPage()),
                 )
               : null,
-            head.threadKey !== null
+            thread
               ? actionPress(
                   h,
                   "symbol",
@@ -1372,28 +1090,20 @@ const headView = (h   , head                , expanded         ) => {
                       .attr("data-lf-carry", "expand")
                       .attr("aria-pressed", expanded ? "true" : "false")
                       .on("mousedown", () => undefined, keepsFocus)
-                      .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                      .on("click", FloatingPanelMessage.ToggledExpand()),
                 )
               : null,
-            head.threadHead?.resolution
+            thread && controls?.resolution
               ? Resolution(h, {
-                  key: `resolution:${head.threadKey}`,
+                  key: `resolution:${thread.key}`,
                   props: {
-                    at: { scope: PANEL_THREAD_SCOPE, of: head.threadId ?? undefined },
-                    reopen: head.threadHead.resolution.reopen,
-                    label: head.threadHead.resolution.label,
+                    ...controls.resolution,
+                    at: { scope: PANEL_THREAD_SCOPE, of: thread.id },
                   },
-                  onEmit: {
-                    Pressed: () =>
-                      FloatingPanelMessage.AskedOfThread({
-                        command: head.threadHead?.resolution?.reopen
-                          ? "thread.resolution.reopen"
-                          : "thread.resolution.resolve",
-                      }),
-                  },
+                  onEmit: { Pressed: () => asked("thread.resolution") },
                 })
               : null,
-            head.showClose ? viewCloseButton(h, head.closeUnoffered) : null,
+            closes ? viewCloseButton(h, false) : null,
           )
       : null,
   ];
@@ -1402,6 +1112,7 @@ const headView = (h   , head                , expanded         ) => {
 const stageView = (
   h   ,
   stage                 ,
+  thread            ,
   callbacks                       ,
   selection                                                                ,
   regions                                                 ,
@@ -1410,48 +1121,34 @@ const stageView = (
   // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
   // landing inside it scrolls the view rather than the page beneath the fixed panel.
   const base = regions
-    .region(h.div.key(stage.openingKey), { name: "panel-view" })
+    .region(h.div.key(stage.viewKey), { name: "panel-view" })
     .ref(ViewRef)
     .class("lf-fp-view")
+    .style({ height: stage.room === null ? undefined : layoutPx(stage.room) })
     .attr("tabindex", "-1")
     .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
     .attr("data-lf-route", stage.route)
-    .attr("data-lf-thread", stage.threadId ?? undefined)
-    .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
-    .attr(
-      KEY_SCOPE,
-      stage.threadId !== null
-        ? drawingScopes(PANEL_THREAD_SCOPES, stage.question)
-        : undefined,
-    )
-    .attr("data-lf-rises", stage.rises ? "" : undefined)
-    .onMount(
-      PresentView({
-        mountView: callbacks?.mountView ?? null,
-      }),
-    );
-  if (body.kind === "errors")
-    return base.children(errorsListView(h, body.props, onErrorsEvent));
-  if (body.kind === "versions")
-    return base.children(versionsListView(h, body.props, onVersionsEvent));
+    .attrs(standsForThread(thread) ?? {})
+    .attr("data-lf-rises", stage.route === "thread" ? "" : undefined)
+    .onMount(PresentView({ opening: stage.openingKey, route: stage.route }));
+  if (body.kind === "errors") return base.children(errorsListView(h, body.props));
+  if (body.kind === "versions") return base.children(versionsListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
-      menuView(h, body.props, onMenuEvent, {
+      menuView(h, body.props, {
         combobox: selection.mode === "menu",
         selectedKey: selection.mode === "menu" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "threads")
     return base.children(
-      threadsListView(h, body.props, onThreadsEvent, {
+      threadsListView(h, body.props, {
         combobox: selection.mode === "threads",
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "on-list")
-    return base.children(
-      onListView(h, body.props, onOnListEvent, callbacks?.partCommands ?? null),
-    );
+    return base.children(onListView(h, body.props, callbacks?.partCommands ?? null));
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1463,6 +1160,7 @@ const stageView = (
         ThreadCard(h, {
           key: body.threadKey,
           props: { thread: body.threadKey, surface: "panel", folded: false },
+          // This opening offers Next unread.
           onEmit: (event                  ) =>
             event._tag === "OfferedUnread"
               ? FloatingPanelMessage.OfferedUnread()
@@ -1472,7 +1170,7 @@ const stageView = (
   );
 };
 
-const controlsView = (h   , controls                    ) => {
+const controlsView = (h   , controls                                             ) => {
   const { aux } = controls;
   return [
     h.div
@@ -1497,8 +1195,12 @@ const controlsView = (h   , controls                    ) => {
                     .ref(TabRef.at(tab.id))
                     .attr("data-lf-tab", tab.id)
                     .attr("aria-pressed", tab.current ? "true" : "false")
+                    .attr(
+                      "aria-label",
+                      tab.unseen ? `${tab.label} · unseen error` : undefined,
+                    )
                     .attr("data-lf-command", tab.command ?? undefined)
-                    .on("click", emit(FloatingPanelEvents.PressedTab({ tab: tab.id })))
+                    .on("click", FloatingPanelMessage.PressedTab({ tab: tab.id }))
                     .children(
                       h.span.class("lf-fp-tab-words").children(
                         tab.label,
@@ -1510,6 +1212,12 @@ const controlsView = (h   , controls                    ) => {
                               .children(String(tab.count))
                           : null,
                       ),
+                      tab.unseen
+                        ? h.span
+                            .class("lf-fp-error-dot")
+                            .attr("aria-hidden", "true")
+                            .attr("data-lf-shown", "")
+                        : null,
                     ),
               ),
             ),
@@ -1551,7 +1259,7 @@ const controlsView = (h   , controls                    ) => {
                       .attr("data-lf-focus-face", "control")
                       .value(chooser.current)
                       .on("change", ({ value }) =>
-                        emit(FloatingPanelEvents.SelectedArrangement({ value })),
+                        FloatingPanelMessage.SelectedArrangement({ value }),
                       )
                       .children(
                         chooser.options.map((option) =>
@@ -1568,7 +1276,7 @@ const controlsView = (h   , controls                    ) => {
   ];
 };
 
-const modeContent = (h   , mode                       ) => {
+const modeContent = (h   , mode                            ) => {
   if (mode === null) return [];
   if (mode.kind === "search")
     return [
@@ -1665,14 +1373,11 @@ const LeafSays = Html.component({
 }).make({
   init: ($) => $.props,
   update: {},
-  view: (h, { counts, status, observeFeedback }) =>
+  view: (h, { dot, status }) =>
     contents(
       h,
       tooltipFace(h, {
-        detail: [
-          counts,
-          status && h.span.children(statusNodes(h, status, observeFeedback)),
-        ],
+        detail: [dot, status && h.span.children(statusNodes(h, status))],
       }),
     ),
 });
@@ -1691,12 +1396,28 @@ const threadStop = (stage                 , key        )                => {
   return null;
 };
 
-// The view hears the acts while it stands.
-const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
+// The page search's field emptied as the search is asked for again.
+const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const input = Option.getOrNull(yield* refs.lookup(SearchRef));
+    if (input) input.value = "";
+    return Component.noop;
+  }),
+);
+// What happened outside the view that lands the user in it, heard while it stands.
+const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
   Stream.unwrap(
-    Effect.map(PanelActs, ({ acts }) =>
-      Stream.map(acts, (act) => FloatingPanelMessage.Acted({ act })),
-    ),
+    Effect.gen(function* () {
+      const acts = yield* PanelActs;
+      const asks = yield* PageSearchAsks;
+      return Stream.merge(
+        Stream.map(Stream.fromPubSub(acts), (act) =>
+          FloatingPanelMessage.Acted({ act }),
+        ),
+        Stream.map(Stream.fromPubSub(asks), () => FloatingPanelMessage.SearchAsked()),
+      );
+    }),
   ),
 );
 
@@ -1832,13 +1553,12 @@ const entered = (
 // A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
 // reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
 // the view lands once it has drawn it (`Resolving`); null with no open thread.
-const resolutionPress = (props                    , reopen         ) => {
-  const { threadId = null, threadKey = null } = props.head ?? {};
-  return threadId === null || threadKey === null
+const resolutionPress = (thread            , reopen         ) =>
+  !thread
     ? null
     : ResolutionPress.make({
-        key: threadKey,
-        id: threadId,
+        key: thread.key,
+        id: thread.id,
         reopen,
         surface: PANEL,
       }).pipe(
@@ -1848,7 +1568,6 @@ const resolutionPress = (props                    , reopen         ) => {
             : FloatingPanelMessage.Resolving({ attempt }),
         ),
       );
-};
 
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
@@ -1862,8 +1581,8 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 
 /** Settles Threads' list at a press of its notice: the rows it holds come into the list,
  *  and where every one of them joined Resolved (`inResolved`), Resolved unfolds to show
- *  them (panel/threads-controller.js, `settle`). The panel's host provides it beside the
- *  view's other services (panel/panel-host.js). */
+ *  them (panel/threads.js, `settle`). The panel's host provides it beside the
+ *  view's other services (panel/panel.js). */
 export class SettleThreads extends Command.Service               ()(
   "FloatingPanel.settleThreads",
   { args: { inResolved: Schema.Boolean } },
@@ -1891,7 +1610,7 @@ const threadsSearching = ({ controls }                    ) =>
   controls?.aux?.kind === "find" ? controls.aux.pressed : null;
 const currentTab = ({ controls }                    ) =>
   controls?.tabs.find((tab) => tab.current)?.id ?? null;
-const revealTab = (tab       ) =>
+const revealTab = (tab            ) =>
   HtmlCommand.scrollIntoView(TabRef.at(tab), noop, { block: "nearest" });
 
 export const ActiveLeaf = Mount.make(
@@ -1905,7 +1624,7 @@ export const ActiveLeaf = Mount.make(
 );
 
 /** The panel's `.lf-fp-leaf` button, shared between `<leaf-floating-panel>` (when no
- *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel-host.ts`). */
+ *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel.ts`). */
 export function panelLeafView     (
   h             ,
   {
@@ -1944,9 +1663,8 @@ export function panelLeafView     (
             leaf.says &&
             LeafSays(h, {
               props: {
-                counts: leaf.says.counts,
+                dot: leaf.says.dot,
                 status: leaf.says.status,
-                observeFeedback: leaf.says.observeFeedback,
               },
             }),
           disabled: leaf.says === null,
@@ -1960,10 +1678,7 @@ export function panelLeafView     (
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
-              .attr(
-                "aria-expanded",
-                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
-              )
+              .attr("aria-expanded", leaf.expanded ? "true" : "false")
               .on("click", () => onPress)
               .children(
                 h.span
@@ -2002,634 +1717,732 @@ export function panelLeafView     (
   });
 }
 
-export const FloatingPanelView = Html.component({
-  name: "FloatingPanelView",
-  props: FloatingPanelProps,
-  model: FloatingPanelModel,
-  message: FloatingPanelMessage,
-  events: FloatingPanelEvents,
-  reads: {
-    // The keys that run the panel's own commands now, which it names to assistive
-    // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
-    panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
-    comment: CommentSeat,
-    seat: PanelSeat,
-  },
-}).make({
-  init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
-  subscriptions: () => [HearActs],
-  // A list the user entered lands them as the draw that shows it commits (`entered`),
-  // Threads' search opening where Threads stood lands them in its field (`Found`), and
-  // a changed list tab reveals itself inside `.lf-fp-filters` when the strip overflows
-  // (`HtmlCommand.focus` never scrolls, `effect-root.ts`).
-  onPropsChange: (props, previous) => {
-    if (props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry))
-      return FloatingPanelMessage.Entered();
-    if (threadsSearching(props) && threadsSearching(previous) === false)
-      return FloatingPanelMessage.Found();
-    const tab = currentTab(props);
-    return tab !== null && tab !== currentTab(previous)
-      ? FloatingPanelMessage.ShownTab({ tab })
-      : undefined;
-  },
-  update: {
-    // What happened outside the view lands the user where it says (`PanelAct`).
-    Acted: ($, { act }) => {
-      const { stage, searchMode } = $.props;
-      switch (act._tag) {
-        case "PageFieldAsked":
-          return stage?.route === "thread" || searchMode
-            ? $.model
-            : $.run(LandInPageField.make({}));
-        case "PageSearchAsked":
-          return $.run(HtmlCommand.focus(SearchRef, noop));
-        case "ItemFolded":
-          return $.run(LandOnLine.make({ key: act.key }));
-        case "TaskShown":
-          return $.run(
-            act.press
-              ? HtmlCommand.focus(ViewRef, noop)
-              : HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), ({ found }) =>
-                  found ? Component.noop : FloatingPanelMessage.Missed(),
-                ),
-          );
-        case "PutAway":
-          return stage && stage.route !== "thread"
-            ? $.run(
-                returned(
-                  stage,
-                  searchMode,
-                  { coarse: act.coarse, stood: act.from },
-                  {
-                    row: act.row,
-                    left: null,
-                    rowTop: act.rowTop,
-                    scroll: act.scroll,
-                  },
-                ),
-              )
-            : $.model;
-      }
+// What a draw shows the user anew, which lands them as it commits: a list they entered
+// (`entered`), Threads' search opening where Threads stood (`Found`), or On turned to
+// another tab, whose name comes into sight where the strip overflows
+// (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
+// tell what is new.
+
+
+
+
+
+
+export const shownAnew = (panel                               ) =>
+  UiAtom.share(
+    Atom.make((get)            => {
+      const props = get(panel);
+      const entry = props.stage?.entry ?? null;
+      const searching = threadsSearching(props);
+      const tab = currentTab(props);
+      const last = Option.getOrNull(get.self           ());
+      if (
+        last?.searching === searching &&
+        last.tab === tab &&
+        Equal.equals(last.entry, entry)
+      )
+        return last;
+      const lands =
+        entry && !Equal.equals(entry, last?.entry)
+          ? FloatingPanelMessage.Entered()
+          : searching && last?.searching === false
+            ? FloatingPanelMessage.Found()
+            : tab !== null && tab !== last?.tab
+              ? FloatingPanelMessage.ShownTab({ tab })
+              : undefined;
+      return { entry, searching, tab, lands };
+    }),
+    { name: "FloatingPanel.shown" },
+  );
+export const FloatingPanelView = (
+  panel                                                            ,
+  shown                              ,
+) =>
+  Html.component({
+    name: "FloatingPanelView",
+    props: Schema.Struct({}),
+    model: FloatingPanelModel,
+    message: FloatingPanelMessage,
+    reads: {
+      panel,
+      shown: { provider: shown, onChange: ({ lands }) => lands },
+      // The keys that run the panel's own commands now, which it names to assistive
+      // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
+      panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
+      comment: CommentSeat,
+      seat: PanelSeat,
     },
-    // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
-    // search, `/` or its press opens, stands once the panel's answer to the press draws
-    // it, and the view lands in its field as that draw commits (`onPropsChange`);
-    // closing it hands the user to the list (floating-panel.js, `closeThreadSearch`).
-    Found: ($) =>
-      $.props.searchMode
-        ? $.run(HtmlCommand.focus(SearchRef, noop))
-        : $.emit(FloatingPanelEvents.PressedFind()),
-    ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
-    ShownTab: ($, { tab }) => $.run(revealTab(tab)),
-    Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
-    // A press of Threads' notice settles the list, which then draws the rows it held
-    // (`SettleThreads`). The press carries the user into the list where they stood on
-    // the notice, or in the list's walk, since the arrows walk from focus there; a press
-    // from elsewhere, as a pointer's while the caret is in the field, leaves focus where
-    // it is. The view hears the settle's end (`Settled`) once the props that show those
-    // rows have reached it.
-    PressedJoined: ($) => {
-      const notice = $.props.joinedNotice;
-      if (!notice) return $.model;
-      const { focus } = $.model;
-      const { stops } = panelWalkModel($.props.stage, $.props.searchMode);
-      const carried = focus.notice || standsInList(stops, focus);
-      const { keys, inResolved } = notice;
-      return $.run(
-        SettleThreads.make({ inResolved }).pipe(
-          Command.as(FloatingPanelMessage.Settled({ keys, carried })),
-        ),
-      );
-    },
-    // The first row the notice named, in the list's order, comes into sight once the
-    // draw that shows it has committed, and the user lands on it where the press carried
-    // them into the list, or on the search's field while a search holds the list;
-    // otherwise the walk stands on it and focus stays.
-    Settled: ($, { keys, carried }) => {
-      const stage = $.props.stage;
-      if (stage?.body.kind !== "threads") return $.model;
-      const named = new Set(keys);
-      const { stops } = threadsWalkStops(stage.body.props);
-      const first = stops.find((key) => named.has(key));
-      if (first === undefined) return $.model;
-      const seen = HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, {
-        block: "nearest",
-      });
-      if (!carried) return $.evolve({ walkTo: first }).run(seen);
-      return $.run(seen).run(
-        isListSearch($.props.searchMode)
-          ? LandInListSearch.make({})
-          : HtmlCommand.focus(PanelRowAnyRef.at(first), noop),
-      );
-    },
-    Entered: ($) => {
-      const stage = $.props.stage;
-      const back = stage?.entry?.back;
-      const active = currentTab($.props);
-      const after = active === null ? null : revealTab(active);
-      if (stage?.entry && back) {
-        const step = $.run(returned(stage, $.props.searchMode, stage.entry, back));
-        return after ? step.run(after) : step;
-      }
-      const landing = stage && entered(stage, $.props.searchMode);
-      if (!landing) return after ? $.run(after) : $.model;
-      if (landing.at === "control") {
-        const step = $.run(LandOnFirstControl.make({}));
-        return after ? step.run(after) : step;
-      }
-      const focus =
-        landing.at === "search"
-          ? HtmlCommand.focus(SearchRef, noop)
-          : landing.at === "view"
-            ? HtmlCommand.focus(ViewRef, noop)
-            : HtmlCommand.focus(PanelRowAnyRef.at(landing.at), noop);
-      const step =
-        landing.reveal === null
-          ? $.run(focus)
-          : $.run(focus).run(
-              HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
-                block: "nearest",
-              }),
+  }).make({
+    init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
+    subscriptions: () => [HearOutside],
+    update: {
+      // What happened outside the view lands the user where it says (`PanelAct`).
+      Acted: ($, { act }) => {
+        const { stage, searchMode } = $.reads.panel;
+        switch (act._tag) {
+          case "PageFieldAsked":
+            return stage?.route === "thread" || searchMode
+              ? $.model
+              : $.run(LandInPageField.make({}));
+          case "ItemFolded":
+            return $.run(LandOnLine.make({ key: act.key }));
+          case "TaskShown":
+            return $.run(
+              act.press
+                ? HtmlCommand.focus(ViewRef, noop)
+                : HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), ({ found }) =>
+                    found ? Component.noop : FloatingPanelMessage.Missed(),
+                  ),
             );
-      return after ? step.run(after) : step;
-    },
-    Emit: ($, { event }) =>
-      event._tag === "OnListEvent" && event.event._tag === "PressedPlanOnMe"
-        ? $.emit(event).run(HtmlCommand.focus(TabRef.at("user"), noop))
-        : $.emit(event),
-    // The field is a controlled input bound to `props.query`. Typing changes the
-    // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
-    // writes no Model: a render here would write the props' earlier words over the
-    // letter just typed before the props that carry it arrive.
-    UpdatedQuery: ($, { value }) => $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
-    Walked: ($, { binding, from }) => {
-      const { stops, versionFor } = panelWalkModel($.props.stage, $.props.searchMode);
-      const current = from !== null ? (versionFor.get(from) ?? from) : null;
-      const target = walkTarget(stops, current, binding);
-      if (target === undefined) return $.model;
-      return $.run(LandOnStop.make({ key: target }));
-    },
-    SwitchedVersionColumn: ($, { direction, from }) => {
-      const { compareFor, versionFor } = panelWalkModel(
-        $.props.stage,
-        $.props.searchMode,
-      );
-      const target =
-        direction === "forward" ? compareFor.get(from) : versionFor.get(from);
-      if (target === undefined) return $.model;
-      return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
-    },
-    SteppedTab: ($, { direction, fromTab }) => {
-      const tabs = $.props.controls?.tabs;
-      if (!tabs?.length) return $.model;
-      const from = fromTab ?? tabs.find((tab) => tab.current)?.id ?? null;
-      if (from === null) return $.model;
-      const at = tabs.findIndex((tab) => tab.id === from);
-      const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
-      if (to === undefined) return $.model;
-      const emitted = $.emit(
-        FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
-      );
-      return fromTab !== null
-        ? emitted.run(HtmlCommand.focus(TabRef.at(to), noop))
-        : emitted;
-    },
-    SteppedSearch: ($, { direction }) => {
-      if (!isListSearch($.props.searchMode)) return $.model;
-      const stops = searchOptionKeys($.props.stage, $.props.searchMode);
-      if (!stops.length) return $.model;
-      const current = activeSearchKey($.props, $.model, stops);
-      const at = current === null ? -1 : stops.indexOf(current);
-      const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
-      if (next === undefined) return $.model;
-      return $.evolve({
-        searchSelection: {
-          key: next,
-          mode: $.props.searchMode,
-          openingKey: $.props.stage?.openingKey ?? null,
-          queryEdit: $.props.queryEdit,
-        },
-      }).run(
-        HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, { block: "nearest" }),
-      );
-    },
-    Focused: ($, { at }) =>
-      Equal.equals(at, $.model.focus)
-        ? $.model
-        : $.evolve({ focus: () => at, walkTo: null }),
-    OpenedMatch: ($, { binding }) => {
-      const { stage, searchMode } = $.props;
-      const active = activeSearchKey(
-        $.props,
-        $.model,
-        searchOptionKeys(stage, searchMode),
-      );
-      if (active === null) return $.model;
-      const row =
-        stage?.body.kind === "menu"
-          ? stage.body.props.rows.find(({ key }) => key === active)
-          : undefined;
-      return row?.kind === "control"
-        ? $.emit(
-            FloatingPanelEvents.MenuEvent({
-              event: MenuViewEvents.PressedControl({ key: row.row, binding }),
-            }),
-          )
-        : // Enter in a list's search opens the match the combobox names, as a click on
-          // it does. A menu row that runs a page command asks for it with the key, so
-          // its owner says the command ran under Enter
-          // (`MenuViewEvents.PressedControl`); any other row's click runs no command.
-          $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
-    },
-    OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),
-    AskedOfThread: ($, { command }) => {
-      const { threadHead = null, threadId = null } = $.props.head ?? {};
-      switch (command) {
-        case "thread.primary":
-          return $.run(EnterReply.make({}));
-        case "thread.resolution.already-resolved":
-          return $.props.stage?.threadId
-            ? $.run(SayResolved.make({ thread: $.props.stage.threadId }))
-            : $.model;
-        case "thread.move":
-          return $.emit(FloatingPanelEvents.PressedShowOnPage());
-        case "thread.news":
-          return threadHead?.news && threadId !== null
-            ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
-            : $.model;
-        // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a press of
-        // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
-        default: {
-          const press =
-            threadHead?.resolution &&
-            resolutionPress($.props, threadHead.resolution.reopen);
-          return press ? $.run(press) : $.model;
+          case "PutAway":
+            return stage && stage.route !== "thread"
+              ? $.run(
+                  returned(
+                    stage,
+                    searchMode,
+                    { coarse: act.coarse, stood: act.from },
+                    {
+                      row: act.row,
+                      left: null,
+                      rowTop: act.rowTop,
+                      scroll: act.scroll,
+                    },
+                  ),
+                )
+              : $.model;
         }
-      }
+      },
+      // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
+      // search, `/` or its press opens, stands once the panel's answer to the press draws
+      // it, and the view lands in its field as that draw commits (`shownAnew`);
+      // closing it hands the user to the list (panel-nav.js, `closeThreadSearch`).
+      Found: ($) =>
+        $.run(
+          $.reads.panel.searchMode
+            ? HtmlCommand.focus(SearchRef, noop)
+            : FindThreads.make(),
+        ),
+      ShownTab: ($, { tab }) => $.run(revealTab(tab)),
+      Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
+      // A press of Threads' notice settles the list, which then draws the rows it held
+      // (`SettleThreads`). The press carries the user into the list where they stood on
+      // the notice, or in the list's walk, since the arrows walk from focus there; a press
+      // from elsewhere, as a pointer's while the caret is in the field, leaves focus where
+      // it is. The view hears the settle's end (`Settled`) once the props that show those
+      // rows have reached it.
+      PressedJoined: ($) => {
+        const notice = $.reads.panel.joinedNotice;
+        if (!notice) return $.model;
+        const { focus } = $.model;
+        const { stops } = panelWalkModel($.reads.panel.stage, $.reads.panel.searchMode);
+        const carried = focus.notice || standsInList(stops, focus);
+        const { keys, inResolved } = notice;
+        return $.run(
+          SettleThreads.make({ inResolved }).pipe(
+            Command.as(FloatingPanelMessage.Settled({ keys, carried })),
+          ),
+        );
+      },
+      // The first row the notice named, in the list's order, comes into sight once the
+      // draw that shows it has committed, and the user lands on it where the press carried
+      // them into the list, or on the search's field while a search holds the list;
+      // otherwise the walk stands on it and focus stays.
+      Settled: ($, { keys, carried }) => {
+        const stage = $.reads.panel.stage;
+        if (stage?.body.kind !== "threads") return $.model;
+        const named = new Set(keys);
+        const { stops } = threadsWalkStops(stage.body.props);
+        const first = stops.find((key) => named.has(key));
+        if (first === undefined) return $.model;
+        const seen = HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, {
+          block: "nearest",
+        });
+        if (!carried) return $.evolve({ walkTo: first }).run(seen);
+        return $.run(seen).run(
+          isListSearch($.reads.panel.searchMode)
+            ? LandInListSearch.make({})
+            : HtmlCommand.focus(PanelRowAnyRef.at(first), noop),
+        );
+      },
+      Entered: ($) => {
+        const stage = $.reads.panel.stage;
+        const back = stage?.entry?.back;
+        const active = currentTab($.reads.panel);
+        const after = active === null ? null : revealTab(active);
+        if (stage?.entry && back) {
+          const step = $.run(
+            returned(stage, $.reads.panel.searchMode, stage.entry, back),
+          );
+          return after ? step.run(after) : step;
+        }
+        const landing = stage && entered(stage, $.reads.panel.searchMode);
+        if (!landing) return after ? $.run(after) : $.model;
+        if (landing.at === "control") {
+          const step = $.run(LandOnFirstControl.make({}));
+          return after ? step.run(after) : step;
+        }
+        const focus =
+          landing.at === "search"
+            ? HtmlCommand.focus(SearchRef, noop)
+            : landing.at === "view"
+              ? HtmlCommand.focus(ViewRef, noop)
+              : HtmlCommand.focus(PanelRowAnyRef.at(landing.at), noop);
+        const step =
+          landing.reveal === null
+            ? $.run(focus)
+            : $.run(focus).run(
+                HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
+                  block: "nearest",
+                }),
+              );
+        return after ? step.run(after) : step;
+      },
+      // A turn from a step of the plan that waits on the user keeps them on the tab it
+      // turns to.
+      TurnedTab: ($, { tab }) =>
+        $.run(TurnTab.make({ tab, enters: false })).run(
+          HtmlCommand.focus(TabRef.at(tab), noop),
+        ),
+      // The field is a controlled input bound to `props.query`. Typing changes the
+      // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
+      // writes no Model: a render here would write the props' earlier words over the
+      // letter just typed before the props that carry it arrive.
+      // Words typed while the page's search stands are select mode's to find
+      // (`SearchPage`); any other search's are the panel's query.
+      UpdatedQuery: ($, { value }) =>
+        $.reads.panel.searchMode === "page"
+          ? $.run(SearchPage.make({ value }))
+          : $.run(SetQuery.make({ value })),
+      // The page's search takes the field afresh, its words cleared, and lands the user
+      // in it once the draw naming the search has committed.
+      SearchAsked: ($) =>
+        $.run(ClearSearch.make({})).run(HtmlCommand.focus(SearchRef, noop)),
+      Walked: ($, { binding, from }) => {
+        const { stops, versionFor } = panelWalkModel(
+          $.reads.panel.stage,
+          $.reads.panel.searchMode,
+        );
+        const current = from !== null ? (versionFor.get(from) ?? from) : null;
+        const target = walkTarget(stops, current, binding);
+        if (target === undefined) return $.model;
+        return $.run(LandOnStop.make({ key: target }));
+      },
+      SwitchedVersionColumn: ($, { direction, from }) => {
+        const { compareFor, versionFor } = panelWalkModel(
+          $.reads.panel.stage,
+          $.reads.panel.searchMode,
+        );
+        const target =
+          direction === "forward" ? compareFor.get(from) : versionFor.get(from);
+        if (target === undefined) return $.model;
+        return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
+      },
+      SteppedTab: ($, { direction, fromTab }) => {
+        const tabs = $.reads.panel.controls?.tabs;
+        if (!tabs?.length) return $.model;
+        const from = fromTab ?? tabs.find((tab) => tab.current)?.id ?? null;
+        if (from === null) return $.model;
+        const at = tabs.findIndex((tab) => tab.id === from);
+        const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
+        if (to === undefined) return $.model;
+        const turned = $.run(TurnTab.make({ tab: to, enters: fromTab === null }));
+        return fromTab !== null
+          ? turned.run(HtmlCommand.focus(TabRef.at(to), noop))
+          : turned;
+      },
+      SteppedSearch: ($, { direction }) => {
+        if (!isListSearch($.reads.panel.searchMode)) return $.model;
+        const stops = searchOptionKeys($.reads.panel.stage, $.reads.panel.searchMode);
+        if (!stops.length) return $.model;
+        const current = activeSearchKey($.reads.panel, $.model, stops);
+        const at = current === null ? -1 : stops.indexOf(current);
+        const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
+        if (next === undefined) return $.model;
+        return $.evolve({
+          searchSelection: {
+            key: next,
+            mode: $.reads.panel.searchMode,
+            openingKey: $.reads.panel.stage?.openingKey ?? null,
+            queryEdit: $.reads.panel.queryEdit,
+          },
+        }).run(
+          HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, {
+            block: "nearest",
+          }),
+        );
+      },
+      Focused: ($, { at }) =>
+        Equal.equals(at, $.model.focus)
+          ? $.model
+          : $.evolve({ focus: () => at, walkTo: null }),
+      OpenedMatch: ($, { binding }) => {
+        const { stage, searchMode } = $.reads.panel;
+        const active = activeSearchKey(
+          $.reads.panel,
+          $.model,
+          searchOptionKeys(stage, searchMode),
+        );
+        if (active === null) return $.model;
+        const press =
+          stage?.body.kind === "menu"
+            ? stage.body.props.rows.find(({ key }) => key === active)?.press
+            : undefined;
+        // Enter in a list's search opens the match the combobox names, as a click on it
+        // does. A menu row that runs a page command asks for it with the key, so its
+        // owner says the command ran under Enter (`PressedControl`); any other row's
+        // click runs no command.
+        return press?._tag === "PressedControl"
+          ? $.run(PressControl.make({ key: press.key, binding }))
+          : $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
+      },
+      AskedOfThread: ($, { command }) => {
+        const { thread } = $.reads.panel;
+        if (command === "thread.primary") return $.run(EnterReply.make({}));
+        if (!thread) return $.model;
+        switch (command) {
+          case "thread.resolution.already-resolved":
+            return $.run(SayResolved.make({ thread: thread.id }));
+          case "thread.move":
+            return $.run(ShowThreadOnPage.make());
+          case "thread.news":
+            return thread.controls?.news
+              ? $.run(ShowNews.make({ thread: thread.id }))
+              : $.model;
+          // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a
+          // press of a card's resolution does (records/thread/card.ts, `ResolutionPress`).
+          default: {
+            const { resolution = null } = thread.controls ?? {};
+            const press = resolution && resolutionPress(thread, resolution.reopen);
+            return press ? $.run(press) : $.model;
+          }
+        }
+      },
+      PressedReopen: ($) => {
+        const press = resolutionPress($.reads.panel.thread, true);
+        return press ? $.run(press) : $.model;
+      },
+      Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
+      // What each press in the panel's views does (presses.js).
+      PressedBack: ($) => $.run(GoBack.make()),
+      PressedClose: ($) => $.run(ClosePanel.make()),
+      PressedShowOnPage: ($) => $.run(ShowThreadOnPage.make()),
+      PressedNextUnread: ($, { thread }) => $.run(NextUnread.make({ thread })),
+      PressedNews: ($, { thread }) => $.run(ShowNews.make({ thread })),
+      OfferedUnread: ($) => $.run(OfferUnread.make()),
+      ToggledExpand: ($) => $.run(ToggleExpand.make()),
+      PressedExit: ($) => $.run(PressExit.make()),
+      PressedLeaf: ($) => $.run(PressLeaf.make()),
+      PressedKey: ($, { command }) => $.run(PressPanelKey.make({ command })),
+      PressedMinimize: ($) => $.run(Fold.make()),
+      PressedTab: ($, { tab }) => $.run(TurnTab.make({ tab, enters: false })),
+      SelectedArrangement: ($, { value }) => $.run(Arrange.make({ value })),
+      ToggledFind: ($) => $.run(ToggleFind.make()),
+      PressedErrors: ($) => $.run(OpenErrors.make()),
+      PressedGroup: ($, { name }) => $.run(OpenGroup.make({ name })),
+      PressedControl: ($, { key, binding }) =>
+        $.run(PressControl.make({ key, binding })),
+      Copied: ($) => $.run(CopyDone.make()),
+      CopyRefused: ($) => $.run(RefuseCopy.make()),
+      PressedFindCommands: ($, { query }) => $.run(FindCommands.make({ query })),
+      PressedAskAgent: ($, { words }) => $.run(AskAgent.make({ words })),
+      PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
+      PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
+      ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),
+      PressedVersion: ($, { revision, current, active }) =>
+        $.run(ShowVersion.make({ revision, current, active })),
+      PressedLatest: ($) => $.run(ShowLatest.make()),
+      PressedCompare: ($, { revision }) => $.run(CompareVersion.make({ revision })),
+      PressedError: ($, { id }) => $.run(PressError.make({ id })),
+      DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
+      ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),
+      PressedComment: ($, { key, target }) =>
+        $.run(CommentOnItem.make({ key, target })),
+      PressedShow: ($, { key }) => $.run(ShowItem.make({ key })),
+      PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
+      PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),
+      PageEdited: ($, { value }) => $.run(SavePageWords.make({ value })),
+      PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
+      PressedSave: ($) => $.run(SavePage.make()),
+      PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedReady: ($) => $.run(TakeLatest.make()),
+      PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
+      ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
+      ReplyEditLast: ($, { id }) => $.run(EditLastReply.make({ id })),
     },
-    PressedReopen: ($) => {
-      const press = resolutionPress($.props, true);
-      return press ? $.run(press) : $.model;
-    },
-    Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
-  },
-  view: (h, model) => {
-    const props = h.props;
-    const {
-      head,
-      stage,
-      controls,
-      expanded,
-      searchMode,
-      query,
-      mode,
-      exit,
-      leaf,
-      badges,
-      peek,
-      callbacks,
-    } = props;
-    const headThreadId = head?.threadId ?? null;
-    const searchLabel = `Search ${searchMode}`;
-    const roomLabel = expanded ? "Less room to write" : "More room to write";
-    const walkModel = panelWalkModel(stage, searchMode);
-    const menuSearching = searchMode === "menu";
-    const listSearching = isListSearch(searchMode);
-    const pageSearching = searchMode === "page";
-    const optionKeys = searchOptionKeys(stage, searchMode);
-    const activeKey = activeSearchKey(props, model, optionKeys);
-    const field = h.input
-      .ref(SearchRef)
-      .attr("type", "search")
-      .attr("role", listSearching ? "combobox" : undefined)
-      .attr("aria-autocomplete", listSearching ? "list" : undefined)
-      .attr("aria-expanded", listSearching ? "true" : undefined)
-      .attr("aria-haspopup", listSearching ? "listbox" : undefined)
-      .class(
-        pageSearching
-          ? "lf-fp-search lf-page-search-box lf-search-input"
-          : "lf-fp-search lf-search-input",
-      )
-      .attr("name", pageSearching ? "page-search" : "thread-search")
-      .attr("placeholder", props.searchPrompt)
-      .attr("data-lf-voice", "leaf")
-      .attr("aria-label", pageSearching ? "Search page text" : searchLabel)
-      .attr("maxlength", pageSearching ? "160" : undefined)
-      .attr("autocomplete", "off")
-      .attr("spellcheck", "false")
-      .attr(
-        "data-lf-command",
-        menuSearching
-          ? "panel.floating.menu.find"
-          : searchMode === "threads"
-            ? "panel.floating.threads.find"
-            : undefined,
-      )
-      .on("input", ({ value }) => FloatingPanelMessage.UpdatedQuery({ value }))
-      .on(
-        "keydown",
-        (key) =>
-          listSearching &&
-          activeKey !== null &&
-          key.key === "Enter" &&
-          !key.shift &&
-          !key.ctrl &&
-          !key.alt &&
-          !key.meta &&
-          !key.composing &&
-          !key.repeat
-            ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
-            : undefined,
-        { preventDefault: true },
-      )
-      .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
-      .onMount(PanelSearchField({ listSearching, activeKey }));
-    // The picker takes edits as they are typed. Its published search query is trimmed
-    // for matching, so writing it back would erase a space before the next word.
-    const searchField = ScopeKeys(h, {
-      key: "search",
-      props: { scope: SEARCH_SCOPE },
-      view: (keys) => keys.control(pageSearching ? field : field.value(query)),
-    });
+    view: (h, model) => {
+      const props = h.reads.panel;
+      const {
+        head,
+        stage,
+        controls,
+        expanded,
+        searchMode,
+        query,
+        mode,
+        exit,
+        leaf,
+        badges,
+        peek,
+        callbacks,
+      } = props;
+      const searchLabel = `Search ${searchMode}`;
+      const roomLabel = expanded ? "Less room to write" : "More room to write";
+      const walkModel = panelWalkModel(stage, searchMode);
+      const menuSearching = searchMode === "menu";
+      const listSearching = isListSearch(searchMode);
+      const pageSearching = searchMode === "page";
+      const optionKeys = searchOptionKeys(stage, searchMode);
+      const activeKey = activeSearchKey(props, model, optionKeys);
+      const field = h.input
+        .ref(SearchRef)
+        .attr("type", "search")
+        .attr("role", listSearching ? "combobox" : undefined)
+        .attr("aria-autocomplete", listSearching ? "list" : undefined)
+        .attr("aria-expanded", listSearching ? "true" : undefined)
+        .attr("aria-haspopup", listSearching ? "listbox" : undefined)
+        .class(
+          pageSearching
+            ? "lf-fp-search lf-page-search-box lf-search-input"
+            : "lf-fp-search lf-search-input",
+        )
+        .attr("name", pageSearching ? "page-search" : "thread-search")
+        .attr("placeholder", "Find…")
+        .attr("data-lf-voice", "leaf")
+        .attr("aria-label", pageSearching ? "Search page text" : searchLabel)
+        .attr("maxlength", pageSearching ? "160" : undefined)
+        .attr("autocomplete", "off")
+        .attr("spellcheck", "false")
+        .attr(
+          "data-lf-command",
+          menuSearching
+            ? "panel.floating.menu.find"
+            : searchMode === "threads"
+              ? "panel.floating.threads.find"
+              : undefined,
+        )
+        .on("input", ({ value }) => FloatingPanelMessage.UpdatedQuery({ value }))
+        .on(
+          "keydown",
+          (key) =>
+            listSearching &&
+            activeKey !== null &&
+            key.key === "Enter" &&
+            !key.shift &&
+            !key.ctrl &&
+            !key.alt &&
+            !key.meta &&
+            !key.composing &&
+            !key.repeat
+              ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
+              : undefined,
+          { preventDefault: true },
+        )
+        .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
+        .onMount(PanelSearchField({ searchMode, activeKey }));
+      // The picker takes edits as they are typed. Its published search query is trimmed
+      // for matching, so writing it back would erase a space before the next word.
+      const searchField = ScopeKeys(h, {
+        key: "search",
+        props: { scope: SEARCH_SCOPE },
+        view: (keys) => keys.control(pageSearching ? field : field.value(query)),
+      });
 
-    const stageEl = h.div
-      .key("stage")
-      .class("lf-fp-stage")
-      .attr("data-lf-focus-face", "over")
-      .children(
-        stage
-          ? ReadingRegions(h, {
-              key: stage.openingKey,
-              // Each kind of view the stage draws asks for what its own parts need.
-              view: (
-                regions,
-
-
-
-              ) =>
-                stageView(
-                  h,
-                  stage,
-                  callbacks,
-                  { mode: searchMode, selectedKey: activeKey },
+      const stageEl = h.div
+        .key("stage")
+        .class("lf-fp-stage")
+        .attr("data-lf-focus-face", "over")
+        .children(
+          stage
+            ? ReadingRegions(h, {
+                key: stage.viewKey,
+                // Each kind of view the stage draws asks for what its own parts need.
+                view: (
                   regions,
-                ),
-            })
-          : null,
-      );
-    const thread = threadScope(props);
-    const search = searchScope(props, optionKeys);
-    const asked = {
-      Pressed: ({ command }                     ) =>
-        FloatingPanelMessage.AskedOfThread({ command }),
-    };
-    const boxes = props.field;
-    const editors = h.div
-      .class("lf-fp-editors")
-      .ref(EditorsRef)
-      // A thread's reply is a box in the thread, so it stands in the question the thread
-      // asks and leaves for the thread by its own Escape.
-      .attr(KEY_SCOPE, thread ? (stage?.question ?? undefined) : undefined)
-      .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
-    // When flipped below a seat in a top header, place the comment row and list controls
-    // first in both DOM and paint order so they stay pinned to the fixed top edge and
-    // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
-    // Keep the row first when no view stands open so closing a view on field focus does
-    // not reorder the row in DOM and blur `leaf-text`.
-    const invert = props.flipped && stage?.route !== "thread";
-    const orderInner =       (opened   , row   ) =>
-      invert ? [row, opened] : [opened, row];
-    return h
-      .el("leaf-floating-panel")
-      .attrs({
-        class: "lf-ui lf-floating-panel",
-        part: "panel",
-        role: "region",
-        "aria-label": "Leaf",
-        "data-lf-rest": props.rest,
-        "data-lf-anchored": h.reads.seat !== null ? "" : undefined,
-        "data-lf-flipped": props.flipped ? "" : undefined,
-        "data-lf-open": stage?.route ?? undefined,
-        "data-lf-search": searchMode || undefined,
-        "data-lf-expanded": expanded ? "" : undefined,
-        "data-lf-long": props.long ? "" : undefined,
-        "data-lf-offers": props.offers ? "" : undefined,
-        "data-lf-tone": leaf.tone || undefined,
-        "data-lf-asks": props.asks ? "" : undefined,
-        "data-lf-cleared": badges.cleared ? "" : undefined,
-        "data-lf-corner": props.corner ? "" : undefined,
-        "data-lf-unfocused": props.unfocused ? "" : undefined,
-        [KEY_SCOPE]: "panel",
-        "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
-      })
-      .onMount(PanelFocus({}))
-      .children(
-        h.div
-          .key("card")
-          .class("lf-fp-card")
-          .onMount(
-            PanelWalk({
-              openingKey: stage?.openingKey ?? null,
-              walkable: walkModel.stops.length > 0,
-              rovingKeys: walkModel.rovingKeys,
-              defaultAtKey: walkModel.defaultAtKey,
-              walkTo: model.walkTo,
-            }),
-          )
-          .children(
-            h.div.class("lf-fp-inner").children(
-              orderInner(
-                h.div
-                  .key("opened")
-                  .class("lf-fp-opened")
-                  .attr("data-lf-resolved", props.resolved ? "" : undefined)
-                  .children(
-                    ((headEl, controlsEl) =>
-                      invert
-                        ? [controlsEl, headEl, stageEl]
-                        : [headEl, stageEl, controlsEl])(
-                      h.div
-                        .key("head")
-                        .class("lf-fp-head")
-                        .attr("data-lf-thread", headThreadId ?? undefined)
-                        .attr(
-                          "data-lf-thread-view",
-                          headThreadId !== null ? "" : undefined,
-                        )
-                        .attr(
-                          KEY_SCOPE,
-                          headThreadId !== null
-                            ? drawingScopes(PANEL_THREAD_SCOPES, head?.question ?? null)
-                            : undefined,
-                        )
-                        .children(
-                          head ? headView(h, head, expanded) : [],
-                          props.joinedNotice
-                            ? h.span
-                                .key("joined")
-                                .class("lf-fp-joined")
-                                .children(
-                                  headNewsView(
-                                    h,
-                                    props.joinedNotice,
-                                    FloatingPanelMessage.PressedJoined(),
-                                    { key: "joined", lands: false },
-                                  ),
+
+
+
+                ) =>
+                  stageView(
+                    h,
+                    stage,
+                    props.thread,
+                    callbacks,
+                    { mode: searchMode, selectedKey: activeKey },
+                    regions,
+                  ),
+              })
+            : null,
+        );
+      const thread = threadScope(props);
+      const search = searchScope(props, optionKeys);
+      const asked = {
+        Pressed: ({ command }                     ) =>
+          FloatingPanelMessage.AskedOfThread({ command }),
+      };
+      const boxes = props.field;
+      const editors = h.div
+        .class("lf-fp-editors")
+        .ref(EditorsRef)
+        // A thread's reply is a box in the thread, so it stands in the question the thread
+        // asks and leaves for the thread by its own Escape.
+        .attr(KEY_SCOPE, props.thread?.question ?? undefined)
+        .children(boxes ? fieldBox(h, boxes) : null);
+      // When flipped below a seat in a top header, place the comment row and list controls
+      // first in both DOM and paint order so they stay pinned to the fixed top edge and
+      // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
+      // Keep the row first when no view stands open so closing a view on field focus does
+      // not reorder the row in DOM and blur `leaf-text`.
+      const invert = props.flipped && stage?.route !== "thread";
+      const orderInner =       (opened   , row   ) =>
+        invert ? [row, opened] : [opened, row];
+      return h
+        .el("leaf-floating-panel")
+        .attrs({
+          class: "lf-ui lf-floating-panel",
+          part: "panel",
+          role: "region",
+          "aria-label": "Leaf",
+          "data-lf-rest": props.rest,
+          "data-lf-anchored": h.reads.seat !== null ? "" : undefined,
+          "data-lf-flipped": props.flipped ? "" : undefined,
+          "data-lf-open": stage?.route ?? undefined,
+          "data-lf-search": searchMode || undefined,
+          "data-lf-expanded": expanded ? "" : undefined,
+          "data-lf-long": props.long ? "" : undefined,
+          "data-lf-offers": props.offers ? "" : undefined,
+          "data-lf-tone": leaf.tone || undefined,
+          "data-lf-asks": props.asks ? "" : undefined,
+          "data-lf-cleared": badges.cleared ? "" : undefined,
+          "data-lf-corner": props.corner ? "" : undefined,
+          "data-lf-unfocused": props.unfocused ? "" : undefined,
+          [KEY_SCOPE]: "panel",
+          "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
+        })
+        .onMount(PanelFocus({}))
+        .children(
+          h.div
+            .key("card")
+            .class("lf-fp-card")
+            .onMount(
+              PanelWalk({
+                viewKey: stage?.viewKey ?? null,
+                walkable: walkModel.stops.length > 0,
+                rovingKeys: walkModel.rovingKeys,
+                defaultAtKey: walkModel.defaultAtKey,
+                walkTo: model.walkTo,
+              }),
+            )
+            .children(
+              h.div.class("lf-fp-inner").children(
+                orderInner(
+                  h.div
+                    .key("opened")
+                    .class("lf-fp-opened")
+                    .attr(
+                      "data-lf-resolved",
+                      props.thread?.controls?.resolved ? "" : undefined,
+                    )
+                    .children(
+                      ((headEl, controlsEl) =>
+                        invert
+                          ? [controlsEl, headEl, stageEl]
+                          : [headEl, stageEl, controlsEl])(
+                        h.div
+                          .key("head")
+                          .class("lf-fp-head")
+                          .attrs(standsForThread(props.thread) ?? {})
+                          .children(
+                            head
+                              ? headView(
+                                  h,
+                                  head,
+                                  props.thread,
+                                  expanded,
+                                  controls === null,
+                                  boxes?.ready ?? null,
                                 )
+                              : [],
+                            props.joinedNotice
+                              ? h.span
+                                  .key("joined")
+                                  .class("lf-fp-joined")
+                                  .children(
+                                    headNewsView(
+                                      h,
+                                      props.joinedNotice,
+                                      FloatingPanelMessage.PressedJoined(),
+                                      { key: "joined", lands: false },
+                                    ),
+                                  )
+                              : null,
+                          ),
+                        h.div
+                          .key("controls")
+                          .class("lf-fp-controls")
+                          .attr("hidden", controls === null ? "" : undefined)
+                          .children(controls ? controlsView(h, controls) : []),
+                      ),
+                    ),
+                  h.div
+                    .key("row")
+                    .class("lf-fp-row")
+                    .children(
+                      boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
+                      h.div
+                        .key("field")
+                        .class("lf-fp-field")
+                        .attr("data-lf-focus-face", "over")
+                        .children(
+                          editors,
+                          h.div
+                            .class(
+                              `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
+                            )
+                            .attr("role", "search")
+                            .attr("aria-label", searchMode ? searchLabel : undefined)
+                            .children(searchField),
+                          h.span
+                            .class("lf-fp-mode")
+                            .attr("hidden", mode === null ? "" : undefined)
+                            .attr(
+                              "aria-label",
+                              mode?.kind === "search" ? searchLabel : undefined,
+                            )
+                            .attr(
+                              "title",
+                              mode?.kind === "search"
+                                ? searchLabel
+                                : (props.modePreview ?? undefined),
+                            )
+                            .children(modeContent(h, mode)),
+                          h.div
+                            .class("lf-fp-actions")
+                            .attr("hidden", searchMode === "page" ? undefined : "")
+                            .children(
+                              searchMode === "page"
+                                ? PageMatchCount(h, { key: "count", props: {} })
+                                : null,
+                              PageMatchSteps(h, { key: "steps", props: {} }),
+                            ),
+                        ),
+                      // The anchored comment box's home on a page that draws its own
+                      // annotations (`data-annotations="page"`), where the page gives the box
+                      // no seat of its own and no widget's outlet draws it
+                      // (annotations/composing/box.js). While its anchored comment box is open it
+                      // stands in the field's place, as each destination's own editor does
+                      // there: its words go to a new thread on the passage it quotes, which
+                      // the box says. The field comes back when the box closes, while a view
+                      // is open above the row, whose field it is, and while the field quotes
+                      // words selected on the page, which a press there comments on. Which of
+                      // the two shows is the stylesheet's reading of the anchored comment box's own open
+                      // state and the row's `data-lf-offers` (floating-panel.css), so the box
+                      // seated in the page, or put away, moves nothing here. Rejected: a view
+                      // of its own above the row, which stood a second field over the panel's
+                      // own.
+                      h.div
+                        .key("response")
+                        .class("lf-fp-response")
+                        .children(
+                          h.reads.comment === "panel"
+                            ? AnchoredCommentBox(h, {
+                                key: "comment",
+                                props: { surface: "panel" },
+                              })
                             : null,
                         ),
-                      h.div
-                        .key("controls")
-                        .class("lf-fp-controls")
-                        .attr("hidden", controls === null ? "" : undefined)
-                        .children(controls ? controlsView(h, controls) : []),
+                      exit
+                        ? actionPress(
+                            h,
+                            "symbol",
+                            "lf-fp-exit",
+                            exit.label,
+                            {
+                              action: "close",
+                              key: "exit",
+                            },
+                            (press) =>
+                              press
+                                .disabled(exit.disabled)
+                                .on("mousedown", () => undefined, keepsFocus)
+                                .on("click", FloatingPanelMessage.PressedExit()),
+                          )
+                        : null,
+                      h.reads.seat === null
+                        ? panelLeafView(h, {
+                            leaf,
+                            badges,
+                            onPress: FloatingPanelMessage.PressedLeaf(),
+                          })
+                        : null,
                     ),
-                  ),
-                h.div
-                  .key("row")
-                  .class("lf-fp-row")
-                  .children(
-                    h.div
-                      .key("field")
-                      .class("lf-fp-field")
-                      .attr("data-lf-focus-face", "over")
-                      .children(
-                        editors,
-                        h.div
-                          .class(
-                            `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
-                          )
-                          .attr("role", "search")
-                          .attr("aria-label", searchMode ? searchLabel : undefined)
-                          .children(searchField),
-                        h.span
-                          .class("lf-fp-mode")
-                          .attr("hidden", mode === null ? "" : undefined)
-                          .attr(
-                            "aria-label",
-                            mode?.kind === "search" ? searchLabel : undefined,
-                          )
-                          .attr("title", props.modePreview ?? undefined)
-                          .children(modeContent(h, mode)),
-                        h.div
-                          .class("lf-fp-actions")
-                          .attr("hidden", searchMode === "page" ? undefined : "")
-                          .children(
-                            searchMode === "page"
-                              ? PageMatchCount(h, { key: "count", props: {} })
-                              : null,
-                            PageMatchSteps(h, { key: "steps", props: {} }),
-                          ),
-                      ),
-                    // The anchored comment box's home on a page that draws its own
-                    // annotations (`data-annotations="page"`), where the page gives the box
-                    // no seat of its own and no widget's outlet draws it
-                    // (annotations/composing/anchored-comment-box.js). While its anchored comment box is open it
-                    // stands in the field's place, as each destination's own editor does
-                    // there: its words go to a new thread on the passage it quotes, which
-                    // the box says. The field comes back when the box closes, while a view
-                    // is open above the row, whose field it is, and while the field quotes
-                    // words selected on the page, which a press there comments on. Which of
-                    // the two shows is the stylesheet's reading of the anchored comment box's own open
-                    // state and the row's `data-lf-offers` (floating-panel.css), so the box
-                    // seated in the page, or put away, moves nothing here. Rejected: a view
-                    // of its own above the row, which stood a second field over the panel's
-                    // own.
-                    h.div
-                      .key("response")
-                      .class("lf-fp-response")
-                      .children(
-                        h.reads.comment === "panel"
-                          ? AnchoredCommentBox(h, {
-                              key: "comment",
-                              props: { surface: "panel" },
-                            })
-                          : null,
-                      ),
-                    exit
-                      ? actionPress(
-                          h,
-                          "symbol",
-                          "lf-fp-exit",
-                          exit.label,
-                          {
-                            action: "close",
-                            key: "exit",
-                          },
-                          (press) =>
-                            press
-                              .disabled(exit.disabled)
-                              .on("mousedown", () => undefined, keepsFocus)
-                              .on("click", emit(FloatingPanelEvents.PressedExit())),
-                        )
-                      : null,
-                    h.reads.seat === null
-                      ? panelLeafView(h, {
-                          leaf,
-                          badges,
-                          onPress: emit(FloatingPanelEvents.PressedLeaf()),
-                        })
-                      : null,
-                  ),
+                ),
               ),
             ),
+          h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
+          h.div
+            .key("peek")
+            .class("lf-fp-peek")
+            .attr("data-lf-shown", peek !== null ? "" : undefined)
+            .children(peek === null ? [] : statusNodes(h, peek.words)),
+          actionPress(
+            h,
+            "mark",
+            "lf-fp-minimize",
+            "Fold to the Leaf icon",
+            {
+              action: "minimize",
+              key: "minimize",
+            },
+            (press) =>
+              press
+                .attr("data-lf-corner", "")
+                .attr("tabindex", "-1")
+                .on("click", FloatingPanelMessage.PressedMinimize()),
           ),
-        h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
-        h.div
-          .key("peek")
-          .class("lf-fp-peek")
-          .attr("data-lf-shown", peek !== null ? "" : undefined)
-          .children(peek === null ? [] : statusNodes(h, peek.words, null)),
-        actionPress(
-          h,
-          "mark",
-          "lf-fp-minimize",
-          "Fold to the Leaf icon",
-          {
-            action: "minimize",
-            key: "minimize",
-          },
-          (press) =>
-            press
-              .attr("data-lf-corner", "")
-              .attr("tabindex", "-1")
-              .on("click", emit(FloatingPanelEvents.PressedMinimize())),
-        ),
-        actionPress(
-          h,
-          "mark",
-          "lf-fp-expand",
-          roomLabel,
-          {
-            action: expanded ? "collapse" : "expand",
-            key: "expand",
-          },
-          (press) =>
-            press
-              .attr("data-lf-corner", "")
-              .attr("aria-pressed", expanded ? "true" : "false")
-              .on("mousedown", () => undefined, keepsFocus)
-              .on("click", emit(FloatingPanelEvents.ToggledExpand())),
-        ),
-        KeyScopeRows(h, {
-          key: "keys:panel",
-          props: { scope: panelScope(props, model) },
-          onEmit: { Pressed: panelPressed(props, model) },
-        }),
-        search
-          ? KeyScopeRows(h, {
-              key: "keys:search",
-              props: { scope: search },
-              onEmit: { Pressed: panelPressed(props, model) },
-            })
-          : null,
-        thread
-          ? KeyScopeRows(h, {
-              key: "keys:thread",
-              props: { scope: thread },
-              onEmit: asked,
-            })
-          : null,
-      );
-  },
-});
+          actionPress(
+            h,
+            "mark",
+            "lf-fp-expand",
+            roomLabel,
+            {
+              action: expanded ? "collapse" : "expand",
+              key: "expand",
+            },
+            (press) =>
+              press
+                .attr("data-lf-corner", "")
+                .attr("aria-pressed", expanded ? "true" : "false")
+                .on("mousedown", () => undefined, keepsFocus)
+                .on("click", FloatingPanelMessage.ToggledExpand()),
+          ),
+          props.keys.map((scope) =>
+            KeyScopeRows(h, {
+              key: `keys:${scope.stands}`,
+              props: { scope },
+              onEmit: {
+                Pressed: ({ command }) => FloatingPanelMessage.PressedKey({ command }),
+              },
+            }),
+          ),
+          KeyScopeRows(h, {
+            key: "keys:panel",
+            props: { scope: panelScope(props, model) },
+            onEmit: { Pressed: panelPressed(props, model) },
+          }),
+          search
+            ? KeyScopeRows(h, {
+                key: "keys:search",
+                props: { scope: search },
+                onEmit: { Pressed: panelPressed(props, model) },
+              })
+            : null,
+          thread
+            ? KeyScopeRows(h, {
+                key: "keys:thread",
+                props: { scope: thread },
+                onEmit: asked,
+              })
+            : null,
+        );
+    },
+  });

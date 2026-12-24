@@ -27,17 +27,16 @@ export const threadsBySection = applicationState.select((thread) => {
   }
   return filed;
 }, threadPart);
-// Whether any thread stands open, which the `t` walk's readiness and a Resolve's next
-// step ask (records/thread/folding.js): the open threads' order is the walk's business, and
+// Whether any thread stands open, which a Resolve's next step asks
+// (records/thread/folding.js): the open threads' order is the walk's business, and
 // sorting them for a count cost a sort of every thread per input.
 export const anyOpenThread = (get: AtomRead) =>
   get(threadCollectionAtom).threads.some((thread) => !thread.resolved);
 // What the open threads' list says while it holds none: that there are none once the
-// server's reading is in, or that they can't be had while the server is offline.
+// server's reading is in, or that they couldn't be loaded.
 // Threads' empty text and the `t` walk both say them.
 export const NO_OPEN_THREADS = "No open threads";
-export const THREADS_OFFLINE =
-  "Current threads are unavailable while the server is offline";
+export const THREADS_OFFLINE = "Threads couldn't be loaded";
 
 // The thread a name names in `state`: its key, its id, one of its messages' ids, or this
 // tab's attempt at one (`threadNames`), as the publisher indexed them when the threads

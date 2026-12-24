@@ -11,19 +11,20 @@
    fiber runs in the Layer that owns it, through a `FiberHandle` or `FiberSet` runner
    (`unhandledRunner`).
 
-   A fault is offered to the document's `Faults` queue, named for what failed
-   (`reportFault`), and ServerClient takes each from it in its scope and reports it to
-   the agent (transport/server-client.ts). The queue holds what Leaf meets before
+   Leaf's own code reports a fault it meets by logging its Cause at Error level under a
+   message that says what failed (`Effect.logError`, or `Effect.ignoreCause` given `log`
+   and `message`), from a fiber that runs with this Layer. The logger offers each such
+   log to the document's `Faults` queue, its one writer, and ServerClient takes each
+   from it in its scope and reports it to the agent (transport/server-client.ts). The queue holds what Leaf meets before
    ServerClient starts. Errors the page's own scripts raise reach the window instead,
    where ServerClient and prepaint hear them as they come.
 
    Effect UI fails an instance whose view, update, Command, Subscription or Mount
    throws, as a seat whose subscription calls something that isn't there, draws it
-   blank, and says so only in an Error-level log with the failure's Cause. The logger
-   offers each such log as a fault named for the log's message. It does so a task
-   later: a widget that shows and reports its own failure (host/widget-seat.ts,
-   `TellTried`; lib/failure.js, `reportFailure`) does so in a microtask, so by then
-   the logger finds it reported. */
+   blank, and says so only in an Error-level log with the failure's Cause, which the
+   logger offers in the same way. It does so a task later: a widget that shows and
+   reports its own failure (host/widget-seat.ts, `TellTried`; lib/failure.js,
+   `reportFailure`) does so in a microtask, so by then the logger finds it reported. */
 import {
   AtomRegistry,
   Cause,
@@ -45,7 +46,6 @@ import { reportedFailure } from "../lib/failure.js";
 export class Faults extends Context.Service                            ()(
   "leaf/Faults",
 ) {}
-
 
 
 
@@ -88,7 +88,6 @@ export function documentRuntimeFor(doc          )                  {
     runtime = {
       registry,
       reactivity,
-      faults,
       layer: Layer.mergeAll(
         Layer.succeed(AtomRegistry.AtomRegistry, registry),
         Layer.succeed(Reactivity.Reactivity, reactivity),
@@ -133,9 +132,3 @@ export const syncScheduler                      = new Scheduler.MixedScheduler("
 
 /** The current page document's shared Effect runtime. */
 export const documentRuntime                  = documentRuntimeFor(document);
-
-/** Offer a fault Leaf's own code met in this document, named `label`, to its `Faults`
- *  queue, for code outside a Layer that holds the queue. */
-export const reportFault = (label        , reason         ) => {
-  Queue.offerUnsafe(documentRuntime.faults, { label, reason });
-};

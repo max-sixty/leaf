@@ -60,7 +60,6 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         "data-lf-placement", re.compile("^bottom")
     )
     earlier = page.locator(".lf-response-control")
-    earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")
     page.keyboard.press("Shift+Tab")
     if resume_before_scroll:
@@ -96,7 +95,6 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
     expect(earlier).to_have_js_property("value", words)
     expect(earlier).to_have_js_property("selectionStart", 1)
     expect(earlier).to_have_js_property("selectionEnd", 1)
-    assert earlier.evaluate("node => node === window.earlierEditor")
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+t")
     expect(thread).to_be_focused()

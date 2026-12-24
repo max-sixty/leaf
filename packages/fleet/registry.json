@@ -1,10 +1,44 @@
 {
   "$data": {
     "contracts": {
-      "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's rows, most worth the user's attention first: each row's `page_key` and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in the row when it read them (`waiting`: the ids of its On Me items, and of the newest unread message of each of its threads with messages the user hasn't read). Fleet ranks the rows by it within the groups the listing settles, and shows a row's reason until what waits on the user there changes.",
+      "fleet-answers": {
+        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its `launch` or `end` action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows as the request's second line, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
         "instructions": {
-          "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the rows as `order.py rows` listed them and records what the agent read."
+          "producer": "Write it with `leaf package run fleet answer.py`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
+        },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "answers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "thread": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "line": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "failed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["thread", "line", "failed"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["answers"],
+          "additionalProperties": false
+        }
+      },
+      "fleet-order": {
+        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their On Me items, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
+        "instructions": {
+          "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.py rows` listed them and records what the agent read."
         },
         "schema": {
           "type": "object",
@@ -14,7 +48,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "page_key": {
+                  "session": {
                     "type": "string",
                     "minLength": 1
                   },
@@ -45,12 +79,91 @@
                     "additionalProperties": false
                   }
                 },
-                "required": ["page_key", "title", "why", "waiting"],
+                "required": ["session", "title", "why", "waiting"],
                 "additionalProperties": false
               }
             }
           },
           "required": ["order"],
+          "additionalProperties": false
+        }
+      },
+      "fleet-sessions": {
+        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
+
+        "instructions": {
+          "producer": "Write it with `leaf package run fleet sessions.py watch`, as the fleet package's instructions say, rather than by hand."
+        },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "enum": ["claude-code", "codex", "antigravity"]
+                  },
+                  "session": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "type": ["string", "null"]
+                  },
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "description": "The worktree's root, or null for a branch read from `origin`.",
+                          "type": ["string", "null"]
+                        },
+                        "repository": {
+                          "description": "The name of the directory its repository is in.",
+                          "type": "string"
+                        },
+                        "branch": {
+                          "description": "Its branch, or null where the worktree's HEAD is detached.",
+                          "type": ["string", "null"]
+                        },
+                        "added": {
+                          "description": "Lines added, those of uncommitted and untracked files included.",
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "removed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "landed": {
+                          "description": "Whether it has commits the default branch lacks, nothing uncommitted, and nothing that merging it would change, as after a squash merge. It stays true when later work changes the same lines. A worktree or branch with no commits of its own, whether never started or merged whole, is false with no lines.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "repository",
+                        "branch",
+                        "added",
+                        "removed",
+                        "landed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["harness", "session", "name", "cwd", "changes"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["sessions"],
           "additionalProperties": false
         }
       }
@@ -67,6 +180,16 @@
         "contract": "fleet-order",
         "source": "source",
         "property": "order"
+      },
+      "answers": {
+        "contract": "fleet-answers",
+        "source": "answers",
+        "property": "answers"
+      },
+      "sessions": {
+        "contract": "fleet-sessions",
+        "source": "sessions",
+        "property": "sessions"
       }
     },
     "verbs": {
@@ -87,6 +210,14 @@
       "launch": {
         "detail": {
           "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
             "prompt": {
               "type": "string",
               "pattern": "\\S"
@@ -104,25 +235,88 @@
               "type": "string"
             }
           },
-          "required": ["prompt"]
+          "required": ["request", "asked", "prompt"]
         },
+        "unit": "request",
         "attention": true
       },
       "end": {
         "detail": {
           "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
             "page_key": {
               "type": "string",
               "minLength": 1
+            },
+            "title": {
+              "type": "string"
             }
           },
-          "required": ["page_key"]
+          "required": ["request", "asked", "page_key", "title"]
         },
-        "unit": "page_key",
+        "unit": "request",
+        "attention": true
+      },
+      "close": {
+        "detail": {
+          "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "page_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["request", "asked", "page_key", "title"]
+        },
+        "unit": "request",
+        "attention": true
+      },
+      "ask": {
+        "detail": {
+          "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "harness": {
+              "enum": ["claude-code", "codex", "antigravity"]
+            },
+            "session": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["request", "asked", "harness", "session", "name"]
+        },
+        "unit": "request",
         "attention": true
       }
     },
-    "example": "<lf-fleet id=\"fleet\" source=\"fleet-order\"></lf-fleet>",
-    "instructions": "Place `<lf-fleet id=\"fleet\" source=\"fleet-order\"></lf-fleet>` inside `<main class=\"layout-workspace\">` with `--package ui --package fleet`; `source` names the page source holding the agent's order of the sidebar (`fleet-order`). Include an optional `<lf-leaf-icon>` child to seat the Leaf icon flush in the top-left header corner. To start or reuse a persistent Fleet page on this machine, run `leaf package run fleet start.py`."
+    "example": "<lf-fleet id=\"fleet\" source=\"fleet-order\" answers=\"fleet-answers\" sessions=\"fleet-sessions\"></lf-fleet>",
+    "instructions": "Place `<lf-fleet id=\"fleet\" source=\"fleet-order\" answers=\"fleet-answers\" sessions=\"fleet-sessions\"></lf-fleet>` inside `<main class=\"layout-workspace\">` with `--package ui --package fleet`; `source` names the page source holding the agent's order of the sidebar (`fleet-order`), `answers` the one holding its answers to what the user asks there (`fleet-answers`), and `sessions` the one holding the machine's running sessions (`fleet-sessions`). Include an optional `<lf-leaf-icon>` child to seat the Leaf icon flush in the top-left header corner. To start or reuse a persistent Fleet page on this machine, run `leaf package run fleet start.py`."
   }
 }

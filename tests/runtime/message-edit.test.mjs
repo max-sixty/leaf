@@ -7,10 +7,11 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
-import { getService } from "/runtime/base/document-context.js";
-import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
-import { mountField, type } from "./comment-fields.mjs";
+import { SESSION } from "/runtime/records/editor-sessions.js";
+import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { fieldRoot, type } from "./comment-fields.mjs";
+import { hostKeyboard } from "./keyboard-host.mjs";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   clearDraft,
   loadDraft,
@@ -22,12 +23,12 @@ import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { UndoKeys, createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { hostKeyboard } from "./keyboard-host.mjs";
 import { handKey } from "/runtime/base/field-keys.js";
+import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -38,8 +39,6 @@ const control = {
   expanded: null,
   rtl: false,
 };
-
-applicationState.setPhase("ready");
 
 // A reading whose undo list holds `attempts`, newest first, each the user's to take
 // back, as another tab's gestures reach this one. Each gesture keeps the place in the
@@ -107,12 +106,49 @@ async function discard(id, text, said = "Original words") {
   assert.equal(loadDraft(rewriteContext(id)), null);
 }
 
+// ⌘Z's owner and the rewrite boxes standing now, drawn beside the keyboard in one root as
+// the document's root draws them, so each box reports its keys where ⌘Z's owner does.
+const standingBoxes = createStateAtom(
+  /** @type {readonly { id: string, Root: any }[]} */ ([]),
+);
+const UndoAndBoxes = Html.component({
+  name: "UndoAndBoxes",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { boxes: UiAtom.share(standingBoxes.atom, { name: "RewriteBoxes" }) },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    contents(h, [
+      UndoKeys(h, { key: "undo" }),
+      ...h.reads.boxes.map(({ id, Root }) =>
+        h.div
+          .key(id)
+          .attr("data-rewrite", id)
+          .children(Root(h, { key: id })),
+      ),
+    ]),
+});
 /** The box of the rewrite of the message `id`, which says "Original words", as its
- *  message's view draws it (transcript.js), until the test ends or it goes. */
-const rewriteBox = (t, id) => {
+ *  message's view draws it (transcript.js), beside the keyboard, until it goes. */
+const rewriteBox = async (id) => {
   const said = "Original words";
-  const field = mountField(t, editing.rewriteField(id, said, "revision-1", said, true));
-  return { ...field, input: field.editor() };
+  const given = createStateAtom(
+    editing.rewriteField(id, said, "revision-1", said, true),
+  );
+  const Root = fieldRoot(given, (event) => {
+    if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
+  });
+  standingBoxes.set([...standingBoxes.peek(), { id, Root }]);
+  await setImmediate();
+  return {
+    input: document.querySelector(`[data-rewrite="${id}"] leaf-text`),
+    remove: () => {
+      standingBoxes.set(standingBoxes.peek().filter((box) => box.id !== id));
+      given.dispose();
+    },
+  };
 };
 
 test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
@@ -186,7 +222,8 @@ const pressUndo = async () => {
 };
 
 test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await hostKeyboard(t, UndoKeys, undo.layer);
+  await hostKeyboard(t, UndoAndBoxes, undo.layer);
+  t.after(() => standingBoxes.set([]));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["base"]));
@@ -209,8 +246,8 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
       ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
     );
   };
-  const reopenedSecond = rewriteBox(t, "second");
-  const reopenedFirst = rewriteBox(t, "first");
+  const reopenedSecond = await rewriteBox("second");
+  const reopenedFirst = await rewriteBox("first");
   try {
     assert.equal(await undoes(reopenedSecond.input), true);
     assert.equal(await undoes(reopenedFirst.input), false);
@@ -230,7 +267,7 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   clearDraft(rewriteContext("third"));
 
   // "between" stands ahead of "second" and "first" until taken back.
-  const blocked = rewriteBox(t, "second");
+  const blocked = await rewriteBox("second");
   try {
     assert.equal(await undoes(blocked.input), false);
     applicationState.adopt(reading(["base"]));
@@ -246,35 +283,25 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   clearDraft(rewriteContext("first"));
 });
 
-test("an unchanged rewrite survives surface release while focused and closes when unfocused", async () => {
+test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
   const id = "held-unchanged";
   editing.openRewrite(id, "surface-a", "thread-1");
-  // The rewrite's box presents its editing session, as its field's Mount does
-  // (records/comment-field.js, `AttachEditor`), in an editor this world moves focus into.
+  // The rewrite's box names its editing session, as its Save and Discard do.
   const input = document.createElement("textarea");
+  input.setAttribute(SESSION, rewriteContext(id));
   document.body.append(input);
-  const standing = Scope.makeUnsafe();
-  Effect.runSync(
-    getService(EditorSessions)
-      .attach(rewriteContext(id), {
-        field: input,
-        draft: rewriteContext(id),
-        land: () => {},
-      })
-      .pipe(Scope.provide(standing)),
-  );
   try {
     input.focus();
     editing.releaseRewrite(id, "surface-a");
     assert.equal(editing.claimReleasedRewrite(id, "surface-b"), true);
 
-    document.body.focus();
-    // The box hears the user leave it once the blur has settled (editor-sessions.js).
-    await Promise.resolve();
+    const elsewhere = document.createElement("button");
+    input.after(elsewhere);
+    elsewhere.focus();
     editing.releaseRewrite(id, "surface-b");
+    elsewhere.remove();
     assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
   } finally {
-    Effect.runSync(Scope.close(standing, Exit.void));
     input.remove();
     editing.closeRewrite(id, { discard: true });
   }

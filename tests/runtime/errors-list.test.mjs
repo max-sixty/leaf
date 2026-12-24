@@ -7,36 +7,35 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
-import {
-  ErrorsListEvents,
-  ErrorsListProps,
-  errorsListView,
-} from "/runtime/panel/errors-list.js";
+import { errorsListView } from "/runtime/panel/errors-list.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
 
 const ErrorsList = Html.component({
   name: "ErrorsListTestHost",
-  props: ErrorsListProps,
+  props: Schema.Record(Schema.String, Schema.Unknown),
   model: Schema.Struct({}),
-  message: ErrorsListEvents,
-  events: ErrorsListEvents,
+  message: PanelEvents,
+  events: PanelEvents,
 }).make({
   init: () => ({}),
   update: ($, event) => $.emit(event),
-  view: (h) => errorsListView(h, h.props, (event) => event),
+  view: (h) => errorsListView(h, h.props),
 });
 
 const AT = Date.parse("2026-11-30T17:05:00.000Z");
 const said = timeOfDay(AT);
 /** @param {number} id @param {object} [facts] */
-const row = (id, facts = {}) => ({
-  id,
-  message: `Error ${id}`,
-  at: AT,
-  revision: 3,
-  stack: `at raised${id}`,
-  press: null,
+const row = (id, { press = null, ...facts } = {}) => ({
+  error: {
+    id,
+    message: `Error ${id}`,
+    at: AT,
+    revision: 3,
+    stack: `at raised${id}`,
+    press,
+  },
   stands: false,
   live: true,
   ...facts,
@@ -45,7 +44,10 @@ const row = (id, facts = {}) => ({
 test("each error says what failed and when, with its presses named by it", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ErrorsList, {
-      rows: [row(3, { press: "Retry", stands: true }), row(2, { live: false })],
+      rows: [
+        row(3, { press: { action: "retry" }, stands: true }),
+        row(2, { live: false }),
+      ],
       details: "Page version",
     });
     for (const id of [3, 2]) {
@@ -78,9 +80,9 @@ test("each error says what failed and when, with its presses named by it", () =>
     const ended = s.get(Locator.attr("data-lf-key", "2"));
     assert.equal(ended.attrs.style, "visibility: hidden");
     s.click(HtmlLocator.role("button", { name: `Retry: Error 3, ${said}` }));
-    s.emitted({ _tag: "Pressed", id: 3 });
+    s.emitted({ _tag: "PressedError", id: 3 });
     s.click(HtmlLocator.role("button", { name: `Dismiss: Error 3, ${said}` }));
-    s.emitted({ _tag: "Dismissed", id: 3 });
+    s.emitted({ _tag: "DismissedError", id: 3 });
     s.click(HtmlLocator.role("button", { name: "Dismiss all" }));
-    s.emitted({ _tag: "Dismissed", id: null });
+    s.emitted({ _tag: "DismissedError", id: null });
   }).pipe(Effect.scoped, Effect.runSync));

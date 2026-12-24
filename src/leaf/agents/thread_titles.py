@@ -15,20 +15,19 @@ asking the agent to pass `--title` on `leaf thread reply`:
   through the claimant session's own model client, which Leaf's hooks module makes
   (`completions`), for Pi a completion on the session's active model through Leaf's
   Pi extension (`hooks/pi.ts`, `completions`), an App Server of its own for Codex,
-  whichever transport carries the task's turns, and an `agy -p --json-schema` run
-  on Hydrogen for Antigravity;
+  whichever transport carries the task's turns, and an `agy` run
+  on Helium for Antigravity;
 - the website's host, as the Worker dispatches the user's update in the untitled
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns
   (`inference.codex.app_server_generate`), whether the update starts a turn or waits
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server;
-- lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
+- lazily (`title_untitled_threads`) from a live page server's
   `page_listing_publisher.PageListingPublisher` whenever an active claiming harness can
   answer now: on Claude Code and Pi once the session's follower is up (including on a
   session's first page once its follower starts after `leaf server start` or `leaf
-  page claim`), or when a long-lived Codex adapter captures a delivery batch
-  (`codex.offer_delivery`) while an open thread still has `title is None`;
-- atomically on a non-ephemeral reply (`thread._compose_and_append`) with
+  page claim`), while an open thread still has `title is None`;
+- atomically on a non-ephemeral reply (`thread._append_reply`) with
   `fallback_title` whenever the thread still has `title is None`, covering sessions
   with no follower (such as unhooked `claude -p` or `pi --print`).
 
@@ -60,19 +59,18 @@ arrives within 5 s of a slot freeing, and the cap spans two of those minutes. On
 every harness the record counts the refusals and how long they held the title up. A
 refusal for any other reason, or past the cap, fails and falls back to `fallback_title`.
 
-Titles share every harness's tool-free JSON transport with widgets (`inference`).
+Titles share every harness's JSON transport with widgets (`inference`).
 The title wrappers own their prompt, schema and rate-limit retry policy.
 
 Every harness is sent the same request (`title_request`): a system prompt saying to
 title the thread, then the passage the thread is on and its first spoken message,
-each between tags of its own, and a last line asking for the title. That is the
-request's whole context: none of the task's transcript, and none of the tools or
-the context the harness loads by default, except the AGENTS.md in Codex's home,
-which no App Server setting leaves out (codex-cli 0.160), and the identity block
-Claude Code puts before the system prompt. Every harness answers in the same
-schema, which Claude Code and Pi are told at the end of the system prompt
-(`inference.base.answering`). The request runs beside the agent's work and never delays
-it.
+each between tags of its own, and a last line asking for the title. Leaf sends nothing
+of the task's transcript. The harness adds only what Leaf can't leave out: the identity
+block Claude Code puts before the system prompt, what Codex gives every thread
+(`inference.codex`), and the one tool Antigravity still offers
+(`inference.antigravity.AGENT_HEAD`). Every harness answers in the same schema, which
+every one but Codex is told at the end of the system prompt (`inference.base.answering`).
+The request runs beside the agent's work and never delays it.
 
 The title is collapsed to one line and written as the session that holds the page's
 claim, and only while the thread is still untitled (`name_untitled`), so a name
@@ -83,15 +81,16 @@ quote (`fallback_title`) and still reports model failures to the caller's `recor
 
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 
 from leaf.agents.inference.base import RateLimited
 from leaf.agents.inference.dispatch import harness_generator
+from leaf.base.event_reader import read_events
 from leaf.base.harness import claim_harness
 from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
-from leaf.log.event_log import EventRefused, read_events
+from leaf.log.event_log import EventRefused
 from leaf.log.events import spoken_messages
 from leaf.log.observation_log import append_observations
 from leaf.log.thread_context import active_threads, thread_names
@@ -361,22 +360,6 @@ def _title_dispatcher(claim: dict | None):
     if infer is None:
         return None
     return harness, title_generator(infer)
-
-
-def start_title_inference(page_dir: Path, thread_ids: Iterable[str]) -> None:
-    """Start async model title inference for `thread_ids` on `page_dir` when the
-    active claiming harness can answer now, without taking `PageTransaction`. Call only
-    from a long-lived process (page server or detached adapter), never from a
-    short-lived CLI command."""
-    ids = list(thread_ids)
-    if not ids:
-        return
-    dispatched = _title_dispatcher(page_claim(page_dir))
-    if dispatched is None:
-        return
-    harness, generate = dispatched
-    for tid in ids:
-        name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
 
 
 def title_untitled_threads(page_dir: Path) -> bool:

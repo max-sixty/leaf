@@ -5,8 +5,9 @@ import {
   HTTP_ACTIVE_COOKIE_PREFIX,
   HTTP_SESSION_COOKIE,
   SESSION_COOKIE,
-  activeCookie,
-  activeFromCookie,
+  COPY_KEPT,
+  copyCookies,
+  activeScope,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -39,7 +40,7 @@ const routes = {
 };
 const manifest = {
   release: "a".repeat(64),
-  protocol: 60,
+  scope: "60.1",
   drafts_format: "leaf-drafts/51",
   routes,
   pages,
@@ -110,69 +111,60 @@ describe("website page routing", () => {
 
   it("marks private state for only its page and record scope", () => {
     const root = "/examples/triage-board";
-    const protocol = `${manifest.protocol}.1`;
-    expect(
-      activeFromCookie(
+    const protocol = manifest.scope;
+    for (const [cookie, secure, scope] of [
+      [
         `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         true,
-        root,
         protocol,
-      ),
-    ).toBe(true);
-    expect(
-      activeFromCookie(
+      ],
+      [
         `${HTTP_ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         false,
-        root,
         protocol,
-      ),
-    ).toBe(true);
-    expect(
-      activeFromCookie(
+      ],
+      [
         `${HTTP_ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(
-        `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${manifest.protocol + 1}.1`,
-        true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(
-        `${ACTIVE_COOKIE_PREFIX}-root=${protocol}`,
-        true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(`${ACTIVE_COOKIE_PREFIX}=${protocol}`, true, root, protocol),
-    ).toBe(false);
-    expect(activeFromCookie(null, true, root, protocol)).toBe(false);
+        null,
+      ],
+      [`${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=61.1`, true, "61.1"],
+      [`${ACTIVE_COOKIE_PREFIX}-root=${protocol}`, true, null],
+      [`${ACTIVE_COOKIE_PREFIX}=${protocol}`, true, null],
+      [null, true, null],
+    ] as const)
+      expect(activeScope(cookie, secure, root)).toBe(scope);
     // A page's activation must not alias another path, including the root sentinel.
     const roots = ["/", "/root", "/examples/a_b", "/examples/a/b", "/examples/a%2Fb"];
-    expect(activeCookie(true, "/review(draft)", protocol)).toBe(
-      `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    const id = "01".repeat(16);
+    const marker = (selected: string, secure = true) =>
+      copyCookies(id, secure, selected, protocol, null)[1];
+    const kept = `HttpOnly; SameSite=Lax; Max-Age=${COPY_KEPT}`;
+    expect(marker("/review(draft)")).toBe(
+      `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; ${kept}`,
     );
     for (const selected of roots) {
-      const cookie = activeCookie(true, selected, protocol).split(";", 1)[0];
+      const cookie = marker(selected).split(";", 1)[0];
       for (const candidate of roots)
-        expect(activeFromCookie(cookie, true, candidate, protocol)).toBe(
-          candidate === selected,
+        expect(activeScope(cookie, true, candidate)).toBe(
+          candidate === selected ? protocol : null,
         );
     }
-    expect(activeCookie(true, root, protocol)).toBe(
-      `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    expect(marker(root)).toBe(
+      `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}; Path=/; Secure; ${kept}`,
     );
-    expect(activeCookie(false, "/", protocol)).toBe(
-      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}; Path=/; HttpOnly; SameSite=Lax`,
-    );
+    // One object holds all of a visitor's pages, so a visit to any of them renews each
+    // one's marker, apart from those of another scope.
+    const held = [
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-using=${protocol}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-pages=1.1`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}`,
+    ].join("; ");
+    expect(copyCookies(id, false, "/", protocol, held)).toEqual([
+      `${HTTP_SESSION_COOKIE}=${id}; Path=/; ${kept}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}; Path=/; ${kept}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-using=${protocol}; Path=/; ${kept}`,
+    ]);
   });
 
   it("reuses only a well-formed opaque session cookie", () => {

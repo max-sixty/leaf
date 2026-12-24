@@ -1,5 +1,5 @@
-"""Reading a thread: `leaf thread read`, its summaries and the summary hint, and the
-resolution events exact history and a wait share."""
+"""Reading a thread: `leaf page state PAGE ID`, its summaries and the summary hint, and
+the resolution events exact history and a wait share."""
 
 from interact_support import (
     SETTLING_ACCEPT,

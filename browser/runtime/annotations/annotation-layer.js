@@ -1,8 +1,8 @@
 /* Compiled from annotation-layer.ts by build/typescript.mjs; edit that file. */ /* Whether the annotation layer shows.
 
    The annotation layer is everything Leaf draws over the page's content: the margin rows
-   shown as pins, whatever they hold, the durable marks on commented passages, an open
-   card, and an unfolded cluster. The rail
+   shown as pins, whatever they hold, the durable marks on commented passages, the
+   ink of sent drawings, an open card, and an unfolded cluster. The rail
    covers nothing, so it and everything standing in it stay. Hiding the layer changes no
    geometry, since nothing in it takes up room; it lets the user see what lies under it.
 
@@ -17,14 +17,15 @@
    changes `h` walks, as `g T` and `g M` open the lists `t` and `m` walk. Hiding it is
    no mode, though it lasts until the user shows it again: it changes what the page
    shows, not what a key or the panel's field does. So the field keeps taking words, and
-   its standing words say the layer is hidden ("Annotations hidden", panel/field-controller.ts,
+   its standing words say the layer is hidden ("Annotations hidden", panel/field.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
    This module alone sets the atom, an entry of the tab's store (state/storage.js,
    `tabEntry`), as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
    for the stylesheets; the margin takes focus and its card off what the layer hides,
-   and the comment marks take the durable highlight away (`comment-marks.js`, `shown`).
+   and the comment marks take the durable highlight away (`comment-marks.js`, `shown`), as the
+   drawing ink does what was sent (`drawing-ink.js`, `inkAtom`).
    Readers ask `annotationsHidden()` or read the atom, rather than the attribute, which is
    a rendering; a renderer that reads the atom repaints when it changes. The margin's pins
    and change bars stand in the chrome and read the attribute through its root; the

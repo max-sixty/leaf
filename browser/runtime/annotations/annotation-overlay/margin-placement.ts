@@ -25,7 +25,7 @@ export type SeatSet = {
   along: readonly Box[];
   /** The target's own union box, bounding horizontal slides so no seat leaves the target. */
   span?: Box | undefined;
-  /** Seat just outside the target's start edge (when clear of neighbour blocks). */
+  /** Seat outside the target's left edge (when clear of neighbour blocks). */
   outsideLeft?: Box | null | undefined;
 };
 export type Row = {
@@ -196,7 +196,11 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
 // run of words, which adds the seat after its last word, and `passage` whether the
 // above seat hangs off quoted words. `cover` is what a pin keeps off, and `beside` says
-// whether another block stands across a rect (pin-seating.js, `coverIn`).
+// whether another block stands across a rect (pin-seating.js, `coverIn`). `lane` is where
+// the target's bars stand (features/margin-bars.js, `barLane`): a seat beside the subject
+// that would meet it stands `gap` beyond it instead, whether or not a bar stands there,
+// and is offered only where no other block stands in the room it passes (`outsideLeft`
+// says what a gutter with no room there does).
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
 // no other block stands level with the part it stands by: a pin in a neighbour's box
@@ -225,28 +229,38 @@ export function seatsBy(
     gap,
     inset,
     bounds,
+    lane,
     floor = Infinity,
-  }: { size: number; gap: number; inset: number; bounds: Box; floor?: number },
+  }: {
+    size: number;
+    gap: number;
+    inset: number;
+    bounds: Box;
+    lane: Pick<Box, "left" | "right">;
+    floor?: number;
+  },
 ): SeatSet {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
+  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
   const outside = (part: Box) => {
-    const edge = {
-      left: part.right + gap,
-      right: part.right + gap + size,
-      top: part.top,
-      bottom: part.top + height,
-    };
+    const near = part.right + gap;
+    const left = meetsLane(near) ? lane.right + gap : near;
+    const edge = { left, right: left + size, top: part.top, bottom: part.top + height };
     // A passage's highlight identifies its words even where the clip makes
     // the marker straddle their edge. Other subjects keep the outside seat.
     const seat = passage ? boundedHome(edge, bounds) : edge;
     const level = {
       ...seat,
+      left: Math.min(near, seat.left),
       top: Math.max(seat.top, part.top),
       bottom: Math.min(seat.bottom, part.bottom),
     };
-    return seat.right < part.left || level.bottom <= level.top || beside(level)
+    return seat.right < part.left ||
+      meetsLane(seat.left) ||
+      level.bottom <= level.top ||
+      beside(level)
       ? null
       : seat;
   };
@@ -302,18 +316,22 @@ export function seatsBy(
         Math.max(box.left, bounds.left),
       )) ||
     aboveCorner;
-  // A seat just outside the target's start edge (distance `gap`), offered when no
+  // Where another block stands within the gap over the target, as the row above does in a
+  // table, the seat above is in that block and reads as its pin.
+  const touched = beside({ ...above, top: above.bottom, bottom: box.top });
+  // A seat outside the target's left edge, or beyond the lane there, offered when no
   // neighbour block stands level with it: lets a crowded row use a left gutter beside
-  // itself without sliding across the viewport away from the target.
+  // itself without sliding across the viewport away from the target. In a gutter with no
+  // room past the lane it stands in the lane: `seatRow` asks for this seat only when no
+  // other is clear, and a bar behind the pin costs less than a pin over the row.
   const outsideLeft = (() => {
-    const seat = {
-      left: box.left - gap - size,
-      right: box.left - gap,
-      top: home.top,
-      bottom: home.top + height,
-    };
+    const near = box.left - gap - size;
+    const beyond = lane.left - gap - size;
+    const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
+    const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
     const level = {
       ...seat,
+      right: near + size,
       top: Math.max(seat.top, box.top),
       bottom: Math.min(seat.bottom, box.bottom),
     };
@@ -323,7 +341,7 @@ export function seatsBy(
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     along,
-    after: [above, below],
+    after: [touched ? null : above, below],
     span: box,
     outsideLeft,
   };
@@ -335,10 +353,11 @@ export function seatsBy(
 // stands for the first spot down the target's right edge, as far as the target's
 // `floor`, that clears what is there: the empty end of a line below a full one.
 //
-// A pin is meant to read as its target's, so every seat touches the target. Its corner
-// seat slid left along the target's top, past the controls, pins and words there, to the
-// first room that covers nothing, is one more clear seat, tried after the others: beside
-// an option's mark, in the room its title leaves, rather than over the heading above.
+// A pin is meant to read as its target's, so every seat touches the target, or the lane
+// its bars stand in. Its corner seat slid left along the target's top, past the controls,
+// pins and words there, to the first room that covers nothing, is one more clear seat,
+// tried after the others: beside an option's mark, in the room its title leaves, rather
+// than over the heading above.
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
 // It takes, of the places by its target that cover no control (where a press would
@@ -523,9 +542,10 @@ export function seatRow(
 
 // The layout's record of a pin from an earlier pass, brought to where the page stands now
 // (margin-layout.js, `seatings`): the window has scrolled `scroll` since, and what the pin
-// read by its target has moved `move` across the page. Its bounds, the window's edges and
-// the page's top, move with the scroll alone, and every other positional field of `Pin`
-// with both, so a field added to it moves here.
+// read by its target has moved `move` across the page. Every positional field of `Pin`
+// moves with both, so the pin keeps its seat beside its target, and a field added to it
+// moves here. Only the bounds' sides move with the scroll alone, since they keep the pin
+// from widening the page.
 export function shiftedPin(
   pin: Pin,
   scroll: { x: number; y: number },
@@ -552,7 +572,7 @@ export function shiftedPin(
     cover: pin.cover.map(at),
     words: pin.words.map(at),
     controls: pin.controls.map(at),
-    bounds: shifted(pin.bounds, scroll.x, scroll.y),
+    bounds: shifted(pin.bounds, scroll.x, dy),
     folds: pin.folds && { ...pin.folds, seats: seatsAt(pin.folds.seats) },
   };
 }

@@ -1,53 +1,53 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Release 3.2 notes for review</title>
+    <title>Review the 3.2 release notes</title>
     <meta
       name="description"
-      content="Rewrite a release note in place, accept or reject each proposed edit beside the words it changes, then decide whether to publish the finished set."
+      content="Draft release notes to change in place, with three suggested edits to accept or reject, and a last question: publish them?"
     />
   </head>
   <body>
     <main class="layout-column">
       <hgroup>
         <p>release 3.2</p>
-        <h1>Review the 3.2 release packet</h1>
+        <h1>Review the 3.2 release notes</h1>
       </hgroup>
       <p class="lf-lede" id="rn-lede">
-        Review four notes for users and operators. Edit any draft that needs different
-        wording, accept or reject the proposed changes, then decide whether to publish
-        the finished set.
+        These go out with 3.2 on Tuesday. You can change the boxed text in place. I’ve
+        suggested three edits to the rest, for you to accept or reject.
       </p>
 
       <section id="rn-cli-section">
         <h2>CLI</h2>
         <lf-draft id="rn-cli">
           <pre>
-Adds `--dry-run` to every command that changes state. Existing scripts continue to work without it.</pre>
+Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before.</pre>
         </lf-draft>
       </section>
 
       <section id="rn-api-section">
         <h2>API</h2>
         <p id="rn-api-why">
-          The v1 header is <span class="lf-tag">deprecated</span> and keeps working
-          until 4.0.
+          The v1 auth header is <span class="lf-tag">deprecated</span> and stops working
+          in 4.0.
           <lf-suggestion id="rn-sug-dry"
             ><lf-old
-              >The migration guide carries the implementation detail.</lf-old
+              >Please refer to the migration guide for further details regarding
+              migration.</lf-old
             ></lf-suggestion
           >
         </p>
         <lf-draft id="rn-api">
           <pre>
-Deprecates the v1 auth header. It keeps working until 4.0, and v1 responses now include a Sunset header.</pre>
+Switch to the v2 header before then. Until you do, each response carries a `Sunset` header with the date v1 ends.</pre>
         </lf-draft>
       </section>
 
       <section id="rn-console-section">
         <h2>Console</h2>
         <p id="rn-console-why">
-          The status column is the
+          The run list has a new Status column. It is the
           <lf-suggestion id="rn-sug-only"
             ><lf-old id="rn-console-old">release's only visual change.</lf-old
             ><lf-new id="rn-console-new"
@@ -63,32 +63,32 @@ Deprecates the v1 auth header. It keeps working until 4.0, and v1 responses now 
         ></lf-shot>
         <lf-draft id="rn-console">
           <pre>
-Run status now appears in the run list. Filtering by status is planned for 3.3.</pre>
+You can see which runs passed or failed without opening them. Filtering by status is planned for 3.3.</pre>
         </lf-draft>
       </section>
 
       <section id="rn-ops-section">
         <h2>Operations</h2>
         <p id="rn-ops-why">
-          Staging migrated 1.1 million rows in 45–75 seconds on a warm cache.
+          This release adds an index to the runs table. People can read runs while it
+          builds, but can’t start new ones.
         </p>
         <lf-suggestion id="rn-sug-window">
           <lf-new
             ><p>
-              Plan a brief deployment window; staging took 45–75 seconds for 1.1 million
-              rows.
+              On our staging database, with 1.1 million runs, that took about a minute.
             </p></lf-new
           >
         </lf-suggestion>
         <lf-draft id="rn-migration">
-          <pre>Run the online schema migration before deploying.</pre>
+          <pre>Run `migrate` before you deploy 3.2.</pre>
         </lf-draft>
       </section>
       <lf-group id="rn-publication-decision" label="Publish these release notes?">
         <h2>Publish these release notes?</h2>
         <p>
-          Publishing takes the wording shown on this page for release 3.2. Later edits
-          need a new request.
+          They go out as they read here, with your edits. A suggestion you haven’t
+          accepted stays out.
         </p>
         <lf-options id="rn-publication">
           <lf-option id="rn-publication-hold" label="Keep them as a draft"

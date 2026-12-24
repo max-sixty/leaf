@@ -13,6 +13,8 @@ export const drawnThreadId = (node                            ) =>
 // The page threads drawn under `root` that carry the logged id `id`, in tree order.
 export const drawnThreadsWithId = (root            , id        ) =>
   root.querySelectorAll(`.lf-page-thread[data-lf-thread="${CSS.escape(id)}"]`);
+// The rows the chrome lists threads by, each wearing its thread's key (panel/threads-list.js).
+export const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 // What names the messages drawn for the logged event `id`, each of which carries the id
 // (messages.js).
 export const messageWithId = (id        ) =>

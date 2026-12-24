@@ -2,7 +2,7 @@
    (base/presentation.ts), which live in the owner's scope.
 
    A claim holds the owner's region or the page's rendering (base/rendering.ts) while the
-   work it stands for runs. A widget's
+   work it stands for runs, and each claim is a piece of work of its own. A widget's
    seat holds its own (`SeatHost`, widget-seat.ts), and the page holds the dressing of
    code drawn outside every seat (`pageDressingLayer`). Each claim ends with its work or
    with the scope the work runs in, so nothing reads whether the owner's elements stand
@@ -15,7 +15,6 @@
    component's Subscriptions before the Layer above it, in one task, so such a claim ends
    a microtask later, by when the owner's scope has closed if the seat is going. */
 import { Effect, Exit, Layer } from "/vendor/effect-ui.js";
-import type { PresentationTicket } from "../base/presentation.js";
 import { holdRendering } from "../base/rendering.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";
@@ -27,31 +26,23 @@ export type Claim = Readonly<{
 }>;
 type EndClaim = (phase: "settle" | "cancel") => void;
 
-/** Claims on region `name`, which stands from now until the scope closes, unfinished
- *  while any claim on it is held. */
+/** Claims on region `name`, each unfinished while it is held, in a scope whose close
+ *  says the owner has gone. */
 export const presentationClaims = (name: string) =>
   Effect.gen(function* () {
     let standing = true;
-    const region = yield* Effect.acquireRelease(
-      Effect.sync(() => attachApplicationPresentation(name)),
-      (region) =>
-        Effect.sync(() => {
-          standing = false;
-          region.disconnect();
-        }),
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        standing = false;
+      }),
     );
-    let held = 0;
-    // A region stands unfinished until it presents, so one nothing claims presents as it
-    // is made, and a claim made in the same task takes the place of that.
-    let ticket: PresentationTicket = region.present();
-    ticket.resolve();
     // Holds `claim` until the returned end.
     const hold = (claim: Claim): EndClaim => {
       const rendered = claim.rendering ? holdRendering() : null;
-      if (claim.region && held++ === 0) ticket = region.present();
+      const release = claim.region ? attachApplicationPresentation(name) : null;
       return (phase) => {
         rendered?.(phase);
-        if (claim.region && --held === 0) ticket.resolve();
+        release?.();
       };
     };
     return {

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { importLayersRule } from "../../eslint.config.mjs";
+import { importLayersRule } from "../../.config/eslint.config.mjs";
 import { ruleReports } from "./lint-rule.mjs";
 
 const at = (name) =>
@@ -50,7 +50,7 @@ test("a module names its own layer, the layers below it and what stands outside 
   ])
     assert.equal(reports(code), 0, code);
   // An entry point names any layer, and the bottom layer only itself.
-  assert.equal(reports('import "./panel/floating-panel.js";', "widget-api.js"), 0);
+  assert.equal(reports('import "./panel/panel.js";', "widget-api.js"), 0);
   assert.equal(
     reports('import { inChrome } from "./ui-marks.js";', "base/voice.js"),
     0,
@@ -92,7 +92,10 @@ test("a module that stands in no layer is refused", () => {
 });
 
 // ESLint itself, as the hook runs it over the repository's config.
-const eslint = new ESLint({ cwd: fileURLToPath(new URL("../..", import.meta.url)) });
+const eslint = new ESLint({
+  cwd: fileURLToPath(new URL("../..", import.meta.url)),
+  overrideConfigFile: ".config/eslint.config.mjs",
+});
 
 test("ESLint lints every runtime module for its layer, .ts and .mjs among them, and ignores compiled .js", async () => {
   for (const file of [

@@ -1,5 +1,5 @@
 /* Compiled from threads_seated_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/threads/test_seated_threads.py does inside the page. */
-import { growthAfterIsSeen, reveal } from "/runtime/check-api.js";
+import { growthAfterIsSeen } from "/runtime/check-api.js";
 
 const frame = () => new Promise        (requestAnimationFrame);
 
@@ -23,10 +23,4 @@ export async function growthAt(
   grown.style.paddingBottom = "";
   await frame();
   return { seen, moved };
-}
-
-/** Reveal `target` as travel does (dom/widget-elements.ts, `reveal`), and say whether
- *  the view that shows it took the place of another (`replacedView`). */
-export function revealReplaces(target         )          {
-  return reveal(target, () => true).replacedView;
 }

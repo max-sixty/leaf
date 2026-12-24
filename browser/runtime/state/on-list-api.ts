@@ -10,6 +10,7 @@
    walk. */
 import { selectPart } from "./semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
+import type { Question, Task } from "./work/source.js";
 import type { Atom } from "/vendor/effect-ui.js";
 
 const onListsPart = selectPart((root) => root.effective.on_lists);
@@ -22,7 +23,54 @@ const onUserCountPart = selectPart((root) =>
     : 0,
 );
 export const onUserCountAtom = onUserCountPart.atom;
-const planPart = selectPart((root) => root.effective.plan);
+
+/** A record in the plan, with the steps under it. */
+export type PlanStep = Readonly<{
+  record: Question | Task;
+  /** The record it stands where: on an open goal the one speaking for it, else its own. */
+  lead: Question | Task;
+  /** How it ended, or null while it is open. A question whose thread was resolved with
+   *  no answer waits on nobody, so it reads done. */
+  outcome: Task["outcome"];
+  steps: readonly PlanStep[];
+  /** Its own steps that ended done, of those not dropped. */
+  done: number;
+  total: number;
+  /** Whether it or anything under it is still open. */
+  open: boolean;
+}>;
+// The plan: each goal, a task of the agent's that other records stand under, with its
+// steps in the order the server lists them (src/leaf/records/goals.py). A question a
+// pinned revision doesn't hold is left out.
+const planPart = selectPart((root): readonly PlanStep[] => {
+  const { byId } = root.effective.work;
+  const stepsOf = (record: Question | Task) =>
+    "steps" in record ? (record.steps ?? []) : [];
+  const goals = [...byId.values()].filter((record) => stepsOf(record).length);
+  const under = new Set(goals.flatMap(stepsOf));
+  const read = (record: Question | Task): PlanStep => {
+    const steps = stepsOf(record).flatMap((id) => {
+      const step = byId.get(id);
+      return step ? [read(step)] : [];
+    });
+    const led =
+      "leading" in record && record.leading ? byId.get(record.leading) : undefined;
+    const outcome = record.outcome ?? (record.next_actor === null ? "done" : null);
+    const kept = steps.filter((step) => step.outcome !== "dropped");
+    return {
+      record,
+      // An answer this tab is sending ends the leading question before the server says
+      // what the goal reads next.
+      lead: led && led.state !== "ended" ? led : record,
+      outcome,
+      steps,
+      done: kept.filter((step) => step.outcome === "done").length,
+      total: kept.length,
+      open: outcome === null || steps.some((step) => step.open),
+    };
+  };
+  return goals.filter((goal) => !under.has(goal.id)).map(read);
+});
 export const planAtom = planPart.atom;
 
 export type CurrentOnListItem = OnLists["on_user"][number];

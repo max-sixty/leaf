@@ -39,19 +39,18 @@ import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
-import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
-import { whereGlidesLand } from "../../dom/scrolling.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasSource } from "../../state/work/source.js";
 import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
-import { scrollBehavior } from "../../dom/motion.js";
 import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
@@ -182,7 +181,6 @@ export function createQuestionView({
     return scopeFor(shown) ?? shown;
   }
   const answeringAll = createStateAtom                     (new Set());
-  const bulkAnswers = new Map                ();
   async function answerAll(outcome        ) {
     if (answeringAll.peek().has(outcome)) return;
     answeringAll.set(new Set([...answeringAll.peek(), outcome]));
@@ -230,27 +228,34 @@ export function createQuestionView({
   // Built from the questions each reading carries rather than written out above, so the second
   // widget to declare one gets its control by declaring it, and a widget in a thread
   // message declares it under its own publication. Which outcomes exist is what the
-  // questions' own declarations answer, so core names none.
-  function buildBulkAnswers() {
-    for (const tag of tagsDeclaring((entry) => entry.awaits?.all)) {
-      const outcome = registry[tag].awaits.all;
-      if (bulkAnswers.has(outcome)) continue;
-      const label = capitalized(outcome);
-      bulkAnswers.set(outcome, label);
-      const waiting = (get          ) =>
-        get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
-          .length;
-      registerPageControl({
-        key: `blanket:${outcome}`,
-        rank: PAGE_CONTROL_RANK.blanket,
-        label: (get) => `${label} all (${waiting(get)})`,
-        offered: (get) => waiting(get) > 0,
-        disabled: (get) => get(answeringAll.atom).has(outcome),
-        group: "page",
-        press: () => void answerAll(outcome),
-      });
-    }
-  }
+  // questions' own declarations answer, so core names none. The rows stand for as long
+  // as the live page does.
+  const outcomes = new Set(
+    tagsDeclaring((entry) => entry.awaits?.all).map((tag) => registry[tag].awaits.all),
+  );
+  const bulkAnswers = Layer.effectDiscard(
+    Effect.forEach(
+      outcomes,
+      (outcome) => {
+        const label = capitalized(outcome);
+        const waiting = (get          ) =>
+          get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
+            .length;
+        return registered(() =>
+          registerPageControl({
+            key: `blanket:${outcome}`,
+            rank: PAGE_CONTROL_RANK.blanket,
+            label: (get) => `${label} all (${waiting(get)})`,
+            offered: (get) => waiting(get) > 0,
+            disabled: (get) => get(answeringAll.atom).has(outcome),
+            group: "page",
+            press: () => void answerAll(outcome),
+          }),
+        );
+      },
+      { discard: true },
+    ),
+  );
   // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
   // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
@@ -376,8 +381,7 @@ export function createQuestionView({
   // stand in the window while a card in it scrolls its answer out of sight.
   // This adds the one thing that reading
   // cannot know: the arrival is the region's start, so the start has to be standing
-  // clear of the window's head too, read like the question where the glides under way
-  // will leave it (dom/scrolling.js, `whereGlidesLand`).
+  // clear of the window's head too.
   // When a widget hands focus to a question inside itself (`within`, as a deck or
   // wizard advancing in place does), the user is already working in that container:
   // keep the page still while the question's start stands inside the visible band
@@ -390,13 +394,12 @@ export function createQuestionView({
     readable                            ,
     within = false,
   ) {
+    const band = landingBand(box);
+    if (!band) return false;
+    const { top } = shownBox(region);
     return (
-      whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && (!within || top < band.bottom);
-      }) &&
+      top >= band.top &&
+      (!within || top < band.bottom) &&
       (within ||
         (readable(item) && readable(source) && sourceControls(source).every(readable)))
     );
@@ -517,13 +520,12 @@ export function createQuestionView({
           // that scrolls its answer does. A question already arrived at requests no
           // motion.
           scroll: !box
-            ? [{ at: target, behavior: scrollBehavior(), block: "center" }]
+            ? [{ at: target, block: "center" }]
             : moving
               ? [
                   {
                     at: source,
                     align: region,
-                    behavior: scrollBehavior(),
                     block: "start",
                   },
                 ]
@@ -545,7 +547,7 @@ export function createQuestionView({
   }
 
   return {
-    buildBulkAnswers,
+    bulkAnswers,
     captureCurrentLocation,
     restoreCurrentLocation,
     arrivalFocusIn,

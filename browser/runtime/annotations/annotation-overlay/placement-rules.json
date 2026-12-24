@@ -13,7 +13,7 @@
         {
           "id": "room-page",
           "stands_in": "The page's flow: a paragraph, a pane the page scrolls, a screenshot",
-          "room": "The window, less Leaf's chrome: its header and the panel's row",
+          "room": "The window, less Leaf's chrome (its header and the panel's row) and an on-screen keyboard",
           "cut": "Nothing; it scrolls off with the page"
         },
         {
@@ -47,8 +47,16 @@
           "says": "Right of the commented text where the room holds the card's minimum width; else left of it; else under or over it. With the margin rail showing, right of a column paragraph is the rail."
         },
         {
+          "id": "side-drawing",
+          "says": "A part of a drawing, such as a chart's point or a diagram's box, is a row of the drawing: right or left of it is right or left of the whole drawing, level with the part, so what the part is compared with stays in view. Under or over it is under or over the part, from the part's left edge."
+        },
+        {
+          "id": "side-table",
+          "says": "What stands in a table's cell is cleared as its whole row, and the whole cell where that spans rows: right or left of it is right or left of the table, and under or over it is under or over the row, so the cells it is read with stay in view."
+        },
+        {
           "id": "side-under-or-over",
-          "says": "Between under and over: the side that already shows the least height a surface stands in; then the side with more room, counting what the room's box can still scroll. A touch screen prefers under, since the selection menu stands over the words."
+          "says": "Between under and over: the side that already shows the least height a surface stands in. Where both do, the side showing more room, even where the page could scroll to make more on the other, since a card that grows as an answer arrives scrolls nothing (`size-page-still`); where neither does, the side with more room, counting what the room's box can still scroll. A touch screen prefers under, since the selection menu stands over the words."
         },
         {
           "id": "side-held",
@@ -63,7 +71,7 @@
       "rules": [
         {
           "id": "place-clear",
-          "says": "Clear of its text by the room the marks at the text's edge take on that side, each mark's gap and band and, beside a list item, the list marker (dom/geometry.js, `markedBox`): the text's own marks, and those of a box around it that a comment can name, where that box's edge stands within the gap that follows (readings/mark-room.js, `markRoom`). Then a gap (`COMMENT_GAP`), the same one it keeps from the room's edges, so its edge never meets the mark's line."
+          "says": "Clear of its text by the room the marks at the text's edge take on that side, each mark's gap and band and, beside a list item, the list marker (dom/geometry.js, `markedBox`): the text's own marks, and those of a box around it that a comment can name, where that box's edge stands within the gap that follows (readings/mark-room.js, `markRoom`). Then a gap (`COMMENT_GAP`), the same one it keeps from the room's edges, so its edge never meets the mark's line. In a window too narrow for cards (readings/content-layout.js, `windowHoldsCard`), a box on selected words stands clear of the words alone, over the rest of their paragraph."
         },
         {
           "id": "place-beside",

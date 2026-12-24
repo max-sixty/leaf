@@ -33,9 +33,10 @@ export function hold(host: EventTarget): () => void {
 // rearranging descendants, so the widget states that geometry change explicitly, with a
 // bubbling, composed event on the element whose parts moved, and geometry readers
 // listen for it instead of watching every DOM mutation. Placement places every anchor
-// again as it hears the event, and a package's reader finds its outlets again, though
-// neither follows a resize (records/thread/anchor-placement.js, `asksToPlaceAgain`), so
-// such a widget says it after any change in the data it shows.
+// again as the task that says it ends, once for all that say it there, and a package's
+// reader finds its outlets again, though neither follows a resize
+// (records/thread/anchor-placement.js, `asksToPlaceAgain`), so such a widget says it
+// after any change in the data it shows.
 export const LAYOUT = "lf-layout";
 /** Say `el`'s layout changed, as Leaf says for an element it drives. */
 export const layoutChanged = (el: Element) =>

@@ -3,13 +3,17 @@
  *
  * Entry URLs are delivery boundaries; every other private module can move into
  * shared chunks. Both builds keep vendor modules native, at their public URL however
- * a runtime module names them, so a page loads one Effect UI runtime, and each runtime module a
- * vendor module imports stays an entry at its own URL. The kernel also leaves native
- * package widgets, whose absolute URLs resolve through the revision's import map.
- * The website publishes each revision with the
- * runtime a prepared installation serves beside its captured layer, and compiles that
- * kernel again with the widgets while preserving authored module locations. Neither
- * build runs on a user's machine.
+ * a runtime module names them, and each runtime module a vendor module imports stays an
+ * entry at its own URL. The kernel also leaves native package widgets, whose absolute
+ * URLs resolve through the revision's import map. The website publishes each revision
+ * with the runtime a prepared installation serves beside its captured layer, and
+ * compiles that kernel again with the widgets while preserving authored module
+ * locations. Neither build runs on a user's machine.
+ *
+ * A page runs one Effect UI. The kernel's stays native, since a page may come to hold
+ * any module that imports it. The website knows every importer in a revision it
+ * publishes, so it compiles Effect UI in and ships what they use. Where a page's own
+ * code imports it (`EFFECT_UI` among the entries), its public URL answers with all of it.
  *
  * The tree commits no kernel, so an install from git serves the source modules, and
  * two branches that change the runtime conflict only where their sources do. A
@@ -33,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { parse } from "acorn";
 
+import { applyEdits, effectUiAdaptations } from "./vendor.mjs";
 import kernel from "../browser/runtime/kernel-registry.json" with { type: "json" };
 
 const browserRoot = fileURLToPath(new URL("../browser/", import.meta.url));
@@ -55,13 +60,23 @@ export const publicRuntimeEntries = [
   ]),
 ];
 
+// What draws a page's annotations, which boot imports once it runs
+// (`browser/leaf.ts`), unless the page presents its own.
+export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
+
 export const runtimeEntries = [
   "leaf.js",
+  OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
   ...publicRuntimeEntries,
   "runtime/check-api.js",
 ];
+
+export const EFFECT_UI = "vendor/effect-ui.js";
+const effectUiEntry = fileURLToPath(
+  new URL("entries/effect-ui/entry.mjs", import.meta.url),
+);
 
 // The diagnostic entries the kernel compiles beside the runtime's; a site's layer is
 // bundled from `runtimeEntries` alone (worker/bundle-runtime.mjs, `bundleLayer`).
@@ -79,10 +94,11 @@ function layerPath(path, assetRoot) {
 
 /** Whether a layer module is served as committed rather than compiled into the kernel.
  *
- * Page modules and vendor modules always are; installations also keep package
- * widgets native.
+ * Page modules always are, and vendor modules but for the website's Effect UI;
+ * installations also keep package widgets native.
  */
 function native(local, assetRoot) {
+  if (local === EFFECT_UI) return !assetRoot;
   if (local.startsWith("page/")) return true;
   if (local.startsWith("vendor/")) return true;
   return !assetRoot && local.startsWith("widgets/");
@@ -256,6 +272,31 @@ function kernelFacts(layerRoot, read) {
   };
 }
 
+/**
+ * Compile Effect UI from its sources, edited as the committed bundle's are
+ * (`vendor.mjs`), so a chunk holds only what the graph's modules use of it.
+ */
+function effectUi(layerRoot) {
+  const adaptations = effectUiAdaptations();
+  return {
+    name: "leaf-effect-ui",
+    resolveId: (path) => (path === effectUiEntry ? path : null),
+    async load(path) {
+      if (path === join(layerRoot, EFFECT_UI))
+        return `export * from ${JSON.stringify(effectUiEntry)};`;
+      const adaptation = adaptations.find(({ file }) => file.test(path));
+      return adaptation ? applyEdits(await readFile(path, "utf8"), adaptation) : null;
+    },
+    buildEnd(error) {
+      const loaded = [...this.getModuleIds()];
+      if (error || !loaded.includes(effectUiEntry)) return;
+      for (const { file } of adaptations)
+        if (!loaded.some((path) => file.test(path)))
+          throw new Error(`no module matches adaptation ${file}`);
+    },
+  };
+}
+
 /** Compile one graph in memory; an asset root names the website's resource scope.
  *
  * Each library module (`runtime/lib/`) is an entry, since a package imports it by its
@@ -278,7 +319,16 @@ async function compile(layerRoot, entries, assetRoot, minify) {
     makeAbsoluteExternalsRelative: false,
     tsconfig: false,
     preserveEntrySignatures: "strict",
-    plugins: [kernelFacts(layerRoot, inlined), moduleBoundaries(layerRoot, assetRoot)],
+    plugins: [
+      ...(assetRoot ? [effectUi(layerRoot)] : []),
+      kernelFacts(layerRoot, inlined),
+      moduleBoundaries(layerRoot, assetRoot),
+    ],
+    // What Effect UI's sources are built with (`vendor.mjs`).
+    resolve: { conditionNames: ["production", "browser", "import"] },
+    transform: {
+      define: { process: "undefined", "process.env.NODE_ENV": '"production"' },
+    },
     output: {
       format: "esm",
       entryFileNames: "[name].js",

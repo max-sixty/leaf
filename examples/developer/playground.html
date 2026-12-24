@@ -451,40 +451,60 @@
     <main id="playground-example" class="layout-column">
       <h1>Compare UI options across live states</h1>
       <p>
-        Try a preset or adjust the proposed focus style under Choices. Under Scene,
-        change the control or palette to update both previews.
+        Try a preset or adjust the proposed focus style. The row below it changes the
+        control or the palette in both previews.
       </p>
 
       <lf-group id="focus-question" label="Focus indicator design">
         <h2>Which focus indicator should interactive controls use?</h2>
-        <lf-playground
-          id="focus-playground"
-          data-width="available"
-          submit-label="Use this focus style"
-        >
-          <lf-playground-preset id="preset-soft" label="Blue ring">
-            <lf-playground-setting
-              for="model"
-              value="soft-ring"
-            ></lf-playground-setting>
-            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="blue"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-brackets" label="Teal brackets">
-            <lf-playground-setting for="model" value="brackets"></lf-playground-setting>
-            <lf-playground-setting for="offset" value="airy"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="teal"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-contrast" label="Amber outline">
-            <lf-playground-setting
-              for="model"
-              value="solid-ink"
-            ></lf-playground-setting>
-            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="amber"></lf-playground-setting>
-          </lf-playground-preset>
+        <lf-playground id="focus-playground" data-width="available" controls="top">
+          <form>
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="preset-soft" label="Blue ring">
+                <lf-playground-setting
+                  for="model"
+                  value="soft-ring"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="tight"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="blue"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-brackets" label="Teal brackets">
+                <lf-playground-setting
+                  for="model"
+                  value="brackets"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="airy"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="teal"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-contrast" label="Amber outline">
+                <lf-playground-setting
+                  for="model"
+                  value="solid-ink"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="tight"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="amber"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
 
-          <aside>
             <fieldset id="focus-model">
               <legend>Indicator</legend>
               <label id="focus-model-soft"
@@ -536,9 +556,19 @@
                 <option value="plum">Plum</option>
               </select></label
             >
-          </aside>
+            <footer>
+              <lf-playground-output
+                >Apply the <output for="model"></output> focus indicator with
+                <output for="offset"></output> offset and
+                <output for="accent"></output> accent across interactive
+                controls.</lf-playground-output
+              >
+              <button>Use this focus style</button>
+              <button type="reset">Reset</button>
+            </footer>
+          </form>
 
-          <form method="dialog" id="focus-scene">
+          <form id="focus-scene">
             <fieldset id="scene-axis">
               <legend>Control</legend>
               <label id="scene-button"
@@ -649,26 +679,19 @@
               </div>
             </div>
           </div>
-
-          <lf-playground-output
-            >Apply the <output for="model"></output> focus indicator with
-            <output for="offset"></output> offset and
-            <output for="accent"></output> accent across interactive
-            controls.</lf-playground-output
-          >
         </lf-playground>
       </lf-group>
 
       <section id="explore-section">
         <h2>Explore responsive states without a question</h2>
         <p>
-          Adding <code>explore</code> omits Submit, Reset, and
-          <code>lf-playground-output</code> so readers can inspect states and smooth CSS
-          transitions without adding an On Me item.
+          A playground whose forms have no submit button asks nothing, so readers can
+          inspect states and smooth CSS transitions without adding an On Me item. What
+          they set stays set, on their other devices too, and the agent can read it.
         </p>
 
-        <lf-playground id="explore-layout" explore data-width="available">
-          <aside>
+        <lf-playground id="explore-layout" data-width="available" controls="top">
+          <form>
             <fieldset id="explore-outline">
               <legend>Outline style</legend>
               <label id="explore-outline-inflow"
@@ -681,8 +704,8 @@
                 ><input type="radio" name="outline" value="ticks" /> Gutter ticks</label
               >
             </fieldset>
-          </aside>
-          <form method="dialog" id="explore-controls">
+          </form>
+          <form id="explore-controls">
             <fieldset id="explore-viewport">
               <legend>Viewport</legend>
               <label id="explore-viewport-desktop"
@@ -726,6 +749,38 @@
               </div>
             </div>
           </div>
+        </lf-playground>
+      </section>
+
+      <section id="settled-section">
+        <h2>Keep a question that was answered elsewhere</h2>
+        <p>
+          The reader chose a delay for the hint in chat, so the author marked the
+          playground <code>settled</code>. On Me no longer asks, the form starts on the
+          choice, and the page says what was done. The reader can still send another.
+        </p>
+        <lf-playground
+          id="hint-delay"
+          label="How long should the shortcut hint wait?"
+          settled
+        >
+          <p id="hint-outcome">
+            <strong>Done:</strong> the shortcut hint now waits 600 ms, as you asked in
+            chat. It waited 300 ms before.
+          </p>
+          <form>
+            <label id="hint-wait"
+              >Wait before the hint, in ms
+              <input
+                type="number"
+                name="wait"
+                min="0"
+                max="2000"
+                step="100"
+                value="600"
+            /></label>
+            <button>Change the delay</button>
+          </form>
         </lf-playground>
       </section>
     </main>

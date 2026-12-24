@@ -19,9 +19,9 @@
    A sent resolution says what it did in the panel's line, since its landing may carry the
    user on to another thread, and offers the press that matters most next (`nextStep`).
    Folded, the panel's Leaf icon leaves that unsaid, since the user saw the thread close where
-   they resolved it (panel/field-controller.ts, `SHOWN_FOLDED`). After a Resolve that is the
+   they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open, which the field shows only
-   while `t` would take the user to it (panel/field-controller.ts, `noticeRuns`), so
+   while `t` would take the user to it (panel/field.ts, `noticeRuns`), so
    not once a Resolve has moved them on to the last; after a Reopen, or a Resolve
    that left none open, it is ⌘Z's Undo, while ⌘Z would take the resolution back
    (records/undo.js, `offerUndo`). The user chose Next thread over Undo there; ⌘Z and the

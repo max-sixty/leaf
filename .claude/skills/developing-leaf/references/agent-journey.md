@@ -6,8 +6,9 @@ targets and options, and each target's module header lists its steps and the pro
 it checks. A run spends the target's login. Add `--browser` when what the page shows
 is part of the change.
 
-The suite only stands in for each harness, so run the journey on the harness a change
-touches:
+The suite only stands in for each harness, and an installed session runs its harness's
+copy of Leaf rather than this checkout (`src/leaf/session-lifetime.md`, "Which Leaf runs
+a session"). So run the journey on the harness a change touches:
 
 - `claude-code` (`commands/journey/_claude_code.py`): after a change to `hooks/hooks.json`,
   `hooks/claude-code.ts`, `ClaudeCodeHarness`, `hooks.py`, the watch between turns in
@@ -32,6 +33,13 @@ For the website, `tests/AGENTS.md`, "Selecting checks", says which delivery
 checks CI runs, and `worker/README.md`, "Local development", how to reproduce a Worker
 or container failure. Only the `publish-site` workflow's journey against the deployed
 release reads production.
+
+To try a landed change in Codex, run the update command that `docs/how-it-works.html`
+gives (`#machine-update`), start Codex again and trust Leaf's hooks, which it asks about
+once after each update. After a change to
+`hooks/codex.json` it asks again at the start after that, unless you run
+`codex app-server daemon restart` after updating. Run no `leaf` from `~/.codex/leaf`,
+since Codex would copy the `.venv` it makes.
 
 To benchmark replies, run each harness's journey a few times, with and without
 `--case working`, and tabulate the samples with `leaf-dev journey chart --replies`;

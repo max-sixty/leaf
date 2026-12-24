@@ -1,5 +1,5 @@
 /* Compiled from page-controls.ts by build/typescript.mjs; edit that file. */ /* The page's controls as the lines of a menu, which the floating panel's menu draws
- * (panel/floating-panel.js) without naming any of them.
+ * (panel/panel.js) without naming any of them.
  *
  * A module registers each control it offers once, as one row: its `label` (for a row
  * that copies, the text it copies named as it reads mid-sentence, such as "link", which a
@@ -12,7 +12,8 @@
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), the label/value pairs it copies instead where
  * About lays them out (`facts`, with an optional `kind` selecting display format), which
- * offer the row while there are any and copy as a line each under its label, whether
+ * offer the row while there are any and copy as a line each under its label, the words
+ * the menu's search finds it by where its label quotes the user's (`foundBy`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -26,13 +27,13 @@
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
- * read, so an Effect atom reading them follows their state atoms.
- * A row whose answer moves outside the page's readings, such as a mode's way out, says
- * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
+ * read, so an atom reading the rows follows what each field reads through `get`; a
+ * field reads nothing else that changes. Registering or withdrawing a row moves the
+ * rows' invalidation at once (state-atom.js), so an owner that registers several rows
+ * together does so in one `Atom.batch`. */
 import { Schema } from "/vendor/effect-ui.js";
 import {                invalidate, invalidation, readAtom } from "./state-atom.js";
 import { capitalized } from "../lib/words.js";
-import { afterScript } from "./rendering.js";
 
 
 // Where each contributor's rows stand, among the others'.
@@ -115,6 +116,7 @@ const read =                                                (
 
 
 
+
 /** Register one row of the page's controls, until what this returns withdraws it. */
 export function registerPageControl(row             ) {
   if (!row.key || !Number.isFinite(row.rank) || !row.label)
@@ -124,11 +126,11 @@ export function registerPageControl(row             ) {
   if (rows.has(row.key)) throw new TypeError(`Page control ${row.key} is registered`);
   const registered = Object.freeze({ ...row, sequence: sequence++ });
   rows.set(row.key, registered);
-  pageControlsChanged();
+  invalidate(revision);
   return () => {
     if (rows.get(row.key) !== registered) return;
     rows.delete(row.key);
-    pageControlsChanged();
+    invalidate(revision);
   };
 }
 
@@ -155,6 +157,7 @@ export function readPageControls(
       return Object.freeze({
         key: row.key,
         label,
+        foundBy: row.foundBy ?? null,
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,
@@ -182,10 +185,3 @@ export const pageControls = (options
 
 
  ) => readPageControls(readAtom, options);
-
-/** Say that a row's answer moved outside the page's readings. Several in one script are
- * heard once, when it ends. */
-export const pageControlsChanged = () => afterScript(tell);
-function tell() {
-  invalidate(revision);
-}

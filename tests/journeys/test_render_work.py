@@ -8,13 +8,14 @@ import pytest
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from in_page import render_work
+from interact_support import moved_threads
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
 from render_harness import (
+    hold_time_at,
     open_page,
     page_registry,
-    refuse,
     sending,
     stamp_page,
     told,
@@ -22,8 +23,8 @@ from render_harness import (
     write,
 )
 
+from leaf.base.event_reader import read_events
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
 from leaf.source.render_probes import wait_until_ready
@@ -41,12 +42,9 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     start = datetime.fromisoformat("2026-08-25T12:00:00-07:00")
     refreshed_at = (start - timedelta(seconds=5)).isoformat()
     reported_at = start.isoformat()
-    monkeypatch.setattr("leaf.log.event_log.now_iso", lambda: reported_at)
-    monkeypatch.setattr(
-        "leaf.serving.served_state.context.now_iso", lambda: reported_at
-    )
+    monkeypatch.setattr("leaf.records.event_contracts.now_iso", lambda: reported_at)
     context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.clock.set_fixed_time(start)
+    hold_time_at(context.clock, monkeypatch, start)
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)), context=context)
     # The status is part of the summary's hit area, including at phone widths.
     # A native form output here consumes activation instead of opening details.
@@ -112,11 +110,10 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     expect(report).to_contain_text("Expanded report.")
     expect(latest).to_be_disabled()
 
-    # Finish the input rendering before advancing only the clock. The newly revealed
-    # age advances while the native details stays open.
+    # Finish the input rendering before advancing the clock. The newly revealed age
+    # advances while the native details stays open.
     page.evaluate("() => window.lfShiftsJudged()")
-    page.route("**/api/state*", refuse)
-    page.clock.set_fixed_time(start + timedelta(minutes=5))
+    hold_time_at(page.clock, monkeypatch, start + timedelta(minutes=5))
     ticked(page)
     ticked(page)
     expect(observed).to_have_text("5m ago")
@@ -151,7 +148,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         expect(line).to_have_text(status)
         assert page.locator("#goal").aria_snapshot().count(status) == 1
         # The quiet word stands before the author's children, in the outlet a view
-        # holds them in where it has one (records/native-content.js, `quietWord`).
+        # holds them in where it has one (readings/widget-primitives.js, `quietWord`).
         if reported:
             assert status not in page.locator("#goal .lf-quiet").inner_text()
         else:
@@ -242,6 +239,4 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
     assert [
         event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ] == [blocked, active]
-    assert not [
-        event for event in read_events(serve.page_dir) if event["kind"] == "reanchor"
-    ]
+    assert not moved_threads(read_events(serve.page_dir))

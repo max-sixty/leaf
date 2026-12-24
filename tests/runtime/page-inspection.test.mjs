@@ -17,8 +17,8 @@ import {
   ChromeMessage,
   ChromeRoot,
   ReportAboutError,
-  ShowOnPage,
 } from "/runtime/document-root.js";
+import { ShowOnPage } from "/runtime/panel/page-about.js";
 import {
   CaptureOpening,
   CheckShowTarget,
@@ -189,7 +189,6 @@ test("opening runs CaptureOpening before drawing dialog, focuses Close, and canc
 
 test("close and show-on-page route through commands and ChromeRoot error boundaries", () =>
   Effect.gen(function* () {
-    const target = document.createElement("p");
     const intent = () => true;
     const closeStory = yield* openStory(intent);
     // Dismissal closes the dialog by its draw and hands the user back once that draw
@@ -217,16 +216,13 @@ test("close and show-on-page route through commands and ChromeRoot error boundar
     showStory
       .send(PageInspectionMessage.PressedShow({ observation }))
       .expectExact(CheckShowTarget)
-      .resolve(
-        CheckShowTarget,
-        PageInspectionMessage.ReadyToShow({ target, revision: 3, intent }),
-      )
-      .emitted(PageInspectionEvents.RequestedShow({ target, revision: 3, intent }));
+      .resolve(CheckShowTarget, PageInspectionMessage.ReadyToShow())
+      .emitted(PageInspectionEvents.RequestedShow());
     assert.equal(showStory.model.closing, true);
 
     const chrome = yield* Story.make(ChromeRoot, {});
     chrome
-      .send(ChromeMessage.ShowRequested({ target, revision: 3, intent }))
+      .send(ChromeMessage.ShowRequested())
       .expectExact(AboutOpening.set(null), ShowOnPage)
       .resolve(AboutOpening.set(null), undefined)
       .resolve(ShowOnPage, undefined);
@@ -263,7 +259,6 @@ test("an opening reads its revision's source, its whole copy held until it is dr
     s.expect(Locator.text("Page CSS only.")).toExist();
     s.expect(HtmlLocator.role("region", { name: "Authored JavaScript" })).toExist();
     assert.equal(report(s).css.coverage[0], "Page CSS only.");
-    assert.equal(report(s).source_pending, false);
     copies(s);
   });
 });

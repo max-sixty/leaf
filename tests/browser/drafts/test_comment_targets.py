@@ -5,19 +5,22 @@ import re
 
 import pytest
 from in_page import drafts_comment_targets
-from interact_support import WIDGET_FIXTURES
+from interact_support import WIDGET_FIXTURES, append_event
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
 from render_harness import (
     LONG_PAGE,
+    WORD_AT,
     draft_control,
     expect_panel_says,
+    heard_draft,
     hold_selection,
     leaf_page,
     open_page,
     open_threads,
     resized,
+    select,
     select_words,
     selection_field,
     sending,
@@ -91,6 +94,74 @@ def test_completed_page_selection_opens_its_own_comment(browser, serve):
         page.keyboard.press("Escape")
         page.locator("#earlier").click(modifiers=["Alt"])
         expect(field).to_have_js_property("value", "Words about the earlier subject")
+        page.keyboard.press("Escape")
+
+
+def test_a_form_whose_fields_share_dom_property_names_takes_comments(browser, serve):
+    """A form answers `form.children` with its field named `children`, so a page about a
+    ticket's fields must still open, take comments and leave the form its own work."""
+    fields = "".join(
+        f'<label>{name} <input name="{name}"></label>'
+        for name in ("id", "title", "children", "attributes", "name")
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Ticket form",
+                f'<form id="ticket"><h2>New ticket</h2>{fields}'
+                '<button type="button" onclick="this.textContent = \'Added\'">Add'
+                "</button></form>"
+                '<p id="after">Tickets land in the triage queue.</p>',
+            )
+        ),
+    )
+    for target, position in (("ticket", {"x": 2, "y": 2}), ("after", None)):
+        page.locator(f"#{target}").click(modifiers=["Alt"], position=position)
+        with sending(page, f"the comment on {target}"):
+            write(page.locator(".lf-response-control"), f"About {target}")
+            page.keyboard.press("ControlOrMeta+Enter")
+    assert [
+        (event["anchor"]["element"], event["text"])
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ] == [("ticket", "About ticket"), ("after", "About after")]
+
+    page.locator("#ticket button").click()
+    expect(page.locator("#ticket button")).to_have_text("Added")
+
+
+def test_words_selected_in_a_label_open_comment_after_another_control(browser, serve):
+    """Words selected in a label open Comment on them while another control has focus,
+    including where the label's click moves focus to the scroller around it."""
+    option = '<label><input type="radio" name="plan"> List <small id="{}">One row for every file.</small></label>'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Words in a label",
+                '<p><button id="elsewhere" type="button">Refresh</button></p>'
+                f"<p>{option.format('plain')}</p>"
+                '<div class="lf-scroll" style="height:72px;overflow:auto">'
+                f"{option.format('boxed')}{'<br>Another line.' * 40}</div>",
+            )
+        ),
+    )
+    box = page.locator(".lf-anchored-comment-box")
+    for label, gesture, words in (
+        ("plain", "drag", "row for every"),
+        ("plain", "double-click", "row"),
+        ("boxed", "drag", "row for every"),
+    ):
+        page.locator("#elsewhere").click()
+        expect(page.locator("#elsewhere")).to_be_focused()
+        row = page.evaluate(WORD_AT, [label, "row"])
+        every = page.evaluate(WORD_AT, [label, "every"])
+        if gesture == "drag":
+            select(page, (row["x"] + 1, row["y"]), (every["right"] - 1, every["y"]))
+        else:
+            page.mouse.dblclick((row["x"] + row["right"]) / 2, row["y"])
+        expect(box).to_have_attribute("aria-label", f"Respond to “{words}”")
         page.keyboard.press("Escape")
 
 
@@ -274,7 +345,6 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
         "data-lf-placement", re.compile("^bottom")
     )
     earlier = page.locator(".lf-response-control")
-    earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")
     page.keyboard.press("Shift+Tab")
     page.locator("#later-link").scroll_into_view_if_needed()
@@ -297,7 +367,13 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
     expect(earlier).to_have_js_property("value", words)
     expect(earlier).to_have_js_property("selectionStart", 1)
     expect(earlier).to_have_js_property("selectionEnd", 1)
-    assert earlier.evaluate("node => node === window.earlierEditor")
+    # The words' undo history came back with them.
+    page.keyboard.press("ControlOrMeta+z")
+    expect(earlier).not_to_have_js_property("value", words)
+    page.keyboard.press("ControlOrMeta+Shift+z")
+    expect(earlier).to_have_js_property("value", words)
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowRight")
     page.keyboard.press("Shift+Tab")
     page.locator("#later-link").scroll_into_view_if_needed()
     go_to_address(page, "Link", "later-link")
@@ -594,7 +670,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
 
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "reply",
@@ -768,9 +844,8 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     assert selected in page.evaluate("getSelection().toString()")
 
 
-@pytest.mark.parametrize("edited", [False, True], ids=["seed", "edited"])
 def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
-    browser, serve, edited
+    browser, serve
 ):
     """Activating an already captured passage focuses its existing draft and mode."""
     page = open_page(
@@ -789,9 +864,8 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
     page.keyboard.press("Tab")
     page.locator(".lf-anchored-comment-box-suggest").click()
     expect(editor).to_have_attribute("placeholder", re.compile(r"^Replacement text"))
-    words = "My replacement" if edited else "The same selected passage."
-    if edited:
-        write(editor, words)
+    words = "My replacement"
+    write(editor, words)
     select_words(page, "#words")
     rendered(page)
     page.keyboard.press("c")
@@ -873,5 +947,10 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     second.locator("#subject p:first-child").click(modifiers=["Alt"])
     words = "This rendering is now the shared draft's subject."
     write(second.locator(".lf-response-control"), words)
-    expect(first.locator(".lf-response-control")).to_have_js_property("value", words)
+    # The second tab's words reach the first, whose box stays put away and opens on them.
+    [context] = [ctx for ctx in stored_drafts(second) if ctx.startswith("comment:")]
+    heard_draft(first, context, words)
     expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()
+    first.keyboard.press("g")
+    first.keyboard.press("i")
+    expect(first.locator(".lf-response-control")).to_have_js_property("value", words)

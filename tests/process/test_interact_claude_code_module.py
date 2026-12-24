@@ -18,6 +18,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    page_publisher,
     read_record,
     serving,
     stamp,
@@ -26,21 +27,19 @@ from interact_support import (
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
-from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.harnesses.base import NUDGE_OPENING
-from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import page_listing_publisher as publisher_model
 from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
@@ -69,7 +68,9 @@ class ClaudeCode:
         self.steps = queue.Queue()
         self.completions = queue.Queue()
         self.spawns = queue.Queue()
+        # What the module sets, but for whether it delivers, which has a queue apart.
         self.environ = queue.Queue()
+        self.delivers = queue.Queue()
         self.commands = queue.Queue()
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
@@ -91,6 +92,8 @@ class ClaudeCode:
                 self.completions.put(record["completed"])
             elif "spawned" in record:
                 self.spawns.put(record["spawned"])
+            elif "LEAF_DELIVERS" in record.get("environ", {}):
+                self.delivers.put(record["environ"]["LEAF_DELIVERS"])
             elif "environ" in record:
                 self.environ.put(record["environ"])
             elif "command" in record:
@@ -107,7 +110,7 @@ class ClaudeCode:
         self.process.stdin.write(json.dumps(line) + "\n")
         self.process.stdin.flush()
 
-    def emit(self, event: str, e: dict | None = None) -> dict:
+    def emit(self, event: str, e: dict | list[dict] | None = None) -> dict:
         """Run one event through the module, and return what its hooks returned."""
         self.send({"emit": event, "e": e or {}})
         answer = self.read()
@@ -269,7 +272,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     band = wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT)["terminal"],
         lambda drawn: band_lines(drawn, "terminal"),
@@ -278,13 +281,10 @@ def test_the_band_opens_a_page_from_the_keyboard(
     server = server_model.running_server(page_dir)
     assert server is not None
     url = server["url"]
-    read_result_2 = listings_model.PAGE_LISTING.read(
-        listings_model.page_listing_path(page_dir)
-    )
-    assert read_result_2 is not None
-    title = read_result_2["listing"]["title"]
+    [(_, listing)] = presence_model.live_pages({page_dir.resolve()})
+    title = listing["title"]
     [button] = elements(band, "Button")
-    assert button["props"]["label"] == ("copy link" if ssh else "open")
+    assert button["props"]["label"] == ("[copy link]" if ssh else "[open]")
     assert button["props"]["autoFocus"] is True
     driven.send({"press": button["props"]["key"]})
     if ssh:
@@ -356,7 +356,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     folded = [
         ("Leaf Release · On Me 3: Which route? · Writing the notes · 1 unread", url)
     ]
-    driven.send({"press": band(folded)["more"]})
+    driven.send({"press": band(folded)["[more]"]})
     listed = band(
         [
             ("Leaf Release · Writing the notes · 1 unread", url),
@@ -364,7 +364,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
             ("Poll interval",),
         ]
     )
-    driven.send({"press": listed["less"]})
+    driven.send({"press": listed["[less]"]})
     band(folded)
     driven.quit()
 
@@ -545,11 +545,14 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
 ):
     """The native host runs an unavailable or failing external launcher. A follower
     that cannot spawn, cannot start, or exits with an error says so in the
-    transcript, with its stderr, and the band offers a retry."""
+    transcript, with its stderr as written, which uv opens with the error and closes
+    with a hint, and the band offers a retry."""
     launcher = tmp_path / "bin" / "leaf"
     if failure == "exit":
         launcher.parent.mkdir()
-        launcher.write_text('#!/bin/sh\necho "launcher failed" >&2\nexit 255\n')
+        launcher.write_text(
+            "#!/bin/sh\nprintf 'error: launcher failed\\nhint: try\\n' >&2\nexit 255\n"
+        )
         launcher.chmod(0o755)
     driven = ClaudeCode(
         spawn,
@@ -560,16 +563,34 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "spawn":
         assert diagnostic == (
-            "Leaf: the pages follower could not start: Error: host cannot spawn"
+            "the pages follower could not start: Error: host cannot spawn"
         )
     elif failure == "startup":
-        assert diagnostic.startswith("Leaf: the pages follower failed: "), diagnostic
+        assert diagnostic.startswith("the pages follower failed: "), diagnostic
         assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
-            "Leaf: the pages follower exited with code 255: launcher failed"
+            "the pages follower exited with code 255: error: launcher failed\nhint: try"
         )
     wait_for_pause(driven)
+    driven.quit()
+
+
+def test_native_windows_is_told_that_leaf_cannot_run_there(
+    spawn, sessionless, tmp_path
+):
+    """Native Windows can't start the launcher, so the module says where Leaf runs, once
+    for the session."""
+    driven = ClaudeCode(
+        spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    driven.emit("prompt.submit", {"text": "hi"})
+    assert "native Windows can't run it" in driven.diagnostics.get(
+        timeout=STATED_TIMEOUT
+    )
+    driven.settle()
+    assert driven.diagnostics.empty()
     driven.quit()
 
 
@@ -585,16 +606,18 @@ def wait_for_pause(driven: ClaudeCode) -> None:
     )
 
 
-def recording_launcher(root: Path, then: str = "") -> Path:
+def recording_launcher(root: Path, then: str = "", *, waiting: bool = False) -> Path:
     """A launcher at `root` that records each launch as its arguments and payload, a
     line of `launches` beside it, and then ends a follower at once with nothing
-    listed, or runs `then`."""
+    listed, or keeps one that lists something `waiting`, or runs `then`."""
+    listed = json.dumps({"pages": [], "do": [], "waiting": True})
+    follower = f"echo '{listed}'; exec sleep 60" if waiting else "exit 0"
     launcher = root / "bin/leaf"
     launcher.parent.mkdir(parents=True, exist_ok=True)
     launcher.write_text(
         "#!/bin/sh\n"
         f"payload=$(cat); printf '%s\\t%s\\n' \"$*\" \"$payload\" >> '{root}/launches'\n"
-        'case "$*" in *--pages*) exit 0;; esac\n' + then
+        f'case "$*" in *--pages*) {follower};; esac\n' + then
     )
     launcher.chmod(0o755)
     return launcher
@@ -615,22 +638,27 @@ def launches(root: Path, *, follower: bool = False) -> list[tuple[str, dict]]:
 HOOK = "hook --harness claude-code --if-claimed"
 
 
+HANDED = json.dumps(
+    {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
+)
+
+
+def call(command: str, tool_use_id: str = "u", **more) -> dict:
+    return {"tool": "Bash", "command": command, "tool_use_id": tool_use_id, **more}
+
+
 def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     spawn, sessionless, tmp_path
 ):
-    """The module runs `leaf hook` with each payload Leaf's delivery reads, and hands
-    the turn the context Leaf prints after what the hooks beneath add, which it passes
-    on marked as a running module's: with `--if-claimed` at a prompt, a tool batch, a
-    Stop and the start after a compaction but no other start; the PreToolUse hook
-    before a `leaf` command alone, which names the prompt the session is on; and
-    `leaf session-end` as the session ends. It starts Leaf in its own copy, so the
-    hooks run after the agent removed the session's directory, as merging a worktree
-    from inside it does, where a start in that directory would fail."""
-    context = json.dumps(
-        {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
-    )
+    """The module runs `leaf hook --if-claimed` as a prompt is submitted, after a call
+    that ran `leaf`, and as a turn ends, unless the user interrupted it;
+    and hands the model what Leaf prints after the context the event already carries.
+    Before a `leaf` command it runs the PreToolUse hook, and as the session ends `leaf
+    session-end`. Each names the prompt the session is on, and Leaf starts in its own
+    copy, so the hooks run after the agent removed the session's directory, as merging
+    a worktree from inside it does, where a start in that directory would fail."""
     recording_launcher(
-        tmp_path, f"case \"$*\" in *--if-claimed*) echo '{context}';; esac\n"
+        tmp_path, f"case \"$*\" in *--if-claimed*) echo '{HANDED}';; esac\n"
     )
     removed = tmp_path / "merged-worktree"
     driven = ClaudeCode(
@@ -638,43 +666,108 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
         "cc-hooks",
         {"pluginRoot": str(tmp_path), "promptId": "p1", "cwd": str(removed)},
     )
-    for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
-        # The driver's bottom of the chain answers with the input it reached, so
-        # what the hooks beneath added is what the input carried.
-        payload = {
+
+    def launched(event: str) -> dict:
+        return {
             "hook_event_name": event,
             "session_id": driven.session,
-            "additionalContext": ["beneath"],
-        }
-        result = driven.emit(f"classic.{event}", payload)["result"]
-        assert result == {
-            **payload,
-            "leaf_module": True,
-            "additionalContext": ["beneath", "from Leaf"],
-        }
-        assert launches(tmp_path)[-1] == (HOOK, payload)
-    started = {"hook_event_name": "SessionStart", "session_id": driven.session}
-    driven.emit("classic.SessionStart", {**started, "source": "startup"})
-    driven.emit("tool.call", {"tool": "Bash", "command": "ls", "tool_use_id": "u0"})
-    assert len(launches(tmp_path)) == 3
-    compacted = driven.emit("classic.SessionStart", {**started, "source": "compact"})
-    assert compacted["result"]["additionalContext"] == ["from Leaf"]
-
-    command = {"tool": "Bash", "command": "leaf page state x", "tool_use_id": "u1"}
-    assert driven.emit("tool.call", command)["result"] == command
-    assert launches(tmp_path)[-1] == (
-        "hook --harness claude-code",
-        {
-            "hook_event_name": "PreToolUse",
-            "session_id": driven.session,
             "transcript_path": "",
+            "cwd": str(removed),
             "prompt_id": "p1",
-        },
-    )
+        }
+
+    prompt = {"text": "hi", "context": ["beneath"]}
+    assert driven.emit("prompt.submit", prompt)["result"] == {
+        "text": "hi",
+        "context": ["beneath", "from Leaf"],
+    }
+    assert launches(tmp_path) == [(HOOK, launched("UserPromptSubmit"))]
+
+    driven.emit("tool.call", call("ls"))
+    assert len(launches(tmp_path)) == 1
+    command = call("leaf page state x")
+    ran = driven.emit("tool.call", command)["result"]
+    assert ran == {**command, "context": ["from Leaf"]}
+    assert launches(tmp_path)[1:] == [
+        ("hook --harness claude-code", launched("PreToolUse")),
+        (HOOK, launched("PostToolBatch")),
+    ]
+
+    for reason in ("aborted", "error"):
+        driven.emit("turn.complete", {"reason": reason})
+    assert launches(tmp_path)[3:] == [(HOOK, launched("Stop"))]
+
+    driven.emit("session.end", {"reason": "clear", "sessionId": driven.session})
     ended = {"hook_event_name": "SessionEnd", "session_id": driven.session}
-    driven.emit("classic.SessionEnd", ended)
     assert launches(tmp_path)[-1] == ("session-end", ended)
     assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_a_turn_ends_under_its_own_prompt_before_the_prompt_queued_behind_it(
+    spawn, sessionless, tmp_path
+):
+    """Claude Code goes on to a prompt queued behind a turn while the module still hears
+    the turn end. The turn's Stop hook names the turn's own prompt and runs first, so
+    Leaf doesn't close the turn the queued prompt opens."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(
+        spawn, "cc-queued", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+    )
+    driven.emit("turn.start")
+    driven.send({"emit": "turn.complete", "e": {"reason": "error"}, "behind": "p2"})
+    driven.read()
+    assert [
+        (payload["hook_event_name"], payload["prompt_id"])
+        for _, payload in launches(tmp_path)
+    ] == [("Stop", "p1"), ("UserPromptSubmit", "p2")]
+    driven.quit()
+
+
+def test_what_waits_goes_with_the_last_of_the_calls_running_together(
+    spawn, sessionless, tmp_path
+):
+    """The follower says whether anything waits for the model's next request. Where it
+    does, the last of the calls running side by side runs Leaf's hook and brings what
+    it prints. A refused call can bring nothing, and a subagent's is handed nothing. A
+    call that starts and ends while the hook runs doesn't bring the same input again."""
+    # Hands over once, as Leaf does: it reads whether anything waits as it starts, and
+    # records the handover as it ends.
+    picked, handing, slow = (tmp_path / name for name in ("picked", "handing", "slow"))
+    recording_launcher(
+        tmp_path,
+        f"[ -e '{picked}' ] && exit 0\n"
+        f"touch '{handing}'; [ -e '{slow}' ] && sleep 1\n"
+        f"touch '{picked}'; echo '{HANDED}'\n",
+        waiting=True,
+    )
+    driven = ClaudeCode(spawn, "cc-waits", {"pluginRoot": str(tmp_path)})
+    driven.emit("session.start", {})
+    wait_for(
+        lambda: driven.emit("tool.call", call("ls"))["result"],
+        lambda result: result.get("context") == ["from Leaf"],
+        failure="a call never brought what the follower listed",
+    )
+    before = len(launches(tmp_path))
+    picked.unlink()
+    first, last = call("ls", "u1"), call("pwd", "u2")
+    assert driven.emit("tool.call", [first, last])["result"] == [
+        first,
+        {**last, "context": ["from Leaf"]},
+    ]
+    assert len(launches(tmp_path)) == before + 1
+    for unmoved in (call("ls", deny="refused"), call("ls", agentId="a1")):
+        assert driven.emit("tool.call", unmoved)["result"] == unmoved
+    assert len(launches(tmp_path)) == before + 1
+
+    picked.unlink()
+    handing.unlink()
+    slow.touch()
+    staggered = [first, {**last, "after": str(handing)}]
+    assert driven.emit("tool.call", staggered)["result"] == [
+        {**first, "context": ["from Leaf"]},
+        last,
+    ]
     driven.quit()
 
 
@@ -701,7 +794,8 @@ def test_only_a_command_that_runs_leaf_gets_leaves_hook_before_it(
             "tool.call",
             {"tool": "Bash", "command": command, "tool_use_id": f"u{index}"},
         )
-    assert len(launches(tmp_path)) == len(runs)
+    before = [args for args, _ in launches(tmp_path) if "--if-claimed" not in args]
+    assert len(before) == len(runs)
     driven.quit()
 
 
@@ -712,9 +806,10 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
     session loaded, or prints what isn't a hook's output, pauses every launch the
     module makes: the band says so, the diagnostic goes to the transcript, its
-    traceback's error first, the follower stays stopped, and the background watch
-    beneath gets no running module's mark. A manually typed `leaf` command still
-    runs. Reloading tries the launcher again, repaired."""
+    traceback's error first, the follower stays stopped, and the environment stops
+    saying that the module delivers, which the background watch and a `leaf` command
+    that takes a page read. A manually typed `leaf` command still runs. Reloading tries
+    the launcher again, repaired."""
     if failure == "exit":
         recording_launcher(
             tmp_path,
@@ -724,8 +819,10 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     elif failure == "garbled":
         recording_launcher(tmp_path, "echo 'not a hook output'\n")
     driven = ClaudeCode(spawn, "cc-hook-failure", {"pluginRoot": str(tmp_path)})
-    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
-    driven.emit("classic.UserPromptSubmit", prompt)
+    prompt = {"text": "hi"}
+    assert driven.emit("prompt.submit", prompt)["result"] == prompt
+    assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
+    assert driven.delivers.get(timeout=STATED_TIMEOUT) is None
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "exit":
         assert diagnostic == (
@@ -740,8 +837,7 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
             assert "bin/leaf" in diagnostic, diagnostic
     wait_for_pause(driven)
 
-    stop = {"hook_event_name": "Stop", "session_id": driven.session}
-    assert driven.emit("classic.Stop", stop)["result"] == stop
+    assert driven.emit("prompt.submit", prompt)["result"] == prompt
     manual = {"tool": "Bash", "command": "leaf --help", "tool_use_id": "u"}
     assert driven.emit("tool.call", manual)["result"] == manual
     driven.emit("turn.start")
@@ -755,8 +851,9 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     recording_launcher(tmp_path)
     request = {"command": "reload-plugins", "args": "--force"}
     assert driven.emit("command.run", request)["result"] == request
-    assert driven.emit("classic.Stop", stop)["result"] == {**stop, "leaf_module": True}
-    assert launches(tmp_path) == [(HOOK, stop)]
+    assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
+    driven.emit("prompt.submit", prompt)
+    assert [args for args, _payload in launches(tmp_path)] == [HOOK]
     wait_for(
         lambda: launches(tmp_path, follower=True),
         bool,
@@ -779,26 +876,19 @@ def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
         tmp_path,
         f"[ -e '{started}' ] || {{ touch '{started}'; exec sleep 60; }}\n",
     )
-    # A clock twenty times as fast runs the hook's 20 s out in one.
-    options = {"pluginRoot": str(tmp_path), "clockRate": 20}
-    driven = ClaudeCode(spawn, f"cc-{ending}", options)
-    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
-    driven.send({"emit": "classic.UserPromptSubmit", "e": prompt})
+    driven = ClaudeCode(spawn, f"cc-{ending}", {"pluginRoot": str(tmp_path)})
+    prompt = {"text": "hi"}
+    driven.send({"emit": "prompt.submit", "e": prompt})
     wait_for(started.exists, bool, failure="Leaf's prompt hook never started")
-    if ending == "cancelled":
-        driven.send({"cancel": True})
-    assert driven.read() == {
-        "event": "classic.UserPromptSubmit",
-        "result": {**prompt, "leaf_module": True},
-    }
+    driven.send({"cancel": True} if ending == "cancelled" else {"elapse": 20_000})
+    assert driven.read() == {"event": "prompt.submit", "result": prompt}
     assert driven.debug.get(timeout=STATED_TIMEOUT).startswith(
         "Leaf's UserPromptSubmit hook was cancelled: "
         if ending == "cancelled"
         else "Leaf's UserPromptSubmit hook ran out of its 20000 ms: "
     )
 
-    stop = {"hook_event_name": "Stop", "session_id": driven.session}
-    assert driven.emit("classic.Stop", stop)["result"] == {**stop, "leaf_module": True}
+    driven.emit("prompt.submit", prompt)
     assert [args for args, _payload in launches(tmp_path)] == [HOOK] * 2
     driven.settle()
     assert driven.bands.empty()
@@ -814,10 +904,8 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(
     prompt hook would have, a claim joins it, and the session's Stop hook then
     runs in full and closes it."""
     driven = ClaudeCode(spawn, "cc-claims", {})
-    for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
-        driven.emit(
-            f"classic.{event}", {"hook_event_name": event, "session_id": driven.session}
-        )
+    driven.emit("prompt.submit", {"text": "hi"})
+    driven.emit("turn.complete", {"reason": "answer"})
     assert sessions_model.session_record(driven.session) is None
 
     command = {"tool": "Bash", "command": f"leaf page claim {page_dir}"}
@@ -832,8 +920,7 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(
     assert claim is not None
     assert (claim["id"], claim["turn_closed"]) == (driven.session, None)
 
-    stop = {"hook_event_name": "Stop", "session_id": driven.session}
-    driven.emit("classic.Stop", stop)
+    driven.emit("turn.complete", {"reason": "answer"})
     closed = sessions_model.session_record(driven.session)
     assert closed is not None
     assert closed["turn_closed"] is not None
@@ -887,6 +974,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
     # The first follower lists the page and ends to be renewed; the next stays.
     launcher.write_text(
         "#!/bin/sh\n"
+        '[ "$1" = session-end ] && exit 0\n'
         f"echo started >> {starts}\n"
         f"echo '{json.dumps({'pages': [page], 'do': []})}'\n"
         f'[ "$(wc -l < {starts})" -gt 1 ] && exec sleep 60\n'
@@ -936,15 +1024,6 @@ def test_an_instruction_the_module_does_not_run_comes_back_failed_at_once(
     driven.quit()
 
 
-# The main thread's last request as a fork's diagnostics name it: the newest row
-# stored as it went out, and the newest by the time of the fork, such as its reply.
-RESENT = {
-    "model": "claude-opus-5-5",
-    "effort": "xhigh",
-    "messages": 12,
-    "sent": "r1",
-    "row": "r2",
-}
 # The usage the driver's fork reports (`tests/claude_code_driver.mjs`).
 FORK_USAGE = {
     "input_tokens": 10,
@@ -952,21 +1031,6 @@ FORK_USAGE = {
     "cache_read_input_tokens": 1000,
     "cache_creation_input_tokens": 0,
 }
-
-
-def main_thread_request(driven) -> None:
-    """The main thread's request and the conversation's rows by the time of a fork,
-    which resends them: the request went out after a tool's result, `r1`, and the
-    model's reply, `r2`, came after it. A subagent's request leaves the main thread's
-    as it was."""
-    driven.send({"conversation": ["r0", "r1"]})
-    step = {"turnId": "t1", "index": 0, "model": "claude-opus-5-5", "effort": "xhigh"}
-    driven.emit("turn.step", {**step, "messageCount": 12})
-    driven.send({"conversation": ["r0", "r1", "r2"]})
-    driven.emit(
-        "turn.step",
-        {**step, "model": "claude-haiku-5-5", "messageCount": 3, "agentId": "a1"},
-    )
 
 
 def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
@@ -994,19 +1058,13 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         }
     )
     message = "Should the retry limit be 3 or 5?"
-    thread = json.dumps(
-        {
-            "threads": [
-                {"ask": 1, "title": "The retry limit for uploads", "text": message}
-            ]
-        }
-    )
+    thread = f"=== 1: The retry limit for uploads\n{message}\n"
     driven = ClaudeCode(
         spawn, "cc-fork", {"forkAnswer": reply, "completeReply": thread}
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1014,7 +1072,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer", "agentId": "a1"})
     driven.emit("turn.complete", {**ended, "reason": "aborted", "isAborted": True})
@@ -1054,7 +1111,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         True,
     )
     [note] = read_observations(page_dir, types=("turn_end_check",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     driven.quit()
 
@@ -1072,7 +1128,6 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     reply = json.dumps({"asks": [], "findings": [_stale(page, summary)]})
     driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply, "mode": "auto"})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
@@ -1115,7 +1170,6 @@ def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
     reply = json.dumps({"asks": [], "findings": [_stale(page_dir.resolve(), summary)]})
     driven = ClaudeCode(spawn, "cc-repair-asks", {"forkAnswer": reply})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     wait_for(
@@ -1193,7 +1247,7 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1201,7 +1255,6 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"}
     )
@@ -1229,51 +1282,8 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         True,
     )
     [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     assert driven.diagnostics.empty()
-    driven.quit()
-
-
-def test_a_fork_after_a_compaction_names_no_row_of_the_request_before_it(
-    page_dir, monkeypatch, spawn, sessionless
-):
-    """A thread message that comes after Claude Code compacted the conversation, with
-    no main-thread request since, gets a fork that resends the compacted
-    conversation. Its diagnostics name the last request's model and effort and that
-    the conversation was rewritten, and none of that request's rows or its count, at
-    which a replay would cut the conversation as it stood before the compaction."""
-    driven = ClaudeCode(
-        spawn,
-        "cc-compacted",
-        {"forkAnswer": json.dumps({"line": "Checking"})},
-    )
-    holding_page(driven, page_dir, monkeypatch)
-    server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
-    wait_for(
-        lambda: band_lines(
-            driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
-        ),
-        bool,
-        failure="the band never showed the page",
-    )
-    main_thread_request(driven)
-    # The compaction's summary, and the reply it kept.
-    driven.send({"conversation": ["s1", "r2"]})
-    driven.settle()
-    admitted(page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"})
-    wait_for(
-        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the line fork for thread"),
-        failure=lambda: f"the fork never reported: {list(driven.diagnostics.queue)}",
-    )
-    [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == {
-        "model": "claude-opus-5-5",
-        "effort": "xhigh",
-        "rewritten": True,
-    }, note
     driven.quit()
 
 
@@ -1319,7 +1329,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         thread_model.post_reply(page_dir, {"responds": asked["id"]}, f"A{n}.")
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1327,7 +1337,6 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     admitted(
         page_dir,
         {"kind": "reply", "author": "user", "parent": opened["id"], "text": "Q6?"},
@@ -1354,7 +1363,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         "The earlier discussion.",
     )
     [note] = read_observations(page_dir, types=("summary_fork",))
-    assert note["usage"] == FORK_USAGE and note["request"] == RESENT, note
+    assert note["usage"] == FORK_USAGE, note
     assert driven.diagnostics.empty()
     driven.quit()
 
@@ -1377,7 +1386,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1385,7 +1394,6 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
     )
@@ -1438,7 +1446,7 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     driven = ClaudeCode(spawn, "cc-limited", {})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     # The follower's listing of the live page sets it, as in a session resumed
     # holding one.
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
@@ -1468,7 +1476,7 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     driven = ClaudeCode(spawn, "cc-preview", {})
     holding_page(driven, preview, monkeypatch)
     server_id = read_record(preview / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(preview, server_id).refresh()
+    page_publisher(preview, server_id).refresh()
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
     driven.settle()
     while not driven.bands.empty():
@@ -1478,12 +1486,11 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     serving(page_dir, 2)
     hosting_model.handoff_page(page_dir)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     server = server_model.running_server(page_dir)
     assert server is not None
-    row = listings_model.PAGE_LISTING.read(listings_model.page_listing_path(page_dir))
-    assert row is not None
-    line = [(f"Leaf {row['listing']['title']}", server["url"])]
+    [(_, listing)] = presence_model.live_pages({page_dir.resolve()})
+    line = [(f"Leaf {listing['title']}", server["url"])]
     wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT),
         lambda drawn: all(
@@ -1496,16 +1503,14 @@ def test_the_band_draws_no_line_for_a_developer_preview(
 
 
 def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
-    page_dir, monkeypatch, spawn, sessionless, capsys
+    page_dir, monkeypatch, spawn, sessionless
 ):
-    """A subagent the session spawns runs the module's hooks and `hooks.json`'s
-    tool-boundary hook under its parent's session, naming itself, and Leaf neither
-    hears from it nor hands it input, since the main session passes it what it
-    needs. The module reports none of its calls or turns, so the first report Leaf
-    hears is that of the main thread's turn ending after them; and `leaf hook` skips
-    its PostToolBatch (`hooks.worker_tool_batch`), which hands over nothing and
-    records no pickup, while the main thread's next boundary hands over the user's
-    message."""
+    """A subagent the session spawns runs the module's hooks under its parent's
+    session, naming itself, and Leaf neither hears from it nor hands it input, since the
+    main session passes it what it needs. The module reports none of its calls or turns,
+    so the first report Leaf hears is that of the main thread's turn ending after them;
+    and none of its calls brings the user's message, which the main thread's next call
+    does once the follower has said that it waits."""
     driven = ClaudeCode(spawn, "cc-subagent", {})
     holding_page(driven, page_dir, monkeypatch)
     asked = append_carried_log_record(
@@ -1532,21 +1537,36 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
     later = list(driven.steps.queue)
     assert not any(step.get("turn_end") for step in later), later
 
-    def boundary(**payload) -> str:
-        capsys.readouterr()
-        hooks_model.cmd_hook(
-            "claude-code",
-            {"hook_event_name": "PostToolBatch", "session_id": "cc-subagent"} | payload,
-        )
-        return capsys.readouterr().out
+    # The next turn's prompt brings the first message, so what follows can come only by
+    # a call.
+    [first_brought] = driven.emit("prompt.submit", {"text": "go on"})["result"][
+        "context"
+    ]
+    assert asked["text"] in first_brought
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "And which uv?"}
+    )
 
-    assert boundary(agent_id="a1") == ""
-    assert not [
+    def handed(**more) -> str:
+        return str(
+            driven.emit("tool.call", call("ls", **more))["result"].get("context")
+        )
+
+    def main_threads_call() -> str:
+        assert asked["text"] not in handed(agentId="a1")
+        return handed()
+
+    wait_for(
+        main_threads_call,
+        lambda context: asked["text"] in context,
+        failure="the main thread's calls never brought the message",
+    )
+    [_first, pickup] = [
         event
         for event in events_model.read_events(page_dir)
         if event["kind"] == "pickup"
     ]
-    assert asked["text"] in boundary()
+    assert pickup["events"] == [asked["id"]]
     driven.quit()
 
 
@@ -1573,7 +1593,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     holding_page(driven, page_dir, monkeypatch)
     assert stamp(page_dir, "first").exit_code == 0
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"

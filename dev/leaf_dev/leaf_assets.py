@@ -9,13 +9,15 @@ the tree (`pinned_copy`):
   and `examples/traces/` the Playwright archives the examples link and the manifests
   imported from them, which an example names as an `asset` capture
   (`leaf_dev.example_data`);
-- `demo/` holds the README's recording and stills and the site's card
+- `demo/` holds the README's recording and the site's card
   (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
 - `evals/<case>/` holds what an instruction case hands its child
   (`leaf_dev.commands.eval.run`).
 
-`.config/leaf-assets.json` pins one commit of the asset repository. Downloads land
-under .tmp, which both local builds and CI may discard and reconstruct.
+`.config/leaf-assets.json` pins one commit of the asset repository. Every checkout on
+the machine shares one download of each revision, in `CACHE`. A revision's bytes never
+change, so its directory never expires. Delete a whole directory to reclaim its space;
+the next command that needs the revision fetches it again.
 
 Every reader calls `pinned_assets()`, which fetches on a miss; `leaf-dev setup` warms
 the cache. A writer stages its files in a clone of the revision its checkout pins, so
@@ -40,10 +42,15 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from leaf.base.state import flocked
 from leaf_dev import ROOT
 
 LOCK = ".config/leaf-assets.json"
-CACHE = ROOT / ".tmp" / "leaf-assets"
+CACHE = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "leaf-dev"
+    / "leaf-assets"
+)
 README = ROOT / "README.md"
 
 
@@ -60,14 +67,14 @@ def raw_prefix(repository: str) -> str:
 
 
 def _download(repository: str, revision: str, target: Path) -> None:
-    """Fetch the pinned commit over Git and publish its files atomically.
+    """Fetch the pinned commit over Git and rename its files to `target` once all are
+    written, so a tree at `target` is complete.
 
     Cloud environments allow Git transport where GitHub's archive endpoints are
     blocked. Git archives the selected commit locally, so neither the remote head
     nor checkout filters can change the bytes a pin selects.
     """
     url = f"https://github.com/{repository}.git"
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
         with tempfile.TemporaryDirectory(dir=target.parent) as raw:
             payload = Path(raw) / "payload"
@@ -96,23 +103,21 @@ def _download(repository: str, revision: str, target: Path) -> None:
                         content = bundle.extractfile(member)
                         assert content is not None
                         path.write_bytes(content.read())
-            (payload / ".complete").write_text(revision, encoding="utf-8")
-            try:
-                payload.rename(target)
-            except OSError:
-                # Another build may have completed the same immutable revision first.
-                if not (target / ".complete").is_file():
-                    raise
+            payload.rename(target)
     except (OSError, tarfile.TarError, RuntimeError) as error:
         raise RuntimeError(f"could not fetch {url} at {revision}: {error}") from error
 
 
 def pinned_assets(root: Path = ROOT) -> Path:
-    """Return the cached tree of the revision the checkout at `root` pins."""
+    """Return the cached tree of the revision the checkout at `root` pins. Callers that
+    miss the same revision together wait for one download."""
     repository, revision = specification(root)
     target = CACHE / revision
-    if not (target / ".complete").is_file():
-        _download(repository, revision, target)
+    if not target.is_dir():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with flocked(CACHE / f"{revision}.lock"):
+            if not target.is_dir():
+                _download(repository, revision, target)
     return target
 
 

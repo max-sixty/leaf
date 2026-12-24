@@ -1,5 +1,5 @@
 /* Compiled from panel_seat.ts by build/typescript.mjs; edit that file. */ /* The floating panel's one seat for words that pass, such as a notice or a walk's
-   position (panel/field-controller.ts, `passing`), which the suite and `leaf-dev words`
+   position (panel/field.ts, `passing`), which the suite and `leaf-dev words`
    read. */
 
 /** The words in the seat: the Leaf icon's peek while it shows one over an open view,

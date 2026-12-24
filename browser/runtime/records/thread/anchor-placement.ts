@@ -32,13 +32,13 @@
    widget's data changing (records/projection/data.js); a travel that has a widget draw
    the part a thread is on (features/anchor-travel.js); and authored content saying its
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
-   anchor names. And placement hears each change the walk tells (`hear`), and places
-   again at once the threads that change touched:
-   those filed under a quote whose copies, or the words beside them, the change moved, or
-   that stands under an element whose own id changed (readings/quote-search.js, `told`),
-   and those naming a section whose id came or went. A reader only reads it. One in the
-   task that made a change drains the walk first (`drainReading`), which tells placement
-   the change before the drain returns, so it reads placement after the change.
+   anchor names, once for all that say so in a task, as the task ends. And placement
+   hears each change the walk tells (`hear`), and places again at once the threads that
+   change touched: those filed under a quote the change can have moved
+   (readings/quote-search.js, `moved`), and those naming a section whose id came or
+   went. A reader only reads it. One in the task that made a change drains the walk
+   first (`drainReading`), which tells placement the change before the drain returns, so
+   it reads placement after the change.
 
    A reading that follows one thread, saved draft or the comment box's anchor through
    `get` reads it again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`),
@@ -51,28 +51,20 @@
 
    What a quote's resolution reads, and how a change to each reaches placement:
    - the page's reading, its words, the edges and fences between them, the order its
-     trees are read in, and each word's block: the page's index of quotes keeps every
-     copy of each quote the threads name, placed or not, and the words a resolution read
-     beside a copy to tell copies apart, and tells which quotes a change moved: words
-     moved, a copy gone, a second copy anywhere, or lost words put back. Registry
-     vocabulary and settled slots change the reading through the same door;
-   - the text nodes a change wrote or took out, whose live ranges the DOM moved and
-     which may have moved into or out of a section at the same place in the reading:
-     the index counts the copies standing in them moved;
+     trees are read in, and each word's block: the walk names each kept quote a change can
+     have moved. A change of vocabulary or of a settlement names every one;
    - the section an anchor names, found by its id among the page's elements and declared
-     shadow trees, and which section holds each copy: the walk tells the ids that came
-     or went, and the index the quotes with a copy under an element whose own id
-     changed;
+     shadow trees, and which section holds each copy: the walk tells the ids that came or
+     went, and names every quote where an element's own id changed;
    - the thread's messages and the drafts' anchors: application state, which placement
      follows itself (`followed`);
    - the document shown, a revision of which reaches placement from its draw
      (features/version.js), and the settlements, which the walk hears;
    - for a quote in a datum, the datum's source, identity and revision attributes and
      whether its widget reported a draw, and for a passage across data its words as
-     well, since the index keeps a quote's copies within one piece of the reading and
-     such a passage stands across several: those reach placement only as the widget's
-     seat turns rendered or its data changes, which places every anchor again
-     (`placeAgain`);
+     well, since each datum's words are searched alone: those reach placement only as
+     the widget's seat turns rendered or its data changes, which places every anchor
+     again (`placeAgain`);
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
      each: a datum drawn or replaced reaches placement as above, and a box opened or
@@ -413,8 +405,11 @@ function createAnchorPlacement(
     }
     if (unheard.size) afterScript(tell);
   }
-  // Tell what a change to the page's words placed again, once the script ends.
+  // Tell what a change to the page's words placed again, once the script ends and the
+  // walk has heard all of it, so words a script lifts out and sets down again, as a
+  // widget staging them does, are told only where they end.
   function tell() {
+    walk.drain();
     if (!unheard.size) return;
     const again = new Set(unheard);
     unheard.clear();
@@ -508,7 +503,7 @@ export class AnchorPlacement extends Context.Service<
           ),
         ).pipe(Effect.forkScoped({ startImmediately: true }));
         const layoutChanged = (event: Event) => {
-          if (asksToPlaceAgain(event)) placement.placeAgain();
+          if (asksToPlaceAgain(event)) afterScript(placement.placeAgain);
         };
         yield* Effect.acquireRelease(
           Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),
@@ -520,11 +515,10 @@ export class AnchorPlacement extends Context.Service<
 }
 
 /** Whether authored content saying its layout changed (`lf-layout`) can have moved what
- *  an anchor names, or the outlets a reader draws in: the page's, and a message's
- *  markup, whose authored document is its body (`authoredScope`) though it stands in the
- *  runtime's chrome. The chrome's own scaffolding holds neither, so a Threads card
- *  opening or closing asks for nothing. */
-export const asksToPlaceAgain = (event: Event) => {
+ *  an anchor names: the page's, and a message's markup, whose authored document is its
+ *  body (`authoredScope`) though it stands in the runtime's chrome. The chrome's own
+ *  scaffolding holds none, so a Threads card opening or closing asks for nothing. */
+const asksToPlaceAgain = (event: Event) => {
   const target = event.target;
   return (
     target instanceof Node &&

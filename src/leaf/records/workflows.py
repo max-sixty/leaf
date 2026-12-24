@@ -27,10 +27,8 @@ settled, and emits two readings of them, each the one home of its facts:
   `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
   Map and a thread's receipt show. `task` names the task it serves, or is
-  null for an update that owes nothing. `pickup_refs` maps each claim the update was
-  delivered under to the newest `answer.ref` a pickup recorded for it
-  (`delivery.record_pickup`); `activity` binds the ref the page's current claim can use
-  onto the answer it owes. An update no delivery has carried has no ref.
+  null for an update that owes nothing. `activity` gives the answer it owes a ref once
+  the page's owner has been handed it.
 
 A task exists only for an update an operation names: the newest input the agent owes
 an answer in a thread, the newest unsettled press the agent owes on a page widget, an
@@ -42,8 +40,8 @@ owe one reply, since two would say the same thing twice. That reply is addressed
 newest and settles them all, so each older input opens no task, and its workflow names
 the newest input's task. Similarly, an answered page widget's unsettled actions the agent
 owes share one task addressed to the newest of them, so one `leaf task status <page>
-<action> done` settles the widget's batch; removing the widget from a revision settles
-it too, while a late `done` after removal is still admitted cleanly. A widget action
+<action> done` settles the widget's batch, as does removing the widget from a revision,
+after which a `done` is still let in (`work.task_error`). A widget action
 that answers no question, such as an edit to a user-owned draft or a moved card, owes
 nothing and opens no task. The log goes on applying it to later readings of the
 document. Its receipt shows until the page takes it in: on the page, until a later stamp
@@ -82,9 +80,9 @@ from leaf.log.events import (
     event_coordinate,
     exchange,
     is_answer,
-    retractions,
     settle,
     turn_message,
+    unsent,
 )
 from leaf.log.projection import PageReading
 from leaf.records.tasks import TaskReading, update_task
@@ -121,7 +119,7 @@ def attention_reading(readings) -> dict:
         for projection in ([page.projection] if page is not None else [])
         + [thread.projection]
         for source, spec in projection.actions.values()
-        if source["author"] == "user" and not spec.get("unsent")
+        if source["author"] == "user" and not unsent(source)
     ]
     return {
         "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
@@ -208,78 +206,19 @@ def _page_action_unsettled(
     )
 
 
-def _removed_page_action_unsettled(
-    events: list, withdrawn: set, live_widgets, item: str
-) -> bool:
-    """Whether `item` names an answered page action whose widget a revision removed
-    and that stays unsettled under `_page_action_unsettled` (not withdrawn, restated,
-    reopened, superseded by a newer answering action on the widget, or settled)."""
-    by_id = {event["id"]: event for event in events}
-    action = by_id.get(item)
-    if (
-        action is None
-        or action["kind"] != "action"
-        or action["author"] != "user"
-        or action["meaning"]["scope"] != "page"
-        or "answer" not in action["meaning"]
-        or item in withdrawn
-        or action["widget"] in live_widgets
-    ):
-        return False
-    widget = action["widget"]
-    ret = retractions(events)
-    if any(
-        ret.get(dep, 0) > action["revision"]
-        for dep in (widget, *action["meaning"]["depends"])
-    ):
-        return False
-    for logged in events:
-        if logged["seq"] <= action["seq"] or logged["id"] in withdrawn:
-            continue
-        if (
-            logged["kind"] == "action"
-            and logged["author"] == "user"
-            and logged["widget"] == widget
-            and ("answer" in logged["meaning"] or logged.get("answered") is False)
-        ):
-            return False
-        if (
-            logged["kind"] == "undo"
-            and logged.get("answered") is False
-            and (gone := by_id.get(logged["undoes"])) is not None
-            and gone.get("widget") == widget
-        ):
-            return False
-    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
-    return _page_action_unsettled(action, coord_seq, settled_widget_seq)
-
-
-def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]:
+def page_action_batches(work) -> dict[str, str]:
     """Input id -> batch-head id for each open or handed-back page action batch in
-    `work`. When `done_item` names an unsettled answered page action whose widget a
-    revision removed, maps `done_item` to itself so a late `done` is still admitted."""
+    `work`."""
     page_records = {
         record["id"]: record["source"]["id"]
         for record in work.updates["all"]
         if record["thread"] is None
     }
-    batches = {
+    return {
         wf["id"]: page_records[wf["task"]]
         for wf in work.workflows
         if wf["task"] in page_records
     }
-    if (
-        done_item is not None
-        and done_item not in batches
-        and _removed_page_action_unsettled(
-            work.events,
-            work.structure.withdrawn,
-            work.page.document.by_id if work.page is not None else {},
-            done_item,
-        )
-    ):
-        batches[done_item] = done_item
-    return batches
 
 
 class Handover(NamedTuple):
@@ -330,9 +269,6 @@ def handed_over(
     # of each phase says which turn took it in (`delivery_*`); a later reminder of it
     # (`record_pickup`) moves that, and leaves a start on it standing.
     first: dict[str, dict] = {}
-    # The newest `answer.ref` the pickups recorded for each input (`record_pickup`)
-    # under each claim its deliveries were captured under.
-    refs: dict[str, dict[str | None, str]] = {}
     for event in events:
         if event["kind"] != "pickup":
             continue
@@ -340,8 +276,6 @@ def handed_over(
             deliveries.setdefault(event_id, {})[event["phase"]] = event
             if event["phase"] != "failed":
                 first.setdefault(event_id, event)
-        for event_id, ref in event.get("refs", {}).items():
-            refs.setdefault(event_id, {})[ref["claim"]] = ref["ref"]
 
     # If the latest start on a widget predates an update's delivery, all the
     # earlier starts do too.
@@ -418,7 +352,6 @@ def handed_over(
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "handed_seq": handed["seq"] if handed else None,
-            "pickup_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
             "agent": author.get("agent"),
@@ -464,7 +397,7 @@ def handed_over(
         if document is None:
             continue
         for coordinate, (source, spec) in document.projection.actions.items():
-            if source["author"] != "user" or spec.get("unsent"):
+            if source["author"] != "user" or unsent(source):
                 continue
             key = coordinate[:2]
             if key not in actions or source["seq"] > actions[key][0]["seq"]:
@@ -496,9 +429,7 @@ def handed_over(
         assert page is not None
         unit = source["meaning"]["unit"]
         byid = page.document.by_id
-        if unit not in byid and (
-            spec.get("creates") or (not owed and spec.get("record"))
-        ):
+        if unit not in byid and not owed and spec.get("record"):
             continue
         if owed:
             if _page_action_unsettled(source, coord_seq, settled_widget_seq):

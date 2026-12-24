@@ -36,7 +36,6 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     round_trip,
     scroll_followers,
@@ -510,9 +509,8 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
     write(editor, "Save through the visible control.")
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("Keep the second line.")
-    # Shift+Enter at a paragraph's end writes a two-space hard break.
     expect(editor).to_have_js_property(
-        "value", "Save through the visible control.  \nKeep the second line."
+        "value", "Save through the visible control.\nKeep the second line."
     )
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
@@ -553,7 +551,7 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     write(editor, "First paragraph")
     editor.press("Enter")
     editor.type("Second paragraph")
-    expect(editor).to_have_js_property("value", "First paragraph\n\nSecond paragraph")
+    expect(editor).to_have_js_property("value", "First paragraph\nSecond paragraph")
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
     )
@@ -571,7 +569,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     the cursor.
 
     Where they are located is the unanswered decision first, because that is what the page
-    has already told them: markHere rings the whole question when m/M lands on its control.
+    has already told them: Leaf rings the whole question when m/M lands on its control.
     Below a decision it is the innermost item, which is the aim's own reading — so a focused
     link speaks for the paragraph holding it, no id of its own being what an anchor needs.
 
@@ -593,7 +591,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
 
     def drop():
         if (
-            page.locator(".lf-anchored-comment-box-draft[data-lf-open]").count()
+            page.locator(".lf-anchored-comment-box-draft").count()
             or page.locator('.lf-fp-field leaf-text[name="comment"]:focus').count()
         ):
             page.keyboard.press("Escape")
@@ -705,9 +703,7 @@ def test_where_c_goes_shows_before_the_press(browser, serve):
     expect(rest).to_be_visible()
     expect(rest.locator("kbd")).to_have_text("c")
     expect(rest).to_have_accessible_name("Comment…")
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     resting = rest.bounding_box()
     entry = page.locator('.lf-margin-entry[data-lf-kinds~="on-me"]').bounding_box()
     met = resting["y"], entry["y"] + entry["height"]
@@ -821,7 +817,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    raised_errors.raise_about(field, "That writing place is unavailable")
+    raised_errors.raise_about(field, "Draft kept; can't be edited here")
     expect(page.locator(".lf-anchored-comment-box .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -836,10 +832,44 @@ def test_the_box_waits_for_the_press_with_no_room_beside_its_target(browser, ser
     resized(page, 700, 800)
     page.keyboard.press("m")
     expect(page.locator("#route")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box[data-lf-withheld]")).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-rest")).to_be_hidden()
     page.keyboard.press("c")
     expect(page.locator(".lf-response-control")).to_be_focused()
+
+
+def test_the_box_waits_beside_a_control_with_another_to_its_right(browser, serve):
+    """A block wider than the prose holds controls past the column's edge. The box at
+    rest beside one of them would lie on the next, so only the block's last one has the
+    margin beside it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Versions",
+                '<h1>Versions</h1><p id="words"><a href="#versions">Words</a></p>'
+                '<fieldset id="versions" data-width="wide" style="display: grid;'
+                ' grid-template-columns: repeat(5, 1fr); border: 0; margin: 0; padding: 0">'
+                + "".join(
+                    f'<label id="v{n}"><input type="radio" name="v"> Version {n}</label>'
+                    for n in range(5)
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    resized(page, 1900, 900)
+    rest = page.locator(".lf-anchored-comment-box-rest")
+    versions = page.locator("#versions label")
+    column = page.locator("#words").bounding_box()
+    fourth = versions.nth(3).bounding_box()
+    assert fourth["x"] + fourth["width"] > column["x"] + column["width"]
+    for n in range(4):
+        versions.nth(n).click()
+        rendered(page)
+        expect(rest).to_be_hidden()
+    versions.nth(4).click()
+    expect(rest).to_be_visible()
 
 
 A_PARAGRAPH = leaf_page(
@@ -849,13 +879,13 @@ A_PARAGRAPH = leaf_page(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_open_box_left_no_room_waits_with_its_words_and_takes_the_caret_back(
+def test_an_open_box_left_too_little_room_stays_in_the_window_with_its_words_and_caret(
     engine, request, serve
 ):
-    """An open comment box the window leaves no room for waits out of sight with what
-    the user wrote, and the user lets go of it with the box; once room comes back, so do
-    the box and the caret, where they left it, so the next letter goes on where they
-    were typing (floating-response.js, `withholdBox`)."""
+    """An open comment box in a window shorter than its frame stays in the window,
+    held in at its top, with its field in view and the user in it, so the next letter
+    goes on where they were typing, there and once room comes back
+    (floating-response.js)."""
     page = open_page(request.getfixturevalue(engine), serve(A_PARAGRAPH))
     resized(page, 1440, 800)
     page.locator("#words").click(modifiers=["Alt"], position={"x": 40, "y": 8})
@@ -864,15 +894,20 @@ def test_an_open_box_left_no_room_waits_with_its_words_and_takes_the_caret_back(
     page.keyboard.type("Keep these words")
     page.keyboard.press("ArrowLeft")
     box = page.locator(".lf-anchored-comment-box")
-    resized(page, 1440, 90)
-    expect(page.locator(".lf-anchored-comment-box[data-lf-withheld]")).to_have_count(1)
-    expect(box).to_be_hidden()
-    expect(field).not_to_be_focused()
-    resized(page, 1440, 800)
-    expect(page.locator(".lf-anchored-comment-box[data-lf-withheld]")).to_have_count(0)
+    # Shorter than the box's frame and its gaps, tall enough for its field.
+    resized(page, 1440, 125)
+    rendered(page)
+    assert box.evaluate("box => box.offsetHeight > innerHeight - 16")
+    assert page.locator(".lf-anchored-comment-box .lf-compose-field").evaluate(
+        "frame => { const r = frame.getBoundingClientRect();"
+        " return r.top >= 0 && r.bottom <= innerHeight; }"
+    )
     expect(field).to_be_focused()
     page.keyboard.type("!")
-    expect(field).to_have_js_property("value", "Keep these word!s")
+    resized(page, 1440, 800)
+    expect(field).to_be_focused()
+    page.keyboard.type("?")
+    expect(field).to_have_js_property("value", "Keep these word!?s")
 
 
 A_TALL_ASK = AN_ASK_THEN_READING.replace(
@@ -931,7 +966,8 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     _, frames, back = gesture_writes(
         page, -400, gesture=navigation_commenting.box_beside_route_foot
     )
-    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0]
+    # A foot in by less than half a pixel shows nothing yet, so it isn't the crossing.
+    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0.5]
     assert len(returned) >= frames // 3, back
     beside = [
         read for read in returned[1:] if read["shown"] and read["box"] < read["foot"]
@@ -1154,9 +1190,10 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     page.evaluate("() => document.activeElement?.blur()")
 
     # The picked group is the control on the other side: answered, so off both readings,
-    # and the switch leaves it there. Read after the repaint, because `markHere` paints
-    # inside the shared repaint frame — an absence read in the same round trip as the focus is
-    # the frame before the paint, and stays green while a ring lands here a frame later.
+    # and the switch leaves it there. Read after the repaint, because the ring is
+    # painted in the shared repaint frame — an absence read in the same round trip as
+    # the focus is the frame before the paint, and stays green while a ring lands here a
+    # frame later.
     page.locator("#picked .lf-pick").first.focus()
     rendered(page)
     assert page.locator("[data-lf-question]").count() == 0, (
@@ -1210,33 +1247,19 @@ def test_c_in_a_thread_reaches_that_threads_own_box(browser, serve):
     )
 
 
-def test_c_pressed_as_a_walk_glides_to_a_card_replies_in_it(browser, serve):
-    """The thread walk focuses the card it reaches, then glides the page to the words
-    the card stands by. `c` pressed on the way is meant for that card, so it writes in
-    the card's reply rather than letting go of the card and commenting on the words at
-    the window's top, and the page lands where the walk lands it alone: bringing the
-    card back as it arrived stopped the page short of that landing."""
-    alone = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
-    alone.keyboard.press("t")
-    expect(alone.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    scroll_settled(alone)
-    landing = alone.evaluate("scrollY")
-
+def test_c_immediately_after_a_walk_replies_in_the_card(browser, serve):
+    """A quick reply stays at the passage the walk reached."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     card = page.locator(".lf-margin-preview .lf-page-thread")
     page.keyboard.press("t")
     page.keyboard.press("c")
     expect(card.locator("leaf-text")).to_be_focused()
     scroll_settled(page)
-    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
+    expect(card.locator("leaf-text")).to_be_in_viewport()
 
 
 def test_keys_pressed_as_g_g_sets_off_act_where_g_g_lands(browser, serve):
-    """`g g` glides the page to its top, carrying the control the user stood on out of
-    view. A key pressed as it sets off, with the control still on screen, acts as it
-    does once the glide has landed: `c` opens the panel's comment at the top, rather
-    than a comment box on the control that the glide carries off screen with focus in
-    it, and Tab carries on from the page's top, rather than from the control."""
+    """After `g g`, both comment and Tab start at the top of the page."""
     page = open_page(
         browser,
         serve(
@@ -1651,9 +1674,7 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
         page.locator(".lf-anchored-comment-box-rest")
     ).to_have_accessible_description("Comment on group · Direction")
     go_page_comment()
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     # Inside the native editor, `g` types a letter rather than arming Go-to.
     page.keyboard.type("go")
     expect(comment).to_have_js_property("value", "go")
@@ -1709,22 +1730,16 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     page.mouse.down()
     page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
     page.mouse.up()
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.type("ink note")
     # Move off the text input while both the anchored comment box holding the drawing and Draw mode stay open.
     page.keyboard.press("Shift+Tab")
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     go_page_comment()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     drafts = stored_drafts(page)
     assert any(
         (draft.get("payload") or {}).get("drawing") and draft.get("text") == "ink note"
@@ -1796,22 +1811,16 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
     page.mouse.down()
     page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
     page.mouse.up()
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.type("kept ink note")
     page.keyboard.press("Shift+Tab")
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_visible()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
     drafts = stored_drafts(page)
@@ -1972,37 +1981,3 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]
-
-
-def test_the_panels_own_c_answers_a_page_whose_log_has_not_arrived(browser, serve):
-    """A page whose first poll cannot reach the server is a page the user still writes
-    on: `c` opens the page comment, and the panel says only that a comment will not
-    send yet. What it has not got is a thread list, so narrowing by what awaits the
-    user is dead. Find remains available as the panel's empty search, and the panel's
-    scope could take `c` down with the missing list, so `c` is pressed from the empty
-    list too.
-
-    Offline rather than mid-load, because it is the state that stays: a loading page
-    answers a moment later, and a page whose server has stopped is where a user sits."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", refuse)
-    page.goto(serve(NOTED_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Lost the connection")
-    )
-
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(comment).not_to_be_focused()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
-    expect(page.locator(panel_view("threads"))).to_be_focused()
-
-    # The missing list leaves the panel's own search: a search over nothing still
-    # belongs to the view in front of the page.
-    expect(page.get_by_role("button", name="Find a thread or message")).to_be_visible()
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()

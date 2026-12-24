@@ -1,17 +1,29 @@
-"""When a starting page presents and opens interaction: the first replay, controls that
-wait for it, and the readable page a startup fault leaves."""
+"""When a starting page presents and opens interaction: the state answer its first
+draw shows, and the readable page a startup fault leaves."""
 
-import itertools
 import re
+from contextlib import suppress
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
 from in_page import checkpoint, startup_readiness
-from interact_support import append_carried_log_record, append_command, wait_for
+from interact_support import (
+    append_carried_log_record,
+    append_command,
+    break_state,
+    wait_for,
+)
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
-from render_cases_layout import CODE_DIFF
-from render_cases_navigation import FIRST_PRESENTATION, _publish
+from render_cases_interaction import (
+    QUESTION_PAGE,
+    SHORT_SUGGESTION,
+    SUGGESTION_PAGE,
+    live_url,
+    panel_comment,
+)
+from render_cases_navigation import _publish, compose
 from render_cases_widgets import (
     CHART_PAGE,
     GENERIC_VISUAL_LAYER,
@@ -19,46 +31,51 @@ from render_cases_widgets import (
     GENERIC_VISUAL_WIDGETS,
 )
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     PANEL,
+    SHOW_AS,
+    TOKEN,
+    await_browser_errors,
+    carrying,
     consume_browser_errors,
-    expect_panel_offers,
-    expect_questions_answered,
+    drafts_on_server,
+    hide_and_show,
     hold_routes,
     holding,
+    http_error_console,
     is_problem,
     leaf_page,
     open_page,
     open_threads,
-    open_versions,
     page_comment,
+    page_path,
     panel_control,
     panel_field,
-    panel_menu,
-    panel_settled,
     panel_view,
     refuse,
     reported_browser_errors,
+    resized,
+    restarting,
+    round_trip,
     said,
-    selection_field,
     sending,
+    stored_draft_text,
+    stored_drafts,
     take_browser_errors,
     told,
-    watched,
     write,
 )
 
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check.page_code import run_page_code
-from leaf.source.render_probes import asked_again, wait_until_ready
+from leaf.serving import http_assets, http_security
+from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
-from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-# The status the panel's empty field says while the first state answer is held.
-LOADING = re.compile("^Loading comments and choices…")
-
 
 VISUAL_ACTION_TIMING = """
   window.__lfVisualActionInsertions = [];
@@ -81,12 +98,13 @@ VISUAL_ACTION_TIMING = """
 
 
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
-    """Acquiring web storage can itself throw before any method is called.
+    """Acquiring web storage can itself throw before any method is called, and a
+    browser that refuses cookies drops each write silently.
 
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon.
+    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -97,6 +115,11 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
               configurable: true,
               get() { throw new DOMException('blocked', 'SecurityError'); },
             });
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
         """,
     )
     expect(page.locator("main")).to_be_visible()
@@ -113,32 +136,33 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    hide_and_show(page)
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 
-def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
-    browser, serve
-):
-    """Paint readiness and semantic-interaction readiness are separate facts.
-
-    The authored document is useful while the first state response is held: its text,
-    link, structure, and a widget's drawing and generated interface all paint after
-    upgrade. A durable choice based on that not-yet-reconciled document cannot mutate or
-    post. Releasing the response applies the decision in force and opens semantic
-    interaction once."""
-    url = serve(
-        SHORT_SUGGESTION.replace(
-            "<lf-old>",
-            '<lf-old><a id="startup-link" href="#after">Continue reading</a>',
-        ).replace(
-            "</main>",
-            """<lf-group id="startup-decision" label="Startup choice"><h2 id="startup-decision-h">Startup choice</h2>
-<lf-options id="startup-choice">
-  <lf-option id="startup-a">First</lf-option>
-  <lf-option id="startup-b">Second</lf-option>
-</lf-options></lf-group>
-<lf-draft id="startup-note"><pre>Ship on Tuesday from the blue room.</pre></lf-draft>
+# Each value the recorded option's pick shows, in order, from the document's start.
+RECORDED_PICK_STATES = """
+  window.__lfPickStates = [];
+  new MutationObserver(() => {
+    const shown = document.querySelector('#recorded-b .lf-pick')?.getAttribute('aria-checked');
+    const states = window.__lfPickStates;
+    if (shown != null && states.at(-1) !== shown) states.push(shown);
+  }).observe(document, {subtree: true, childList: true, attributes: true});
 """
-            + CODE_DIFF,
+
+
+def test_a_widget_first_draws_the_answer_its_page_already_holds(browser, serve):
+    """A page whose first state answer is in hand before a widget's module arrives draws
+    the user's recorded answer in the widget's first draw, rather than the author's
+    starting state and then the user's. Holding the module until the page has applied
+    the answer puts the answer first."""
+    url = serve(
+        leaf_page(
+            "Recorded",
+            '<lf-group id="recorded-question" label="Which colour?">'
+            "<h2>Which colour?</h2>"
+            '<lf-options id="recorded"><lf-option id="recorded-a">Red</lf-option>'
+            '<lf-option id="recorded-b">Blue</lf-option></lf-options></lf-group>',
         )
     )
     append_command(
@@ -147,225 +171,23 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
             "kind": "action",
             "author": "user",
             "revision": 1,
-            "widget": "sug",
-            "verb": "decide",
-            "detail": {"outcome": "accept"},
+            "widget": "recorded",
+            "verb": "choose",
+            "detail": {"value": ["recorded-b"]},
             "answered": True,
         },
     )
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "startup-note",
-            "verb": "edit",
-            "detail": {"value": "Ship on Friday from the green room."},
-            "answered": True,
-        },
-    )
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    posts = []
-    page.on(
-        "request",
-        lambda request: (
-            posts.append(request.url) if "/api/event" in request.url else None
-        ),
-    )
-    page.add_init_script(FIRST_PRESENTATION)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(url, wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    assert held, "the positive control did not hold the first state response"
-    choice = page.locator("#startup-choice .lf-pick").first
-    expect(choice).to_have_attribute("aria-disabled", "true")
-    expect(choice).to_be_visible()
-    choice.dispatch_event("click")
-    expect(page.locator("#startup-a")).not_to_have_attribute("selected", "")
-    suggestion_accept = page.locator(
-        "[data-lf-margin-for='sug'] [data-lf-margin-entry-key=accept]"
-    )
-    expect(suggestion_accept).to_be_disabled()
-    assert suggestion_accept.evaluate(
-        """button => lfUnwatched(() => {
-              const glyph = button.firstElementChild;
-              const widget = document.getElementById('sug');
-              const parent = widget.parentNode;
-              const next = widget.nextSibling;
-              widget.remove();
-              parent.insertBefore(widget, next);
-              return button.firstElementChild === glyph;
-            })"""
-    ), "an unchanged availability paint rebuilt the suggestion control"
-    suggestion_accept.dispatch_event("click")
-    expect(suggestion_accept).to_be_disabled()
-    assert posts == [], "a durable action posted before the first state projection"
-    authored_note = page.locator("#startup-note .lf-draft-body")
-    expect(authored_note).to_have_text("Ship on Tuesday from the blue room.")
-    authored_note.select_text()
-    # A script-selected passage offers the explicit route; only a completed native
-    # selection gesture raises the adjacent field automatically.
-    comment_selection = selection_field(page)
-    expect(comment_selection).to_be_visible()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
-    comment_selection.click()
-    expect(page.locator(".lf-response-control")).to_be_focused()
-    assert posts == [], "an anchored comment posted before the first state projection"
-    page.keyboard.press("Escape")
-    frames = page.evaluate("() => window.__lfPresentation.frames")
-    assert frames and all(frame["height"] > 0 for frame in frames), (
-        f"the authored state was never laid out: {frames}"
-    )
-    ready_frames = [frame for frame in frames if frame["upgraded"]]
-    assert ready_frames, frames
-    assert all(frame["authoredPainted"] for frame in ready_frames), (
-        f"authored state did not paint while replay was pending: {frames}"
-    )
-    assert any(frame["authoredHit"] for frame in ready_frames), (
-        f"the authored document never entered the hit-test tree: {frames}"
-    )
-    assert page.locator("#startup-link").evaluate(
-        "element => { element.focus(); return document.activeElement === element; }"
-    ), "an ordinary authored link was unavailable before replay"
-    assert page.evaluate(
-        "() => document.querySelector('#code-diff > [data-lf-gen] pre')"
-        "?.checkVisibility({opacityProperty: true, visibilityProperty: true})"
-    ), "the diff's drawn content did not paint before replay"
-    assert page.evaluate(
-        """() => document.querySelector('#code-diff .lf-ui')
-              ?.checkVisibility({visibilityProperty: true})"""
-    ), "the diff's generated interface remained withheld after upgrade"
-    assert all(frame["startupSheet"] == "none" for frame in frames), frames
-
-    held.pop(0).continue_()
+    page = browser.new_page()
+    page.add_init_script(RECORDED_PICK_STATES)
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the widget's module")
+        page.wait_for_function("() => document.body.hasAttribute('data-lf-reading')")
     wait_until_ready(page)
-    expect(page.locator("#sug")).to_have_attribute("data-lf-state", "accept")
-    expect(authored_note).to_have_text("Ship on Friday from the green room.")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.locator("#sug lf-old")).to_be_hidden()
-    expect(choice).to_have_attribute("aria-disabled", "false")
-    expect(choice).to_be_visible()
-    assert page.evaluate(
-        """() => document.querySelector('#code-diff .lf-ui')
-              .checkVisibility({visibilityProperty: true})"""
-    ), "the diff's generated interface remained withheld after replay"
-    assert page.evaluate("() => window.__lfPresentation.releases") == 1
-
-
-def test_playground_joins_initial_widget_settlement(browser, serve):
-    """An optional package paints locally while its durable action still waits."""
-    source = named_source("notification-playground")
-    url = serve(source)
-    held = []
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(url, wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    assert held, "the positive control did not hold the first state response"
-    playground = page.locator("#notification-playground")
-    expect(playground.locator("aside")).to_be_visible()
-    expect(playground.locator("lf-playground-preset").first).to_be_visible()
-    expect(playground.locator(".lf-playground-actions")).to_be_visible()
-    submit = playground.get_by_role("button", name="Create notification")
-    expect(submit).to_be_disabled()
-    expect(panel_field(page)).to_have_attribute("placeholder", LOADING)
-
-    playground.get_by_role("radio", name="Status strip", exact=True).check()
-    playground.get_by_role("button", name="Needs attention").click()
-    compact = playground.get_by_role("switch", name="Compact spacing")
-    expect(compact).to_be_checked()
-    expect(playground).to_have_attribute(
-        "data-lf-playground-field-format", "status strip"
+    expect(page.locator("#recorded-b .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
     )
-
-    held.pop(0).continue_()
-    wait_until_ready(page)
-    expect(submit).to_be_enabled()
-    expect(compact).to_be_checked()
-    expect(
-        playground.get_by_role("radio", name="Status strip", exact=True)
-    ).to_be_checked()
-    expect(panel_field(page)).not_to_have_attribute("placeholder", LOADING)
-
-
-def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
-    """Chrome may not publish stale questions before the log has answered.
-
-    The log has accepted the page's one suggestion. Holding the first replay makes the
-    dangerous interval deterministic: discussion stays available, but the Leaf icon
-    claims no count, and the stale bulk action stays withheld. Replay then paints the
-    accepted state, counts nothing on the user and offers no Accept all."""
-    url = serve(SHORT_SUGGESTION)
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "sug",
-            "verb": "decide",
-            "detail": {"outcome": "accept"},
-            "answered": True,
-        },
-    )
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(url, wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    assert held, "the positive control did not hold the first state response"
-    # The Leaf icon stands on every page, and claims no count before the log has
-    # answered: not the authored suggestion's 1, which the log has already decided.
-    expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
-    # The blanket answer claims no action before the first state answer.
-    expect_panel_offers(page, "blanket:accept", offered=False)
-
-    expect(page.locator(".lf-fp-leaf")).to_be_enabled()
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    # The page's field takes words while the first state answer is still held.
-    field = page_comment(page)
-    page.keyboard.type("x")
-    expect(field).to_have_js_property("value", "x")
-    page.keyboard.press("Backspace")
-    expect(field).to_have_js_property("value", "")
-    page.keyboard.press("Escape")
-
-    held.pop(0).continue_()
-    wait_until_ready(page)
-    expect(page.locator("#sug")).to_have_attribute("data-lf-state", "accept")
-    # Nothing waits on the user, which the Leaf icon says by counting nothing.
-    expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
-    expect_questions_answered(page, "1/1")
-    expect_panel_offers(page, "blanket:accept", offered=False)
-
-
-def test_an_unavailable_first_poll_releases_a_useful_page(browser, serve):
-    """Presentation waits for an answer, not necessarily state.
-
-    When the first poll cannot reach the server there is no log to apply, so the honest
-    page is the authored one under an offline status. It must be visible rather than
-    stranded behind the replay boundary, and the one failed answer releases it once."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.add_init_script(FIRST_PRESENTATION)
-    page.route("**/api/state*", refuse)
-    page.goto(serve(SHORT_SUGGESTION), wait_until="load")
-    page.wait_for_function(
-        "() => document.body.dataset.lfUpgraded === '1'"
-        " && document.body.dataset.lfPresented === '1'"
-    )
-    expect(page.locator("main")).to_be_visible()
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("^Lost the connection")
-    )
-    assert page.locator("body").get_attribute("data-lf-applied") is None
-    assert page.evaluate("() => window.__lfPresentation.releases") == 1
+    assert page.evaluate("() => window.__lfPickStates") == ["true"]
 
 
 @pytest.mark.parametrize(
@@ -398,6 +220,29 @@ def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
     heard = page.evaluate("() => window.heardInterface")
     widget = "lf-tally" in body
     assert heard == [{"upgraded": False, "tally": True if widget else None}]
+
+
+def test_a_page_goes_live_though_its_reopened_draft_has_no_room(browser, serve):
+    """A comment being written reopens on a reload. In a window too short to stand its
+    box in, the page still presents and hears what the agent does, and the box stands
+    once the window has room."""
+    page = open_page(browser, live_url(serve(LONG_PAGE)))
+    compose(page, "#p0", "Half a thought")
+    stored_drafts(page)
+    page.set_viewport_size({"width": 1200, "height": 8})
+    page.reload()
+    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+    box = page.locator(".lf-anchored-comment-box")
+    expect(box).to_have_count(1)
+    expect(box).not_to_have_attribute("data-lf-placement", re.compile("."))
+    panel_comment(serve.page_dir, "The agent's note", {"element": "p1"}, "agent")
+    told(page)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(1)
+
+    resized(page, 1200, 900)
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Half a thought")
 
 
 def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
@@ -445,33 +290,19 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
     )
 
 
-def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
-    """A visual can accept a new comment while its saved history is loading, and its
-    responses arrive only once every picture has drawn, so none stands for parts the
-    drawn picture won't hold."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    held = []
-    page.add_init_script(VISUAL_ACTION_TIMING)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(serve(CHART_PAGE), wait_until="load")
-    page.wait_for_function(
-        "() => document.querySelectorAll('lf-chart[data-lf-rendered]').length === 5"
-    )
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
+def test_visual_comments_arrive_once_every_picture_has_drawn(browser, serve):
+    """A visual's comment controls arrive only once every picture on the page has
+    drawn, so none stands for parts the drawn picture won't hold."""
+    page = open_page(browser, serve(CHART_PAGE), init_script=VISUAL_ACTION_TIMING)
+    expect(page.locator("lf-chart[data-lf-rendered]")).to_have_count(5)
     expect(page.locator(".lf-visual-actions")).to_have_count(5)
-    assert all(page.evaluate("() => window.__lfVisualActionInsertions"))
-
-    assert held, "the first state read completed before the startup boundary was read"
-    held.pop(0).continue_()
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.locator(".lf-visual-actions")).to_have_count(5)
-    assert all(page.evaluate("() => window.__lfVisualActionInsertions"))
+    insertions = page.evaluate("() => window.__lfVisualActionInsertions")
+    assert insertions and all(insertions), insertions
 
 
 def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
-    """An invalid package inventory fails through the ordinary startup reporter."""
+    """An invalid package inventory fails through the ordinary startup reporter, and a
+    state answer that arrives afterwards doesn't stand for a page that started."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     with page.expect_console_message(
         predicate=lambda message: "page failed to start" in message.text
@@ -489,68 +320,50 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
             wait_until="load",
         )
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
+    panel_comment(serve.page_dir, "The agent's note", author="agent")
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")
 
 
-def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
-    """Malformed state leaves authored content readable but interaction unresolved."""
-    url = serve(SHORT_SUGGESTION)
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "sug",
-            "verb": "decide",
-            "detail": {"outcome": "accept"},
-            "answered": True,
-        },
-    )
+def test_a_first_answer_the_page_cannot_read_leaves_it_readable_and_reported(
+    browser, serve, monkeypatch
+):
+    """The page draws from the state answer its document carries, so an answer it
+    can't read is a startup fault: the authored page stays readable under the
+    fault's status, never presents, and the fault reaches the agent."""
+    url = asked_again(serve(SHORT_SUGGESTION))
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route(
-        "**/api/state*",
-        lambda route: route.fulfill(
-            status=200, content_type="application/json", body="not-json"
+    compose = http_assets.compose_document
+    monkeypatch.setattr(
+        http_assets,
+        "compose_document",
+        lambda *args, **options: carrying(
+            compose(*args, **options), lambda _: "not-json"
         ),
     )
-    try:
-        with page.expect_console_message(
-            predicate=lambda message: "read failed" in message.text
-        ):
-            page.goto(url, wait_until="load")
-        # The body's parse error, in this engine's words.
-        malformed = "read failed: " + page.evaluate(
-            "() => { try { JSON.parse('not-json'); } catch (error) { return error.message; } }"
-        )
-        page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-        expect(panel_field(page)).to_have_attribute(
-            "placeholder", re.compile("^Latest changes not shown — reload")
-        )
-        expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-        expect(page.locator("body")).not_to_have_attribute("data-lf-applied", "1")
-        expect(page.locator("#sug lf-old")).to_be_visible()
-        # Versions is out of reach until state applies.
-        expect(
-            panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')
-        ).to_be_disabled()
-        # No producer below the feed saw the body, so the feed's report is the one
-        # that reaches the agent.
-        wait_for(
-            lambda: [
-                event["text"].splitlines()[0]
-                for event in events_model.read_events(serve.page_dir)
-                if event["kind"] == "error"
-            ],
-            lambda errors: malformed in errors,
-            failure="the malformed state body never reached the log",
-        )
-    finally:
-        page.close()
-    # As above: the malformed answer is given to every read, and the page keeps
-    # asking, so the list is settled by the page ending rather than by a wait.
-    consume_browser_errors(page, malformed)
+    with page.expect_console_message(
+        predicate=lambda message: "page failed to start" in message.text
+    ):
+        page.goto(url, wait_until="load")
+    # The answer's parse error, in this engine's words.
+    malformed_words = page.evaluate(
+        "() => { try { JSON.parse('not-json'); } catch (error) { return error.message; } }"
+    )
+    expect(page.get_by_role("status")).to_contain_text("Leaf couldn't start")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
+    expect(page.locator("#sug lf-old")).to_be_visible()
+    wait_for(
+        lambda: [
+            event["text"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "error"
+        ],
+        lambda errors: any(malformed_words in error for error in errors),
+        failure="the unreadable state answer never reached the log",
+    )
+    consume_browser_errors(page, malformed_words, "page failed to start")
 
 
 def answer_as_another_runtime(page):
@@ -643,6 +456,67 @@ def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
     expect(page.locator("#who")).to_have_value("Ada")
 
 
+@pytest.mark.parametrize("letter_first", [True, False])
+@pytest.mark.parametrize("minds", [True, False], ids=["minds", "writes_over"])
+def test_a_page_script_hears_what_a_reload_puts_back(
+    browser, serve, letter_first, minds
+):
+    """After a reload, a cost follows the hours the user had set, and the letter they
+    rewrote keeps their words, though the page's script writes one for the hours,
+    whether or not it minds that they rewrote it. So they do after a second reload with
+    nothing touched in between."""
+    fields = [
+        '<p><label>Letter <textarea id="letter"></textarea></label></p>',
+        '<p><label>Hours <input id="hours" type="range" min="1" max="9" value="3">'
+        '</label> <output id="cost">€60</output></p>',
+    ]
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Carers",
+                    "<h1>Carers</h1>"
+                    + "".join(fields if letter_first else fields[::-1])
+                    + """<script>
+let rewritten = false;
+const letter = document.getElementById("letter");
+const hours = document.getElementById("hours");
+const write = () => {
+  if (!rewritten || !MINDS) letter.value = `Please come for ${hours.value} hours.`;
+};
+document.body.addEventListener("input", ({ target }) => {
+  if (target === letter) rewritten = true;
+  if (target !== hours) return;
+  document.getElementById("cost").textContent = `€${hours.value * 20}`;
+  write();
+});
+write();
+</script>""".replace("MINDS", str(minds).lower()),
+                )
+            )
+        ),
+    )
+    letter, hours, cost = (
+        page.locator(each) for each in ("#letter", "#hours", "#cost")
+    )
+    for value, euros, touched in (
+        (4, "€80", True),
+        (5, "€100", True),
+        (5, "€100", False),
+    ):
+        if touched:
+            hours.press("ArrowRight")
+        if touched and (value == 4 or not minds):
+            letter.fill("Mornings only, please.")
+        expect(letter).to_have_value("Mornings only, please.")
+        page.reload()
+        wait_until_ready(page)
+        expect(hours).to_have_value(str(value))
+        expect(cost).to_have_text(euros)
+        expect(letter).to_have_value("Mornings only, please.")
+
+
 # A form of two fields that keep no value of the browser's own across a reload, and
 # a paragraph to put a second entry of the page at.
 NAME_AND_TOWN = (
@@ -650,14 +524,6 @@ NAME_AND_TOWN = (
     '<p><label>Town <input id="town" autocomplete="off"></label></p>'
     '<p id="later">Later.</p>'
 )
-
-# The page going hidden, as when the user switches tabs; a hidden tab the browser
-# discards goes with no `pagehide`, so what the tab holds then is what its next load
-# finds.
-SHOW_AS = """(state) => {
-  Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
-  document.dispatchEvent(new Event("visibilitychange"));
-}"""
 
 
 def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
@@ -682,7 +548,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
         )
 
     def answer(route):
-        path = urlsplit(route.request.url).path
+        path = page_path(route.request.url)
         if documents["count"] < 2 and (
             path == "/registry.json" or documents["count"] == 0
         ):
@@ -727,7 +593,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
 
 
 # The notice the readable page a failed entry module leaves shows.
-WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+WAITING = "Leaf couldn't start. This page reloads when it can."
 
 
 def recover_from_a_failed_entry(page, replacement, meanwhile):
@@ -751,9 +617,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
             route.continue_()
 
     def probe(route):
-        if documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
-        ):
+        if documents["count"] == 1 and page_path(route.request.url) == "/registry.json":
             held.append(route)
         else:
             route.continue_()
@@ -837,36 +701,6 @@ EARLY_THROW = """document.addEventListener("readystatechange", () => {
 }, {once: true});"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_page_that_starts_after_an_early_error_takes_typing(request, serve, engine):
-    """An error thrown before Leaf starts shows the page's content while Leaf still
-    loads, but takes no typing there, since the page Leaf draws once it starts replaces
-    that content. Leaf starts all the same, running the page's own script, and its page
-    takes typing in its fields and boxes, and a reload keeps the words."""
-    source = leaf_page(
-        "Restarted",
-        EVERY_EDITABLE + "<script>document.title = 'Ran';</script>",
-    )
-    page = open_page(
-        request.getfixturevalue(engine),
-        live_url(serve(source)),
-        init_script=EARLY_THROW,
-    )
-    with hold_routes(page, "**/runtime/base/rendering.js") as held:
-        page.reload(wait_until="commit")
-        holding(page, held, 1, "a module Leaf's entry imports")
-        expect(page.locator("#town")).to_be_disabled()
-        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
-    wait_until_ready(page)
-    expect(page).to_have_title("Ran")
-    type_everywhere(page)
-    page.reload()
-    wait_until_ready(page)
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-    take_browser_errors(page)
-
-
 def test_an_early_error_before_a_failed_entry_leaves_the_page_locked(browser, serve):
     """A page whose entry module fails takes no typing, and shows the words a reload
     carried into it, where an earlier error had already revealed its content."""
@@ -900,7 +734,7 @@ def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
     # Recovery's own reload waits on its probe of the source, the registry at the
     # server's root, so the press is what reloads the page.
     def probe(route):
-        if urlsplit(route.request.url).path != "/registry.json":
+        if page_path(route.request.url) != "/registry.json":
             route.continue_()
 
     page.route("**/registry.json", probe)
@@ -992,34 +826,6 @@ def test_words_typed_before_the_root_fails_come_back_after_its_reload(browser, s
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
 
 
-@pytest.mark.parametrize("reload", ["the user's", "Leaf's"])
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_once(
-    request, serve, engine, reload
-):
-    """A reload, the user's or one Leaf asks for, puts the words typed into a field with
-    an id back in it, and moves those typed into a field only a name names and into a
-    box to the page's own draft, line by line as they read, once: a later reload adds
-    nothing. Each engine reads the words as the user types them, so two run the case."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
-    )
-    type_everywhere(page)
-    if reload == "Leaf's":
-        restart_under_another_runtime(page, serve)
-    else:
-        page.reload()
-        wait_until_ready(page)
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator('[name="who"]')).to_have_value("")
-    expect(page.locator("#notes p")).to_have_text(["Notes", "Two"])
-    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-    page.reload()
-    wait_until_ready(page)
-    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-
-
 def reload_held_by_leaf(page, serve, document):
     """A reload Leaf asks for, as a server restarted under another Leaf causes, whose
     next document `document(route)` answers or holds, once the page has stashed in the
@@ -1054,9 +860,10 @@ def reload_held_by_leaf(page, serve, document):
 def type_into_who(page, box, words):
     """Type `words` at the end of `#who`, by the mouse and keyboard alone, which work on
     a page whose next document is loading, as Playwright's locators and evaluations
-    wait that out."""
+    wait that out. A press past the words puts the caret after them on every platform,
+    where End would not: on macOS, Firefox and WebKit scroll on End and leave the
+    caret where focus put it."""
     page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
-    page.keyboard.press("End")
     page.keyboard.type(words)
 
 
@@ -1144,8 +951,7 @@ def test_a_reload_leaf_asked_for_that_the_page_s_prompt_holds_leaves_it_taking_t
         )
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
-    who.press("End")
-    who.type(" Lovelace")
+    type_into_who(page, who.bounding_box(), " Lovelace")
     expect(who).to_have_value("Ada Lovelace")
 
 
@@ -1155,46 +961,6 @@ def check_interrupted_script(page, url):
         assert is_problem(
             problem, f"Loading failed for the <script> with source “{url}”"
         ), problem
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
-    request, serve, engine
-):
-    """The user's reload of a document a reload Leaf asked for brought, while that
-    document still waits on a page script and so hasn't put back what it carried, carries
-    those words on, after the user stepped into the field put back: the next document
-    puts the named field's back and moves the rest to the page's own draft, once, though
-    Firefox's departing document delivered them as its script stopped."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        live_url(
-            serve(
-                leaf_page(
-                    "Restarted", EVERY_EDITABLE + '<script src="page/held.js"></script>'
-                ),
-                page_files={"held.js": ""},
-            )
-        ),
-    )
-    type_everywhere(page)
-    answer_as_another_runtime(page)
-    with hold_routes(page, "**/held.js") as held:
-        with page.expect_navigation(wait_until="commit"):
-            append_carried_log_record(
-                serve.page_dir,
-                {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-            )
-        holding(page, held, 1, "the page's script")
-        interrupted = held[0].request.url
-        expect(page.locator("#town")).to_have_value("Paris")
-        page.locator("#town").click()
-        page.reload(wait_until="commit")
-        holding(page, held, 2, "the next document's script")
-    wait_until_ready(page)
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-    check_interrupted_script(page, interrupted)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -1239,7 +1005,7 @@ def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(tick).to_be_checked()
-    page.get_by_role("button", name="Reset").click()
+    page.get_by_role("button", name="Reset", exact=True).click()
     expect(tick).not_to_be_checked()
     page.reload()
     wait_until_ready(page)
@@ -1275,10 +1041,19 @@ def revise(page, serve, source):
 
 def held_back(page, serve, source):
     """Make `source` the page's newest revision while the page hears nothing of it, so
-    the user's next reload is the first to bring it."""
-    page.route("**/api/**", lambda route: None)
+    the user's next reload is the first to bring it. What the page being left asks is
+    held until it goes, since a reload waiting on its answer leaves the page time to
+    hear of the revision and install it."""
+    origin = urlsplit(page.url)
+    state = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state").json()
+    left = str(state["active"]["revision"])
+
+    def hold(route):
+        if route.request.headers.get("leaf-view-revision") != left:
+            route.fallback()
+
+    page.route("**/api/**", hold)
     revise(page, serve, source)
-    page.unroute("**/api/**")
 
 
 # A box in a disclosure whose words the next revision rewrites, one paragraph a link out
@@ -1495,6 +1270,33 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
+@pytest.mark.parametrize("arrives", ["live", "on a reload"])
+@pytest.mark.parametrize("moved", [False, True], ids=["in place", "moved"])
+def test_words_in_a_field_a_revision_makes_secret_stay_there(
+    browser, serve, moved, arrives
+):
+    """A revision, live or met by the user's reload, that says a field takes a card number
+    leaves what the user had typed there in that field, wherever it now stands, and none
+    of it in Leaf's box or a file of the page's."""
+    source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("4000-0000")
+    page.evaluate("document.activeElement.blur()")
+    secret = PLAN.replace('autocomplete="off"', 'autocomplete="cc-number"')
+    revised = source.replace(PLAN, f"<div>{secret}</div>" if moved else secret)
+    if arrives == "live":
+        revise(page, serve, revised)
+    else:
+        held_back(page, serve, revised)
+        page.reload()
+        wait_until_ready(page)
+    expect(page.locator("[autocomplete=cc-number]")).to_have_value("4000-0000")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    stored_drafts(page)
+    for path in serve.page_dir.rglob("*"):
+        assert not path.is_file() or b"4000-0000" not in path.read_bytes(), path
+
+
 @pytest.mark.parametrize(
     "shown", ["before they type", "while they type", "before they press in it"]
 )
@@ -1542,6 +1344,52 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     wait_until_ready(page)
     expect(page.get_by_label("Secret")).to_have_value("")
     expect(panel_field(page)).to_have_js_property("value", "")
+
+
+@pytest.mark.usefixtures("full_trace")
+@pytest.mark.parametrize("leaves", ["reload", "revision"])
+def test_a_card_or_one_time_code_typed_in_a_page_goes_nowhere(browser, serve, leaves):
+    """What a user types in a page's own field for a card number, its security code or a
+    one-time code goes when the field empties on a reload or leaves with a revision, as a
+    password does: neither Leaf's box nor a file of the page's holds it, a full trace
+    included. An ordinary field's words join the box."""
+    kinds = ("cc-number", "section-pay CC-CSC", "one-time-code")
+    fields = "".join(
+        f'<label>Secret {n} <input autocomplete="{kind}"></label>'
+        for n, kind in enumerate(kinds)
+    )
+    fields += (
+        '<label>Secret 3 <textarea autocomplete="one-time-code"></textarea></label>'
+    )
+    source = leaf_page(
+        "Pay", f'<h1>Pay</h1><p id="pay">{fields}<label>Note <input></label></p>'
+    )
+    page = open_page(browser, live_url(serve(source)))
+    typed = [f"hunter-{n}" for n in range(4)]
+    for n, words in enumerate(typed):
+        page.get_by_label(f"Secret {n}").press_sequentially(words)
+    page.get_by_label("Note").press_sequentially("Leave it here")
+    page.get_by_role("heading", name="Pay").click()
+    if leaves == "reload":
+        page.reload()
+        wait_until_ready(page)
+        for n in range(len(typed)):
+            expect(page.get_by_label(f"Secret {n}")).to_have_value("")
+    else:
+        revise(page, serve, leaf_page("Pay", "<h1>Pay</h1><p>Paid.</p>"))
+        expect(page.get_by_label("Note")).to_have_count(0)
+        # The words watch reports the fields that left at the next frame.
+        rendered(page)
+        take_browser_errors(page)
+    expect(panel_field(page)).to_have_js_property("value", "Note: Leave it here")
+    stored_drafts(page)
+    held = "".join(
+        path.read_bytes().decode(errors="replace")
+        for path in serve.page_dir.rglob("*")
+        if path.is_file()
+    )
+    assert "Leave it here" in held
+    assert [words for words in typed if words in held] == []
 
 
 @pytest.mark.parametrize("stops", ["input", "beforeinput and input"])
@@ -1738,6 +1586,34 @@ def test_words_in_a_field_a_script_drew_or_a_nameless_box_join_the_page_draft(
     )
 
 
+def test_words_a_page_s_script_puts_back_itself_join_no_draft(browser, serve):
+    """A time typed into a field nothing names, which the page's own script keeps and
+    puts back after the user's reload, stays in its field and out of the comment box."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Night jobs",
+                    '<h1>Night jobs</h1><p><label>Start <input autocomplete="off">'
+                    "</label></p><script>0</script><script>"
+                    "const start = document.querySelector('label input');"
+                    "start.value = sessionStorage.getItem('start') ?? '';"
+                    "start.onchange = () => sessionStorage.setItem('start', start.value);"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    start = page.get_by_label("Start")
+    start.fill("01:10")
+    start.press("Enter")
+    page.reload()
+    wait_until_ready(page)
+    expect(start).to_have_value("01:10")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
 # A field whose script writes each key the user types in capitals, as an input mask
 # does, and a count a button steps.
 SCRIPTED = (
@@ -1840,8 +1716,7 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
         page.reload(wait_until="commit")
         holding(page, held, 1, "the page's script")
         expect(who).to_have_value("Ada")
-        who.press("End")
-        page.keyboard.type(" local")
+        type_into_who(page, who.bounding_box(), " local")
     wait_until_ready(page)
     expect(who).to_have_value("Ada local")
 
@@ -1995,7 +1870,12 @@ def test_a_checkpoint_a_page_hid_before_leaf_started_comes_back_only_to_its_entr
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
             )
         holding(page, module, 1, "the arriving document's entry module")
-        page.wait_for_function("document.readyState !== 'loading'")
+        # Firefox lays out a document it leaves while a stylesheet is still loading,
+        # and warns that layout was forced before the page loaded.
+        page.wait_for_function(
+            """() => document.readyState !== "loading" && [
+              ...document.querySelectorAll("link[rel=stylesheet]")].every((l) => l.sheet)"""
+        )
         page.evaluate(SHOW_AS, "hidden")
         # The browser discards the tab: the document goes with no `pagehide`.
         page.evaluate(
@@ -2040,7 +1920,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
                 "Restarted",
                 '<h1>Form</h1><p id="first">The first finding.</p>'
                 '<p><label>Name <input id="who" autocomplete="off"></label></p>'
-                '<p id="second">The second finding.</p>',
+                '<p id="second">The second finding.</p>' + HELD_WIDGET,
             )
         )
     )
@@ -2058,7 +1938,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
         )
     page = open_page(browser, url)
     documents = {"count": 0}
-    probes, states, failed = [], [], []
+    probes, modules, failed = [], [], []
 
     def navigated(request):
         if request.is_navigation_request() and request.frame == page.main_frame:
@@ -2072,37 +1952,37 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
             route.continue_()
 
     # Recovery's probe of the source waits while the user acts in the document that
-    # never started, and the reloaded document's first reading waits while the user
-    # presses a key.
+    # never started, and the reloaded document's widget module, which its presentation
+    # waits for, waits while the user presses a key.
     def probe(route):
-        if documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
-        ):
+        if documents["count"] == 1 and page_path(route.request.url) == "/registry.json":
             probes.append(route)
         else:
             route.continue_()
 
-    def state(route):
+    def module(route):
         if documents["count"] == 2:
-            states.append(route)
+            modules.append(route)
         else:
             route.continue_()
 
     page.on("request", navigated)
     page.route("**/runtime/base/rendering.js", lose)
     page.route("**/registry.json", probe)
-    page.route("**/api/state*", state)
+    page.route(HELD_WIDGET_MODULE, module)
     page.goto(f"{url}&thread=one", wait_until="commit")
     holding(page, probes, 1, "startup recovery's probe")
     page.locator("#first").click()
     with page.expect_navigation(wait_until="commit"):
         probes.pop().continue_()
-    holding(page, states, 1, "the reloaded document's first reading")
+    holding(page, modules, 1, "the reloaded document's widget module")
     # A key counts once the page shows: a key on a page still blank acts on nothing.
+    # The page draws with its threads in hand, so a key bound to nothing tells the
+    # arrival's end apart from what a page key would do.
     expect(page.locator("#first")).to_be_visible()
-    page.keyboard.press("t")
-    page.unroute("**/api/state*")
-    for route in states:
+    page.keyboard.press("Shift")
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in modules:
         route.continue_()
     wait_until_ready(page)
     page.unroute("**/runtime/base/rendering.js")
@@ -2224,8 +2104,8 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     def answer(route):
         if documents["count"] == 0:
             another(route)
-        elif documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
+        elif (
+            documents["count"] == 1 and page_path(route.request.url) == "/registry.json"
         ):
             held.append(route)
         else:
@@ -2314,14 +2194,16 @@ def reload_with_its_answers_held(page, serve, *, hold_script=False):
 
     def another(route):
         response = route.fetch()
-        route.fulfill(
-            response=response,
-            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
-        )
+        # The document that asked is gone once another of its answers has reloaded it.
+        with suppress(PlaywrightError):
+            route.fulfill(
+                response=response,
+                headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+            )
 
     def answer(route):
         url = route.request.url
-        asked = "/api/" in url or urlsplit(url).path == "/registry.json"
+        asked = "/api/" in url or page_path(url) == "/registry.json"
         if documents["count"] == 0 or (
             documents["count"] == 1 and documents["again"] and asked
         ):
@@ -2419,6 +2301,108 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
     page.evaluate("() => { window.lfSameDocument = true; }")
     restart_under_another_runtime(page, serve)
     assert page.evaluate("() => window.lfSameDocument") is None
+
+
+def make_again(serve, initialized_page, monkeypatch):
+    """Put another page where `serve`'s stands, from its first revision and under another
+    Leaf's runtime, at the address an open tab knows."""
+    page_dir, port = serve.page_dir, serve.servers[-1].port
+    serve.servers.pop().close()
+    page_dir.rename(page_dir.with_name("aside"))
+    initialized_page(page_dir, ())
+    made_again = LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
+    _publish(page_dir, 1, made_again, "made again")
+    for module in (http_assets, http_security):
+        monkeypatch.setattr(
+            module,
+            "serving_runtime",
+            lambda: SimpleNamespace(identity="0123456789abcdef"),
+        )
+    serve.servers.append(
+        hosting_model.TemporaryPageServer(page_dir, token=TOKEN, port=port).start()
+    )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_tab_reloads_into_a_page_made_again_in_its_place(
+    request, serve, initialized_page, monkeypatch, engine
+):
+    """A page this Leaf can't read is made again at its own address, from its first
+    revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
+    that stood there reloads onto the new one by itself once the user leaves the box they
+    are typing in, with the words they hadn't sent still in it, and a comment kept on a
+    passage sends from its own box."""
+    url = serve(LONG_PAGE)
+    page_dir = serve.page_dir
+    _publish(page_dir, 2, LONG_PAGE, "second")
+    page = open_page(request.getfixturevalue(engine), live_url(url))
+    typed = "Words not sent yet."
+    write(page_comment(page), typed)
+    assert stored_draft_text(page, "general") == typed
+    passage = "On this passage, not sent either."
+    page.locator("#p3").click(click_count=3)
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage)
+
+    with restarting(page):
+        make_again(serve, initialized_page, monkeypatch)
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    expect(page_comment(page)).to_have_js_property("value", typed)
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_have_js_property("value", passage)
+    with sending(page, "the kept comment"):
+        box.press("ControlOrMeta+Enter")
+    sent = [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
+    assert [(e["text"], e["revision"]) for e in sent] == [(passage, 1)]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_words_sent_before_the_reload_stand_on_the_page_made_again(
+    request, serve, initialized_page, monkeypatch, engine
+):
+    """A user still typing holds the reload, so Send goes from the page that stood here
+    to the one made again. A reply is taken as a comment, since its thread was left
+    behind, and it shows once the tab has reloaded, with no words left in a draft."""
+    url = serve(LONG_PAGE)
+    page_dir = serve.page_dir
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "old",
+            "text": "Why?",
+        }
+        | {"anchor": {"element": "p3"}},
+    )
+    _publish(page_dir, 2, LONG_PAGE, "second")
+    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(
+        '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text'
+    )
+    write(box, "Because of the third count.")
+
+    def said():
+        return [
+            (event["kind"], event["revision"], event["text"])
+            for event in events_model.read_events(page_dir)
+            if event.get("author") == "user" and "text" in event
+        ]
+
+    with restarting(page):
+        make_again(serve, initialized_page, monkeypatch)
+        box.press("ControlOrMeta+Enter")
+        wait_for(said, bool, failure="the page made again never took the reply")
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    assert said() == [("comment", 1, "Because of the third count.")]
+    assert not page.evaluate(
+        "fetch('/api/drafts').then((answer) => answer.text())"
+    ).count("third count")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2529,12 +2513,49 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     expect(field).to_have_js_property("value", "Hello world")
 
 
+@pytest.mark.parametrize("last_answer", ["heard", "lost"])
+def test_words_typed_after_the_server_restarts_are_still_saved(
+    browser, serve, last_answer
+):
+    """A server restarted under another Leaf goes on taking the user's words while the
+    reload waits for them to leave the box, so a browser that dies there loses none, also
+    where the old server took a save and stopped before it answered."""
+    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    field = page.locator(".lf-fp-field leaf-text")
+    write(field, "Hello")
+    assert stored_draft_text(page, "general") == "Hello"
+    typed = "Hello"
+    if last_answer == "lost":
+        held = []
+        page.route("**/api/draft", held.append)
+        typed += ","
+        page.keyboard.insert_text(",")
+        holding(page, held, 1, "the save the old server took")
+        page.unroute("**/api/draft")
+        answer_as_another_runtime(page)
+        assert held[0].fetch().json()["written"]
+        refuse(held[0])
+    else:
+        answer_as_another_runtime(page)
+    for letter in " rehearsal":
+        typed += letter
+        page.keyboard.insert_text(letter)
+        wait_for(
+            lambda: drafts_on_server(page)["general"]["text"],
+            lambda text, typed=typed: text == typed,
+            failure=f"the server never held {typed!r}",
+        )
+    expect(field).to_be_focused()
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+
 def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_leave(
     browser, serve
 ):
     """Leaf's reload asks nothing, but a page's own leave prompt can keep the document,
     as when the user stays there. The next departure is the user's, so Leaf asks before
-    it drops the words the restarted server refused (records/drafts.js, `beforeunload`)."""
+    it drops words no save has landed (records/drafts.js, `beforeunload`)."""
     page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
     prompts = []
     page.on("dialog", lambda dialog: (prompts.append(dialog.type), dialog.dismiss()))
@@ -2547,18 +2568,24 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     field = page.locator(".lf-fp-field leaf-text")
     write(field, "Hello")
     answer_as_another_runtime(page)
-    # The words are stranded once the server has refused their write; until then the
-    # write carries them, and leaving asks nothing.
     with page.expect_response(lambda response: response.url.endswith("/api/draft")):
         page.keyboard.insert_text(" world")
     with page.expect_event("dialog"):
         page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
-    # A reload of the user's own, which no Leaf code asks for.
+    # A reload of the user's own, which no Leaf code asks for. The words are stranded
+    # once the page hears that their save has failed, which in Firefox can be after the
+    # test does; until then the save carries them, and leaving asks nothing.
+    page.route("**/api/draft", refuse)
+    with page.expect_event("requestfailed"):
+        write(field, "Hello world!")
+    page.wait_for_function(
+        "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    )
     with page.expect_event("dialog"):
         page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]
-    expect(field).to_have_js_property("value", "Hello world")
+    expect(field).to_have_js_property("value", "Hello world!")
 
 
 def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_on_blur(
@@ -2605,13 +2632,12 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
 
 
-def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+def test_a_comment_sent_while_a_runtime_reload_is_deferred_reaches_the_log(
     browser, serve
 ):
-    """Submitting an anchored comment box with Cmd+Enter while a forced runtime reload is deferred
-    triggers the reload without losing the submitted words: `postEvent` short-circuits
-    once a delivery reload is armed, and the reloaded document restores the unsent draft
-    in the anchored comment box rather than dropping it."""
+    """The user typing holds a reload onto an updated Leaf back. Their Send goes to the
+    log as any other does, and the page then reloads by itself, with the comment on it
+    and its box empty."""
     url = serve(
         leaf_page(
             "Deferred submit",
@@ -2641,13 +2667,43 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     page.unroute("**/registry.json")
 
     assert page.evaluate("performance.timeOrigin") != original_document
-    expect(page_comment(page)).to_have_js_property(
-        "value", "Keep these words across reload"
-    )
-    assert all(
-        event.get("text") != "Keep these words across reload"
+    expect(page_comment(page)).to_have_js_property("value", "")
+    assert [
+        event["text"]
         for event in events_model.read_events(serve.page_dir)
-    )
+        if event["kind"] == "comment"
+    ] == ["Wake.", "Keep these words across reload"]
+
+
+def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
+    browser, serve
+):
+    """A user goes on answering while Leaf updates. The first pick is still out, with the
+    second behind it, when a state read finds the updated server, whose runtime the page
+    owes a reload. Both picks reach the log before that reload drops the document
+    holding them."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    held = []
+    page.route("**/api/event", held.append)
+    page.locator("#br-cedar").click()
+    page.locator("#tl-clamp").click()
+    holding(page, held, 1, "the first pick")
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    with page.expect_event("load"):
+        held[0].continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["br-cedar"], ["tl-clamp"]]
 
 
 @pytest.mark.parametrize("view", ["threads", "on-list"])
@@ -2712,6 +2768,102 @@ def test_a_root_module_failure_leaves_authored_document_readable(browser, serve)
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
+
+
+# What Safari 18 lacks of what the runtime calls as it draws and takes input, and the
+# form in which it is told a selection's shadow roots.
+SAFARI_18 = """
+delete window.navigation;
+delete Document.prototype.caretPositionFromPoint;
+for (const { prototype } of [CSSStyleDeclaration, window.CSSStyleProperties].filter(Boolean))
+  for (const name of ["anchorName", "anchorScope", "positionAnchor", "positionArea"])
+    delete prototype[name];
+const composed = Selection.prototype.getComposedRanges;
+Selection.prototype.getComposedRanges = function (...roots) {
+  if (roots.some((root) => !(root instanceof ShadowRoot))) throw new TypeError("Type error");
+  return composed.call(this, { shadowRoots: roots });
+};
+"""
+
+
+def test_an_older_safari_answers_comments_and_hears_back(webkit_browser, serve):
+    """Safari before 26.2 has neither `window.navigation` nor
+    `document.caretPositionFromPoint`, and before 26 it takes a selection's shadow roots
+    in another form (browser/browser-support.md). There a link that carries its key still
+    opens the page, an answer and a comment are recorded, the agent's reply shows, a
+    dialog opens and closes, and a reload keeps the answer."""
+    page = webkit_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script(SAFARI_18)
+    page.goto(serve(QUESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
+    assert (
+        page.evaluate(
+            "() => [window.navigation, document.caretPositionFromPoint,"
+            " getComputedStyle(document.body).positionAnchor].map((had) => typeof had)"
+        )
+        == ["undefined"] * 3
+    )
+
+    heater = page.locator("#job-heater")
+    with sending(page, "the answer"):
+        heater.locator(".lf-pick").click()
+    expect(heater).to_have_attribute("selected", "")
+    with sending(page, "the comment"):
+        write(page_comment(page), "Does the heater need a socket?")
+        page.keyboard.press("Enter")
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": comment["id"],
+            "text": "It runs off the panel.",
+        },
+    )
+    told(page)
+    expect(page.get_by_text("It runs off the panel.").first).to_be_visible()
+
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    expect(heater).to_have_attribute("selected", "")
+    page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+
+
+def test_a_browser_older_than_leaf_needs_is_told_what_would_start_it(browser, serve):
+    """A browser with no `URL.parse`, as Safari before 18, gets the page to read and a
+    notice naming the versions Leaf starts in, by a link that carries its key as by an
+    ordinary address. Leaf doesn't boot there, so nothing asks for a reload, which
+    couldn't help."""
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.add_init_script("delete URL.parse;")
+    booted = []
+    page.on(
+        "request",
+        lambda request: "/registry.json" in request.url and booted.append(request.url),
+    )
+    keyed = serve(QUESTION_PAGE)
+    for address in (keyed, keyed.split("?")[0]):
+        page.goto(address, wait_until="load")
+        notice = page.get_by_role("status")
+        expect(notice).to_contain_text("This browser is too old for Leaf")
+        expect(notice.get_by_role("button")).to_have_count(0)
+        expect(page.locator("#mounts-p")).to_be_visible()
+        # The boot asks for the page's registry as the entry module runs.
+        page.evaluate(
+            "() => import(document.querySelector('script[type=module][data-lf-runtime]').src)"
+            ".then(() => null)"
+        )
+        assert not booted
+        expect(page.locator(PANEL)).to_have_count(0)
 
 
 def test_the_first_startup_fault_names_the_page(browser, serve):
@@ -2811,36 +2963,6 @@ def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     consume_browser_errors(page, "asynchronously-loaded external script")
 
 
-def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
-    """`open_page` promises a page that has finished becoming itself, and the log is half
-    of what that means. The instrument is a refusal of the first `/api/state`. Replay then
-    lands on the 2s retry, past the document's stamp, which is where a loaded Linux runner
-    put it — so this press meets the same page those runs handed the test above, on any
-    machine and in a second.
-
-    Only a press can state it. A read lives through the interval, since `expect` re-decisions
-    for five seconds and the retry lands in two; a keystroke into a page that has no
-    versions yet is gone, and the picker never opens."""
-    url = serve(LONG_PAGE)
-    _publish(
-        serve.page_dir,
-        2,
-        LONG_PAGE.replace("Paragraph 3.", "Paragraph three."),
-        "reworded a paragraph",
-    )
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900}, color_scheme="light"
-    )
-    polls = itertools.count()
-    context.route(
-        "**/api/state*",
-        lambda route: refuse(route) if next(polls) == 0 else route.continue_(),
-    )
-    page = open_page(browser, url.replace("v1.html", "v2.html"), context=context)
-    open_versions(page)
-    expect(page.locator(panel_view("versions"))).to_be_visible()
-
-
 def test_unavailable_inspection_probes_create_no_agent_work(browser, serve):
     """A failed `/probes/view.js` load when About opens creates no agent debt."""
     page = browser.new_page()
@@ -2908,3 +3030,73 @@ def test_a_firefox_departure_reports_none_of_the_loads_it_aborts(
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "error"
     ]
+
+
+def test_a_page_whose_state_the_server_cannot_read_opens_as_written(browser, serve):
+    """Where the server's reading of the page raises, the page opens as its author wrote
+    it and says what failed. It takes no pick, which would be logged over one it can't
+    show, and draws the user's recorded answer once the server can read it."""
+    url = serve(QUESTION_PAGE)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "bracket",
+            "verb": "choose",
+            "detail": {"value": ["br-steel"]},
+            "answered": True,
+        },
+    )
+    with pytest.MonkeyPatch.context() as broken:
+        break_state(broken)
+        page = open_page(browser, url, upgraded=False)
+        expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+            "aria-label", re.compile("Hit a problem")
+        )
+        expect(page.locator("#mounts-p")).to_be_visible()
+        page.locator("#br-cedar .lf-pick").dispatch_event("click")
+        expect(page.locator("#bracket .lf-pick[aria-checked=true]")).to_have_count(0)
+        await_browser_errors(page, bool)
+    expect(page.locator("#br-steel .lf-pick")).to_have_attribute("aria-checked", "true")
+    wait_until_ready(page)
+    assert (
+        len(
+            [
+                e
+                for e in events_model.read_events(serve.page_dir)
+                if e["kind"] == "action"
+            ]
+        )
+        == 1
+    )
+    consume_browser_errors(page, http_error_console(500))
+
+
+def test_an_option_pressed_as_it_first_draws_is_recorded(browser, serve):
+    """A page's document carries its first state answer, so a widget's controls act from
+    their first draw: a press made as soon as an option draws reaches the log, rather
+    than being lost while the page waits for its saved reading."""
+    url = serve(
+        leaf_page(
+            "Pressed",
+            '<lf-group id="pressed-question" label="Which colour?">'
+            "<h2>Which colour?</h2>"
+            '<lf-options id="pressed"><lf-option id="pressed-a">Red</lf-option>'
+            '<lf-option id="pressed-b">Blue</lf-option></lf-options></lf-group>',
+        )
+    )
+    page = browser.new_page()
+    page.goto(url, wait_until="commit")
+    pick = page.locator("#pressed-b .lf-pick")
+    pick.wait_for(state="attached")
+    pick.dispatch_event("click")
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action" and event["widget"] == "pressed"
+    ] == [["pressed-b"]]
+    wait_until_ready(page)
+    expect(pick).to_have_attribute("aria-checked", "true")

@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { Env } from "./index";
+import { askSession } from "./routing";
 
 interface AgentTaskParams {
   containerId: string;
@@ -93,25 +94,43 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
   });
 }
 
+// An upload can stop the container under a request, which the edge sees only as a lost
+// one, so that request goes once more, to the container that replaces it. One container
+// starts one turn for a comment, and a comment gets one failure, however often either is
+// asked for (`attach` and `write_failure_answer` in `worker/leaf_website/server.py`). An
+// answer that says the start failed is final.
 function askContainer(
   env: Env,
   params: AgentTaskParams,
   ask: AgentAsk,
 ): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.tryPromise({
-    try: async () => {
-      const response = await env.PAGES.getByName(params.containerId).fetch(
-        agentRequest(params.route, ask),
-      );
-      if (!response.ok) {
-        throw new Error(
-          `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
-        );
-      }
-      return ((await response.json()) as AgentResult).status;
-    },
+    try: () => askSession(env, params.containerId, agentRequest(params.route, ask)),
     catch: (error) => error,
-  });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        agentLog("container_request_lost", params, {
+          action: ask.action,
+          error: errorName(error),
+        }),
+      ),
+    ),
+    Effect.retry({ times: 1 }),
+    Effect.flatMap((response) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!response.ok) {
+            throw new Error(
+              `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
+            );
+          }
+          return ((await response.json()) as AgentResult).status;
+        },
+        catch: (error) => error,
+      }),
+    ),
+  );
 }
 
 function runAgentTask(
@@ -157,37 +176,25 @@ function runAgentTask(
 // starts the App Server and composes the page's layer. A visitor who focuses a text box
 // is about to write, so the edge asks the container to compose that page's layer then,
 // which starts it too, and all of it overlaps their typing. Reads alone still start
-// nothing (`worker/README.md`, "Saved state and capacity").
+// nothing.
 export async function prewarmContainer(
   env: Env,
   containerId: string,
   reference: string,
   route: string,
-  sourceId: string,
 ): Promise<void> {
-  const prewarm = Effect.gen(function* () {
-    const allowed = yield* Effect.tryPromise({
-      try: async () =>
-        (
-          await env.SOURCE_AGENT_RATE_LIMITER.limit({
-            key: `prewarm:${sourceId}`,
-          })
-        ).success,
-      catch: (error) => error,
-    });
-    if (!allowed) return false;
-    yield* Effect.tryPromise({
-      try: async () => {
-        const response = await env.PAGES.getByName(containerId).fetch(
-          agentRequest(route, { action: "prewarm" }),
-        );
-        if (!response.ok) {
-          throw new Error(`container prewarm returned ${response.status}`);
-        }
-      },
-      catch: (error) => error,
-    });
-    return true;
+  const prewarm = Effect.tryPromise({
+    try: async () => {
+      const response = await askSession(
+        env,
+        containerId,
+        agentRequest(route, { action: "prewarm" }),
+      );
+      if (!response.ok) {
+        throw new Error(`container prewarm returned ${response.status}`);
+      }
+    },
+    catch: (error) => error,
   });
 
   await Effect.runPromise(
@@ -201,10 +208,6 @@ export async function prewarmContainer(
           durationMs,
           error: errorName(outcome.failure),
         });
-        return;
-      }
-      if (!outcome.success) {
-        leafAgentLog("container_prewarm_denied", { reference, route });
         return;
       }
       leafAgentLog("container_prewarm_completed", { reference, route, durationMs });

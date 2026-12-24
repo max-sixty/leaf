@@ -6,7 +6,7 @@ import pytest
 from render_cases_interaction import live_url
 from render_harness import leaf_page
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf_dev import eval_user
 from leaf_dev.browser import WINDOWS
 
@@ -16,8 +16,8 @@ def test_comment_on_passage_unfolds_a_folded_page_with_questions(
     browser, monkeypatch, serve, subtests, anchored
 ):
     """A custom-layout page (no `layout-column`) starts with the panel folded to the
-    Leaf icon, and an open question makes pressing the Leaf icon open On Me as it
-    unfolds. With `<lf-leaf-icon>`, closing that view folds straight back to the seat.
+    Leaf icon, and pressing the Leaf icon opens Threads over the fold, at the corner or
+    at `<lf-leaf-icon>`'s seat.
     `comment_on_passage` stands the bare row in both cases so selection comments and
     page-level fallback comments succeed on desktop and touch."""
     monkeypatch.setattr(eval_user, "headless_shell", lambda: nullcontext(browser))

@@ -1,5 +1,5 @@
 /* `lf-leaf-icon`: the page-owned seat for the Leaf icon, the floating panel's button,
-   rendered inside the single document Effect UI root (`panel/panel-host.ts`, `LeafIcon`).
+   rendered inside the single document Effect UI root (`panel/panel.ts`, `LeafIcon`).
 
    The page places `<lf-leaf-icon>` in document flow and styles its outer box. This
    module tracks connected seats via `whenChanges` (`drawn` and `shownRect`, excluding
@@ -9,9 +9,9 @@
    mirrors `:state(open)`. When none is visible, `PanelSeat` drops to `null` so the panel
    draws `.lf-fp-leaf` back inside its own row at its ordinary placement.
 
-   Seats inside `.lf-chrome` or a rendered message body are hidden with `display: none`
-   (`chrome.css`, `rendered.css`) and skipped on registration so they never claim a seat
-   or count toward `hasAuthoredLeafIcon()`. */
+   Seats inside `.lf-chrome` or a rendered message body, which hides them
+   (`rendered.css`), are skipped on registration so they never claim a seat or count
+   toward `hasAuthoredLeafIcon()`. */
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";

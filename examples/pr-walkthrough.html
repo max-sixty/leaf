@@ -4,10 +4,10 @@
     <style>
       @import url("/page/theme.css");
     </style>
-    <title>PR walkthrough: Worktrunk unified diff</title>
+    <title>Review a pull request: one diff per worktree</title>
     <meta
       name="description"
-      content="Review a merged Worktrunk pull request as if the decision were still open, with its 46-file patch, diagrams, and review evidence on the page."
+      content="A 46-file pull request, reviewed by an agent: what it found, what isn't tested, and the whole diff to comment on. The last word is yours."
     />
     <style>
       .pr-review-gesture {
@@ -41,6 +41,10 @@
         color: var(--lf-danger-ink);
       }
 
+      #pr-evidence-table code {
+        overflow-wrap: anywhere;
+      }
+
       #pr-flow-diagram .pele-node.removed rect {
         fill: var(--lf-danger-tint);
         stroke: var(--lf-danger);
@@ -55,49 +59,21 @@
       #pr-flow-diagram .pele-node.added text {
         fill: var(--lf-ok-ink);
       }
-
-      .pr-scale-facts {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-        margin: var(--lf-sp-3) 0;
-        border-block: 1px solid var(--lf-rule);
-        overflow: hidden;
-      }
-
-      .pr-scale-facts > div {
-        min-width: 0;
-        padding: var(--lf-sp-2);
-        box-shadow: -1px 0 0 var(--lf-rule);
-      }
-
-      .pr-scale-facts dt {
-        color: var(--lf-muted);
-        font: var(--lf-t-6) / 1.4 var(--lf-sans);
-        letter-spacing: 0.045em;
-        text-transform: uppercase;
-      }
-
-      .pr-scale-facts dd {
-        margin: 2px 0 0;
-        color: var(--lf-ink);
-        font: var(--lf-t-3) / 1.3 var(--lf-mono);
-      }
     </style>
   </head>
   <body>
     <main class="layout-column">
       <header>
         <hgroup>
-          <p>pull request review · captured revision</p>
-          <h1>Unified diff in the switch picker</h1>
+          <p>pull request review · max-sixty/worktrunk</p>
+          <h1>Show each worktree as one diff</h1>
         </hgroup>
         <p class="lf-lede" id="pr-lede">
-          <a href="https://github.com/max-sixty/worktrunk/pull/3865"
-            >Worktrunk PR #3865</a
-          >
-          added a unified-diff preview for the switch picker. Review this merged change
-          as if the decision were still open, using its exact 46-file patch and the
-          evidence below.
+          <a href="https://github.com/max-sixty/worktrunk/pull/3865">PR #3865</a>
+          is for Worktrunk, a command-line tool that manages Git worktrees. When you
+          choose which worktree to switch to, it now previews everything on that branch
+          as one diff, committed or not. The pull request has since merged. This page
+          shows it just before, with the decision still open.
         </p>
         <p id="pr-tags">
           <span class="lf-tag ok">Safe to approve</span>
@@ -111,19 +87,23 @@
       <article id="pr-body">
         <aside class="lf-callout ok" id="pr-verdict">
           <p>
-            <strong>Safe to approve with two follow-ups.</strong> Review found four
-            defects and the current revision corrects each one. Two questions stay open,
-            and neither blocks the merge:
+            <strong>I’d approve it, with two follow-ups.</strong> Review found four
+            bugs, and this revision fixes all of them. Neither follow-up needs to hold
+            up the merge:
           </p>
           <ol id="pr-follow-ups">
             <li id="pr-follow-up-latency">
-              <strong>Benchmark selected-row demand.</strong> Off-screen worktrees now
-              load only when selected, and nothing measures how long that takes.
+              <strong>Time how long a selected row takes to load.</strong> Worktrees
+              further down the list now load only when you reach them, and nothing
+              measures the wait.
             </li>
             <li id="pr-follow-up-dry-run">
-              <strong>Close the <code>wt step commit --dry-run</code> gap.</strong>
-              A pre-existing path can still stage its own temporary-index artifact when
-              <code>TMPDIR</code> sits inside the worktree.
+              <strong
+                >Stop <code>wt step commit --dry-run</code> listing its own temporary
+                files.</strong
+              >
+              It lists them when <code>TMPDIR</code> is inside the worktree, and did
+              before this change.
             </li>
           </ol>
         </aside>
@@ -131,175 +111,157 @@
         <lf-group id="pr-approval-decision" label="Approve PR #3865?">
           <h2>Approve PR #3865?</h2>
           <p id="pr-approval-premise">
-            Approval accepts revision <code>9ca8f78b</code> as it stands; the benchmark
-            and the dry-run gap become follow-up issues rather than blockers.
+            This approves revision <code>9ca8f78b</code> as it stands.
           </p>
           <lf-options id="pr-approval">
             <lf-option id="pr-approval-hold" label="Hold approval"
-              ><strong>Hold approval</strong> Ask for the selected-row benchmark before
-              this merges.</lf-option
+              ><strong>Hold approval</strong> Ask for the loading time before this
+              merges.</lf-option
             >
             <lf-option id="pr-approval-approve" label="Approve it"
-              ><strong>Approve it</strong> File both follow-ups as issues.</lf-option
+              ><strong>Approve it</strong> I’ll file both follow-ups as
+              issues.</lf-option
             >
           </lf-options>
         </lf-group>
 
         <section id="pr-orientation">
-          <h2>Review finding</h2>
+          <h2>How it works</h2>
           <div id="pr-agent-summary">
             <p>
-              <code>PreparedDiff</code> owns each complete Git diff invocation;
-              <code>TempIndex</code> includes untracked files without changing the real
-              index; and the picker loads off-screen worktrees only when selected.
+              Git leaves files it isn’t tracking out of a diff. To include them,
+              <code>TempIndex</code> stages everything into a throwaway copy of the
+              index, so your own staging area is never touched.
+              <code>PreparedDiff</code> then builds the Git command in one place, for
+              both this preview and <code>wt step diff</code>.
             </p>
             <p>
-              Review found sparse-checkout divergence, a shared temporary directory, a
-              symlink race while copying the index, and stale prewarming claims. The
-              current revision corrects all four, and the review history dates each fix.
+              Review found four bugs. Diff counts failed on files outside a sparse
+              checkout. Every user of a machine shared one temporary directory with a
+              predictable name. Someone else could redirect the copied index with a
+              symlink. And some comments described the old loading order. The
+              <a href="#pr-history">review history</a> says when each was fixed.
             </p>
           </div>
         </section>
 
         <section id="pr-change-surface">
-          <h2>Change surface</h2>
+          <h2>Where the changes are</h2>
           <p id="pr-scale-intro">
-            Risk is concentrated in the Git repository layer and picker runtime. Tests,
-            documentation, and benchmarks account for most of the remaining files.
+            Read the first two groups closely: they decide what goes into the diff and
+            when it loads. The rest is tests, docs, and older code moving to the new
+            calls.
           </p>
-          <dl
-            class="pr-scale-facts"
-            id="pr-scale"
-            aria-label="Observed Worktrunk PR 3865 scale"
-          >
-            <div>
-              <dt>Files</dt>
-              <dd>46</dd>
-            </div>
-            <div>
-              <dt>Hunks</dt>
-              <dd>191</dd>
-            </div>
-            <div>
-              <dt>Commits</dt>
-              <dd>6</dd>
-            </div>
-            <div>
-              <dt>Changed lines</dt>
-              <dd>2,268</dd>
-            </div>
-            <div>
-              <dt>Patch lines</dt>
-              <dd>4,126</dd>
-            </div>
-            <div>
-              <dt>Patch bytes</dt>
-              <dd>214 KB</dd>
-            </div>
-          </dl>
           <div>
             <table id="pr-scale-groups">
               <caption>
-                Changed paths grouped by implementation area.
+                46 files, 6 commits.
               </caption>
               <thead>
                 <tr>
-                  <th>Review unit</th>
-                  <th>Review focus</th>
+                  <th>Area</th>
+                  <th>What to check</th>
                 </tr>
               </thead>
               <tbody>
                 <tr id="pr-focus-safety">
                   <th scope="row">
-                    1 · Git repository layer<br /><code>+312 −30</code> in 4 files
+                    1 · Git layer<br /><code>+312 −30</code> in 4 files
                   </th>
                   <td>
-                    Untracked files enter while the
+                    Untracked files appear in the diff, and the
                     <lf-gloss
-                      >real index remains byte-identical<span popover
-                        >The integration test reads the real index before and after
-                        preview computation and requires the bytes to match
-                        exactly.</span
+                      >real index doesn’t change<span popover
+                        >The index is Git’s staging area. A test reads it before and
+                        after building the previews and requires the same bytes.</span
                       ></lf-gloss
                     >.
                   </td>
                 </tr>
                 <tr id="pr-focus-latency">
                   <th scope="row">
-                    2 · Picker runtime<br /><code>+823 −466</code> in 17 files
+                    2 · Picker<br /><code>+823 −466</code> in 17 files
                   </th>
                   <td>
-                    Off-screen worktrees load on demand without breaking tab or row
-                    identity.
+                    Worktrees further down the list load when you select them, and each
+                    diff lands on the right row.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     3 · Integration tests<br /><code>+308 −92</code> in 8 files
                   </th>
-                  <td>Tests observe index bytes and filesystem residue.</td>
+                  <td>
+                    They compare the index’s bytes and look for leftover temporary
+                    files.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row">
-                    4 · Other runtime<br /><code>+42 −61</code> in 6 files
+                    4 · Other code<br /><code>+42 −61</code> in 6 files
                   </th>
-                  <td>Prior diff callers move to the shared abstraction.</td>
+                  <td>
+                    Code that built its own diff commands now calls
+                    <code>PreparedDiff</code>.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     5 · Docs and shipped skills<br /><code>+69 −42</code> in 9 files
                   </th>
-                  <td>The Git 2.34 floor is discoverable in every published copy.</td>
+                  <td>
+                    The docs exist in several copies, and each says that Git 2.34 is now
+                    the minimum.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     6 · Benchmarks<br /><code>+13 −10</code> in 2 files
                   </th>
-                  <td>Prewarm cost moves to selected-row demand.</td>
+                  <td>
+                    They time startup, so they can’t see what selecting a row now costs.
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <details id="pr-path-tree">
-            <summary>Path hierarchy · 46 files</summary>
+            <summary>The same groups as a file tree</summary>
 
             <pre id="pr-files">
-max-sixty/worktrunk #3865
-  src/
-    commands/picker/  17 files  +823 −466
-    git/repository/    4 files  +312 −30
-    other              6 files  +42  −61
-  tests/               8 files  +308 −92
-  docs + shipped skills
-                       9 files  +69  −42
-  benches/             2 files  +13  −10
+46 files
+src/
+  commands/picker/  17  +823 −466
+  git/repository/    4  +312  −30
+  other              6   +42  −61
+tests/               8  +308  −92
+docs, skills         9   +69  −42
+benches/             2   +13  −10
 </pre>
           </details>
         </section>
 
         <section id="pr-system">
-          <h2>What changes at runtime</h2>
+          <h2>What happens when you select a worktree</h2>
           <p id="pr-system-intro">
-            The behavior view keeps the picker path fixed and changes the default
-            preview in place. The call view is a scoped
+            The first tab follows a selected row to the diff on screen. The second
+            compares the calls one function makes before and after,
             <lf-gloss
-              >static analysis<span popover
-                >CallDiff is syntax-derived. Trait dispatch, subprocess behavior, and
-                runtime scheduling can add edges the static tree cannot see.</span
+              >read from the source<span popover
+                >It can miss calls made through traits, and anything a subprocess
+                does.</span
               ></lf-gloss
-            >
-            of the orchestration file. Its source coordinates open lines included in the
-            exact patch; unchanged lines outside its hunks stay in this call view.
+            >.
           </p>
           <lf-tabs id="pr-impact-views">
-            <lf-tab id="pr-flow-tab" label="Behavior diff">
-              <h3>One picker path, changes in place</h3>
+            <lf-tab id="pr-flow-tab" label="Selecting a row">
+              <h3>From a selected row to its diff</h3>
               <p class="pr-change-key">
                 <span class="pr-removed">− old default</span>
-                <span>unchanged boundary</span>
-                <span class="pr-added">+ new path</span>
+                <span>unchanged</span>
+                <span class="pr-added">+ new</span>
               </p>
-              <lf-diagram id="pr-flow-diagram" data-height="564">
+              <lf-diagram id="pr-flow-diagram">
                 <pre>
 flowchart TB
   accTitle: Unified diff preparation
@@ -320,31 +282,26 @@ flowchart TB
               </lf-diagram>
             </lf-tab>
             <lf-tab id="pr-call-tab" label="CallDiff">
-              <h3>One unchanged root, replacement calls in context</h3>
+              <h3>Calls inside <code>compute_combined_diff</code></h3>
               <p>
-                This is the exact semantic output of
-                <code
-                  >calldiff@0.5.0 diff … --entry compute_combined_diff --format json
-                  --max-depth 1</code
-                >. The stable <code>compute_combined_diff</code> root keeps its
-                neighboring calls while direct Git command assembly disappears and
-                <code>PreparedDiff</code> calls appear in the same branch. Comment on
-                any row, or follow a location into the authoritative patch.
+                The function used to put its Git commands together itself. Now it asks
+                <code>PreparedDiff</code> for them. Each link opens its line in the
+                patch below.
               </p>
               <lf-call-diff
                 id="pr-call-diagram"
                 source="pr-call-diff"
-                diff="pr-exact-patch"
+                for="pr-exact-patch"
               ></lf-call-diff>
             </lf-tab>
           </lf-tabs>
         </section>
 
         <section id="pr-hunk">
-          <h2>The orchestration hunk the picker uses</h2>
+          <h2>The main change in the code</h2>
           <p id="pr-hunk-intro">
-            This exact hunk from <code>src/summary.rs</code> replaces direct Git
-            argument assembly with the repository’s <code>PreparedDiff</code> API.
+            In <code>src/summary.rs</code>, hand-built Git arguments become calls to
+            <code>PreparedDiff</code>.
           </p>
           <lf-diff view="patch" id="pr-key-hunk">
             <pre>
@@ -378,12 +335,12 @@ index b856171b57..cfa4f0448e 100644
         </section>
 
         <section id="pr-invariants">
-          <h2>Review invariants</h2>
+          <h2>Two tests and the temporary index</h2>
           <p id="pr-invariant-intro">
-            Exact excerpts from revision <code>9ca8f78b</code> show the byte-equality
-            and scheduling tests, followed by the temporary-index implementation.
+            The tests check that your staging area is left alone, and that worktrees
+            further down the list wait until you select them.
           </p>
-          <h3>Real index byte equality</h3>
+          <h3>The staging area is left alone</h3>
           <p id="pr-review-invariants-source">
             <code>src/commands/picker/items.rs</code> ·
             <code
@@ -391,8 +348,7 @@ index b856171b57..cfa4f0448e 100644
             >
           </p>
           <lf-code id="pr-review-invariants" lines="3018-3023,3041-3044" hi="3041-3044">
-            <pre><code class="language-rust">
-        let real_index = repo.current_worktree().git_dir().unwrap().join("index");
+            <pre><code class="language-rust">        let real_index = repo.current_worktree().git_dir().unwrap().join("index");
         let index_before = std::fs::read(&amp;real_index).unwrap();
         let unified = PickerRow::compute_unified_diff_preview(&amp;repo, &amp;item, 80);
         let working = PickerRow::compute_working_tree_preview(&amp;repo, &amp;item, 80);
@@ -404,18 +360,17 @@ index b856171b57..cfa4f0448e 100644
         );
 </code></pre>
             <lf-note id="pr-note-real-index" at="3044"
-              >The test reads the real index around all three preview computations and
-              requires its bytes to match exactly.</lf-note
+              >The test reads the real index before and after building all three
+              previews, and requires the same bytes.</lf-note
             >
           </lf-code>
-          <h3>Off-screen worktree scheduling</h3>
+          <h3>Worktrees further down the list wait</h3>
           <p id="pr-demand-evidence-source">
             <code>src/commands/picker/preview_orchestrator.rs</code> ·
             <code>initial_precompute_skips_offscreen_worktrees_but_warms_branches</code>
           </p>
           <lf-code id="pr-demand-evidence" lines="1230-1248" hi="1238-1248">
-            <pre><code class="language-rust">
-        orch.spawn_initial_precompute(
+            <pre><code class="language-rust">        orch.spawn_initial_precompute(
             &amp;orch.generation(),
             &amp;[first, Arc::clone(&amp;offscreen), Arc::clone(&amp;branch)],
             (80, 24),
@@ -436,19 +391,18 @@ index b856171b57..cfa4f0448e 100644
         );
 </code></pre>
             <lf-note id="pr-note-demand-load" at="1248"
-              >After prewarm finishes, the off-screen worktree has no cached unified
-              diff and the branch-only row does. This checks scheduling; selected-row
-              latency remains unmeasured.</lf-note
+              >Once startup loading is done, the worktree further down has no diff
+              ready, and the branch with no worktree does. This checks what loads, and
+              nothing about how long.</lf-note
             >
           </lf-code>
-          <h3>Temporary-index implementation evidence</h3>
+          <h3>The temporary index</h3>
           <p id="pr-temp-index-evidence-source">
             <code>src/git/repository/working_tree.rs</code> ·
             <code>WorkingTree::temp_index</code>
           </p>
           <lf-code id="pr-temp-index-evidence" lines="843-856" hi="843-846,852-856">
-            <pre><code class="language-rust">
-        let mut temp_file = tempfile::Builder::new()
+            <pre><code class="language-rust">        let mut temp_file = tempfile::Builder::new()
             .prefix(TEMP_INDEX_PREFIX)
             .tempfile()
             .context("Failed to create temporary index")?;
@@ -464,106 +418,103 @@ index b856171b57..cfa4f0448e 100644
         let temp = temp_file.into_temp_path();
 </code></pre>
             <lf-note id="pr-note-temp-index" at="856"
-              >Each call creates a temporary file, copies the real index through its
-              open handle when present, and transfers ownership to a
-              <code>TempPath</code>.</lf-note
+              >The real index is copied in through a file that stays open, so nobody can
+              swap the path for a symlink midway.</lf-note
             >
           </lf-code>
         </section>
 
         <section id="pr-evidence">
-          <h2>Evidence and remaining gaps</h2>
+          <h2>What is tested, and what isn’t</h2>
           <div>
             <table id="pr-evidence-table">
-              <caption>
-                What the final revision demonstrates and what remains unmeasured.
-              </caption>
               <thead>
                 <tr>
                   <th>Claim</th>
-                  <th>Evidence</th>
+                  <th>Test</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag ok">passed</span>
-                    Unified and subsidiary tabs show the intended changes
+                    The new preview shows every change, and the older two show committed
+                    and uncommitted work
                   </th>
                   <td>
                     <code
                       >unified_diff_is_net_change_and_subsidiary_diffs_include_untracked</code
                     ><br />
-                    The same test requires the real index to remain byte-identical.
+                    Also requires the real index to stay the same.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag ok">passed</span>
-                    Sparse checkouts retain out-of-cone untracked files
+                    Untracked files outside a sparse checkout still appear
                   </th>
                   <td>
                     <code
                       >test_picker_dry_run_includes_untracked_outside_sparse_checkout</code
                     ><br />
-                    Exercises the regression the first review found.
+                    The first review found the same bug in the diff counts, which now
+                    have a test of their own.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag ok">passed</span>
-                    Worktree-local temp directories leave no index artifacts
+                    Temporary files inside the worktree stay out of the preview
                   </th>
                   <td>
                     <code
                       >test_picker_dry_run_tempdir_inside_worktree_has_no_index_artifacts</code
                     ><br />
-                    Also tests glob escaping with a bracketed path.
+                    Uses a folder with brackets in its name, which Git would read as a
+                    pattern.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag ok">passed</span>
-                    Off-screen worktrees are demand-loaded
+                    Worktrees further down the list load when selected
                   </th>
                   <td>
                     <code
                       >initial_precompute_skips_offscreen_worktrees_but_warms_branches</code
                     ><br />
-                    Proves scheduling shape, not selected-row latency.
+                    Checks what loads, and nothing about how long.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag warn">gap</span>
-                    Selected-row demand remains fast
+                    Loading a selected row is quick
                   </th>
                   <td>
-                    No latency benchmark<br />
-                    The correctness test allows up to 60 seconds and cannot answer this.
+                    None<br />
+                    The one test on this path waits up to 60 seconds for an answer.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">
                     <span class="lf-tag warn">gap</span>
-                    Commit dry-run excludes its own temp index under local TMPDIR
+                    <code>wt step commit --dry-run</code> leaves out its own temporary
+                    files
                   </th>
                   <td>
-                    No focused regression in this PR<br />
-                    The captured hunk moves the existing staging path onto
-                    <code>TempIndex</code> without changing its <code>git add</code>
-                    semantics; a reviewer reproduced the extra index and lock entries
-                    with plain Git.
+                    None<br />
+                    With <code>TMPDIR</code> inside the worktree, the reviewer got the
+                    temporary index and its lock file in the diff.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <details id="pr-prepared-diff-evidence">
-            <summary>Exact PreparedDiff source at the current revision</summary>
+            <summary><code>PreparedDiff</code> in full</summary>
             <p id="pr-prepared-diff-note">
-              This 169-line repository slice contains the source-owning abstraction and
-              all three preparation entry points.
+              The first 169 lines of the file, with the three ways to prepare a diff.
             </p>
             <lf-text-document
               id="pr-prepared-diff-source"
@@ -575,22 +526,20 @@ index b856171b57..cfa4f0448e 100644
         </section>
 
         <section id="pr-patch">
-          <h2>Exact patch · 46 files</h2>
+          <h2>The whole patch · 46 files</h2>
           <p id="pr-patch-intro">
-            GitHub’s captured patch for revision <code>9ca8f78b</code>. All 46 files
-            start closed and remain independently commentable.
+            GitHub’s patch for revision <code>9ca8f78b</code>. Open a file to read it.
           </p>
           <p class="pr-review-gesture" id="pr-comment-help">
-            <strong>Review in place.</strong> Alt-click a file header or source line to
-            comment on that whole target, or drag across an exact expression to quote
-            it. Comments retain their file coordinate—and, for line comments, side,
-            line, and quote—even when the file disclosure is closed.
+            <strong>To comment,</strong> press a file’s speech bubble or a line’s
+            number, or select the words you mean. A comment stays on its line when you
+            close the file.
           </p>
           <lf-diff id="pr-exact-patch" source="pr-review-patch" collapsed></lf-diff>
         </section>
 
         <section id="pr-source-facts">
-          <h2>Captured pull request</h2>
+          <h2>The pull request, as its author wrote it</h2>
           <lf-pr-brief id="pr-reviewed-request" source="pr-review-facts"></lf-pr-brief>
         </section>
 
@@ -598,33 +547,30 @@ index b856171b57..cfa4f0448e 100644
           <h2>Review history</h2>
           <ol id="pr-review-chronology">
             <li id="pr-chronology-open">
-              <time>03:32 UTC</time> <small class="lf-tag">observation</small>
-              <strong>PR opened</strong> The first revision introduced the unified
-              picker tab, shared diff preparation, and broad integration coverage.
-            </li>
-            <li id="pr-chronology-first-review">
-              <time>03:43 UTC</time> <small class="lf-tag warn">warning</small>
-              <strong>First review withheld approval</strong> It found divergent sparse
-              handling, a predictable shared temp directory, startup-cost uncertainty,
-              and documentation drift.
-            </li>
-            <li id="pr-chronology-temp-fix">
-              <time>04:13 UTC</time> <small class="lf-tag ok">intervention</small>
-              <strong>Temp indexes became random, exclusive files</strong> Sparse
-              registration and worktree-local temp-directory exclusion gained focused
+              <time>03:32 UTC</time>
+              <strong>Opened</strong> with the new tab, the shared diff code and their
               tests.
             </li>
+            <li id="pr-chronology-first-review">
+              <time>03:43 UTC</time>
+              <strong>First review held approval.</strong> It found the sparse-checkout
+              and shared-directory bugs, and asked what loading every worktree at
+              startup would cost.
+            </li>
+            <li id="pr-chronology-temp-fix">
+              <time>04:13 UTC</time>
+              <strong>Both bugs fixed.</strong> Temporary files got random names, and
+              the sparse-checkout fix got a test.
+            </li>
             <li id="pr-chronology-race-fix">
-              <time>04:32 UTC</time> <small class="lf-tag ok">intervention</small>
-              <strong>The index copy kept ownership of its pathname</strong> Writing
-              through the still-open file closed the symlink race, and off-screen
-              worktrees moved out of eager prewarm.
+              <time>04:32 UTC</time>
+              <strong>Symlink gap closed.</strong> Worktrees further down the list also
+              stopped loading at startup.
             </li>
             <li id="pr-chronology-final-review">
-              <time>04:57 UTC</time> <small class="lf-tag">observation</small>
-              <strong>Agent review recommends approval with follow-ups</strong> The
-              shared <code>TempIndex</code> path and orchestration prose converged;
-              selected-row latency and dry-run temp artifacts remained visible notes.
+              <time>04:57 UTC</time>
+              <strong>Final review approved it,</strong> with the comments corrected and
+              the two follow-ups noted.
             </li>
           </ol>
         </section>

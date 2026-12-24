@@ -192,11 +192,12 @@ const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
 const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
+const lastVisitPart = selectPart((root) => root.authoritative?.last_visit ?? null);
 const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
-const phasePart = selectPart((root) => root.phase);
+const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
 const dataPart = selectPart((root) => root.data);
@@ -216,6 +217,7 @@ export const runtimeAtoms = Object.freeze({
   versions: versionsPart.atom,
   revisionLabels: revisionLabelsPart.atom,
   seen: seenPart.atom,
+  lastVisit: lastVisitPart.atom,
   view: viewPart.atom,
   undo: undoPart.atom,
   unresolved: unresolvedPart.atom,
@@ -256,14 +258,8 @@ export const runtime = {
   get showsActive() {
     return shownActive() !== null;
   },
-  get currentLabel() {
-    return readAtom(runtimeAtoms.currentLabel);
-  },
   get currentRevision() {
     return readAtom(runtimeAtoms.revision);
-  },
-  get currentStamp() {
-    return readAtom(runtimeAtoms.currentStamp);
   },
   get data() {
     return readAtom(runtimeAtoms.data);
@@ -287,20 +283,5 @@ export const runtime = {
   },
   get versions() {
     return readAtom(runtimeAtoms.versions);
-  },
-  // The newest revision any tab showed the page's user (host/since-seen.js), or null.
-  get seen() {
-    return readAtom(runtimeAtoms.seen);
-  },
-  get workflows() {
-    return readAtom(runtimeAtoms.workflows);
-  },
-  // The shown revision's server view, less its basis, as the publisher resolved it.
-  get view() {
-    return readAtom(runtimeAtoms.view);
-  },
-  // The gestures that can still be taken back, newest first; empty between revisions.
-  get undo() {
-    return readAtom(runtimeAtoms.undo);
   },
 };

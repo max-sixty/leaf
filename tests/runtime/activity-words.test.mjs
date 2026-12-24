@@ -67,7 +67,7 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
-    "revising the plan (just now). 1 response owed on updates awaiting delivery.",
+    "revising the plan (just now). Answers and comments are queued for Claude.",
   ]);
   assert.deepEqual(said({ ...work, ts: minutesAgo(5) }), [
     "revising the plan",
@@ -142,7 +142,7 @@ test("a step the transport watched names the work and stands beside the agent's 
     }),
     [
       "revising the plan",
-      "revising the plan (just now) · in the background. 1 response owed on updates awaiting delivery.",
+      "revising the plan (just now) · in the background. Answers and comments are queued for Claude.",
     ],
   );
 });
@@ -157,7 +157,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
       observed_kind: "terminal",
     }),
   );
-  assert.equal(status.explanation, "Waiting in the terminal (just now)");
+  assert.equal(status.explanation, "Waiting for you in the terminal (just now)");
   assert.equal(status.actionableWork, "terminal");
   // The wait leads the sentence it interrupts.
   assert.equal(
@@ -169,7 +169,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
         observed_kind: "terminal",
       }),
     ).summary,
-    "Waiting in the terminal — Writing the page",
+    "Waiting for you in the terminal — Writing the page",
   );
   assert.equal(
     pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
@@ -182,7 +182,7 @@ test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [
     "Claude awaits",
-    "Claude awaits. 1 response owed on updates awaiting delivery.",
+    "Claude awaits. Answers and comments are queued for Claude.",
   ]);
   // Before the server names its agent, the line names none.
   const unnamed = pageStatus(readAtom, { activity: servedActivity(READY) });
@@ -197,33 +197,44 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   };
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(20) }), [
     "Last checked in 20m ago",
-    "Last checked in 20m ago: revising the plan. Updates are saved.",
+    "Last checked in 20m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
     "Stopped 5m ago",
-    "Stopped 5m ago: revising the plan. Updates are saved.",
+    "Stopped 5m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Haven't checked in yet",
-    "Haven't checked in yet. Updates are saved.",
+    "Haven't checked in yet. Answers and comments are saved.",
   ]);
+});
+
+test("nothing the user did is called saved while any of it is still being sent", () => {
+  const words = (activity) => {
+    const { explanation, adds } = pageStatus(readAtom, state(activity), {}, true);
+    return `${explanation} ${adds}`;
+  };
+  for (const activity of [QUIET, STRANDED, AWAY, GONE]) {
+    assert.doesNotMatch(words(activity), /saved/u);
+    assert.match(words(activity), /Answers and comments are still being sent\./u);
+  }
 });
 
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away right now. Updates are saved. They're picked up next turn.",
+    "Away. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — nudge the terminal",
-    "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+    "Not answering — comment again or ask in the terminal",
+    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — nudge the terminal",
-      "Last checked in 20m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+      "Not answering — comment again or ask in the terminal",
+      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in the terminal.",
     ],
   );
 });
@@ -252,13 +263,16 @@ test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(
     [idle.summary, idle.explanation, idle.adds],
     [
-      "Not on this page right now",
-      "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
-      "Updates are saved. Ask an agent session to claim this page.",
+      "No agent",
+      "No agent. Answers and comments are saved. Ask any session to take over this page.",
+      "Answers and comments are saved. Ask any session to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
   assert.equal(idle.asks, false);
+  const sending = pageStatus(readAtom, state(GONE), {}, true);
+  assert.equal(sending.summary, "No agent");
+  assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
   // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
@@ -268,7 +282,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
+    "No agent. Answers and comments are saved. Ask any session to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -311,13 +325,13 @@ test("only words the agent wrote are in its voice", () => {
       ["Last checked in 5m ago", "leaf"],
       [": ", "leaf"],
       ["revising the plan", "agent"],
-      [". Updates are saved.", "leaf"],
+      [". Answers and comments are saved.", "leaf"],
     ],
     [
       ["Last said: ", "leaf"],
       ["revising the plan", "agent"],
       [". ", "leaf"],
-      ["Updates are saved.", "leaf"],
+      ["Answers and comments are saved.", "leaf"],
     ],
   ]);
   // A wait in the terminal leads the agent's line in Leaf's words: only the line's
@@ -330,7 +344,7 @@ test("only words the agent wrote are in its voice", () => {
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Waiting in the terminal", "leaf", false],
+      ["Waiting for you in the terminal", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],
@@ -342,17 +356,15 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     kind: "unreachable",
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
-    explanation:
-      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
+    explanation: "Lost the connection — reconnecting",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "This tab lost access — open the link again",
-    explanation:
-      "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.",
-    adds: "Keep this tab open so changes made here go through.",
+    summary: "This tab lost access — open its link in a new tab",
+    explanation: "This tab lost access — open its link in a new tab",
+    adds: "",
     asks: true,
   });
   assert.deepEqual(
@@ -375,41 +387,22 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   });
 });
 
-test("an unreachable unheld local page reports closure calmly without On lists", () => {
-  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
-    kind: "closed",
-    tone: "",
-    summary: "Page closed — the agent left",
-    explanation:
-      "Page closed — the agent left. Reopening it in a session reconnects this tab.",
-    adds: "Reopening it in a session reconnects this tab.",
-  });
-  assert.equal(
-    pageStatus(
-      readAtom,
-      { ...state(GONE), agent: "Agent", publication: { agent: "Agent" } },
-      { reach: "unreachable" },
-    ).kind,
-    "unreachable",
-  );
-  assert.equal(
-    pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
-    "unreachable",
-  );
-  const reading = servedReading("on lists on both sides");
-  const closed = statusModel(
-    pageStatus(
-      readAtom,
-      { ...reading, activity: servedActivity(GONE) },
-      { reach: "unreachable" },
-    ),
-    publishedOnLists(reading),
-    reading.agent,
-  );
-  assert.equal(
-    closed.explanation,
-    "Page closed — the agent left. Reopening it in a session reconnects this tab.",
-  );
+// A tab can't tell a session that ended while it was hidden from a dropped network, so
+// one sentence is true of both. A hosted copy has no session the user could start.
+test("an unreachable local page says how to get it back, without On lists", () => {
+  const unreachable = (reading) =>
+    pageStatus(readAtom, reading, { reach: "unreachable" });
+  const adds = "If Claude has quit, start it and ask for this page.";
+  const offline = {
+    kind: "unreachable",
+    summary: "Page offline — ask Claude for it",
+    explanation: `Page offline — ask Claude for it. ${adds}`,
+    adds,
+  };
+  assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
+  assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
+  const hosted = { ...state(GONE), publication: { agent: "Claude" } };
+  assert.deepEqual(unreachable(hosted), unreachable(null));
 });
 
 test("a status asks the user to act only where its words do", () => {
@@ -457,7 +450,7 @@ test("the explanation names what waits on each side", () => {
   assert.match(long.explanation, /Waiting on Codex Research Agent: 1 reply/);
   assert.equal(
     model.explanation,
-    "Agent awaits. Waiting on me: 2 to answer, 2 updates to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
+    "Agent awaits. Waiting on me: 2 to answer, 2 to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
   );
   // An own task's title is the agent's words; the count around it is Leaf's.
   assert.deepEqual(
@@ -478,7 +471,7 @@ test("the explanation names what waits on each side", () => {
   );
   assert.equal(
     offline.explanation,
-    "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
+    pageStatus(readAtom, reading, { reach: "unreachable" }).explanation,
   );
 });
 
@@ -547,12 +540,9 @@ test("what the disclosure adds to the row says only what the row does not", () =
   );
   assert.equal(
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
-    "1 response owed on updates awaiting delivery.",
+    "Answers and comments are queued for Claude.",
   );
-  assert.equal(
-    adds({ ...AWAY, detail: "" }),
-    "Updates are saved. They're picked up next turn.",
-  );
+  assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
   assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
 });
 

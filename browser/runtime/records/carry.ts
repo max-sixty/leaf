@@ -15,13 +15,13 @@
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
  * state and every draw of the page (records/typed-words.js), read from the editor
  * itself (`captureTyped`). The editor is their one unit: where a replacement leaves no
- * editor holding them, neither the one they were typed in nor, for a field with an id,
- * the one the id names now, they join the page's own draft, once, and the editor is no
- * longer theirs (`keepTyped`). A field that has ever held a password carries nothing
- * (dom/user-inputs.js, `UserInputs`).
+ * editor holding them, neither the one they were typed in nor the one that is the same
+ * field now (`fieldFor`), they join the page's own draft, once, unless the agent has
+ * them (`agentHas`), and the editor is no longer theirs (`keepTyped`). A field that has
+ * ever held a secret carries nothing (dom/user-inputs.js, `UserInputs`).
  *
- * A control's state (`state`) crosses only where it differs from the outgoing authored
- * node's. Read both nodes through the same platform properties: reflected attributes
+ * A control's state (`state`) crosses only to the same field (`sameField`), and only
+ * where it differs from the outgoing authored node's. Read both nodes through the same platform properties: reflected attributes
  * and defaultValue do not provide a consistent baseline for these controls.
  * A popover or dialog the browser holds open in its top layer opens again, a dialog
  * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
@@ -34,7 +34,11 @@
  * disclosure) carries no offset at all: reading one would make the browser style and
  * lay out all of that content first (`skipped`, lib/shadow-tree.js), a pass per hidden panel
  * on every revision.
- * Restoring this state creates no event and leaves draft values unsent.
+ * Restoring this state creates no event and leaves draft values unsent, but for the
+ * second time a reload does it, once the page's scripts have run. Each control the user
+ * had changed then sends the `input` and `change` it would for them, before the next is
+ * put back, so what a script writes as it hears one is under those still to come, and
+ * words a script writes over after their turn are put back once more.
  *
  * Which state a control carries, and how it goes back, is `controlState`'s and
  * `putControlState`'s: contenteditable markup and file-input values carry none.
@@ -54,9 +58,21 @@
  * the option, or else in the message or the page. That place names it only where the
  * holder is drawn from the same words: a message, whose words are the log's, or the page
  * in the revision the key was read in. A revision's handoff of page elements takes no
- * such place, since it names nothing the arriving revision must hold; the floating
- * panel's and the margin's handoffs of a thread view take a thread key whole
- * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
+ * such place, since it names nothing the arriving revision must hold; a move of the
+ * open thread from one reader to another takes a thread key whole
+ * (features/thread-routes.js, `carry`).
+ *
+ * A control the margin draws for a page element is named by its row's key
+ * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
+ * row standing for one element tells apart) and its entry's key and owner
+ * (`data-lf-margin-entry-key`, `data-lf-margin-entry-owner`,
+ * features/contribution-controls.js, `entryAttributes`), and found again as the one
+ * the margin draws for them, where it shows. The return finds
+ * the row drawn because it runs once the page has presented (history.js,
+ * `returnToRecord`), by which the margin has drawn its rows. Nothing promises that order:
+ * the margin claims no presentation region, so a row drawn later finds the return gone
+ * by, and the user lands where any focus the page no longer draws lands. A control a
+ * closed group of options holds doesn't show, so its user lands there too.
  */
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -68,6 +84,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
+  builtIn,
   closestAcross,
   hostIn,
   nativeLayerKind,
@@ -80,15 +97,19 @@ import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
+import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 import type { Caret } from "../base/held-place.js";
+import type { WidgetDeclaration } from "../../types/contract.js";
+import type { Event } from "../../types/domain.js";
+import type { SemanticRoot } from "../state/semantic-application.js";
 
 // The named element a generated control's key is unique within: the nearest above it,
 // out through the shadow root a widget draws into, where the page's own tree holds only
 // the host.
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
-// What the user changed in this document, and the fields that have held a password.
+// What the user changed in this document, and the fields that have held a secret.
 const userInputs = () => getService(UserInputs);
 
 /** A control's state as a reload carries it, one kind per control. */
@@ -102,23 +123,20 @@ type ControlState =
 // disclosure is open; the tick of a checkbox or radio; the values of the options
 // chosen in a select, several where it takes `multiple`; and the words in a text box
 // or an input, other than a file input, whose value only the browser sets, and a field
-// that has held a password.
+// that has held a secret.
 const holdsTick = (node: Element): node is HTMLInputElement =>
   node instanceof HTMLInputElement &&
   (node.type === "checkbox" || node.type === "radio");
 const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
-    (node instanceof HTMLInputElement &&
-      node.type !== "file" &&
-      !userInputs().secret(node) &&
-      !holdsTick(node)));
+    (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
 const controlState = (node: Element): ControlState | null => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
   if (holdsTick(node)) return { checked: node.checked };
-  if (holdsValue(node)) return { value: node.value };
+  if (holdsValue(node) && !userInputs().secret(node)) return { value: node.value };
   return null;
 };
 
@@ -145,9 +163,14 @@ export function putControlState(node: Element, state: ControlState) {
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
-// drawing. `at` is an unnamed element's place in its holder, and `revision` the page's
-// as the key was read, which a place in the page needs (the header).
+// drawing; or a margin control by `margin`, its row's key, and `entry` and `owner`,
+// its entry's key and owner. `at` is an unnamed element's place in its holder,
+// and `revision` the page's as the key was read, which a place in the page needs (the
+// header).
 export type FocusKey = {
+  margin?: string;
+  entry?: string;
+  owner?: string;
   id?: string;
   name?: string;
   part?: string;
@@ -186,13 +209,14 @@ export function nameIn(holder: Element, active: Element): FocusKey {
     (named?.shadowRoot && hostIn(active, named.shadowRoot)) ||
     hostIn(active, root.getRootNode()) ||
     active;
-  if (named && standIn === named) return { id: named.id, name: named.localName };
+  if (named && standIn === named)
+    return { id: builtIn(named, "id"), name: named.localName };
   const like = likeSelector(standIn);
   // A place names no field of the page a key would type into, since a page's own script
   // may have put another field there.
   const nth = page && typesText(active) ? -1 : placesIn(root, like).indexOf(standIn);
   return {
-    ...(named && { id: named.id, name: named.localName }),
+    ...(named && { id: builtIn(named, "id"), name: named.localName }),
     ...(nth >= 0 && { at: [like, nth] as [string, number] }),
   };
 }
@@ -219,24 +243,44 @@ export function focusKey(active: Element | null): FocusKey | null {
     const named = turn === active ? {} : nameIn(turn, active);
     return withCaret({ thread, on: "message", message, ...named });
   }
+  // A margin control, by its row and its entry (the header).
+  const entry = closestAcross(active, "[data-lf-margin-entry-key]");
+  const row = entry && closestAcross(entry, "[data-lf-margin-row]");
+  if (entry && row) {
+    const owner = entry.getAttribute("data-lf-margin-entry-owner");
+    return {
+      margin: row.getAttribute("data-lf-margin-row")!,
+      entry: entry.getAttribute("data-lf-margin-entry-key")!,
+      ...(owner !== null && { owner }),
+    };
+  }
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
-  // So a field with no name of its own stands for its named holder, without its caret.
-  if (typesText(active) && key.id !== active.id && key.part === undefined)
-    return key.id ? key : null;
+  if (typesText(active) && key.id !== active.id && key.part === undefined) return null;
   return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
 }
 
 // The element a focus key names now, or null: a thread's part in the drawing of the
 // thread `drawing` finds, its reply, else in the message the key names, or in the
 // drawing where the key names none, the element named there, else at its place there,
-// else the message, else the drawing; a page
-// element by its id or its owner's key, else at its place in its holder while the page
-// shows the key's revision, else that holder.
-function focusedBy(
+// else the message, else the drawing; a margin control as the margin shows it; a page
+// element by its id or its owner's key, or at its place in its holder while the page
+// shows the key's revision, and never that holder in its stead.
+/** The element `key` names, in the thread `drawing` gives for its thread, or null. */
+export function focusedBy(
   key: FocusKey,
   drawing: (thread: string) => Element | null,
 ): Element | null {
+  if (key.margin !== undefined && key.entry !== undefined) {
+    const drawn = `[data-lf-margin-row="${CSS.escape(key.margin)}"] [data-lf-margin-entry-key="${CSS.escape(key.entry)}"]`;
+    return (
+      [...document.querySelectorAll(drawn)].find(
+        (control) =>
+          control.getAttribute("data-lf-margin-entry-owner") === (key.owner ?? null) &&
+          control.checkVisibility(),
+      ) ?? null
+    );
+  }
   if (key.thread) {
     const whole = drawing(key.thread);
     if (!whole) return null;
@@ -260,9 +304,9 @@ function focusedBy(
   const owner = key.id ? elementById(key.id, page) : page;
   if (!owner || (key.name && owner.localName !== key.name)) return null;
   if (key.part !== undefined) return keyedFocus(owner, key);
-  const placed = key.revision === runtime.currentRevision;
-  const target = (placed && key.at && placesIn(owner, key.at[0])[key.at[1]]) || owner;
-  return target === page ? null : target;
+  if (!key.at) return owner === page ? null : owner;
+  if (key.revision !== runtime.currentRevision) return null;
+  return placesIn(owner, key.at[0])[key.at[1]] ?? null;
 }
 
 // The element `key` names inside `holder` (`nameIn`), as a message or a draft's box:
@@ -305,13 +349,19 @@ function keyedFocus(
   );
 }
 
-// The words in an editor the user wrote in, after its label, with its id where it has
-// one (`captureTyped`).
-export type TypedWords = { words: string; label?: string; id?: string };
+// What says which field a control is: its `name` in the widget that records it, whose
+// `tag` says how; or for any other control, its own id. One with neither is known by the
+// words and the label it alone has (`editorSaying`).
+type FieldIdentity = { id?: string; widget?: string; tag?: string; field?: string };
+// The words in an editor the user wrote in, after its label (`captureTyped`).
+export type TypedWords = FieldIdentity & { words: string; label?: string };
 export type CarryRecord = {
   id: string;
   name: string;
   state?: ControlState;
+  changed?: boolean;
+  widget?: string;
+  field?: string;
   layer?: "modal" | "popover";
   focus?: boolean;
   part?: string;
@@ -320,6 +370,31 @@ export type CarryRecord = {
   scrollLeft?: number;
   caret?: Caret;
 };
+
+type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
+const verbsOf = (tag = ""): Record<string, Verb> => registry[tag]?.verbs ?? {};
+// Where a verb records its widget's fields' values: the property of its detail declared
+// as a map by name (`propertyNames`), or undefined where it records none.
+const valuesIn = ({ detail }: Verb) =>
+  Object.entries(detail?.properties ?? {}).find(
+    ([, schema]) => "propertyNames" in schema,
+  )?.[0];
+const identity = (node: Element): FieldIdentity => {
+  const field = node.getAttribute("name");
+  if (field)
+    for (let at = upFrom(node); at; at = upFrom(at))
+      if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
+        return { widget: at.id, tag: at.localName, field };
+  const id = builtIn(node, "id");
+  return id ? { id } : {};
+};
+// The form a control belongs to. A widget that records a form's fields draws their values
+// itself, and one put back here would read as the page's script setting it.
+const formOf = (node: Element) => (node as Partial<HTMLInputElement>).form ?? null;
+// Whether two controls are one field: the same `name` in the same widget, or neither in
+// a widget that records it, where their id has already said so.
+const sameField = (one: FieldIdentity, other: FieldIdentity) =>
+  one.widget === other.widget && one.field === other.field;
 
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept. Only a key naming
@@ -333,14 +408,16 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   const regionBodies = new Set(readingRegions().map(({ body }) => body));
   for (const node of root.querySelectorAll("[id]")) {
     if (!inPage(node)) continue;
-    const wrote = authored.querySelector(`#${CSS.escape(node.id)}`);
+    const id = builtIn(node, "id");
+    const wrote = authored.querySelector(`#${CSS.escape(id)}`);
     if (wrote?.localName !== node.localName) continue;
-    const record: CarryRecord = { id: node.id, name: node.localName };
-    if (focus?.id === node.id && focus.name === node.localName)
+    const record: CarryRecord = { id, name: node.localName };
+    if (focus?.id === id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
-    const state = controlState(node);
+    const who = identity(node);
+    const state = who.widget && formOf(node) ? null : controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      record.state = state;
+      Object.assign(record, { state, changed: userInputs().changed.has(node), ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -355,26 +432,108 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   return { records, held };
 }
 
-// Whether an editor takes the user's words: one that takes typing and has never held a
-// password.
-const takesWords = (node: Element) => typesText(node) && !userInputs().secret(node);
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.
 const said = (node: Element) =>
   holdsValue(node) ? node.value : says(node, { format: "lines" });
 
+type Action = Extract<Event, { kind: "action" }>;
+type Recording = Pick<Action, "verb" | "detail">;
+// What an action records for the record's field, undefined where it doesn't name it.
+const recorded = ({ verb, detail }: Recording, { tag, field = "" }: TypedWords) => {
+  const spec = verbsOf(tag)[verb];
+  const values = spec && valuesIn(spec);
+  return values && (detail[values] as Record<string, unknown> | undefined)?.[field];
+};
+// Whether an action records the record's words, as text or as the number they are.
+const holds = (action: Recording, record: TypedWords) => {
+  const value = recorded(action, record);
+  return value === (typeof value === "number" ? Number(record.words) : record.words);
+};
+// The logged actions that record the record's field, but for those taken back.
+const actionsOn = ({ authoritative }: SemanticRoot, record: TypedWords): Action[] => {
+  if (record.widget === undefined) return [];
+  const events = authoritative?.events ?? [];
+  const undone = new Set(events.map((event) => event.kind === "undo" && event.undoes));
+  return events.filter(
+    (event): event is Action =>
+      event.kind === "action" &&
+      event.widget === record.widget &&
+      !undone.has(event.id) &&
+      recorded(event, record) !== undefined,
+  );
+};
+/** Whether the agent has the record's words, as `root` reads the page: the last send of
+ *  its field says them, and the question it answered hadn't been asked again when they
+ *  were last recorded (`answered`). */
+export const agentHas = (root: SemanticRoot, record: TypedWords) => {
+  const actions = actionsOn(root, record);
+  const verbs = verbsOf(record.tag);
+  const sent = actions.findLast(({ verb }) => !verbs[verb]?.unsent);
+  const last = actions.findLast((action) => holds(action, record));
+  return Boolean(sent && holds(sent, record) && last?.answered !== false);
+};
+// Whether the record's widget has let go of its words, as one the page asks again does:
+// the log recorded them last, and nothing in force on the widget says them now.
+const letGo = (root: SemanticRoot, record: TypedWords) => {
+  const last = actionsOn(root, record).at(-1);
+  const inForce = last && root.effective.widgets.get(last.widget)?.entries;
+  return Boolean(
+    last && holds(last, record) && !inForce?.some(({ e }) => holds(e, record)),
+  );
+};
+
+const labelOf = (node: Element) =>
+  accessibleName(node) || node.getAttribute("name") || undefined;
+const editorSaying = ({ words, label }: TypedWords): Element[] => {
+  const editors = pageDocument().querySelectorAll(
+    "input, textarea, [contenteditable], [role]",
+  );
+  const found = [...editors].filter(
+    (node) =>
+      typesText(node) &&
+      authorWrote(node) &&
+      said(node) === words &&
+      labelOf(node) === label,
+  );
+  return found.length === 1 ? found : [];
+};
+
+/** The control that is the record's field now, or null: `was`, the one it was captured
+ *  from, where the draw kept it, or else the one that is the same field. */
+export const fieldFor = (
+  root: SemanticRoot,
+  record: TypedWords,
+  was?: Element,
+): Element | null => {
+  const { id, widget, field } = record;
+  const page = pageDocument();
+  const controls = was?.isConnected
+    ? [was]
+    : id === undefined && field === undefined
+      ? editorSaying(record)
+      : field === undefined
+        ? [elementById(id, page)]
+        : (elementById(widget, page)?.querySelectorAll(
+            `[name="${CSS.escape(field)}"]`,
+          ) ?? []);
+  const found = [...controls].find(
+    (node) => node && typesText(node) && sameField(record, identity(node)),
+  );
+  return found && !letGo(root, record) ? found : null;
+};
+
 // The page's editors the user wrote in, with their words: those its author wrote, a
 // Markdown file's among them (`markdownFileFragment` marks them), or its script put
-// there. A widget keeps the words typed in the fields its own view draws, and in an
-// author's field it names `data-lf-carry` (the header).
+// there. A widget keeps the words typed in the fields its own view draws.
 export const captureTyped = (): [Element, TypedWords][] =>
   [...userInputs().changed].flatMap((node) => {
-    if (!takesWords(node) || node.hasAttribute("data-lf-carry")) return [];
+    if (!typesText(node) || userInputs().secret(node)) return [];
     if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
-    const label = accessibleName(node) || node.getAttribute("name");
+    const label = labelOf(node);
     return words.trim()
-      ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
+      ? [[node, { words, ...(label && { label }), ...identity(node) }]]
       : [];
   });
 
@@ -385,22 +544,46 @@ export const pageState = (
   root: Element,
   authored: ParentNode,
 ): (CarryRecord | TypedWords)[] => [
-  ...captureCarry(root, authored).records.flatMap(({ id, name, state }) =>
-    state ? [{ id, name, state }] : [],
+  ...captureCarry(root, authored).records.flatMap(
+    ({ id, name, state, changed, widget, field }) =>
+      state
+        ? [
+            {
+              id,
+              name,
+              state,
+              ...(changed && { changed }),
+              ...(widget && field && { widget, field }),
+            },
+          ]
+        : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
 // stood then), holds them as an editor; they stay the user's there, and the editor they
-// were typed in is theirs no longer (the header).
+// were typed in is theirs no longer (the header). A field that holds a secret now, as
+// one a revision marked so, lets none of them out.
 export const keepTyped = (words: string, now: Element | null, from?: Element) => {
+  const { changed, secret } = userInputs();
   const held =
-    now !== null && now.isConnected && takesWords(now) && said(now) === words;
-  const { changed } = userInputs();
+    now !== null &&
+    now.isConnected &&
+    typesText(now) &&
+    (secret(now) || said(now) === words);
   if (from && (!held || from !== now)) changed.delete(from);
   if (held) changed.add(now);
   return held;
+};
+
+const tellPage = (node: Element) => {
+  if (node instanceof HTMLDetailsElement) return;
+  if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
+    return;
+  if (!typesText(node)) userInputs().changed.add(node);
+  for (const type of ["input", "change"])
+    node.dispatchEvent(new Event(type, { bubbles: true }));
 };
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
@@ -414,19 +597,30 @@ export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
   held: ReadonlyMap<string, Element> = new Map(),
   handoffFocus: (move: () => void) => unknown = (move) => move(),
+  tell = false,
 ) {
   const standing = (record: CarryRecord) => {
     const node = elementById(record.id, pageDocument());
     return node?.localName === record.name ? node : null;
   };
   const positions: CarryRecord[] = [];
+  const told: [Element, ControlState][] = [];
   for (const record of records ?? []) {
     if ("words" in record) continue;
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);
-    if (record.state && (!kept || arrived instanceof HTMLSelectElement))
+    if (
+      record.state &&
+      (!kept || arrived instanceof HTMLSelectElement) &&
+      sameField(record, identity(arrived))
+    ) {
       putControlState(arrived, record.state);
+      if (tell && record.changed && !record.widget) {
+        tellPage(arrived);
+        told.push([arrived, record.state]);
+      }
+    }
     // A dialog drawn open from markup stands open but not modal, so it closes first.
     if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
       const layer = arrived as HTMLElement;
@@ -435,6 +629,14 @@ export function restoreCarry(
     }
     if (!kept) positions.push(record);
   }
+  for (const [node, state] of told)
+    if (
+      typesText(node) &&
+      JSON.stringify(controlState(node)) !== JSON.stringify(state)
+    ) {
+      putControlState(node, state);
+      tellPage(node);
+    }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.

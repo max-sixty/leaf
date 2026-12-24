@@ -433,9 +433,9 @@ SHORT_SUGGESTION = leaf_page(
 """,
 )
 # Every animation the page starts, held at time zero so a test can read it rather than
-# race it. What it catches is every `Element.animate` call: `motion()`'s folds and the
-# board's FLIP, each started synchronously inside the gesture that causes it, and the
-# floating panel's own motion. CSS animations run outside it and are never seen.
+# race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
+# started synchronously inside the gesture that causes it, and the floating panel's own
+# motion. CSS animations run outside it and are never seen.
 # Installed before anything runs, so the first frame is already held.
 #
 # `__lfHeld` is what is still held, which is what a test asks it: a count is "the gesture
@@ -446,7 +446,7 @@ SHORT_SUGGESTION = leaf_page(
 # rewind a finished motion into the middle of a move the page has made. So a motion drops out of the list when it finishes. Cancelling
 # is the other way to end one, and it stays: `motion()` cancels its own last frame after
 # the caller's cleanup, and a cancelled motion is the positive control for a gesture the
-# page took back, which the board's refusal case reads out of this list by play state.
+# page took back.
 HOLD_MOTION = """
   window.__lfHeld = [];
   const inner = Element.prototype.animate;
@@ -454,8 +454,7 @@ HOLD_MOTION = """
     const motion = inner.apply(this, args);
     // A scroll timeline owns its progress; assigning an absolute time to it throws.
     // The hold is for gesture animations on the document timeline that end. An endless
-    // one has no last frame to step to or finish, as a glide's hold on scroll anchoring
-    // has none (dom/scrolling.js, `holdBox`).
+    // one has no last frame to step to or finish.
     if (
       motion.timeline !== document.timeline ||
       motion.effect?.getComputedTiming().endTime === Infinity
@@ -1005,14 +1004,14 @@ IN_FORCE_PAGE = leaf_page(
   <lf-option id="ab-capacity" label="Partition capacity"><strong>Partition capacity</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="ab-card-decision" label="How should the cutover note look?"><h2 id="ab-card-decision-h">How should the cutover note look?</h2>
-<lf-playground id="ab-card" submit-label="Use these settings">
-  <aside>
+<lf-playground id="ab-card" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <div id="ab-card-preview">
     <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
   </div>
@@ -1021,6 +1020,11 @@ IN_FORCE_PAGE = leaf_page(
     <output for="tone"></output> tone.
   </lf-playground-output>
 </lf-playground></lf-group>
+<lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
+<lf-table id="ab-callers" answers="Delete, Keep"><table>
+  <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
+  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+</table></lf-table></lf-group>
 <lf-diff id="ab-patch"><pre>
 diff --git a/ab/bracket.py b/ab/bracket.py
 --- a/ab/bracket.py
@@ -1048,14 +1052,13 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 ANSWERED = {"answered": True}
 OPEN = {"answered": False}
 ACTIONS_IN_FORCE = [
-    ("ab-pick", "choose", {"value": ["ab-stage"]}, ANSWERED),
-    ("ab-pick", "answer", {}, ANSWERED),
     (
         "ab-pick",
-        "add",
-        {"option": "ab-rewrite", "text": "Rewrite the callers first"},
+        "choose",
+        {"value": ["ab-stage"], "words": ["Rewrite the callers first"]},
         ANSWERED,
     ),
+    ("ab-pick", "answer", {}, ANSWERED),
     ("ab-work", "move", {"unit": "ab-importer", "value": "ab-done", "rank": "0i"}, {}),
     ("ab-work", "move", {"unit": "ab-notes", "value": "ab-done", "rank": "09"}, {}),
     ("ab-email", "edit", {"value": "The words as the user rewrote them."}, ANSWERED),
@@ -1069,12 +1072,64 @@ ACTIONS_IN_FORCE = [
         "choose",
         {
             "values": {"radius": 20, "tone": "bold"},
+            "changed": ["radius", "tone"],
             "instruction": "Use a 20px corner radius and a bold tone.",
         },
         ANSWERED,
     ),
+    ("ab-callers", "answer", {"row": "ab-feeder", "answer": "Keep"}, OPEN),
+    (
+        "ab-callers",
+        "done",
+        {"answered": {"ab-feeder": "Keep"}, "changed": ["ab-feeder"], "left": {}},
+        ANSWERED,
+    ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
-    ("ab-fleet", "launch", {"prompt": "Fit the baffles", "repo": "~/aviary"}, {}),
+    (
+        "ab-fleet",
+        "launch",
+        {
+            "request": "ab-launch",
+            "asked": "2026-06-01T09:00:00Z",
+            "prompt": "Fit the baffles",
+            "repo": "~/aviary",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "end",
+        {
+            "request": "ab-end",
+            "asked": "2026-06-01T09:05:00Z",
+            "page_key": "aviary-baffles",
+            "title": "Fit the baffles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "close",
+        {
+            "request": "ab-close",
+            "asked": "2026-06-01T09:07:00Z",
+            "page_key": "aviary-poles",
+            "title": "Mount the poles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "ask",
+        {
+            "request": "ab-ask",
+            "asked": "2026-06-01T09:10:00Z",
+            "harness": "codex",
+            "session": "ab-session",
+            "name": "Fit the baffles",
+        },
+        {},
+    ),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",
@@ -1189,17 +1244,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-# The two-holder page with a second, undecided trial beside the first: the instance a
-# module that invents settlement gets caught on, since on the decided one its mark
-# only repeats the log.
-TWO_HOLDER_SPARE_PAGE = TWO_HOLDER_PAGE.replace(
-    "</main>",
-    """<lf-trial id="th-spare">
-  <lf-current><p id="sp-now">The spare stands as it is.</p></lf-current>
-  <lf-proposed><p id="sp-next">The spare would move.</p></lf-proposed>
-</lf-trial>
-</main>""",
-)
 MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
 
 - the poll drops a response **behind** the one already rendered
@@ -1212,9 +1256,9 @@ def resolve(a, b):
 
 > which one wins?
 
-<lf-callout>
+<aside class="lf-callout">
   <div>a tile</div>
-</lf-callout>
+</aside>
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
 """
@@ -1443,15 +1487,28 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
+def package_workspace(
+    serve, *, before_reader="", primary=True, control_reader=False, failing=False
+):
     """Run the shipped package reader. With `control_reader`, its module hands its
-    presentation to the test's scripts first (`package_reader.expose_reader`), which
+    registration to the test's scripts first (`package_reader.expose_reader`), which
     needs the page to answer in-page imports before it navigates
-    (`primed(browser, route_modules)`)."""
+    (`primed(browser, route_modules)`). With `failing`, the widget's view throws as it
+    draws while `window.failReader` is set."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
         module = f"await {package_reader.expose_reader.on_load()};\n" + module
+    if failing:
+        view = "  view: (h) =>\n    ConversationWorkspace("
+        assert view in module, "the workspace no longer draws its widget here"
+        module = module.replace(
+            view,
+            "  view: (h) =>\n"
+            "    globalThis.failReader\n"
+            '      ? (() => { throw new Error("Deliberate primary failure"); })()\n'
+            "      : ConversationWorkspace(",
+        )
     url = serve(
         leaf_page(
             "Package reader",

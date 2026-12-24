@@ -4,22 +4,21 @@
    One tab stop lets Tab enter the rail at the highest marker shown whole (with none
    shown, the marker nearest the window; a status passes it to the nearest marker that
    offers a press), while Left/Right walk a cluster's
-   visible entries and Up/Down walk the visible markers. An IntersectionObserver keeps
-   the near-viewport band so scrolls measure only rows near the window. Keyboard
+   visible entries and Up/Down walk the visible markers. The rows near the window, and
+   the frame in which the stop is read again, are the margin's layout's, for as long as
+   the rail stands it (margin-layout.js, `near`, `rowsChanged`), so scrolls measure only
+   rows near the window. Keyboard
    arrival unfolds a compact or folded cluster and leaving folds it again unless focus
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
+import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import {
-  type AtomRead,
-  invalidate,
-  invalidation,
-  readAtom,
-} from "../../base/state-atom.js";
-import { afterScript } from "../../base/rendering.js";
-import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { standsWithheld } from "./margin-layout.js";
-import { foldedRowsAtom, standsFolded } from "./pin-seating.js";
+  foldedRowsAtom,
+  marginLayoutNow,
+  type MarginLayout,
+  type MarginRow,
+} from "./margin-layout.js";
 import { contributionEntryRecord } from "../../features/contribution-controls.js";
 import {
   canFold,
@@ -56,10 +55,6 @@ import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
 import { capitalized } from "../../lib/words.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { CurrentLocationCause } from "../../dom/focus.js";
-import type { RailRow } from "./margin-rail.js";
-
-// A row of the rail, with the entry it stands for and that entry's target.
-type MarginRow = RailRow & { readonly entry: Entry; readonly target: Element | null };
 
 // The key scopes the margin's elements carry, which the rail draws (margin-rail.js).
 const MARGIN_SCOPE = "margin";
@@ -77,9 +72,7 @@ export function clusterMarginEntries(host: Element | null | undefined) {
 }
 
 export function createMarginRoving({
-  nav,
   rows,
-  row: rowNamed,
   rowOf,
   entryPlace,
   optionsOpen,
@@ -89,12 +82,9 @@ export function createMarginRoving({
   inRetainedContext,
   onEnterCluster,
 }: {
-  // The rail's nav, once drawn.
-  nav: () => HTMLElement | null;
-  // The rail's rows in the inventory's order, one by its entry's key, and the one a node
+  // The rows registered with the layout, in the inventory's order, and the one a node
   // stands in.
   rows: () => readonly MarginRow[];
-  row: (key: string) => MarginRow | undefined;
   rowOf: (node: Node | null) => MarginRow | null;
   entryPlace: (entry: Entry) => Element | null;
   // The entry whose options stand open (margin-projection.js, `openOptions`), through
@@ -113,45 +103,16 @@ export function createMarginRoving({
 }) {
   const markerRows = () => rows().map((row) => row.marker);
 
-  let rovingFrame = 0;
-
-  // A row hidden with the annotation layer is not one the keyboard can land on either.
-  const available = (row: HTMLElement, clips?: ClipCache) =>
+  // A row hidden with the annotation layer is not one the keyboard can land on either,
+  // nor one the margin's layout withholds.
+  const available = (row: HTMLElement, clips: ClipCache, layout: MarginLayout) =>
     !row.hidden &&
-    !standsWithheld(row, clips) &&
+    !layout.standsWithheld(row, clips) &&
     row.checkVisibility({ visibilityProperty: true });
-  function availableRows() {
+  function availableRows(layout: MarginLayout) {
     const clips: ClipCache = new Map();
-    return markerRows().filter((row) => available(row, clips));
+    return markerRows().filter((row) => available(row, clips, layout));
   }
-
-  // The rows within a window's height of the window. An IntersectionObserver adds and
-  // removes them as a scroll or a layout carries rows across that band's edge, so a
-  // reading of the rows in view measures these, and a scroll costs what the window shows
-  // rather than every row the margin holds. The observer reports after the frame that
-  // moved a row, so a band no wider than the window left a row a scroll brought into
-  // view out of that frame's reading, and the rail's stop stood below it for a frame or
-  // two; with a window's height either side, the frame that draws a scroll of up to a
-  // window already holds every row it shows. A row crossing the band's edge can change
-  // the rail's way in (`syncRoving`). The observer's root is this document's window,
-  // which `seenRect` cuts by, rather than the top window a framed page stands in.
-  // The walk's keys read these rows (`visibleRows`), so a report moves the invalidation
-  // their reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
-  // the rows only once the observer reports, after the focus move read its keys.
-  const nearRows: Set<HTMLElement> = new Set();
-  const drawnMargin = invalidation();
-  const watchNear = new IntersectionObserver(
-    (entries) => {
-      for (const { target, isIntersecting } of entries) {
-        const row = target as HTMLElement;
-        if (isIntersecting) nearRows.add(row);
-        else nearRows.delete(row);
-      }
-      invalidate(drawnMargin);
-      scheduleRoving();
-    },
-    { root: document, rootMargin: "100% 0px" },
-  );
 
   // Of `rows`, those shown whole in front of the user, the rows the walk and the rail's
   // way in may land on: none under the floating panel or scrolled out of a pane
@@ -160,17 +121,22 @@ export function createMarginRoving({
   // once focused). The walk lands without moving the page, so on a cut row it left the
   // ring off screen; and Tab onto one moved the page, since the browser reveals a
   // focused box it counts out of view by centring it, 400 px in a 900 px window.
-  function seenRows(rows: Iterable<HTMLElement>) {
+  function seenRows(rows: Iterable<HTMLElement>, layout: MarginLayout) {
     const clips: ClipCache = new Map();
     return [...rows].filter(
       (row) =>
-        available(row, clips) &&
+        available(row, clips, layout) &&
         seenRect(row, clips) &&
         alreadyShown(row, { ringed: true }),
     );
   }
-  // The rows in view, in the margin's order.
-  const visibleRows = () => seenRows(markerRows().filter((row) => nearRows.has(row)));
+  // The rows in view, in the margin's order: of the rows near the window (the layout's
+  // `near`), those shown whole.
+  const visibleRows = (layout: MarginLayout) =>
+    seenRows(
+      markerRows().filter((row) => layout.near.has(row)),
+      layout,
+    );
 
   // Left and Right step through the entries the cluster named `of` shows, as the user
   // stands on one of them.
@@ -185,15 +151,18 @@ export function createMarginRoving({
   // The rail holds one tab stop: the way in from the page, not the reading position,
   // which the walk, generated go-to hints, and the pointer all reach without it. A
   // status reports a move already made, so the stop passes to the nearest marker that
-  // still offers a press. A row joins the rail out of the Tab order (`observeMarker`), so
+  // still offers a press. A row joins the rail out of the Tab order, so
   // moving the stop rewrites the row it leaves and the row it reaches, and no other.
   let tabStop: HTMLElement | null = null;
-  function holdTabStop(next: HTMLElement | null | undefined) {
+  function holdTabStop(
+    next: HTMLElement | null | undefined,
+    layout: MarginLayout | null,
+  ) {
     const acts = (row: HTMLElement) =>
       contributionEntryRecord(row).behavior !== "status";
     let stop = next ?? null;
     if (stop && !acts(stop)) {
-      const rows = availableRows();
+      const rows = layout ? availableRows(layout) : [];
       const at = rows.indexOf(stop);
       const nearestActive = (
         nearest: { row: HTMLElement; distance: number } | null,
@@ -220,10 +189,10 @@ export function createMarginRoving({
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;
-  function syncRoving() {
+  function syncRoving(layout: MarginLayout) {
     rovedRow = focusedRow();
-    if (rovedRow && available(rovedRow)) {
-      holdTabStop(rovedRow);
+    if (rovedRow && available(rovedRow, new Map(), layout)) {
+      holdTabStop(rovedRow, layout);
       return;
     }
     // The stop is the highest row shown whole (`seenRows`), or with none the row nearest
@@ -231,11 +200,11 @@ export function createMarginRoving({
     // stands rather than from the widths and scrolls it passed through. A stop kept
     // where it stood while in view moved for good once a narrower width had shown
     // another row first. Only a row near the window can be in view, so while one is, a
-    // scroll measures the rows near it (`nearRows`); while none is, every row.
-    const visible = seenRows(nearRows);
-    const candidates = visible.length ? visible : availableRows();
+    // scroll measures the rows near it (the layout's `near`); while none is, every row.
+    const visible = seenRows(layout.near, layout);
+    const candidates = visible.length ? visible : availableRows(layout);
     if (!candidates.length) {
-      holdTabStop(null);
+      holdTabStop(null, layout);
       return;
     }
     const room = shownWindow();
@@ -255,15 +224,8 @@ export function createMarginRoving({
       candidates
         .map((row) => ({ row, at: place(row) }))
         .reduce((best, next) => (before(next.at, best.at) < 0 ? next : best)).row,
+      layout,
     );
-  }
-
-  function scheduleRoving() {
-    cancelRender(rovingFrame);
-    rovingFrame = nextRender(() => {
-      rovingFrame = 0;
-      syncRoving();
-    });
   }
 
   // `g H`: the annotation layer (annotations/annotation-layer.js). Hiding it takes off what it hides
@@ -278,14 +240,14 @@ export function createMarginRoving({
   let revealed: Element | null = null;
   function revealHost(host: Element | null) {
     const shows =
-      annotationsHidden() && host?.getAttribute("data-lf-place") === "pin"
+      annotationsHidden() && host && marginLayoutNow()?.posture(host) === "pin"
         ? host
         : null;
     if (shows === revealed) return;
     revealed?.removeAttribute("data-lf-revealed");
     revealed = shows;
     revealed?.setAttribute("data-lf-revealed", "");
-    noteRowsChanged();
+    marginLayoutNow()?.rowsChanged();
   }
   // The row a node stands in, or the row of the innermost target holding it.
   function currentLocationHost(node: Element | null) {
@@ -356,7 +318,7 @@ export function createMarginRoving({
     const primary = choosePrimary(current);
     const { key: expandedKey, owner: expandedOwner } = expandedOptions();
     const standsFoldedNow =
-      standsFolded(row.element) &&
+      readAtom(foldedRowsAtom).has(row.element) &&
       canFold(current, {
         expandedKey,
         expandedOwner,
@@ -383,9 +345,11 @@ export function createMarginRoving({
   // another marker than the one the stop holds moves the stop to it.
   const followStop = () =>
     onCurrentLocation((node, _cause, left) => {
-      const rail = nav();
-      if (left && under(left, rail) && !(node && under(node, rail))) syncRoving();
-      else if (focusedRow() !== rovedRow) scheduleRoving();
+      const layout = marginLayoutNow();
+      const rail = layout?.nav ?? null;
+      if (left && under(left, rail) && !(node && under(node, rail))) {
+        if (layout) syncRoving(layout);
+      } else if (focusedRow() !== rovedRow) layout?.rowsChanged();
     });
   // Leaving a cluster folds what it unfolded, unless the user went into a surface that
   // keeps its context (`inRetainedContext`). A node hidden under the user leaves it too,
@@ -417,8 +381,11 @@ export function createMarginRoving({
   const walk = rowWalk({
     id: "margin",
     noun: "Marker",
-    rows: visibleRows,
-    landed: holdTabStop,
+    rows: () => {
+      const layout = marginLayoutNow();
+      return layout ? visibleRows(layout) : [];
+    },
+    landed: (row) => holdTabStop(row, marginLayoutNow()),
     scroll: false,
   });
   const WALK = [
@@ -431,7 +398,6 @@ export function createMarginRoving({
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
     if (!hasEntries(get)) return [];
-    get(drawnMargin);
     const row = clusterHere(get);
     // A folded cluster shows its toggle alone until its options open.
     const steps =
@@ -472,36 +438,10 @@ export function createMarginRoving({
       if (row.does !== "runs") return;
       const key = binding ?? row.keys[0] ?? "";
       if (scope === MARKER_SCOPE) walk(key);
-      else stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
+      else if (of !== undefined)
+        stepClusterMarginEntries(marginLayoutNow()?.row(of), key);
       sayRan(row, binding);
     });
-
-  function observeMarker(marker: HTMLElement) {
-    // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
-    marker.tabIndex = -1;
-    watchNear.observe(marker);
-  }
-
-  function unobserveMarker(marker: HTMLElement) {
-    watchNear.unobserve(marker);
-    nearRows.delete(marker);
-    noteRowsChanged();
-  }
-
-  // A row drawn, taken away, its face's controls changed, moved by a layout pass, or
-  // shown or hidden with the annotation layer: the walk's rows and the rail's tab stop
-  // read them again (`syncRoving`), once, in the next frame. The room moving or a row
-  // coming near the window or leaving reads them again by itself (`watchRoom`,
-  // `watchNear`).
-  function noteRowsChanged() {
-    afterScript(rowsMoved);
-    scheduleRoving();
-  }
-  const rowsMoved = () => invalidate(drawnMargin);
-
-  function clearReveal() {
-    revealHost(null);
-  }
 
   // Where the user is, and the margin's keys, followed for as long as the document's
   // root stands.
@@ -514,15 +454,13 @@ export function createMarginRoving({
   );
   // The room moving reads the rows again, for as long as a live page's root stands.
   const watching = Layer.effectDiscard(
-    registered(() => watchRoom(() => scheduleRoving())),
+    registered(() => watchRoom(() => marginLayoutNow()?.rowsChanged())),
   );
 
   return {
     focusedRow,
-    observeMarker,
-    unobserveMarker,
-    noteRowsChanged,
-    clearReveal,
+    sync: syncRoving,
+    clearReveal: () => revealHost(null),
     focusForNavigation,
     layer,
     watching,

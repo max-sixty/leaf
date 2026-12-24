@@ -40,7 +40,6 @@
 
     .margin-entry-gallery-projection-result {
       padding-inline-start: var(--lf-sp-2);
-      border-inline-start: 2px solid var(--lf-accent);
     }
 
     @container lf-margin-entry-gallery (width <= 36rem) {

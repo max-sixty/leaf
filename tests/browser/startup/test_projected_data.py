@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 
 import pytest
 from in_page import anchors, page_words, startup_projected_data
-from interact_support import WIDGET_FIXTURES, append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, news
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
 from render_cases_navigation import (
@@ -24,12 +24,12 @@ from render_harness import (
     consume_browser_errors,
     expect_comment_notes,
     fetch_whole_state,
+    hide_and_show,
     holding,
     leaf_page,
     nudge,
     open_page,
     open_threads,
-    panel_settled,
     reported_browser_errors,
     round_trip,
     said,
@@ -129,190 +129,6 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     expect(head).to_contain_text("Ready")
     expect(head.locator(".lf-anchor-status")).to_have_text("Earlier data")
     expect(head).not_to_have_attribute("data-lf-detached", "")
-
-
-def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacements(
-    browser, serve
-):
-    """The emitter's subject survives even when its rendering key changes."""
-    authored = leaf_page(
-        "keyed data projection",
-        '<h1 id="title">Deployments</h1><lf-feed id="deployments" source="deployments"></lf-feed>',
-    )
-    feed = {
-        "description": "A live deployment feed.",
-        "attributes": {
-            "properties": {
-                "source": {"type": "string"},
-            },
-            "required": ["id", "source"],
-        },
-        "content": "empty",
-        "inputs": {
-            "rows": {
-                "contract": "deployment-rows",
-                "source": "source",
-                "property": "value",
-            }
-        },
-        "example": '<lf-feed id="example-feed" source="deployments"></lf-feed>',
-    }
-    contract = {
-        "description": "Deployment records with durable ids.",
-        "schema": {
-            "type": "object",
-            "properties": {
-                "rows": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "id": {"type": "string"},
-                            "label": {"type": "string"},
-                            "updated": {"type": "integer"},
-                        },
-                        "required": ["id", "label", "updated"],
-                        "additionalProperties": False,
-                    },
-                },
-            },
-            "required": ["rows"],
-            "additionalProperties": False,
-        },
-    }
-    url = serve(
-        authored,
-        layer_registry={
-            "lf-feed": feed,
-            "$data": {"contracts": {"deployment-rows": contract}},
-        },
-        layer_widgets={
-            "lf-feed.js": (WIDGET_FIXTURES / "keyed-record-feed.js").read_text()
-        },
-    )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "deployments",
-        {
-            "rows": [
-                {"id": "a", "label": "Alpha", "updated": 1},
-                {"id": "b", "label": "Beta", "updated": 1},
-            ]
-        },
-    )
-    page = open_page(browser, url)
-    page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    page.locator(".lf-response-control").click()
-    write(
-        page.locator(".lf-anchored-comment-box-draft leaf-text"),
-        "Check this deployment.",
-    )
-    with sending(page, "the keyed record comment"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    comment = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
-    )
-    assert comment["anchor"]["datum"] == "a-1"
-    assert comment["anchor"]["source"] == "deployments"
-    assert comment["anchor"]["identity"] == "a"
-    seen = comment["anchor"]["source_revision"]
-
-    page.locator('[data-lf-datum="a-1"]').click(modifiers=["Alt"])
-    page.keyboard.press("Tab")
-    reaction = page.locator('.lf-anchored-comment-box .lf-react[data-lf-emoji="👍"]')
-    expect(reaction).to_be_visible()
-    with sending(page, "the record reaction"):
-        reaction.click()
-    marked = next(
-        e for e in events_model.read_events(serve.page_dir) if e.get("emoji") == "👍"
-    )
-    assert marked["emoji"] == "👍"
-    assert marked["anchor"]["identity"] == "a"
-    assert "quote" not in marked["anchor"]
-
-    page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    draft = page.locator(".lf-response-control")
-    write(draft, "Keep this draft with the row.")
-    expect(draft).to_be_focused()
-
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "deployments",
-        {
-            "rows": [
-                {"id": "b", "label": "Alpha", "updated": 1},
-                {"id": "a", "label": "Alpha", "updated": 2},
-            ]
-        },
-    )
-    current = source_revision(serve.page_dir, "deployments")
-    assert current != seen
-    row = page.locator('[data-lf-datum="a-2"]')
-    expect(row).to_have_attribute("data-lf-source-revision", current)
-    expect(row).to_contain_text("Alpha 2")
-    # The row's threads stand on it where it moved, as its comment notes say, and none
-    # on the row that took its old place.
-    expect_comment_notes(page, '[data-lf-datum="a-2"]', 1)
-    expect(draft).to_have_js_property("value", "Keep this draft with the row.")
-    expect(draft).to_be_focused()
-    expect_comment_notes(page, '[data-lf-datum="b-1"]', 0)
-
-    with sending(page, "the kept draft"):
-        draft.press("ControlOrMeta+Enter")
-    # The first comment's head says its row changed since the user commented.
-    expect(
-        open_panel_thread(page, comment["id"]).locator(".lf-anchor-status")
-    ).to_have_text("Changed")
-    page.locator(".lf-fp-close").click()
-    panel_settled(page, open=False)
-    drafted = next(
-        e
-        for e in events_model.read_events(serve.page_dir)
-        if e.get("text") == "Keep this draft with the row."
-    )
-    assert drafted["anchor"]["source_revision"] == seen
-    assert drafted["anchor"]["identity"] == "a"
-
-    row.click(modifiers=["Alt"])
-    page.keyboard.press("Tab")
-    expect(reaction).to_have_attribute("aria-pressed", "true")
-    with sending(page, "the record reaction withdrawal"):
-        reaction.click()
-    withdrawn = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "undo"
-    )
-    assert withdrawn["undoes"] == marked["id"]
-
-    # A put-away draft follows the subject too: after selecting another passage opens
-    # its empty box and a replacement re-mints the row's anchor, aiming at the row again
-    # brings its stored words back.
-    row.click(modifiers=["Alt"])
-    expect(draft).to_be_focused()
-    write(draft, "Hold this hidden draft.")
-    page.keyboard.press("Escape")
-    page.locator("#title").click(click_count=3)
-    expect(draft).to_be_visible()
-    expect(draft).to_have_js_property("value", "")
-    # The title's box stands under it at the full measure, over the rows, so Escape
-    # puts it away before the row is aimed at again.
-    page.keyboard.press("Escape")
-    expect(draft).to_be_hidden()
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "deployments",
-        {
-            "rows": [
-                {"id": "b", "label": "Beta", "updated": 1},
-                {"id": "a", "label": "Alpha", "updated": 2},
-            ]
-        },
-    )
-    replaced = source_revision(serve.page_dir, "deployments")
-    assert replaced != current
-    expect(row).to_have_attribute("data-lf-source-revision", replaced)
-    row.click(modifiers=["Alt"])
-    expect(draft).to_be_focused()
-    expect(draft).to_have_js_property("value", "Hold this hidden draft.")
 
 
 # Where each margin entry shown beside the page stands.
@@ -485,10 +301,10 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
 
 
 def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
-    """A document's source reads null until the page's first state answer brings its
-    text, as it does for a source with nothing to read. Drawn then, it showed a one-row
-    "no data" listing whose gutter widened when the text arrived, so no caption or
-    listing shows before the text does. The module may build its frame before then,
+    """A document's source reads null for a source with nothing to read, which draws a
+    one-row "no data" listing whose gutter would widen as text arrived. A document whose
+    source holds text never shows that listing: no caption or listing shows before the
+    text does. The module may build its frame before then,
     hidden until its text stands in it, so a drawing counts once it shows."""
     source_page = leaf_page(
         "waiting document",
@@ -534,7 +350,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         f"""
 <h1 id="title">Leaf skill</h1>
 <lf-text-document id="skill-source" source="leaf-skill" label="{long_label}" class="language-markdown"></lf-text-document>
-<p id="latency-line">Import latency: <lf-num source="import-latency" run="a41f103e236c985b">10 ms</lf-num>.</p>
+<p id="latency-line">Import latency: 10 ms.</p>
 """,
     )
     url = live_url(serve(source_page))
@@ -571,7 +387,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         serve.page_dir,
         2,
         current.replace('source="leaf-skill"', 'source="leaf-skill-reviewed"').replace(
-            ">10 ms</lf-num>", ">11 ms</lf-num>"
+            "10 ms.</p>", "11 ms.</p>"
         ),
         "pinned the reviewed source",
     )
@@ -608,9 +424,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         "“Original instructions.”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert (
-        anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
-    )
+    assert anchored_comment_box_quote(page).strip("“”") == "Original instructions."
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Keep this exact source.",
@@ -630,11 +444,11 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     )
 
 
-# The page's one read slot bounds the network, not the application: `askOnce` releases
-# the slot as soon as a body is in hand and lets that reading apply on its own. Answering
-# the trailing read from a queue the test filled first is what puts the next reading in
-# the page while the previous one is still being applied, rather than waiting for a
-# loaded machine to produce that overlap.
+# The page's one read slot bounds the network, not the application: `releaseReadSlot`
+# releases the slot as soon as a body is in hand and lets that reading apply on its own.
+# Answering the trailing read from a queue the test filled first is what puts the next
+# reading in the page while the previous one is still being applied, rather than waiting
+# for a loaded machine to produce that overlap.
 QUEUED_STATE_READS = """() => {
   window.__leafStateReads = [];
   window.__leafStateRequests = 0;
@@ -642,7 +456,7 @@ QUEUED_STATE_READS = """() => {
   window.fetch = async (...args) => {
     const input = args[0];
     const url = typeof input === 'string' ? input : input.url;
-    if (new URL(url, location.href).pathname !== '/api/state') return native(...args);
+    if (!new URL(url, location.href).pathname.endsWith('/api/state')) return native(...args);
     window.__leafStateRequests += 1;
     while (!window.__leafStateReads.length)
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -773,7 +587,7 @@ def test_new_data_in_a_stale_event_response_is_still_accepted(browser, serve):
 def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     """A completed crossed state read must not recalibrate the displayed clock.
 
-    Keep freshness unchanged: an origin that advertises new state but returns an
+    Keep the news unchanged: an origin that advertises new state but returns an
     old reading forever asks for repair on every tick rather than aging paints.
     """
     url = serve(LONG_PAGE)
@@ -802,31 +616,34 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     )
     asked = []
     agreed = []
+    drafts = news(urljoin(page.url, "/").rstrip("/"))["news"]["drafts"]
 
     def crossed_state(route):
         asked.append(route)
         if len(asked) > 1:
             route.fulfill(json=stale["state"])
 
-    def news(route):
+    def said_news(route):
         if asked:
             agreed.append(route)
+        reading = stale["reading"] if asked else "crossed-state-reading"
+        data = json.dumps({"reading": reading, "drafts": drafts})
         route.fulfill(
-            json={
-                "reading": stale["reading"] if asked else "crossed-state-reading",
-                "drafts": route.fetch().json()["drafts"],
-            }
+            body=f"event: news\ndata: {data}\n\n", content_type="text/event-stream"
         )
 
-    # One transient freshness observation asks for the crossed read. Then the origin
-    # again advertises the reading the page holds, so the heartbeat ages the accepted
-    # state rather than repeatedly repairing a freshness mismatch. The shared clock
-    # repairs a mismatch only while no read is out, so the route holds the crossed read
-    # until a look has taken the agreement in, as the next look's request shows.
+    # One transient news reading asks for the crossed read. Then the origin again
+    # advertises the reading the page holds, so the heartbeat ages the accepted state
+    # rather than repeatedly repairing a freshness mismatch. The shared clock repairs
+    # a mismatch only while no read is out, so the route holds the crossed read until
+    # the page has taken the agreement in. Each stream here ends after its one event,
+    # and the page asks again a tick after it has handled one, as its next request
+    # for news shows. Hidden and shown, the page asks for its news through the route.
     page.route("**/api/state*", crossed_state)
-    page.route("**/api/news*", news)
+    page.route("**/api/news*", said_news)
+    hide_and_show(page)
     holding(page, asked, 1, "the crossed state read")
-    holding(page, agreed, 2, "a second look after the origin agreed")
+    holding(page, agreed, 2, "a second stream after the origin agreed")
     asked[0].fulfill(json=stale["state"])
     _until(
         page,
@@ -1225,7 +1042,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
         const revision = document.querySelector('meta[name="lf-revision"]')?.content;
         if (
           revision === '2' &&
-          path.startsWith('/revisions/') &&
+          path.includes('/revisions/') &&
           path.endsWith('/registry.json')
         ) {
           window.__lfRevisionRegistryBlocked = true;

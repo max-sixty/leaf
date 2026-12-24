@@ -62,7 +62,7 @@ def starter(initiator: dict, url: str) -> str:
 
 
 def route(url: str) -> str:
-    """The API route `url` asks for, `api/` and the route's name, such as `api/news` or
+    """The API route `url` asks for, `api/` and the route's name, such as `api/state` or
     `api/samples`, leaving out the page it names and the ids after the name; a URL
     outside the API is named by its file name."""
     parts = urlsplit(url).path.split("/")
@@ -81,8 +81,8 @@ class Traffic:
     """Every request one page's paint tabs started, in every frame, across the rounds,
     and when each tab left the page alone.
 
-    The page keeps starting requests on its own, such as its freshness read every
-    250 ms and its report of the reader's view. A request whose starter also started
+    The page keeps starting requests on its own, such as its report of the reader's
+    view. A request whose starter also started
     one while the page was left alone, in any round, is the page's own, and `split`
     counts each window's requests less those."""
 

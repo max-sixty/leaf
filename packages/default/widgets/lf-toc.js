@@ -1,27 +1,12 @@
-/* Compiled from lf-toc.ts by build/typescript.mjs; edit that file. */ /* lf-toc: navigation derived from the headings the page already says, drawn by an Effect
- * UI component (runtime/effect-widget.js).
+/* Compiled from lf-toc.ts by build/typescript.mjs; edit that file. */ /* lf-toc: links to the sections of the page, or of the view holding it, as one list that
+ * toc.css draws in the text or, beside a reading column, as a map in the margin.
  *
- * Single-tree Effect UI:
- * - `TocSourceOutline` / `TocOutlineAtom` read headings purely from `readPageSource(get)`
- *   (locating the enclosing view member or `<main>` `SourceElement`) and compute
- *   per-section On Me, thread, and comparison-change marks via `sourceSectionMarks`
- *   without mutating heading `id`s (W2).
- * - One cohesive `FollowOutline` Mount resolves the DOM outline and drives both `MapFit`
- *   and `Reading`, while `TocSearch` and `ScrollToSection` resolve the DOM outline from
- *   `TocSourceOutline` on demand.
- * - Sections with an authored `id` render native fragment links (`href="#id"`). Sections
- *   without an authored `id` scroll directly to their resolved DOM destination by section
- *   index via the `ScrollToSection` Command.
- * - Desktop map exposure uses CSS `::details-content` without mutating `details.open`;
- *   in-flow fold persistence uses declarative `toggle` + `Kept` (`kept: ["fold"]`).
- * - Compact map sizing (`data-lf-compact`) is written onto the inner `.lf-toc-nav` wrapper
- *   rather than the host `<lf-toc>` element.
- *
- * Rejected simpler alternatives (maintainer decision):
- * - Evenly spaced spine marks or a plain sticky link list were rejected: proportional
- *   reading-map spacing (`MapFit`, PAVA compaction, and warped `ScrollTimeline`) is a
- *   core reading affordance. Revisit if CSS scroll-driven layout can place non-overlapping
- *   proportional ticks without JS measurement passes. */
+ * A row's section is the page from its destination, the element its heading titles, to
+ * the next row's. Its marks count what starts there. On the map each row stands at its
+ * destination's place on the document's scale, moved only as far as its neighbours'
+ * labels need (the maintainer rejected even spacing). Where the labels don't fit, the
+ * deepest levels leave the map, then all but a spread of the top one, and the row above
+ * each counts its marks. */
 import {
   Atom,
   AtomRegistry,
@@ -30,24 +15,23 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  afterPresentation,
   comparisonChanges,
   drawnFrom,
   focusDestination,
   landingInsets,
   named,
   nameOf,
-
-  readWork,
+  readAtom,
   readPageSource,
+  readWork,
   scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
@@ -61,21 +45,16 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
+import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   createSearchCountsFamily,
-  EMPTY_SEARCH_COUNTS,
   makeSearchIndex,
-
+  rangeStartNode,
 } from "./search-counts.js";
-import {
-  createSectionSearchMatcher,
-  marksWords,
-  sourceSectionMarks,
-
-} from "./toc-marks.js";
 
 
 
@@ -86,1288 +65,607 @@ import {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
-const LENS_FLOOR = 14;
-const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-const NO_MARKS        = Object.freeze({ threads: 0, onMe: 0, changes: 0 });
-const NO_STANDING_MARKS                = {
-  threads: 0,
-  onMe: 0,
-  changes: 0,
-  matches: 0,
-  activeMatch: false,
-};
-
-// ---------------------------------------------------------------------------
-// Pure Source outline (zero DOM mutations, zero lent heading ids)
-// ---------------------------------------------------------------------------
-
-const hasClass = (node               , name        )          => {
-  const cls = node.attrs.class;
-  return Boolean(cls && cls.split(/\s+/).includes(name));
-};
-
-const authoredId = (node               )                => {
-  const id = node.attrs.id;
-  return id && !id.startsWith("lf-") ? id : null;
-};
-
-const sourceLevel = (node               )         => Number(node.tag.slice(1));
-
-const isFirstNonBlankChild = (
-  parent               ,
-  target               ,
-)          => {
-  for (const child of parent.children) {
-    if (typeof child === "string") {
-      if (child.trim()) return false;
-      continue;
-    }
-    if (hasClass(child, "lf-ui") || Object.hasOwn(child.attrs, "data-lf-gen")) continue;
-    return child === target;
-  }
-  return false;
-};
-
-// The containers a heading that opens them titles: those `titledElement`
-// (`addressable-names.ts`) takes on the drawn page, a named group such as a question's
-// among them.
-const takesTitle = (node               )          =>
+const levelOf = (node               ) => Number(/^h([1-6])$/.exec(node.tag)?.[1] ?? 0);
+const idOf = (node               ) =>
+  node.attrs.id?.startsWith("lf-") ? undefined : node.attrs.id;
+const within = (node               ) =>
+  node.tag === "template" || node.opaque
+    ? []
+    : node.children.filter((child) => typeof child !== "string");
+const opens = (holder               , node               ) =>
+  holder.children.find((child) => typeof child !== "string" || child.trim()) === node;
+const takesTitle = (node               ) =>
   node.tag === "section" ||
   node.tag === "article" ||
   node.marks?.["data-lf-reading-role"] === "group";
 
-// A section's destination over `Source`: the hgroup that owns its heading, so every
-// title in the group shares one address, else the heading; then the outermost
-// authored-id element above it, through each container (`takesTitle`) that opens with
-// it, strictly inside `scope`. Never invents or mutates an `id`.
-function sourceDestinationFor(
-  scope               ,
-  path                          ,
-)                {
-  const heading = path.at(-1) ;
-  const parent = path.length >= 2 ? path.at(-2)  : null;
-  const grouped = parent?.tag === "hgroup";
-  const baseIndex = grouped ? path.length - 2 : path.length - 1;
-  const leads =
-    !grouped ||
-    parent.children.find(
-      (child)                         =>
-        typeof child !== "string" && HEADING_TAGS.has(child.tag),
-    ) === heading;
-  const base = path[baseIndex] ;
-  let titledIndex = baseIndex;
-  while (leads && titledIndex >= 1) {
-    const container = path[titledIndex - 1] ;
-    if (
-      container === scope ||
-      !takesTitle(container) ||
-      !isFirstNonBlankChild(container, path[titledIndex] )
-    )
-      break;
-    titledIndex -= 1;
+/** The view or `main` around the contents `id`, null outside both. */
+function scopeOf(
+  nodes                       ,
+  id        ,
+  around                       = null,
+)                                   {
+  for (const node of nodes) {
+    if (typeof node === "string") continue;
+    if (node.tag === "lf-toc" && node.attrs.id === id) return around;
+    const holder = node.view || node.tag === "main" ? node : around;
+    const found = scopeOf(within(node), id, holder);
+    if (found !== undefined) return found;
   }
-  let destination = base;
-  for (let i = baseIndex - 1; i >= titledIndex; i--) {
-    const at = path[i] ;
-    if (at === scope) break;
-    if (authoredId(at)) destination = at;
+  return undefined;
+}
+
+/** The heading's `hgroup`, or else the heading; and, where it is the group's first, the
+ *  outermost element with an id that it titles. `holders` runs outward from it. */
+function destinationOf(heading               , holders                          ) {
+  let titled = heading;
+  let outer = holders;
+  if (outer[0]?.tag === "hgroup") {
+    [titled = heading, ...outer] = outer;
+    if (within(titled).find(levelOf) !== heading) return titled;
+  }
+  let destination = titled;
+  for (const holder of outer) {
+    if (!takesTitle(holder) || !opens(holder, titled)) break;
+    titled = holder;
+    if (idOf(holder)) destination = holder;
   }
   return destination;
 }
 
-function locateTocScope(
-  pageNodes                       ,
-  tocId        ,
-)                                                         {
-  const path                  = [];
-  let tocAncestors                         = null;
-
-  const findToc = (nodes                       )          => {
-    for (const node of nodes) {
-      if (typeof node === "string") continue;
-      if (node.tag === "lf-toc" && (!tocId || node.attrs.id === tocId)) {
-        tocAncestors = [...path];
-        return true;
-      }
-      if (node.tag === "template" || node.opaque) continue;
-      path.push(node);
-      if (findToc(node.children)) return true;
-      path.pop();
-    }
-    return false;
-  };
-  findToc(pageNodes);
-
-  if (tocAncestors) {
-    const ancestors                  = tocAncestors;
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      const node = ancestors[i] ;
-      if (node.view) return { scope: node, isViewMember: true };
-      if (node.tag === "main") return { scope: node, isViewMember: false };
-    }
-  }
-  const main =
-    pageNodes.find(
-      (node)                        => typeof node !== "string" && node.tag === "main",
-    ) ?? null;
-  return { scope: main, isViewMember: false };
-}
-
-export function readSourceOutline(
+export function readOutline(
   get                 ,
-  pageNodes                       ,
-  tocId        ,
-  maxLevel        ,
-)                                                                      {
-  const { scope, isViewMember } = locateTocScope(pageNodes, tocId);
-  if (!scope) return { scope: null, sections: [] };
-
-  let titleEntry                                                           = null;
-  const headings
-
-
-
-      = [];
-
-  const stack                  = [scope];
-  // A Markdown body (`.lf-markdown-body`) is its widget's data, drawn from words the
-  // widget may revise, so its headings are not the page's sections.
-  const walk = (node               ) => {
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) {
-      if (typeof child === "string") continue;
-      if (
-        child.tag === "lf-toc" ||
-        child.tag === "template" ||
-        child.tag === "script" ||
-        child.tag === "style" ||
-        hasClass(child, "lf-chrome") ||
-        hasClass(child, "lf-markdown-body")
-      )
-        continue;
-      stack.push(child);
-      if (HEADING_TAGS.has(child.tag)) {
-        if (child.tag === "h1") {
-          if (!titleEntry) titleEntry = { heading: child, path: [...stack] };
-        } else if (sourceLevel(child) <= maxLevel) {
-          const label = named(get, child);
-          if (label) headings.push({ heading: child, label, path: [...stack] });
-        }
-      } else {
-        walk(child);
-      }
-      stack.pop();
-    }
+  page                       ,
+  { id, maxLevel }     ,
+)                                                                {
+  const scope =
+    scopeOf(page, id) ??
+    page.find((node) => typeof node !== "string" && node.tag === "main");
+  if (!scope || typeof scope === "string") return { scope: null, sections: [] };
+  const headings                                                           = [];
+  const walk = (node               , holders                          ) => {
+    for (const child of within(node))
+      if (levelOf(child))
+        headings.push({ heading: child, destination: destinationOf(child, holders) });
+      // A Markdown body's headings are its widget's words, not the page's sections.
+      else if (!child.attrs.class?.split(/\s+/).includes("lf-markdown-body"))
+        walk(child, [child, ...holders]);
   };
-  walk(scope);
-
-  if (!headings.length) return { scope, sections: [] };
-
-  const title = titleEntry                                                            ;
-  const startLabel         =
-    (title ? named(get, title.heading) : "") ||
-    (isViewMember ? nameOf(get, scope) : "") ||
-    "Top";
-  const startDest = title ? sourceDestinationFor(scope, title.path) : scope;
-  const startId = authoredId(startDest);
-  const floor = Math.min(...headings.map(({ heading }) => sourceLevel(heading)));
-  const taken = new Set        (["start"]);
-
-  const destinations = headings.map(({ path }) => sourceDestinationFor(scope, path));
-  const counts = new Map                       ();
-  for (const at of destinations) counts.set(at, (counts.get(at) ?? 0) + 1);
-
-  // A row's key follows its heading across revisions: the heading's own id, else its
-  // destination's when no other heading shares that destination (so a heading whose
-  // level changes keeps its row), else the heading's `Source` key (so headings that
-  // share an hgroup keep their rows when reordered).
-  const sections                  = [
-    {
-      key: "start",
-      label: startLabel,
-      href: startId ? `#${startId}` : null,
-      depth: 0,
-      heading: title ? title.heading : null,
-      destination: startDest,
-    },
-    ...headings.map(({ heading, label }, index) => {
-      const destination = destinations[index] ;
-      const destId = authoredId(destination);
-      const headingId = authoredId(heading);
-      let key = headingId
-        ? `#${headingId}`
-        : destId && counts.get(destination) === 1
-          ? `#${destId}`
-          : heading.key || `@${index}`;
-      let suffix = 2;
-      while (taken.has(key)) key = `${key}-${suffix++}`;
-      taken.add(key);
-      return {
-        key,
-        label,
-        href: destId ? `#${destId}` : null,
-        depth: Math.min(sourceLevel(heading) - floor, 4),
-        heading,
-        destination,
-      };
-    }),
-  ];
-
-  return { scope, sections };
-}
-
-// ---------------------------------------------------------------------------
-// Live DOM resolution (read-only: never writes heading `id`s)
-// ---------------------------------------------------------------------------
-
-function findDomForSources(
-  root         ,
-  wanted                            ,
-)                              {
-  const found = new Map                        ();
-  if (!wanted.size) return found;
-  const check = (el         ) => {
-    const src = drawnFrom(el);
-    if (src && wanted.has(src)) found.set(src, el);
+  walk(scope, []);
+  const title = headings.find(({ heading }) => levelOf(heading) === 1);
+  const listed = headings
+    .filter(({ heading }) => levelOf(heading) > 1 && levelOf(heading) <= maxLevel)
+    .map((row) => ({ ...row, label: named(get, row.heading) }))
+    .filter(({ label }) => label);
+  if (!listed.length) return { scope, sections: [] };
+  const top = Math.min(...listed.map(({ heading }) => levelOf(heading)));
+  const start = title?.destination ?? scope;
+  const row = (key        , label        , destination               , depth = 0) => {
+    const address = idOf(destination);
+    return { key, label, depth, destination, href: address ? `#${address}` : null };
   };
-  check(root);
-  if (found.size < wanted.size) {
-    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      check(node           );
-      if (found.size === wanted.size) break;
-    }
-  }
-  return found;
+  return {
+    scope,
+    sections: [
+      row(
+        "",
+        (title && named(get, title.heading)) ||
+          (scope.view && nameOf(get, scope)) ||
+          "Top",
+        start,
+      ),
+      ...listed.map(({ heading, label, destination }) =>
+        row(
+          // A heading keeps its row as a revision changes its level or its group.
+          idOf(heading) ??
+            (destination.tag === "hgroup" ? undefined : idOf(destination)) ??
+            heading.key,
+          label,
+          destination,
+          levelOf(heading) - top,
+        ),
+      ),
+    ],
+  };
 }
 
-// Where the page holds no drawn element for the outline's scope: the views member or
-// `main` nearest the contents (a holder draws `data-lf-view` on each member), else the
-// page's `main`.
-const outlineDocumentFallback = (host             ) =>
-  host.closest("[data-lf-view], main") ??
-  host.closest("body")?.querySelector(":scope > main") ??
-  null;
-
-
-
-
-
-
-const EMPTY_DOM_OUTLINE                     = Object.freeze({
-  main: null,
-  sections: [],
-});
-
-function resolveDomFromSource(
-  host             ,
-  scope                      ,
-  sections                          ,
-)                     {
-  if (!scope || !sections.length) return EMPTY_DOM_OUTLINE;
-  const wanted = new Set               ([scope]);
-  for (const s of sections) {
-    wanted.add(s.destination);
-    if (s.heading) wanted.add(s.heading);
-  }
-  const domBySource = findDomForSources(host.ownerDocument.body, wanted);
-  const main = domBySource.get(scope) ?? outlineDocumentFallback(host);
-  if (!main) return EMPTY_DOM_OUTLINE;
-  const resolved               = [];
-  for (const s of sections) {
-    const destination = domBySource.get(s.destination) ?? main;
-    const heading = s.heading ? (domBySource.get(s.heading) ?? null) : null;
-    resolved.push({ heading, destination, depth: s.depth });
-  }
-  return { main, sections: resolved };
-}
-
-// When a Mount reads the outline's DOM nodes again: on each draw that changes rows, and
-// after each in-place revision (`lf-page-interface`).
-const readings =    (changes                  ) =>
-  Stream.merge(
-    changes,
-    Stream.fromEventListener(
-      document,
-      "lf-page-interface"                                 ,
-    ),
+/** What last may have drawn the page anew: a contents' new rows, an event, or a
+ *  section's element gone from the page, as a widget that loads late replaces its own. */
+const drawing = Atom.make               (null).pipe(Atom.keepAlive);
+const drawnPage = Atom.make((get) => {
+  get(drawing);
+  return new Map(
+    Array.from(document.querySelectorAll("body *"), (el) => [drawnFrom(el)?.key, el]),
   );
-
-// ---------------------------------------------------------------------------
-// Reactive Source outline + marks (`TocOutlineAtom`) and page search (`TocSearch`)
-// ---------------------------------------------------------------------------
-
-
-
-
-
-/** Which outline a contents widget reads: its id and deepest heading level. */
-
-
-
-
-
-const tocKeyFor = (props                      )         => ({
-  tocId: props.id ?? props.attrs?.id ?? "",
-  maxLevel: maxLevelOf(props.attrs),
 });
+const outlineAtom = Atom.family((key     ) =>
+  Atom.make((get) => readOutline(get, readPageSource(get), key)),
+);
 
-const TocSourceOutline = Atom.family(({ tocId, maxLevel }        ) =>
+/** How many of the first `length` items hold, where each that holds comes before any that
+ *  doesn't. */
+function leading(length        , holds                            ) {
+  let from = 0;
+  while (from < length) {
+    const middle = (from + length) >> 1;
+    if (holds(middle)) from = middle + 1;
+    else length = middle;
+  }
+  return from;
+}
+
+/** Where an outline's sections start on the drawn page, and `rowOf`, the row whose
+ *  section holds a node, or with `before` the place just before it; -1 outside. */
+export const drawnAtom = Atom.family((key     ) =>
   Atom.make((get) => {
-    const pageNodes = readPageSource(get);
-    return readSourceOutline(get, pageNodes, tocId, maxLevel);
+    const { scope, sections } = get(outlineAtom(key));
+    const drawn = get(drawnPage);
+    const main = scope && drawn.get(scope.key);
+    const starts = main
+      ? sections.map(({ destination }) => drawn.get(destination.key) ?? main)
+      : [];
+    const rowOf = (node                         , before = false) => {
+      const at = main && hostIn(node, main.getRootNode());
+      if (!at || !main.contains(at)) return -1;
+      const passed = leading(starts.length, (row) =>
+        starts[row] === at
+          ? !before
+          : !!(
+              starts[row] .compareDocumentPosition(at) &
+              Node.DOCUMENT_POSITION_FOLLOWING
+            ),
+      );
+      return Math.max(0, passed - 1);
+    };
+    return { main, starts, rowOf };
   }),
 );
 
-export const TocOutlineAtom = UiAtom.family(
-  Atom.family((key        ) =>
-    Atom.make((get)                  => {
-      const { scope, sections } = get(TocSourceOutline(key));
-      if (!scope || !sections.length) return { rows: [] };
-      const marks = sourceSectionMarks(scope, sections, {
-        threads: readThreads(get, scope),
-        onMe: readWork(get, scope),
-        changes: comparisonChanges(get, scope),
-      });
-      return {
-        rows: sections.map((section, index) => ({
-          key: section.key,
-          label: section.label,
-          href: section.href,
-          depth: section.depth,
-          marks: marks[index] ?? NO_MARKS,
-        })),
-      };
-    }),
-  ),
-  { name: "Toc.outline" },
+const NOTHING = { matches: 0, onMe: 0, threads: 0, changes: 0, active: 0 };
+
+const plus = (a       , b       )        => ({
+  matches: a.matches + b.matches,
+  onMe: a.onMe + b.onMe,
+  threads: a.threads + b.threads,
+  changes: a.changes + b.changes,
+  active: a.active + b.active,
+});
+
+const marksAtom = Atom.family((key     ) =>
+  Atom.make((get)                   => {
+    const { scope } = get(outlineAtom(key));
+    const { starts, rowOf } = get(drawnAtom(key));
+    const marks = starts.map(() => ({ ...NOTHING }));
+    if (!scope || !starts.length) return marks;
+    const count = (kind                                , rows                  ) => {
+      for (const row of rows) if (row >= 0) marks[row] [kind] += 1;
+    };
+    const { threads, places } = readThreads(get, scope);
+    count(
+      "threads",
+      threads
+        .filter(({ resolved, leading }) => !resolved && leading?.next_actor !== "user")
+        .map(({ id }) => rowOf(places.get(id))),
+    );
+    const work = readWork(get, scope);
+    count(
+      "onMe",
+      work.user.map(({ id }) => rowOf(work.places.get(id))),
+    );
+    for (const { blocks, at, gap } of comparisonChanges(get, scope)) {
+      let end       = at;
+      while (gap !== "before" && end.lastChild) end = end.lastChild;
+      count(
+        "changes",
+        new Set(
+          blocks.length
+            ? blocks.map((block) => rowOf(block))
+            : [rowOf(end, gap === "before")],
+        ),
+      );
+    }
+    return marks;
+  }),
 );
 
-
-export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
-
-const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
-
-/** Per-outline derived page search state: match count per section and which section
- *  holds the active match. */
-export const TocSearch = createSearchCountsFamily({
-  name: "TocSearch",
-  ready: () => typeof document !== "undefined",
-  revision: (get) => get(tocDomRevision),
-  build: (scope        , get) => {
-    const host = (
-      scope.tocId
-        ? document.getElementById(scope.tocId)
-        : document.querySelector("lf-toc")
-    )                      ;
-    if (!host) return makeSearchIndex(0, () => -1);
-    const { scope: sourceScope, sections } = get(TocSourceOutline(scope));
-    const resolved = resolveDomFromSource(host, sourceScope, sections);
-    if (!resolved.main || !resolved.sections.length)
-      return makeSearchIndex(0, () => -1);
-    return createSectionSearchMatcher(resolved.main, resolved.sections);
+const searchAtom = createSearchCountsFamily({
+  name: "Toc.search",
+  ready: () => true,
+  revision: (get) => get(drawing),
+  build: (key     , get) => {
+    const { starts, rowOf } = get(drawnAtom(key));
+    return makeSearchIndex(starts.length, (match) => rowOf(rangeStartNode(match)));
   },
 });
 
-// ---------------------------------------------------------------------------
-// The map: where each row stands on the document's scale
-// ---------------------------------------------------------------------------
+
+export const TocRows = UiAtom.family(
+  Atom.family((key     ) =>
+    Atom.make((get)                 => {
+      const marks = get(marksAtom(key));
+      const { counts, active } = get(searchAtom.family(key));
+      return get(outlineAtom(key)).sections.map(({ destination, ...row }, index) => ({
+        ...row,
+        marks: {
+          ...(marks[index] ?? NOTHING),
+          matches: counts[index] ?? 0,
+          active: active === index ? 1 : 0,
+        },
+      }));
+    }),
+  ),
+  { name: "Toc.rows" },
+);
 
 
 
-
-class MapFit {
-  #rows             ;
-  #markers             ;
-  #lens             ;
-  #nav             ;
-  #report                                     ;
-  #main                 = null;
-  #scroller                 = null;
-  #destinations                     = [];
-  #depths                    = [];
-  #measured             = [];
-  #offMap                    = [];
-  #mapHeight = 1;
-  #contentStart = 0;
-  #contentEnd = 1;
-  #lensMotion                                                          = null;
-  #sizes = sizeObserver(() => this.#measure());
-  #frame = 0;
-  #listening = new AbortController();
-  #following                         = null;
-
-  constructor(
-    rows             ,
-    parts                                                               ,
-    report                                     ,
-  ) {
-    this.#rows = rows;
-    this.#markers = parts.markers;
-    this.#lens = parts.lens;
-    this.#nav = parts.nav;
-    this.#report = report;
-    const signal = this.#listening.signal;
-    document.addEventListener("lf-presentation", () => this.#measure(), {
-      signal,
-    });
-    addEventListener("resize", this.#schedule, { signal });
+/** Stand the shown rows down the map, and answer those it has room for. */
+function fit(box             , links               , shown         , end        ) {
+  const depthOf = ({ row }       ) =>
+    Number(links[row] .parentElement .dataset.lfDepth);
+  const heights = (compact         ) => {
+    box.toggleAttribute("data-lf-compact", compact);
+    return links.map((link) => link.offsetHeight);
+  };
+  const track = box.clientHeight;
+  const line = parseFloat(getComputedStyle(box).lineHeight);
+  const needs = (stands         , sizes          , gap = 0) =>
+    stands.reduce((sum, { row }) => sum + sizes[row]  + gap, -gap);
+  let kept = shown;
+  let sizes = heights(false);
+  if (needs(kept, sizes, line / 2) > track) {
+    const full = sizes;
+    sizes = heights(true);
+    for (let depth = 4; depth > 0 && needs(kept, sizes) > track; depth--)
+      kept = kept.filter((stand) => depthOf(stand) < depth);
+    if (needs(kept, sizes) > track) {
+      const room = Math.max(2, Math.floor(track / Math.max(...sizes)));
+      const every = (kept.length - 1) / (room - 1);
+      kept = Array.from({ length: room }, (_, n) => kept[Math.round(n * every)] );
+    }
+    if (needs(kept, full, line / 2) <= track) sizes = heights(false);
   }
-
-  follow(args
-
-
-
-   ) {
-    this.#main = args.main;
-    this.#scroller = args.main && scrollerFor(args.main);
-    this.#destinations = args.destinations;
-    this.#depths = args.depths;
-    this.#following?.abort();
-    this.#following = new AbortController();
-    this.#sizes.disconnect();
-    if (!args.main) return;
-    for (const node of new Set([args.main, this.#rows, ...args.destinations]))
-      this.#sizes.observe(node);
-    const signal = this.#following.signal;
-    args.main.addEventListener("toggle", this.#schedule, {
-      capture: true,
-      signal,
-    });
-    args.main.addEventListener("lf-layout", this.#schedule, { signal });
+  const spare = (track - needs(kept, sizes)) / Math.max(1, kept.length - 1);
+  const gap = Math.max(0, Math.min(line / 2, spare));
+  const first = kept[0] .top;
+  let next = 0;
+  for (const stand of kept) {
+    stand.at = Math.max(next, ((stand.top - first) / (end - first)) * track);
+    next = stand.at + sizes[stand.row]  + gap;
   }
-
-  close() {
-    this.#listening.abort();
-    this.#following?.abort();
-    this.#sizes.disconnect();
-    cancelRender(this.#frame);
-    this.#lensMotion?.animation.cancel();
+  next = track + gap;
+  for (const stand of kept.toReversed()) {
+    stand.at = Math.max(0, Math.min(stand.at, next - sizes[stand.row]  - gap));
+    next = stand.at;
   }
+  return kept;
+}
 
-  #schedule = () => {
-    if (this.#frame) return;
-    this.#frame = nextRender(() => {
-      this.#frame = 0;
-      this.#measure();
-    });
+/** Keep the rows on the map, its lens and the section being read as the page has them,
+ *  and ask `again` for the sections once one isn't on it. */
+function follow(
+  box             ,
+  { main, starts }                                         ,
+  tell                                           ,
+  again            ,
+) {
+  const lens = box.querySelector             (".lf-toc-window") ;
+  const links = [...box.querySelectorAll             ("li > a")];
+  if (!main || links.length !== starts.length) return () => {};
+  const scroller = scrollerFor(main);
+  const root = scroller === document.scrollingElement;
+  let shown          = [];
+  let current = -1;
+  let fitted = "";
+  let frame                    ;
+  let motion                       ;
+
+  const read = () => {
+    const from = scroller.scrollTop;
+    const above = (line        ) =>
+      leading(shown.length, (index) => shown[index] .top < line);
+    const ends = scroller.scrollHeight - scroller.clientHeight - from <= 2;
+    // The topmost section starting in the window's top half, or else the last above it.
+    const next = shown[above(from - 2)];
+    const half = from + scroller.clientHeight / 2;
+    const past = ends ? Infinity : next && next.top <= half ? next.top + 1 : from - 2;
+    const at = shown[above(past) - 1]?.row ?? 0;
+    if (at !== current) tell(TocMessage.Read({ current: (current = at) }));
   };
 
-  #measure() {
-    const main = this.#main,
-      scroller = this.#scroller;
-    if (!main || !scroller || !this.#rows.isConnected) return;
-    const markers = this.#markers;
-    const [first] = this.#destinations;
-    if (!first || getComputedStyle(markers).display === "none") {
-      keeps(this.#nav, "data-lf-compact", null);
-      this.#measured = [];
-      this.#write();
-      this.#standLens();
-      return;
-    }
-    const mainTop = documentTop(main, scroller, main);
-    const start = documentTop(first, scroller, main);
-    let previous = start;
-    this.#measured = this.#destinations.map((destination) => {
-      const shown = destination === main || destination.checkVisibility();
-      const position = shown
-        ? Math.max(previous, documentTop(destination, scroller, main))
-        : previous;
-      previous = position;
-      return { shown, position };
-    });
-    this.#contentStart = start;
-    this.#contentEnd = Math.max(
-      mainTop +
-        main.clientTop +
-        main.scrollHeight -
-        parseFloat(getComputedStyle(main).paddingBottom),
-      previous + 1,
-    );
-    this.#fitLabels();
-    this.#write();
-    this.#standLens();
-  }
-
-  #nodes() {
-    const rows = this.#rows.querySelectorAll             (
-      ".lf-toc-start, .lf-toc-labels li",
-    );
-    const markers = this.#rows.querySelectorAll             (".lf-toc-marker");
-    return [...rows].map((row, index) => ({
-      row,
-      link: row.querySelector             (":scope > a"),
-      marker: markers.item(index),
-    }));
-  }
-
-  #write() {
-    const nodes = this.#nodes();
-    const offMap           = [];
-    let next = this.#mapHeight;
-    for (let index = nodes.length - 1; index >= 0; index--) {
-      const { row, link, marker } = nodes[index] ;
-      const measured = this.#measured[index];
-      const off = Boolean(measured && !measured.shown);
-      if (off) offMap.unshift(index);
-      for (const node of [link, marker])
-        if (node) keeps(node, "data-lf-toc-off", off ? "" : null);
-      if (link) keeps(link, "data-lf-toc-on", measured?.shown ? "" : null);
-      const at = measured?.mapPosition;
-      if (at === undefined) {
-        for (const node of [row, marker]) node?.style.removeProperty("--lf-toc-at");
-        marker?.style.removeProperty("--lf-toc-reach");
-      } else {
-        for (const node of [row, marker])
-          node?.style.setProperty("--lf-toc-at", layoutPx(at));
-        marker?.style.setProperty("--lf-toc-reach", layoutPx(Math.max(0, next - at)));
-        next = at;
-      }
-    }
-    if (
-      offMap.length !== this.#offMap.length ||
-      offMap.some((index, at) => index !== this.#offMap[at])
-    ) {
-      this.#offMap = offMap;
-      this.#report(offMap);
-    }
-  }
-
-  #fitLabels() {
-    const nav = this.#nav;
-    nav.removeAttribute("data-lf-compact");
-    const track = this.#rows.getBoundingClientRect();
-    this.#mapHeight = track.height;
-    const links = this.#nodes().map(({ link }) => link);
-    const rows = this.#measured
-      .map((measured, index) => ({ measured, index }))
-      .filter(({ measured, index }) => measured.shown && links[index])
-      .map(({ measured, index }) => {
-        const full = sizeOf(links[index] );
-        return {
-          measured,
-          depth: this.#depths[index] ?? 0,
-          index,
-          full,
-          compact: full,
-        };
-      });
-    if (!rows.length) return;
-    const scale = track.height / Math.max(1, this.#contentEnd - this.#contentStart);
-    const lineHeight = parseFloat(getComputedStyle(nav).lineHeight);
-    const preferredGap = Number.isFinite(lineHeight) ? lineHeight * 0.5 : 0;
-    let compactRead = false;
-    const fits = (kept             , size                    ) => {
-      const gap = size === "full" ? preferredGap : 0;
-      const height = kept.reduce((sum, row) => sum + row[size].height + gap, -gap);
-      return height <= track.height + (kept[0]?.[size].center ?? 0) + 1;
-    };
-    const sized = (kept             )                                 => {
-      if (fits(kept, "full")) return "full";
-      if (!compactRead) {
-        nav.setAttribute("data-lf-compact", "");
-        for (const row of rows) row.compact = sizeOf(links[row.index] );
-        compactRead = true;
-      }
-      return fits(kept, "compact") ? "compact" : undefined;
-    };
-    const levels = [...new Set(rows.map((row) => row.depth))].sort((a, b) => b - a);
-    let kept = rows;
-    let size = sized(kept);
-    for (const deepest of levels.slice(1)) {
-      if (size) break;
-      kept = rows.filter((row) => row.depth <= deepest);
-      size = sized(kept);
-    }
-    if (!size) {
-      const top = kept;
-      const spread = (count        ) => {
-        const picked = new Set(
-          Array.from({ length: count }, (_, index) =>
-            Math.round((index * (top.length - 1)) / Math.max(1, count - 1)),
-          ),
-        );
-        return top.filter((_, index) => picked.has(index));
-      };
-      let fit = Math.min(2, top.length);
-      let over = top.length;
-      while (over - fit > 1) {
-        const count = Math.floor((fit + over) / 2);
-        if (sized(spread(count))) fit = count;
-        else over = count;
-      }
-      kept = spread(fit);
-      size = sized(kept) ?? "compact";
-    }
-    nav.toggleAttribute("data-lf-compact", size === "compact");
-    const standing = new Set(kept);
-    for (const row of rows) if (!standing.has(row)) row.measured.shown = false;
-    const fitted = size;
-    const placing = kept.map((row) => ({
-      measured: row.measured,
-      ideal: (row.measured.position - this.#contentStart) * scale,
-      ...row[fitted],
-    }));
-    const labelHeight = placing.reduce((sum, label) => sum + label.height, 0);
-    const firstCenter = placing[0]?.center ?? 0;
-    const gap =
-      placing.length > 1
-        ? Math.max(
-            0,
-            Math.min(
-              preferredGap,
-              (track.height + firstCenter - labelHeight) / (placing.length - 1),
-            ),
-          )
-        : 0;
-    let prefix = 0;
-    const labels = placing.map((label) => {
-      const placed = { ...label, prefix };
-      prefix += label.height + gap;
-      return placed;
-    });
-    const occupiedHeight = Math.max(0, prefix - gap);
-    const blocks                                                          = [];
-    for (const label of labels) {
-      let block = {
-        labels: [label],
-        top: label.ideal - label.center - label.prefix,
-        count: 1,
-      };
-      let previous = blocks.at(-1);
-      while (previous && previous.top > block.top) {
-        blocks.pop();
-        const count = previous.count + block.count;
-        block = {
-          labels: [...previous.labels, ...block.labels],
-          top: (previous.top * previous.count + block.top * block.count) / count,
-          count,
-        };
-        previous = blocks.at(-1);
-      }
-      blocks.push(block);
-    }
-    const floor = -firstCenter;
-    const ceiling = track.height - occupiedHeight;
-    for (const block of blocks) {
-      const top = Math.max(floor, Math.min(ceiling, block.top));
-      for (const label of block.labels)
-        label.measured.mapPosition = top + label.prefix + label.center;
-    }
-  }
-
-  #mapPosition(position        ) {
-    const anchors                                                      = [];
-    for (const { shown, position: documentPosition, mapPosition } of this.#measured) {
-      if (!shown || mapPosition === undefined || !Number.isFinite(mapPosition))
-        continue;
-      if (anchors.at(-1)?.documentPosition === documentPosition) anchors.pop();
-      anchors.push({ documentPosition, mapPosition });
-    }
-    const [first, ...rest] = anchors;
-    if (!first) {
-      const total = Math.max(1, this.#contentEnd - this.#contentStart);
-      return (
-        Math.max(0, Math.min(1, (position - this.#contentStart) / total)) *
-        this.#mapHeight
-      );
-    }
-    if (position <= first.documentPosition) return first.mapPosition;
-    let previous = first;
-    for (const next of rest) {
-      if (position > next.documentPosition) {
-        previous = next;
-        continue;
-      }
-      const distance = Math.max(1, next.documentPosition - previous.documentPosition);
-      const progress = (position - previous.documentPosition) / distance;
-      return (
-        previous.mapPosition + progress * (next.mapPosition - previous.mapPosition)
-      );
-    }
-    const distance = Math.max(1, this.#contentEnd - previous.documentPosition);
-    const progress = Math.max(
-      0,
-      Math.min(1, (position - previous.documentPosition) / distance),
-    );
-    return previous.mapPosition + progress * (this.#mapHeight - previous.mapPosition);
-  }
-
-  #standLens() {
-    const lens = this.#lens;
-    const scroller = this.#scroller;
-    if (!scroller || !this.#measured.some(({ shown }) => shown)) {
-      this.#lensMotion?.animation.cancel();
-      this.#lensMotion = null;
-      keeps(lens, "style", "display: none;");
-      return;
-    }
-    const clear = landingInsets(scroller);
+  const standLens = (kept         , end        ) => {
+    motion?.cancel();
+    motion = undefined;
     const reach = scroller.scrollHeight - scroller.clientHeight;
-    const band = scroller.clientHeight - clear.top - clear.bottom;
-    const floor = Math.max(LENS_FLOOR, this.#mapHeight * 0.012);
-    const span = (scrolled        ) => {
-      const start = this.#mapPosition(scrolled + clear.top);
-      return {
-        start,
-        size: Math.max(start, this.#mapPosition(scrolled + clear.top + band)) - start,
-      };
+    if (!kept.length || reach > 0) lens.style.removeProperty("--lf-toc-lens");
+    if (!kept.length) return;
+    const map = [...kept, { top: end, at: box.clientHeight }];
+    const on = (top        ) => {
+      const next = leading(map.length, (index) => map[index] .top <= top);
+      const [a, b] = [map[next - 1], map[next]];
+      if (!a || !b) return (a ?? b) .at;
+      return a.at + ((top - a.top) / (b.top - a.top)) * (b.at - a.at);
     };
-    const transform = ({ start, size }                                 ) =>
-      `translateY(${layoutPx(start)}) scaleY(${atLayoutPrecision(Math.max(floor, size))})`;
+    const inset = landingInsets(scroller);
+    const band = scroller.clientHeight - inset.top - inset.bottom;
+    const pose = (scrolled        ) => {
+      const from = on(scrolled + inset.top);
+      const length = Math.max(14, on(scrolled + inset.top + band) - from);
+      return `translateY(${layoutPx(from)}) scaleY(${length})`;
+    };
     if (reach <= 0) {
-      this.#lensMotion?.animation.cancel();
-      this.#lensMotion = null;
-      keeps(lens, "style", `transform: ${transform(span(0))};`);
+      lens.style.setProperty("--lf-toc-lens", pose(0));
       return;
     }
-    const bends = [
-      this.#contentStart,
-      this.#contentEnd,
-      ...this.#measured.map(({ position }) => position),
-    ]
-      .flatMap((position) => [position - clear.top, position - clear.top - band])
-      .filter((scrolled) => scrolled > 0 && scrolled < reach);
-    const stops = [...new Set([0, reach, ...bends])].sort((a, b) => a - b);
-    const floored = stops.flatMap((scrolled, index) => {
-      const next = stops[index + 1];
-      if (next === undefined) return [scrolled];
-      const [from, to] = [span(scrolled).size, span(next).size];
-      if ((from - floor) * (to - floor) >= 0) return [scrolled];
-      return [scrolled, scrolled + ((floor - from) / (to - from)) * (next - scrolled)];
-    });
-    const frames = floored.map((scrolled) => ({
-      offset: scrolled / reach,
-      transform: transform(span(scrolled)),
-    }));
-    keeps(lens, "style", null);
-    if (this.#lensMotion) this.#lensMotion.effect.setKeyframes(frames);
-    else {
-      const effect = new KeyframeEffect(lens, frames, { fill: "both" });
-      const animation = new Animation(
-        effect,
-        new ScrollTimeline({ source: scroller, axis: "block" }),
-      );
-      this.#lensMotion = { effect, animation };
-      animation.play();
-    }
-  }
-}
-
-const sizeOf = (link             )       => ({
-  height: link.getBoundingClientRect().height,
-  center: parseFloat(getComputedStyle(link).lineHeight) / 2,
-});
-
-function documentTop(element         , scroller         , main         ) {
-  for (let at                 = element; at; at = at.parentElement) {
-    const box = at.getBoundingClientRect();
-    if (box.width || box.height) return box.top + scroller.scrollTop;
-    if (at === main) break;
-  }
-  return main.getBoundingClientRect().top + scroller.scrollTop;
-}
-
-// ---------------------------------------------------------------------------
-// Where the reader is
-// ---------------------------------------------------------------------------
-
-
-
-class Reading {
-  #report                           ;
-  #headings                              = [];
-  #places = new Map                ();
-  #observer                              = null;
-  #scroller                 = null;
-  #atEnd = false;
-  #current = -1;
-  #following                         = null;
-
-  constructor(report                           ) {
-    this.#report = report;
-  }
-
-  follow({
-    main,
-    headings,
-  }
-
-
-   ) {
-    this.#headings = headings;
-    const kept = new Set(headings);
-    for (const heading of this.#places.keys())
-      if (!kept.has(heading)) this.#places.delete(heading);
-    this.#following?.abort();
-    this.#following = new AbortController();
-    this.#scroller = main && scrollerFor(main);
-    if (!main || !this.#scroller) return;
-    const scroller = this.#scroller;
-    const signal = this.#following.signal;
-    const root = scroller === document.scrollingElement ? document : scroller;
-    root.addEventListener("scroll", this.#scrolled, {
-      passive: true,
-      signal,
-    });
-    const observe = () => {
-      this.#observer?.disconnect();
-      this.#observer = new IntersectionObserver((entries) => this.#heard(entries), {
-        root,
-        rootMargin: "0px 0px -50% 0px",
-        threshold: [0, 1],
-      });
-      for (const heading of headings) if (heading) this.#observer.observe(heading);
-    };
-    main.addEventListener("toggle", observe, { capture: true, signal });
-    main.addEventListener("lf-layout", observe, { signal });
-    // The observer reports a heading only when a frame finds it has crossed an edge of
-    // the window's top half, so a jump that carries it from below the window to above it
-    // in one frame reports nothing and leaves its place stale. Observing afresh once a
-    // scroll ends reads every heading's place.
-    root.addEventListener("scrollend", observe, { signal });
-    signal.addEventListener("abort", () => this.#observer?.disconnect());
-    observe();
-  }
-
-  close() {
-    this.#following?.abort();
-  }
-
-  #heard(entries                             ) {
-    const scrollTop = this.#scroller?.scrollTop ?? 0;
-    for (const entry of entries) {
-      const box = entry.boundingClientRect;
-      const half = entry.rootBounds ?? { top: 0 };
-      const shown = Boolean(box.width || box.height) && entry.target.checkVisibility();
-      const above = box.top < half.top - 2;
-      this.#places.set(entry.target, {
-        shown,
-        top: box.top - half.top + scrollTop,
-        above,
-        inHalf: entry.isIntersecting && !above,
-      });
-    }
-    this.#decide();
-  }
-
-  #end() {
-    const scroller = this.#scroller;
-    return Boolean(
-      scroller &&
-      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2,
+    const bends = map.flatMap(({ top }) => [top - inset.top, top - inset.top - band]);
+    const stops = [0, ...bends.filter((at) => at > 0 && at < reach), reach];
+    const frames = stops
+      .sort((a, b) => a - b)
+      .map((at) => ({ offset: at / reach, transform: pose(at) }));
+    motion = new Animation(
+      new KeyframeEffect(lens, frames, { fill: "both" }),
+      new ScrollTimeline({ source: scroller, axis: "block" }),
     );
-  }
-
-  #scrolled = () => {
-    if (this.#end() !== this.#atEnd) this.#decide();
+    motion.play();
   };
 
-  #decide() {
-    this.#atEnd = this.#end();
-    const placed = this.#headings.map((heading, index) => ({
-      index,
-      place: heading ? this.#places.get(heading) : undefined,
-    }));
-    const shown = placed.filter(({ place }) => place?.shown);
-    const inHalf = shown.filter(({ place }) => place?.inHalf);
-    const [first] = inHalf;
-    const current = this.#atEnd
-      ? (shown.at(-1)?.index ?? 0)
-      : first
-        ? inHalf
-            .filter(({ place }) => Math.abs(place .top - first.place .top) < 1)
-            .at(-1) .index
-        : (shown.filter(({ place }) => place?.above).at(-1)?.index ?? 0);
-    if (current === this.#current) return;
-    this.#current = current;
-    this.#report(current);
-  }
+  const measure = () => {
+    if (!starts.every((start) => start.isConnected)) return again();
+    const zero = scroller.scrollTop - (root ? 0 : scroller.getBoundingClientRect().top);
+    const topOf = (node         ) =>
+      node === scroller ? 0 : node.getBoundingClientRect().top + zero;
+    let top = -Infinity;
+    shown = starts.flatMap((start, row) => {
+      if (start !== main && !start.checkVisibility()) return [];
+      top = Math.max(top, topOf(start));
+      return [{ row, top, at: 0 }];
+    });
+    const mapped = getComputedStyle(lens).display !== "none";
+    let off           = [];
+    if (mapped) {
+      const foot = parseFloat(getComputedStyle(main).paddingBottom);
+      const end = Math.max(topOf(main) + main.scrollHeight - foot, top + 1);
+      const kept = shown.length ? fit(box, links, shown, end) : [];
+      kept.forEach(({ row, at }, index) => {
+        const { style } = links[row] .parentElement ;
+        const reach = (kept[index + 1]?.at ?? box.clientHeight) - at;
+        style.setProperty("--lf-toc-at", layoutPx(at));
+        style.setProperty("--lf-toc-reach", layoutPx(Math.max(0, reach)));
+      });
+      standLens(kept, end);
+      const on = new Set(kept.map(({ row }) => row));
+      off = links.flatMap((_, row) => (on.has(row) ? [] : [row]));
+    }
+    const now = `${mapped} ${off}`;
+    if (now !== fitted) tell(TocMessage.Fitted({ mapped, off }));
+    fitted = now;
+    read();
+  };
+
+  const soon = () => {
+    cancelRender(frame);
+    frame = nextRender(measure);
+  };
+  const heard = new AbortController();
+  const { signal } = heard;
+  const sizes = sizeObserver(measure);
+  const held = main === scroller ? main.children : [main];
+  // Observing a box delivers its size, which is the first measurement. One made before
+  // the page is presented is made again on the page as its record leaves it.
+  for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
+  void afterPresentation(() => signal.aborted || !fitted || measure());
+  (root ? document : scroller).addEventListener("scroll", read, {
+    passive: true,
+    signal,
+  });
+  for (const change of ["toggle", "lf-layout"])
+    main.addEventListener(change, soon, { capture: true, signal });
+  addEventListener("resize", soon, { signal });
+  return () => {
+    heard.abort();
+    cancelRender(frame);
+    sizes.disconnect();
+    motion?.cancel();
+  };
 }
-
-// ---------------------------------------------------------------------------
-// The component
-// ---------------------------------------------------------------------------
-
-const TocProps = Schema.Struct({
-  ...widgetProps,
-});
-
-const TocModel = Schema.Struct({
-  open: Schema.Boolean,
-  openForFocus: Schema.Boolean,
-  current: Schema.Number,
-  offMap: Schema.Array(Schema.Number),
-});
 
 export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
-  Fitted: { offMap: Schema.Array(Schema.Number) },
+  Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
+  Entered: {},
+  Left: {},
   Folded: { open: Schema.Boolean },
-  FocusedList: {},
-  BlurredList: {},
-  SelectedUnided: { index: Schema.Number },
+  Chose: { row: Schema.Number },
 });
 
+const keyArgs = { id: Schema.String, maxLevel: Schema.Number };
 
-// The contents' own `<lf-toc>` and map parts, from which its outline is resolved.
-const TocRoot = Renderer.ref             ("Toc.root");
-const NavRef = Html.ref("Toc.nav", "nav");
-const RowsRef = Html.ref("Toc.rows", "div");
-const MarkersRef = Html.ref("Toc.markers", "div");
-const LensRef = Html.ref("Toc.lens", "span");
+export const FollowPage = Mount.makeStream(
+  "Toc.FollowPage",
+  { args: keyArgs },
+  (box             , initial, changes) =>
+    Stream.callback                                                          ((queue) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        let { id, maxLevel }      = initial;
+        let stop = () => {};
+        yield* Effect.addFinalizer(() => Effect.sync(() => stop()));
+        const start = (cause        ) => {
+          stop();
+          registry.set(drawing, cause);
+          stop = follow(
+            box,
+            registry.get(drawnAtom({ id, maxLevel })),
+            (message) => Queue.offerUnsafe(queue, message),
+            () => start({}),
+          );
+        };
+        yield* Stream.runForEach(
+          Stream.merge(
+            changes,
+            Stream.fromEventListener       (document, "lf-page-interface"),
+          ),
+          (next) =>
+            Effect.sync(() => {
+              if (!(next instanceof Event)) ({ id, maxLevel } = next);
+              start(next);
+            }),
+        );
+      }),
+    ),
+);
 
-const maxLevelOf = (attrs                                              )         =>
-  Number(attrs?.["max-level"] ?? 6) || 6;
-
-/** Scroll to an un-ided heading/destination inside `main` by section index, revealing
- *  any closed `<details>` or `hidden="until-found"` folds along the way. */
-export const ScrollToSection = Command.make(
-  "ScrollToSection",
-  { args: { index: Schema.Number, maxLevel: Schema.Number } },
-  ({ index, maxLevel }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(TocRoot));
-      const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
-      if (!host || Option.isNone(registry)) return Component.noop;
-      const { scope, sections } = registry.value.get(
-        TocSourceOutline({ tocId: host.id, maxLevel }),
-      );
-      const resolved = resolveDomFromSource(host, scope, sections);
-      const section = resolved.sections[index];
-      const target = section?.destination ?? section?.heading ?? resolved.main;
+/** Go to a section with no address, opening the folds around it. */
+const GoToSection = Command.make(
+  "Toc.GoToSection",
+  { args: { ...keyArgs, row: Schema.Number } },
+  ({ row, id, maxLevel }) =>
+    Effect.sync(() => {
+      const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
-      for (let at                 = target; at; at = at.parentElement) {
+      history.pushState(null, "");
+      for (let at                 = target; at; at = at.parentElement)
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
-        if (at.getAttribute("hidden") === "until-found") {
+        else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-        }
-      }
       scrollIntoView(target, { block: "start" });
       focusDestination(target, "move");
       return Component.noop;
     }),
 );
 
-// Cohesive outline Mount on `<lf-toc>`: resolves the DOM outline on row or page
-// changes, fits the proportional map spine, and tracks the reader's current section.
-export const FollowOutline = Mount.makeStream(
-  "FollowOutline",
-  {
-    args: {
-      maxLevel: Schema.Number,
-      hrefs: Schema.Array(Schema.NullOr(Schema.String)),
-      depths: Schema.Array(Schema.Number),
-      keys: Schema.Array(Schema.String),
-    },
-  },
-  (host             , initial, changes) =>
-    Stream.callback                              ((queue) =>
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
-        const nav = Option.getOrNull(yield* refs.lookup(NavRef));
-        const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
-        const markers = Option.getOrNull(yield* refs.lookup(MarkersRef));
-        const lens = Option.getOrNull(yield* refs.lookup(LensRef));
-        const map =
-          rows && markers && lens && nav
-            ? new MapFit(rows, { markers, lens, nav }, (offMap) =>
-                Queue.offerUnsafe(queue, TocMessage.Fitted({ offMap })),
-              )
-            : null;
-        const reading = new Reading((current) =>
-          Queue.offerUnsafe(queue, TocMessage.Read({ current })),
-        );
-        const controller = new AbortController();
-        const { signal } = controller;
-        if (rows && nav) {
-          rows.addEventListener(
-            "focusin",
-            () => Queue.offerUnsafe(queue, TocMessage.FocusedList()),
-            { signal },
-          );
-          rows.addEventListener(
-            "focusout",
-            (event) => {
-              if (
-                event.relatedTarget instanceof Node &&
-                rows.contains(event.relatedTarget)
-              )
-                return;
-              const summary = nav.querySelector(":scope > details > summary");
-              if (summary && getComputedStyle(summary).display === "none")
-                Queue.offerUnsafe(queue, TocMessage.BlurredList());
-            },
-            { signal },
-          );
-        }
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            controller.abort();
-            map?.close();
-            reading.close();
-          }),
-        );
-        let latestMax = initial.maxLevel;
-        yield* Stream.runForEach(readings(changes), (next) =>
-          Effect.sync(() => {
-            if (
-              next &&
-              typeof next === "object" &&
-              "maxLevel" in next &&
-              typeof next.maxLevel === "number"
-            )
-              latestMax = next.maxLevel;
-            if (Option.isNone(registry)) return;
-            const { scope, sections } = registry.value.get(
-              TocSourceOutline({ tocId: host.id, maxLevel: latestMax }),
-            );
-            const resolved = resolveDomFromSource(host, scope, sections);
-            map?.follow({
-              main: resolved.main,
-              destinations: resolved.sections.map(({ destination }) => destination),
-              depths: resolved.sections.map(({ depth }) => depth),
-            });
-            reading.follow({
-              main: resolved.main,
-              headings: resolved.sections.map(({ heading }) => heading),
-            });
-            registry.value.update(tocDomRevision, (n) => n + 1);
-          }),
-        );
-      }),
-    ),
-);
+const props = Schema.Struct(widgetProps);
+const keyOf = ({ id = "", attrs }                   )      => ({
+  id,
+  maxLevel: Number(attrs?.["max-level"] ?? 6),
+});
 
-const markKind = (marks               ) =>
-  marks.onMe ? "on-me" : marks.threads ? "thread" : undefined;
-
-const matchKind = (marks               ) =>
-  marks.activeMatch ? "active" : marks.matches ? "match" : undefined;
-
-function standingMarks(
-  rows                ,
-  search                ,
-  offMap                     ,
-)                  {
-  const marks = rows.map(() => ({ ...NO_STANDING_MARKS }));
-  let standing = 0;
-  rows.forEach((row, index) => {
-    if (!offMap.has(index)) standing = index;
-    const held = marks[standing] ;
-    held.threads += row.marks.threads;
-    held.onMe += row.marks.onMe;
-    held.changes += row.marks.changes;
-    if (search.open) {
-      held.matches += search.counts[index] ?? 0;
-      if (search.active === index) held.activeMatch = true;
-    }
-  });
-  return marks;
-}
+const marksWords = ({ matches, onMe, threads, changes }       ) =>
+  [
+    matches && counted(matches, "match", "matches"),
+    onMe && `${onMe} waiting on me`,
+    threads && counted(threads, "thread"),
+    changes && counted(changes, "change"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 export const Toc = Html.component({
   name: "Toc",
-  props: TocProps,
-  model: TocModel,
+  props,
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    held: Schema.Boolean,
+    current: Schema.Number,
+    mapped: Schema.Boolean,
+    off: Schema.Array(Schema.Number),
+  }),
   message: TocMessage,
-  reads: {
-    outline: {
-      provider: TocOutlineAtom,
-      select: (_model, props) => tocKeyFor(props),
-    },
-    search: {
-      provider: TocSearch,
-      select: (_model, props) => tocKeyFor(props),
-    },
-  },
+  reads: { rows: { provider: TocRows, select: (_model, props) => keyOf(props) } },
 }).make({
-  init: ($) => {
-    const authoredOpen = Object.hasOwn($.props.attrs ?? {}, "open");
-    const kept = $.props.kept?.fold;
-    const fold = kept === "open" || kept === "closed" ? kept : "";
-    return {
-      open: fold ? fold === "open" : authoredOpen,
-      openForFocus: false,
-      current: 0,
-      offMap: [],
-    };
-  },
+  init: ({ props: { attrs, kept } }) => ({
+    open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
+    held: false,
+    current: 0,
+    mapped: false,
+    off: [],
+  }),
   update: {
     Read: ($, { current }) => $.evolve({ current }),
-    Fitted: ($, { offMap }) => $.evolve({ offMap }),
-    FocusedList: ($) =>
-      $.model.open ? $ : $.evolve({ open: true, openForFocus: true }),
-    BlurredList: ($) =>
-      $.model.openForFocus ? $.evolve({ open: false, openForFocus: false }) : $,
-    Folded: ($, { open }) => {
-      if (open === $.model.open) return $;
-      const authoredOpen = Object.hasOwn($.props.attrs ?? {}, "open");
-      const fold = open === authoredOpen ? "" : open ? "open" : "closed";
-      const id = $.props.id ?? $.props.attrs?.id ?? "";
-      const next = $.evolve({ open, openForFocus: false });
-      return id
-        ? next.run(
-            Kept.set({ id, name: "fold", scope: $.props.scope }, fold || undefined),
-          )
-        : next;
-    },
-    SelectedUnided: ($, { index }) =>
-      $.run(ScrollToSection.make({ index, maxLevel: maxLevelOf($.props.attrs) })),
+    Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
+    // Focus entering the map opens the list, so a window narrowed around it keeps it.
+    Entered: ($) => $.evolve({ held: true }),
+    Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
+    Folded: ($, { open }) =>
+      open === ($.model.open || $.model.held)
+        ? $
+        : $.evolve({ open, held: false }).run(
+            Kept.set(
+              { id: keyOf($.props).id, name: "fold", scope: $.props.scope },
+              open ? "open" : "closed",
+            ),
+          ),
+    Chose: ($, { row }) => $.run(GoToSection.make({ ...keyOf($.props), row })),
   },
   view: (h, model) => {
-    const maxLevel = maxLevelOf(h.props.attrs);
-    const rows = h.reads.outline.rows;
-    const offMap = new Set(model.offMap);
-    const marks = standingMarks(rows, h.reads.search, offMap);
-    let current = rows.length ? Math.min(model.current, rows.length - 1) : -1;
-    while (current > 0 && offMap.has(current)) current--;
-    const first = marks[0] ?? NO_STANDING_MARKS;
-    const changed = (held               ) => (held.changes ? "" : undefined);
-    const markView = (held               ) =>
-      markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
-    const firstWords = marksWords(first);
-    // The toggle shows these marks, and says them, only while its outline is open
-    // (toc.css).
-    const toggleAttributes = {
-      "data-lf-gen": "1",
-      "data-lf-said": "",
-      "data-lf-toc-changed": changed(first),
-      "data-lf-toc-match": matchKind(first),
-      "data-lf-toc-mark": markKind(first),
-    };
-    const link = (row     , index        ) => {
-      const base = h.a
+    const { rows } = h.reads;
+    const off = new Set(model.off);
+    let standing = 0;
+    let current = 0;
+    const marks = rows.map(() => NOTHING);
+    rows.forEach((row, index) => {
+      if (!off.has(index)) standing = index;
+      if (index === model.current) current = standing;
+      marks[standing] = plus(marks[standing] , row.marks);
+    });
+    const item = ({ key, label, href, depth }     , index        ) => {
+      const held = marks[index] ;
+      const link = h.a
         .class("lf-toc-link")
-        .attr("href", row.href ?? "#")
-        .attr("aria-current", index === current ? "location" : undefined);
-      return tooltip(
-        h,
-        (row.href === null
-          ? base.on("click", () => TocMessage.SelectedUnided({ index }), {
-              preventDefault: "always",
-            })
-          : base
-        ).children(drawInline(h, row.label)),
-        // What its marks stand for. The row's words already name the place it opens.
-        {
-          key: `row:${row.key}`,
-          side: "inline-end",
-          detail: [marksWords(marks[index] )],
-        },
-      );
-    };
-    const [start, ...items] = rows;
-    return drawRoot(h, (root) =>
-      root
-        .ref(TocRoot)
-        .attr("data-lf-toc-empty", rows.length ? undefined : "")
-        .onMount(
-          FollowOutline({
-            maxLevel,
-            hrefs: rows.map((row) => row.href),
-            depths: rows.map((row) => row.depth),
-            keys: rows.map((row) => row.key),
-          }),
+        .attr("href", href ?? "#")
+        .attr("aria-current", index === current ? "location" : undefined)
+        .attr("data-lf-toc-on", off.has(index) ? undefined : "");
+      return h.li
+        .key(key)
+        .class(index ? "" : "lf-toc-start")
+        .attr("data-lf-depth", String(depth))
+        .attr("data-lf-toc-off", off.has(index) ? "" : undefined)
+        .style({ "--lf-toc-depth": String(depth) })
+        .attr(
+          "data-lf-toc-mark",
+          held.onMe ? "on-me" : held.threads ? "thread" : undefined,
+        )
+        .attr("data-lf-toc-changed", held.changes ? "" : undefined)
+        .attr(
+          "data-lf-toc-match",
+          held.active ? "active" : held.matches ? "match" : undefined,
         )
         .children(
-          h.nav
-            .ref(NavRef)
-            .class("lf-toc-nav lf-ui")
-            .attr("aria-label", "On this page")
-            .attr("data-lf-gen", "1")
-            .children(
-              h.details
-                .class("lf-toc-disclosure")
-                .open(model.open)
-                .on("toggle", ({ open }) => TocMessage.Folded({ open }))
-                .children(
-                  h.summary
-                    .class("lf-toc-toggle lf-label lf-disclosure-marker")
-                    .attrs(toggleAttributes)
-                    .children(
-                      "On this page",
-                      markView(first),
-                      // What stands before the first section, said where the mark stands.
-                      firstWords
-                        ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
-                        : null,
-                    ),
-                  h.div
-                    .ref(RowsRef)
-                    .class("lf-toc-rows")
-                    .children(
-                      h.span
-                        .ref(LensRef)
-                        .class("lf-toc-window")
-                        .attr("aria-hidden", "true"),
-                      h.div
-                        .ref(MarkersRef)
-                        .class("lf-toc-markers")
-                        .attr("aria-hidden", "true")
-                        .children(
-                          rows.map((row, index) =>
-                            h.span
-                              .class("lf-toc-marker")
-                              .attr("data-lf-depth", String(row.depth))
-                              .attr("data-lf-toc-changed", changed(marks[index] ))
-                              .attr("data-lf-toc-match", matchKind(marks[index] ))
-                              .attr("data-lf-toc-mark", markKind(marks[index] ))
-                              .attr(
-                                "data-lf-current",
-                                index === current ? "" : undefined,
-                              ),
-                          ),
-                        ),
-                      h.div.class("lf-toc-labels").children(
-                        start
-                          ? h.div
-                              .class("lf-toc-start")
-                              .attr("data-lf-depth", "0")
-                              .attr("data-lf-toc-changed", changed(first))
-                              .attr("data-lf-toc-match", matchKind(first))
-                              .attr("data-lf-toc-mark", markKind(first))
-                              .children(link(start, 0), markView(first))
-                          : null,
-                        h.ol.children(
-                          items.map((row, at) =>
-                            h.li
-                              .key(row.key)
-                              .attr("data-lf-depth", String(row.depth))
-                              .attr("data-lf-toc-changed", changed(marks[at + 1] ))
-                              .attr("data-lf-toc-match", matchKind(marks[at + 1] ))
-                              .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
-                              .children(link(row, at + 1), markView(marks[at + 1] )),
-                          ),
-                        ),
-                      ),
-                    ),
-                ),
-            ),
-        ),
+          tooltip(
+            h,
+            (href
+              ? link
+              : link.on("click", () => TocMessage.Chose({ row: index }), {
+                  preventDefault: "always",
+                })
+            ).children(drawInline(h, label)),
+            { key: `row:${key}`, side: "inline-end", detail: [marksWords(held)] },
+          ),
+          h.span.class("lf-toc-marker").attr("aria-hidden", "true"),
+        );
+    };
+    return drawRoot(h, (root) =>
+      root.attr("data-lf-toc-empty", rows.length ? undefined : "").children(
+        h.nav
+          .class("lf-toc-nav lf-ui")
+          .attr("aria-label", "On this page")
+          .attr("data-lf-gen", "1")
+          .children(
+            h.details
+              .class("lf-toc-disclosure")
+              .open(model.open || model.held)
+              .on("toggle", ({ open }) => TocMessage.Folded({ open }))
+              .children(
+                h.summary
+                  .class("lf-toc-toggle lf-label lf-disclosure-marker")
+                  .attrs({ "data-lf-gen": "1", "data-lf-said": "" })
+                  .children("On this page"),
+                h.div
+                  .class("lf-toc-rows")
+                  .on("focusin", () => TocMessage.Entered())
+                  .on("focusout", ({ within }) =>
+                    within ? undefined : TocMessage.Left(),
+                  )
+                  .onMount(FollowPage(keyOf(h.props)))
+                  .children(
+                    h.span.class("lf-toc-window").attr("aria-hidden", "true"),
+                    h.ol.children(rows.map(item)),
+                  ),
+              ),
+          ),
+      ),
     );
   },
 });
 
-export default defineWidget("lf-toc", Toc, {
-  kept: ["fold"],
-});
+export default defineWidget("lf-toc", Toc, { kept: ["fold"] });

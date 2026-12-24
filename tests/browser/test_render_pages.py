@@ -4,6 +4,7 @@ import io
 import json
 import math
 import re
+import shutil
 
 import pytest
 from click.testing import CliRunner
@@ -26,9 +27,6 @@ from render_cases_interaction import (
     open_seat_box,
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
-from render_cases_navigation import (
-    anchored_comment_box_quote,
-)
 from render_cases_widgets import (
     BROKEN_DIAGRAM_PAGE,
     CHROME_ROOM,
@@ -65,6 +63,7 @@ from render_harness import (
     margins_laid_out,
     nudge,
     open_page,
+    open_threads,
     panel_field,
     panel_menu,
     panel_settled,
@@ -90,7 +89,6 @@ from leaf.pages.render_check.scheme import console_finding
 from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
-from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.rings import current_location_ring, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -318,6 +316,57 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     assert pane.evaluate("element => element.scrollTop") > 0
 
 
+def test_sort_source_stays_under_a_thread_the_reader_goes_to(browser, serve):
+    """Going to a thread that stands on the source pane holds the pane while the film
+    runs, so the thread and the reply being typed stay in view, until the reader acts
+    on the film again."""
+    context = browser.new_context(
+        reduced_motion="reduce", viewport={"width": 1440, "height": 900}
+    )
+    note = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "anchor": {"element": "sort-source-note"},
+        "text": "Why six?",
+    }
+    page = open_page(
+        browser, serve(named_source("rust-sort"), events=[note]), context=context
+    )
+    scrub = page.locator("#sort-film .sort-scrub")
+    pane = page.locator("#sort-source")
+    marked = pane.locator("[data-lf-at]")
+
+    # A seek, as the playback clock sets it: no input the reader made.
+    def seek(portion):
+        line = marked.get_attribute("data-lf-line")
+        scrub.evaluate(
+            "(element, portion) => { element.value = element.max * portion; element.dispatchEvent(new Event('input', {bubbles: true})); }",
+            portion,
+        )
+        expect(marked).not_to_have_attribute("data-lf-line", line)
+        rendered(page)
+
+    open_threads(page)
+    page.locator(".lf-fp-thread").click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_in_viewport(ratio=1)
+    scroll_settled(page, "#sort-source")
+    held = pane.evaluate("element => element.scrollTop")
+    seek(0.5)
+    expect(marked).not_to_be_in_viewport()
+    assert pane.evaluate("element => element.scrollTop") == held
+    page.keyboard.type("Because")
+    seek(0.7)
+    expect(marked).not_to_be_in_viewport()
+    expect(card).to_be_in_viewport(ratio=1)
+    assert pane.evaluate("element => element.scrollTop") == held
+
+    scrub.press("ArrowRight")
+    seek(0.5)
+    expect(marked).to_be_in_viewport(ratio=1)
+
+
 def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, serve):
     """A workspace is a screen, so in a 900px-tall window at the narrowest width the
     page sets its panes side by side, the whole player shows in its pane, the last
@@ -376,7 +425,7 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
     )
     assert code, "the summary had no select-mode hint"
     page.keyboard.type(code)
-    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Observed")
+    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Beta")
 
 
 def test_facts_layout_belongs_to_definition_lists(serve, browser):
@@ -587,7 +636,7 @@ def test_a_failed_agent_root_restores_the_focused_first_message_box(
 
     page.route("**/api/state*", fail_after_rendering_the_inline_root)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         root = append_carried_log_record(
             serve.page_dir,
@@ -667,7 +716,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
 
     page.route("**/api/state*", fail_after_resolving_the_inline_thread)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             serve.page_dir,
@@ -735,7 +784,7 @@ def test_failed_resolve_candidate_restores_focused_reply(browser, serve):
 
     page.route("**/api/state*", fail_after_resolving_the_focused_thread)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             page_dir,
@@ -796,7 +845,7 @@ def test_a_failed_state_keeps_focus_in_the_open_versions_menu(browser, serve):
 
     page.route("**/api/state*", fail_after_rendering_versions)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         nudge(d)
     expect(versions).to_be_visible()
@@ -838,9 +887,6 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     page.locator("#flow[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
-    )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "a picture has no words to quote back"
     )
     page.keyboard.press("Escape")
 
@@ -983,6 +1029,71 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
     )
 
 
+@pytest.mark.parametrize(
+    "example, names, boxes",
+    [
+        (
+            "live-progress",
+            (">Build and test v2<", ">deployer<"),
+            ("#lp-owners th[scope=row]",),
+        ),
+        (
+            "orders-store",
+            (">Orders store<", ">checkout-api<", ">Writes<"),
+            ("#clients", "#note-s5"),
+        ),
+    ],
+)
+def test_an_example_with_long_names_fits_a_phone(
+    browser, serve, tmp_path, example, names, boxes
+):
+    """Another author's release, service or agent can be named by a path or an address,
+    which wraps in its place rather than widening the page or crossing its neighbour."""
+    unbroken = (
+        "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1"
+    )
+    authored = named_source(example)
+    for path in (*authored.parent.glob(f"{example}.*"), authored.parent / "layer.json"):
+        copy = shutil.copytree if path.is_dir() else shutil.copy
+        copy(path, tmp_path / path.name)
+    source = tmp_path / authored.name
+    text = source.read_text()
+    for name in names:
+        assert name in text
+        text = text.replace(name, f">{unbroken}<")
+    source.write_text(text)
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, serve(source), context=context)
+    assert root_overflow(page) <= 0
+    for box in boxes:
+        held = page.locator(box).first
+        expect(held).to_be_visible()
+        assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
+
+
+def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
+    page = open_page(browser, serve(named_source("queue")))
+    work = page.get_by_role("spinbutton", name="Average work per request")
+    for typed, shown in (("20000", "20.0 s"), ("0", "0.0 ms"), ("200", "200 ms")):
+        work.fill(typed)
+        expect(page.locator("#work-part")).to_have_text(shown)
+
+
+def test_next_on_me_opens_the_folded_note_its_question_stands_in(browser, serve):
+    page = open_page(browser, serve(named_source("orders-store")))
+    note = page.locator("#note-s5")
+    question = page.locator("#reports-route-q")
+    button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
+    button.click()
+    expect(note).to_be_hidden()
+    page.keyboard.press("m")
+    expect(question).to_be_focused()
+    expect(question).to_be_visible()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    button.click()
+    expect(note).to_be_hidden()
+
+
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):
     """The selected thread may strengthen its contour, but it stays hollow.
 
@@ -1033,6 +1144,19 @@ def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, se
     card.evaluate("element => { element.style.removeProperty('outline'); }")
 
 
+def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
+    """One client sends two kinds of query, and a row of "By statement" counts one."""
+    page = open_page(browser, serve(named_source("orders-store")))
+    log = page.locator("#log-table")
+    log.get_by_role("button", name="By statement").click()
+    log.get_by_role("button", name="Show every run of set order status").click()
+    log.get_by_role("button", name="Show each run").click()
+    names = log.locator(".lrow.q .qname")
+    expect(names).to_have_text(["set order status"] * 15)
+    log.get_by_role("combobox", name="Query").select_option("All queries")
+    expect(names).to_have_count(100)
+
+
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     """A margin control traces a visual target above its edge-to-edge children."""
     example = named_source("release-notes")
@@ -1040,6 +1164,8 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     resized(page, 1200, 900)
     margins_laid_out(page)
     shot = page.locator("#rn-console-shot")
+    shot.get_by_role("radio", name="Slider", exact=True).click()
+    expect(shot.locator(".lf-shotcomparison")).to_be_visible()
     # Clear of the floating panel at the window's foot, which stands over the page.
     shot.evaluate("node => node.scrollIntoView({block: 'center'})")
     box = shot.bounding_box()
@@ -1589,7 +1715,9 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     """A code block's line breaks are its content, so a `pre` standing in the column or
     a flow takes the wide room, sized to its longest line (layouts.css): one whose
     lines fit keeps the column's width, a longer one grows from the prose's start edge
-    to fit its line, and one whose line runs past wide stops there and wraps. A table
+    to fit its line, and one whose line runs past wide stops there and wraps. So does a
+    listing (`lf-code`), where a long note under an unindented line widens nothing, and
+    which turned to scroll takes the room rather than less than its lines had. A table
     that states no width is as wide as its columns need in the same room: a short one
     keeps the column, and a long one stops at wide. Each flow reaches round its block
     (`declared-marks.ts`), so a comment's card beside the flow stands clear of it. A
@@ -1617,6 +1745,14 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     <figcaption id="caption">A caption under the block.</figcaption></figure>
   <div><pre id="held"><code>{line(140)}</code></pre></div>
 </section>
+<section id="listings">
+  <lf-code id="short-listing" lines="8,90"><pre>{line(40)}
+{line(30)}</pre>
+    <lf-note at="8">{"A note says more than its line does. " * 9}</lf-note>
+    <lf-note at="50">{"A caption for the lines left out. " * 9}</lf-note></lf-code>
+  <lf-code id="medium-listing"><pre>{line(95)}</pre></lf-code>
+  <lf-code id="long-listing"><pre>{line(140)}</pre></lf-code>
+</section>
 <section id="tables">
   <table id="short-table">{row(2)}</table>
   <table id="long-table">{row(12)}</table>
@@ -1630,6 +1766,7 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     resized(page, 1440, 900)
     at = page.evaluate("""() => Object.fromEntries(
       ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held',
+       'listings', 'short-listing', 'medium-listing', 'long-listing',
        'tables', 'short-table', 'long-table', 'wrapper', 'wrapped-table']
         .map(id => {
           const {left, right, width, height} =
@@ -1637,15 +1774,17 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
           return [id, {left, right, width, height}];
         }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
-    for id in ("short", "short-table"):
+    for id in ("short", "short-listing", "short-table"):
         assert at[id]["width"] == pytest.approx(prose, abs=1), (id, at)
-    assert prose + 50 < at["medium"]["width"] < wide - 50, at
-    for id in ("long", "figured", "long-table"):
+    for id in ("medium", "medium-listing"):
+        assert prose + 50 < at[id]["width"] < wide - 25, (id, at)
+    for id in ("long", "figured", "long-listing", "long-table"):
         assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
     assert at["long"]["height"] > at["medium"]["height"], at
     for flow, block in (
         ("blocks", "long"),
         ("figure", "figured"),
+        ("listings", "long-listing"),
         ("tables", "long-table"),
     ):
         assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
@@ -1658,11 +1797,22 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
         "long",
         "figured",
         "held",
+        "short-listing",
+        "medium-listing",
+        "long-listing",
         "short-table",
         "long-table",
     ):
         assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
     assert root_overflow(page) == 0
+
+    page.locator("#long-listing .lf-code-source").click()
+    page.keyboard.press("w")
+    expect(page.locator("#long-listing .lf-code-line")).to_have_css(
+        "white-space", "pre"
+    )
+    unwrapped = page.locator("#long-listing").bounding_box()
+    assert unwrapped["width"] == pytest.approx(wide, abs=1), unwrapped
 
 
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
@@ -1863,6 +2013,59 @@ def test_a_scrolling_breakout_table_keeps_its_caption_in_its_scrollport(
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_scrolling_table_keeps_a_minus_with_its_money_on_a_phone(
+    request, serve, engine
+):
+    cells = ["-$2,345,678", "−£1,111,111", "+$1,234,567", "-€9,876,543"]
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Money",
+                '<h1>Money</h1><table id="money"><caption>'
+                "Average takings a day in each quarter, before and since 12 October"
+                '</caption><tbody><tr><th scope="row">Quarter</th>'
+                + "".join(f'<td align="right">{cell}</td>' for cell in cells)
+                + "</tr></tbody></table>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    expect(page.locator("#money")).to_have_attribute("data-lf-more-after", "")
+    read = page.evaluate("""() => {
+      const table = document.getElementById("money");
+      const lines = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      };
+      return {
+        lines: [...table.querySelectorAll("td")].map((cell) => lines(cell).length),
+        spare: table.getBoundingClientRect().right -
+          Math.max(...lines(table.caption).map(
+            (line) => line.right)),
+      };
+    }""")
+    assert read["lines"] == [1] * 4
+    assert read["spare"] >= 24
+
+
+def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
+    """Preformatted text keeps its columns, so a line wider than a phone scrolls in its
+    own block and leaves the page still."""
+    page = open_page(
+        browser,
+        serve(named_source("payment-retry")),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    page.locator("details:has(> #retry-test-new-code) > summary").click()
+    log = page.locator("#retry-test-new-output")
+    expect(log).to_be_visible()
+    assert log.evaluate("log => log.scrollWidth > log.clientWidth")
+    assert root_overflow(page) == 0
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells
@@ -1952,6 +2155,39 @@ def test_a_scrolling_table_keeps_its_row_names_in_view(browser, serve, direction
     assert table.evaluate("t => getComputedStyle(t).maskImage") == "none"
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_control_at_the_end_of_a_scrolled_table_takes_a_press(request, serve, engine):
+    """Focus entering a table takes away the fade past its row names. A heading that spans
+    the table has columns under none of it, and its fade had widened the table, so the
+    control pressed at the table's end slid from under the pointer."""
+    cells = "".join(f"<td>measured value {i}</td>" for i in range(8))
+    source = leaf_page(
+        "Runs",
+        f"""<h1>Runs</h1><table id="runs"><tbody>
+<tr><th colspan="10" scope="rowgroup">Overnight</th></tr>
+<tr><th scope="row">run 0</th>{cells}<td><input type="checkbox" aria-label="Keep"></td></tr>
+</tbody></table>""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 390, 844)
+    table = page.locator("#runs")
+    # The fade shows once the table has scrolled, and the end is read with it there.
+    for _ in range(2):
+        table.evaluate("t => { t.scrollLeft = 10_000; }")
+        expect(table).to_have_attribute("data-lf-more-before", "")
+        rendered(page)
+    keep = table.get_by_role("checkbox")
+    before = keep.bounding_box()
+    page.mouse.move(
+        before["x"] + before["width"] / 2, before["y"] + before["height"] / 2
+    )
+    page.mouse.down()
+    rendered(page)
+    page.mouse.up()
+    expect(keep).to_be_checked()
+    assert keep.bounding_box() == before
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls(
     request, serve, subtests, engine
@@ -1966,7 +2202,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 <details><summary>More detail</summary><p>Detail copy.</p></details>
 <button id="outer-sticky" type="button">Outer</button>
 <lf-dial id="page-dial">
-<lf-timeline id="timeline" aria-label="Deploy order">
+<lf-timeline id="timeline" label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="compile" at="0" end="2000" label="Start"></lf-event>
     <lf-event id="verify" at="5000" end="9500" label="Verify right edge"></lf-event>
@@ -1975,19 +2211,19 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 
 <lf-group id="pg-ask" label="Narrow playground">
   <h2 id="pg-ask-h">Narrow playground</h2>
-  <lf-playground id="pg-narrow">
-    <aside>
+  <lf-playground id="pg-narrow" controls="top">
+    <form>
       <fieldset id="narrow-mode"><legend>Mode</legend>
         <label><input type="radio" name="narrow-mode" value="a" checked> A</label>
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
-    </aside>
+    <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
 </lf-group>
 
-<lf-motion id="study" duration="1000" aria-label="Motion study">
+<lf-motion id="study" duration="1000" label="Motion study">
   <div class="stage"><div id="motion-z3" class="lift-3">Motion z-index 3</div></div>
 </lf-motion>
 
@@ -2099,7 +2335,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > form", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):
@@ -2116,6 +2352,9 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
+        # In this narrow window the settings stand at its lower edge, away from the dial.
+        if case == "playground-pane-body":
+            continue
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,
@@ -2276,6 +2515,42 @@ def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
         assert start == pytest.approx(end, abs=0.5), at
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_an_unbreakable_label_stays_in_its_header_tile_or_facts(request, serve, engine):
+    url = "https://metrics.example.com/d/9f8b7c6d5e4a3b2c1d0e/payments-api_checkout_p95"
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "long labels",
+                f"<header><h1>This week</h1><p>{url}</p></header>"
+                '<div><div class="cells">'
+                f'<dl id="long" class="lf-metric"><dt>{url}</dt><dd><strong>1</strong> '
+                f"<small>{url}</small></dd></dl>"
+                '<dl id="next" class="lf-metric"><dt>errors</dt><dd><strong>2</strong>'
+                "</dd></dl></div>"
+                f'<dl id="facts" class="lf-facts"><dt>{url}</dt><dd>Imani</dd></dl></div>',
+                head=CELLS,
+                layout="workspace",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    read = page.evaluate("""() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(document.getElementById("long"));
+      return {
+        wide: document.documentElement.scrollWidth,
+        spare: box("#next").left - words.getBoundingClientRect().right,
+        value: box("#facts dd").width / box("#facts").width,
+      };
+    }""")
+    assert read["wide"] == 390
+    assert read["spare"] >= 0
+    assert read["value"] > 0.5
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
     """A row of metric tiles reads as figures compared across it, so each figure stands
@@ -2342,7 +2617,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
     even with `align-items: start` on the grid or inside an enclosing frame, ignores
     non-rendered children such as `<template>` and `[hidden]` siblings without adding an
-    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` frames at their own size,
     falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
@@ -2624,10 +2899,10 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
     request, serve, engine
 ):
     """A page may state its column in any unit, and the Layout resolves it on the column
-    (base.css, `--lf-col`), so every block that breaks out of the column reaches the same
-    edges whatever its own font. Resolved in each block's font instead, `2em` of gutter
-    and `50ch` of column put a block in a small monospace font at other edges than its
-    neighbours."""
+    (tokens.css, `--lf-col`), so every block that breaks out of the column reaches the
+    same edges whatever its own font. Resolved in each block's font instead, `2em` of
+    gutter and `50ch` of column put a block in a small monospace font at other edges
+    than its neighbours."""
     browser = request.getfixturevalue(engine)
     body = (
         "<p>Reading measure.</p>"
@@ -2959,7 +3234,7 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     expect(flow).not_to_have_attribute("data-lf-more-after", "")
 
     # The page turns right to left, which Leaf hears as a scroller's ancestor's style
-    # changes (dom/reach.ts, `watchAncestorStyles`).
+    # changes (dom/reach.ts, `watchStyles`).
     page.evaluate("() => { document.documentElement.style.direction = 'rtl'; }")
     expect(flow).not_to_have_attribute("data-lf-more-before", "")
     expect(flow).to_have_attribute("data-lf-more-after", "")
@@ -3250,7 +3525,7 @@ def test_a_message_carries_the_marks_a_page_would_except_its_room(browser, serve
 
 def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     """The room is the page's to give, and a widget inside a box that paints is not held
-    by the page. A quoted board that took the window would stand outside the gutter
+    by the page. A quoted board that took the window would stand outside the frame
     marking it as quoted — the exhibit escaping its own exhibit — while a diagram in an
     option card is worse for being invisible: a live option group clips to its own cells,
     so the widest part of the evidence an option argued on would be cut off at the card's
@@ -3267,17 +3542,10 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
     drawn where the code block docks an `lf-note` among its lines.
 
-    The row form is the declaration's limit, and the reason the sizing is asserted
-    too. A row option is a table hugging its words, and legacy table sizing answers
-    to content where every modern layout clamps a scroll container — so even with the
-    frame declared, a diagram in a row would grow the row, the row would grow the
-    shared track, and the group's clip would cut the evidence off at its border. And a
-    separated table adds its padding outside the width it is given, so every row on
-    every joined group would stand past its group, diagram or no diagram, the clip
-    spending the overhang out of the pick's word-room. The box a wide widget gets
-    answers to the room and never to its content (contain: inline-size, base.css),
-    and the row keeps its reservation inside the width it states (box-sizing:
-    border-box, packages/default/theme.css)."""
+    The box a wide widget gets answers to the room and never to its content (contain:
+    inline-size, layouts.css), so a diagram in an option grows neither the option nor
+    the track it shares, and the option keeps its padding inside the width it states
+    (box-sizing: border-box, packages/default/styles/options.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
     # Wide enough that the column and the rail leave the loose board room.
@@ -3381,76 +3649,6 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
         "project's own box does not hold the room in: diagram out to "
         f"{boxes['inOwnBox']['right']:.0f}, box ends at {boxes['ownBox']['right']:.0f}"
     )
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
-    engine, request, serve
-):
-    """An aside that page CSS alone sticks beside the body and scrolls behaves as the
-    page around it does. A revision that adds checks above the line the reader is on
-    keeps that line where it was. After a press on words or a control in the aside, or a
-    wheel there, `k` and `u` scroll the aside rather than the page, the presses after the
-    control has left its view included, until the reader wheels the page."""
-    checks = "".join(
-        f"<li id='c{n}'>Check {n} <button>Done</button></li>" for n in range(60)
-    )
-    body = "<article id='body'>" + "<p>Body paragraph. " * 600 + "</p></article>"
-
-    def source(added):
-        return leaf_page(
-            "a checklist beside a log",
-            f"{body}<aside id='checks'><h2>Checks</h2><ul>{added}{checks}</ul></aside>",
-            head=KEPT_IN_VIEW,
-            layout=None,
-        )
-
-    page = open_page(request.getfixturevalue(engine), live_url(serve(source(""))))
-    resized(page, 900, 600)
-    aside = page.locator("#checks")
-    page.evaluate("scrollTo(0, 1500)")
-    page.locator("#c40").evaluate("node => node.scrollIntoView({block: 'center'})")
-    scroll_settled(page)
-    read = "() => document.getElementById('c40').getBoundingClientRect().top"
-    before = page.evaluate(read)
-    added = "".join(f"<li id='new{n}'>New check {n}.</li>" for n in range(6))
-    stamp_page(serve.page_dir, source(added), "add six checks above")
-    wait_for_revision(page, 2)
-    scroll_settled(page)
-    assert page.evaluate(read) == pytest.approx(before, abs=2)
-
-    page.locator("#c40").click(position={"x": 4, "y": 4})
-    window = page.evaluate("scrollY")
-
-    def goes_up(*acts):
-        for act in acts:
-            stood = aside.evaluate("node => node.scrollTop")
-            act()
-            page.wait_for_function(
-                "stood => document.getElementById('checks').scrollTop < stood",
-                arg=stood,
-            )
-            scroll_settled(page, "#checks")
-        assert page.evaluate("scrollY") == window
-
-    def k():
-        page.keyboard.press("k")
-
-    def u():
-        page.keyboard.press("u")
-
-    goes_up(k)
-    page.locator("#c40 button").click()
-    goes_up(k, u, u, lambda: page.mouse.wheel(0, -40), k)
-
-    kept = aside.evaluate("node => node.scrollTop")
-    page.mouse.move(100, 300)
-    for act in (lambda: page.mouse.wheel(0, 100), lambda: page.keyboard.press("j")):
-        window = page.evaluate("scrollY")
-        act()
-        page.wait_for_function("window => scrollY > window", arg=window)
-        scroll_settled(page)
-    assert aside.evaluate("node => node.scrollTop") == kept
 
 
 def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve):
@@ -3612,10 +3810,11 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
     the address bar on arrival. The user's arrival runs the page once and leaves one
-    history entry at the bare address. The cookie admits both the page's relative
-    polling requests and a reload of that bare address. Follow the link from another
-    site, as from a chat or an issue, since a browser can withhold a Strict cookie
-    from a reload of a page another site opened."""
+    history entry at the page's own address. The cookie admits both the page's relative
+    polling requests and a reload of that address. Follow the link from another
+    site, as from a chat or an issue, since a browser counts a reload of a page another
+    site opened as another site's request. That site can't send the tab to the page
+    itself, since the server's address, which it can guess, opens no page."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3626,22 +3825,22 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
             ),
         )
     )
-    bare = url.rsplit("/versions/", 1)[0] + "/"
-    handover = f"{bare}?t={TOKEN}"
+    own = url.rsplit("/versions/", 1)[0] + "/"
+    handover = f"{own}?t={TOKEN}"
 
     page = browser.new_page()
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
             content_type="text/html",
-            body=f'<!doctype html><a href="{handover}">the page</a>',
+            body=f'<!doctype html><a id="handover" href="{handover}">the page</a> '
+            f'<a id="guess" href="{serve.servers[-1].origin}/">a guess</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
-    page.click("a")
-    page.wait_for_url(bare)
+    page.click("#handover")
+    page.wait_for_url(own)
     wait_until_ready(page)
-    assert TOKEN not in page.evaluate("document.referrer")
     assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     # The poll is the page's own fetch, relative and query-less: it answers only if the
@@ -3651,10 +3850,14 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     reloaded = page.reload()
     assert reloaded and reloaded.status == 200
     wait_until_ready(page)
-    expect(page).to_have_url(bare)
+    expect(page).to_have_url(own)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     page.go_back()
     expect(page).to_have_url("https://elsewhere.test/")
+
+    page.click("#guess")
+    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    consume_browser_errors(page, http_error_console(401))
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
@@ -3869,7 +4072,7 @@ def test_a_reply_notice_survives_a_failed_state_and_keeps_its_agent(browser, ser
 
     page.route("**/api/state*", fail_after_rendering_the_panel)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             d,

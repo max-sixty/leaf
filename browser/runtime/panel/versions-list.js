@@ -1,4 +1,4 @@
-/* Compiled from versions-list.ts by build/typescript.mjs; edit that file. */ /* Versions, a view of the floating panel (panel/floating-panel.js, `VIEWS`). Where the
+/* Compiled from versions-list.ts by build/typescript.mjs; edit that file. */ /* Versions, a view of the floating panel (panel/panel-nav.js, `VIEWS`). Where the
    agent's latest save failed its check, it says first what the check found, which the
    error points here to read (features/version-picker.js, `holdFailedSave`); then the versions
    the picker lists, each a press that travels there and says the note its stamp gave
@@ -7,7 +7,7 @@
    Compare, or Hide for the active comparison base, where the picker offers it, and
    Showing for the revision shown, so the two words line up. Showing stands outside the
    press, as Compare does, over the row's end; the press carries it as `aria-current`.
-   Versions opens at the version it offers to compare with, else at the revision shown,
+   Versions opens at the revision it offers to compare with, else at the one shown,
    the row marked `data-lf-at`, which the panel's walk starts from.
 
    A stateless Effect UI view (`versionsListView`) rendered directly inside
@@ -15,74 +15,33 @@
    (`h.lazy`), so a panel paint draws again only a row whose facts changed, and the list
    and the failed save's block are keyed, so one coming or going leaves the other, and
    the user's place in it, standing. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+
 import { actionPress } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
+
 import { menuRow } from "./menu-row.js";
+import { PanelEvents } from "./panel-events.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
-const VersionRow = Schema.Struct({
-  // The version's key (menu-controller.js, `versionKey`).
-  key: Schema.String,
-  // Its stamp's number, null for a draft, and whether it is the page's active
-  // revision, which showing it reads.
-  version: Schema.NullOr(Schema.Number),
-  active: Schema.Boolean,
-  name: Schema.String,
-  // What its stamp says it changed.
-  note: Schema.NullOr(Schema.String),
-  // Whether the page shows it.
-  current: Schema.Boolean,
-  // Whether Versions opens at it.
-  at: Schema.Boolean,
-  // Whether the picker offers to compare with it, and whether it is the base of the
-  // comparison the page shows.
-  comparable: Schema.Boolean,
-  comparing: Schema.Boolean,
-});
 
-export const VersionsListProps = Schema.Struct({
-  // What the check found in the agent's latest save, where it failed.
-  failed: Schema.NullOr(Schema.Struct({ label: Schema.String, error: Schema.String })),
-  rows: Schema.Array(VersionRow),
-  // The revision shown, as the menu's Versions row says it, for a page with none to
-  // list.
-  token: Schema.String,
-  // Whether the live latest revision is on offer from the revision shown (`l`).
-  latest: Schema.Boolean,
-});
-
-
-const Show = {
-  version: Schema.NullOr(Schema.Number),
-  current: Schema.Boolean,
-  active: Schema.Boolean,
-};
-const Compare = { version: Schema.NullOr(Schema.Number) };
-
-export const VersionsListEvents = UiSchema.TaggedEnum({
-  RequestedShow: Show,
-  RequestedCompare: Compare,
-  // The live latest revision, from an older one: what Open latest does.
-  RequestedLatest: {},
-});
-
+// Each row is named by the revision it is (`versionKey`), so the row the user stood on comes
+// back as they left it (records/history.js), whichever versions the list has gained.
+export const versionKey = (entry                                              ) =>
+  `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
+/** What pressing a version's row, or its name in the menu's search, says. */
+export const pressedVersion = ({ revision, current, active }       ) =>
+  PanelEvents.PressedVersion({ revision, current, active });
 
 const VersionView =      (
-  h             ,
-  key        ,
-  version               ,
-  active         ,
-  name        ,
-  note               ,
-  current         ,
+  h                           ,
+  entry       ,
   at         ,
-  comparable         ,
   comparing         ,
-  onEvent                                    ,
-) =>
-  h.div
+) => {
+  const { name, note, current, comparable } = entry;
+  const key = versionKey(entry);
+  return h.div
     .key(key)
     .class("lf-fp-version")
     .attr("data-lf-current", current ? "" : undefined)
@@ -95,10 +54,7 @@ const VersionView =      (
           .attr("data-lf-walk-key", key)
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
-          .on(
-            "click",
-            onEvent(VersionsListEvents.RequestedShow({ version, current, active })),
-          ),
+          .on("click", pressedVersion(entry)),
         { key, side: "inline-end" },
       ),
       current
@@ -122,7 +78,7 @@ const VersionView =      (
                   "aria-label",
                   comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
                 )
-                .on("click", onEvent(VersionsListEvents.RequestedCompare({ version })))
+                .on("click", PanelEvents.PressedCompare({ revision: entry.revision }))
                 .children(
                   h.span
                     .attr("data-lf-room", "Compare")
@@ -131,43 +87,52 @@ const VersionView =      (
           )
         : null,
     );
+};
 
-export const versionsWalkModel = ({ rows }                   ) => {
+// It opens at the revision it offers to compare with (features/version-picker.js,
+// `selection.offered`), else at the revision shown.
+export const opensAt = ({ selection }                 , entry       ) =>
+  selection.offered === null
+    ? entry.current
+    : entry.comparable && entry.revision === selection.offered;
+
+export const versionsWalkModel = (reading                 ) => {
   const stops           = [];
   const rovingKeys           = [];
   const compareFor = new Map                ();
   const versionFor = new Map                ();
   let defaultAtKey                = null;
-  for (const row of rows) {
-    stops.push(row.key);
-    rovingKeys.push(row.key);
-    if (row.at && defaultAtKey === null) defaultAtKey = row.key;
+  for (const row of reading.rows) {
+    const key = versionKey(row);
+    stops.push(key);
+    rovingKeys.push(key);
+    if (opensAt(reading, row)) defaultAtKey ??= key;
     if (row.comparable) {
-      const compareKey = `compare:${row.key}`;
+      const compareKey = `compare:${key}`;
       rovingKeys.push(compareKey);
-      compareFor.set(row.key, compareKey);
-      versionFor.set(compareKey, row.key);
+      compareFor.set(key, compareKey);
+      versionFor.set(compareKey, key);
     }
   }
   return { stops, rovingKeys, defaultAtKey, compareFor, versionFor };
 };
 
 export const versionsListView =      (
-  h             ,
-  { failed, rows, token }                   ,
-  onEvent                                    ,
-) =>
-  h.div.children(
-    failed
+  h                           ,
+  reading                 ,
+) => {
+  const { rows, picker, selection, latest } = reading;
+  return h.div.children(
+    latest.failed
       ? h.div
           .key("failed")
           .class("lf-fp-failed")
           .children(
-            h.b.children(failed.label),
+            h.b.children(latest.label ?? ""),
             h.p
               .class("lf-fp-failed-error")
               .pipe(asReadingRegion({ name: "" }))
-              .children(failed.error),
+              .children(latest.error ?? ""),
           )
       : null,
     h.div
@@ -177,18 +142,12 @@ export const versionsListView =      (
         rows.map((row) =>
           h.lazy(
             VersionView,
-            row.key,
-            row.version,
-            row.active,
-            row.name,
-            row.note,
-            row.current,
-            row.at,
-            row.comparable,
-            row.comparing,
-            onEvent,
+            row,
+            opensAt(reading, row),
+            selection.on && selection.base === row.revision,
           ),
         ),
       ),
-    rows.length ? null : h.p.class("lf-rows-empty").children(`Showing ${token}`),
+    rows.length ? null : h.p.class("lf-rows-empty").children(`Showing ${picker.token}`),
   );
+};

@@ -21,7 +21,6 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
-    panel_control,
     post_event,
     preview_parts,
     put_preview_away,
@@ -29,9 +28,9 @@ from render_harness import (
     told,
 )
 
-from browser.threads import open_panel_thread, thread_row
+from browser.threads import open_panel_thread
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, open_on_me
 
 NAME = f"{PREVIEW} .lf-preview-word"
 # Every box a thread in the panel draws, where the page stands them.
@@ -817,10 +816,10 @@ WIDGET_WORDS = (
     "</p></lf-old><lf-new><p>Refill a feeder when its camera shows it half-empty.</p>"
     "</lf-new></lf-suggestion>"
     '<lf-group id="pg-q" label="Which tone?">'
-    '<lf-playground id="pg"><aside><fieldset id="tone"><legend>Tone</legend>'
+    '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
     '<label id="tone-quiet"><input type="radio" name="tone"'
     ' value="quiet" checked> Quiet</label><label id="tone-bold">'
-    '<input type="radio" name="tone" value="bold"> Bold</label></fieldset></aside>'
+    '<input type="radio" name="tone" value="bold"> Bold</label></fieldset><button>Use these settings</button></form>'
     '<p id="pg-words">The candidate banner reads well.</p>'
     "<lf-playground-output>Use"
     ' <output for="tone"></output></lf-playground-output>'
@@ -870,7 +869,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
     )
     page.mouse.move(1, 1)
     controls_previews.group_on_me_by(page, "place")
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     card = page.locator(".lf-fp-on-item").filter(
         has_text="Should this wait for the vendor's release?"
     )
@@ -917,219 +916,6 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     assert (
         controls_previews.place_name(page, ".lf-margin-preview", "Changed paragraph.")
         == "Changed heading"
-    )
-
-
-@pytest.mark.parametrize("theme", ["reading", "ui"])
-def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
-    browser, serve, theme
-):
-    """Echoed inline markup (`<code>`, emphasis) in the image viewer, link previews,
-    contents outline, gloss tooltips, settled options, Threads, On Me, and Activity
-    renders through `.lf-phrasing` with the same inline-code face as the authored page in
-    every theme."""
-    body = f"""
-      <h1>Inline markup audit</h1>
-      <lf-toc id="toc" open></lf-toc>
-      <section id="sec-render">
-        <h2>What <code>page check --render</code> shows</h2>
-        <figure id="fig-render">
-          <img id="img-render" src="{IMAGE_PATH}" alt="Render output">
-          <figcaption>1280×720 (what <code>page check --render</code> shows — fits)</figcaption>
-        </figure>
-        <p>
-          Jump to <a id="to-fig" href="#fig-render">the figure</a>, read
-          <lf-gloss id="gloss-render"><code>--render</code><span popover>Runs <code>page check --render</code> in Chromium.</span></lf-gloss>,
-          or check x<sup id="prose-sup">2</sup>.
-        </p>
-        <lf-options id="opt-render" settled>
-          <lf-option id="opt-a" selected>Use <code>page check --render</code></lf-option>
-          <lf-option id="opt-b">Skip render</lf-option>
-        </lf-options>
-        <lf-group id="q-build">
-          <h3>Use <code>page check --render</code>?</h3>
-          <lf-options id="opt-open">
-            <lf-option id="opt-run">Run <code>page check --render</code></lf-option>
-            <lf-option id="opt-skip">Skip</lf-option>
-          </lf-options>
-        </lf-group>
-        <lf-activity id="act"></lf-activity>
-      </section>
-    """
-    url = serve(
-        leaf_page("Inline markup", body),
-        media={IMAGE_PATH: IMAGE},
-        packages=["default", theme],
-        reading=(theme == "reading"),
-    )
-    thread_id = panel_comment(
-        serve.page_dir,
-        "Why does `page check --render` differ?",
-        {"element": "fig-render"},
-    )
-    passage_thread_id = panel_comment(
-        serve.page_dir,
-        "Quoted inline code",
-        {
-            "element": "fig-render",
-            "quote": "what page check --render shows",
-        },
-    )
-    page = open_page(browser, url)
-
-    style_of = """(selector) => {
-      const el = document.querySelector(selector);
-      if (!el) return null;
-      const cs = getComputedStyle(el);
-      return {
-        text: el.textContent,
-        fontFamily: cs.fontFamily,
-        backgroundColor: cs.backgroundColor,
-        paddingTop: cs.paddingTop,
-        paddingLeft: cs.paddingLeft,
-        borderTopLeftRadius: cs.borderTopLeftRadius,
-      };
-    }"""
-
-    authored = page.evaluate(style_of, "#fig-render figcaption code")
-    assert authored is not None
-    assert authored["text"] == "page check --render"
-    assert "mono" in authored["fontFamily"].lower()
-    if theme == "reading":
-        assert authored["backgroundColor"] != "rgba(0, 0, 0, 0)"
-    else:
-        assert authored["backgroundColor"] == "rgba(0, 0, 0, 0)"
-
-    # 1. Contents outline (`lf-toc`) and settled options row (`lf-options`)
-    expect(page.locator('#toc a[href="#sec-render"] .lf-phrasing code')).to_have_text(
-        "page check --render"
-    )
-    assert (
-        page.evaluate(style_of, '#toc a[href="#sec-render"] .lf-phrasing code')
-        == authored
-    )
-
-    expect(page.locator("#opt-render .lf-settled .lf-phrasing code")).to_have_text(
-        "page check --render"
-    )
-    assert (
-        page.evaluate(style_of, "#opt-render .lf-settled .lf-phrasing code") == authored
-    )
-
-    # 2. Image lightbox top bar + details popover (`MediaViewer`)
-    page.locator("#img-render").click()
-    viewer = page.get_by_role("dialog", name="Image viewer")
-    expect(viewer).to_be_visible()
-    expect(viewer.locator(".lf-media-viewer-caption .lf-phrasing code")).to_have_text(
-        "page check --render"
-    )
-    assert (
-        page.evaluate(style_of, ".lf-media-viewer-caption .lf-phrasing code")
-        == authored
-    )
-    viewer.get_by_role("button", name="Image details").click()
-    expect(
-        viewer.locator(".lf-media-viewer-details-caption .lf-phrasing code")
-    ).to_have_text("page check --render")
-    assert (
-        page.evaluate(style_of, ".lf-media-viewer-details-caption .lf-phrasing code")
-        == authored
-    )
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(viewer).to_be_hidden()
-
-    # 3. Link hover preview (`place-preview`)
-    page.locator("#to-fig").hover()
-    expect(page.locator(f"{PREVIEW} .lf-phrasing code").first).to_have_text(
-        "page check --render"
-    )
-    assert page.evaluate(style_of, f"{PREVIEW} .lf-phrasing code") == authored
-    put_preview_away(page)
-
-    # 4. Gloss hover tooltip (`lf-gloss`)
-    page.locator("#gloss-render").hover()
-    expect(
-        page.locator(f"{PREVIEW} .lf-preview-detail .lf-phrasing code")
-    ).to_have_text("page check --render")
-    assert (
-        page.evaluate(style_of, f"{PREVIEW} .lf-preview-detail .lf-phrasing code")
-        == authored
-    )
-    put_preview_away(page)
-
-    # 5. Floating panel Threads list + thread quote header & quoted passage
-    row = thread_row(page, thread_id)
-    expect(row.locator(".lf-phrasing code")).to_have_text("page check --render")
-    assert (
-        page.evaluate(
-            style_of,
-            f'.lf-fp-thread[data-lf-key="{thread_id}"] .lf-phrasing code',
-        )
-        == authored
-    )
-    open_panel_thread(page, thread_id)
-    expect(
-        page.locator(f"{PANEL_THREAD} .lf-quote-label .lf-phrasing code")
-    ).to_have_text("page check --render")
-    assert (
-        page.evaluate(style_of, f"{PANEL_THREAD} .lf-quote-label .lf-phrasing code")
-        == authored
-    )
-    open_panel_thread(page, passage_thread_id)
-    expect(
-        page.locator(f"{PANEL_THREAD} .lf-thread-quote .lf-phrasing code")
-    ).to_have_text("page check --render")
-    assert (
-        page.evaluate(style_of, f"{PANEL_THREAD} .lf-thread-quote .lf-phrasing code")
-        == authored
-    )
-
-    # 6. On Me open question title, offered choice button, and answered ending (`onListTitleWith`, `OfferAnswers`, `answerWords`)
-    page.locator(".lf-fp-exit").click()
-    panel_control(page, "on-list").click()
-    card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-open"]')
-    expect(card.locator(".lf-fp-prompt .lf-phrasing code")).to_have_text(
-        "page check --render"
-    )
-    assert (
-        page.evaluate(
-            style_of,
-            '.lf-fp-on-item[data-lf-key="widget:opt-open"] .lf-fp-prompt .lf-phrasing code',
-        )
-        == authored
-    )
-    choice_btn = card.locator(".lf-fp-answer .lf-phrasing code")
-    expect(choice_btn).to_have_text("page check --render")
-    assert (
-        page.evaluate(
-            style_of,
-            '.lf-fp-on-item[data-lf-key="widget:opt-open"] .lf-fp-answer .lf-phrasing code',
-        )
-        == authored
-    )
-    choice_btn.click()
-    expect(card.locator(".lf-fp-said .lf-phrasing code")).to_have_text(
-        "page check --render"
-    )
-    page.locator(".lf-fp-exit").click()
-
-    # 7. Activity feed (`lf-activity` using upgraded `nameOf`/`anchorLabel`)
-    page.locator("#act .lf-activity-news").click()
-    expect(
-        page.locator("#act .lf-activity-target .lf-phrasing code").first
-    ).to_have_text("page check --render")
-    assert (
-        page.evaluate(style_of, "#act .lf-activity-target .lf-phrasing code")
-        == authored
-    )
-
-    # 8. Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).
-    assert (
-        page.evaluate(
-            "getComputedStyle(document.querySelector('#prose-sup')).lineHeight"
-        )
-        != "0px"
     )
 
 

@@ -5,10 +5,16 @@
 # ///
 """Build the `unified-diff` contract's file manifest from a Git patch.
 
-Reads a UTF-8 patch on stdin and writes manifest JSON on stdout, ready for
-`leaf data set`:
+Given `git diff`'s own arguments, runs it in the current directory; given none, reads a
+patch made elsewhere on stdin. Writes manifest JSON on stdout, ready for `leaf data set`:
 
-    git diff main... | leaf package run diff patch_manifest.py | leaf data set PAGE SOURCE
+    leaf package run diff patch_manifest.py main... | leaf data set PAGE SOURCE
+    gh pr diff 123 | leaf package run diff patch_manifest.py | leaf data set PAGE SOURCE
+
+It runs Git itself because a user's settings change what `git diff` prints, a pipe
+included: `diff.external` (difftastic) prints no patch, `color.ui=always` colours its
+headers, and `diff.mnemonicPrefix` and `diff.noprefix` write paths `lf-diff` can't read.
+`GIT_DIFF` pins each of those.
 
 Each record keys a file's raw Git evidence by its destination path. When run inside the
 Git repository that produced the patch, each modified textual file whose preimage blob
@@ -33,6 +39,15 @@ _INDEX_RE = re.compile(r"^index ([0-9a-f]+)\.\.[0-9a-f]+", re.MULTILINE)
 _BINARY_RE = re.compile(r"^(?:Binary files .+ differ|GIT binary patch)$", re.MULTILINE)
 _ONE_SIDED_RE = re.compile(r"^(?:new|deleted) file mode ", re.MULTILINE)
 _HUNK_RE = re.compile(r"^@@ ", re.MULTILINE)
+GIT_DIFF = (
+    "git",
+    "diff",
+    "--no-ext-diff",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--submodule=short",
+)
 
 
 def _git_path(token: str) -> str:
@@ -156,14 +171,31 @@ def patch_manifest(source: str) -> dict:
 
 
 def main() -> int:
-    assert isinstance(sys.stdin, io.TextIOWrapper)
     assert isinstance(sys.stdout, io.TextIOWrapper)
-    sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
+    arguments = sys.argv[1:]
+    if arguments:
+        ran = subprocess.run([*GIT_DIFF, *arguments], stdout=subprocess.PIPE)
+        # `--no-index` and `--exit-code` exit 1 on differences, and print them. An exit of 1
+        # with nothing printed is a failure, such as a path Git can't read.
+        if ran.returncode and not (ran.returncode == 1 and ran.stdout):
+            return ran.returncode
+        source = ran.stdout
+    else:
+        source = sys.stdin.buffer.read()
     try:
-        manifest = patch_manifest(sys.stdin.read())
+        manifest = patch_manifest(source.decode("utf-8").replace("\r\n", "\n"))
     except UnicodeDecodeError as error:
         print(f"patch_manifest: {error}", file=sys.stderr)
+        return 1
+    # Git ran and found nothing to say: a comparison with no changes. Anything else that
+    # holds no file, an empty pipe included, is a patch that failed to arrive.
+    if not manifest["files"] and (source or not arguments):
+        print(
+            "patch_manifest: no `diff --git` header in the input; give this script "
+            "`git diff`'s arguments and it runs Git itself",
+            file=sys.stderr,
+        )
         return 1
     json.dump(manifest, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")

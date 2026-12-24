@@ -62,6 +62,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { errorsAtom } = await import("/runtime/transport/errors.js");
 const {
   Drafts,
   PAGE_DRAFT,
@@ -71,10 +72,12 @@ const {
   draftsWaiting,
   holdReply,
   isSavedPageDraft,
+  keepWritingPlace,
   latestSavedPageDraft,
   loadDraft,
   anchoredCommentBoxCtx,
   anchoredCommentBoxPayload,
+  isAnchoredCommentBoxDraft,
   draftAtom,
   draftsAtom,
   hasWritingPlaceAtom,
@@ -150,15 +153,46 @@ test("words one copy already holds don't come twice", async () => {
   );
 });
 
+const ink = {
+  strokes: [
+    [
+      [0, 0],
+      [10, 10],
+    ],
+  ],
+  box: [100, 100],
+  viewport: [800, 600],
+  scheme: "light",
+};
+/** @param {typeof ink | null} drawing */
+const comment = (drawing) =>
+  anchoredCommentBoxPayload({
+    anchor: { element: "prose" },
+    revision: 1,
+    suggest: false,
+    about: null,
+    drawing,
+  });
+
 test("words joined from both copies keep this document's payload, else the other's", async () => {
   await writesSettled();
   const before = draftWrites.length;
-  writtenElsewhere("comment:mine", "Theirs.", { drawing: "theirs" });
+  const theirInk = comment({
+    ...ink,
+    strokes: [
+      [
+        [10, 0],
+        [0, 10],
+      ],
+    ],
+  });
+  const myInk = comment(ink);
+  writtenElsewhere("comment:mine", "Theirs.", theirInk);
   const mine = told("comment:mine");
-  saveDraft("comment:mine", "Mine.", { drawing: "mine" });
+  saveDraft("comment:mine", "Mine.", myInk);
   assert.deepEqual(await mine, {
     value: "Theirs.\n\nMine.",
-    payload: { drawing: "mine" },
+    payload: myInk,
   });
   await writesSettled();
   assert.equal(
@@ -167,24 +201,46 @@ test("words joined from both copies keep this document's payload, else the other
     "a conflict merge sends one rejected write and one merged write, not a duplicate third",
   );
 
-  writtenElsewhere("comment:theirs", "Theirs.", { drawing: "theirs" });
+  writtenElsewhere("comment:theirs", "Theirs.", theirInk);
   const theirs = told("comment:theirs");
   saveDraft("comment:theirs", "Mine.");
   assert.deepEqual(await theirs, {
     value: "Theirs.\n\nMine.",
-    payload: { drawing: "theirs" },
+    payload: theirInk,
   });
 });
 
-test("words already standing write nothing more, whatever their payload", async () => {
-  writtenElsewhere("comment:touched", "Same words.", { touched: 1 });
-  const same = told("comment:touched");
-  saveDraft("comment:touched", "Same words.", { touched: 2 });
-  assert.deepEqual(await same, {
-    value: "Same words.",
-    payload: { touched: 1 },
-  });
-  assert.equal(server.get("comment:touched")?.attempt, "elsewhere-comment:touched");
+test("an ink edit and a text edit survive either write order, including removing ink", async () => {
+  for (const [before, after] of [
+    [null, ink],
+    [ink, null],
+  ]) {
+    for (const localInk of [true, false]) {
+      const ctx = `comment:${before ? "remove" : "draw"}-${localInk}`;
+      if (before) {
+        saveDraft(ctx, "", comment(before));
+        await writesSettled();
+      }
+      writtenElsewhere(ctx, localInk ? "Note" : "", comment(localInk ? before : after));
+      saveDraft(ctx, localInk ? "" : "Note", comment(localInk ? after : before));
+      await writesSettled();
+      const stored = server.get(ctx);
+      assert.equal(stored?.text, "Note", ctx);
+      assert.ok(isAnchoredCommentBoxDraft(stored?.payload));
+      assert.deepEqual(stored.payload.drawing, after, ctx);
+      assert.equal(loadDraft(ctx)?.attempt, stored?.attempt, ctx);
+    }
+  }
+});
+
+test("a different touch time alone doesn't rewrite a drawing", async () => {
+  const ctx = "comment:touched";
+  const payload = { ...comment(ink), touched: 1 };
+  writtenElsewhere(ctx, "Same words.", payload);
+  const same = told(ctx);
+  saveDraft(ctx, "Same words.", { ...comment(ink), touched: 2 });
+  assert.deepEqual(await same, { value: "Same words.", payload });
+  assert.equal(server.get(ctx)?.attempt, "elsewhere-comment:touched");
 });
 
 test("words this document is sending give way to another tab's", async () => {
@@ -209,21 +265,34 @@ test("words this document is sending give way to another tab's", async () => {
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
 });
 
-// Only the send's answer says whether the log took the words, so the reload mustn't
-// start from them: a store that replaced this one would take them in as unsent.
-test("a page going away leaves its tab no copy of saved words it is sending", async () => {
+/** What the browser keeps of this page's drafts, each entry's record by its draft.
+ * @returns {Map<string, any>} */
+const keptInBrowser = () =>
+  new Map(
+    Object.keys(localStorage)
+      .filter((key) => key.includes("lf-unsent:"))
+      .map((key) => JSON.parse(localStorage.getItem(key) ?? "null"))
+      .map((entry) => [entry.ctx, entry.record]),
+  );
+
+// Only the log says whether it took the words, so a page going away leaves them, and a
+// store that replaced this one takes them in as unsent where it didn't.
+test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
   for (let turn = 0; draftsWaiting() && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftsWaiting(), 0);
+  assert.equal(keptInBrowser().has("reply:leaving"), false);
   void sendDraft(
     "reply:leaving",
     () => true,
     () => new Promise(() => {}),
   );
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get("reply:leaving")?.copy, null);
+  assert.equal(
+    keptInBrowser().get("reply:leaving")?.text,
+    "Words sent as the page went away.",
+  );
 });
 
 // Words no write is carrying go with the document, so leaving asks first; words the
@@ -245,6 +314,19 @@ test("leaving asks first while words wait that no write carries", async () => {
     "Words typed while the server was away, and after.",
   );
   assert.equal(draftsWaiting(), waiting);
+  assert.equal(leave(), true);
+});
+
+// A pick or a sent comment lives in this document alone until the log answers for it.
+test("leaving asks first while a gesture has no answer", async () => {
+  await writesSettled();
+  assert.equal(leave(), true);
+  applicationState.enqueue(
+    { kind: "comment", text: "Sent as the connection died.", attempt: "unanswered" },
+    "2026-12-01T00:00:00Z",
+  );
+  assert.equal(leave(), false);
+  applicationState.refuse("unanswered");
   assert.equal(leave(), true);
 });
 
@@ -276,31 +358,33 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
 // A comment's drawing is the user's work as its words are, so a draft holding only a
 // drawing that no write carries asks before leaving too.
 test("leaving asks first while a drawing waits that no write carries", async () => {
-  const drawing = {
-    strokes: [
-      [
-        [0, 0],
-        [10, 10],
-      ],
-    ],
-    box: [100, 100],
-    viewport: [800, 600],
-    scheme: "light",
-  };
+  const payload = comment(ink);
   await writesSettled();
   const waiting = draftsWaiting();
   assert.equal(leave(), true);
   unreachable = true;
-  saveDraft("comment:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", payload);
   await writesSettled();
   assert.equal(draftsWaiting(), waiting + 1);
   assert.equal(leave(), false);
   unreachable = false;
-  saveDraft("comment:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", payload);
   await writesSettled();
-  assert.deepEqual(server.get("comment:drawn")?.payload, { drawing });
+  assert.deepEqual(server.get("comment:drawn")?.payload, payload);
   assert.equal(draftsWaiting(), waiting);
   assert.equal(leave(), true);
+});
+
+test("taking a comment back restores its ink beside new words or its words beside new ink", async () => {
+  for (const returnInk of [true, false]) {
+    const ctx = `comment:undo-${returnInk}`;
+    const current = { ...comment(returnInk ? null : ink), about: "design" };
+    saveDraft(ctx, returnInk ? "Note" : "", current);
+    giveBackWords(ctx, returnInk ? "" : "Note", comment(returnInk ? ink : null));
+    assert.equal(loadDraft(ctx)?.text, "Note");
+    assert.deepEqual(loadDraft(ctx)?.payload, { ...current, drawing: ink });
+  }
+  await writesSettled();
 });
 
 // Words an undo gives back to a box the user has begun keep what the box holds, even
@@ -526,6 +610,13 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     await writesSettled();
     assert.equal(loadDraft("prefix:gone"), null);
 
+    // A writing place whose words are gone says so and goes, rather than promise them.
+    const said = () => readAtom(errorsAtom).map(({ message }) => message);
+    keepWritingPlace({ context: "prefix:lost", selection: null, generation: "lost" });
+    await resume.resumeDraft("prefix:lost");
+    assert.equal(said().at(-1), "No draft here");
+    assert.notEqual(currentWritingPlace()?.context, "prefix:lost");
+
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -616,8 +707,8 @@ test("typing in a draft's box records its place by the box, however many boxes t
 });
 
 test("a comment draft's words leave the drafts list as it stood, and its drawing or place moves it", () => {
-  // The page's ink follows the list (records/thread/presentation.js), so words typed
-  // here or in another tab repaint none of it.
+  // The page's ink follows the list (annotations/composing/drawing-ink.js), so words
+  // typed here or in another tab redraw none of it.
   const anchor = { element: "ink-list" };
   const ctx = anchoredCommentBoxCtx(anchor);
   /** @param {string} text @param {number[][]} strokes @param {object} [at] */
@@ -742,9 +833,8 @@ test("a drafts reading during a queued edit does not bring back a parked general
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
 
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
-  assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
+  assert.equal(keptInBrowser().get(PAGE_DRAFT)?.settled, true);
+  assert.equal(keptInBrowser().get(parkedCtx)?.text, "Second keystroke");
 
   const release = held;
   held = null;
@@ -975,7 +1065,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   clearDraft(ctxB);
 
   // clearDraft drops the current writing place and promotes a drawing-only draft behind it.
-  saveDraft(ctxDraw, "", { drawing: { paths: [] } });
+  saveDraft(ctxDraw, "", comment(ink));
   rememberWriting(null, ctxDraw);
   saveDraft(ctxB, "temporary");
   fieldB.value = "temporary";

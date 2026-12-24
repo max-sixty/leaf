@@ -26,42 +26,43 @@ from leaf_dev.rings import current_location_ring
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_the_gutter_shows_while_keys_go_to_the_sample(browser, serve):
+def test_the_frame_shows_while_keys_go_to_the_sample(browser, serve):
     """A press into the sample's page takes the user's keys there as a Tab does, though
-    the containing page hears no focus event, and the gutter says so until they leave.
+    the containing page hears no focus event, and the frame's edge says so until they leave.
     Only the Tab rings the frame, as it would any control."""
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
-    gutter = sample.locator(".lf-sample-exhibit")
-    resting = gutter.evaluate("el => getComputedStyle(el).borderLeftColor")
+    edge = sample.locator(".lf-sample-frame")
+    resting = edge.evaluate("el => getComputedStyle(el).borderLeftColor")
     ring_ink = page.evaluate(RING_INK)
     assert resting != ring_ink
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
 
     child.locator("#child-heading").click()
-    expect(gutter).to_have_css("border-left-color", ring_ink)
+    expect(edge).to_have_css("border-left-color", ring_ink)
+    expect(edge).not_to_have_css("box-shadow", "none")
     rendered(page)
     assert current_location_ring(page) is None
     page.locator("#host-heading").click()
-    expect(gutter).to_have_css("border-left-color", resting)
+    expect(edge).to_have_css("border-left-color", resting)
 
     sample.get_by_role("button", name="Full view", exact=True).focus()
     page.keyboard.press("Tab")
-    expect(gutter).to_have_css("border-left-color", ring_ink)
+    expect(edge).to_have_css("border-left-color", ring_ink)
     rendered(page)
     assert current_location_ring(page)
     child.locator("#child-heading").click()
     rendered(page)
     assert current_location_ring(page) is None
-    expect(gutter).to_have_css("border-left-color", ring_ink)
+    expect(edge).to_have_css("border-left-color", ring_ink)
     page.keyboard.press("Tab")
     rendered(page)
     assert current_location_ring(page)
     page.keyboard.press("Shift+Tab")
     expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_focused()
-    expect(gutter).to_have_css("border-left-color", resting)
+    expect(edge).to_have_css("border-left-color", resting)
 
 
 def test_tab_walks_into_and_out_of_a_full_view_sample(browser, serve):
@@ -72,7 +73,7 @@ def test_tab_walks_into_and_out_of_a_full_view_sample(browser, serve):
     sample = page.locator("#first-practice")
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
-    gutter = sample.locator(".lf-sample-exhibit")
+    edge = sample.locator(".lf-sample-frame")
     ring_ink = page.evaluate(RING_INK)
     sample.get_by_role("button", name="Full view", exact=True).click()
     view = sample.locator("dialog.lf-sample-view")
@@ -95,7 +96,7 @@ def test_tab_walks_into_and_out_of_a_full_view_sample(browser, serve):
         at = view.evaluate(current_location)
         assert at != "page", "Tab left Full view for the page beneath"
         if at == "frame" and child.evaluate("() => document.hasFocus()"):
-            expect(gutter).to_have_css("border-left-color", ring_ink)
+            expect(edge).to_have_css("border-left-color", ring_ink)
             rendered(page)
             assert current_location_ring(page)
         entered |= at == "frame" and child.evaluate("() => document.hasFocus()")

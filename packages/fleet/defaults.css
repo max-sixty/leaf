@@ -12,6 +12,13 @@
   );
 }
 
+/* Fleet's page fills the window and scrolls only inside its rail and frames, so the
+ * window holds still. WebKit on a phone hands a pull past a framed page's top on to the
+ * window, which would otherwise bounce the rail and the whole frame down with it. */
+:root.fleet-page {
+  overscroll-behavior: none;
+}
+
 lf-fleet {
   display: flex;
   flex-direction: column;
@@ -119,8 +126,7 @@ lf-fleet {
 
   .lf-fleet-group-btn {
     font: var(--lf-font-small);
-    padding-block: 2px;
-    padding-inline: var(--lf-sp-2);
+    padding: 2px var(--lf-sp-2);
     min-block-size: 1.625rem;
   }
 
@@ -289,7 +295,13 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
-  .lf-fleet-mark[data-lf-mark-kind="terminal"] {
+  /* A request Fleet's agent has yet to answer. */
+  .lf-fleet-mark[data-lf-mark-kind="asked"] {
+    background: transparent;
+    border: 1.5px solid var(--lf-accent);
+  }
+
+  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -392,6 +404,17 @@ lf-fleet {
     mask-image: var(--lf-fleet-sub-mask, none);
   }
 
+  /* Under a title with no mark before it, the second line starts where the title does. */
+  .lf-fleet-row-sub[data-lf-unmarked] {
+    padding-inline-start: 0;
+  }
+
+  /* A session without a page has no standing to mark, and its lines start where other
+   * rows' titles do, after their mark. */
+  .lf-fleet-unpaged {
+    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+  }
+
   .lf-fleet-sub-text {
     flex: 1 1 0;
     min-inline-size: 0;
@@ -414,22 +437,35 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
-  .lf-fleet-sub-age {
-    flex: none;
-    font: var(--lf-font-fine);
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-    opacity: var(--lf-fleet-age-opacity, 1);
-    transition: opacity var(--lf-motion-disclosure);
-  }
-
   .lf-fleet-unpark-btn {
     flex: none;
     margin-inline-end: var(--lf-sp-1);
     font: var(--lf-font-small);
   }
 
-  /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */
+  /* The pages of a session holding several stand under its own row, indented on a line
+   * that joins them to it, as a tree's branches do. The line spans the gap above each
+   * row, so it runs unbroken. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] {
+    margin-inline-start: calc(var(--lf-sp-2) + 14px + var(--lf-sp-1));
+  }
+
+  .lf-fleet-row-shell[data-lf-row="beneath"]::before {
+    content: "";
+    position: absolute;
+    inset-block: -1px 0;
+    inset-inline-start: calc(-1px - var(--lf-sp-1));
+    border-inline-start: 1px solid var(--lf-rule);
+  }
+
+  /* A page's one line stands in the middle of a row a touch target makes taller. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
+    padding-block: 4px;
+    justify-content: center;
+  }
+
+  /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear; on a
+   * page's one line beneath its session, it stands at the line's end. */
   .lf-fleet-more-slot {
     position: absolute;
     inset-block-end: 2px;
@@ -444,6 +480,10 @@ lf-fleet {
 
   .lf-fleet-row-shell[data-lf-has-unpark="1"] .lf-fleet-more-slot {
     inset-inline-end: 4.5rem;
+  }
+
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-more-slot {
+    inset-block: 0;
   }
 
   .lf-fleet-more-btn {
@@ -469,6 +509,12 @@ lf-fleet {
         var(--lf-ink) calc(100% - 2rem),
         transparent calc(100% - 1.25rem)
       );
+      --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
+    /* A page's one line keeps its counts clear of the ··· that stands at its end. */
+    .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
+      padding-inline-end: var(--lf-fleet-line-clear, var(--lf-sp-2));
     }
 
     @media (hover: hover) {
@@ -479,6 +525,7 @@ lf-fleet {
           var(--lf-ink) calc(100% - 2rem),
           transparent calc(100% - 1.25rem)
         );
+        --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
       }
 
       .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -491,6 +538,11 @@ lf-fleet {
   @media (pointer: coarse) {
     .lf-fleet-row {
       padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
+    /* A request has no ··· to keep clear of. */
+    .lf-fleet-request > .lf-fleet-row {
+      padding-inline-end: var(--lf-sp-2);
     }
 
     .lf-fleet-more-slot {
@@ -654,13 +706,6 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-stage-empty-body {
-    margin: 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    max-inline-size: 28rem;
-  }
-
   .lf-fleet-popover {
     position: fixed;
     position-anchor: --lf-fleet-popover-anchor;
@@ -669,7 +714,12 @@ lf-fleet {
     right: auto;
     bottom: auto;
     margin: 0 0 0 var(--lf-sp-2);
-    position-try-fallbacks: flip-block, flip-inline;
+    /* A phone has no room beside the sidebar, so the popover stands under its row. */
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      --lf-fleet-popover-under,
+      --lf-fleet-popover-under flip-block;
     inline-size: 19rem;
     max-inline-size: calc(100vw - 1rem);
     max-block-size: min(26rem, calc(100dvh - 2rem));
@@ -677,6 +727,7 @@ lf-fleet {
     flex-direction: column;
     padding: 0;
     font: var(--lf-font-ui);
+    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + var(--lf-sp-2));
     overflow: hidden;
   }
 
@@ -685,7 +736,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-head {
-    padding: var(--lf-sp-2);
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
     border-block-end: 1px solid var(--lf-rule);
     display: flex;
     flex-direction: column;
@@ -721,10 +772,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 2px var(--lf-sp-1);
+    padding: 2px var(--lf-sp-2);
     font: var(--lf-font-fine);
     color: var(--lf-muted);
   }
@@ -742,7 +790,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding: var(--lf-sp-1);
+    padding: var(--lf-sp-1) var(--lf-sp-2);
     text-align: start;
     font: var(--lf-font-small);
   }
@@ -771,20 +819,69 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  .lf-fleet-pop-changes {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  .lf-fleet-pop-body + .lf-fleet-pop-changes {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-pop-change {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    text-align: end;
+  }
+
+  .lf-fleet-pop-change-name {
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--lf-font-small);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-landed {
+    grid-column: 2 / -1;
+    font: var(--lf-font-fine);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-added,
+  .lf-fleet-removed {
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-removed {
+    color: var(--lf-danger-ink);
+  }
+
   .lf-fleet-pop-foot {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-1);
     border-block-start: 1px solid var(--lf-rule);
   }
 
   .lf-fleet-pop-act {
+    padding-inline: var(--lf-sp-2);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline-start: auto;
+    margin-inline: auto var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;
@@ -857,13 +954,17 @@ lf-fleet {
   .lf-fleet-composer-field > :is(input, select) {
     inline-size: 100%;
   }
+}
 
-  .lf-fleet-composer-status {
-    margin: var(--lf-sp-3) 0 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-style: italic;
-  }
+/* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
+ * `lf-age` has. */
+lf-fleet .lf-fleet-sub-end {
+  flex: none;
+  font: var(--lf-font-fine);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  opacity: var(--lf-fleet-age-opacity, 1);
+  transition: opacity var(--lf-motion-disclosure);
 }
 
 lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
@@ -967,6 +1068,12 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 [data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-age-opacity: 1;
   --lf-fleet-sub-mask: none;
+}
+
+@position-try --lf-fleet-popover-under {
+  top: anchor(bottom);
+  left: anchor(left);
+  margin: 2px 0;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

@@ -79,7 +79,7 @@
 // row in its delivery left the watch's observation undelivered: a loop error the page
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
-export function watchSwaps({ followReading }) {
+export function watchSwaps({ followReading, builtIn }) {
   const { frame, listen, onDocument } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown, and whether
@@ -102,9 +102,9 @@ export function watchSwaps({ followReading }) {
   // The children a place lays out: its shadow tree's where it hosts one, through any
   // `display: contents` child, and a slot's assigned elements in the slot's place.
   const laidOut = (box) => {
-    if (box.localName !== "slot") return (roots.get(box) ?? box).children;
+    if (box.localName !== "slot") return builtIn(roots.get(box) ?? box, "children");
     const assigned = box.assignedElements({ flatten: true });
-    return assigned.length ? assigned : box.children;
+    return assigned.length ? assigned : builtIn(box, "children");
   };
   function* seatedIn(place) {
     for (const child of laidOut(place))
@@ -126,7 +126,7 @@ export function watchSwaps({ followReading }) {
     if (node.shadowRoot && !roots.has(node)) adopt(node.shadowRoot);
     if (roots.has(node))
       for (const child of roots.get(node).children) yield* elementsOf(child);
-    for (const child of node.children) yield* elementsOf(child);
+    for (const child of builtIn(node, "children")) yield* elementsOf(child);
   }
   // A field whose height grows with its draft, the words in it or the pictures its
   // shelf holds under them (response.css, `.lf-compose-media`), or a drawing whose own
@@ -293,7 +293,7 @@ export function watchSwaps({ followReading }) {
       if (record.type === "attributes") {
         if (record.target.isConnected) written.add(record.target);
         if (record.attributeName === "hidden" && record.target.hasAttribute("hidden"))
-          for (const child of record.target.children)
+          for (const child of builtIn(record.target, "children"))
             for (const element of elementsOf(child)) letGo(element);
         if (
           record.target !== document.body &&

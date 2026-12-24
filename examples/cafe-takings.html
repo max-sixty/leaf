@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Which café shift to cut</title>
+    <meta
+      name="description"
+      content="A café owner has to drop one shift a week. Press any of the eighteen to see what the café would lose, from a year of its own sales."
+    />
+    <style>
+      :root {
+        --lf-paper: light-dark(#fbf7f0, #1b1714);
+        --lf-ink: light-dark(#2a1d14, #efe6da);
+        --lf-accent: light-dark(#a63d1f, #f0946f);
+        --coffee: light-dark(#7a4b2a, #d9a877);
+        --milk: light-dark(#cfae8f, #7d6048);
+      }
+
+      /* The week's eighteen shifts, and beside them what the pressed one is worth. In a
+         narrow window its loss stands over the grid, where a press can be seen to
+         change it. */
+      #week {
+        container: week / inline-size;
+        font-family: var(--lf-sans);
+      }
+      #week > div {
+        display: grid;
+        grid-template: "loss" "grid" "year" "send" / minmax(0, 1fr);
+        gap: var(--lf-sp-2) var(--lf-sp-5);
+      }
+      @container week (width >= 44rem) {
+        #week > div {
+          grid-template:
+            "grid loss" auto
+            "grid year" 1fr
+            "send send" auto / minmax(0, 6fr) minmax(0, 5fr);
+        }
+      }
+
+      #loss {
+        grid-area: loss;
+        margin: 0;
+        font-size: var(--lf-t-5);
+        line-height: 1.4;
+      }
+      #loss strong {
+        display: block;
+        color: var(--lf-accent);
+        font-size: 2.1rem;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+      }
+
+      #shifts {
+        grid-area: grid;
+        display: table;
+        width: 100%;
+        margin: 0;
+        border-collapse: separate;
+        border-spacing: 4px;
+        table-layout: fixed;
+        font-size: var(--lf-t-6);
+      }
+      #shifts :is(th, td) {
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+      #shifts thead th {
+        padding-block-end: 2px;
+        color: var(--lf-ink-2);
+        text-align: start;
+      }
+      #shifts tr > :first-child {
+        width: 2.4rem;
+        text-align: start;
+        vertical-align: middle;
+      }
+      #shifts label {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        height: 3.3rem;
+        padding: 0;
+        border: 1px solid var(--lf-rule);
+        border-radius: 6px;
+        background: var(--lf-card);
+        cursor: pointer;
+      }
+      #shifts label:hover {
+        border-color: var(--lf-accent);
+      }
+      #shifts label:has(:checked) {
+        border-color: var(--lf-accent);
+        background: var(--lf-accent-tint);
+        box-shadow: 0 0 0 1px var(--lf-accent);
+      }
+      #shifts label:has(:focus-visible) {
+        z-index: 1;
+        outline: var(--lf-focus-ring);
+        outline-offset: var(--lf-focus-ring-gap);
+      }
+      #shifts input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      #shifts b {
+        position: absolute;
+        inset: 3px auto auto 7px;
+        font-variant-numeric: tabular-nums;
+      }
+      #shifts label:has(:checked) b {
+        color: var(--lf-accent);
+        text-decoration: line-through;
+      }
+
+      /* A year, a step a week. The shift charts, in a cell and large, share one scale, £0
+         to £1,000. */
+      .weeks {
+        display: block;
+        width: 100%;
+        fill: url(#year-tone);
+      }
+      #shifts .weeks {
+        position: absolute;
+        inset-block-end: 0;
+        height: calc(100% - 1.3rem);
+      }
+      #shifts label:has(:checked) .weeks {
+        opacity: 0.35;
+      }
+      #year-tone .before {
+        stop-color: var(--milk);
+      }
+      #year-tone .since {
+        stop-color: var(--coffee);
+      }
+
+      #year {
+        grid-area: year;
+        margin: 0;
+      }
+      :is(#year, #lunch-figure) {
+        font: var(--lf-t-6) / 1.5 var(--lf-sans);
+      }
+      .plot {
+        position: relative;
+        margin-block: 1.2rem 2rem;
+        margin-inline-start: 2.9rem;
+        border-block-end: 1px solid var(--lf-ink-2);
+      }
+      .plot .weeks {
+        height: 9rem;
+      }
+      .plot span {
+        position: absolute;
+        color: var(--lf-ink-2);
+        font-size: 0.75rem;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .plot .mark {
+        inset-inline: -2.9rem 0;
+        border-block-start: 1px solid var(--lf-rule);
+        padding-block-start: 3px;
+      }
+      .plot .when {
+        inset-block-start: calc(100% + 6px);
+      }
+      #year p {
+        margin: 0;
+      }
+      #send {
+        grid-area: send;
+        max-inline-size: none;
+        margin: 0;
+        font-size: var(--lf-t-6);
+        text-align: end;
+      }
+      #shift form > button {
+        display: block;
+        margin: var(--lf-sp-3) 0 0 auto;
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        border: 1px solid var(--lf-accent);
+        color: var(--lf-accent);
+      }
+      .small-print {
+        color: var(--lf-ink-2);
+        font: var(--lf-t-6) / 1.5 var(--lf-sans);
+      }
+
+      .takings-table td span {
+        display: block;
+        color: var(--lf-ink-2);
+        font-size: 0.8em;
+        white-space: nowrap;
+      }
+      .takings-table :is(td, thead th) {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .takings-table .fell {
+        background: var(--lf-accent-tint);
+      }
+    </style>
+    <script type="module">
+      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+
+      const pounds = (n) => `£${Math.round(n).toLocaleString("en-GB")}`;
+      const takes = (input) => Number(input.parentElement.textContent.replace("£", ""));
+
+      // Say what the pressed shift is worth, from the figures its cell holds.
+      function draw() {
+        const shift = document.getElementById("shift");
+        const all = [...document.querySelectorAll("#shifts input")];
+        const name = shift.getAttribute("data-lf-playground-field-shift");
+        const pick = all.find((input) => input.value === name);
+        if (!pick) return;
+        const week = all.reduce((sum, input) => sum + takes(input), 0);
+        const less = all.filter((input) => takes(input) < takes(pick)).length;
+        const say = {
+          name: `${name}${name.endsWith("lunch") ? "es" : "s"}`,
+          loss: `${pounds(takes(pick))} a week less.`,
+          share: `${Math.round((100 * takes(pick)) / week)}%`,
+          rank:
+            less === 0
+              ? "No other shift takes less."
+              : `${less === 1 ? "One shift takes" : `${less} shifts take`} less.`,
+          title: name,
+          ...pick.dataset,
+          year: pounds(pick.dataset.year),
+        };
+        for (const slot of shift.querySelectorAll("[data-say]"))
+          keepsText(slot, say[slot.dataset.say]);
+        keeps(
+          document.querySelector("#year .weeks path"),
+          "d",
+          pick.nextElementSibling.firstElementChild.getAttribute("d"),
+        );
+      }
+
+      const watch = new MutationObserver(draw);
+      document.addEventListener("lf-page-interface", () => {
+        watch.observe(document.getElementById("shift"), { attributes: true });
+        draw();
+      });
+    </script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <lf-group id="shift-q">
+        <hgroup>
+          <h1>Which shift can your café do without?</h1>
+          <p>
+            You have to drop one shift a week. Your quietest is marked. Press any other
+            to see what you’d lose.
+          </p>
+        </hgroup>
+        <lf-playground id="shift">
+          <form data-width="wide">
+            <div id="week">
+              <div>
+                <p id="loss" aria-live="polite" aria-atomic="true">
+                  Without <span data-say="name">Wednesday afternoons</span> you’d take
+                  <strong data-say="loss">£140 a week less.</strong> That’s
+                  <span data-say="share">2%</span> of all you take.
+                  <span data-say="rank">No other shift takes less.</span>
+                </p>
+                <table id="shifts">
+                  <thead>
+                    <tr>
+                      <td></td>
+                      <th scope="col">Morning</th>
+                      <th scope="col">Lunch</th>
+                      <th scope="col">Afternoon</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Mon</th>
+                      <td>
+                        <label id="mon-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday morning"
+                            aria-label="Monday morning, £367"
+                            data-year="19179"
+                            data-coffee="60"
+                            data-drinks="12"
+                            data-cakes="8"
+                            data-food="15"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V640h1V601h1V611h1V685h1V653h1V639h1V618h1V691h1V679h1V618h1V666h1V615h1V631h1V612h1V612h1V675h1V688h1V606h1V621h1V626h1V648h1V646h1V666h1V627h1V653h1V605h1V601h1V647h1V660h1V691h1V606h1V672h1V631h1V620h1V652h1V669h1V677h1V633h1V618h1V617h1V615h1V629h1V617h1V605h1V625h1V601h1V621h1V618h1V663h1V617h1V639h1V676h1V665h1V1000z"
+                            /></svg
+                          ><b>£367</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="mon-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday lunch"
+                            aria-label="Monday lunch, £350"
+                            data-year="23372"
+                            data-coffee="26"
+                            data-drinks="18"
+                            data-cakes="8"
+                            data-food="27"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V530h1V481h1V523h1V562h1V596h1V630h1V554h1V578h1V602h1V538h1V559h1V539h1V486h1V539h1V532h1V589h1V598h1V465h1V450h1V534h1V538h1V507h1V600h1V493h1V510h1V545h1V503h1V560h1V597h1V588h1V450h1V545h1V525h1V487h1V548h1V536h1V575h1V538h1V550h1V543h1V514h1V527h1V459h1V656h1V645h1V642h1V615h1V642h1V660h1V656h1V639h1V676h1V669h1V1000z"
+                            /></svg
+                          ><b>£350</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="mon-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday afternoon"
+                            aria-label="Monday afternoon, £179"
+                            data-year="8918"
+                            data-coffee="21"
+                            data-drinks="9"
+                            data-cakes="14"
+                            data-food="5"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V837h1V819h1V814h1V849h1V857h1V850h1V840h1V833h1V850h1V824h1V840h1V830h1V828h1V827h1V827h1V856h1V843h1V798h1V802h1V840h1V841h1V834h1V865h1V836h1V847h1V815h1V827h1V840h1V837h1V850h1V802h1V853h1V843h1V831h1V854h1V835h1V843h1V837h1V834h1V816h1V825h1V810h1V825h1V815h1V830h1V798h1V811h1V811h1V824h1V811h1V828h1V849h1V834h1V1000z"
+                            /></svg
+                          ><b>£179</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Tue</th>
+                      <td>
+                        <label id="tue-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday morning"
+                            aria-label="Tuesday morning, £398"
+                            data-year="20771"
+                            data-coffee="63"
+                            data-drinks="14"
+                            data-cakes="9"
+                            data-food="16"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V581h1V610h1V695h1V608h1V594h1V576h1V615h1V601h1V634h1V615h1V599h1V604h1V529h1V566h1V592h1V643h1V605h1V643h1V656h1V621h1V646h1V602h1V646h1V613h1V573h1V637h1V633h1V618h1V615h1V669h1V607h1V539h1V579h1V596h1V587h1V597h1V591h1V598h1V573h1V617h1V660h1V602h1V625h1V585h1V571h1V578h1V636h1V588h1V625h1V654h1V603h1V599h1V580h1V1000z"
+                            /></svg
+                          ><b>£398</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="tue-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday lunch"
+                            aria-label="Tuesday lunch, £374"
+                            data-year="25398"
+                            data-coffee="29"
+                            data-drinks="19"
+                            data-cakes="10"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V454h1V508h1V592h1V524h1V438h1V482h1V504h1V388h1V510h1V499h1V435h1V450h1V382h1V496h1V455h1V518h1V517h1V503h1V543h1V477h1V543h1V517h1V582h1V490h1V474h1V529h1V509h1V506h1V541h1V566h1V491h1V436h1V460h1V474h1V477h1V517h1V511h1V500h1V473h1V470h1V547h1V491h1V567h1V601h1V592h1V621h1V650h1V639h1V637h1V664h1V588h1V637h1V626h1V1000z"
+                            /></svg
+                          ><b>£374</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="tue-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday afternoon"
+                            aria-label="Tuesday afternoon, £239"
+                            data-year="12340"
+                            data-coffee="28"
+                            data-drinks="13"
+                            data-cakes="18"
+                            data-food="7"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V744h1V770h1V805h1V774h1V745h1V754h1V790h1V738h1V795h1V769h1V763h1V761h1V728h1V750h1V751h1V789h1V776h1V764h1V782h1V780h1V777h1V778h1V792h1V783h1V773h1V780h1V766h1V760h1V773h1V808h1V764h1V741h1V770h1V770h1V745h1V758h1V767h1V758h1V751h1V765h1V791h1V782h1V771h1V742h1V755h1V749h1V772h1V759h1V753h1V772h1V749h1V796h1V759h1V1000z"
+                            /></svg
+                          ><b>£239</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Wed</th>
+                      <td>
+                        <label id="wed-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday morning"
+                            aria-label="Wednesday morning, £385"
+                            data-year="20781"
+                            data-coffee="62"
+                            data-drinks="12"
+                            data-cakes="8"
+                            data-food="16"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V595h1V637h1V625h1V540h1V660h1V600h1V607h1V620h1V599h1V631h1V608h1V559h1V592h1V594h1V586h1V688h1V608h1V530h1V550h1V661h1V581h1V514h1V615h1V684h1V607h1V615h1V556h1V691h1V621h1V582h1V626h1V624h1V656h1V602h1V618h1V635h1V610h1V564h1V558h1V645h1V587h1V622h1V558h1V599h1V657h1V607h1V629h1V625h1V615h1V597h1V653h1V557h1V617h1V1000z"
+                            /></svg
+                          ><b>£385</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="wed-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday lunch"
+                            aria-label="Wednesday lunch, £364"
+                            data-year="24939"
+                            data-coffee="27"
+                            data-drinks="20"
+                            data-cakes="8"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V533h1V525h1V492h1V404h1V563h1V480h1V500h1V525h1V503h1V544h1V525h1V460h1V469h1V538h1V445h1V605h1V500h1V426h1V440h1V565h1V481h1V409h1V541h1V573h1V486h1V506h1V461h1V595h1V508h1V490h1V576h1V520h1V584h1V466h1V499h1V549h1V548h1V485h1V462h1V550h1V432h1V490h1V446h1V649h1V688h1V635h1V628h1V621h1V653h1V611h1V635h1V601h1V638h1V1000z"
+                            /></svg
+                          ><b>£364</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="wed-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday afternoon"
+                            aria-label="Wednesday afternoon, £140"
+                            data-year="7515"
+                            data-coffee="16"
+                            data-drinks="7"
+                            data-cakes="11"
+                            data-food="4"
+                            checked
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
+                            /></svg
+                          ><b>£140</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Thu</th>
+                      <td>
+                        <label id="thu-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday morning"
+                            aria-label="Thursday morning, £439"
+                            data-year="22282"
+                            data-coffee="71"
+                            data-drinks="15"
+                            data-cakes="10"
+                            data-food="18"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V540h1V1000h1V1000h1V562h1V537h1V638h1V505h1V564h1V541h1V602h1V561h1V541h1V498h1V537h1V546h1V626h1V526h1V615h1V523h1V563h1V601h1V581h1V523h1V566h1V518h1V563h1V535h1V597h1V569h1V547h1V579h1V615h1V577h1V569h1V583h1V598h1V579h1V553h1V510h1V546h1V591h1V614h1V571h1V619h1V553h1V553h1V539h1V559h1V529h1V554h1V589h1V559h1V552h1V1000z"
+                            /></svg
+                          ><b>£439</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="thu-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday lunch"
+                            aria-label="Thursday lunch, £425"
+                            data-year="27439"
+                            data-coffee="31"
+                            data-drinks="22"
+                            data-cakes="9"
+                            data-food="33"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V443h1V1000h1V1000h1V394h1V426h1V502h1V392h1V496h1V427h1V465h1V474h1V447h1V359h1V437h1V412h1V443h1V395h1V497h1V353h1V457h1V457h1V459h1V406h1V455h1V438h1V435h1V378h1V494h1V391h1V412h1V477h1V458h1V399h1V417h1V484h1V476h1V415h1V397h1V410h1V367h1V449h1V448h1V468h1V630h1V548h1V567h1V546h1V524h1V555h1V569h1V602h1V624h1V583h1V1000z"
+                            /></svg
+                          ><b>£425</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="thu-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday afternoon"
+                            aria-label="Thursday afternoon, £251"
+                            data-year="12862"
+                            data-coffee="29"
+                            data-drinks="13"
+                            data-cakes="19"
+                            data-food="7"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V728h1V1000h1V1000h1V738h1V739h1V764h1V738h1V760h1V721h1V754h1V746h1V732h1V713h1V735h1V733h1V744h1V735h1V780h1V737h1V752h1V769h1V765h1V729h1V749h1V734h1V765h1V732h1V771h1V744h1V752h1V747h1V763h1V752h1V748h1V756h1V770h1V755h1V732h1V734h1V729h1V756h1V791h1V759h1V785h1V751h1V731h1V741h1V733h1V733h1V748h1V749h1V774h1V740h1V1000z"
+                            /></svg
+                          ><b>£251</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Fri</th>
+                      <td>
+                        <label id="fri-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday morning"
+                            aria-label="Friday morning, £446"
+                            data-year="24592"
+                            data-coffee="71"
+                            data-drinks="15"
+                            data-cakes="10"
+                            data-food="18"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V559h1V1000h1V480h1V612h1V506h1V464h1V542h1V538h1V533h1V447h1V521h1V547h1V478h1V501h1V429h1V476h1V524h1V580h1V444h1V549h1V604h1V542h1V565h1V400h1V579h1V512h1V500h1V567h1V508h1V505h1V530h1V502h1V489h1V571h1V526h1V528h1V573h1V556h1V550h1V556h1V552h1V486h1V435h1V574h1V606h1V575h1V526h1V575h1V556h1V537h1V526h1V612h1V453h1V1000z"
+                            /></svg
+                          ><b>£446</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="fri-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday lunch"
+                            aria-label="Friday lunch, £429"
+                            data-year="30247"
+                            data-coffee="32"
+                            data-drinks="22"
+                            data-cakes="10"
+                            data-food="33"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V493h1V1000h1V357h1V465h1V388h1V368h1V425h1V382h1V421h1V290h1V364h1V437h1V339h1V392h1V229h1V362h1V354h1V413h1V296h1V407h1V513h1V449h1V377h1V241h1V451h1V366h1V344h1V384h1V436h1V348h1V426h1V335h1V329h1V354h1V408h1V348h1V428h1V417h1V393h1V381h1V399h1V377h1V360h1V554h1V601h1V558h1V556h1V606h1V572h1V551h1V544h1V649h1V513h1V1000z"
+                            /></svg
+                          ><b>£429</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="fri-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday afternoon"
+                            aria-label="Friday afternoon, £260"
+                            data-year="14373"
+                            data-coffee="29"
+                            data-drinks="14"
+                            data-cakes="20"
+                            data-food="8"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V773h1V1000h1V705h1V731h1V748h1V693h1V741h1V729h1V752h1V657h1V719h1V739h1V704h1V726h1V667h1V678h1V696h1V744h1V668h1V723h1V748h1V729h1V745h1V681h1V747h1V733h1V705h1V763h1V719h1V716h1V729h1V680h1V699h1V704h1V724h1V726h1V744h1V755h1V729h1V734h1V735h1V708h1V679h1V748h1V764h1V745h1V726h1V755h1V726h1V711h1V738h1V783h1V700h1V1000z"
+                            /></svg
+                          ><b>£260</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Sat</th>
+                      <td>
+                        <label id="sat-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday morning"
+                            aria-label="Saturday morning, £660"
+                            data-year="33454"
+                            data-coffee="104"
+                            data-drinks="23"
+                            data-cakes="14"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V408h1V424h1V349h1V423h1V363h1V297h1V411h1V443h1V347h1V338h1V369h1V394h1V397h1V371h1V461h1V364h1V335h1V337h1V382h1V395h1V384h1V449h1V338h1V398h1V345h1V357h1V347h1V410h1V389h1V403h1V375h1V379h1V414h1V319h1V293h1V381h1V404h1V273h1V384h1V475h1V306h1V416h1V296h1V362h1V348h1V326h1V383h1V271h1V315h1V337h1V347h1V390h1V323h1V1000z"
+                            /></svg
+                          ><b>£660</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="sat-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday lunch"
+                            aria-label="Saturday lunch, £854"
+                            data-year="42494"
+                            data-coffee="57"
+                            data-drinks="38"
+                            data-cakes="18"
+                            data-food="72"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V300h1V250h1V241h1V200h1V194h1V120h1V224h1V346h1V177h1V201h1V186h1V203h1V242h1V151h1V254h1V144h1V146h1V151h1V212h1V336h1V218h1V348h1V62h1V176h1V104h1V120h1V221h1V227h1V213h1V213h1V145h1V203h1V286h1V74h1V152h1V264h1V237h1V231h1V289h1V368h1V185h1V242h1V190h1V150h1V156h1V92h1V122h1V107h1V131h1V246h1V134h1V143h1V178h1V1000z"
+                            /></svg
+                          ><b>£854</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="sat-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday afternoon"
+                            aria-label="Saturday afternoon, £386"
+                            data-year="19457"
+                            data-coffee="45"
+                            data-drinks="21"
+                            data-cakes="29"
+                            data-food="11"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V658h1V668h1V639h1V656h1V641h1V594h1V633h1V700h1V624h1V594h1V613h1V643h1V638h1V625h1V688h1V622h1V612h1V633h1V648h1V667h1V629h1V689h1V613h1V626h1V600h1V626h1V632h1V648h1V635h1V648h1V617h1V623h1V658h1V588h1V608h1V658h1V659h1V581h1V638h1V719h1V606h1V667h1V633h1V602h1V610h1V585h1V633h1V577h1V601h1V627h1V627h1V645h1V637h1V1000z"
+                            /></svg
+                          ><b>£386</b></label
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <figure id="year">
+                  <figcaption>
+                    <strong data-say="title">Wednesday afternoon</strong>, week by week
+                  </figcaption>
+                  <div class="plot">
+                    <span class="mark" style="inset-block-start: 0">£1,000</span>
+                    <span class="mark" style="inset-block-start: 50%">£500</span>
+                    <svg
+                      class="weeks"
+                      viewBox="0 0 53 1000"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="year-tone">
+                          <stop class="before" offset="0.8113" />
+                          <stop class="since" offset="0.8113" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
+                      />
+                    </svg>
+                    <span class="when" style="inset-inline-start: 0"
+                      >December 2025</span
+                    >
+                    <span class="when" style="inset-inline-end: 18.87%"
+                      >12 October</span
+                    >
+                  </div>
+                  <p>
+                    A typical one now sells <span data-say="coffee">16</span> coffees,
+                    <span data-say="drinks">7</span> other drinks,
+                    <span data-say="cakes">11</span> cakes and
+                    <span data-say="food">4</span> items of food. Over the whole year it
+                    took <span data-say="year">£7,515</span>.
+                  </p>
+                </figure>
+                <p id="send">
+                  Press the button to send me the one you settle on, and I’ll write the
+                  new rota and a notice for the door.
+                </p>
+              </div>
+            </div>
+            <div hidden>
+              <lf-playground-output
+                >Cut <output for="shift"></output> from the first week of January. Write
+                the new rota and a notice for the door.</lf-playground-output
+              >
+            </div>
+            <button>Cut this shift</button>
+          </form>
+        </lf-playground>
+        <p class="small-print" id="shift-limits">
+          Each figure is what the shift takes in an average week since 12 October, when
+          weekday lunches fell. Those weeks are the darker end of each chart. Food and
+          wages aren’t taken off, and it’s assumed that nobody would come at another
+          time instead.
+        </p>
+      </lf-group>
+
+      <section id="lunch">
+        <h2>Weekday lunches</h2>
+        <p>
+          Your weekday lunches are a bigger problem than which shift to drop. Until 10
+          October you sold about 45 items of food at lunch on a weekday, and since
+          Monday 12 October it has been about 30. Together the five lunches now take
+          £700 a week less. That’s five times what a Wednesday afternoon brings in, and
+          it comes to £7,000 so far.
+        </p>
+        <figure id="lunch-figure">
+          <figcaption>
+            Food sold at lunch on an average weekday, week by week
+          </figcaption>
+          <div class="plot">
+            <span class="mark" style="inset-block-start: 16.67%">50</span>
+            <span class="mark" style="inset-block-start: 58.33%">25</span>
+            <svg
+              class="weeks"
+              viewBox="0 0 53 60"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Between 42 and 52 items a weekday until early October, then between 27 and 31 from the week of 12 October"
+            >
+              <path
+                d="M0 60V17.4h1V17.7h1V16.2h1V14.6h1V15.6h1V17h1V14.6h1V15.4h1V17h1V14.8h1V14.4h1V15.6h1V8.4h1V16.6h1V9.8h1V18h1V14.8h1V12.8h1V10h1V17h1V17.8h1V14.6h1V17h1V13.6h1V14.8h1V14.8h1V11.2h1V17.4h1V17h1V14.8h1V16h1V14h1V13h1V10.2h1V15.2h1V16h1V16.8h1V13.6h1V13.6h1V14.4h1V13.8h1V14.6h1V13.8h1V31.4h1V31.2h1V30.2h1V29.4h1V29.4h1V30.8h1V30.6h1V29.4h1V32.4h1V29.8h1V60z"
+              />
+            </svg>
+            <span class="when" style="inset-inline-start: 0">December 2025</span>
+            <span class="when" style="inset-inline-end: 18.87%">12 October</span>
+          </div>
+        </figure>
+        <p>
+          It isn’t the run-up to Christmas. In the same week last December you sold 43
+          items a weekday, and last week it was 30.
+        </p>
+        <table id="lunch-table" class="takings-table">
+          <caption>
+            Average takings a day, before and since 12 October
+          </caption>
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">Food</th>
+              <th scope="col">Coffee</th>
+              <th scope="col">Other drinks</th>
+              <th scope="col">Cakes</th>
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="morning-row">
+              <th scope="row">Weekday mornings</th>
+              <td><strong>−1%</strong> <span>£114 → £113</span></td>
+              <td><strong>−1%</strong> <span>£232 → £229</span></td>
+              <td><strong>−1%</strong> <span>£36 → £35</span></td>
+              <td><strong>0%</strong> <span>£30 → £30</span></td>
+              <td><strong>−1%</strong> <span>£412 → £407</span></td>
+            </tr>
+            <tr id="lunch-row">
+              <th scope="row">Weekday lunches</th>
+              <td class="fell"><strong>−35%</strong> <span>£312 → £204</span></td>
+              <td class="fell"><strong>−15%</strong> <span>£118 → £101</span></td>
+              <td class="fell"><strong>−14%</strong> <span>£61 → £53</span></td>
+              <td class="fell"><strong>−15%</strong> <span>£37 → £31</span></td>
+              <td class="fell"><strong>−26%</strong> <span>£528 → £389</span></td>
+            </tr>
+            <tr id="afternoon-row">
+              <th scope="row">Weekday afternoons</th>
+              <td><strong>+1%</strong> <span>£42 → £42</span></td>
+              <td><strong>0%</strong> <span>£86 → £86</span></td>
+              <td><strong>+1%</strong> <span>£29 → £29</span></td>
+              <td><strong>0%</strong> <span>£56 → £56</span></td>
+              <td><strong>0%</strong> <span>£214 → £214</span></td>
+            </tr>
+            <tr id="sat-row">
+              <th scope="row">Saturdays, all day</th>
+              <td><strong>+8%</strong> <span>£707 → £764</span></td>
+              <td><strong>+6%</strong> <span>£679 → £717</span></td>
+              <td><strong>+8%</strong> <span>£196 → £212</span></td>
+              <td><strong>+6%</strong> <span>£194 → £207</span></td>
+              <td><strong>+7%</strong> <span>£1,777 → £1,899</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="small-print">Changes are worked out before rounding to pounds.</p>
+        <p>
+          Drinks and cakes fell at lunch too, so you have probably lost some lunch
+          customers altogether. Good Saturdays hide part of this in your total takings,
+          though ten Saturdays are too few to call growth.
+        </p>
+      </section>
+
+      <lf-group id="cause-q">
+        <h2>What changed around 12 October?</h2>
+        <p>
+          The sales show when lunch fell, and can’t show why. A sudden drop that then
+          holds level suggests one event. Tell me which of these it was, and I’ll work
+          out what to try next.
+        </p>
+        <lf-options id="cause">
+          <lf-option id="cause-nearby" label="Somewhere nearby started doing lunch">
+            <strong>Somewhere nearby started doing lunch</strong>
+            <p>
+              A new café, a food van or a supermarket meal deal. This fits well: people
+              still come for their morning coffee and eat somewhere else.
+            </p>
+          </lf-option>
+          <lf-option id="cause-yours" label="Your own weekday lunch changed">
+            <strong>Your own weekday lunch changed</strong>
+            <p>
+              The menu, the portions, the supplier or the queue. This fits only if you
+              left Saturday’s lunch alone, since Saturday sales held up.
+            </p>
+          </lf-option>
+          <lf-option id="cause-people" label="A nearby workplace or regular order went">
+            <strong>A nearby workplace or regular order went</strong>
+            <p>
+              This fits less well. Mornings are steady, and lunch fell more on some days
+              than others: by 13 items on Mondays and 20 on Fridays. One lost order
+              would usually take the same from each.
+            </p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+
+      <section id="coffee">
+        <h2>The coffee price rise</h2>
+        <p>
+          It probably isn’t the cause. Coffee went from £3.20 to £3.50 on 1 September,
+          six weeks before lunch fell. In those six weeks you sold 139 cups a day, down
+          from 149 between January and August. At the new price that still brought in
+          slightly more.
+        </p>
+      </section>
+
+      <section id="basis">
+        <h2>What I counted</h2>
+        <p>
+          Every line of your sales file: 315 days from 15 December 2025 to 19 December
+          2026, and £390,412 in all. You were closed on Sundays, Christmas Day, Boxing
+          Day and New Year’s Day.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,316 @@
+/* lf-table: the author's table with a column of marks for each answer a row can take.
+ *
+ * The author's cells keep the theme's own face; this sheet gives the generated ones the
+ * same, draws the marks, holds the header in view while a long table passes, and stacks
+ * each row where the columns no longer fit.
+ *
+ * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
+ * marks"). The agent's proposal is a dashed ring in the agent's blue, which the header
+ * names once and a stacked row beside each, and nothing fills it, so nobody takes it for a
+ * choice. The user's answer is a filled green disc with a check. A changed row wears the
+ * wash and keeps the dashed ring, fainter, where the agent put it. */
+/* How far the columns' room falls short of what they need, cut to 1px: anything over 0
+ * stacks the rows. */
+@property --lf-table-short {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+lf-table {
+  display: block;
+  container-type: inline-size;
+  /* The headers stuck above the table, under which its own stands: a theme's table sets
+   * `--lf-top` to nothing for what it holds. */
+  --lf-table-top: var(--lf-top, 0px);
+  --lf-table-disc: 18px;
+}
+
+/* A theme's table scrolls sideways in a box of its own where its columns don't fit, which
+ * would hold a sticky header inside it and take the answers, its last columns, out of
+ * sight. This one gives up that box and stacks its rows instead, so a row's name needs
+ * neither the hold nor the cap a theme gives it to scroll beside. CSS can't ask whether
+ * a table's columns fit, so each column counts for the room it wants: 8rem holds over 19 in
+ * 20 of the tables agents have written, at any number of columns, and an answer's is its
+ * own least width. Under 44rem a row of facts reads better stacked than in columns. */
+lf-table > table {
+  display: table;
+  overflow: visible;
+  padding-block-end: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  --lf-table-short: clamp(
+    0px,
+    max(44rem, var(--lf-table-facts, 0) * 8rem + var(--lf-table-answers, 0) * 4rem) -
+      100cqi,
+    1px
+  );
+}
+lf-table > table > * > tr > :where(:first-child) {
+  position: static;
+  max-inline-size: none;
+}
+/* The room over the names holds each answer's key. */
+lf-table > table > thead > tr > th {
+  padding-block-start: 20px;
+}
+:where(th.lf-table-answer) {
+  position: relative;
+}
+/* A theme's caption is a line of its scrolling box. */
+lf-table > table > caption {
+  display: table-caption;
+  inline-size: auto;
+}
+@media screen {
+  @container style(--lf-table-short: 0px) {
+    lf-table > table > thead > tr > th {
+      position: sticky;
+      inset-block-start: var(--lf-table-top);
+      z-index: 2;
+      background: var(--lf-ground);
+    }
+    /* A row the keys land on stops clear of the header. */
+    lf-table > table > tbody > tr {
+      scroll-margin-block-start: calc(var(--lf-table-top) + 4rem);
+    }
+  }
+}
+
+/* ---------- The marks ---------- */
+
+.lf-table-answer {
+  min-inline-size: 3.5rem;
+  padding: 0;
+  border-block-end: 1px solid var(--lf-rule);
+  vertical-align: top;
+  text-align: center;
+  white-space: nowrap;
+}
+td.lf-table-answer {
+  font: var(--lf-font-widget);
+}
+/* A theme's column-head look stops at a generated cell, so this one says it again. */
+th.lf-table-answer {
+  padding: 20px var(--lf-sp-1) 8px;
+  border-block-end-color: var(--lf-border);
+  color: var(--lf-muted);
+  font-weight: 600;
+}
+/* The header's one word on the marks, in the room over the names, before the columns it
+ * speaks for. */
+.lf-table-key {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 100%;
+  color: var(--lf-accent);
+  font: var(--lf-font-fine);
+  &::before {
+    content: "";
+    display: inline-block;
+    box-sizing: border-box;
+    inline-size: 10px;
+    block-size: 10px;
+    margin-inline-end: 3px;
+    border: 1.5px dashed;
+    border-radius: 50%;
+    vertical-align: -1px;
+  }
+  & > .lf-key-badge {
+    position: absolute;
+    inset-inline-end: calc(100% + 3px);
+  }
+}
+/* The end of a row that takes no answer, such as a group's heading. */
+.lf-table-answer:empty {
+  border-block-end-color: var(--lf-border);
+}
+.lf-table-answer > .lf-key-badge {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 50%;
+  translate: -50%;
+}
+/* A mark's disc stands level with its row's first line, and the cell around it takes the
+ * press too, however many lines the row runs to. */
+.lf-table-answer[data-lf-answer] {
+  cursor: pointer;
+}
+.lf-table-mark {
+  display: inline-grid;
+  grid-template-columns: var(--lf-table-disc);
+  justify-content: center;
+  align-items: center;
+  block-size: calc(1lh + 16px);
+}
+.lf-table-mark::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  block-size: var(--lf-table-disc);
+  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
+  border-radius: 50%;
+}
+.lf-table-mark[data-lf-proposed]::before {
+  border: 2px dashed var(--lf-accent);
+}
+tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
+  border-width: 1.5px;
+  opacity: 0.55;
+}
+.lf-table-mark[aria-checked="true"]::before,
+.lf-table-mark[aria-checked="true"][data-lf-proposed]::before {
+  border: 1.5px solid var(--lf-ok);
+  background: var(--lf-ok);
+}
+.lf-table-check {
+  grid-area: 1 / 1;
+  justify-self: center;
+  inline-size: 14px;
+  block-size: 14px;
+  color: light-dark(var(--lf-card), var(--lf-ground));
+}
+tr[data-lf-row="changed"] > .lf-table-answer {
+  background: var(--lf-ok-wash);
+}
+/* The word a mark says for itself where no header stands over it. */
+.lf-table-word {
+  display: none;
+}
+@media (hover: hover) {
+  lf-table > table > tbody > tr[data-lf-row]:hover {
+    background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+  }
+  .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
+    border-color: var(--lf-ok);
+  }
+}
+
+/* ---------- Done ---------- */
+
+.lf-table-foot > tr > td {
+  padding: 0;
+}
+/* The counts' words change with each answer, so they give the columns no width. They wrap
+ * whatever the page says of its own cells, as a rule keeping a first column on one line
+ * reaches this one too. */
+.lf-table-end {
+  contain: inline-size;
+  white-space: normal;
+  display: flex;
+  flex-wrap: wrap;
+  /* Done stands level with the first line, so a press that changes how many lines the
+   * counts take doesn't move it. */
+  align-items: first baseline;
+  --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
+  gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
+  padding-block: var(--lf-sp-2);
+  font: var(--lf-font-ui);
+}
+/* Beside Done, or under it in a narrow table. */
+.lf-table-sum {
+  flex: 1 1 20rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  & > span + span::before {
+    content: " \00b7  ";
+  }
+  & a {
+    color: var(--lf-accent);
+    @media screen and (pointer: coarse) {
+      display: inline-block;
+      padding: var(--lf-table-reach) var(--lf-sp-2);
+      margin: calc(-1 * var(--lf-table-reach)) calc(-1 * var(--lf-sp-2));
+    }
+  }
+}
+
+/* ---------- Narrow: each row stacks ---------- */
+
+@container not style(--lf-table-short: 0px) {
+  lf-table > table > :is(tbody, tfoot),
+  lf-table > table > tfoot > tr,
+  lf-table > table > tfoot > tr > td {
+    display: block;
+  }
+  lf-table > table > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--lf-sp-3);
+    padding-block: var(--lf-sp-2);
+    --lf-ring-at: var(--lf-focus-ring-gap);
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  lf-table > table > tbody > tr > :is(td, th) {
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+  lf-table > table > tbody > tr > :first-child {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
+  lf-table > table > thead {
+    display: none;
+  }
+  lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
+    white-space: normal;
+    &::before {
+      content: attr(data-lf-column) "\00a0";
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+    }
+    &:empty {
+      display: none;
+    }
+  }
+  lf-table > table > tbody > tr::after {
+    content: "";
+    flex-basis: 100%;
+  }
+  lf-table > table > tbody > tr > .lf-table-answer {
+    order: 1;
+    margin-block-start: var(--lf-sp-1);
+    padding: 0;
+    border: 0;
+  }
+  /* A row with no marks, as a group's heading, needs no room for them. */
+  lf-table > table > tbody > tr > .lf-table-answer:empty {
+    display: none;
+  }
+  .lf-table-mark {
+    grid-template-columns: var(--lf-table-disc) auto;
+    column-gap: var(--lf-sp-2);
+    block-size: auto;
+    min-block-size: var(--lf-aim-floor);
+  }
+  .lf-table-word {
+    display: inline;
+  }
+  tr[data-lf-row="left"] [data-lf-proposed] > .lf-table-word::after {
+    content: " proposed";
+    color: var(--lf-accent);
+    font: var(--lf-font-small);
+  }
+}
+
+/* ---------- On paper ---------- */
+
+/* Printing drops the presses, so each row's answer stands in their place. */
+@media print {
+  lf-table > table > tbody > tr {
+    break-inside: avoid;
+    /* A group's heading stays with its rows. */
+    &:not([data-lf-row]) {
+      break-after: avoid;
+    }
+  }
+  .lf-table-answer:has(> [aria-checked="true"])::after {
+    content: "✓ " attr(data-lf-answer);
+  }
+  tr[data-lf-row="left"] > .lf-table-answer:has(> [data-lf-proposed])::after {
+    content: "Proposed: " attr(data-lf-answer);
+    font: var(--lf-font-fine);
+  }
+}

@@ -15,9 +15,9 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { documentRuntime, reportFault } from "/runtime/base/effect-runtime.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
@@ -32,6 +32,10 @@ test.beforeEach((t) => {
   t.after(provideDocumentLayer(document, coreServicesLayer));
   serverClient = getService(ServerClient);
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  // Node's mock misorders a timer set with no delay beside one with a delay, as a sent
+  // report's bound is.
+  const set = globalThis.setTimeout;
+  globalThis.setTimeout = (act, ms = 0, ...args) => set(act, ms, ...args);
   flushReports = () => t.mock.timers.tick(0);
 });
 
@@ -85,13 +89,12 @@ test("a fault Leaf names reaches ServerClient once, under that name, and no wind
     if (first.startsWith("leaf:")) lines.push(first);
   };
   try {
-    reportFault("Presentation failed", painted);
-    reportFault("Presentation failed", painted);
-    Effect.runSync(
-      Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }).pipe(
-        Effect.provide(documentRuntime.layer),
-      ),
-    );
+    // Leaf's code logs the fault it meets, twice here as two carriers of one would.
+    const report = (effect) =>
+      Effect.runSync(effect.pipe(Effect.provide(documentRuntime.layer)));
+    report(Effect.logError("Presentation failed", Cause.die(painted)));
+    report(Effect.logError("Presentation failed", Cause.die(painted)));
+    report(Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }));
     // The logger waits a task, and ServerClient takes each fault from the queue.
     while (lines.length < 2) {
       flushReports();
@@ -173,7 +176,6 @@ test("a fault thrown again from one site reaches the log once, however its stack
     return new Response(null, { status: 204 });
   };
   t.after(() => (globalThis.fetch = fetched));
-  serverClient.revealLayer();
   // Firefox's stack carries the timer chain behind a repeating callback, one more
   // link each tick, under the same throw site.
   const tick = (links) =>
@@ -202,6 +204,25 @@ test("a fault thrown again from one site reaches the log once, however its stack
   assert.equal(posted.length, 2);
   assert.match(posted[0], /paint@/);
   assert.match(posted[1], /draw@/);
+});
+
+test("a fault that ends the page's startup reaches the log after the page's services close", async (t) => {
+  const sent = [];
+  const fetched = globalThis.fetch;
+  globalThis.fetch = (url, init) => {
+    if (String(init?.body ?? "").includes('"kind":"error"')) sent.push(init.signal);
+    return new Promise(() => {});
+  };
+  t.after(() => (globalThis.fetch = fetched));
+  const close = provideDocumentLayer(document, coreServicesLayer);
+  serverClient = getService(ServerClient);
+  await close();
+  reported(() => serverClient.reportPageError(new Error("startup broke")));
+  await setImmediate();
+  assert.deepEqual(
+    sent.map(({ aborted }) => aborted),
+    [false],
+  );
 });
 
 test("a widget's failure reaches the agent named for its widget, in the page or out of it", () => {

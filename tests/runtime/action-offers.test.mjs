@@ -2,7 +2,7 @@
  * every surface (browser/AGENTS.md, "Controls are few and quiet"). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nameAction, offerAction } from "/runtime/lib/controls.js";
+import { offerAction } from "/runtime/lib/controls.js";
 
 const symbolOf = (control) =>
   [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfIcon);
@@ -38,18 +38,4 @@ test("a press can't show a symbol without naming one of Leaf's actions", () => {
   );
   // Words stay the author's: a page's own Done may be a word.
   assert.equal(offerAction("word", "", "Done").textContent, "Done");
-});
-
-test("a symbol whose action follows its state takes the new action's symbol and name", () => {
-  const button = offerAction("symbol", "lf-x", undefined, { action: "expand-all" });
-  const face = button.className;
-  nameAction(button, "collapse-all");
-  assert.deepEqual(symbolOf(button), ["fold"]);
-  assert.equal(button.getAttribute("aria-label"), "Collapse all");
-  // A label says more, and the role's face stays as it was.
-  nameAction(button, "expand-all", { label: "Expand all files" });
-  assert.deepEqual(symbolOf(button), ["unfold"]);
-  assert.equal(button.getAttribute("aria-label"), "Expand all files");
-  assert.equal(button.getAttribute("title"), "Expand all files");
-  assert.equal(button.className, face);
 });

@@ -1,5 +1,5 @@
 import { declarationFor, inChrome, servedElements } from "/runtime/check-api.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -32,6 +32,15 @@ const moduleOwnsBox = (el) => {
   return false;
 };
 
+// Whether the widget nearest around an element draws a box of its own for what it holds.
+// One that draws none (`flow`), such as a group, leaves its blocks in the page's flow.
+/** @param {Element | null} el */
+const inWidgetBox = (el) => {
+  for (let at = el; at && at.localName !== "body"; at = upFrom(at))
+    if (declared(at)) return !at.hasAttribute("data-lf-flow");
+  return false;
+};
+
 // A box that draws an inset and shows a different one. A child's outer margin normally
 // collapses through its parent and is spent between blocks; where the parent draws
 // something at that edge, or holds a formatting context of its own, it cannot get out
@@ -55,8 +64,7 @@ const moduleOwnsBox = (el) => {
 //
 // Two exclusions, both about what a margin means where it stands. A flex or grid
 // container collapses no margin anywhere, so a margin on an item at its edge is a
-// placement rather than room that could not get out — the switch under a screenshot
-// pair carries 3px of exactly that, the UA's own on a checkbox. And an edge whose box
+// placement rather than room that could not get out. And an edge whose box
 // is a generated one (a pseudo-element, a label a module draws, an injected control) is
 // the layer's own paint, stated in the same rule as the frame: what the trim looks for
 // is the first and last block the page itself put there, so this looks for the same,
@@ -186,7 +194,7 @@ export function trappedMargins() {
           found.push({
             at: at(el),
             tag: el.tagName.toLowerCase(),
-            id: el.id || null,
+            id: builtIn(el, "id") || null,
             cls: el.classList[0] || null,
             edge,
             drawn,
@@ -206,7 +214,7 @@ export function trappedMargins() {
 // generated boxes. The arrangement reading (layout.js) counts the same items.
 /** @param {Element} box */
 export const laidOutItems = (box) =>
-  [...box.children].filter((child) => {
+  [...builtIn(box, "children")].filter((child) => {
     if (child.matches(generated)) return false;
     const c = getComputedStyle(child);
     return c.display !== "none" && c.position !== "absolute" && c.position !== "fixed";
@@ -266,7 +274,7 @@ export function splitEdges() {
           found.push({
             at: at(el),
             tag: el.tagName.toLowerCase(),
-            id: el.id || null,
+            id: builtIn(el, "id") || null,
             cls: el.classList[0] || null,
             edge,
             margin: beside.m,
@@ -293,6 +301,11 @@ export function splitEdges() {
 // A box a module builds inside the page's markup, such as a playground's bar of actions,
 // is the module's too: apparatus counts only where an element the page's source wrote
 // stands beside it, since only those siblings' rules change.
+// Content generated inside a widget's own box (`data-lf-gen` without `.lf-ui`), such as the
+// column a table gains for its answers, is what the author put the widget there to draw,
+// and its instructions say where it goes. Leaf's chrome (`.lf-ui`) beside the page's
+// elements still counts there, and so does generated content whose nearest widget draws no
+// box, such as a group, since the blocks there are in the page's flow.
 // An inline box's children are its run of words, where the question is not which block
 // comes first or next, so a code block's highlighting or the mark ending a link's words
 // is not this.
@@ -306,7 +319,9 @@ export function apparatusAmongAuthored() {
     const parent = el.parentElement;
     if (
       served.has(el) ||
-      (served.size && ![...parent.children].some((s) => s !== el && served.has(s))) ||
+      (!el.matches(".lf-ui") && inWidgetBox(parent)) ||
+      (served.size &&
+        ![...builtIn(parent, "children")].some((s) => s !== el && served.has(s))) ||
       parent.closest(generated) ||
       inChrome(parent) ||
       declared(parent) ||

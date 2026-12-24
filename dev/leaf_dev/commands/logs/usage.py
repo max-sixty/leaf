@@ -29,7 +29,8 @@ feature costs beside it.
   page, such as `leaf wait` over a session's pages, records nothing.
 
 `--since` bounds the observations and `leaf` commands by host time; widgets and
-packages describe each page as it stands.
+packages describe each page as it stands. Each table of runs names the first it counts,
+since the two began on different days and a command may have run before either.
 """
 
 import json
@@ -105,6 +106,11 @@ def families(ids: list[str]) -> dict[str, str]:
     }
 
 
+def first_run(rows: list[dict]) -> str | None:
+    """When the earliest of `rows` was recorded."""
+    return min((row["ts"] for row in rows), key=observation_time, default=None)
+
+
 def survey(pages: list[Path], since: datetime | None) -> dict:
     widgets = declared_widgets()
     held: dict[str, set[Path]] = defaultdict(set)
@@ -116,6 +122,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
     cli_rows: list[dict] = []
     cli_pages: dict[str, set[Path]] = defaultdict(set)
     people = set()
+    people_rows: list[dict] = []
     for page in pages:
         source = page / "index.html"
         if source.exists():
@@ -130,7 +137,9 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             for package in packages:
                 selected[Path(package).name] += 1
         rows = read_observations(
-            page, since=since, types=("tab_start", "command", "leaf_command")
+            page,
+            since=since,
+            types=("tab_start", "command", "leaf_command"),
         )
         headless = {
             row["tab"]
@@ -145,6 +154,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
                 ran[row["id"]][row["tab"]] += 1
                 ran_on[row["id"]].add(page)
                 people.add(row["tab"])
+                people_rows.append(row)
     cli_runs = Counter(row["command"] for row in distinct_observations(cli_rows))
     family = families(list(ran))
     grouped: dict[str, Counter[str]] = defaultdict(Counter)
@@ -167,6 +177,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             for tag, package in widgets.items()
         ],
         "packages": dict(selected),
+        "commands_from": first_run(people_rows),
         "commands": [
             {
                 "id": command,
@@ -176,6 +187,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             }
             for command, tabs in ran.items()
         ],
+        "leaf_commands_from": first_run(cli_rows),
         "leaf_commands": [
             {
                 "command": command,
@@ -233,7 +245,7 @@ def usage(since: str | None, as_json: bool) -> None:
         [("pages", "package")]
         + [(count, name) for name, count in Counter(result["packages"]).most_common()]
     )
-    click.echo("\nCommands people ran")
+    click.echo(f"\nCommands people ran, the first at {result['commands_from'] or '—'}")
     _table(
         [("runs", "tabs", "pages", "id")]
         + [
@@ -241,11 +253,18 @@ def usage(since: str | None, as_json: bool) -> None:
             for row in sorted(result["commands"], key=lambda row: -row["runs"])
         ]
     )
-    click.echo("\n`leaf` commands agents ran against a page")
+    click.echo(
+        "\n`leaf` commands agents ran against a page, the first at "
+        f"{result['leaf_commands_from'] or '—'}"
+    )
     _table(
         [("runs", "pages", "command")]
         + [
             (row["runs"], row["pages"], row["command"])
             for row in sorted(result["leaf_commands"], key=lambda row: -row["runs"])
         ]
+    )
+    click.echo(
+        "A run that opens no page, such as `leaf package list`, `leaf page init` or a bare"
+        " `leaf wait`, isn't recorded, so a low count may not mean little use."
     )

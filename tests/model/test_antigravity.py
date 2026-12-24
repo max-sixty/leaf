@@ -2,7 +2,7 @@
 inline/pointer delivery, Stop continuation and cancellation,
 ConversationService live turn & title polling, agentapi nudges with Desktop App
 endpoint recovery, framed loopback cookie headers, and
-`agy -p --json-schema` structured inference."""
+structured inference through `agy`."""
 
 import io
 import json
@@ -11,12 +11,14 @@ import subprocess
 import urllib.error
 import urllib.request
 from email.message import Message
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    fixture_service,
     record_claim,
     serving,
     wait_for,
@@ -26,7 +28,6 @@ from leaf.agents import wake as wake_model
 from leaf.agents.inference import antigravity as antigravity_inference
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import dispatch as inference_dispatch
-from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
@@ -53,10 +54,10 @@ def _session_record(sid: str) -> dict:
 
 
 def _run_hook(payload: dict, capsys) -> dict:
+    """What the hook handed Antigravity: nothing where it let the event go on."""
     hooks_model.cmd_hook("antigravity", payload)
     out = capsys.readouterr().out
-    assert out.strip(), f"expected JSON hook output for {payload}"
-    return json.loads(out)
+    return json.loads(out) if out else {}
 
 
 class _FakeJsonResponse:
@@ -105,7 +106,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     assert rec is not None and rec["turn_closed"] is None
     first_turn = rec["turn"]
 
-    # 2. Mid-turn PreInvocation(1) with no new input -> empty `{}` and same turn.
+    # 2. Mid-turn PreInvocation(1) with no new input -> nothing, in the same turn.
     out = _run_hook(
         {
             "hookEventName": "PreInvocation",
@@ -154,13 +155,13 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
         },
         capsys,
     )
-    assert out == {"decision": "allow"}
+    assert out == {}
     assert _session_record(sid)["turn_closed"] is not None
 
 
 def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
     """A delivery exceeding Antigravity's 48 KiB step cap falls back to a pointer
-    referencing the frozen delivery file rather than being silently truncated."""
+    that `leaf delivery read` reads rather than being silently truncated."""
     page_dir, sid = agy_claimed
     sessions_model.close_session_turn(sid)
     append_carried_log_record(
@@ -203,7 +204,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
         },
         capsys,
     )
-    assert out == {"decision": "allow"}
+    assert out == {}
     assert _session_record(sid)["turn_closed"] is not None
     assert nudged == [sid]
 
@@ -272,11 +273,10 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
     assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
 
 
-def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
+def test_antigravity_live_turn_and_session_name(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
-    keeps a per-conversation Connect `not_found` 404 from blacklisting the
-    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
+    and `session_name()`, and caches multiple sessions per `REGISTRY_READ_S` bucket.
+    A conversation it doesn't have, or a CLI without the service, gives neither."""
     sid = "agy-live-1"
     sid_other = "agy-live-2"
     sid_missing = "agy-missing-1"
@@ -340,14 +340,8 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
-    # A per-conversation Connect `not_found` 404 returns None without blacklisting
-    # the Desktop App LS address for other conversations.
     assert missing_harness.session_name() is None
-    assert ("127.0.0.1:58802", os.getpid()) not in (
-        antigravity_model._antigravity_no_conversation_service
-    )
 
     turn = harness.live_turn()
     assert turn == {"state": "busy", "since": "2026-11-28T10:00:00Z"}
@@ -362,16 +356,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert turn2 == {"state": "idle", "since": "2026-11-28T10:05:00Z"}
     assert harness.session_name() == "Fallback summary title"
 
-    # CLI 404 negative cache: second call skips opener.open completely.
     sid_cli = "agy-cli-404"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_cli, "antigravity"),
         {"address": "127.0.0.1:59999", "token": "tok", "pid": os.getpid()},
     )
-    attempts = []
 
     def fail_404(req, timeout=None):
-        attempts.append(req.full_url)
         raise urllib.error.HTTPError(
             req.full_url, 404, "Not Found", Message(), io.BytesIO()
         )
@@ -384,7 +375,6 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() is None
-    assert len(attempts) == 1
 
 
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
@@ -570,7 +560,6 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     monkeypatch.setattr(
         antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
     monkeypatch.setattr(
         antigravity_model,
         "_fetch_antigravity_conversation",
@@ -761,9 +750,15 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
 
 
-def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
-    """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
-    strips session identity vars, validates output, and maps 429 to `RateLimited`."""
+def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
+    monkeypatch, tmp_path
+):
+    """`antigravity_generate` runs `agy` as an agent that lists no tools and leaves out
+    the default ones, whose system prompt holds the instructions and the schema, and
+    hands it the request on stdin, never in its arguments. What `agy` then offers the
+    model is `agy`'s to say (`AGENT_HEAD`). It strips session identity vars, validates the
+    answer, maps 429 to `RateLimited`, and sends no request to an `agy` that doesn't say
+    it can run the agent."""
     schema = {
         "type": "object",
         "properties": {"title": {"type": "string"}},
@@ -777,13 +772,16 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     seen = []
 
     def fake_run(cmd, **kwargs):
-        seen.append((cmd, kwargs))
+        if "--version" in cmd:
+            return SimpleNamespace(returncode=0, stdout="1.5.25\n", stderr="")
+        [agent] = Path(kwargs["cwd"]).rglob("*.md")
+        seen.append((cmd, kwargs, agent.parent.name, agent.read_text()))
         return SimpleNamespace(
             returncode=0,
             stdout=json.dumps(
                 {
                     "status": "SUCCESS",
-                    "structured_output": {"title": "Short thread title"},
+                    "response": '{"title": "Short thread title"}\n',
                     "usage": {"input_tokens": 110, "output_tokens": 9},
                 }
             ),
@@ -801,8 +799,13 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     assert result["model"] == antigravity_inference.ANTIGRAVITY_MODEL
     assert result["usage"] == {"inputTokens": 110, "outputTokens": 9}
     assert isinstance(result["durationMs"], int)
-    cmd, kwargs = seen[0]
-    assert "--json-schema" in cmd
+    [(cmd, kwargs, agent, definition)] = seen
+    assert cmd[cmd.index("--agent") + 1] == agent
+    _, head, system = definition.split("---\n", 2)
+    assert "tools: []\nexcludeDefaultComponents: true\n" in head
+    assert system == inference_base.answering("Return a concise title.", schema)
+    assert kwargs["input"] == "Comment text"
+    assert not [argument for argument in cmd if "Comment text" in argument]
     assert "ANTIGRAVITY_CONVERSATION_ID" not in kwargs["env"]
 
     # Wired into harness_generator for antigravity claims.
@@ -811,14 +814,50 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     )
     assert gen is not None
 
+    def failing(stderr, version="1.5.25", exited=0):
+        def run(cmd, **kwargs):
+            if "--version" in cmd:
+                return SimpleNamespace(
+                    returncode=exited, stdout=f"{version}\n", stderr=""
+                )
+            return SimpleNamespace(returncode=1, stdout="", stderr=stderr)
+
+        return run
+
+    # An `agy` too old for the agent, or whose version can't be read, gets no request.
+    for version, exited in (
+        ("1.3.3", 0),
+        ("1.2.30-rc1", 0),
+        ("", 0),
+        ("command failed", 0),
+        ("1.5.25", 1),
+    ):
+        monkeypatch.setattr(
+            subprocess, "run", failing("asked anyway", version=version, exited=exited)
+        )
+        with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
+            antigravity_inference.antigravity_generate(
+                "Comment", tmp_path, schema=schema, instructions=""
+            )
+    # A suffix on a new enough version is no reason to refuse it.
+    monkeypatch.setattr(subprocess, "run", failing("asked", version="1.6.0-beta.2"))
+    with pytest.raises(RuntimeError, match="without an answer: asked"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
+    # A stalled `agy` fails the same way whichever call stalls.
+    def stalled(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", stalled)
+    with pytest.raises(TimeoutError, match="no structured answer within"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
     # Rate limit error maps to inference_base.RateLimited.
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr="429 RESOURCE_EXHAUSTED"
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing("429 RESOURCE_EXHAUSTED"))
     with pytest.raises(inference_base.RateLimited):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
@@ -829,13 +868,7 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     long_stderr = "invalid model selection: foo\nAvailable models:\n" + "\n".join(
         f"  Gemini 4 Model {i}" for i in range(40)
     )
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr=long_stderr
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing(long_stderr))
     with pytest.raises(RuntimeError, match="invalid model selection: foo"):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
@@ -846,7 +879,7 @@ def test_framed_loopback_cookie_headers(page_dir):
     """Framed loopback arrivals (`iframe` / `frame` on `127.0.0.1` or `localhost`)
     set a `Partitioned` `SameSite=None; Secure` key cookie without requiring a
     sidecar endpoint record; top-level and non-loopback requests keep
-    `SameSite=Strict`."""
+    `SameSite=Lax`."""
     from starlette.requests import Request
 
     from leaf.serving.http import PageEndpoint
@@ -875,10 +908,10 @@ def test_framed_loopback_cookie_headers(page_dir):
         endpoint.set_cookie = True
         return endpoint
 
-    # Top-level document navigation stays strict.
+    # Top-level document navigation stays Lax.
     ep_doc = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "document"})
     doc_headers = ep_doc._delivery_headers()
-    assert "SameSite=Strict" in doc_headers["Set-Cookie"]
+    assert "SameSite=Lax" in doc_headers["Set-Cookie"]
     assert doc_headers["X-Content-Type-Options"] == "nosniff"
 
     # Framed loopback arrivals get a Partitioned cookie without any sidecar file.
@@ -891,24 +924,18 @@ def test_framed_loopback_cookie_headers(page_dir):
                 in framed_headers["Set-Cookie"]
             )
 
-    # Framed non-loopback arrival keeps SameSite=Strict.
+    # Framed non-loopback arrival keeps SameSite=Lax.
     ep_remote = make_endpoint(
         {"Host": "example.tail.ts.net:41234", "Sec-Fetch-Dest": "iframe"}
     )
-    assert "SameSite=Strict" in ep_remote._delivery_headers()["Set-Cookie"]
+    assert "SameSite=Lax" in ep_remote._delivery_headers()["Set-Cookie"]
 
 
-def test_antigravity_in_place_install_provenance_and_loaded_copy(
-    page_dir, tmp_path, monkeypatch, installed_copy
-):
+def test_antigravity_in_place_install_provenance(page_dir, tmp_path, monkeypatch):
     """Antigravity installs without `.git` into a fixed `plugins/leaf` directory
     and updates it in place. `payload_provenance` dates it by `installed` without
-    inventing `commit: "leaf"`, `other_serving_leaf` distinguishes copies at the
-    same path by `installed`, and `LoadedCopy` watches `PLUGIN_ROOT`'s directory
-    identity so running page servers follow atomic directory replacements (while
-    Claude Code GC removing `.venv` inside a non-git copy does not false-trigger)."""
-    import shutil
-
+    inventing `commit: "leaf"`, and `other_serving_leaf` distinguishes copies at the
+    same path by `installed`."""
     from leaf.base import server as server_model
     from leaf.records.authored_checks.source import source_advice
     from leaf.records.revisioning import activate_source
@@ -919,6 +946,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / ".antigravity-plugin" / "plugin.json").write_text('{"name":"leaf"}\n')
     (plugin / "src" / "leaf" / "source").mkdir(parents=True)
     (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
+    (plugin / "src/leaf/source/archived.txt").write_text("$Format:%H %cI$\n")
     (plugin / ".venv").mkdir()
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.
@@ -955,34 +983,6 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     ]
     assert len(notes) == 1
     assert "(installed 2026-11-28T10:00:00-08:00)" in str(notes[0])
-
-    # 3. `LoadedCopy` detects atomic directory replacement in place.
-    installed_copy(plugin)
-    copy = loaded_copy_model.LoadedCopy()
-    assert copy.replaced() is False
-
-    # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
-    replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
-    (replacement / ".antigravity-plugin").mkdir(parents=True)
-    (replacement / ".antigravity-plugin" / "plugin.json").write_text(
-        '{"name":"leaf"}\n'
-    )
-    backup = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.old"
-    plugin.rename(backup)
-    replacement.rename(plugin)
-    shutil.rmtree(backup)
-
-    assert copy.replaced() is True
-
-    # 4. Removing `.venv` inside a non-git copy (Claude Code GC) does not trigger `replaced`.
-    claude_copy = (
-        tmp_path / ".claude" / "plugins" / "cache" / "leaf" / "leaf" / "97f3316d7084"
-    )
-    (claude_copy / ".venv").mkdir(parents=True)
-    installed_copy(claude_copy)
-    cc_copy = loaded_copy_model.LoadedCopy()
-    shutil.rmtree(claude_copy / ".venv")
-    assert cc_copy.replaced() is False
 
 
 def test_antigravity_failed_nudge_logs_and_backs_off(
@@ -1189,6 +1189,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
+    fixture_service(page_dir, 4321)
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()
     antigravity_model.ANTIGRAVITY_APP.write(
@@ -1286,7 +1287,6 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
     def register(name: str, sid: str, address: str, pid: int = live_pid):
         page = tmp_path / name
@@ -1351,131 +1351,3 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
     #    while their process lives.
     assert service_model.claim_is_active(service_model.page_claim(cli_page))
     assert service_model.claim_is_active(service_model.page_claim(flaky_page))
-
-
-def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
-    agy_claimed, tmp_path, monkeypatch
-):
-    """When `vendoring.follow_copy` hits an unreadable page held by an idle
-    Antigravity session, `wake.queue_waking` nudges it directly with the queued
-    notice (reading only session and claim files) and clears the queue."""
-    from interact_support import HELD_LEASES, vendored_at_another_protocol
-
-    from leaf.agents import agent_queue as agent_queue_model
-    from leaf.base import leases as leases_model
-    from leaf.log import event_log as event_log_model
-    from leaf.pages import vendoring as vendoring_model
-
-    page_dir, sid = agy_claimed
-    # The fixture's fake server lease has no process watching `service.json`, so
-    # release it once `follow_copy`'s restart stops that server.
-    monkeypatch.setattr(
-        hosting_model.time,
-        "sleep",
-        lambda _seconds: (
-            leases_model.release_lease(HELD_LEASES.pop()) if HELD_LEASES else None
-        ),
-    )
-    fake_exe = tmp_path / "language_server"
-    fake_exe.write_text("#!/bin/sh\nexit 0\n")
-    fake_exe.chmod(0o755)
-    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
-        state_model.session_file(sid, "antigravity"),
-        {
-            "address": "127.0.0.1:58803",
-            "token": "tok",
-            "pid": os.getpid(),
-            "exe": str(fake_exe),
-        },
-    )
-    sessions_model.record_hook_seen(sid)
-    event_log_model.append_event(
-        page_dir,
-        {"kind": "unknown_past_kind", "author": "page", "attention": False},
-    )
-    vendored_at_another_protocol(page_dir)
-    sessions_model.close_session_turn(sid)
-
-    sent = []
-
-    def ok_popen(cmd, **kw):
-        sent.append(cmd)
-        return SimpleNamespace()
-
-    monkeypatch.setattr(subprocess, "Popen", ok_popen)
-    vendoring_model.follow_copy(page_dir, "fixture-server")
-
-    assert len(sent) == 1
-    assert sent[0][1:6] == ["agentapi", "send-message", "--title", "Leaf: notice", sid]
-    assert sent[0][6].startswith("leaf wake: ")
-    assert "unknown_past_kind" in sent[0][6]
-    assert agent_queue_model.waking(sid) == []
-
-
-def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
-    agy_claimed, monkeypatch, capsys
-):
-    """A waking line queued mid-turn waits until `Stop` closes the turn and
-    `wake_session` nudges it. `wake_queued` skips when a live watch holds the
-    session lease, when a page claim already stands `nudged` for the same turn
-    ending, or when `Harness.input_wakes` is false."""
-    from leaf.agents import agent_queue as agent_queue_model
-    from leaf.base import leases as leases_model
-    from leaf.records import transaction as transaction_model
-
-    page_dir, sid = agy_claimed
-    nudged = []
-    can_wake = [True]
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "input_wakes",
-        lambda self: can_wake[0],
-    )
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "nudge",
-        lambda self, line, **kw: nudged.append((kw["title"], line())) or True,
-    )
-
-    # Mid-turn: `queue_waking` holds off; `Stop` closes the turn and wakes via `wake_session`.
-    notice = f"{page_dir}: server stays stopped"
-    assert wake_model.queue_waking(sid, [notice]) is False
-    assert nudged == []
-    hooks_model.cmd_hook(
-        "antigravity",
-        {
-            "hookEventName": "Stop",
-            "conversationId": sid,
-            "terminationReason": "NO_TOOL_CALL",
-        },
-    )
-    capsys.readouterr()
-    assert nudged == [("Leaf: notice", f"leaf wake: {notice}")]
-    assert agent_queue_model.waking(sid) == []
-
-    # Live watch lease suppresses `queue_waking`.
-    lease_path = leases_model.waiter_lease_path(None, sid)
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease is not None
-    try:
-        assert wake_model.queue_waking(sid, [notice]) is False
-        assert agent_queue_model.waking(sid) == [notice]
-    finally:
-        leases_model.release_lease(lease)
-
-    # `input_wakes() == False` leaves lines queued without dropping them.
-    can_wake[0] = False
-    assert wake_model.wake_queued(sid) is False
-    assert agent_queue_model.waking(sid) == [notice]
-    can_wake[0] = True
-
-    # A page claim already `nudged` for this turn ending lets the incoming turn's
-    # prompt hook carry the queued line instead of double-nudging.
-    with transaction_model.PageTransaction(page_dir) as txn:
-        claim = txn.active_claim
-        assert claim is not None
-        mark = wake_model.turn_ending(claim)
-        txn.update_wake(wake_model.mark_nudged(claim.get("wake"), mark))
-    assert wake_model.wake_queued(sid) is False
-    assert agent_queue_model.waking(sid) == [notice]

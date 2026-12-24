@@ -12,6 +12,7 @@ from in_page import (
     anchored_box,
     anchors,
     current_location,
+    diff_holds,
     focus,
     landing,
     page_words,
@@ -22,6 +23,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
+    moved_threads,
     response_reference,
     wait_for,
 )
@@ -57,8 +59,8 @@ from render_cases_navigation import (
     _publish,
     address_code,
     anchored_comment_box_quote,
+    line_key,
     mark_point,
-    patch_value,
     pending_text,
     wait_for_pending_mark,
 )
@@ -79,6 +81,7 @@ from render_harness import (
     expect_design_mode,
     expect_open_threads,
     expect_panel_says,
+    go_to_versions,
     hold_selection,
     holding,
     http_error_console,
@@ -106,7 +109,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.browser import PANEL_THREAD, chromium_alone, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import threads_in_panel
 
@@ -254,9 +257,9 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
     )
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
-    quoted = anchored_comment_box_quote(page)["text"]
+    quoted = anchored_comment_box_quote(page)
     assert quoted.strip("“”") == "In flight"
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
@@ -441,7 +444,7 @@ DRAWN_PARTS_PAGE = leaf_page(
 <h1 id="title">Deploy</h1>
 <lf-diagram id="flow"><pre>flowchart LR
   build[Build] --&gt; test[Test] --&gt; ship[Ship]</pre></lf-diagram>
-<lf-timeline id="deploy-order" aria-label="Deploy order">
+<lf-timeline id="deploy-order" label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="deploy-compile" at="0" end="4000" label="Compile"></lf-event>
   </lf-lane>
@@ -450,12 +453,13 @@ DRAWN_PARTS_PAGE = leaf_page(
 )
 
 
-def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
+def test_a_part_is_checked_against_what_page_state_drew(serve):
     """Where no render check has read the version the page shows, as right after a
-    save, `leaf thread create --part` draws the page and reads what each visual draws
-    there. A box the diagram didn't draw is refused, naming the boxes it drew; an event
-    the timeline didn't draw is taken with a note, since the page puts the thread on
-    the whole timeline."""
+    save, `leaf page state <page> <visual>` draws the page and keeps what each visual
+    draws there, and `leaf thread create --part` checks against that. A box the
+    diagram didn't draw is refused, naming the boxes it drew; an event the timeline
+    didn't draw is taken with a note, since the page puts the thread on the whole
+    timeline."""
     serve(DRAWN_PARTS_PAGE)
 
     def create(section: str, part: str):
@@ -476,22 +480,6 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
             ],
         )
 
-    refused = create("flow", "node:nope")
-    assert refused.exit_code != 0
-    assert (
-        "#flow drew no part 'node:nope' when Leaf drew the page just now; it drew"
-        " node:build, node:test, node:ship."
-    ) in refused.output
-
-    taken = create("deploy-order", "event:nope")
-    assert taken.exit_code == 0, taken.output
-    assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "#deploy-order drew no part 'event:nope' when the page was last checked,"
-        " so the thread stands on the whole visual until the visual draws that part;"
-        " it drew event:deploy-compile"
-    ]
-
-    # Targeted `leaf page state <page> flow` reads the cached/on-demand drawn parts.
     targeted = CliRunner().invoke(
         cli_model.cli, ["page", "state", str(serve.page_dir), "flow"]
     )
@@ -500,6 +488,21 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
         "node:build",
         "node:test",
         "node:ship",
+    ]
+
+    refused = create("flow", "node:nope")
+    assert refused.exit_code != 0
+    assert (
+        "#flow drew no part 'node:nope' when the page was last drawn; it drew"
+        " node:build, node:test, node:ship."
+    ) in refused.output
+
+    taken = create("deploy-order", "event:nope")
+    assert taken.exit_code == 0, taken.output
+    assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
+        "#deploy-order drew no part 'event:nope' when the page was last drawn,"
+        " so the thread stands on the whole visual until the visual draws that part;"
+        " it drew event:deploy-compile"
     ]
 
 
@@ -557,11 +560,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
         expect(quote.locator(".lf-anchor-status")).to_have_text("Changed")
         expect(quote).not_to_have_attribute("data-lf-detached", "")
         expect(page.locator(f"{PANEL_THREAD} .lf-msg")).to_have_count(1)
-    moves = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reanchor"
-    ]
+    moves = moved_threads(events_model.read_events(serve.page_dir))
     assert {event["thread"] for event in moves} == {root["id"] for root in roots}
     assert all(event["anchor"] == {"element": "revised-quotes"} for event in moves)
 
@@ -637,7 +636,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     state ahead of it. A check comment still returns to its region without creating an
     event merely because the user navigated there."""
     example = named_source("live-progress")
-    quote = "1,998 rows"
+    quote = "1,999 rows"
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 
@@ -692,7 +691,7 @@ def test_a_widgets_label_takes_a_comment_inside_the_control_it_labels(browser, s
 
     page.locator(".lf-response-control").click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Heated bird bath"
+    assert anchored_comment_box_quote(page).strip("“”") == "Heated bird bath"
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "call it the bath, not the bird bath",
@@ -741,10 +740,10 @@ def test_a_selection_around_a_targets_buttons_does_not_deaden_them(browser, serv
         steps=16,
     )
     expect(page.locator(".lf-response-control")).to_be_visible()
-    # The drag crosses the suggestions' cells, so its words detach and the anchored comment box
-    # shows them as a quote.
+    # The drag crosses the suggestions' cells, so its words detach and the anchored comment box's
+    # description quotes them.
     quote = anchored_comment_box_quote(page)
-    assert quote["shown"] and "Refill" in quote["text"]
+    assert "Refill" in quote
     assert "Refill" in page.evaluate("getSelection().toString()")
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert not page.evaluate("getSelection().isCollapsed")
@@ -1175,7 +1174,7 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     words by definition and still means the document, which
     `test_a_selection_of_the_whole_page_still_finds_its_passage` holds. The chrome half of
     this — which of the layer's words a selection may reach at all — is
-    `controls/test_covering.py::test_a_selection_that_reaches_the_layer_stops_at_the_page`.
+    `journeys/controls/test_covering.py::test_a_selection_that_reaches_the_layer_stops_at_the_page`.
     """
     # Distinct words let the restored passage resolve after the drag. Repeated filler
     # gives this page many indistinguishable anchors, so no pending mark can paint.
@@ -1233,7 +1232,7 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     wait_for_pending_mark(page)
 
     assert covered, "the drag selected nothing inside the document to come back to"
-    quote = anchored_comment_box_quote(page)["text"].strip("“”")
+    quote = anchored_comment_box_quote(page).strip("“”")
     assert len(quote) < 2 * len(covered), (
         f"the drag out of the document stored {len(quote)} characters as its passage"
     )
@@ -1264,13 +1263,13 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
         page.locator(block).click(click_count=3)
         page.locator(".lf-response-control").click()
         page.wait_for_function(
-            "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+            "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
         )
 
     # Read off the anchored comment box's description of its own anchor, which is the captured quote
     # verbatim — the string that goes on to the panel, the file, and the export.
     compose_on("#p")  # authored across two source lines
-    wrapped = anchored_comment_box_quote(page)["text"]
+    wrapped = anchored_comment_box_quote(page)
     assert "\n" not in wrapped, f"the quote carries the source's line wrap: {wrapped!r}"
     page.keyboard.press("Escape")
 
@@ -1296,7 +1295,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     #
     # The anchored comment box prints the quote inside quotation marks; what it captured is what
     # lies within them, and that is what the file has to come back holding.
-    captured = anchored_comment_box_quote(page)["text"].strip("\u201c\u201d")
+    captured = anchored_comment_box_quote(page).strip("\u201c\u201d")
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "a comment on the capped passage",
@@ -1345,7 +1344,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#q").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
 
     # The click that selected #q also scrolled it into view. Bring the other passage
@@ -1362,7 +1361,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#p").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     page.mouse.click(*mark_point(page, "lf-pending"))
     rendered(page)
@@ -2012,7 +2011,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const note = root.querySelector('.lf-code-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
-      const blockRect = block.getBoundingClientRect();
+      const blockRect = root.getBoundingClientRect();
       const noteRect = note.getBoundingClientRect();
       return {
         page: channels(getComputedStyle(document.body).backgroundColor),
@@ -2989,6 +2988,13 @@ MARK_SEAM = """() => {
   const y = (hi + Math.floor(hi) + 0.5) / 2;
   return { x, y, at: at(y), rounded: at(Math.round(y)) };
 }"""
+# The line of `MARK_SEAM_PAGE` whose words the pointer lights, once it lights one.
+LIT_SEAM_LINE = """() => {
+  const [above, , below] = document.getElementById("seam-lines").childNodes;
+  const lit = new Set([...(CSS.highlights.get("lf-mark-lit") ?? [])].map((range) =>
+    range.intersectsNode(above) ? "above" : range.intersectsNode(below) ? "below" : null));
+  return lit.size === 1 ? [...lit][0] : null;
+}"""
 
 
 def mark_each_seam_line(serve):
@@ -3025,8 +3031,10 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
     The seam fixture puts the pointer where the true point and its rounded twin are over
     different marked lines, and a comment on each makes the disagreement a pair of cards
     rather than a hit and a miss — so what is asserted is which thread opened, not whether
-    one did. Which line the true point is over follows where in the pixel the seam fell,
-    so the expected card is read off the point rather than named here."""
+    one did. The expected card is the one whose words the hover lit, rather than one named
+    here. Chromium delivers the pointer at the true point; Playwright's Firefox floors
+    each coordinate of its mouse to a whole pixel, where the two readings meet by
+    construction, so there this case holds only their agreement."""
     url = mark_each_seam_line(serve)
     page = open_page(browser, url)
     expect_open_threads(page, 2)
@@ -3038,10 +3046,11 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
     )
 
     page.mouse.move(seam["x"], seam["y"])
+    promised = page.wait_for_function(LIT_SEAM_LINE).json_value()
     page.mouse.click(seam["x"], seam["y"])
     opened = thread_a_press_opened(page)
-    assert opened and f"About the line {seam['at']}." in opened, (
-        f"the hover promised the thread on the line {seam['at']}, and the press at the "
+    assert opened and f"About the line {promised}." in opened, (
+        f"the hover promised the thread on the line {promised}, and the press at the "
         f"same point opened: {opened}"
     )
 
@@ -3301,7 +3310,9 @@ def test_a_tap_on_a_quote_opens_its_thread(browser, serve):
     pointermove in it: driving the same point with `page.mouse` records the position on
     the way in and passes whatever the click reads. The seam fixture is reused so the
     tap's own rounded twin is on a different line, and a comment on each makes a wrong
-    reading a visible thread rather than a miss."""
+    reading a visible thread rather than a miss. Playwright's Firefox taps at a whole
+    pixel, where the tap and its click name one point, so there this case holds only that
+    the tap opens a thread."""
     url = mark_each_seam_line(serve)
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, color_scheme="light", has_touch=True
@@ -3317,7 +3328,9 @@ def test_a_tap_on_a_quote_opens_its_thread(browser, serve):
 
     page.touchscreen.tap(seam["x"], seam["y"])
     opened = thread_a_press_opened(page)
-    assert opened and f"About the line {seam['at']}." in opened, (
+    assert opened, "a tap on a marked quote opened no thread"
+    chromium_alone(page, "Playwright's Firefox taps at a whole pixel")
+    assert f"About the line {seam['at']}." in opened, (
         f"a tap on the quote of the line {seam['at']} opened: {opened}"
     )
 
@@ -4209,7 +4222,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     expect(page.locator("#p2")).to_have_attribute("data-lf-ins-block", "")
 
     # Reopened, the list says which comparison stands.
-    menu = panel_menu(page, "versions")
+    menu = go_to_versions(page)
     expect(menu.get_by_role("button", name="Hide changes since v1")).to_have_attribute(
         "aria-pressed", "true"
     )
@@ -4311,7 +4324,6 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             ]
         },
     )
-    value = patch_value(serve.page_dir, "review-patch")
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -4347,7 +4359,6 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "element": "patch",
             "datum": '["app.py","file"]',
             "source": "review-patch",
-            "value": value,
         }
     ]
     expect(outlet.locator(".lf-page-thread")).to_contain_text(
@@ -4360,8 +4371,8 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     expect(thread_head(page, comments[0]["id"])).to_have_text("§ app.py · file")
     expect(page.locator(PANEL_THREAD)).to_contain_text("Review this file as a whole.")
 
-    # A thread on a line of the file still unloaded is named as its drawn row would be,
-    # not by the widget holding it.
+    # A thread on a line of the file still unloaded is named by the line's number, not by
+    # the widget holding it.
     post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -4371,9 +4382,8 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "text": "Check the new line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", "new = True"),
                 "source": "review-patch",
-                "value": value,
             },
         },
     )
@@ -4458,7 +4468,9 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
     ]
     assert comment["anchor"]["element"] == "patch", comment
     assert comment["anchor"]["quote"] == "request.token.id", comment
-    assert comment["anchor"]["datum"] == '["app.py","new",2]', comment
+    assert comment["anchor"]["datum"] == line_key(
+        "app.py", "new", '    return f"tok:{request.token.id}"'
+    ), comment
 
 
 @pytest.mark.parametrize("arrived", ["", "#title"], ids=["plain", "fragment"])
@@ -4495,7 +4507,7 @@ def test_back_returns_from_a_thread_a_widget_surface_holds(browser, serve, arriv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
                 "data_revision": 1,
             },
@@ -4563,7 +4575,10 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Review the new value.",
-            "anchor": {"element": "patch", "datum": '["app.py","new",1]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("app.py", "new", 'return "new"'),
+            },
         },
     )
     page = open_page(browser, url)
@@ -4577,7 +4592,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
     expect(patch_tab).not_to_have_attribute("hidden", re.compile(".*"))
     added = page.locator(
         "lf-diff [data-line-type='change-addition']"
-        '[data-lf-datum=\'["app.py","new",1]\']'
+        "[data-lf-datum-label='app.py · new line 1']"
     )
     expect(added).to_be_in_viewport()
     expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
@@ -4610,13 +4625,12 @@ TWO_FILE_MANIFEST = {
 }
 
 
-def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
-    browser, serve
-):
-    """A comment on a line of one file stays on it while other files of the patch change
-    or are added before it, and in a page opened afresh on the newer patch; once the
-    line's own file changes, even elsewhere in it, the line's number names a place in
-    another text, so the comment says it is about earlier data."""
+def test_a_comment_stays_on_its_line_while_the_diff_holds_the_line(browser, serve):
+    """The agent's fixes move the lines a reviewer commented on, and change others in the
+    file. Each comment stays under its line at the line's new number, a line that reads
+    as another does included, since the lines beside it tell the two apart. Once a fix
+    rewrites a line, its comment goes to the file's name and says the words it was on,
+    which the agent is given with the comment from the start."""
     url = live_url(
         serve(
             leaf_page(
@@ -4625,65 +4639,89 @@ def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
             )
         )
     )
-    manifest = json.loads(json.dumps(TWO_FILE_MANIFEST))
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    lines = [
+        "def first(row):",
+        "    if not row:",
+        "        return None",
+        "    return row.id",
+        "def second(row):",
+        "    return None",
+        "def third(row):",
+        "        return None",
+        "    return row.total",
+    ]
+
+    def show(lines):
+        patch = (
+            "diff --git a/rows.py b/rows.py\nnew file mode 100644\n--- /dev/null\n"
+            f"+++ b/rows.py\n@@ -0,0 +1,{len(lines)} @@\n"
+            + "".join(f"+{line}\n" for line in lines)
+        )
+        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+
+    show(lines)
     page = open_page(browser, url)
-    line = page.locator("""[data-lf-datum='["second.py","new",1]']""")
-    line.click(modifiers=["Alt"])
-    write(page.locator(".lf-response-control"), "Is this name right?")
-    with sending(page, "the comment on the line"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    [comment] = [
-        event["id"]
+    for number in (4, 8):
+        page.get_by_role(
+            "button", name=f"Comment on rows.py · new line {number}", exact=True
+        ).click()
+        write(page.locator(".lf-response-control"), f"About line {number}.")
+        with sending(page, "the comment on the line"):
+            page.keyboard.press("ControlOrMeta+Enter")
+    comments = [
+        event
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    seated = page.locator(f'#patch [data-lf-thread="{comment}"]')
-    expect(seated).to_be_visible()
+    assert [json.loads(comment["anchor"]["datum"]) for comment in comments] == [
+        ["rows.py", "new", "    return row.id"],
+        [
+            "rows.py",
+            "new",
+            "        return None",
+            "def third(row):",
+            "    return row.total",
+        ],
+    ]
+    unique, repeated = (comment["id"] for comment in comments)
 
-    [first, second] = manifest["files"]
-    first["patch"] = first["patch"].replace("new first", "newer first")
-    added = {
-        "path": "added.py",
-        "patch": first["patch"].replace("first", "added"),
-    }
-    manifest["files"] = [added, first, second]
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    def under(thread):
+        """The label of the line `thread` stands under."""
+        return page.locator(f'#patch [data-lf-thread="{thread}"]').evaluate(
+            """thread => thread.closest('.lf-diff-thread-outlet').previousElementSibling
+              .querySelector('[data-lf-datum]').dataset.lfDatumLabel"""
+        )
+
+    assert under(unique) == "rows.py · new line 4"
+    show(["import logging", "", *lines[:5], "    return row.name", *lines[6:]])
     told(page)
-    expect(page.locator("#patch")).to_contain_text("newer first")
-    expect(seated).to_be_visible()
-    page.reload()
-    wait_until_ready(page)
-    expect(page.locator("#patch")).to_contain_text("newer first")
-    expect(seated).to_be_visible()
-    status = open_panel_thread(page, comment).locator(".lf-anchor-status")
+    expect(page.locator("#patch")).to_contain_text("import logging")
+    for reload in (False, True):
+        if reload:
+            page.reload()
+            wait_until_ready(page)
+        assert [under(thread) for thread in (unique, repeated)] == [
+            "rows.py · new line 6",
+            "rows.py · new line 10",
+        ]
+    status = open_panel_thread(page, unique).locator(".lf-anchor-status")
     expect(status).to_have_count(0)
 
-    second["patch"] = second["patch"].replace("old second", "older second")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    show([*lines[:3], "    return row.key", *lines[4:]])
     told(page)
-    expect(seated).to_have_count(0)
+    expect(page.locator(f'#patch [data-lf-thread="{unique}"]')).to_have_count(0)
     expect(status).to_have_text("Earlier data")
+    expect(thread_head(page, unique)).to_contain_text("rows.py · “return row.id”")
+    assert under(repeated) == "rows.py · new line 8"
 
-
-# Hold the second file's textual rendering, which Pierre's renderer draws. Its
-# complete Git evidence is already checked before either closed row is shown.
-HOLD_SECOND_FILE = """
-          (() => {
-            const install = async () => {
-              const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
-              const render = DiffHunksRenderer.prototype.asyncRender;
-              DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
-                if (file.name === 'second.py' && !window.__leafReleaseSecond)
-                  await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
-                return render.call(this, file, ...rest);
-              };
-            };
-            if (document.readyState === 'loading')
-              window.addEventListener('DOMContentLoaded', install, { once: true });
-            else void install();
-          })();
-"""
+    # A folded file draws none of its lines, and its comments follow the patch as well.
+    page.locator("#patch summary.lf-diff-head").click()
+    render_anchors.open_without_travel(page, unique)
+    show([*lines, "# The end."])
+    expect(status).to_have_count(0)
+    show([*lines[:3], "    return row.slug", *lines[4:]])
+    expect(status).to_have_text("Earlier data")
+    expect(page.locator("#patch [data-line]")).to_have_count(0)
 
 
 @pytest.mark.parametrize(
@@ -4718,13 +4756,15 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
             "author": "user",
             "revision": 1,
             "text": "Review the second value.",
-            "anchor": {"element": "patch", "datum": '["second.py","new",1]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("second.py", "new", 'return "new second"'),
+            },
         },
     )
     page = open_page(
         browser,
         url,
-        init_script=HOLD_SECOND_FILE,
     )
 
     expect(page.locator("lf-diff details")).to_have_count(2)
@@ -4734,10 +4774,10 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
 
     page.locator("lf-diff summary").first.click()
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']")
     ).to_have_count(1)
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(0)
 
     if activation == "keyboard":
@@ -4745,14 +4785,15 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
     [thread] = comment_ids(serve.page_dir)
     quote = thread_head(page, thread)
     expect(quote).not_to_have_attribute("data-lf-detached", "")
+    diff_holds.hold_diffs(page)
     show_on_page(page, key=activation == "keyboard")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     search = page.locator("lf-diff .lf-diff-search input")
     if superseded:
         search.click()
         expect(search).to_be_focused()
-    page.evaluate("window.__leafReleaseSecond()")
-    second = page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+    diff_holds.release_diffs(page)
+    second = page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     expect(second).to_be_in_viewport()
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(1)
     reply = page.locator("lf-diff .lf-diff-thread-outlet leaf-text")
@@ -4817,11 +4858,11 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     }
     page_data_model.cmd_data_set(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
     page_data_model.cmd_data_set(serve.page_dir, "long-patch", long_file)
-    line = '["long.py","new",280]'
-    earlier = {"source": "earlier-patch", "value": "0" * 16}
+    line = line_key("long.py", "new", "line 280")
+    earlier = {"source": "earlier-patch"}
     for section, datum, anchor in (
         ("walked", line, {}),
-        ("earlier", '["second.py","new",1]', earlier),
+        ("earlier", line_key("second.py", "new", 'return "gone"'), earlier),
         ("pressed", line, {}),
     ):
         append_carried_log_record(
@@ -4932,7 +4973,10 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"element": "rail"},
         {"element": "laid-note"},
         {"element": "unchosen"},
-        {"element": "patch", "datum": '["first.py","new",1]'},
+        {
+            "element": "patch",
+            "datum": line_key("first.py", "new", 'return "new first"'),
+        },
     ):
         record = {
             "kind": "comment",
@@ -4946,7 +4990,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         append_carried_log_record(serve.page_dir, record)
     page = open_page(browser, url)
     file = page.locator("#patch .lf-diff-file > details").first
-    line = page.locator('#patch [data-lf-datum=\'["first.py","new",1]\']')
+    line = page.locator("#patch [data-lf-datum-label='first.py · new line 1']")
     file.evaluate("details => { details.open = true; }")
     expect(line).to_be_attached()
     file.evaluate("details => { details.open = false; }")
@@ -5162,22 +5206,26 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             "author": "user",
             "revision": 1,
             "text": "About line 280.",
-            "anchor": {"element": "patch", "datum": '["second.py","new",280]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("second.py", "new", "line 280"),
+            },
         },
     )
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
     focus.release_focus(page)
     entries = page.evaluate("history.length")
+    diff_holds.hold_diffs(page)
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.go_back()
     page.wait_for_function("location.hash === ''")
-    page.evaluate("window.__leafReleaseSecond()")
-    line = page.locator('lf-diff [data-lf-datum=\'["second.py","new",280]\']')
+    diff_holds.release_diffs(page)
+    line = page.locator("lf-diff [data-lf-datum-label='second.py · new line 280']")
     expect(line).to_have_count(1)
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() =>"
@@ -5206,20 +5254,21 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.locator("lf-diff summary").first.click()
-    first = page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
+    first = page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']")
     expect(first).to_have_count(1)
     page.locator("lf-diff").evaluate("node => { node.tabIndex = -1; node.focus(); }")
     page.keyboard.press("]")
     expect(page.locator(".lf-live")).to_contain_text("Hunk 1 of 1")
 
+    diff_holds.hold_diffs(page)
     page.keyboard.press("]")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.locator("#title").click()
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(1)
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() =>"
@@ -5273,7 +5322,7 @@ def test_a_diff_tracks_each_write_of_its_source(browser, serve):
     expect(summary).not_to_contain_text("first.py")
     summary.click()
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(1)
 
 
@@ -5571,10 +5620,9 @@ new file mode 120000
         ("same-type-text", "old", "target"),
         ("same-type-text", "new", "target"),
     ]:
-        key = json.dumps([path, side, 1], separators=(",", ":"))
-        line = page.locator(f"lf-diff [data-lf-datum='{key}']")
+        line = page.locator(f"lf-diff [data-lf-datum-label='{path} · {side} line 1']")
         expect(line).to_have_text(text)
-        expect(line).to_have_attribute("data-lf-datum-label", f"{path} · {side} line 1")
+        key = line.get_attribute("data-lf-datum")
         comment = page.get_by_role(
             "button", name=f"Comment on {path} · {side} line 1", exact=True
         )
@@ -5831,8 +5879,8 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # The aim the move asked for (annotations/comment-marks.js, `aims`) has painted the
-    # hand where it found a mark.
+    # The aim the move asked for (annotations/comment-marks.js, `markHit`) has painted
+    # the hand where it found a mark.
     rendered(page)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(0)
     now = page.evaluate(words, stands)
@@ -6027,30 +6075,6 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that it counts as the user's input
-# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
-# neither has moved (`recoverAnchoredCommentBox` in leaf.js). Registered before the reload, so its
-# listeners come before the count's.
-HEARD_AS_IT_STARTS = """(() => {
-  const heard = (window.__lfHeard = []);
-  const named = (node) =>
-    node === window
-      ? 'window'
-      : node instanceof Element
-        ? node.localName + (node.id ? '#' + node.id : '') +
-          [...node.classList].slice(0, 2).map((name) => '.' + name).join('')
-        : String(node?.nodeName ?? node);
-  const types = ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'blur', 'focusin'];
-  for (const type of types)
-    addEventListener(type, (event) => {
-      if (type === 'blur' && (event.target !== window || document.hasFocus())) return;
-      const trust = event.isTrusted ? 'trusted' : 'untrusted';
-      const at = named(event.composedPath()[0]);
-      heard.push(`${Math.round(event.timeStamp)} ms: ${trust} ${type} on ${at}`);
-    }, {capture: true, passive: true});
-})();"""
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request, serve):
     """The comment box of a draft on a passage that runs from the page's words into a
@@ -6073,20 +6097,13 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     )
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
-    # A draft written on the passage, which the page opens again on a visit.
     render_anchors.keep_comment_draft(
         page, "both", "match starts here and ends inside", "My draft words"
     )
-    page.add_init_script(script=HEARD_AS_IT_STARTS)
-    page.goto(page.url)
-    try:
-        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    except AssertionError as closed:
-        heard = page.evaluate("() => window.__lfHeard")
-        raise AssertionError(
-            f"the draft's box stayed closed; the page heard as it started: {heard}"
-        ) from closed
+    page.keyboard.press("t")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
+    rendered(page)
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
     rendered(page)
@@ -6144,8 +6161,8 @@ def _changed_page(browser, serve):
 
 def _rest_on(page, box):
     """Rest the pointer on a box, from away, and read the hand once the hover frame
-    each move asks for (annotations/comment-marks.js, `aims`) has run: once, since a later
-    presentation would find the marks again and hide a fault."""
+    each move asks for (annotations/comment-marks.js, `markHit`) has run: once, since a
+    later presentation would find the marks again and hide a fault."""
     page.mouse.move(2, 2)
     rendered(page)
     page.mouse.move(box["left"] - 20, box["top"] - 20)
@@ -7096,7 +7113,7 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(browser, ser
         }"""
     )
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     start = page.evaluate(
         """() => {
@@ -7176,7 +7193,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
     page.set_viewport_size({"width": 1200, "height": 900})
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 1")
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     box = page.locator("#target p").bounding_box()
     assert 0 <= box["y"] and box["y"] + box["height"] <= 900, box
@@ -7303,6 +7320,52 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor["detached"], anchor
+
+
+def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
+    """Chrome 132 to 136 has no composed ranges and reports no direction. A drag over
+    the page's words and one over a shadow stage's, either way, quote those words, and
+    one made backwards stays backwards."""
+    url = serve(
+        leaf_page(
+            "Before composed ranges",
+            '<p id="first">The first line stands on the page.</p>'
+            '<lf-late-stage id="late"><p>The second stands inside the widget.</p>'
+            "</lf-late-stage>",
+        ),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page = chromium_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script("""
+      delete Selection.prototype.getComposedRanges;
+      delete Selection.prototype.direction;
+    """)
+    page.goto(url, wait_until="load")
+    wait_until_ready(page)
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    for where, first, last in [
+        ("first", "line", "stands"),
+        ("late", "second", "stands"),
+    ]:
+        start = page.evaluate(WORD_AT, [where, first])
+        end = page.evaluate(WORD_AT, [where, last])
+        ends = (start["x"] + 1, start["y"]), (end["right"] - 1, end["y"])
+        for drag in (ends, ends[::-1]):
+            page.evaluate("getSelection().removeAllRanges()")
+            select(page, *drag)
+            rendered(page)
+            assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
+    # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
+    # still grows from its start.
+    start, end = (
+        page.evaluate(WORD_AT, ["first", word]) for word in ("line", "stands")
+    )
+    page.evaluate("getSelection().removeAllRanges()")
+    select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    rendered(page)
+    assert anchors.selected_passage(page)["quote"] == "line stands"
+    assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

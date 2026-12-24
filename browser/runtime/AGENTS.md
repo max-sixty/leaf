@@ -1,29 +1,20 @@
 # The browser runtime
 
-This file holds the rules for `../leaf.js` and `browser/runtime/`: who owns what, the
-library of shared web code, startup, and the runtime's checks. Browser-wide interface,
-style, widget and renderer rules are in `../AGENTS.md`, the keyboard's in
-`dom/keyboard/AGENTS.md`, and the owner tables in `owners.md`.
+This file holds the rules for `../leaf.js` and `browser/runtime/`.
 
 ## Runtime ownership
 
-Each module owns one concern and states it in its header. Owners import stable
-capabilities directly, and receive from `application.js` the collaborators whose
-construction order or lifetime it owns. Checks: `../../.config/dependency-cruiser.mjs`
-for the routes through the import graph, eslint for the import layers (`runtimeLayers`
-in `../../eslint.config.mjs`) and literal import paths, and knip
-(`../../.config/knip.js`) for import cycles.
+Each module owns one concern and states it in its header. Checks:
+`../../.config/dependency-cruiser.mjs` for the routes through the import graph, eslint
+for the import layers (`runtimeLayers` in `../../.config/eslint.config.mjs`) and literal import
+paths, and knip (`../../.config/knip.js`) for import cycles.
 
 The runtime runs only in a document Leaf composed, served or exported with the runtime,
 after its prepaint, so no module carries a fallback for a document Leaf didn't compose.
 A copy of a page that has to open without Leaf's runtime is exported without it
 (`leaf page export`).
 
-Every rendering callback runs in the one pass per frame that `lib/frame-pass.js` holds,
-which the settled reading counts (`base/rendering.js`). A callback does its layout reads
-before its writes. A forced style or layout read costs where it lays out again, lays out
-hidden content (`../browser-support.md`, "A style read lays out a size
-container's contents") or delays the frame that shows the input's result. What a scroll changes that CSS can't follow is read again when the scroll
+What a scroll changes that CSS can't follow is read again when the scroll
 ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
 taken at each scroll writes only where its answer changes.
 
@@ -37,8 +28,7 @@ Each DOM value has one writer, since two owners that set it in turn rewrite it w
 either paints. A page's state depends on its present conditions, not on the path that
 led there: resized back, it shows what it showed at that width; a surface opened and
 closed leaves no nodes or listeners behind; a page nobody touches writes nothing and
-requests no frames, apart from the one a framed page waits for before each look for news
-(`host/state-feed.ts`). So whatever sets a state clears it when the width or gesture
+requests no frames. So whatever sets a state clears it when the width or gesture
 behind it ends, and an absent value is a missing attribute. The margin departs from this
 by design, since a new row fits around the rows already there
 (`annotations/annotation-overlay/margin-layout.js`).
@@ -57,13 +47,12 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
 - A library module imports only `/vendor/` bundles and the modules beside it; a
   stateless runtime helper it needs moves into the library. The runtime imports a
   library module by relative path and never re-exports one (lint,
-  `../../eslint.config.mjs`).
+  `../../.config/eslint.config.mjs`).
 - A prepared installation compiles the library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
-- A library module's header and doc comments are its whole documentation; the package
-  references describe none of its functions.
+- The package references describe none of a library module's functions.
 
 ### One writer for each fact
 
@@ -87,31 +76,16 @@ browser returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line
-counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several components
-or owners read is a selection of `applicationState` (`selectPart`) or an Effect Atom, and
-a value derived from those is an atom that reads them through `get` (`Atom.make((get) =>
-…)`, with `Atom.family` for one atom per key). Read such a value inside the component,
-atom, or `Layer.effect` host service that uses it; `readAtom`, a one-time read outside
-them, stays only in owners that `../../notes/effect-ui-transition.md` retires. Code that
-changes such a value publishes the state or sets the atom and calls no renderer; work
-that reacts to the change runs in a component or a `Layer.effect` host service as
-`../AGENTS.md`, "Renderers", says.
+counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several
+components or owners read is a selection of `applicationState` (`selectPart`) or an
+Effect Atom, and a value derived from those is an atom that reads them through `get`
+(`Atom.make((get) => …)`, with `Atom.family` for one atom per key). Read such a value
+inside the component, atom, or `Layer.effect` host service that uses it.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and out of atoms and live on their DOM node; a reading that follows one reads its
 invalidation through `get` (`base/state-atom.ts`, "Invalidations"). Code that replaces a
-node carries them to its replacement by the key the replacement uses. A revision draws
-its source in the page's tree, which keeps each node whose key the revision keeps
-(`records/leaf-root.js`), and `records/carry.js` carries what an element with an authored
-id holds where the revision replaces the element. `records/typed-words.js` keeps the
-words typed in any field a draw replaces. Delay the revision only for a gesture
-in progress that has no value to carry, such as an open anchored comment box (`features/version.js`).
-
-State kept for one press, open view or connection lives in one record that starts and
-ends with it (`pressRecords` in `dom/press.js` for a press), one record per phase where
-it has phases. Each resource a phase opens is a field of the record whose end releases
-it, rather than a variable reset by hand at every place the press, view or connection
-can end.
+node carries them to its replacement by the key the replacement uses.
 
 ### One answer for each question
 
@@ -125,28 +99,14 @@ change that creates an owner adds its row.
 
 A fact Python and the browser both use has one home. One runtime owns it and sends it to
 the other as data, as the server sends its state in `/api/state`, whose type the build
-generates from `../../src/leaf/serving/served_state/state.schema.json`; or the kernel registry declares it and
-both read the serving Leaf's copy (`state/kernel-facts.js`). Only a fact the registry
-can't settle alone is generated (`build/vendor.mjs`). Runtime code spells such a value
-through a generated type, so a misspelling fails the type check; where only a literal
-can carry it, as in a stylesheet, `build/registry.test.mjs` holds the spelling to the
-declaration. An algorithm both runtimes run shares a case file (`tests/*_cases.json`).
-A parity fixture, or a test that scans one language's source for the other's names, is
-the last resort; in review, ask why the fact isn't generated.
+generates from `../../src/leaf/serving/served_state/state.schema.json`; or the kernel
+registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`). An
+algorithm both runtimes run shares a case file (`tests/*_cases.json`). A parity fixture,
+or a test that scans one language's source for the other's names, is the last resort.
 
 ## Startup and presentation
 
-Delivery wraps authored body markup and executable scripts inside `<template id="lf-source">`,
-and `boot()` in `../leaf.js` mounts the document's one Effect UI root on `<body>`,
-drawing the page and, last, `.lf-chrome`, while the floating panel mounts inside chrome
-without moving the page. Declared widget modules warm in
-parallel and load via `Component.lazy` inside `Seat` (whose loading view draws an inert
-`<tag>` showing its authored children while the module or initial page data loads, until
-the widget draws its own), then authored `<script>` tags run in
-document order inside `<head>`. Comments and drawing work
-from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
-"Connection and Effect lifetimes", says how a module keeps work off the presentation
-path. Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
+Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
 Python, rather than combining the readiness stamps itself.
 
 ## Working on the runtime
@@ -156,4 +116,4 @@ is compiled and served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
 `pnpm run check:browser`, which strictly type-checks every maintained module with no
 file pragma. Declare a new global, event detail or runtime element tag in
-`../types/runtime-globals.d.ts`.
+`../types/runtime-globals.ts`.

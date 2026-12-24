@@ -11,7 +11,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { getService } from "/runtime/base/document-context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -109,7 +109,7 @@ test("thresholds colour a reading from where they stand, downward where danger s
 /** @param {number} value */
 const whole = (value) => new Intl.NumberFormat().format(value);
 
-test("a bar fills to its max and a sparkline draws the series, each in the reading's tone", () => {
+test("a bar fills to its max in the reading's tone, and a sparkline draws the series, toned where it reaches past a threshold", () => {
   const bar = Locator.className("lf-metric-bar");
   const limits = { key: "pool", view: "bar", max: "16", warn: "12" };
   scene(limits, { value: 12 }, (s) => {
@@ -131,19 +131,33 @@ test("a bar fills to its max and a sparkline draws the series, each in the readi
       "data-lf-none": "",
     });
   });
+  /** @param {any} s */
+  const paths = (s) =>
+    s.all(Locator.tag("path")).map(({ attrs }) => [attrs["data-lf-tone"], attrs.d]);
   const series = { value: 12, series: [4, 8, null, 12, null, 6] };
-  scene({ key: "pool", view: "spark", warn: "12" }, series, (s) => {
+  scene({ key: "pool", view: "spark" }, series, (s) => {
     s.expect(Locator.className("lf-metric-spark")).toHaveAttributes({
       "aria-label": `pool: ${whole(4)} readings from ${whole(4)} to ${whole(12)}, the last ${whole(6)}`,
-      "data-lf-tone": "warn",
     });
     // Oldest first, a unit apart, from the series' top (0) to its bottom (1). The pen
     // lifts over each gap, so the readings after it keep their places in time, and a
     // reading between two gaps is a dot.
-    s.expect(Locator.tag("path")).toHaveAttribute(
-      "d",
-      "M0,1L0,1L1,0.5M3,0L3,0M5,0.75L5,0.75",
-    );
+    assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.5M3,0L3,0M5,0.75L5,0.75"]]);
+  });
+  // Without a reading in its series it says so rather than leave its place blank.
+  for (const none of [null, { value: 3 }, { value: 3, series: [null, null] }])
+    scene({ key: "pool", view: "spark", warn: "5" }, none, (s) => {
+      s.expect(Locator.className("lf-metric-value")).toHaveText("no data");
+    });
+  const lag = { key: "lag", view: "spark", warn: "5", danger: "30" };
+  scene(lag, { value: 1, series: [0, 1, 0, 1] }, (s) => {
+    assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.8L2,1L3,0.8"]]);
+    s.props(props(lag, { value: 0, series: [0, 40, 0, 0, 10, 0, 0] }));
+    assert.deepEqual(paths(s), [
+      [undefined, "M0,1L0,1L1,0L2,1L3,1L4,0.75L5,1L6,1"],
+      ["warn", "M3,1L3,1L4,0.75L5,1"],
+      ["danger", "M0,1L0,1L1,0L2,1"],
+    ]);
   });
 });
 

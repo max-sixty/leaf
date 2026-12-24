@@ -36,6 +36,7 @@ from browser.test_render_send_placement import (
     CASES,
     FIRST_LINE,
     PAGE,
+    RECT,
     STEP,
     send_one,
     sent,
@@ -45,6 +46,7 @@ from in_page import landing, render_send_placement
 from interact_support import wait_for, yaml_document
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_cases_interaction import HOLD_MOTION
 from render_harness import (
     judge_watches,
     open_page,
@@ -73,6 +75,9 @@ def test_where_a_comment_stands_before_and_after_send(
     )
 
 
+MOTIONLESS = "card => card.getAnimations({subtree: true}).length === 0"
+
+
 @pytest.mark.parametrize(
     "subject", ["shot-fit", "shot-fit-at-foot", "shot-actual", "pane"]
 )
@@ -86,14 +91,19 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     card the shot or the pane cuts short. A shot spans both margins, so a comment
     ⌥-clicked into it stands above it, and the answer grows the card past the room above
     the shot into the window's room, over the shot's top, as a card beside its subject
-    rises past the window's foot (margin-card.js, `rises`). The window's head then
-    holds the card in, so it stands in the window's plane: a scroll of the page leaves
-    it where it stands and writes nothing to it (comment-placement.js, `plane`)."""
+    rises past the window's foot (margin-card.js, `rises`). The answer unfolds from
+    nothing, so the card grows from where it stood, not from where the whole answer
+    will stand it. The window's head then holds the card in, so it stands in the
+    window's plane: a scroll of the page leaves it where it stands and writes nothing to
+    it (comment-placement.js, `plane`)."""
     shot = None
     if subject.startswith("shot"):
         page = open_page(browser, serve(named_source("release-notes")))
         resized(page, 1440, 900)
         shot = page.locator("#rn-console-shot")
+        slider = shot.get_by_role("radio", name="Slider", exact=True)
+        slider.evaluate("node => node.scrollIntoView({block: 'center'})")
+        slider.click()
         # The shot stands whole above the floating panel's band, where Leaf's own
         # landing brings it, so the answer grows the card beside it past the window's
         # foot.
@@ -138,16 +148,28 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
+    page.wait_for_function(MOTIONLESS, arg=card.element_handle())
+    stood = card.bounding_box()
     root = next(
         event
         for event in reversed(event_log.read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
+    page.evaluate("() => {" + HOLD_MOTION + "}")
     append_agent_reply(
         serve.page_dir, root, "Because each tenant restores alone. " * 12
     )
     told(page)
     expect(card.locator(".lf-msg")).to_have_count(2)
+    rendered(page)
+    assert card.bounding_box() == pytest.approx(stood, abs=0.5)
+    # The shift watch judges the step that grows the card past the window's edge on the
+    # reading after it.
+    for ms in (40, 80):
+        page.evaluate("ms => window.__lfHeld.forEach(m => { m.currentTime = ms; })", ms)
+        rendered(page)
+    page.evaluate("() => window.__lfHeld.splice(0).forEach(m => m.play())")
+    page.wait_for_function(MOTIONLESS, arg=card.element_handle())
     rendered(page)
     assert card.locator(".lf-thread-transcript").evaluate(
         "list => list.scrollHeight <= list.clientHeight + 1"
@@ -444,10 +466,12 @@ def test_send_grows_thread_around_the_words(
         assert len(edges) == 5, edges
         assert edges == pytest.approx([edges[0]] * len(edges), abs=0.75), edges
         if size == (1024, 844) and at == 0.12:
-            # Reopening on a shorter window spends only the travel that fitted height
-            # needs, keeping both the page's words and the card. With no room below the
-            # page's end, no scroll brings the card room under the words.
+            # Reopening on a shorter window keeps both the page's words and the card in
+            # view: the card stands whole in the room and clear of the words.
+            # The page runs on below them, since a page at its end can't scroll to make
+            # the card room.
             card.locator(".lf-margin-preview-close").click()
+            page.locator("main").evaluate("el => (el.style.paddingBlockEnd = '300px')")
             resized(page, 1024, 600)
             page.locator(on.block).evaluate(
                 "el => scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * .4)"
@@ -455,9 +479,13 @@ def test_send_grows_thread_around_the_words(
             rendered(page)
             page.keyboard.press("Enter")
             rendered(page)
-            opening = render_send_placement.opening_above(card, on.block)
-            assert opening["top"] == pytest.approx(opening["boundary"], abs=1), opening
-            assert on.line(page)["top"] - opening["bottom"] == pytest.approx(
-                opening["gap"], abs=1
-            ), opening
+            room = render_send_placement.comment_room(page)
+            shown = card.bounding_box()
+            block = page.evaluate(RECT, on.block)
+            top, bottom = shown["y"], shown["y"] + shown["height"]
+            assert room["top"] - 1 <= top and bottom <= room["bottom"] + 1, (
+                room,
+                shown,
+            )
+            assert top >= block["bottom"] or bottom <= block["top"], (block, shown)
     judge_watches()

@@ -11,45 +11,23 @@ directory, with one JSON request on stdin:
      "harness": "claude-code", "branch": "fix-bench-flake", "model": null}
 
 `prompt`, `repo` and `harness` (`claude-code`, `codex` or `antigravity`) are required;
-`branch` and `model` may be null or absent. It prints one JSON result on stdout: once
-the harness holds the session, `{"ok": true, "harness", "session_id", "cwd"}`, where
-`session_id` is the harness's handle for it (Claude Code's background job id, Codex's
-chat id, Antigravity's conversation id) and `cwd` the directory it starts in; otherwise
-`{"ok": false, "harness", "error"}`, exiting 1. No field reaches a shell: each goes to
-its program as one argument or as JSON.
+`branch` and `model` may be null or absent. With `branch`, the session starts in that
+branch's own worktree of `repo`, and otherwise in `repo` itself. An Antigravity
+conversation opens in the repository's project, if it has one. Where that isn't the
+directory the session should work in, the prompt names the directory.
 
-An image the user pasted into the dialog reaches the prompt as a Markdown image of the
-Fleet page's media, `![…](/media/<name>)`. The session starts in another directory, where
-that path names no file, so the launcher replaces it with the file's path under PAGE
-(`page_media`). A launch naming an image that PAGE's `media/` lacks is refused.
+Once the harness holds the session, the script prints
+`{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints
+`{"ok": false, "harness", "error"}` and exits 1. `session_id` is Codex's chat id,
+Antigravity's conversation id, or Claude Code's background job id, which is not the
+`sessionId` that `claude agents` lists.
 
-Without `branch`, the session starts in `repo`, a directory. With one, `repo` is a git
-repository and the session starts in that branch's own worktree: `wt switch` makes it
-where Worktrunk is on `PATH`, running the repository's own worktree hooks, and
-`git worktree add` makes it beside the repository otherwise. An existing branch gets
-its worktree; a new one branches from the default branch (`wt`) or the repository's
-checkout (`git`). Every harness starts where the request says, so Claude Code makes
-no worktree of its own (`CLAUDE_BG_ISOLATION`).
+Pass each field to its program as one argument or as JSON, never through a shell. Run
+every harness and worktree command in `launch_environment`, or the new session takes
+itself for the one that ran this script.
 
-The session must not take itself for the session that ran this script. A harness puts
-its session's identity and runtime in the environment of every command it runs, and a
-harness started with them reads itself as that session or its child, and so would Leaf
-in it (`IDENTITY_VARIABLES` in Leaf's `harness.py`). So every program this script runs
-gets the caller's environment less those variables and less the caller's plugin
-directories on `PATH`, since a harness adds a session's own plugin directory only where
-`PATH` lacks it, and the caller's copy, perhaps an older one, would run in its place
-(`launch_environment`). Configuration and credentials pass through.
-
-Each harness is started where it keeps sessions the user can open later:
-
-- **Claude Code**: `claude --bg`, a background job, which `claude agents` lists.
-- **Codex**: a chat in the Codex app on macOS. The app's own `codex app-server` stages
-  the chat in the starting directory and lets it go; `open -g` has the app resume it,
-  which shows it in the app's window, and `codex queue` hands it the prompt.
-- **Antigravity**: a conversation in the Antigravity app, which the app's language
-  server creates (`ConversationService/CreateConversation`). It opens in the
-  repository's Antigravity project, so a session in a worktree is told its directory
-  in the prompt.
+Each harness starts the session where the user can open it later: among the background
+jobs `claude agents` lists, in the Codex app, or in the Antigravity app.
 """
 
 from __future__ import annotations
@@ -132,8 +110,27 @@ class HarnessError(Exception):
     """A step a harness didn't take, in words for the user."""
 
 
+# Where each harness names the session a command runs in.
+OWN_SESSION = (
+    "LEAF_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+)
+
+
+def own_sessions() -> set[str]:
+    """The session running this script, by each name its harness gives it."""
+    return {os.environ[name] for name in OWN_SESSION if os.environ.get(name)}
+
+
 def launch_environment(environ: dict[str, str]) -> dict[str, str]:
-    """`environ` less the caller session's identity, runtime and plugin directories."""
+    """`environ` less the caller session's identity, runtime and plugin directories.
+
+    A harness started with the caller's identity reads itself as that session or its
+    child, and so does Leaf in it (`IDENTITY_VARIABLES` in `src/leaf/base/harness.py`).
+    A harness adds a session's own plugin directory only where `PATH` lacks it, so the
+    caller's copy of a plugin, perhaps an older one, would run in the new session."""
     env = {
         name: value
         for name, value in environ.items()
@@ -148,13 +145,19 @@ def launch_environment(environ: dict[str, str]) -> dict[str, str]:
     return env
 
 
-def run(argv: list[str], env: dict[str, str], cwd: Path | None = None):
+def run(
+    argv: list[str],
+    env: dict[str, str],
+    cwd: Path | None = None,
+    stdin: str | None = None,
+):
     try:
         return subprocess.run(
             argv,
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else None,
+            input=stdin,
             capture_output=True,
             text=True,
         )
@@ -174,7 +177,9 @@ def git(repo: Path, *args: str, env: dict[str, str]):
 
 
 def worktree(repo: Path, branch: str, env: dict[str, str]) -> Path:
-    """The worktree `branch` has in `repo`'s repository, made if it has none."""
+    """The worktree `branch` has in `repo`'s repository, made if it has none. A new
+    branch starts from the default branch where `wt` makes it, and otherwise from the
+    main checkout's `HEAD`."""
     listed = git(repo, "worktree", "list", "--porcelain", env=env)
     if listed.returncode:
         raise HarnessError(f"{repo} is not a git repository")
@@ -227,6 +232,28 @@ def start_claude_code(
     # It prints the commands that reach the job, each naming the job's id.
     found = re.search(r"\bclaude attach (\S+)", result.stdout)
     return found[1] if found else None
+
+
+def leaf(*args: str, stdin: str | None = None) -> str:
+    """What a command of the Leaf running this script prints, given `stdin`."""
+    done = run([os.environ["LEAF_BIN"], *args], dict(os.environ), stdin=stdin)
+    if done.returncode:
+        raise failure(f"leaf {args[0]} {args[1]}", done)
+    return done.stdout
+
+
+def leaf_pages() -> list[dict]:
+    """The pages `leaf page list` lists."""
+    return json.loads(leaf("page", "list"))["pages"]
+
+
+def claude_agents(env: dict[str, str], *flags: str) -> list[dict]:
+    """The sessions `claude agents --json` lists: each running interactive or background
+    session, and with `--all` each background one that completed too."""
+    listed = run(["claude", "agents", "--json", *flags], env)
+    if listed.returncode:
+        raise failure("claude agents", listed)
+    return json.loads(listed.stdout)
 
 
 class CodexAppServer:
@@ -315,7 +342,9 @@ def start_codex(cwd: Path, prompt: str, model: str | None, env: dict[str, str]) 
             },
         )
     finally:
-        # An error the staging raised says more than the exit it led to.
+        # The App Server has to exit before the app opens the chat, since Codex lets one
+        # process write a chat. If staging failed, its own error is raised, not this
+        # exit's.
         status = server.close()
     if status:
         raise HarnessError(f"Codex's app server exited with status {status}")
@@ -384,28 +413,37 @@ def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> d
         return json.loads(response.read())
 
 
-def antigravity_project(main: Path) -> str | None:
-    """The Antigravity project whose git folder is the repository's main worktree."""
+def antigravity_folders() -> dict[str, list[Path]]:
+    """The folders the Antigravity app's conversations open in, by the id of what they
+    open in: each project's folders, git folders or plain ones, and each of its
+    environments' worktree. Project and environment ids are UUIDs alike."""
+    folders: dict[str, list[Path]] = {}
     for path in sorted(ANTIGRAVITY_PROJECTS.glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            resources = data["projectResources"]["resources"]
-        except (OSError, ValueError, KeyError, TypeError):
+            places = [
+                (data["id"], resource.get("gitFolder", resource)["folderUri"])
+                for resource in data["projectResources"]["resources"]
+            ] + [
+                (item["id"], item["resources"]["resources"][0]["folderUri"])
+                for item in (data.get("environments") or {}).get("environments", [])
+            ]
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
             continue
-        for resource in resources:
-            uri = (
-                (resource.get("gitFolder") or {}).get("folderUri", "")
-                if isinstance(resource, dict)
-                else ""
-            )
+        for place, uri in places:
             parsed = urllib.parse.urlparse(uri)
-            if (
-                parsed.scheme == "file"
-                and Path(urllib.parse.unquote(parsed.path)).resolve() == main
-                and data.get("id")
-            ):
-                return data["id"]
-    return None
+            if parsed.scheme == "file":
+                folder = Path(urllib.parse.unquote(parsed.path)).resolve()
+                folders.setdefault(place, []).append(folder)
+    return folders
+
+
+def antigravity_project(main: Path) -> str | None:
+    """The Antigravity project one of whose folders is the repository's main worktree."""
+    return next(
+        (place for place, folders in antigravity_folders().items() if main in folders),
+        None,
+    )
 
 
 def start_antigravity(
@@ -443,7 +481,8 @@ def start_antigravity(
 
 
 def page_media(prompt: str, page: Path) -> str:
-    """`prompt` with each image pasted into it linked by its file's path in `page`."""
+    """`prompt` with each image pasted into it linked by its file's path in `page`,
+    since `/media/<name>` names no file where the session starts."""
 
     def located(image: re.Match[str]) -> str:
         path = page / "media" / image[1]

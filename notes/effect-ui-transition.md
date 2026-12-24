@@ -1,611 +1,116 @@
 # Effect UI transition
 
-Shared finish-line plan for moving Leaf's remaining imperative chrome surfaces onto
-Effect UI (Effect 4.2.1) and retiring the orphaned document-pass scheduler.
-`browser/AGENTS.md`, "Renderers", defines the split between views (`Html.component`) and
-host services (`Layer.effect` / `Layer.effectDiscard` or a cohesive `Mount`), and owns
-the `Works around Effect:` ledger.
+The plan for moving Leaf's browser runtime onto Effect UI. It holds the goal, what is
+left, the maintainer's decisions and how the work runs. What is finished lives in the
+code and the commit log: a change that lands takes its item out of this file.
+`browser/AGENTS.md`, "Renderers", says how the code is written.
 
 ## Goal
 
-Retire Leaf's remaining dual-world runtime so every chrome surface and widget view is
-drawn by one idiomatic Effect UI tree (`Html.component`, written as
-`node_modules/effect/ai-docs/src/90_ui/` writes the same job), while non-HTML
-browser-host operations stay plain TypeScript Effect `Layer.effect` services (or one
-cohesive `Mount` per widget box) rather than headless components. Faced with a problem,
-ask how to solve it idiomatically within that split rather than patching around it; any
-patch that remains stays quarantined in its own module rather than spreading through the
-app. Each remaining change deletes an imperative owner or bridge and leaves the browser
-runtime simpler to change than before.
+Leaf's browser code reads as if it had been designed around Effect UI from the start:
 
-## Destination and ratchet
+- One Effect UI tree draws the page and everything Leaf adds to it. A plain
+  `Layer.effect` service drives what isn't HTML, such as scroll, focus and storage.
+- Every fact has one owner and one writer, inside Effect or Effect UI.
+- Each change takes out an old owner, so the runtime ends with less logic than it
+  started with. Lines of code are a rough measure of that, not the aim.
 
-The transition finishes when the milestones below land (or the maintainer pauses it):
+`uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
+refuses a change that adds to them.
 
-- One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the mutable `mountChrome` roots (`floating-panel.ts`;
-  1a retired `input.ts`'s two, 1b `margin-card.ts`'s). Two roots stay outside the document tree by
-  design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
-  (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
-  `relayedKeyboard`, and `afterDraw` boundary stays).
-- The document-pass stage scheduler is retired (2a, step 2). Region completion and
-  supersession (`base/presentation.ts`, `host/presentation-claims.ts`, used by
-  `host/widget-seat.ts`, `host/pending-tasks.ts` and a package's reader, `threads.ts`)
-  stay unless an Effect primitive replaces every guarantee they provide.
-- `uv run leaf-dev effect-census --check` refuses growth past `EFFECT_CENSUS_BASE` in
-  each imperative-bridge and anti-idiom class `dev/leaf_dev/commands/effect_census.py`
-  defines, with no committed `.tsv` file. Plain `Layer.effect` host-service state and
-  cohesive widget `Mount` internals are not tracked.
-- Pre-entry failure recovery (`prepaint.ts`, `bootstrap.ts`) stays outside the app so a
-  page whose ES entry module fails to load stays readable, keeps typed words in its
-  session-storage checkpoint (`lfCheckpoint`), finishes live-sample handshakes, and
-  reloads on recovery.
+## Where it stands
 
-## Settled maintainer picks
+One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
+and the separate chrome roots are gone. The floating panel, the comment box, thread
+opening and navigation, the margin's cards and layout, and Versions have each been
+rebuilt whole.
 
-Do not reopen these decisions in later PRs; move any pick whose owner stabilizes into
-that module's header:
+## What's left
 
-- The document root mounts on `<body>`, not `<html>`.
-- Leaf serves what its views draw and keeps the custom-element `pending-task` promise
-  (static export waits on `pending-task`; page scripts that write code call `dressCode`).
-- Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
-  modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh anchored comment box (`annotations/composing/anchored-comment-box.ts`).
-- `leaf page check --render` checks once the tree draws with no busy widget and again
-  one frame later.
-- Reloads keep exact place via `prepaint.ts` `lfCheckpoint` (typed words return into
-  fields with `id` or Leaf's editors, otherwise move once to the page draft). Back and
-  Forward stay whole in `records/history.ts` until `Effect-TS/effect#11909`, a Router
-  step that leaves scrolling to the app, ships (#9665).
-- Each widget draws its own `<tag>` via `drawRoot`, draws its own Copy and spoken
-  prefix, and keeps no Leaf part on `<tag>`.
-- Forced thread return (#9669): the opening records which thread and optional reader the
-  user asked for; seats and the margin report where the page can draw the thread; a
-  thread Leaf placed in the panel returns once the page can draw it, carrying reply and
-  focus without moving the user, retiring `returnToPage` and `yieldPreview`.
-- Single-tree document rendering (`<template id="lf-source">`) stays.
-- 16 Dec: Effect places the margin's rows: the rail binds each row once and places it
-  in its home (bound children), not a seat per row the layout moves rows out of.
+In order.
 
-## Pre-settled contracts and sequencing
+1. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
+   places its comments again on each frame. A change inside a drawing with no comment on
+   it should cost nothing.
+2. **Shared service tags and `application.ts`'s seam-breakers.** Add zero-implementation
+   `Context.Service` tags below `records/` in `runtimeLayers` (`.config/eslint.config.mjs`)
+   so services in `records/` compose through `Layer.provide` instead of `Layer.unwrap`
+   callback wiring. Replace `supplyMargin` and `marginNow` with a `MarginOverlay`
+   `Context.Reference`, break the construction cycles in `application.ts` that nothing
+   needs, and move `ThreadCardOpen.presented` and `features/thread-routes.ts` onto native
+   Effects.
+3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+   `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
+   modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
+   `loadingReading`). With them goes the frame that a press in the page map waits before
+   it lands.
+4. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+   listeners start at import rather than with the root.
+5. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+   state (including the comment box's deferred gesture and resource variables, `unfollow`
+   and `waiting`), unscoped registrations, `getService()` lookups, and imperative
+   `atom-read` sites. A read that something drawn or kept depends on becomes a derived
+   Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
+   once, as the user acts, becomes `registry.get` in the service that does the act.
+   Renaming a read without taking out what it kept in step doesn't count.
+6. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+   synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
+   have a widget seat's reading refuse a comment box before the box moves there
+   (`StandBox`).
+7. **A last look.** For each boundary still standing, name what a user or a package relies
+   on it for, and take out any that nobody does. An outside review checks the answer.
 
-Settle shared contracts and triage in-flight PRs before dispatching parallel builders:
+## Decisions
 
-1. **Keyed lifetimes inside `Layer.effect` host services.** Follow `browser/AGENTS.md`,
-   "Renderers"; when a host service owns per-key browser resources, use Effect's
-   `FiberMap` or `RcMap` instead of a manual map of finalizers.
-2. **Serial proofs before parallel fan-out (actual owner deletion required).** Each
-   serial proof must demonstrate an imperative owner disappearing, with its consumers
-   working and the replacement simpler to explain—never an intermediate layer that adds
-   hundreds of lines while keeping every chrome root alive. All three have landed: the
-   comment box (1a), thread opening as state (#9752) and one reading of where the open
-   thread is drawn (#9782, the maintainer's pick of 15 Dec).
-3. **Editing session lifetime independent of any single field.** Caret, undo history,
-   an upload and dictation live in the draft's session (`records/editor-sessions.ts`);
-   save-refusal and `pagehide` resend stay on the document (`records/drafts.ts`).
+The maintainer made these; don't reopen them.
 
-## Milestones, failure modes, and gates
+- Package authors get no backward compatibility. A change moves every package, example and
+  test in the tree with it. Growing the package interface still needs the maintainer.
+- Each area is rebuilt whole, in one change, rather than ported piece by piece.
+- State outside Effect is held to strictly: a landing's PR names any it leaves, and why.
+- Zero-implementation Effect `Context.Service` tags may live below `records/` in
+  `runtimeLayers`; upward implementation imports stay forbidden.
+- Host services are plain-method objects built in `Layer.effect` (yielding
+  `AtomRegistry.AtomRegistry` and sibling services once, matching `EditorSessions`,
+  `Notifications` and `Errors`), rather than Effect-returning methods per synchronous
+  helper.
+- The root mounts on `<body>`. `<lf-age>` alone keeps a root of its own.
+- A package's thread reader draws in the page's tree, never in its own shadow root.
+- A reload brings everything back exactly, a discarded tab's included (`prepaint.ts`).
+- What runs before the app loads (`prepaint.ts`, `bootstrap.ts`) stays outside it, so a
+  page whose script fails can still be read and keeps the user's words.
+- Send keeps today's motion (`comment-placement.ts`).
 
-Item numbers match existing comments in `browser/runtime/` so references stay valid.
-Do not add milestones, items, or census classes without maintainer approval.
+Decisions about one module are in that module's header.
 
-### Milestone 1 — Retire the four mutable `mountChrome` roots: done
+**Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
+(`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
+CodeMirror's editing; the frame pass and the test harness.
 
-Every chrome surface is drawn by views under the document's one root, in the order
-`ChromeRoot` draws them, and every layer Leaf closes lands the user by one form. Gate 1
-reviewed it on 18 Dec; its four leftovers and the outside audit's three corrections
-have landed. "Completed items" below lists the PRs.
+**Waiting on an Effect release after 4.2.1:** Back and Forward stay in
+`records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
+`#11760` and `#11931`; `#11759` is still open.
 
-**Contracts later work builds on.** Each lives in its module's header; read it there.
+**Left open by the maintainer:** whether the published site also ships HTML that shows
+before any script runs.
 
-- **The placement contract** (`paintHomes`; `readings/target-paint-geometry.ts`,
-  `features/margin-bars.ts`). A view draws and owns every node of a paint set and
-  places each box in its home; host code only measures and writes styles onto the nodes
-  the view registers.
-- **The landing form** (`handOn`, `records/dialog-opening.ts`). The update marks the
-  layer closing, its draw closes it, and a Command the update issues hands the user on
-  once that draw has committed. A landing on what the draw puts up is
-  `HtmlCommand.focus`. Host code that closes a layer uses `leaveCommand`.
-- **Where the user is** (`dom/focus.ts`, `onCurrentLocation`, `blurred`): readers hear
-  only a script's last move, once the script ends (#10114).
-- **The chrome slot** (`document-root.ts`): `ChromeRoot`'s child order is the contract.
-- **Thread opening and where it is drawn** (`records/thread/destination.ts`): the
-  opening is state; `drawnAtom` derives where each open thread is drawn; `carry`
-  follows the user across a move Leaf makes.
-- **One field per comment box** (`records/comment-field.ts`), with its editing session
-  (`records/editor-sessions.ts`).
-- **Contributed controls** (`features/contribution-controls.ts`): each surface's view
-  draws every attribute; a focus a contribution asks is state each surface lands from
-  its own Command once its draw commits (`landAsked`).
-- **Page modes** (`dom/page-modes.ts`): one provider owns every transition, a form the
-  maintainer chose for now (the header names the alternatives).
-- **Command dependencies**: a Command that needs a host is a `Command.Service` whose
-  `toLayer` takes it; the root (`chromeCommands`, `document-root.ts`) or a widget's
-  seat (`host/leaf-services.ts`) provides it.
+## How the work runs
 
-**Still open from Milestone 1:**
-
-- Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
-  released the box, rather than in the seat's reading before.
-- The command reference's `walked`, a count of ↑ and ↓ steps sent to `PlaceWalk`
-  (`panel/page-keys/command-reference.ts`), goes in 2d.
-- About's Show on page carries the element to show and the press's intent through a
-  message, an event, a message of the root's and a Command's args (`elementRef`,
-  `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
-  `document-root.ts`, `ShowRequested`, `ShowOnPage`). Gate 2 weighs keeping both in a
-  host record of the opening, as a `Leaving` is kept, so the messages name only the
-  opening and `ShowOnPage` reads the record.
-- Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
-  observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps its
-  root.
-
-### Milestone 2 — Retire orphaned document-pass stages and boot glue
-
-- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits, D and C1 have landed, and the document pass, the repaint frame and the
-  chrome's setup after the draw are gone. What remains, in step 3's entries below: the
-  `afterDraw`/`afterScript` callers outside `partView` that stand in for a draw's
-  commit, and `browser/leaf.ts`'s startup sequence (C2). Keep
-  end-of-script coalescing for browser observers and delivery, as a refused gesture's
-  error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
-  completion (`base/presentation.ts`, `createPresentationCoordinator`;
-  `host/presentation-claims.ts` consumed by `host/widget-seat.ts`;
-  `host/pending-tasks.ts`) and root `ReadingPlace`. Whole-app presentation
-  (`whenApplicationPresented`) waits for the whole publication, unrelated busy widgets
-  and custom tasks included, so it never stands in where an ordinary interaction waits.
-  Do not run a blanket `getService` sweep across runtime modules unrelated to these
-  surfaces.
-  1. **Each wait moves onto the committed element or reading it needs: done
-     (#10227).** Each surface lands its own send once it has drawn the sent turn
-     (`records/thread/card.ts`, `CardWork`; `records/thread/reply-landing.ts`). The
-     count of changes since the version the user last saw waits only for the page's
-     first showing (`host/since-seen.ts`, #10250).
-  2. **The thread stage goes with every consumer on it: done (#10246, #10266,
-     #10267).** Placement follows the state it places and places again from the draws
-     that can move an anchor (`records/thread/anchor-placement.ts`, `placeAgain`). A
-     package's reader paints in its own Mount (`threads.ts`, `PrimaryReader`;
-     `records/thread/presentation.ts`, `paintReader`) and its region stands until its
-     parts have drawn. ⌘Z lands from `UndoKeys` (`records/undo.ts`, `LandUndo`) and a
-     resolution from the view that took its press (`records/thread/folding.ts`,
-     `LandResolution`); a route waits on its own reading (`records/thread/destination.ts`,
-     `seatDraws`). A contributed control's asked focus lands from the surface that draws
-     it (`features/contribution-controls.ts`).
-     - Left: the Page Map's disclosure press lands on the first related entry the map
-       shows a frame after the press, else on the disclosure (`PressMapControl`,
-       `nextRender`). Its contributor publishes what the press reveals or hides when it
-       next draws, after the press, so an ask made at the press lands on a related
-       entry a closing press is about to hide; the landing needs the map to read the
-       press's result first.
-  3. **Boot and readiness.** Keep an explicit owner for the wait before authored
-     scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
-     lazy rendering and region completion. Its entries land in this order; D's five PRs
-     are done:
-     - **Startup's waits: done (#10278).** The page's script runner owns the one wait
-       before the page's scripts and the fact that they have run (`runHeadScripts`;
-       `state/page-source.ts`, `pageScriptsRan`): it waits for whole-app presentation,
-       which counts a seat only once the draw that shows its widget has committed, runs
-       the scripts, and says they have run. Anchoring is a reading of that fact
-       (`readings/anchor-resolution.ts`, `anchoringIsReady`); placement follows
-       nothing until it opens, and places every anchor as it does
-       (`records/thread/anchor-placement.ts`, `followed`). The coverage stamp
-       (`records/projection/presentation.ts`) is written once the draw it waits for has
-       committed, since the publication queues the root's flush ahead of the wait's
-       answer. The render check's replay keeps its hop past the flush that draws the
-       copies (`host/widget-seat.ts`, `replayWidgets`), since a widget can claim its
-       region a flush later. It deleted `upgradeWidgets` with its two waits, the
-       hand-set `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
-       placement's own checks of anchoring, and the `afterDraw`s before the page's
-       scripts and the stamp. `startPage` and `presentPage` keep the rest of the
-       sequence until C2.
-     - **Component requirements reach `mountDocument`: done (#10286).** Each component
-       the document's root draws carries what it needs to the root's type
-       (`RootRequirements`, `document-root.ts`), and `mountRoot` takes it from its
-       caller's context (`readings/effect-root.ts`), so a page whose application leaves
-       out a service any view, Command or widget under the root needs fails to
-       type-check at `mountDocument`, as leaving out `chromeCommands`, `SettleThreads`
-       from the panel view's Layer, that whole Layer, or Leaf's services from a widget's
-       seat does. A widget may ask only what `WidgetRequirements` names
-       (`effect-widget.ts`), and its seat names those its own Layer provides
-       (`SeatedWidget`, `host/widget-seat.ts`). A Feature's implementation may leave to
-       the tree only what the authored nodes it draws ask and shared state
-       (`TreeProvided`), and the entry module picks each Feature's implementation for the
-       page: the overlay's margin or none (`annotations/margin-chrome.ts`), and Leaf's
-       icon or an export's hidden one. Only a package reader's parts take the
-       document's context outside the tree (`mountChrome`). It deleted `mountRoot`'s
-       cast, `mountDocument`'s hand-kept list, the casts and annotations that dropped
-       requirements (`contents`, `drawRoot`, `drawNodes`, `drawSource`, `withKeys`,
-       `BlockControls`, `clockWords`, `tooltip` and the panel's and packages' views),
-       and the chrome's and the authored drawer's branches on the page's mode.
-     - **E. Reveal and travel land on what the reveal drew: done (#10307).** A reveal's
-       `ready` waits on what it opened and nothing else on the page
-       (`dom/widget-elements.ts`, `reveal`): a widget-drawn `<details>`'s `toggle`, a
-       widget's view Leaf showed until the holder draws it (`records/views.ts`,
-       `Views.reveal`, waited on from the `reveals` stream its widget follows inside the
-       tree, as a switch's restore is, `drawing`), then the regions of the widgets
-       holding the target (`whenWidgetsPresented`). Travel lands as `ready` settles
-       (`features/anchor-travel.ts`), so it lands while an unrelated widget or
-       `pending-task` is still busy. It deleted `presentedAfterDraw`, the last ordinary
-       interaction that waited on whole-app presentation, and travel's two `afterDraw`
-       hops. A widget with no `id` is waited on only for its draw, since no reveal can
-       name its seat's region.
-     - **F. The panel's head-press hold: done (#10308, C1).** A head-line control that
-       grows the thread view holds the view's height in its own command, as every hold
-       of the view does: `holdThread` writes it at once, before the draw the press
-       causes, and `syncRoom` stays the one writer of the view's height
-       (`panel/box-motion-controller.ts`, header; `panel/panel-thread-controller.ts`,
-       `showNews`, `resolving`). It deleted the `afterScript` hop, which for every
-       click the browser dispatches ran before the views' handlers, `holdThread`'s
-       `immediate` mode and, in C1, the press's own hold, which those commands' holds
-       repeated.
-     - **D. `dom/repaint.ts`: done.** Each painter that boot handed `mountRepaint`
-       became a reading that its view or host service follows, which deleted
-       `mountRepaint`, `repaint` and the painter lists, before C1, in five PRs, D3 in
-       two:
-       - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
-         measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
-         `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
-         follows its routes or its map's state, and measures again, in the frame's
-         pass, once each draw of the document's tree has committed
-         (`Renderer.onFlush`), as a scroll settles, and as the window or the page's
-         layout changes. A measurement's own draw is measured once and writes nothing,
-         since the readings it writes compare by value. The application provides what
-         the layers ask of the chrome it makes (`CommandHintsHost`, `goToLayer`,
-         `pickerLayer`). It deleted the Go-to, Select-mode and command painters, the
-         hint sessions' boot listeners (`mount`) and the repaints the chips asked for
-         their own measuring.
-       - **D2. Current location as a reading: done (#10312).** A host Layer stamps the
-         question the user is in (`records/questions/view.ts`, `stampQuestionHere`):
-         it follows the reading of that question (`questionNodeHere`) and stamps it in
-         the frame's pass as the reading moves, as the walk hears the page change and as
-         the window resizes.
-         The margin's rows read their selection through `get`, and its trace follows
-         where the user is, as drawn, from the margin's Layer
-         (`annotations/annotation-overlay/margin-projection.ts`, `selections`,
-         `follows`). The thread a press holds stays on the press record, and the
-         press's end moves an invalidation its reading follows
-         (`records/thread/focus.ts`, `currentLocationThreadId`). A lookup by id within
-         a thread's view follows what the walk tells of the drawing there
-         (`readings/passages.ts`, `elementByIdWith`), so a seat's view switch in a
-         thread card moves the stamp. It deleted the location and margin-selection
-         painters, the `selections` store with `paintSelectedMarginEntries`, the
-         press's repaint, `RepaintMarks`, `answerAll`'s repaints, the question view's
-         `markHere` and `currentLocationIn`, the margin's leave-cluster refresh and
-         `createCommentTarget`.
-       - **D3. The field's Go-to and mode words, and the search's marks, as readings:
-         done (#10323).** The field reads Go-to's words as a reading
-         (`panel/page-keys/go-to-sequence.ts`, `goToWords`), which the panel's seat gives
-         way to (`transport/notifications.ts`, `Notifications.layer`), and the mode's
-         words from the keyboard's reading (`modeSays`). The search's marks are a Layer
-         that follows its matches as each slice adds to them, the match it stands on and
-         its opening (`annotations/composing/select-mode.ts`, `searchMarks`), and the
-         open search finds its matches again as the walk hears the page change
-         (`searchLayer`). The command reference publishes the chosen command's place as
-         state, which its walk reads (`referencePlace`). It deleted
-         `paintSearchMatches`, the Go-to and mode words of `paintStatusContext` and its
-         store, `setNoticeContext`, the hint session's repaints for the Go-to words and
-         its `offered`, and the field's `modeStands`.
-         - **Its second PR, the walk's position: done (#10332).** Every walk's reader
-           reads what it counts through `get`, so where the walk stands is a reading
-           (`records/walk-position.ts`, `walkPosition`), which commands read as it
-           stands. One host Layer publishes it for the panel in the frame's pass
-           (`walkPublication`, `shownWalk`): it follows the reading, reads it afresh in
-           the frame's pass and publishes it there, so a gesture that moves where the
-           user is in several steps, as a resolve's state and then the landing its draw
-           issues, or a widget's walk stop let go before the next one stands, shows its
-           end. The same owner retires a walk whose reading is null as it publishes, so a
-           walk the user left stays retired and a null within a gesture retires nothing.
-           The walk's cursor (`records/current-target.ts`, `walkCursorHolds`, which
-           follows a scroll settling and a resize while the user is parked) and a
-           widget's walk-stop place (`WalkStop`) are state the readings follow, and the
-           command reference's pips follow its search as it narrows. It deleted
-           `paintStatusContext` with `statusContextAtom` and `status-context.ts`
-           (`modeSays` reads the keyboard's reading in `dom/keyboard/shown-keys.ts`),
-           its slot in `liveRepaintPainters`, `walkPosition`'s retirement on reading,
-           and the walks' repaints: `retireWalk`'s, `stepTo`'s, `WalkStop`'s, the parked
-           cursor's, the command reference's two and the page search's five.
-       - **D4. The comment key's hint and the box at rest as readings: done (#10351).**
-         Where `c` goes is one reading of its destination through `get`
-         (`annotations/composing/surface.ts`, `reach`), which the keys' chips and Go-to's
-         `c` read, and what shows it is another (`shown`): the box `c` enters with the
-         keys that make the press, and the target the box would rest beside. One host
-         Layer publishes it (`showWhereCommentGoes`): it follows that reading, reads it
-         afresh in the frame's pass and publishes it there, as the one writer of the
-         box's hint (`records/comment-field.ts`, `publishInputHint`) and of the box at
-         rest, which it places beside a target the user can see and watches while the
-         reading names it (`dom/geometry.ts`, `whenChanges`). The floating box's
-         placement is state the reading follows, and a thread's reply box is read with
-         what is drawn in the thread (`records/thread/landing.ts`, `threadInput`). An
-         export publishes nothing, since its keys leave `c` unbound. It deleted
-         `dom/repaint.ts` with `mountRepaint`, `repaint`, both
-         painter lists and the 27 `repaint()` calls, `commentHint`, the question view's
-         pump (`items.mount()`), `repaintAsPageChanges` and the selection's repaint
-         guard (`reflectSelection`).
-     - **C1. The chrome's controllers join the root's Layer: done (#10364, #10369).**
-       The application makes the chrome's controllers before the root draws, and its
-       Layer holds what each hears in the root's scope (`application.ts`, `layer`): the
-       document's and window's listeners, the keys it offers and its rows of the page's
-       controls, which the root lets go of as its scope closes
-       (`tests/runtime/application-scope.test.mjs`). A controller a Layer reaches is a
-       service the application provides from the controller it made: the panel's
-       (`panel/panel-host.ts`, `PanelController`), the response surface's, Select
-       mode's, the On Me walk's, Go-to's and the reactions'. A port a lower module
-       names, such as `CommandHintsHost`, the application fills from the controllers
-       themselves. A Layer built before the root mounts hears no flush
-       (`effect/src/ui/internal/flushes.ts`), so work on what a view draws binds where
-       the view mounts: the panel's box (`floating-panel.ts`, `bind`; `PanelHost`) and
-       the margin's layout (`margin-rail.ts`, `RailMount`). The keys Leaf hears in
-       capture are the root's own, after the readers of the user's inputs
-       (`document-root.ts`, `rootLayers`). The controllers' build-time cycles stay as
-       closures in `application.ts`, whose header names each with the fact a redesign
-       would turn into state both read. `walkPublication` and `showWhereCommentGoes`
-       publish the reading as the round of the frame's pass that runs them finds it:
-       resolving onto the next thread and a widget's walk stop let go before the next
-       stands each show their end. It deleted `mountChrome`, the panel's substitute
-       props, `drawPanel` with the host it published, the acts' publisher assigned from
-       outside, boot's setup after the draw (its `.mount()` and `declare*` calls and
-       the export's second `mountDocument`), the comment box's readiness flag
-       (`anchoredCommentBoxStands`), the Layers' thunks, the picker's second paint
-       (`paintPicker`), the panel's head-press hold and the listeners the controllers
-       added that nothing released.
-     - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
-       host service the root starts, which presents the page once its first answer is
-       applied and drawn, following the application's phase and whole-app presentation,
-       rather than as the state feed calls it on each read, tick and return. Deletes
-       `startFeed`'s `present` parameter and its calls (`host/state-feed.ts`), and boot's
-       hand dispatch of `lf-presentation` (`readings/presentation.ts`, `PRESENTATION`), a
-       one-time event that stands in for the page having presented; its listeners
-       (`annotations/comment-notes.ts`, `presented`; `lf-toc`) follow that fact instead. Needs C1's
-       controllers. The entry states, before it is built, which fact releases the first
-       presentation and which work still runs on each later arrival (a reconnect, a
-       return to a hidden page), and the service waits on nothing that waits on it.
-       _Cases:_ a page whose first read fails, or that opens offline, recovers as on
-       main; a reconnect and a return to the tab don't present again.
-     - **G, only if an entry above gives it a form.** A seat holds its region a
-       microtask past publishing its outputs, so its consumers' claims join it
-       (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay
-       keeps, since a consumer can claim a flush later. It goes only with a wait that
-       follows each consumer's own claim.
-  - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
-    anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
-    `rendered`), or `shift_watch` regressions when a stage collapses.
-- **2b. Remaining Item 13/14 glue:** Each change here deletes an owner or fixes a
-  continuity defect; a conversion that deletes neither stays out.
-  - The marked comparison already switches with `Atom.fn` and interruption
-    (`features/version.ts`, `comparisonLoad`); the since-seen count reads its own
-    (`changesSince`), and the count's notice starts the marked one with its press. A
-    `Command.Service` in `mode: "switch"` switches per issuing component, so it
-    replaces `comparisonLoad` only once the menu, the notice's press and a revision
-    share one issuer; otherwise the owner stays. The comparison stays pending across a
-    revision's installation (below).
-  - Revision admission already reads `UserInputs.edited`
-    (`annotations/composing/engagement.ts`). Its heartbeat rechecks retire only once
-    selection, dragging, reply holds, pending delivery and IME release each reach
-    admission another way, and `whenNotTyping` only once a delivery's reload, which
-    waits on any focused text field (`transport/server-client.ts`), has another way to
-    wait too.
-  - The `Faults` queue joins the runtime Layer (`base/effect-runtime.ts`) once
-    `reportFault` has no synchronous caller.
-  - `dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
-    `watchReadingContinuity` serve widget and authored-content lifetimes; they retire
-    with those consumers or a shown replacement (`dom/scrolling.ts`'s `watchLayout`
-    keeps its `watchOwner` release so any scrolled box is tracked without a view owning
-    it).
-  - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
-    open thread, reply at caret, focus, selection); words drawn from data name the
-    snapshot they show across a keyed revision.
-  - _Known defect:_ a revision that replaces the document (not one installed in place)
-    drops a user on a margin entry, such as Accept, Reject or a thread option, to
-    `body`, on main as well (6f4bf2e707).
-  - _Known defect:_ a revision while comparing switches the comparison off and reloads
-    it, so a user on a removal gap's stand-in lands on `body`, on main as well
-    (2029ffc239); 2b keeps the comparison pending across the revision.
-- **2c. Native selector matching: done (#9755, #9774).** The authored tree matches each
-  holder's declared `views.members` natively as it walks it (`readings/authored-tree.ts`,
-  `view`).
-- **2d. What Milestone 1's largest ports left beside their views** (maintainer-approved,
-  19 Dec). Each kept a supporting mechanism its new owner makes unnecessary; each goes
-  with no visible change, and Gate 2 checks they went.
-  - **The drawing thumbnail: done (#10366).** A drawing's picture is data: the ink's
-    frozen geometry and the crop as the URL of its image
-    (`annotations/composing/drawing-context.ts`, `drawingPicture`), made once for each
-    drawing by the box's drawing reading, which revokes the URL as it lets the picture
-    go (`anchored-comment-box.ts`, `drawingShelf`). The canvas each box draws paints it
-    from a Mount (`records/comment-field.ts`, `PaintDrawing`), so a box drawn afresh
-    shows the same crop. The root adopts no nodes.
-  - **Editing sessions' fields: done (#10366).** A field holds its session's `RcMap`
-    entry in its Mount's scope (`records/editor-sessions.ts`, `attach`;
-    `records/comment-field.ts`, `AttachEditor`), and hands the session on as that scope
-    closes. An upload holds the session while it runs, and engagement is a `FiberMap`
-    entry keyed by the session. An owner's `keep` still holds through a numbered holder
-    fiber with `Effect.never`: its callers (`annotations/composing/selection.ts`, built
-    by `surface.ts`, and `panel/field-controller.ts`) hold for the document's life with no
-    scope of their own, so `keep` becomes scoped once C1b gives them the root's, in
-    2d's next PR. _Case:_ undo and dictation in a draft survive the box moving; uploads
-    keep their owner.
-  - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
-    placement follows the page moving under it only through `inkAtom`, which reads
-    `inkMoved`, as a Stream with its final empty clear
-    (`annotations/composing/drawing-ink.ts`, `PlaceInk`). Capture area's view requires
-    the pointer claim (`annotations/composing/capture-area.ts`, `pointed`), so a page
-    whose application leaves it out fails to type-check at `mountDocument`.
-  - **The margin's homes: done (#10365).** The rail's frames and carriers and every
-    set of paint write what host code measures through one writer
-    (`readings/target-paint-geometry.ts`, `standStyles`): `paintHomes` builds on it, and
-    the margin's homes are one instance of it (`margin-carriers.ts`, `StandHome`).
-    Their geometry calculations stay distinct.
-  - On Me's messages build a thread reader with an empty parts map
-    (`panel/panel-thread-controller.ts`, `NO_PARTS`): its part watching goes, card
-    lookup and focus transfer stay. After C1a, which changes the panel.
-  - The command reference's `walked` count (`panel/page-keys/command-reference.ts`):
-    `Stepped` issues a Command that lands on the row, as the Page Map's walk does
-    (`panel/page-map-dialog.ts`), and the chosen command's place is published from the
-    search's own lifetime; `walked`, `placed` and the Mount that detects a step go.
-    _Case:_ `?`, ↓, narrowing the search, and ↓ pressed again at the end, which says
-    the place again.
-
-_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
-
-## Out of scope
-
-- **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
-  `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them. One such bug stands:
-  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
-  `StaticRange`s over its slots' text when its children or outcome change
-  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
-  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
-  on those option labels only until something repaints them.
-- **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** The
-  idiomatic Effect UI guide form is `Query.StreamService` + `Command.Service`, but in
-  Effect 4.2.1 an `Atom` cannot read a `Query`. `StateFeed` (`host/state-feed.ts:303`)
-  and `Delivery` (`host/delivery.ts:340`) already run as `Layer.effect` services over
-  the canonical ledger (`records/pending/state.ts`), and the prototype
-  (`agent-a7d882d5fd25a19c4`) does not cover dependent-refusal recovery
-  (`semantic-application.ts:1409–1439`). Reopen only for a concrete transport defect or
-  an owner it demonstrably deletes.
-- **Rewriting recent working ports (`lf-draft.ts`, `comment-marks.ts`, bounded
-  `keepAlive` families):** `lf-draft.ts`'s four Mounts sit on distinct nodes and
-  lifetimes (`#9656` was an undo fix); `Atom.family` + `Atom.keepAlive` keys are bounded
-  per document (use `Atom.setIdleTTL` only if key churn reproduces); `CommentMarkSurface`
-  is already a `Layer.effect`, and `browser/AGENTS.md` plus the ratchet stop new copies.
-- **Back and Forward Router migration** while blocked on `Effect-TS/effect#11909` (#9665).
-- **Item 17 frame-pass and test-harness rewrite.**
-
-## Execution rules and escalation triggers
-
-- **One overview session; one fresh builder per subsystem PR.** Keep one overview
-  session holding the map, dispatch one fresh builder session per cohesive subsystem PR,
-  and retire the builder on merge.
-- **Whole subsystems, updated inside landing PRs (no standalone `Plan:` PRs).** A PR
-  that lands an item or milestone updates its entry here in the same PR (outcome,
-  contract home, and PR number) so this file stays current on `main` without standalone
-  `Plan:`-only PRs; update outside landing PRs only on maintainer decisions or gates.
-  Judge each PR by the owner, writer, or round trip it deletes (use large net line
-  growth only to screen for an old owner kept beside a new one).
-- **Design discipline, review severity, and rechecks.** No item builds an intermediate
-  form that a later item must take apart. A request to a child is state the child reads
-  (or an act of its own controls, keys, Subscriptions, or parts), never a counter prop
-  (`05_state/10_who-owns-the-state.ts`). Review findings cite file and line and hold
-  merge only for what a user meets in ordinary use (a rarer fault gets a line; a cut no
-  user notices goes in before landing). A recheck asks only whether each fix addresses
-  its finding and broke nothing.
-- **Fast PR CI, focused local verification, and `leaf-dev bench`.** Leave
-  `.github/workflows/ci.yaml` unchanged. Builders run the focused browser tests for the
-  subsystem they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
-  growth with `leaf-dev bench` base beside head on the generated pages and inputs the
-  change can reach (fixing any new over-limit reading or raised order before landing,
-  per root `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
-  cross-harness Codex review for contract moves and the zoomed-out review below.
-- **Stop and escalate to the maintainer immediately when any trigger fires:**
-  1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
-     interaction until the first interaction works end-to-end on the candidate head, its
-     old owner is deleted, and existing consumers pass.
-  2. **A settled contract becomes unsettled:** Any port that would reopen a recorded
-     maintainer pick or merged contract (such as `#9669`'s forced thread return).
-  3. **Framework friction or scanner edits:** Any missing Effect capability, proposed
-     patch in `build/vendor.mjs`, new `Works around Effect:` entry, or edit to
-     `dev/leaf_dev/commands/effect_census.*` in a builder PR. Require a minimal
-     reproduction and the user-visible cost of keeping the existing owner.
-  4. **Double ownership or weakened checks:** Any port that leaves two owners for one
-     transition, weakens a behavioral test, or needs more than one corrective attempt on
-     the same failing invariant.
-  5. **Scope boundary:** Before dispatch, name the owner being deleted, surviving
-     consumers, and permitted shared-contract changes; stop if another live subsystem
-     must change to land it.
-- **Zoomed-out review every $1,500 of spend.** The transition has no spending limit.
-  Instead, each time the overview, builder and review sessions have together spent
-  about $1,500 more since the last zoomed-out review (measured incrementally from a
-  recorded starting baseline via `accounts sessions` — noting it folds subagents into
-  parents, omits Tend CI, and prices unknown models at $0), and at each gate, the
-  overview session stops dispatching new builders and has a fresh reviewer in another
-  harness judge the whole effort. Give the reviewer the Goal, base and head first.
-  Have them choose a completed port and follow an interaction as `browser/AGENTS.md`,
-  "Renderers", describes. Trace its service dependencies too. Check a second action
-  across the same boundary before showing them the plan. Then compare with the
-  plan, the owners each merged PR added and deleted, the open PRs and the change
-  in ratchet counts. Leave the overview session's verdicts out of the brief.
-  The reviewer answers:
-  1. Is Leaf closer to plain Effect UI, with fewer patches, and the remaining patches
-     kept in their own modules?
-  2. Is any work building a Leaf mechanism where Effect UI already has a form?
-  3. Has a topic, constraint or file come up again, a sign that a hard cutover is being
-     put off?
-  4. Building toward the Goal from scratch, which constraints this work keeps would you
-     drop, and what would dropping each cost?
-  5. Is the remaining plan still the shortest way to the Goal?
-
-  The answers go on the overview session's page. When they find the work on track,
-  dispatch resumes. When any answer finds drift, dispatch stays paused, and the finding
-  goes to the maintainer as a decision before new work starts. Open PRs continue unless
-  the review names them.
-
-  For each correction the maintainer accepts at this review, put a case that
-  exposes the problem in the owning plan entry. Check it on the candidate head
-  before closing the finding. If the behavior stays, explain what requires it
-  and why a narrower solution failed.
-
-## Completed items
-
-- **1 (Composition root):** one root on `<body>` (#9300, #9318).
-- **2 (Keyboard cutover):** reported `KeyScopeRows` fold, native modals, enrolled-root
-  layer Mounts, keys heard on the document as Effect UI hears them (#9218, #9379,
-  #9589, #9590, #9595, #9596, #9627, #9661).
-- **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307),
-  the walks' step commands (#10232).
-- **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
-- **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Comment box):** fresh anchored comment box (#9567), refused reply returning words ahead
-  of subsequent typing (#9628), keyed draft atom (#9702), editing sessions (#9709),
-  one `CommentField` for every box.
-- **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
-- **8 (Thread cards & forced-return contract):** one `ThreadCard`, held-news reducer,
-  forced-return test and contract (#9470, #9535, #9669, #9675), thread opening as
-  state (#9752), one reading of where the open thread is drawn (#9782), the margin's
-  card under the document root with no counter prop on `ThreadCard` (#9803), a seated
-  thread's continuity out of the document pass (#9856).
-- **9 (Margin rail and contribution controls):** `annotationInventory` (#9605),
-  `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
-  and message links drawn by views (#9671), the margin rail drawn by views (#9923),
-  contributed controls drawn by views on every surface (#9962), with every attribute
-  they wear (#10217).
-- **10 (Floating panel):** document root tab title (#9666); the panel's view draws the
-  reading's thread, with one settlement (#9797); On Me's parts, the panel's presses and
-  landings in its view, and the document's root drawing the panel; the panel's arrival
-  asks the document pass for nothing (#9916); Threads' notice lands from its view
-  (#10255).
-- **11 (Chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#9986), page modes (#10033), every margin entry's face (#10076), the focus proof with the dialog opening
-  (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
-  closers (#10113, #10121, #10132), the key chips (#10144), the chrome slot (#10152), the
-  margin card's Close (#10237), Design mode's aim label (#10244), Commands' hosts through
-  a Layer (#10262).
-- **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
-  revision planning, and single reload checkpoint (#9599, #9660, #9668).
-- **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,
-  `StandIn`, keyed `lf-text-document`, `lf-board` card, `shadowStage` (#9237–#9634).
-- **16 (Per-key bound data):** `host/data.ts` (#9190).
-- **19 (Focus rings):** browser `:focus-visible` and `:has()` (#9476).
-- **20 A–C (Startup app state):** `UserInputs`, sample traffic/head, `KeyValueStore`
-  storage (#9512, #9531, #9560, #9600).
-
-## Open maintainer decisions and upstream defects
-
-- **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
-  `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
-- **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
-  `#11909`, and `#11931` (merged, not yet released), which restores scroll between
-  same-URL history entries. Standalone-reproduced `Works around Effect:` entries go
-  upstream in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
-- **Unverified upstream Effect defect candidates:**
-  - Deeper Effect Atom reading a stale parent in a diamond (4.2.x).
-  - `HtmlSubscription.keySequences` delivering a key bound on two nested components to
-    the inner one regardless of focus.
-  - `Atom.kvs` reading its key only once and storing its default under a missing key
-    (`state/storage.ts`, `preference`).
-  - `open(true)` drawing a non-modal dialog through `show()`, which steals focus on load
-    (`internal/dom.ts`, `showDialog`; `lf-sample` sets the `open` attribute instead).
-  - `Renderer.onFlush` firing on every tree write, forcing a FLIP `Mount` in a one-tree
-    app to measure on unrelated draws (`lf-board.ts`'s `MoveCards` caches each card's
-    last box instead; `#9685` hit the same cost measuring diff boxes on every flush).
+- One session keeps the overview, and each change gets a fresh builder. Changes are built
+  side by side unless one needs a contract another is still writing. No two builders own
+  one transition.
+- Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
+  what people meet in ordinary use.
+- Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by
+  timings.
+- Stop and ask the maintainer when a change would reopen a decision, patch or work around
+  Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
+  scope, or need a second try at the same fault. `effect-census --check` refuses growth
+  in any class, even when another class falls. When retiring a `chrome-root`, `stage`,
+  `bus`, `hand-runtime` or `draw-wait` adds sites in another class, show the maintainer
+  both counts rather than rewriting the new sites into a form the census doesn't count.
+- After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
+  effort from the goal, the code and the merged changes, without the overview's own
+  verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds
+  what Effect UI already has, and which constraints it would drop. If it finds drift, no
+  new work starts until the maintainer decides.

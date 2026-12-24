@@ -4,8 +4,7 @@
  * places the destination at its landing band, then each enclosing region reveals
  * what the inner move leaves out of view. A start landing reveals a short destination
  * whole and the opening of one taller than its enclosing region.
- * The moves change only scrollTop, so a
- * shadow boundary or smooth motion never takes away sideways reading position.
+ * These moves keep the sideways reading position across shadow boundaries.
  * CSS scroll-padding and the destination's scroll-margin state landing room. The
  * destination's inherited header slot also clears headers over only its own region,
  * such as an embedded tab strip; a declared margin and that slot are alternative
@@ -24,9 +23,9 @@
  * hand-rolled `scrollTop` sum is one more reading of the band that can disagree with
  * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
- * Where the glides under way leave the destination is read where they land: each box a
- * glide moves is scrolled to its goal, the destination read, and the box put back in
- * one task (dom/scrolling.js, `whereGlidesLand`), a write and a write back for each.
+ * Finish drawing the destination and the content around it before asking to
+ * scroll. A walk glides to its last placement in the reading band (dom/arrivals.js,
+ * `glideTo`). A reveal that the next placement measures from lands immediately.
  *
  * Room and being shown are this module's too, so a landing that asks whether to move
  * reads the same arithmetic the move then does. A destination's room (`landingRoom`) is
@@ -36,7 +35,7 @@
  * compares it with that room, and `fitsRun` checks whether the vertical run from a
  * start element's top to a later element's foot fits its room. Where a landing would
  * leave a destination (`landedBox`) is read by the same arithmetic, so a surface that
- * would stand over it there can give way first (panel/panel-keyboard-controller.ts,
+ * would stand over it there can give way first (panel/keys.ts,
  * `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown
@@ -62,11 +61,7 @@
  * opening. Its edges are compared at layout precision (lib/keeps.js,
  * `atLayoutPrecision`): a box a landing put flush at an edge reads back a float's
  * rounding past it in Firefox, and a reading that counted it unseen would land it again
- * and enter travel's history. A box a glide under way is carrying
- * (scroll-containers.js, `glideTravel`) is shown only where it is seen both where it
- * stands and where that motion will leave it, as a key pressed while the page moves
- * acts as if the motion had landed: `Shift+m` just after `m` finds the question `m`
- * is leaving already gone. Only a box growing under the user's keystrokes skips the
+ * and enter travel's history. Only a box growing under the user's keystrokes skips the
  * question, keeping its foot in the band as the browser keeps a caret (`keepInBand`).
  * `sideways: false` keeps every box's sideways place, for a landing that aligns what
  * the user is already reading, such as `g z` and a diff's file.
@@ -129,18 +124,8 @@ import {
 } from "../dom/geometry.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
 import { scrollMoves } from "../lib/scroll-range.js";
-import { glideTravel, scrollersOf, seenGlided } from "./scroll-containers.js";
-import {
-  glideTo,
-  glides,
-  pageScroller,
-  placeKept,
-  scrollGoal,
-  startScroll,
-  steerGlide,
-  stopGlide,
-  whereGlidesLand,
-} from "../dom/scrolling.js";
+import { scrollersOf } from "./scroll-containers.js";
+import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
@@ -151,9 +136,9 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { setScroll } from "../dom/arrivals.js";
+import { motionPlays } from "../dom/motion.js";
+import { finishGlides, glideTo, setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
-
 import {
   landingNode,
   partOwner,
@@ -167,7 +152,7 @@ function namedMargin(target: LandingTarget) {
   return owner ? scrollMargin(owner) : 0;
 }
 type MarginSide = "Top" | "Right" | "Bottom" | "Left";
-type ScrollMove = { box: Element; local: number; moved: number; ahead: number };
+type ScrollMove = { box: Element; local: number; moved: number };
 // The browser snaps a scroll to the device's pixels, so a move asked to travel a
 // fraction goes up to a pixel further than asked about half the time. A box held at the
 // band's edge, as a growing reply row is (`keepInBand`), would be carried past it by a
@@ -180,57 +165,24 @@ const snappedToward = (from: number, top: number) => {
   return top > from ? Math.max(from, snapped) : Math.min(from, snapped);
 };
 
-// A smooth landing glides (dom/scrolling.js, `glides`); only the reading band's vertical
-// moves are smooth, so it moves only scrollTop. An instant one is the reader's choice
-// from its start (`startScroll`), unless it returns them to a place they had (`kept`,
-// dom/scrolling.js, `placeKept`). `by.top` counts from `from`: where the box stands, or
-// for the reading band's moves where its glide is headed (`readingBandMoves`). An
-// instant landing takes the box from a glide under way, even to put it where it
-// stands, unless it only moves the box across: that move, as the walk before a
-// reading region makes to reveal a box sideways (`innerMoves`), leaves the glide going,
-// so the region's landing after it still aims from the glide's goal. Stopped there, a
-// sideways reveal pressed during a glide landed from where the page stood. A `held`
-// landing keeps a box at the band's edge (`snappedToward`). A glide asks `aim` at each
-// frame where the landing now puts the box (dom/scrolling.js, `aimed`), so content drawn
-// above the destination after the landing starts, in the same task or during the glide,
-// still leaves the destination where the landing puts it.
+// A landing counts as the reader's choice unless it restores a place they had.
+// A growing box stays just inside the edge (`snappedToward`).
 const land = (
   box: Element,
   by: { top?: number; left?: number },
-  behavior: ScrollBehavior,
-  {
-    kept = false,
-    from = box.scrollTop,
-    held = false,
-    aim,
-  }: {
-    kept?: boolean;
-    from?: number;
-    held?: boolean;
-    aim?: (() => number | null) | undefined;
-  } = {},
+  { kept = false, held = false }: { kept?: boolean; held?: boolean } = {},
 ) => {
-  const asked = from + (by.top ?? 0);
-  if (glides(box, behavior)) return glideTo(box, asked, aim);
-  const top = held ? snappedToward(from, asked) : asked;
   const { scrollTop, scrollLeft } = box;
-  if (by.top || from !== scrollTop) stopGlide(box);
-  setScroll(box, { top, left: scrollLeft + (by.left ?? 0), behavior: "instant" });
-  if (box.scrollTop === scrollTop && box.scrollLeft === scrollLeft) return;
+  const asked = scrollTop + (by.top ?? 0);
+  const top = held ? snappedToward(scrollTop, asked) : asked;
+  if (!setScroll(box, { top, left: scrollLeft + (by.left ?? 0) })) return;
   if (kept) placeKept(box);
   else startScroll(box);
 };
 
-// Whether `where` is still on the page to be landed: in the document and drawing a box,
-// since one removed or not rendered reads as an empty box at the window's corner.
-function standsOnPage(where: Destination) {
-  const { x, y, width, height } = destinationBox(where);
-  return Boolean(holderOf(where)?.isConnected && (x || y || width || height));
-}
-
 // A destination's landing margin on one side. A range has none of its own and takes the
 // larger of those of the elements it starts and ends with, so a side list's run of a
-// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `#showTab`).
+// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `showTab`).
 function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
   if (!(where instanceof Range))
     return (
@@ -339,6 +291,10 @@ export function fitsWhole(where: Destination) {
   return box.height <= room.height && box.width <= room.width;
 }
 
+/** Whether `where` is taller than a landing can show at once. */
+export const runsPast = (where: Destination) =>
+  destinationBox(where).height > landingRoom(where).height;
+
 // Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
 // `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
@@ -370,8 +326,8 @@ function marginBox(where: Destination, box: DOMRect) {
 }
 
 // What of `out` a landing can show: all of it but what the boxes between `shown` and the
-// nearest box that scrolls it clip, which no landing moves, as a joined option group's
-// own edge cuts the ring's room around its row. A box that scrolls, as a wide table's
+// nearest box that scrolls it clip, which no landing moves, as a frame's own
+// edge cuts the ring's room around a row in it. A box that scrolls, as a wide table's
 // does sideways, is one a landing moves.
 function landable(shown: Destination, out: DOMRect): Box {
   for (
@@ -461,35 +417,15 @@ function shownHere(
   const seen = seenRect(shown, new Map(), out, true);
   if (!seen) return false;
   const room = landingRoom(where);
-  // What the user will see of it where the glides under way leave it
-  // (scroll-containers.js, `seenGlided`).
-  const travel = glideTravel(shown);
-  const ahead = travel && seenGlided(shown, out, travel);
-  if (travel && !ahead) return false;
-  const { x, y } = travel ?? { x: 0, y: 0 };
   const margin = namedMargin(target);
   if (margin > 0 && [...scrollersOf(shown)].includes(pageScroller)) {
     const band = landingBand(pageScroller, box);
     if (band) {
       const top = band.top + margin;
       seen.top = Math.max(seen.top, top);
-      if (ahead) ahead.top = Math.max(ahead.top, top);
     }
   }
-  const sees = (want: Box) =>
-    seesWhole(seen, box, want, room) &&
-    (!ahead ||
-      seesWhole(
-        ahead,
-        box,
-        {
-          left: want.left + x,
-          right: want.right + x,
-          top: want.top + y,
-          bottom: want.bottom + y,
-        },
-        room,
-      ));
+  const sees = (want: Box) => seesWhole(seen, box, want, room);
   if (!sees(landable(shown, box))) return false;
   if (box.width > room.width && seen.right - seen.left < room.width) return false;
   const tall = box.height > room.height;
@@ -528,29 +464,10 @@ function placementBy(
     : box.top - band.top - place;
 }
 
-// The moves a landing in the reading band makes, region by region from the one
-// holding `where` outward: each a box, the local offset it scrolls by from where its
-// glide is headed, how far that move carries the destination up the window (`moved`),
-// and how far the glide under way in the box has still to scroll it (`ahead`), with
-// how far the glides and the moves together carry it (`moved` of the whole).
-// Scrolling and its prediction (`landedBox`) both read it, so they can't disagree.
-// Every region is read where the glides under way will leave it (dom/scrolling.js,
-// `whereGlidesLand`), and its move counts from its glide's goal, since a key pressed
-// while the page moves acts where the motion lands: `/` pressed as `d` sets off, in a
-// diff whose filter the glide is carrying out of view, brings the filter in as the same
-// keys typed slowly do, where a landing read from the page as it stood found it shown
-// and left the page stopped mid-way. A region its landing doesn't move goes on gliding.
-// A start or centre landing aims at the same place either way.
-//
-// A region's move carries the destination only until it first stops riding it
-// (dom/geometry.js, `carried`), read where the glides leave it, and each region around it
-// then finds the destination carried that far. A sticky aside standing short of the
-// line it sticks at rides the page only to that line, so `m` pressed as `d` sets off,
-// for an ask in the aside, finds it in the window where `d` lands and moves the page no
-// further; read as riding the whole glide, the ask left the window above, and `m`
-// pulled the page back most of the way. A move past that first stop would scroll the
-// text beside the aside, to where its own place or its holder's end carries it on:
-// a side list stuck beside the item it opens would scroll the item's start away.
+// Work out the moves from the innermost reading region out, for both the
+// actual landing and the panel's clearance check (`landedBox`). Each region
+// sees only the distance the inner ones can carry the target. A sticky
+// aside stops at its line even when the surrounding page can scroll further.
 function readingBandMoves(
   target: LandingTarget,
   block: ScrollLogicalPosition,
@@ -558,52 +475,45 @@ function readingBandMoves(
 ): { moves: ScrollMove[]; moved: number } {
   const where = landingNode(target);
   const shown = shownFor(where);
-  const boxes = [...scrollersOf(shown)];
-  const from = placeBox(shown);
-  const regions = boxes.map((box) => {
+  const landed = placeBox(shown);
+  const tail = through ? Math.max(0, placeBox(through).bottom - landed.bottom) : 0;
+  const moves: ScrollMove[] = [];
+  let margin = 0;
+  // How far the moves found so far carry the destination up the window.
+  let carry = 0;
+  let inner: Element | null = null;
+  for (const box of scrollersOf(shown)) {
     const scale = scrollAxes(box).y.y;
-    return { box, scale, ahead: (scrollGoal(box) - box.scrollTop) * scale };
-  });
-  return whereGlidesLand(boxes, () => {
-    const landed = placeBox(shown);
-    const tail = through ? Math.max(0, placeBox(through).bottom - landed.bottom) : 0;
-    const moves: ScrollMove[] = [];
-    let margin = 0;
-    // How far the moves found so far carry the destination up the window.
-    let carry = 0;
-    let inner: Element | null = null;
-    for (const { box, scale, ahead } of regions) {
-      const rect = new DOMRect(landed.x, landed.y - carry, landed.width, landed.height);
-      const band = landingBand(box, rect);
-      if (!band) break;
-      const exterior = box === pageScroller ? namedMargin(target) : 0;
-      let by;
-      if (!inner) {
-        margin = Math.max(exterior, topMargin(where, box, band));
-        by = placementBy(where, rect, block, band, margin);
-      } else {
-        // An inner scroller restarts its own header slot. Read what covers its box
-        // from the enclosing region, rather than reading the destination's reset slot.
-        band.top = Math.max(band.top + exterior, readingTop(inner, box, band));
-        let { top, bottom } = rect;
-        bottom += tail;
-        if (block === "start") top -= margin;
-        else if (block === "end") {
-          top = bottom - 1;
-          bottom += scrollMargin(where, "Bottom");
-        } else if (block === "nearest") bottom += scrollMargin(where, "Bottom");
-        // Preserve a short destination's full extent. A tall one promises its opening
-        // and as much as this region can show, rather than demanding its whole height.
-        if (block === "start") bottom = Math.min(bottom, top + band.bottom - band.top);
-        by = nearestScrollBy(top, bottom, band.top, band.bottom);
-      }
-      const local = scale === 0 ? 0 : carried(shown, box, by / scale);
-      moves.push({ box, local, moved: local * scale, ahead });
-      carry += local * scale;
-      inner = box;
+    const rect = new DOMRect(landed.x, landed.y - carry, landed.width, landed.height);
+    const band = landingBand(box, rect);
+    if (!band) break;
+    const exterior = box === pageScroller ? namedMargin(target) : 0;
+    let by;
+    if (!inner) {
+      margin = Math.max(exterior, topMargin(where, box, band));
+      by = placementBy(where, rect, block, band, margin);
+    } else {
+      // An inner scroller restarts its own header slot. Read what covers its box
+      // from the enclosing region, rather than reading the destination's reset slot.
+      band.top = Math.max(band.top + exterior, readingTop(inner, box, band));
+      let { top, bottom } = rect;
+      bottom += tail;
+      if (block === "start") top -= margin;
+      else if (block === "end") {
+        top = bottom - 1;
+        bottom += scrollMargin(where, "Bottom");
+      } else if (block === "nearest") bottom += scrollMargin(where, "Bottom");
+      // Preserve a short destination's full extent. A tall one promises its opening
+      // and as much as this region can show, rather than demanding its whole height.
+      if (block === "start") bottom = Math.min(bottom, top + band.bottom - band.top);
+      by = nearestScrollBy(top, bottom, band.top, band.bottom);
     }
-    return { moves, moved: from.top - landed.top + carry };
-  });
+    const local = scale === 0 ? 0 : carried(shown, box, by / scale);
+    moves.push({ box, local, moved: local * scale });
+    carry += local * scale;
+    inner = box;
+  }
+  return { moves, moved: carry };
 }
 
 // Where travel's landing (`scrollIntoReadingBand`, centred, as anchor travel lands)
@@ -615,74 +525,35 @@ export function landedBox(target: LandingTarget) {
   return new DOMRect(rect.x, rect.y - moved, rect.width, rect.height);
 }
 
-// A region whose glide already heads where the landing would take it moves no further,
-// unless the landing is instant: then the glide lands at once, since an instant landing
-// shows its destination now, as a replaced view must, and not at the glide's end. A
-// region's glide asks `aim` where the landing now puts it (`landingAim`).
 function scrollIntoReadingBand(
   target: LandingTarget,
   block: ScrollLogicalPosition,
-  behavior: ScrollBehavior,
   {
+    walk = false,
     kept = false,
     held = false,
-    aim,
     through,
   }: {
+    walk?: boolean;
     kept?: boolean;
     held?: boolean;
-    aim?: (box: Element) => () => number | null;
     through?: Destination | undefined;
   } = {},
 ) {
   const { moves } = readingBandMoves(target, block, through);
-  for (const { box, local, moved, ahead } of moves)
-    if (Math.abs(moved) >= 1 || (Math.abs(ahead) >= 1 && !glides(box, behavior)))
-      land(box, { top: local }, behavior, {
-        kept,
-        from: scrollGoal(box),
-        held,
-        aim: aim?.(box),
-      });
-}
-
-// Where a landing now puts each box it moves, for the box's glide to ask at each frame
-// (dom/scrolling.js, `aimed`), each read afresh as at the landing's start: a reading
-// region's move from where the glides under way land, a box the walk inside `within`
-// moves from where it stands, and nowhere further for a `nearest` landing whose
-// destination is already shown (`alreadyShown`). Null once the destination is removed or
-// not rendered (`standsOnPage`).
-function landingAim(
-  target: LandingTarget,
-  aligned: LandingTarget,
-  {
-    block,
-    within,
-    sideways,
-    targetScroller,
-  }: {
-    block: ScrollLogicalPosition;
-    within: Element | null;
-    sideways: boolean;
-    targetScroller: Element | null | undefined;
-  },
-): (box: Element) => () => number | null {
-  return (box) => () => {
-    const where = landingNode(target);
-    if (!standsOnPage(where)) return null;
-    if (block === "nearest" && landingNode(aligned) === where && targetShown(aligned))
-      return scrollGoal(box);
-    if (within) {
-      for (const move of innerMoves(target, targetScroller, within, sideways))
-        if (move.box === box) return box.scrollTop + move.by.top;
-      return null;
-    }
-    const through = aligned === target ? undefined : where;
-    const move = readingBandMoves(aligned, block, through).moves.find(
-      (move) => move.box === box,
-    );
-    return move ? scrollGoal(box) + move.local : null;
-  };
+  const glides = walk && motionPlays();
+  for (const { box, local, moved } of moves) {
+    if (Math.abs(moved) < 1) continue;
+    if (glides) {
+      const aim = () =>
+        holderOf(landingNode(target))?.isConnected
+          ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
+              ?.local ?? null)
+          : null;
+      glideTo(box, box.scrollTop + local, deepFocus(), aim);
+      startScroll(box);
+    } else land(box, { top: local }, { kept, held });
+  }
 }
 
 // Reveal inner overflow before aligning its owning reading region. The ancestry
@@ -717,18 +588,18 @@ export function landTarget(
   target: LandingTarget | null | undefined,
   {
     alignment,
-    behavior = "auto",
     block = "start",
     within = null,
     sideways = true,
+    walk = false,
     kept = false,
     including = null,
   }: {
     alignment?: Destination;
-    behavior?: ScrollBehavior;
     block?: ScrollLogicalPosition;
     within?: Element | null;
     sideways?: boolean;
+    walk?: boolean;
     kept?: boolean;
     including?: Destination | null;
   } = {},
@@ -740,19 +611,6 @@ export function landTarget(
   const shown = shownFor(landingNode(aligned));
   if (!placeHolder(shown)) return;
   const targetScroller = within ? null : scrollersOf(shown).next().value;
-  const aim = landingAim(intended, aligned, {
-    block,
-    within,
-    sideways,
-    targetScroller,
-  });
-  // The landing takes the glides under way in the boxes it would move, even where it
-  // moves them no further, so each lands this destination rather than the one an
-  // earlier landing set it off for.
-  const moved = within
-    ? [...innerMoves(intended, targetScroller, within, sideways)].map(({ box }) => box)
-    : scrollersOf(shown);
-  for (const box of moved) steerGlide(box, aim(box));
   if (block === "nearest" && landingNode(aligned) === where && targetShown(aligned))
     return;
   const popover = within ? null : pagePopover(shown);
@@ -760,17 +618,17 @@ export function landTarget(
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
-    if (by.left || by.top) land(box, by, "instant", { kept, aim: aim(box) });
+    if (by.left || by.top) land(box, by, { kept });
   if (popover) {
     // The box it stands at stands in no page popover, so its own landing goes no
     // further than the page.
     const stand = pageStand(shown);
-    if (stand && !shownHere(stand)) landTarget(stand, { behavior, block, kept });
+    if (stand && !shownHere(stand)) landTarget(stand, { block, kept, walk });
     return;
   }
   if (!targetScroller) return;
   const through = aligned === intended ? undefined : where;
-  scrollIntoReadingBand(aligned, block, behavior, { kept, aim, through });
+  scrollIntoReadingBand(aligned, block, { kept, through, walk });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
@@ -786,7 +644,7 @@ function* innerMoves(
 ) {
   const where = landingNode(target);
   // Horizontal inspection can belong to any ancestor, the owning region included.
-  // Only inner scrollports prepare Y; the region and its outers glide below.
+  // Only inner scrollports prepare Y. The reading regions move next.
   let inside = true;
   const shown = shownFor(where);
   const start = placeHolder(shown);
@@ -861,7 +719,7 @@ function landsStill(target: LandingTarget, block: ScrollLogicalPosition) {
 // keystroke, where one that waited until it passed under the chrome would jump by a line
 // and the clearance at once (records/thread/reply-landing.js, `revealWritingArea`).
 export const keepInBand = (where: Destination) =>
-  scrollIntoReadingBand(where, "nearest", "instant", { held: true });
+  scrollIntoReadingBand(where, "nearest", { held: true });
 
 // A Tab's arrival (see the header) lands once the browser's own reveal has moved: at
 // the next render, or at the user's next key if that comes first. The let-go
@@ -872,8 +730,9 @@ export const keepInBand = (where: Destination) =>
 // pressed before the frame acts from the control rather than letting go of it. A
 // pointer press aims where things are drawn, so only a key lands an arrival early.
 let arrival: { node: Element; render: number } | null = null;
-/** Land the Tab's arrival that still waits for its render, if one does. */
+/** Finish the scroll before the next key reads focus or position. */
 export function landArrival() {
+  finishGlides();
   if (!arrival) return;
   const { node, render } = arrival;
   arrival = null;

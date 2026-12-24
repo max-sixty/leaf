@@ -1,9 +1,9 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`; annotations/composing/selection.js, `watchAnchoredCommentBox`): the threads read
-   the box's draft (`anchoredCommentBoxDraft`) and the drafts list, and paint once where the change
-   moves either, such as the box's drawing, and not for its words alone. The anchored comment box
-   asks them for no paint of its own. */
+   `hearReading`; annotations/composing/box-acts.js, `follow`): the threads read the box's
+   draft (`boxDraftAtom`) and the drafts list, and paint once where the change moves either,
+   such as the box's drawing, and not for its words alone. The anchored comment box asks
+   them for no paint of its own. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -25,40 +25,29 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
-const selection = await import("/runtime/annotations/composing/selection.js");
-const { anchoredCommentBoxDraft } =
-  await import("/runtime/annotations/composing/anchored-comment-box.js");
+const { openBox, putAway } = await import("/runtime/annotations/composing/box-acts.js");
+const { boxDraftAtom } = await import("/runtime/annotations/composing/box.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { sameFields } = await import("/runtime/base/snapshot.js");
 
 // A reader of the drafts as a surface drawing threads reads them: a reading that holds
-// the drafts list and each part of the comment box's draft, compared field by field,
-// which records the box's drawing once for each task that moves it, as a draw does.
+// the drafts list and the comment box's draft, which records the box's drawing once for
+// each task that moves it, as a draw does.
 let paints = [];
-const threads = Atom.make((get) => {
-  const draft = anchoredCommentBoxDraft(get);
-  return {
-    open: draft.open,
-    anchor: draft.anchor,
-    about: draft.about,
-    drawing: draft.drawing,
-    drafts: get(draftsAtom),
-  };
-}).pipe(Atom.withEquality(sameFields));
+const threads = Atom.make((get) => ({
+  draft: get(boxDraftAtom),
+  drafts: get(draftsAtom),
+})).pipe(Atom.withEquality(sameFields));
 let drawing = false;
 documentRuntime.registry.subscribe(threads, () => {
   if (drawing) return;
   drawing = true;
   queueMicrotask(() => {
     drawing = false;
-    paints.push(documentRuntime.registry.get(threads).drawing);
+    paints.push(documentRuntime.registry.get(threads).draft?.drawing ?? null);
   });
 });
-// An anchored comment box whose page answers nothing.
-const anchoredCommentBox = selection.createAnchoredCommentBox(
-  new Proxy({}, { get: (given, key) => given[key] ?? (() => null) }),
-);
 
 /** Another tab's generations, by context, as this document hears them at its next look.
  * @param {Record<string, {words: string, anchor: object, drawing?: object}>} drafts */
@@ -92,7 +81,7 @@ const elsewhere = async (drafts) => {
 
 test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
   const anchor = { element: "remote-words" };
-  anchoredCommentBox.openAnchoredCommentBox(anchor, "Words");
+  openBox(anchor, { focus: false });
   const ctx = anchoredCommentBoxCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
   paints = [];
@@ -112,7 +101,7 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   assert.deepEqual(paints, [stroke(2)]);
   // The box going down takes its mark off the page's threads, which paint once.
   paints = [];
-  anchoredCommentBox.closeBox();
+  putAway();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(paints, [stroke(2)]);
+  assert.deepEqual(paints, [null]);
 });

@@ -18,15 +18,18 @@ import {
   OutsideScopes,
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
-import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
+import { PageNavigation } from "/runtime/host/app-services.js";
+import { drawingLayer, setDrawMode } from "/runtime/annotations/composing/drawing.js";
+import { pageModeStands } from "/runtime/dom/page-modes.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
-import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import {
+  rememberPassage,
+  restoreSelectionLayer,
+} from "/runtime/annotations/composing/capture.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
-
-applicationState.setPhase("ready");
+import "./first-answer.mjs";
 
 // A reading kept as the register keeps its own: an atom over `read`, mounted, so it is
 // read again only when an atom it read through `get` moves.
@@ -75,14 +78,7 @@ const reported = (place) =>
 
 test("Draw mode's door, its keys and its Escape follow the mode and anchoring", async (t) => {
   const keys = await keyboard(t);
-  const drawing = createDrawingController({
-    refreshAim() {},
-    visibleTargets: () => [],
-    anchoredDrawing: () => null,
-    openAnchoredDrawing() {},
-    replaceDrawing() {},
-  });
-  hold(t, drawing.layer);
+  hold(t, drawingLayer);
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
     Atom.make(() => [
@@ -97,7 +93,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   t.after(() => {
     withdraw();
-    drawing.setDrawMode(false, { spoken: false });
+    setDrawMode(false, { spoken: false });
     pageScriptsRan.set(false);
   });
   await settled();
@@ -109,7 +105,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     ["draw.mode.enter", "probe.undo", null],
   );
   assert.equal(await keys.press("w"), true);
-  assert.equal(drawing.drawModeActive(), true);
+  assert.equal(pageModeStands(read, "draw"), true);
   // With no stroke to take back, the mode keeps `z` from the page's undo.
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
@@ -117,7 +113,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   assert.equal(reported("draw-mode")?.title, "In Draw mode");
   assert.equal(await keys.press("Escape"), true);
-  assert.equal(drawing.drawModeActive(), false);
+  assert.equal(pageModeStands(read, "draw"), false);
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.enter", "probe.undo", null],
@@ -152,8 +148,13 @@ test("the annotations toggle's words follow the layer", async (t) => {
 test("Restore selection follows the first passage remembered", (t) => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
-  const { remember, layer } = createPassageSelection({ restore: async () => true });
-  hold(t, layer);
+  // The page's navigation, which restores no selection here (host/app-services.js).
+  hold(
+    t,
+    restoreSelectionLayer.pipe(
+      Layer.provide(Layer.succeed(PageNavigation, /** @type {any} */ ({}))),
+    ),
+  );
   const restores = follow((get) => pageRow(get, "selection.restore")?.does === "runs");
   pageScriptsRan.set(true);
   try {
@@ -163,7 +164,7 @@ test("Restore selection follows the first passage remembered", (t) => {
     range.setEnd(words, 10);
     getSelection().removeAllRanges();
     getSelection().addRange(range);
-    remember();
+    rememberPassage();
     assert.equal(restores.now(), true);
   } finally {
     restores.stop();

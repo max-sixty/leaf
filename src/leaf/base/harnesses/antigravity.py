@@ -92,7 +92,9 @@ class AntigravityHarness(EnvironmentHarness):
     start, `> 0` after tool calls), runs outside the terminal sandbox, and injects
     context via `injectSteps`. `Stop` fires on turn completion and can continue the
     turn via `{"decision": "continue", "reason": ...}` (non-`NO_TOOL_CALL` endings
-    such as `USER_CANCELED` map to `Interrupt` so Leaf never fights cancellation).
+    such as `USER_CANCELED` map to `Interrupt` so Leaf never fights cancellation). A
+    hook that prints nothing lets either go on, as `{"decision": "allow"}` does a Stop
+    (measured at agy 1.5.25).
 
     In Antigravity App, `product.v1.ConversationService/GetConversation` reports the
     conversation's own turn state and title (`session_name`), while
@@ -225,12 +227,6 @@ class AntigravityHarness(EnvironmentHarness):
             return {"decision": "continue", "reason": message}
         return {"injectSteps": [{"systemMessage": {"systemMessage": message}}]}
 
-    @classmethod
-    def hook_empty(cls, event: str) -> dict | None:
-        if event in ("Stop", "Interrupt"):
-            return {"decision": "allow"}
-        return {}
-
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's Antigravity hooks put them in your context at your next turn."
 
@@ -297,7 +293,7 @@ class AntigravityHarness(EnvironmentHarness):
         stays fixed across steps and post-close subagent waits, so page servers
         do not re-fold on every step, and advances whenever a later turn opens.
         For `idle`, return the harness update timestamp so an interrupted open
-        turn compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
+        turn compares `since >= opened` cleanly (`activity.claimant_turn`)."""
         conversation = antigravity_conversation(self.session)
         if conversation:
             state = conversation.get("state") or {}
@@ -347,11 +343,8 @@ class AntigravityHarness(EnvironmentHarness):
 
 _NOT_FOUND = object()
 
-# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence) and
-# bounded negative cache for CLI `(address, pid)` pairs where ConversationService
-# returns 404 UNIMPLEMENTED.
+# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence).
 _antigravity_conversations = Slot()
-_antigravity_no_conversation_service: set[tuple[str, int]] = set()
 # Antigravity summary-index polling cache (`REGISTRY_READ_S` cadence).
 _antigravity_summaries = Slot()
 
@@ -370,8 +363,6 @@ def _conversation_lookup(session_id: str) -> dict | object | None:
     if endpoint is None:
         return None
     key = (endpoint["address"], endpoint["pid"])
-    if key in _antigravity_no_conversation_service:
-        return None
     bucket = time.monotonic() // REGISTRY_READ_S
     entries = _antigravity_conversations.get(bucket, dict)
     return once(
@@ -443,18 +434,13 @@ def _fetch_antigravity_conversation(
             if error.code == 404:
                 # Connect maps both UNIMPLEMENTED (`agy` CLI) and per-conversation
                 # NOT_FOUND (`{"code": "not_found", ...}` on Desktop App) to HTTP 404.
-                # Only cache the LS address as lacking ConversationService when the
-                # procedure itself is missing; return `_NOT_FOUND` when this
-                # conversation is gone.
+                # Return `_NOT_FOUND` only when this conversation is gone.
                 try:
                     body = json.loads(error.read().decode("utf-8", errors="replace"))
                 except (OSError, ValueError):
                     body = None
                 if isinstance(body, dict) and body.get("code") == "not_found":
                     return _NOT_FOUND
-                if len(_antigravity_no_conversation_service) >= 64:
-                    _antigravity_no_conversation_service.clear()
-                _antigravity_no_conversation_service.add((address, endpoint["pid"]))
         return None
     except (OSError, ValueError):
         return None

@@ -8,9 +8,10 @@ outside the sandbox, so the hook it runs before a shell command naming `leaf`
 command confined by Claude Code's sandbox (`SANDBOX_RUNTIME`) to it (`run`). The command then runs as an unsandboxed one
 would, with its arguments, working directory and environment. Its output and exit
 status pass as they come, and so does its stdin, read beside the command, so a
-command that never reads a stdin that never ends still finishes. The command reads
-that stdin through a pipe, so it learns from the client whether the caller's own
-was piped (`piped_input`).
+command that never reads a stdin that never ends still finishes. The command's
+streams are pipes of the bridge's, so it learns from the client whether the caller's
+own stdin was piped (`piped_input`) and whether its stderr is apart from its stdout
+(`output_streams`).
 
 The only road out of that sandbox a command can take without settings is Claude
 Code's network proxy, which every sandboxed command's `HTTP_PROXY` names: a direct
@@ -81,6 +82,7 @@ from urllib.parse import unquote, urlsplit
 
 from leaf.base.leases import lock_is_held, release_lease, take_lease
 from leaf.base.machine import SANDBOX_DOCS
+from leaf.base.output_streams import STDERR_APART, apart
 from leaf.base.piped_input import STDIN_PIPED, piped
 from leaf.base.sessions import session_record
 from leaf.base.state import (
@@ -92,7 +94,6 @@ from leaf.base.state import (
     session_file,
     sessions_home,
     state_home,
-    still_named,
 )
 
 ADDRESS = Record(
@@ -338,13 +339,8 @@ def serve(lease_fd: int) -> None:
     # Closing the server waits for the commands it is running.
     socketserver.ThreadingTCPServer.daemon_threads = False
     # A hook takes the lease and clears a gone bridge's address under this lock
-    # (`ensure`). If the state home was removed while this bridge started, a
-    # later hook may already have started the next bridge on a new lease file,
-    # so this one ends without writing over that bridge's address.
+    # (`ensure`).
     with flocked(bridge_path("sessions.lock")):
-        if not still_named(lease.fileno(), bridge_path("lock")):
-            release_lease(lease)
-            return
         server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
         ADDRESS.write(
             bridge_path("json"),
@@ -370,19 +366,9 @@ def retire(lease, running: set[int]) -> None:
     with it lives, then release it. The last read of the registrations and the
     release share the lock a hook registers under (`ensure`), so a hook that finds
     the lease held has registered a session this bridge goes on serving, and its
-    client never finds the lease unheld while this bridge serves it (`run`).
-
-    Hooks and clients find the bridge only by its lease's path. Once that path
-    names another file or none, as when an eval removes the scratch state home
-    its session ran under, nothing can reach this bridge, so it releases the
-    lease at once. The path is resolved once, since resolving a path through
-    `state_home` creates the state home again."""
-    lock = bridge_path("lock")
+    client never finds the lease unheld while this bridge serves it (`run`)."""
     while True:
         time.sleep(SWEEP_SECONDS)
-        if not still_named(lease.fileno(), lock):
-            release_lease(lease)
-            return
         if running or live_sessions():
             continue
         with flocked(bridge_path("sessions.lock")):
@@ -456,6 +442,10 @@ def run(argv: list[str]) -> int:
         env[STDIN_PIPED] = "1" if piped(0) else "0"
     except OSError:
         env[STDIN_PIPED] = "0"
+    try:
+        env[STDERR_APART] = "1" if apart(1, 2) else "0"
+    except OSError:
+        env[STDERR_APART] = "0"
     request = {"argv": argv, "cwd": os.getcwd(), "env": env, "python": sys.executable}
     # A bridge a hook has just started publishes its address once it has loaded,
     # however long that takes on a loaded machine, and holds the lease meanwhile;

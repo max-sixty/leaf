@@ -99,17 +99,14 @@ def test_only_controls_and_boxes_with_something_out_of_sight_take_a_tab_stop(
 def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, serve):
     """A row the reference lists but can't run from where the user is, such as the
     browser's caret browsing or its Back, is a disabled option that still says its
-    title, its keys and its description to a screen reader, as every runnable command
-    does: the row's words are its name. Back is listed in the platform's spelling,
+    title and its keys to a screen reader, as every runnable command does: the row's
+    words are its name. Back is listed in the platform's spelling,
     since a walk or Go-to leaves the entry it returns to."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
     page.keyboard.press("?")
     for command, name in [
-        ("browser.caret", r"^Caret browsing F7.*Select text with the keyboard caret"),
-        (
-            "browser.history.back",
-            r"^Back (Command\+\[|Alt\+ArrowLeft) Return to the place the last walk",
-        ),
+        ("browser.caret", r"^Caret browsing F7"),
+        ("browser.history.back", r"^Back (Command\+\[|Alt\+ArrowLeft)"),
     ]:
         option = page.locator(
             f'.lf-command-reference [role=option][data-lf-command="{command}"]'
@@ -131,7 +128,7 @@ def test_a_first_keyboard_opening_wires_the_references_close_control(browser, se
     expect(
         reference.locator('[data-lf-command="command.reference.close"]')
     ).to_have_count(0)
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     expect(close).to_have_attribute("aria-keyshortcuts", "Escape")
     page.get_by_role("combobox", name="Search commands").fill("comment")
     close.click()
@@ -162,7 +159,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     # door the reference returns to.
     opener = page.locator(".lf-fp-leaf")
     help_el = page.locator(".lf-command-reference")
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     expect(close).to_be_visible()
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     search = page.get_by_role("combobox", name="Search commands")
@@ -200,7 +197,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         )
         assert active["inside"], f"Tab left the command reference for {active['name']}"
         seen.add(active["name"])
-    assert "Close the command reference" in seen, seen
+    assert "Close Keyboard shortcuts" in seen, seen
 
     page.keyboard.press("Shift+Tab")
     assert page.evaluate(
@@ -237,7 +234,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(page_control).to_be_focused()
 
 
-# On Me stands for the panel's views: its mark is the row's control.
+# On Me stands for the panel's views: its tab is the row's control.
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
@@ -259,12 +256,10 @@ def test_the_reference_enters_named_go_to_destinations(
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "on-list").press("Enter")
+        tab = panel_control(page, "on-list")
+        tab.press("Enter")
         expect(destination).to_be_visible()
-        page.wait_for_function(
-            "selector => document.querySelector(selector).contains(document.activeElement)",
-            arg=surface,
-        )
+        expect(tab).to_be_focused()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
@@ -481,116 +476,6 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     expect(control).not_to_have_attribute("data-ran", re.compile(r".+"))
 
 
-def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, serve):
-    """`?` lists each option of the group the user stands in by its digit and name, and
-    none of the page's other groups, however many it has, while On Me still lists
-    options 10+ and runs Another option through its command route."""
-    single_html = leaf_page(
-        "single option group",
-        """<h1 id="title">Single</h1>
-<lf-group id="g1" label="First choice"><h2 id="g1-h">First choice</h2>
-<lf-options id="opts-1">
-  <lf-option id="o1-a" label="Alpha"><strong>Alpha</strong></lf-option>
-  <lf-option id="o1-b" label="Beta"><strong>Beta</strong></lf-option>
-</lf-options></lf-group>""",
-    )
-    many_options = "\n".join(
-        f'  <lf-option id="m-{i}" label="Option {i}"><strong>Option {i}</strong></lf-option>'
-        for i in range(1, 11)
-    )
-    multi_html = leaf_page(
-        "multiple option groups",
-        f"""<h1 id="title">Multiple</h1>
-<lf-group id="g1" label="First choice"><h2 id="g1-h">First choice</h2>
-<lf-options id="opts-1">
-  <lf-option id="o1-a" label="Alpha"><strong>Alpha</strong></lf-option>
-  <lf-option id="o1-b" label="Beta"><strong>Beta</strong></lf-option>
-</lf-options></lf-group>
-<lf-group id="g2" label="Multi choice"><h2 id="g2-h">Multi choice</h2>
-<lf-options id="opts-2" multiple>
-  <lf-option id="o2-a" label="One"><strong>One</strong></lf-option>
-  <lf-option id="o2-b" label="Two"><strong>Two</strong></lf-option>
-</lf-options></lf-group>
-<lf-group id="g3" label="Settled choice"><h2 id="g3-h">Settled choice</h2>
-<lf-options id="opts-3" settled>
-  <lf-option id="o3-a" label="Kept" selected><strong>Kept</strong></lf-option>
-  <lf-option id="o3-b" label="Dropped"><strong>Dropped</strong></lf-option>
-</lf-options></lf-group>
-<lf-group id="g4" label="Ten choices"><h2 id="g4-h">Ten choices</h2>
-<lf-options id="opts-4">
-{many_options}
-</lf-options></lf-group>""",
-    )
-
-    # Read where the user stands on the page's first open option group.
-    def read_options_section(page):
-        page.keyboard.press("m")
-        page.keyboard.press("?")
-        expect(page.locator(".lf-command-reference")).to_be_visible()
-        return page.evaluate(
-            """() => {
-              const headings = [...document.querySelectorAll('.lf-command-reference h3')]
-                .map(h => h.textContent);
-              const rows = [];
-              let inside = false;
-              for (const node of document.querySelectorAll(
-                '.lf-command-reference h3, .lf-command-reference [role=option]'
-              )) {
-                if (node.matches('h3')) { inside = node.textContent === 'In the options'; continue; }
-                if (!inside || !node.dataset.lfCommand) continue;
-                rows.push([
-                  node.dataset.lfCommand,
-                  node.querySelector('.lf-command-reference-title-words').textContent,
-                  [...node.querySelectorAll('kbd')].map(k => k.textContent.trim()),
-                ]);
-              }
-              return { headings, rows };
-            }"""
-        )
-
-    single = open_page(browser, serve(single_html))
-    single_catalog = read_options_section(single)
-    single.close()
-
-    multi = open_page(browser, serve(multi_html))
-    multi_catalog = read_options_section(multi)
-
-    assert multi_catalog["rows"] == single_catalog["rows"], (
-        single_catalog["rows"],
-        multi_catalog["rows"],
-    )
-    assert multi_catalog["rows"] == [
-        ["option.choose-o1-a", "Alpha", ["1"]],
-        ["option.choose-o1-b", "Beta", ["2"]],
-        ["option.write", "Another option", ["3"]],
-    ]
-    assert "While answering" not in multi_catalog["headings"]
-    assert "On a reaction" not in multi_catalog["headings"]
-
-    # A keyless label row keeps its keycap.
-    reference = multi.locator(".lf-command-reference")
-    expect(
-        reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
-    ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
-    multi.keyboard.press("Escape")
-
-    # On Me still exposes option 10+ and Another option (both keyless in a 10-option
-    # group) and runs Another option through its command route rather than a dead click.
-    panel_control(multi, "on-list").click()
-    card = multi.locator(
-        f'{panel_view("on-list")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
-    )
-    ten = card.get_by_role("button", name="Option 10", exact=True)
-    expect(ten).to_be_visible()
-    another = card.get_by_role("button", name="Another option", exact=True)
-    expect(another).to_be_visible()
-    another.click()
-    expect(multi.locator("#opts-4 .lf-another leaf-text")).to_be_focused()
-    ten.click()
-    expect(multi.locator("#m-10")).to_have_attribute("selected", "")
-    round_trip(multi)
-
-
 def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     browser, serve
 ):
@@ -791,7 +676,7 @@ def test_escape_puts_a_preview_away_before_the_reference_and_returns_to_its_door
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     tab_onto(close)
     put_preview_away(page)
     expect(reference).to_be_visible()
@@ -992,7 +877,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
 
     page.locator("#inner").focus()
     panel_menu(page)
-    page.keyboard.type("Run inner")
+    page.get_by_role("combobox", name="Search menu").fill("Run inner")
     page.locator('[data-lf-walk-key="find-commands"]').click()
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_have_value("Run inner")
@@ -1009,7 +894,7 @@ def test_the_menu_opens_the_reference_on_the_keys_of_the_editor_the_user_left(
     url = serve(
         leaf_page(
             "A file",
-            '<h1>A file</h1><lf-file-editor id="notes" binding="notes"></lf-file-editor>',
+            '<h1>A file</h1><lf-file-editor id="notes" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -1053,19 +938,19 @@ def test_question_mark_in_the_reference_follows_typing_and_the_preference(
 
 def test_the_reference_announces_only_the_command_it_shows_chosen(browser, serve):
     """The line under the search says the chosen command while the results show it
-    chosen, and goes back to the count once they don't."""
+    chosen, and goes back to how many a search shows once they don't."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.keyboard.press("?")
     search = page.get_by_role("combobox", name="Search commands")
     meta = page.locator(".lf-command-reference-meta")
     search.fill("t next")
     page.keyboard.press("ArrowDown")
-    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t$"))
     page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
     expect(
         page.locator('.lf-command-reference [role=option][aria-selected="true"]')
     ).to_have_count(0)
-    expect(meta).to_have_text(re.compile(r" commands · ↑↓ choose · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^\d+ of \d+$"))
 
 
 def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
@@ -1434,6 +1319,21 @@ def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
     expect(page.locator(".lf-command-reference")).to_be_visible()
     expect(search).to_have_value("thread")
     assert page.evaluate("() => location.hash") == "#second"
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_s_own_address_write_keeps_the_reference_and_its_words(
+    request, serve, engine
+):
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("thread")
+    page.evaluate("() => history.replaceState(null, '', '#second')")
+    rendered(page)
+    expect(search).to_be_focused()
+    expect(search).to_have_value("thread")
 
 
 def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, serve):

@@ -112,7 +112,7 @@ onCurrentLocation((node) => {
   if (node && noteOf(node)?.presents && standsFor(node)) {
     reveal(standsFor(node), retainUserIntent());
     // What the reveal opened may have drawn the target anew.
-    scrollIntoView(standsFor(node), { behavior: "instant", block: "nearest" });
+    scrollIntoView(standsFor(node), { block: "nearest" });
   }
   ring();
 });

@@ -1,4 +1,4 @@
-/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/surface.js)
+/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box-acts.js)
    and the inline thread card (margin-card.js).
 
    Each places a box beside something on the page, and each leaves the browser's
@@ -81,6 +81,8 @@ import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -95,6 +97,7 @@ import type {
   ComputePositionReturn,
   Middleware,
   MiddlewareState,
+  Platform,
   ReferenceElement,
   Side,
   VirtualElement,
@@ -145,9 +148,11 @@ export async function positioningScale({
   platform,
   strategy,
 }: Pick<MiddlewareState, "elements" | "platform" | "strategy">) {
-  const unit = await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
+  // Floating UI's types omit the Window its own `getOffsetParent` returns.
+  const dom = platform as Platform;
+  const unit = await dom.convertOffsetParentRelativeRectToViewportRelativeRect({
     elements,
-    offsetParent: await platform.getOffsetParent(elements.floating),
+    offsetParent: (await dom.getOffsetParent(elements.floating)) as Element,
     strategy,
     rect: { x: 0, y: 0, width: 1, height: 1 },
   });
@@ -163,7 +168,7 @@ const anchorAt = (reference: ReferenceElement): Middleware => ({
   name: "anchorAt",
   async fn(state) {
     const { rects, elements, platform } = state;
-    if ((await platform.getOffsetParent(elements.floating)) !== window)
+    if ((await platform.getOffsetParent?.(elements.floating)) !== window)
       return { data: { offset: null } };
     const client = reference.getBoundingClientRect();
     const scale = await positioningScale(state);
@@ -231,7 +236,9 @@ function readFloatingEditor() {
     editing ? "" : null,
   );
 }
-onCurrentLocation(readFloatingEditor);
+export const floatingEditorFollows = Layer.effectDiscard(
+  registered(() => onCurrentLocation(readFloatingEditor)),
+);
 
 // A surface anchors to `context` (dom/css-anchors.js, `anchorFor`). A presenter can retain
 // this reading beside its reference rectangle before a module load: the anchor boxes

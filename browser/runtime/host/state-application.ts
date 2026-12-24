@@ -4,11 +4,10 @@
    Complete readings are ordered by transaction time, event sequence, and active
    revision. Preparation may overlap; the adoption boundary judges the candidate
    again and folds it with the latest local attempts. Adoption publishes the reading, and
-   each surface draws it from there: the document's root in its flush, which holds the
-   user's place across what it draws (readings/user-place.js, `ReadingPlace`), and a
-   package's reader in its own Mount, which holds it across its paint and reports its
-   own failure (threads.js, `PrimaryReader`). So nothing here names a renderer or waits
-   for one, and accepted truth never rolls back when a view fails. A revision's install
+   each surface draws it from there, in the document's root's flush, which holds the
+   user's place across what it draws (readings/user-place.js, `ReadingPlace`). So
+   nothing here names a renderer or waits for one, and accepted truth never rolls back
+   when a view fails. A revision's install
    returns its immutable document capture, the draw that follows adoption, and a
    mechanical landing, which follows the draw and the optional interface installation;
    declining stale focus never retracts accepted truth. The reading's data reaches its
@@ -55,7 +54,7 @@ import {
   semanticNewsWords,
 } from "./semantic-news.js";
 import type { CapturedBody } from "../state/thread/model.js";
-import type { createVersionController } from "../features/version.js";
+import { Versions, type VersionsService } from "../features/version.js";
 import type { Event } from "../../types/domain.js";
 import type { ObservedNews } from "./semantic-news.js";
 
@@ -70,7 +69,6 @@ const writable = <K, V>(map: ReadonlyMap<K, V>, prior: ReadonlyMap<K, V>) =>
   map === prior ? new Map(map) : (map as Map<K, V>);
 
 export type StateApplicationOptions = Readonly<{
-  prepareActivation: ReturnType<typeof createVersionController>["prepareActivation"];
   accountPending: (events: readonly Event[]) => void;
 }>;
 
@@ -81,14 +79,15 @@ export type StateApplicationService = Readonly<{
 }>;
 
 function buildStateApplication({
-  prepareActivation,
   accountPending,
+  versions,
   serverClock,
   notifications,
   traffic,
   serverClient,
   runPromise,
 }: StateApplicationOptions & {
+  versions: VersionsService;
   serverClock: ServerClockService;
   notifications: NotificationsService;
   traffic: TrafficService;
@@ -169,7 +168,7 @@ function buildStateApplication({
         );
       }
     }
-    const activation = await prepareActivation(state);
+    const admit = await runPromise(versions.prepareActivation(state));
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the
@@ -177,13 +176,13 @@ function buildStateApplication({
       // result paints before the reading's work (base/rendering.js, `afterOwedFrame`). With no
       // gesture in flight, as while the page loads, nothing on screen is owed first.
       if (readApplication().unresolved.length) await afterOwedFrame();
-      // Pending deferral is rechecked by activates. An installation edits the user's
-      // document and there is no putting it back, so the answer that would follow it is
-      // judged first, against the revision the install would leave showing. A candidate
-      // that could not be adopted, overtaken by a newer reading included, is dropped
-      // here, with the page still whole.
-      const following = activation?.activates() ? activation.revision : null;
-      if (!applicationState.canAdopt(state, following)) {
+      // Whether a newer revision installs now is asked here. An installation edits
+      // the user's document and there is no putting it back, so the answer that would
+      // follow it is judged first, against the revision the install would leave showing.
+      // A candidate that could not be adopted, overtaken by a newer reading included, is
+      // dropped here, with the page still whole.
+      const admitted = admit?.() ?? null;
+      if (!applicationState.canAdopt(state, admitted?.revision ?? null)) {
         await notifyChangedData();
         return;
       }
@@ -191,8 +190,7 @@ function buildStateApplication({
       // does: it captures the document the revision leaves, adoption makes that document
       // and the state that speaks for it current in one reading, and only then does the
       // patch draw the revision, so what it inserts draws once, from that reading.
-      const installed =
-        following !== null && activation ? await activation.install() : null;
+      const installed = await admitted?.install();
       const prior = installed?.document ?? readApplication().document;
       // Each message's widgets as this reading's wording authors them: an edit's
       // wording replaces what the wording before it captured, and the ids that wording
@@ -222,20 +220,23 @@ function buildStateApplication({
         descriptors,
         messageBodies: bodies,
       };
-      if (!applicationState.adopt(state, documentCapture)) {
-        await notifyChangedData();
-        return;
-      }
-      authoredChanges.commit();
-      serverClock.observeServerNow(state.now, serverClient.reportCarried);
+      // The application stands before adoption publishes its reading, so no reader sees
+      // the reading adopted while nothing applies it.
       stateApplying.set(true);
       try {
+        if (!applicationState.adopt(state, documentCapture)) {
+          stateApplying.set(false);
+          await notifyChangedData();
+          return;
+        }
+        authoredChanges.commit();
+        serverClock.observeServerNow(state.now, serverClient.reportCarried);
         // Page scripts and widgets rebind to the installed revision when
         // `lf-page-interface` fires, and the revision's mechanical landing follows its
         // draw and reports its own failures; it cannot turn accepted truth into a
         // refusal or strand the receipts below.
         if (installed) {
-          await installed.draw();
+          await runPromise(installed.draw);
           announcePageInterface();
           await installed.land();
         }
@@ -275,6 +276,7 @@ export class StateApplication extends Context.Service<
     Layer.effect(
       StateApplication,
       Effect.gen(function* () {
+        const versions = yield* Versions;
         const serverClock = yield* ServerClock;
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
@@ -283,6 +285,7 @@ export class StateApplication extends Context.Service<
           yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
         return buildStateApplication({
           ...options,
+          versions,
           serverClock,
           notifications,
           traffic,

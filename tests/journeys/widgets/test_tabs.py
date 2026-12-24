@@ -412,8 +412,6 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     mark = """strip => {
       const tab = strip.querySelector('[aria-selected="true"]');
       const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
-      const selection = strip.querySelector('.lf-tab-selection');
-      const foot = selection && getComputedStyle(selection);
       const edge = row => getComputedStyle(row).borderInlineStartColor;
       const other = strip.querySelector('[aria-selected="false"]');
       return {flow: getComputedStyle(strip).flexDirection,
@@ -421,9 +419,8 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
           !== getComputedStyle(other).backgroundColor,
         linedRow: parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0
           && edge(tab) !== edge(other),
-        nameRule: parseFloat(name.borderBottomWidth),
-        rule: !foot || foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
-        ruleInk: Boolean(foot && foot.backgroundColor === name.color)};
+        rule: parseFloat(name.borderBottomWidth),
+        ruleInk: name.borderBottomColor === name.color};
     }"""
     for source, strip in ((ROOT_PARTS_PAGE, "#root-parts"), (queue, "#queue")):
         page = open_page(browser, serve(source))
@@ -434,7 +431,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         page.emulate_media(forced_colors="active")
         assert page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)["linedRow"]
         page.emulate_media(forced_colors="none")
-        assert column["rule"] == 0 and column["nameRule"] == 0, column
+        assert column["rule"] == 0, column
         resized(page, 390, 800)
         # Below 41.5rem both page-level side views and a framed side list keep their
         # vertical column inside the overlay popover drawer.
@@ -442,7 +439,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
         assert drawer["filledRow"] and not drawer["linedRow"], drawer
-        assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer
+        assert drawer["rule"] == 0, drawer
 
     # A horizontal tab strip runs across a row and under forced colors draws only the
     # open tab's rule.
@@ -451,23 +448,18 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     row = page.locator("#root-tabs > .lf-tabstrip").evaluate(mark)
     assert row["flow"] == "row", row
     assert not row["linedRow"], row
-    assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 2, row
+    assert row["rule"] == 2 and row["ruleInk"], row
     page.emulate_media(forced_colors="active")
     ruled = page.locator("#root-tabs > .lf-tabstrip").evaluate(
         """strip => {
           const ground = getComputedStyle(strip).backgroundColor;
-          const line = strip.querySelector('.lf-tab-selection');
-          const selected = strip.querySelector('[aria-selected="true"] .lf-tab-mark');
-          const style = getComputedStyle(line);
-          const box = line.getBoundingClientRect();
-          const at = selected.getBoundingClientRect();
-          return {visible: style.display !== 'none' && style.backgroundColor !== ground,
-            line: [box.left, box.top, box.width, box.height],
-            selected: [at.left, at.top, at.width, at.height]};
+          return [...strip.querySelectorAll('.lf-tab-name')].map(name => {
+            const style = getComputedStyle(name);
+            return parseFloat(style.borderBottomWidth) > 0 && style.borderBottomColor !== ground;
+          });
         }"""
     )
-    assert ruled["visible"], ruled
-    assert ruled["line"] == pytest.approx(ruled["selected"], abs=0.5), ruled
+    assert ruled.count(True) == 1, ruled
 
 
 @pytest.mark.parametrize("layout", ["column", "workspace"])
@@ -948,3 +940,78 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     })""")
     assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
     assert narrow_desktop["panel"] > 480, narrow_desktop
+
+
+def test_side_views_keep_reading_place_across_workspace_round_trips(browser, serve):
+    """Switching from a scrolled column view to a workspace view and back keeps the
+    exact reading place with zero header-height drift."""
+    paragraphs = "".join(
+        f'<p id="p-{n}">Paragraph {n} with enough prose to keep reading down the column.</p>'
+        for n in range(1, 50)
+    )
+    source = leaf_page(
+        "Place round trip",
+        "<header><h1>Release</h1><p>Status summary.</p></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-workspace">'
+        "<div><p>Workspace body.</p></div></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.evaluate("scrollTo({top: 900, behavior: 'instant'})")
+    scroll_settled(page)
+    before = page.evaluate("Math.round(scrollY)")
+    assert before == 900
+
+    for _ in range(2):
+        page.get_by_role("tab", name="Work").click()
+        expect(page.locator("#work-tab")).to_be_visible()
+        page.get_by_role("tab", name="Read").click()
+        expect(page.locator("#read-tab")).to_be_visible()
+        scroll_settled(page)
+        after = page.evaluate("Math.round(scrollY)")
+        assert after == pytest.approx(before, abs=2), (before, after)
+
+    # When a view holder's tab strip is in flow (such as an unpinned strip or a custom
+    # view widget), returning to a previously scrolled view while focus sits in the strip
+    # must keep its restored reading place rather than scrolling back up to the focused tab.
+    in_flow_paragraphs = "".join(
+        f'<p id="ip-{n}">Paragraph {n} with enough prose to keep reading down the column.'
+        + (' <a id="go-work" href="#work-tab">Jump to Work</a>' if n == 20 else "")
+        + "</p>"
+        for n in range(1, 50)
+    )
+    in_flow_source = leaf_page(
+        "In-flow strip place",
+        "<header><h1>Release</h1></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{in_flow_paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-column">'
+        "<h2>Work</h2><p>Short view.</p></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+        head="<style>#views > .lf-tabstrip { position: static; }</style>",
+    )
+    in_flow_page = open_page(browser, serve(in_flow_source))
+    resized(in_flow_page, 1280, 300)
+    in_flow_page.locator("#go-work").scroll_into_view_if_needed()
+    scroll_settled(in_flow_page)
+    saved_y = in_flow_page.evaluate("Math.round(scrollY)")
+    assert saved_y >= 500, saved_y
+    in_flow_page.locator("#go-work").click()
+    expect(in_flow_page.locator("#work-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    # Now at the top of Work with the in-flow strip visible, step back to Read by keyboard.
+    work_tab = in_flow_page.get_by_role("tab", name="Work")
+    work_tab.focus()
+    expect(work_tab).to_be_focused()
+    in_flow_page.keyboard.press("ArrowUp")
+    expect(in_flow_page.locator("#read-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    in_flow_after = in_flow_page.evaluate("Math.round(scrollY)")
+    assert in_flow_after == pytest.approx(saved_y, abs=2), (saved_y, in_flow_after)

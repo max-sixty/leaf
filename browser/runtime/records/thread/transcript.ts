@@ -87,6 +87,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
+import { elementBorderFrame } from "../../dom/element-axes.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
 import { MessageCopies, codeBlocks } from "../block-controls.js";
@@ -124,6 +127,7 @@ import {
 } from "./message-edit.js";
 import { CommentField, SeatedSend } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
+import { SESSION } from "../editor-sessions.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -282,11 +286,8 @@ export function transcriptRows(
   summaries: readonly ThreadReading["summaries"][number][],
   working: WorkingMessage | null,
 ): TranscriptRow[] {
-  // A step of the agent's work is drawn only as a face (`faceView`), never as a
-  // message a fold holds, so only the conversation's turns enter `summaryRanges`.
-  const messages = allMessages.filter((message) => !message.progress);
   const steps = allMessages.filter((message) => message.progress);
-  const ranges = summaryRanges(messages, summaries);
+  const ranges = summaryRanges(allMessages, summaries);
   const place = facePlaces(ranges);
   const workingAt = working ? place(working.position) : null;
   const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
@@ -418,15 +419,39 @@ const MarkdownWords = Mount.make(
     dressEach(text, changes, ({ markup, missing }) => drawWords(text, markup, missing)),
 );
 
+// A step's face keeps the room of the tallest step it has shown at its width, so a
+// shorter one that takes its place leaves the reply box under it where it stands. The
+// steps after one message draw in one face, which goes with the answer.
+function holdStepRoom(face: HTMLElement) {
+  const words = face.querySelector<HTMLElement>(".lf-thread-working-words")!;
+  let width = 0;
+  let tallest = 0;
+  const sizes = sizeObserver(() => {
+    if (face.offsetWidth !== width) tallest = 0;
+    width = face.offsetWidth;
+    tallest = Math.max(tallest, elementBorderFrame(words).height);
+    face.style.setProperty("--lf-step-room", layoutPx(tallest));
+  });
+  sizes.observe(face);
+  return () => sizes.disconnect();
+}
+
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
   (face: HTMLElement, { tint }: { tint: boolean }) =>
     Effect.acquireRelease(
-      Effect.sync(() => (tint ? arrivalTint(face) : null)),
-      (played) => Effect.sync(() => played?.cancel()),
+      Effect.sync(() => ({
+        played: tint ? arrivalTint(face) : null,
+        letGo: holdStepRoom(face),
+      })),
+      ({ played, letGo }) =>
+        Effect.sync(() => {
+          played?.cancel();
+          letGo();
+        }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
@@ -485,12 +510,21 @@ const ThreadMessagePropsSchema = Schema.Struct({
   ),
   commands: MessageCommandsSchema,
   delegatedFocus: Schema.optional(Schema.Boolean),
+  // Whether the surface is giving the thread up, so a rewrite goes on in another view.
+  leaving: Schema.optional(Schema.Boolean),
 });
 export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
 const EnteringEditSchema = Schema.Struct({ walked: Schema.Boolean });
 
-const RewriteAct = Schema.Literals(["edit", "send", "keep", "discard", "previous"]);
+const RewriteAct = Schema.Literals([
+  "edit",
+  "send",
+  "send-away",
+  "keep",
+  "discard",
+  "previous",
+]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: { walked: Schema.Boolean },
   EnteredEdit: {},
@@ -498,8 +532,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClaimedCoveredRewrite: { summary: Schema.String },
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
-  // send of them, Escape keeping it, Discard, or ↑ to the message before
-  // (message-edit.js).
+  // send of them (`send-away` where the user has gone elsewhere since they asked for
+  // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
   ClickedTask: { task: Schema.String },
   ClickedReaction: { emoji: Schema.String },
@@ -657,8 +691,8 @@ const paletteOf = (surface: string) => `lf-reactions-${surface}`;
 // pointer; double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT`
 // opens a rewrite; `beforematch` opens a closed fold;
 // first mount tints an arriving turn; mount and updates claim a released open rewrite
-// (such as when a margin card holding changed words closes); unmount releases ownership
-// for another mounted view or the next view.
+// (such as when a margin card holding changed words closes); unmounting, or the surface
+// starting to leave, releases ownership for another mounted view or the next view.
 const MessageNode = Mount.makeStream(
   "ThreadMessage.node",
   {
@@ -764,6 +798,7 @@ const MessageNode = Mount.makeStream(
               unnamed = nameMessage(node, next.id, next.scope);
             }
             ({ id, surface, editable, summary } = next);
+            if (!editable) releaseRewrite(id, surface);
             if (
               next.editable &&
               next.released &&
@@ -852,7 +887,7 @@ const Rewriting = Command.make(
         said,
         walked,
         land: () => node && commands.edit.land(node),
-        saved: () => node && commands.edit.saved(node),
+        saved: () => node && act !== "send-away" && commands.edit.saved(node),
         closed: (options: { discard: boolean; fallbackLand: boolean }) => {
           closing = options;
         },
@@ -862,7 +897,7 @@ const Rewriting = Command.make(
           commands.reply.actions.edit(thread, id, text, options),
         );
       if (act === "edit") saveRewrite(id, value, said, base);
-      else if (act === "send") send(value);
+      else if (act === "send" || act === "send-away") send(value);
       else if (act === "keep") keepRewrite(ending);
       else if (act === "discard") discardRewrite(ending);
       else openWalkedRewrite(commands.edit.previous(id));
@@ -958,6 +993,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
+          .attr(SESSION, rewriteContext(message.id))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -1088,7 +1124,6 @@ const reactKeys = (
                   command: "reaction.open",
                   keys: ["e"],
                   title: "reactions",
-                  description: "On the agent's latest reply",
                   does: "runs",
                 },
               ],
@@ -1322,11 +1357,12 @@ const ThreadMessageNoDeps = Html.component({
   },
   view: (h, model) => {
     const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
-    const editing = message.editable && h.reads.rewrite?.owner === model.surface;
+    const { owner, left } = h.reads.rewrite ?? {};
+    const editing = message.editable && model.surface === (owner ?? left);
     // The rewrite's words: its draft's, emptied ones too, else the message's own.
     const drafted = h.reads.rewriteDraft;
     const rewriteWords = drafted && !drafted.sending ? drafted.text : message.body.text;
-    const released = h.reads.rewrite?.owner === null;
+    const released = owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
       !editing && message.body.authored
@@ -1335,13 +1371,6 @@ const ThreadMessageNoDeps = Html.component({
     const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
       saidTime(h, message.timestamp, message.key),
-      message.unread
-        ? h.span
-            .key("new")
-            .class("lf-msg-new lf-unread-dot")
-            .attr("data-lf-turn", message.userTurn ? "user" : undefined)
-            .children(h.span.class("lf-quiet").children("New"))
-        : null,
       spaced([
         message.workflowWord
           ? h.span
@@ -1367,14 +1396,15 @@ const ThreadMessageNoDeps = Html.component({
               .attr("title", editedWords(message.edited))
               .children("edited")
           : null,
-        kept
-          ? h.span
-              .key("kept")
-              .class("lf-msg-kept")
-              .attr("title", "The edit is kept; open it to save or discard")
-              .children("unsaved edit")
-          : null,
+        kept ? h.span.key("kept").class("lf-msg-kept").children("unsaved edit") : null,
       ]),
+      message.unread
+        ? h.span
+            .key("new")
+            .class("lf-msg-new lf-unread-dot")
+            .attr("data-lf-turn", message.userTurn ? "user" : undefined)
+            .children(h.span.class("lf-quiet").children("New"))
+        : null,
     );
     const head = h.div
       .class("lf-msg-head")
@@ -1445,8 +1475,11 @@ const ThreadMessageNoDeps = Html.component({
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ raw }) =>
-                        ThreadMessageMessage.Rewrote({ act: "send", value: raw }),
+                      RequestedSend: ({ raw, lands }) =>
+                        ThreadMessageMessage.Rewrote({
+                          act: lands ? "send" : "send-away",
+                          value: raw,
+                        }),
                       PressedKey: ({ command }) =>
                         command === "message.edit.close"
                           ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })
@@ -1523,7 +1556,7 @@ const ThreadMessageNoDeps = Html.component({
           id: message.id,
           scope: copying?.scope ?? "",
           surface: model.surface,
-          editable: message.editable,
+          editable: message.editable && !h.props.leaving,
           released,
           entering: model.entering !== null,
           summary: place.summary,
@@ -1571,6 +1604,8 @@ const ThreadMessagesPropsSchema = Schema.Struct({
     Schema.Struct({ scope: Schema.String, of: Schema.String, at: Schema.String }),
   ),
   commands: TranscriptCommandsSchema,
+  // As a message's.
+  leaving: Schema.optional(Schema.Boolean),
 });
 export type TranscriptProps = (typeof ThreadMessagesPropsSchema)["Type"];
 
@@ -1603,7 +1638,7 @@ const LandOnFoldToggle = Command.make(
       if (toggle) {
         focusDestination(toggle, "return");
         const home = toggle.closest(THREAD);
-        if (home) scrollThreadIntoView(home, toggle, "instant");
+        if (home) scrollThreadIntoView(home, toggle);
       }
       return Component.noop;
     }),
@@ -1834,6 +1869,7 @@ export const ThreadMessages = Html.component({
             keys: null,
             commands,
             delegatedFocus: surface === "margin",
+            leaving: h.props.leaving,
           },
           onEmit: {
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),

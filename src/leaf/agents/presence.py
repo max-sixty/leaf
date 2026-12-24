@@ -9,20 +9,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from leaf.base.files import file_stamp, latest_revision
-from leaf.base.harness import claim_harness
-from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
-from leaf.base.page_listings import (
-    PAGE_LISTING,
+from leaf.agents.page_listings import (
     PAGE_LISTINGS_DIR,
     page_listing_path,
     read_page_listing,
 )
+from leaf.base.files import file_stamp, latest_revision
+from leaf.base.harness import claim_harness
+from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
 from leaf.base.page_memory import memo
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
+from leaf.base.sessions import session_record, unanswered_wake
 from leaf.base.state import now_iso, page_key, state_home
 from leaf.records.activity import (
     Turn,
@@ -34,6 +34,7 @@ from leaf.records.transaction import (
     PageTransaction,
     acknowledged,
     held_pages,
+    reading_page,
     unacknowledged,
 )
 from leaf.source.revision_artifact import latest_title, read_revision
@@ -62,8 +63,8 @@ class _Neighbors:
 
 
 def neighbor_reading(page_dir: Path) -> list:
-    """The page's reading of its neighbours (`other_pages`), which `/api/pages`
-    answers beside its `pages_reading`. Nothing the page's own state
+    """The page's reading of its neighbours (`other_pages`), which a `pages` event
+    of the news stream sends beside its `pages_reading` (`serving/news.py`). Nothing the page's own state
     or reading holds takes it, so a neighbour's change moves only this list, and a
     tab reads this page's state again for its own changes alone.
 
@@ -73,7 +74,7 @@ def neighbor_reading(page_dir: Path) -> list:
     """
     candidates = neighbor_candidates()
     own = page_dir.resolve()
-    stamp = tuple((path, record) for path, record in candidates if path != own)
+    stamp = tuple(candidate for candidate in candidates if candidate[0] != own)
     now = time.monotonic()
     kept = memo(page_dir, _Neighbors)
     with kept.lock:
@@ -83,9 +84,8 @@ def neighbor_reading(page_dir: Path) -> list:
 
 
 def pages_reading(pages: list) -> str:
-    """The token naming a list of other pages (`neighbor_reading`), which `/api/pages`
-    answers beside the list and a tab names back to wait for the next
-    (`http_routes.pages_route`)."""
+    """The token naming a list of other pages (`neighbor_reading`), which a `pages`
+    event of the news stream sends beside the list (`serving/news.py`)."""
     return hashlib.sha256(
         json.dumps(pages, sort_keys=True, default=str).encode()
     ).hexdigest()[:8]
@@ -109,8 +109,9 @@ def neighbor_candidates() -> tuple:
     Claims and directories holding idle pages are not a directory of servers.
     Every server already publishes a page listing, including pages outside pages/, so
     its publication is the one discovery surface. Atomic replacements move
-    page-listings/'s stamp; readers hold the parsed envelopes until a producer changes
-    them. Server leases are still checked on every observation, independent of files.
+    page-listings/'s stamp; readers hold each reading (`read_page_listing`) until a
+    producer changes its file. Server leases are still checked on every observation,
+    independent of files.
     """
     global _candidates, _listing_home, _listing_files
     home = state_home()
@@ -124,30 +125,18 @@ def neighbor_candidates() -> tuple:
             return _candidates[1]
         # Atomic producer publications move the directory stamp. Scan only when
         # it changes; the parsed listings retain their per-file stamps between scans.
-        current = set(PAGE_LISTING.glob(listings)) if listings.is_dir() else set()
+        current = set(listings.glob("*.json"))
         for path in _listing_files.keys() - current:
             del _listing_files[path]
         for path in current:
-            key = file_stamp(PAGE_LISTING.file(path))
+            key = file_stamp(path)
             if key is None:
                 _listing_files.pop(path, None)
             elif path not in _listing_files or _listing_files[path][0] != key:
-                _listing_files[path] = (key, *_listing_reading(path, PAGE_LISTING))
-        found = tuple(
-            (page, record) for _key, page, record in _listing_files.values() if page
-        )
+                _listing_files[path] = (key, read_page_listing(path))
+        found = tuple(reading for _key, reading in _listing_files.values() if reading)
         _candidates = (stamp, found)
         return _candidates[1]
-
-
-def _listing_reading(path: Path, kind) -> tuple:
-    """The page and current-format listing, or neither when no readable listing
-    remains."""
-    try:
-        record = kind.read(path)
-    except (OSError, ValueError):
-        return None, None
-    return (Path(record["page"]), record) if record else (None, None)
 
 
 def other_pages(page_dir: Path) -> list:
@@ -156,9 +145,10 @@ def other_pages(page_dir: Path) -> list:
     A page stays listed while its server runs; a persistent server keeps a page
     listed after its session closes it, as it does a page no session ever held.
 
-    Each candidate costs its server lease/service and one disposable listing read.
-    Never open another page's log, document, or projection. A listing belongs to
-    the server incarnation that computed it; absent or older listings stay absent.
+    Each candidate costs its server lease and one disposable listing read. Never open
+    any other record of another page, its service record included, since the Leaf that
+    serves it may be another one. A listing belongs to the server incarnation that
+    computed it, which the lease names; absent or older listings stay absent.
     Nothing else removes a listing, so this scan deletes one whose server lease no
     process holds. A server that takes the lease again republishes its missing
     listing within one look (`PageListingPublisher.refresh`).
@@ -184,55 +174,35 @@ def unlisted_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]
     """`(listing, restarting, url)` for a page that had no live listing when
     `live_pages` ran. Its server may have published its first listing since, as a
     restarted one does while `page_list` scans."""
-    server = running_server(page_dir)
-    if server is not None:
-        listing = read_page_listing(page_dir, server)
-        return listing, listing is None, server["url"]
-    if service := _restarting_service(page_dir):
-        return None, True, page_url(service["host"], service["port"], host_key())
+    if live := live_pages({page_dir.resolve()}):
+        [(_page, listing)] = live
+        return listing, False, listing["url"]
+    if service := running_server(page_dir) or _restarting_service(page_dir):
+        url = page_url(page_dir, service["host"], service["port"], host_key())
+        return None, True, url
     return None, False, None
 
 
-def live_servers(among: set[Path] | None = None):
-    """Each page a listing names whose server holds its lease, by its directory, with
-    its listing record and running service (`server.running_server`); only those
-    `among` resolved page directories, where given, whose leases alone it then
-    checks. Every such server serves with this state home's key
-    (`server.host_key`). The listing of a page whose lease no process holds is deleted
-    here (`other_pages`), except while a change to its server holds the page's
-    serving lock (`_restarting_service`)."""
-    for candidate, record in neighbor_candidates():
-        if among is not None and candidate not in among:
-            continue
-        # A neighbour's fault stays its own. This is the one read of state some
-        # other page owns: a directory deleted mid-scan (stale pages are deleted
-        # and made again) or a file a disk fault corrupted would otherwise 500
-        # every open page's state read on the machine, blaming the page that asked.
-        try:
-            info = running_server(candidate)
-            if (
-                info is None
-                and not lock_is_held(candidate / SERVER_LOCK)
-                and _restarting_service(candidate) is None
-            ):
-                PAGE_LISTING.remove(page_listing_path(candidate))
-        except Exception:
-            continue
-        if info is not None:
-            yield candidate, record, info
-
-
 def live_pages(among: set[Path] | None = None) -> list:
-    """Each live page, by its directory, with its listing entry, in title order
-    (`other_pages` says what each costs and holds); only those `among` resolved
-    page directories, where given, whose leases alone it then checks."""
+    """Each page whose listing the server holding its lease published, by its
+    directory, with its `LivePage`, in title order; only those `among` resolved page
+    directories, where given, whose leases alone it then checks. The listing of a page
+    whose lease no process holds is deleted here (`other_pages`), except while a change
+    to its server holds the page's serving lock."""
     leaves = []
-    for candidate, record, info in live_servers(among):
+    for page, server_id, listing in neighbor_candidates():
+        if among is not None and page not in among:
+            continue
+        # A neighbour's fault stays its own: a directory deleted mid-scan (stale pages
+        # are deleted and made again) would otherwise 500 every open page's state read
+        # on the machine, blaming the page that asked.
         try:
-            listing = read_page_listing(candidate, info, record=record)
-            if listing is not None:
-                leaves.append((candidate, listing))
-        except Exception:
+            if lock_is_held(page / SERVER_LOCK):
+                if (page / SERVER_LOCK).read_text() == server_id:
+                    leaves.append((page, listing))
+            elif not lock_is_held(page / SERVING_LOCK):
+                page_listing_path(page).unlink(missing_ok=True)
+        except (OSError, ValueError):
             continue
     return sorted(leaves, key=lambda leaf: leaf[1]["title"].lower())
 
@@ -247,11 +217,12 @@ def page_list() -> list[dict]:
 
     The counts a listing carries (`on_user`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`
-    reads it whole. Its title is its latest revision's."""
+    reads it whole. Its title is its latest revision's, or its directory's name where
+    this Leaf can't read that revision."""
     listings = {page.resolve(): listing for page, listing in live_pages()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
     unlisted: dict[Path, tuple[bool, str | None]] = {}
-    for page in {c.resolve() for c, _ in neighbor_candidates()} | claims.keys():
+    for page in {c[0].resolve() for c in neighbor_candidates()} | claims.keys():
         if page in listings:
             continue
         try:
@@ -269,7 +240,10 @@ def page_list() -> list[dict]:
         listing, claim = listings.get(page), claims.get(page)
         restarting, url = unlisted.get(page, (False, None))
         if listing is None:
-            title = latest_title(page)[1] or page.name
+            try:
+                title = latest_title(page)[1] or page.name
+            except PageUnreadable:
+                title = page.name
             on_user = None
             threads = None
         else:
@@ -277,6 +251,10 @@ def page_list() -> list[dict]:
             url = listing["url"]
             on_user = len(listing["on_user_items"])
             threads = listing["threads"]
+        alive = claim_is_active(claim) if claim else None
+        # Another Leaf holds the session's record, and the page's own server reads it.
+        if claim and listing and session_record(claim["id"]) is None:
+            alive = listing["activity"]["presence"] != "gone"
         listed.append(
             {
                 "page": str(page),
@@ -294,7 +272,7 @@ def page_list() -> list[dict]:
                     else None
                 ),
                 "session_cwd": claim["cwd"] if claim else None,
-                "session_alive": claim_is_active(claim) if claim else None,
+                "session_alive": alive,
             }
         )
     return sorted(listed, key=lambda entry: entry["title"].lower())
@@ -310,12 +288,14 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
     carries them."""
     active = claim if claim_is_active(claim) else None
     harness = claim_harness(active)
+    live = harness.live_turn() if harness else None
     return {
         "listening": process
         and wait_is_live(page_dir, active["id"] if active else None),
+        "unanswered_wake": unanswered_wake(active, live) if active else None,
         # None when nothing claimed the page — leaf run outside an agent harness.
         "session_alive": active is not None if claim else None,
-        "live_turn": harness.live_turn() if harness else None,
+        "live_turn": live,
         "session_name": (
             named.session_name() if (named := claim_harness(claim)) else None
         ),
@@ -327,6 +307,7 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
 # The keys `live_facts` returns.
 LIVE_FACTS = (
     "listening",
+    "unanswered_wake",
     "session_alive",
     "live_turn",
     "session_name",
@@ -358,8 +339,9 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     the agent's claim, everything the directory holds that can answer for it, and
     where that agent is working.
 
-    `read_served_page` spreads it into the page's own state answer, so the runtime's one
-    claim-against-proof judgment reads these fields. The server's page-listing
+    `read_served_page` spreads it into the page's own state answer, and the activity
+    fold reads these fields to say whether the claimant's turn is running
+    (`activity.claimant_turn`). The server's page-listing
     publication carries only the compact presentation fields derived from these facts.
     A captured host publication without a process keeps durable acknowledgement and
     pending input, while omitting claimant, watcher and turn facts, and the
@@ -412,6 +394,9 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # When that session's current generation began, from which on a start of
         # its holds (`activity.start_holds`).
         "session_began": claim["session_began"] if claim else None,
+        # When that session took the page, which ended every start another session
+        # had written on it by then (`activity._lapse`).
+        "claimed_at": claim["ts"] if claim else None,
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
@@ -444,6 +429,7 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
     return work_state(
+        page_dir,
         events,
         source,
         revision,
@@ -457,7 +443,7 @@ def session_turn_running(session_id: str) -> bool:
     (`claimant_reading`), each page read under its own transaction."""
     for page_dir in held_pages(session_id):
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 present, turn = claimant_reading(page_dir, page.events)
                 if present["claim_session"] == session_id and turn.running:
                     return True

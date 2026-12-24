@@ -132,7 +132,12 @@ test("workflow words say each step of an input and why it is stalled", () => {
   assert.deepEqual(said(workflow("ended", stalled("stopped"))), ["Stopped", "leaf"]);
   assert.deepEqual(said(workflow("stale", stalled("quiet"))), ["Gone quiet", "leaf"]);
   assert.deepEqual(said(workflow("dialog", TERMINAL)), [
-    "Waiting in the terminal",
+    "Waiting for you in the terminal",
+    "leaf",
+  ]);
+  // So does an update still on its way, which the same dialog keeps from the agent.
+  assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "terminal" })), [
+    "Waiting for you in the terminal",
     "leaf",
   ]);
   // A harness that gave up hands the update back unanswered.
@@ -178,23 +183,26 @@ test("a send that launches the agent says so until the server has it", () => {
   ]);
 });
 
-// On an unheld local page, unpicked updates say no session holds the page instead of
-// promising pickup by an agent; updates already taken in, started, or stalled by a
-// prior turn keep their own words.
-test("an unpicked update on an unheld local page says no session holds the page", () => {
+// On an unheld local page, unpicked updates say the page has no agent instead of
+// promising pickup by one, and that they are saved once the log has them. One the server
+// can't be reached to take says the tab keeps it, held or not. Updates already taken in,
+// started, or stalled by a prior turn keep their own words.
+test("an unpicked update on an unheld local page says what it waits for", () => {
   const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
   assert.deepEqual(said({ ...local("pending:unheld"), unheld: true }), [
-    "No session holding page",
+    "No agent",
     "leaf",
   ]);
+  for (const unheld of [true, false])
+    assert.deepEqual(said({ ...local("pending:unsent"), unheld, unsent: true }), [
+      "Not sent yet",
+      "leaf",
+    ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
-    "No session holding page",
+    "No agent",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...late, unheld: true }), [
-    "No session holding page",
-    "leaf",
-  ]);
+  assert.deepEqual(said({ ...late, unheld: true }), ["No agent", "leaf"]);
   assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
     "Delivered",
     "leaf",
@@ -446,7 +454,7 @@ test("a thread an open own task holds waits on the agent in the task's words", (
   });
   // A terminal dialog or handed-back reason uses Leaf's reason word too.
   assert.deepEqual(leading(ownTask({ state: "running", reason: "terminal" })).word, {
-    text: "Waiting in the terminal",
+    text: "Waiting for you in the terminal",
     voice: "leaf",
   });
   assert.deepEqual(leading(ownTask({ state: "waiting", reason: "handed_back" })).word, {
@@ -489,6 +497,8 @@ test("a send this tab has not delivered ranks below the served workflows", () =>
   assert.equal(strongestWorkflow([newer, older, pending]), newer);
   assert.equal(strongestWorkflow([older, newer, pending]), older);
   assert.equal(strongestWorkflow([pending]), pending);
+  const unsent = { ...pending, unsent: true };
+  assert.equal(strongestWorkflow([recovery, older, unsent]), unsent);
   assert.equal(strongestWorkflow([]), null);
 });
 

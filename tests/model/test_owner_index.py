@@ -1,7 +1,6 @@
 """Every owner the browser's question index names is an export of the module it names,
-every `AGENTS.md` top contents index matches that file's actual headings, and every
-section a file cites by its words, as `tests/AGENTS.md`, "Races" does, is still in the
-file it names.
+and every section a file cites by its words, as `tests/AGENTS.md`, "Races" does, is still
+in the file it names.
 
 The index ("One answer for each question" in `browser/runtime/owners.md`) is
 where an author looks before writing a predicate, so a row naming an owner that was
@@ -17,13 +16,6 @@ import re
 from interact_support import PLUGIN_ROOT, js_facts, shipped_payload
 
 ASSETS = PLUGIN_ROOT / "browser"
-
-
-def _github_slug(heading: str) -> str:
-    s = heading.strip().lower()
-    s = re.sub(r"[`*_~]", "", s)
-    s = re.sub(r"[^a-z0-9\s-]", "", s)
-    return re.sub(r"\s+", "-", s)
 
 
 def test_each_owner_in_the_question_index_is_exported_by_its_module():
@@ -54,35 +46,6 @@ def test_each_owner_in_the_question_index_is_exported_by_its_module():
     assert not missing, (
         f"the question index names owners its modules don't export: {missing}"
     )
-
-
-def test_every_agents_contents_index_matches_its_headings():
-    indexed = [
-        path
-        for path in shipped_payload()
-        if path.name == "AGENTS.md"
-        and "\n## Contents\n" in path.read_text(encoding="utf-8")
-    ]
-    assert indexed, "no AGENTS.md with a Contents index found"
-    for path in indexed:
-        text = path.read_text(encoding="utf-8")
-        contents_block = text.split("\n## Contents\n", 1)[1].split("\n## ", 1)[0]
-        listed = [
-            (len(m.group(1)) // 2 + 2, m.group(2), m.group(3))
-            for line in contents_block.splitlines()
-            if (m := re.match(r"^( *)- \[(.+)\]\(#([^)]+)\)$", line))
-        ]
-        actual = []
-        for line in text.splitlines():
-            if line.startswith("## ") and line.strip() != "## Contents":
-                title = line[3:].strip()
-                actual.append((2, title, _github_slug(title)))
-            elif line.startswith("### "):
-                title = line[4:].strip()
-                actual.append((3, title, _github_slug(title)))
-        assert listed == actual, (
-            f"stale Contents index in {path.relative_to(PLUGIN_ROOT)}"
-        )
 
 
 # A citation names a Markdown file, as a path or a file name, and the section's words in

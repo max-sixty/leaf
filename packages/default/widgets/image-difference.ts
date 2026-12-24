@@ -1,4 +1,6 @@
-/* Pixel highlights and experimental region outlines for a before/after pair.
+/* Where two captures of one screen differ: `compareImages` outlines the places in each,
+ * and `describeDifference` puts the reading in a few words. `leaf-dev stills` loads this
+ * module on its own, so it touches no document.
  *
  * Pixel highlights mark each pixel that differs, more opaque the farther its channels
  * moved (`changedPixels` states the rule), with no threshold and anti-aliased pixels
@@ -12,86 +14,12 @@
  * Rejected too: BlazeDiff, which with its threshold at 0 marks the same pixels as a
  * plain comparison.
  *
- * Region outlines are experimental. Block detection and movement matching are our
- * own; final changed outlines use density-clustering's DBSCAN. Pixelmatch, odiff,
- * BlazeDiff core and looks-same compare pixels in place. BlazeDiff's separate
- * interpret-wasm package classifies regions and detects shifts; it returns
- * heuristic region labels, not per-pixel ownership or paired before/after regions.
- * It is a candidate replacement for this experimental analysis. lcs-image-diff aligns rows, so it
- * follows content pushed down but not a move across columns, and returns an image
- * rather than regions; x-img-diff-js, the one built for moved regions, can be slow on
- * a screenshot pair, outline page-wide bands and crash, and has not been released
- * since 2017. Tools that do read moves, such as Percy's and SmartUI's
- * layout modes, compare the DOM rather than the pixels, which an arbitrary pair of
- * images does not carry.
+ * Each image is read as blocks (a word, a paragraph, a control, a frame's lines), and each
+ * block is looked for in the other image, so content that only moved is told from content
+ * that changed.
  *
- * For region outlines, a pixel differs when any channel differs, alpha included, so
- * two captures of one runtime at one viewport compare equal and a redrawn pixel never
- * does. Where the sizes differ, a pixel only one image has differs.
- *
- * Not every differing pixel is a place to look. A redrawn shadow edge, a contrast shift,
- * or a re-encoded file moves many pixels a little, while content that appears, moves or
- * changes colour moves some pixel far. So only a pixel that
- * moved SLIGHT levels changed a pair's content, and a pair whose pixels all moved less
- * reads "only slight changes". That also hides a small deliberate edit, text from #333
- * to #555 (34 levels).
- *
- * A reader is sent to things, not to pixels: the paragraph that rewrapped, the chart
- * that narrowed, the card that went. Comparing pixels at one place cannot name them: when
- * content above grows, everything below differs from what used to be there, and a
- * region drawn around those pixels covers half the page. So each image is first read as
- * blocks, the way a reader groups it. An edge is where a pixel is unlike its neighbour;
- * a straight run of one colour along an edge at least LINE long is a line (a border, a
- * rule, a bar's side), and the other edges are marks (text, icons). In CELL squares,
- * anything joins what it touches, and components without lines join across whitespace
- * in a row or a column, across a gap no wider than SPACING times the shorter one's
- * height. So a word, a paragraph, a control, or a chart on its axes reads as one block whatever the
- * capture's pixel density, while a frame's padding keeps the frame apart from what it
- * holds. A block of lines alone is a frame: a card's border, a filled panel's edge, a
- * rule.
- *
- * Each image's blocks are then read against the other image. A block none of whose
- * squares holds a changed pixel is the same. A frame is a line, so it is the same
- * unless a pixel it draws changed: where only the ground beside a rule changed (the
- * colour around it), as where the other image's border crossed it, the change is the
- * border's. A block that did change is looked for in the other image, among its blocks
- * of the same size that changed too, the nearest first: found there, no pixel more than
- * SLIGHT apart, it moved; found nowhere, it changed. Each frame of the pair is outlined
- * on its own, around its own blocks: where content changed, in both frames at the place
- * it has in each, and where it moved, at its old place in before and its new place in
- * after. So a list that moved beside a chart is outlined at the foot of before and
- * beside the chart in after, and nothing marks the empty place it left. A change where
- * neither image draws an edge, such as rows of ground only the taller image has, lies
- * inside no block; its struck squares are outlined as a change in each image that
- * reaches them, joined with the outlines they touch there.
- *
- * A block that holds another block is a container, such as a panel, a card or a lane.
- * One that changed and holds only what changed too, as a card whose text rewrapped, is
- * outlined whole. Any other gives way to what it holds: its contents are outlined where
- * they changed or moved, and its own changed squares that no outline covers widen the
- * outline within ABSORB of them, as a card's edge does below the text that grew it, or
- * stand alone. So a card that only grew or shrank, its contents untouched, is outlined
- * between its two edges rather than whole. A frame alone that moved, and a move inside
- * a change, are not outlined. Moves that share a displacement join within MOVED_REACH.
- * Changed fragments join through DBSCAN using the gap between their original
- * rectangles, never newly enclosed whitespace. Fragments within eight pixels also join,
- * preserving the touching-outline rule for thin marks. The minimum population is one,
- * so even an isolated edit survives. The radius grows with the square root of fragment
- * count, capped at two median fragment thicknesses: crowded comparisons consolidate
- * more, while distant edits stay separate. Thickness and gap exclude the one-pixel edge
- * on each side, so capture density scales their ratio. These presentation groups form
- * after matching and do not reclassify pixels or moves.
- *
- * A strong change over most of the image, such as a photo turned black and white, has
- * no place to point to: where squares COARSE pixels on a side holding a pixel that moved
- * SLIGHT levels cover THROUGHOUT of the image, the reading is `throughout` and names no
- * regions.
- *
- * A before/after widget reads and draws each frame's outlines when the reader enables
- * them, and `leaf-dev stills` loads this module into its browser on its own and crops a
- * changed state to them. `changedPixels` supplies the soft mask for closer inspection.
- * The clustering library loads only when a reading needs it; this module touches no
- * document. */
+ * An outline sends the reader's eye to a place, so changes nearer to one another than
+ * APART are one outline, and so are moves. */
 
 import { canvas2D } from "/runtime/lib/canvas.js";
 
@@ -103,29 +31,18 @@ type PixelImage = {
 };
 type SizedImage = Extract<CanvasImageSource, { width: number; height: number }>;
 type Side = "before" | "after";
-type Region = Rectangle &
-  (
-    | { side: Side; kind: "changed" }
-    | { side: Side; kind: "moved"; d: [number, number] }
-  );
-type Block = Rectangle & {
-  frame: boolean;
-  cells: Map<number, Rectangle>;
-  ground?: number | null;
-};
-type BlockReading = { block: Block } & (
-  | { state: "same" | "changed" }
-  | { state: "moved"; d: [number, number] }
-);
-type OutlineRegion = Rectangle & { side: Side; kind: "changed" | "moved" };
+type Mark = Rectangle & { kind: "changed" | "moved" };
+type Region = Mark & { side: Side };
+type Block = Rectangle & { frame: boolean; cells: Map<number, Rectangle> };
+type ReadBlock = Block & { changed: Rectangle[] };
+type BlockReading = { block: ReadBlock; state: "same" | "changed" | "moved" };
 type Difference = {
   width: number;
   height: number;
   changed: number;
   throughout: boolean;
-  regions: OutlineRegion[];
+  regions: Region[];
 };
-type Clustering = typeof import("/vendor/density-clustering.esm.js").DBSCAN;
 
 const SLIGHT = 48;
 const STEP = 4;
@@ -134,20 +51,15 @@ const CELL = 4;
 const SPACING = 1;
 const COARSE = 8;
 const THROUGHOUT = 0.5;
-const ABSORB = 16;
-const MOVED_REACH = 32;
+// The gap between two places, as a share of a capture's longer side, up to a phone
+// window's height for its width: a whole page's places stand no farther apart than a
+// window's.
+const APART = 1 / 20;
+const PHONE = 2.2;
 
-/* How `a` and `b` differ: `changed`, the number of differing pixels; `throughout`,
- * whether they differ over most of the image; and `regions`, each `{x, y, width, height,
- * side, kind}`: an outline on the `side` ("before" for `a`, "after" for `b`) around
- * content that `kind` "changed" or "moved", in that image's own pixels, in reading order.
- * `a` and `b` are ImageData, or `width`, `height`, and RGBA bytes in a `data` array of
- * their own, which each pixel is read from as one 32-bit word. Returns a promise
- * so loading the clustering library can wait until a pair needs it. */
-export async function differingRegions(
-  a: PixelImage,
-  b: PixelImage,
-): Promise<Difference> {
+/* `changed` counts the pixels that differ at all, and `throughout` says that those moved
+ * SLIGHT levels or more cover most of the image. Each region is in its own image's pixels. */
+export function differingRegions(a: PixelImage, b: PixelImage): Difference {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const columns = Math.ceil(width / CELL);
@@ -177,82 +89,71 @@ export async function differingRegions(
   // A block changed only where a square was struck, so with none, none did.
   if (!struck.includes(1))
     return { width, height, changed, throughout: false, regions: [] };
-  const { DBSCAN } = await import("/vendor/density-clustering.esm.js");
-  const before = blocksOf(a, one, columns);
-  const after = blocksOf(b, other, columns);
   // A frame is a line, so it changed only where it is drawn. A struck square at its edge
   // can hold only the ground beside it, as where the other image's border crosses a rule:
   // that is the border's change, not the rule's. The ground is the colour around the
   // frame, just outside the edge pixels that bound it.
-  const drawnChange = (
+  const readBlock = (
     block: Block,
     image: PixelImage,
     pixels: DataView,
     otherImage: PixelImage,
     otherPixels: DataView,
-  ) => {
-    for (const [cell, box] of block.cells) {
-      if (!struck[cell]) continue;
-      block.ground ??= around(block, image, pixels) ?? null;
+  ): ReadBlock => {
+    const hit = [...block.cells].filter(([cell]) => struck[cell]).map(([, box]) => box);
+    if (!block.frame || !hit.length) return { ...block, changed: hit };
+    const ground = around(block, image, pixels);
+    const changed = hit.filter((box) => {
       for (let y = box.y; y < box.y + box.height; y += 1)
         for (let x = box.x; x < box.x + box.width; x += 1) {
           const p = pixels.getUint32((y * image.width + x) * 4, true);
-          if (block.ground !== null && distance(p, block.ground) <= STEP) continue;
-          const q =
-            x < otherImage.width && y < otherImage.height
-              ? otherPixels.getUint32((y * otherImage.width + x) * 4, true)
-              : undefined;
-          if (q === undefined || distance(p, q) >= SLIGHT) return true;
+          if (ground !== undefined && distance(p, ground) <= STEP) continue;
+          if (x >= otherImage.width || y >= otherImage.height) return true;
+          const q = otherPixels.getUint32((y * otherImage.width + x) * 4, true);
+          if (distance(p, q) >= SLIGHT) return true;
         }
-    }
-    return false;
+      return false;
+    });
+    return { ...block, changed };
   };
-  const touched = (
-    block: Block,
-    image: PixelImage,
-    pixels: DataView,
-    otherImage: PixelImage,
-    otherPixels: DataView,
-  ) => {
-    if (block.frame) return drawnChange(block, image, pixels, otherImage, otherPixels);
-    for (const cell of block.cells.keys()) if (struck[cell]) return true;
-    return false;
-  };
+  const before = blocksOf(a, one, columns).map((block) =>
+    readBlock(block, a, one, b, other),
+  );
+  const after = blocksOf(b, other, columns).map((block) =>
+    readBlock(block, b, other, a, one),
+  );
   const reading = (
-    blocks: Block[],
+    blocks: ReadBlock[],
     image: PixelImage,
     pixels: DataView,
-    others: Block[],
+    others: ReadBlock[],
     otherImage: PixelImage,
     otherPixels: DataView,
   ): BlockReading[] =>
     blocks.map((block) => {
-      if (!touched(block, image, pixels, otherImage, otherPixels))
-        return { block, state: "same" };
+      if (!block.changed.length) return { block, state: "same" };
       let found: Block | null = null;
       let nearest = Infinity;
       for (const candidate of others) {
         // Content arrives only where the other image changed, so a block that stayed
         // where it was, such as one of a row of like icons, is never where this went.
-        if (!touched(candidate, otherImage, otherPixels, image, pixels)) continue;
+        if (!candidate.changed.length) continue;
         if (candidate.width !== block.width || candidate.height !== block.height)
           continue;
-        const far = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
+        const away = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
         if (
-          far < nearest &&
+          away < nearest &&
           alike(image, pixels, block, otherImage, otherPixels, candidate)
         )
-          [found, nearest] = [candidate, far];
+          [found, nearest] = [candidate, away];
       }
-      if (!found) return { block, state: "changed" };
-      if (!nearest) return { block, state: "same" };
-      return { block, state: "moved", d: [found.x - block.x, found.y - block.y] };
+      return { block, state: !found ? "changed" : nearest ? "moved" : "same" };
     });
   const readBefore = reading(before, a, one, after, b, other);
   const readAfter = reading(after, b, other, before, a, one);
   // A change where neither image draws an edge, such as rows of ground only the taller
   // image has, lies inside no block's box, so its squares are outlined too, in each
-  // image that reaches them, joined with the outlines they touch there.
+  // image that reaches them.
   const owned = new Uint8Array(struck.length);
   for (const block of [...before, ...after])
     for (let r = Math.floor(block.y / CELL); r * CELL < block.y + block.height; r += 1)
@@ -273,101 +174,70 @@ export async function differingRegions(
         height: Math.min(CELL, height - y),
       });
     }
-  const images: [Side, PixelImage][] = [
-    ["before", a],
-    ["after", b],
-  ];
-  const unowned: Region[] = merged(bare, (p, q) => near(p, q, 2 * CELL)).flatMap(
-    (box) =>
-      images.flatMap(([side, image]): Region[] => {
-        const right = Math.min(box.x + box.width, image.width);
-        const bottom = Math.min(box.y + box.height, image.height);
-        return right > box.x && bottom > box.y
-          ? [
-              {
-                x: box.x,
-                y: box.y,
-                width: right - box.x,
-                height: bottom - box.y,
-                side,
-                kind: "changed",
-              },
-            ]
-          : [];
-      }),
-  );
+  const unowned = merged(bare, (p, q) => near(p, q, 2 * CELL));
+  const apart = APART * Math.max(width, Math.min(height, PHONE * width));
   const regions = [
-    ...outlines(before, readBefore, struck, "before", unowned, DBSCAN),
-    ...outlines(after, readAfter, struck, "after", unowned, DBSCAN),
-  ]
-    .sort((p, q) => p.y - q.y || p.x - q.x)
-    .map(({ x, y, width, height, side, kind }) => ({
-      x,
-      y,
-      width,
-      height,
-      side,
-      kind,
-    }));
+    ...outlines(readBefore, within(unowned, a), apart).map((mark): Region => ({
+      ...mark,
+      side: "before",
+    })),
+    ...outlines(readAfter, within(unowned, b), apart).map((mark): Region => ({
+      ...mark,
+      side: "after",
+    })),
+  ].sort((p, q) => p.y - q.y || p.x - q.x);
   return { width, height, changed, throughout: false, regions };
 }
 
-/* One image's outlines from its blocks and their readings, joined with the changes on
- * its side that lie in no block (`bare`), so content inside added ground is one area. */
-function outlines(
-  blocks: Block[],
-  states: BlockReading[],
-  struck: Uint8Array,
-  side: Side,
-  bare: Region[],
-  DBSCAN: Clustering,
-) {
-  const marks: (Region & { block: Block })[] = [];
-  for (const reading of states) {
-    const { block, state } = reading;
-    if (state === "same") continue;
+const within = (boxes: Rectangle[], image: PixelImage) =>
+  boxes.flatMap(({ x, y, ...box }) => {
+    const width = Math.min(box.width, image.width - x);
+    const height = Math.min(box.height, image.height - y);
+    return width > 0 && height > 0 ? [{ x, y, width, height }] : [];
+  });
+
+function outlines(states: BlockReading[], bare: Rectangle[], apart: number): Mark[] {
+  const marks = states.flatMap(({ block, state }) =>
     // A frame alone that moved, such as a rule, is not a place to look.
-    if (state === "moved" && block.frame) continue;
-    marks.push(
-      state === "moved"
-        ? { ...box(block), side, kind: state, d: reading.d, block }
-        : { ...box(block), side, kind: state, block },
-    );
-  }
-  // Containers are outlined whole or give way, as the module header states.
+    state === "same" || (state === "moved" && block.frame)
+      ? []
+      : [{ ...box(block), kind: state, block }],
+  );
+  // A container, such as a card, whose contents all changed or all moved with it is
+  // outlined whole. Any other gives way to what changed in it and to the changed squares
+  // of its own edge.
   const whole = marks.filter(
     (mark) =>
-      mark.kind === "changed" &&
       marks.some((inner) => contains(mark, inner)) &&
-      states.every(({ block, state }) => state === "changed" || !contains(mark, block)),
+      states.every(({ block, state }) => state === mark.kind || !contains(mark, block)),
   );
   const inWhole = (mark: Rectangle) => whole.some((outer) => contains(outer, mark));
-  const holds = (mark: Region & { block: Block }) =>
+  const holds = (mark: (typeof marks)[number]) =>
     !whole.includes(mark) &&
-    (mark.kind === "changed" ? blocks : marks).some(
-      (inner) => inner !== mark.block && contains(mark, inner),
+    (mark.kind === "changed" ? states : marks).some(
+      ({ block }) => block !== mark.block && contains(mark, block),
     );
-  const shown: Region[] = marks.filter((mark) => !holds(mark) && !inWhole(mark));
+  const shown: Mark[] = marks.filter((mark) => !holds(mark) && !inWhole(mark));
   for (const mark of marks) {
     if (!holds(mark) || inWhole(mark) || mark.kind !== "changed") continue;
-    const loose = [...mark.block.cells]
-      .filter(([cell]) => struck[cell])
-      .map(([, cellBox]) => cellBox)
-      .filter((cellBox) => !shown.some((other) => contains(other, cellBox)));
-    for (const group of merged(loose, (p, q) => near(p, q, 2 * CELL))) {
-      const host = shown.find(
-        (other) => other.kind === "changed" && near(other, group, ABSORB),
-      );
-      if (host) Object.assign(host, union(host, group));
-      else shown.push({ ...group, side, kind: "changed" });
-    }
+    const loose = mark.block.changed.filter(
+      (square) => !shown.some((other) => contains(other, square)),
+    );
+    for (const group of merged(loose, (p, q) => near(p, q, 2 * CELL)))
+      shown.push({ ...group, kind: "changed" });
   }
-  const joined = join([...shown, ...bare.filter((box) => box.side === side)], DBSCAN);
-  return joined.filter(
-    (mark) =>
-      mark.kind !== "moved" ||
-      !joined.some((outer) => outer.kind === "changed" && contains(outer, mark)),
-  );
+  for (const box of bare) shown.push({ ...box, kind: "changed" });
+  const places = (kind: Mark["kind"], within: Mark[]) =>
+    merged(
+      shown
+        .filter(
+          (mark) => mark.kind === kind && !within.some((at) => contains(at, mark)),
+        )
+        .map(box),
+      (p, q) => near(p, q, apart),
+    ).map((place) => ({ ...place, kind }));
+  const changed = places("changed", []);
+  return [...changed, ...places("moved", changed)];
 }
 
 /* The blocks of one image: each with its box, its squares (numbered in the pair's
@@ -544,6 +414,13 @@ function blocksOf(image: PixelImage, pixels: DataView, columns: number): Block[]
       piece.lined ||= !!lined[cell];
     }
   }
+  const ruled = (above: Piece, below: Piece) => {
+    const left = Math.max(above.left, below.left);
+    const x = Math.floor((left + Math.min(above.right, below.right)) / 2);
+    for (let y = above.bottom + 1; y < below.top; y += 1)
+      if (line[y * width + x]) return true;
+    return false;
+  };
   const marks = [...pieces.values()]
     .filter((piece) => piece.marked && !piece.lined)
     .sort((p, q) => p.top - q.top);
@@ -557,7 +434,7 @@ function blocksOf(image: PixelImage, pixels: DataView, columns: number): Block[]
       // Beside one another, not one inside the other.
       if (
         (down < 0 && across >= 0 && across <= reach) ||
-        (across < 0 && down >= 0 && down <= reach)
+        (across < 0 && down >= 0 && down <= reach && !ruled(p, q))
       )
         join(p.id, q.id);
     }
@@ -658,11 +535,11 @@ const union = (p: Rectangle, q: Rectangle) => {
 };
 
 // `items` with every two that `joins` accepts replaced by their union, until it accepts
-// no two. A union keeps the fields of the item it grows from.
-function merged<T extends Rectangle>(
-  items: readonly T[],
-  joins: (a: T, b: T) => boolean,
-): T[] {
+// no two.
+function merged(
+  items: readonly Rectangle[],
+  joins: (a: Rectangle, b: Rectangle) => boolean,
+): Rectangle[] {
   const list = new Set(items.map((item) => ({ ...item })));
   for (const item of list) {
     let grew: boolean;
@@ -678,46 +555,6 @@ function merged<T extends Rectangle>(
     } while (grew);
   }
   return [...list];
-}
-
-// Movement keeps its correspondence; changed fragments cluster by original gaps.
-function join(marks: Region[], DBSCAN: Clustering) {
-  const moves = merged(
-    marks.filter((mark) => mark.kind === "moved"),
-    (p, q) => p.d.join() === q.d.join() && near(p, q, MOVED_REACH),
-  );
-  const changed = marks.filter((mark) => mark.kind === "changed");
-  if (changed.length < 2) return [...moves, ...changed];
-  const sizes = changed
-    .map((mark) => Math.max(1, Math.min(mark.width, mark.height) - 2))
-    .sort((a, b) => a - b);
-  const scale = sizes[Math.floor(sizes.length / 2)];
-  if (scale === undefined) throw new Error("Changed fragments have no median size");
-  const radius = scale * Math.min(2, Math.sqrt(changed.length) / 2);
-  const gap = (p: Rectangle, q: Rectangle) =>
-    near(p, q, 8)
-      ? 0
-      : Math.max(
-          0,
-          p.x - q.x - q.width + 2,
-          q.x - p.x - p.width + 2,
-          p.y - q.y - q.height + 2,
-          q.y - p.y - p.height + 2,
-        );
-  const groups = new DBSCAN().run(changed, radius, 1, gap);
-  return [
-    ...moves,
-    ...groups.map((indices) =>
-      indices
-        .map((index) => {
-          const fragment = changed[index];
-          if (!fragment)
-            throw new RangeError(`DBSCAN returned an unknown fragment index: ${index}`);
-          return fragment;
-        })
-        .reduce((area, mark) => ({ ...area, ...union(area, mark) })),
-    ),
-  ];
 }
 
 // The commonest colour on the ring of pixels just outside `block`'s box: the ground the
@@ -857,7 +694,7 @@ export function describeDifference(reading: Difference) {
  * where the two outlines overlap, is one change seen twice and counts once. Each frame
  * leaves out its own moves inside a change, so a move can be drawn in one frame alone;
  * the frame that draws more moves gives their count. */
-function countAreas(regions: OutlineRegion[]) {
+function countAreas(regions: Region[]) {
   const changes = regions.filter((region) => region.kind === "changed");
   const before = changes.filter((region) => region.side === "before");
   const after = changes.filter((region) => region.side === "after");
@@ -874,9 +711,6 @@ function countAreas(regions: OutlineRegion[]) {
   };
 }
 
-/* `differingRegions`' promise for two decoded canvas image sources with numeric
- * width and height; HTML images use their natural dimensions. Sources must keep
- * the canvas origin-clean; cross-origin images need a successful CORS response. */
 export function compareImages(a: SizedImage, b: SizedImage) {
   return differingRegions(pixels(a), pixels(b));
 }

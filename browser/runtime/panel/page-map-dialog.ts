@@ -127,7 +127,6 @@ import {
 } from "../features/contribution-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
-
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
@@ -375,7 +374,7 @@ const CloseRef = Html.ref("PageMap.close", "button");
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find an action, status or location…",
+  placeholder: "Find…",
 });
 
 const needle = (query: string) => query.trim().toLocaleLowerCase();
@@ -908,7 +907,6 @@ export const PageMap = Html.component({
         ? shown.run(
             HtmlCommand.scrollIntoView(GroupRef.at(group), noop, {
               block: "nearest",
-              behavior: "instant",
             }),
           )
         : shown;
@@ -1039,11 +1037,7 @@ export const PageMap = Html.component({
               .class("lf-rows-empty")
               .attr("role", "status")
               .attr("hidden", shown ? "" : undefined)
-              .children(
-                query
-                  ? "No matching actions, statuses or locations."
-                  : "No margin controls, status indicators or locations yet.",
-              ),
+              .children(query ? "Nothing matches." : "Nothing here yet."),
           ),
       );
   },

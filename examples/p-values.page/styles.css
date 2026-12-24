@@ -1,0 +1,267 @@
+:root {
+  --lf-paper: light-dark(#f5f8f7, #141a19);
+  --lf-accent: light-dark(#14625a, #7cc7bb);
+  --extreme: light-dark(#c2410c, #ff9466);
+  --extreme-ground: light-dark(#fdeadf, #43261a);
+  --ordinary: light-dark(#8b98a5, #77838f);
+}
+main :is(h1, h2, h3) {
+  font-family: var(--lf-sans);
+  letter-spacing: -0.015em;
+}
+.key {
+  color: var(--extreme);
+  font-weight: 700;
+}
+
+/* The simulator: what a fair coin does, the controls that ask it, and the p-value they
+   make. In a narrow window the toss buttons stand over the
+   picture, with the p-value straight under it, so a press can be seen to change both. */
+#lab {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lf-sp-4) var(--lf-sp-5);
+  margin-block: var(--lf-sp-4);
+  padding: var(--lf-sp-4);
+  border: 1px solid var(--lf-rule);
+  border-radius: 10px;
+  background: var(--lf-card);
+  font: 0.9rem / 1.45 var(--lf-sans);
+}
+#lab .controls {
+  display: contents;
+}
+#lab .controls > :not(.tosses) {
+  order: 1;
+}
+@media (width >= 50rem) {
+  #lab {
+    grid-template-columns: 17rem minmax(0, 1fr);
+  }
+  #lab .controls {
+    display: grid;
+    align-content: start;
+    gap: var(--lf-sp-4);
+  }
+}
+#lab .tosses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
+  margin-block-start: var(--lf-sp-2);
+}
+#lab button {
+  border-color: var(--lf-ink-2);
+  color: var(--lf-ink);
+}
+#lab [data-toss="1000"] {
+  border-color: var(--lf-ink);
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+#lab label b {
+  color: var(--extreme);
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+#lab input[type="range"] {
+  width: 100%;
+  min-height: 2rem;
+  margin-block: 0;
+  accent-color: var(--extreme);
+}
+#lab fieldset label {
+  display: flex;
+  gap: var(--lf-sp-2);
+  align-items: start;
+}
+#lab fieldset input {
+  margin-block-start: 2px;
+}
+#lab fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#lab legend {
+  padding: 0;
+  font-weight: 600;
+}
+/* One column per number of heads, shaded where it is at least as extreme as the reader's
+   coin. The reader's mark stands over its own column. */
+#chart {
+  position: relative;
+  padding-block-start: 1.5rem;
+}
+#chart ol {
+  display: grid;
+  grid-template-columns: repeat(21, minmax(0, 1fr));
+  height: 13rem;
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--lf-ink-2);
+  list-style: none;
+}
+#chart li {
+  position: relative;
+  display: grid;
+  align-items: end;
+  margin: 0;
+}
+#chart li.extreme {
+  background: var(--extreme-ground);
+}
+#chart i {
+  margin-inline: 1px;
+  background: var(--ordinary);
+}
+#chart .extreme i {
+  background: var(--extreme);
+}
+#chart li span {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  color: var(--lf-ink-2);
+  font-size: 0.75rem;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+@media (width < 40rem) {
+  #chart ol {
+    height: 8rem;
+  }
+  #chart li:nth-child(even) span {
+    visibility: hidden;
+  }
+}
+#yours {
+  position: absolute;
+  inset-block: 1.2rem 0;
+  inset-inline-start: calc((var(--heads) + 0.5) / 21 * 100%);
+  border-inline-start: 2px solid var(--extreme);
+}
+/* The words shift from the mark's right to its left as it crosses, and stay inside. */
+#yours span {
+  position: absolute;
+  inset-block-end: calc(100% + 3px);
+  color: var(--extreme);
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  translate: calc(var(--heads) / -20 * 100%);
+}
+#lab .axis {
+  margin: 1.4rem 0 0;
+  color: var(--lf-ink-2);
+  font-size: 0.75rem;
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chart i {
+    transition: height 300ms ease-out;
+  }
+}
+#coins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  min-height: 1.6rem;
+  margin: var(--lf-sp-2) 0 0;
+  font-size: 0.8rem;
+}
+#coins i {
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid var(--ordinary);
+  border-radius: 50%;
+  font: 600 0.62rem var(--lf-sans);
+}
+#coins .head {
+  background: var(--ordinary);
+  color: #111;
+}
+#readout {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1) var(--lf-sp-5);
+  align-items: center;
+  padding-block-start: var(--lf-sp-4);
+  border-block-start: 1px solid var(--lf-rule);
+}
+#pval {
+  min-width: 8.6rem;
+  color: var(--extreme);
+  font-size: 2.3rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+#say {
+  flex: 1 1 20rem;
+  min-height: 4.4em;
+  margin: 0;
+}
+/* Room for the longest answer, so the slider under it stays put as it is dragged. */
+@media (width < 50rem) {
+  #say {
+    min-height: 5.8em;
+  }
+}
+@media (width < 40rem) {
+  #say {
+    min-height: 8.7em;
+  }
+}
+
+.claim {
+  padding-block: var(--lf-sp-4);
+  border-block-end: 1px solid var(--lf-rule);
+}
+.claim p {
+  margin-block: 0 var(--lf-sp-2);
+}
+.claim legend {
+  margin-block-end: var(--lf-sp-2);
+  color: inherit;
+  font: inherit;
+}
+.claim .why {
+  margin-block: var(--lf-sp-2) 0;
+}
+.claim .why strong {
+  color: var(--lf-warn-ink);
+}
+.claim .why[data-right="true"] strong {
+  color: var(--lf-ok-ink);
+}
+#own-words {
+  padding-block: var(--lf-sp-4) var(--lf-sp-2);
+}
+#own-words textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-block-start: var(--lf-sp-2);
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+  border: 1px solid var(--lf-ink-2);
+  border-radius: 7px;
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: var(--lf-t-4) / 1.5 var(--lf-serif);
+}
+
+#quiz form > button {
+  margin-block-start: var(--lf-sp-2);
+  border: 1px solid var(--lf-accent);
+  background: var(--lf-accent);
+  color: var(--lf-card);
+}
+#quiz form > button[data-lf-playground-submit="chosen"] {
+  background: transparent;
+  color: var(--lf-accent);
+}

@@ -31,7 +31,7 @@ def _file_edit(page: Page):
 
 EDITORS = {
     "file": (
-        '<lf-file-editor id="notes" binding="notes"></lf-file-editor>',
+        '<lf-file-editor id="notes" source="notes"></lf-file-editor>',
         _file_edit,
     ),
     "draft": (

@@ -15,20 +15,19 @@
    neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
    scroll anchoring keeps the user's line in it through a revision that updates the page
-   in place; one that reloads it keeps the offset of a box with an id (records/carry.js),
-   so rows added above move that line. The reading keys and the wheel find the box through CSS
-   (`scrollChainOf`, scroll-containers.js), and a landing in it brings its target into
-   view.
+   in place, and a reload starts it at its top. The reading keys and the wheel find the
+   box through CSS (`scrollChainOf`, scroll-containers.js), and a landing in it brings
+   its target into view.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
    A view states a region where it draws the box, with `asReadingRegion`. It draws the
-   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads, and
-   mounts `ReadingRegion`, which holds the box as a scroll surface whose edges reach
-   paints (dom/reach.js) and makes it a region's body, under the name its args give,
-   each for as long as the box stands. A view states a box that scrolls without being a
-   region the same way, with an empty name, and a bounded box with its `bound`, which
-   the Mount holds as `bounds.js` says.
+   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads and which
+   holds the box as a scroll surface whose edges reach paints (dom/reach.js), and mounts
+   `ReadingRegion`, which makes the box a region's body, under the name its args give,
+   for as long as the box stands. A box that scrolls without being a region takes an
+   empty name, which draws the mark alone and mounts nothing. A bounded box takes its
+   `bound`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
    applies the same combinator from a layer of its own. An imperative owner no view
@@ -89,8 +88,8 @@ import {
   renderedParent,
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { pageScroller } from "../dom/scrolling.js";
-import { holdReach, reachReadingScroller, reachSurface } from "../dom/reach.js";
+import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
+import { holdReach, reachReadingScroller } from "../dom/reach.js";
 import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
@@ -210,12 +209,13 @@ export function registerReadingRegion({
     width: null,
     away: false,
   };
-  const stopReaching = reachReadingScroller(body);
+  region.away = concealed(region);
   regions.set(id, region);
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
   sizes.observe(host);
   near.observe(body);
+  reachReadingScroller(body, true);
   return () => {
     if (regions.get(id) === region) regions.delete(id);
     const onHost = (byHost.get(host) ?? []).filter((other) => other !== region);
@@ -226,8 +226,8 @@ export function registerReadingRegion({
     if (!onBody.length) {
       near.unobserve(body);
       nearby.delete(body);
+      reachReadingScroller(body, false);
     }
-    stopReaching();
   };
 }
 
@@ -260,6 +260,13 @@ export const unconcealedReadingRegions = () =>
   [...regions.values()]
     .filter((region) => live(region) && !concealed(region) && !skipped(region.body))
     .map(regionRecord);
+
+// Take the page and every region a landing may move from a scroll the browser drives
+// (dom/scrolling.js, `stopBrowserScroll`), before the landing reads where things stand.
+export const stopReadingScrolls = () =>
+  stopBrowserScroll(
+    new Set([pageScroller, ...unconcealedReadingRegions().map(({ body }) => body)]),
+  );
 
 // The region whose host is nearest around `node`: the first its climb meets.
 const regionAt = (node                         ) =>
@@ -295,8 +302,10 @@ let pageRegionId                = null;
 // That focus belongs to the same press while it is down (dom/press.js, `pressing`);
 // pointerdown has already named its place.
 const readingInputReaders                            = new Set();
-export const onReadingInput = (read                      ) =>
+export const onReadingInput = (read                      ) => {
   readingInputReaders.add(read);
+  return () => readingInputReaders.delete(read);
+};
 const readingInput = (node      ) => {
   for (const read of readingInputReaders) read(node);
 };
@@ -601,13 +610,18 @@ function measureRegions(asked                                      ) {
     const scroller = effectiveScroller(region);
     const width = region.host.offsetWidth;
     // A region concealed when last measured, as a closed disclosure's, returns: its
-    // words stood in no scroller meanwhile, though one carried its box.
+    // words stood in no scroller meanwhile, though one carried its box. One concealed
+    // when it registered returns too, where it scrolls: it may have a place to take.
     const away = concealed(region);
     const handed = region.scroller !== null && region.scroller !== scroller;
-    if (region.scroller && (viewportChanged || !asSeen(region, scroller, width)))
+    if (
+      region.scroller
+        ? viewportChanged || !asSeen(region, scroller, width)
+        : region.away && !away && scroller === region.body
+    )
       shifted.push({
         region: regionRecord(region),
-        from: region.scroller,
+        from: region.scroller ?? scroller,
         to: scroller,
         returned: Boolean(region.away) && !away,
       });
@@ -707,12 +721,12 @@ function holdRegion(body         , name        ) {
 
 
 
-/** Holds the box `asReadingRegion` marks as a scroll surface and, under a name, as a
- *  reading region, and announces the subject the region shows, no subject where the
- *  view names none. It holds a box its view bounds as bounds.js says. It needs no
- *  service, so it starts as the box is drawn (`beforeCommit`), before the page paints
- *  it, rather than waiting for a provider above the view to be built: a log bounded at
- *  its end then never shows its first entries before its newest. */
+/** Holds the box `asReadingRegion` marks as a reading region under a name, and
+ *  announces the subject the region shows, no subject where the view names none. It
+ *  holds a box its view bounds as bounds.js says. It needs no service, so it starts as
+ *  the box is drawn (`beforeCommit`), before the page paints it, rather than waiting for
+ *  a provider above the view to be built: a log bounded at its end then never shows its
+ *  first entries before its newest. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -736,54 +750,49 @@ export const ReadingRegion = Mount.make(
       const id = freeRegionId(body, "bound", body);
       return (box         ) => registerReadingRegion({ id, host: body, body: box });
     };
-    // The box scrolls, named or not, for as long as it stands, and what the Mount holds
-    // goes with it. A bracket rather than a Scope, which a Mount that starts before its
-    // draw commits doesn't take from its context.
-    return Effect.acquireUseRelease(
-      Effect.sync(() => reachSurface(body)),
-      () =>
-        Stream.runForEach(changes, ({ name, subject, bound }) =>
-          Effect.sync(() => {
-            if (held?.name !== name) {
-              held?.hold?.stop();
-              held = { name, hold: holdRegion(body, name) };
-            }
-            if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
-            if (bounded?.bound !== bound) {
-              bounded?.stop();
-              bounded =
-                bound === undefined
-                  ? null
-                  : { bound, stop: holdBound(body, bound, boundRegion()) };
-            }
-          }),
-        ),
-      (letGo) =>
+    return Stream.runForEach(changes, ({ name, subject, bound }) =>
+      Effect.sync(() => {
+        if (held?.name !== name) {
+          held?.hold?.stop();
+          held = { name, hold: holdRegion(body, name) };
+        }
+        if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
+        if (bounded?.bound !== bound) {
+          bounded?.stop();
+          bounded =
+            bound === undefined
+              ? null
+              : { bound, stop: holdBound(body, bound, boundRegion()) };
+        }
+      }),
+    ).pipe(
+      Effect.ensuring(
         Effect.sync(() => {
           held?.hold?.stop();
           bounded?.stop();
-          letGo();
         }),
-    ).pipe(Effect.as(Component.noop));
+      ),
+      Effect.as(Component.noop),
+    );
   },
 );
 
 /** The region an element's drawn attributes state, as a tree that draws authored
  *  elements passes it to `ReadingRegion`: the name its `data-lf-scroll` gives it and
- *  the bound it has, or none where they neither mark it a scroll surface nor bound it. */
+ *  the bound it has, or none where they neither name a region nor bound it. */
 export const regionArgs = (
   attrs                                  ,
 )                         => {
   const name = attrs[BODY];
   const bound = attrs[BOUND];
   if (bound !== undefined) return { name: name ?? "", bound };
-  return name === undefined ? undefined : { name };
+  return name ? { name } : undefined;
 };
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
- *  paints its edges. An empty `name` marks a box that scrolls without being a region,
- *  whose edges Leaf paints alone.
+ *  paints its edges. An empty `name` marks a box that scrolls without being a region:
+ *  Leaf paints its edges alone, and without a `bound` the box takes no Mount for it.
  *  `subject` names what the region shows, once the draw that shows it has committed.
  *  `bound`, `start` or `end`, bounds the box as the registry's `bound` does a widget.
  *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of
@@ -791,7 +800,9 @@ export const regionArgs = (
 export const asReadingRegion =
   (args            ) =>
                                                           (box   ) =>
-    box.attr(BODY, args.name).attr(BOUND, args.bound).onMount(ReadingRegion(args));
+    args.name || args.bound !== undefined
+      ? box.attr(BODY, args.name).attr(BOUND, args.bound).onMount(ReadingRegion(args))
+      : box.attr(BODY, "");
 
 /** `asReadingRegion` for a box that carries a mount of its own: the `region` part
  *  holds the region from a layer of the box this component owns, so the region comes

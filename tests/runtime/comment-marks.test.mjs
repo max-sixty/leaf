@@ -21,14 +21,7 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
       <p>Words <button id="control">Pick</button></p>
       <div id="face" data-lf-focus-face=""><button id="delegated" data-lf-focus-face="control">Row</button></div>
     </article></main>`;
-  const close = provideDocumentLayer(
-    document,
-    commentMarksLayer({
-      rowThread: () => null,
-      threadRow: () => null,
-      marginThread: () => null,
-    }),
-  );
+  const close = provideDocumentLayer(document, commentMarksLayer);
   const read = window.getComputedStyle;
   let styleReads = 0;
   window.getComputedStyle = (element, pseudo) => {

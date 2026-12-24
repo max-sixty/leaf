@@ -62,6 +62,5 @@ so check the harness's available skills before invoking one.
   uv run leaf-dev probe <example> --journey .claude/skills/developing-leaf/scripts/check_patterns.py
   ```
 
-  It needs the network, and it reports some problems that aren't there
-  (`notes/dependency-candidates.md`, "UI SDK"), so press the keys yourself before
-  fixing one.
+  It needs the network, and it reports some problems that aren't there (the script's
+  header lists them), so press the keys yourself before fixing one.

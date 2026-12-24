@@ -3,6 +3,7 @@ and reduced motion beyond light DOM, reading regions, and the effective colour
 scheme."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_presentation
@@ -11,18 +12,22 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     PANEL,
+    hide_and_show,
     hold_routes,
     holding,
     leaf_page,
     open_page,
+    over_plain_http,
+    prefer_rest,
     rendered,
     stamp_page,
     wait_for_revision,
     watched,
 )
 
-from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
 from leaf.serving import reader as reader_model
 from leaf.source.render_probes import wait_until_ready
@@ -34,24 +39,24 @@ pytestmark = pytest.mark.shifts_unsurveyed
 @pytest.mark.parametrize(
     ("width", "has_touch"), [(390, True), (740, True), (800, False), (1724, False)]
 )
-def test_the_document_is_readable_before_runtime_at_its_authored_position(
+def test_the_document_is_readable_before_it_presents_at_its_authored_position(
     browser, serve, width, has_touch
 ):
-    """The page is readable from the first paint, before the runtime loads, and
-    mounting the runtime moves none of its authored layout."""
+    """The page is readable from the root's first draw, before its widgets' modules
+    arrive, and presenting it moves none of its authored layout."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, has_touch=has_touch
     )
     page = context.new_page()
     watched(page)
-    with hold_routes(page, "**/api/state*") as boot:
-        with page.expect_request("**/api/state*"):
-            page.goto(
-                serve(leaf_page("Startup", "<h1>Startup</h1>")), wait_until="commit"
-            )
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
+        page.goto(
+            serve(leaf_page("Startup", "<h1>Startup</h1>" + HELD_WIDGET)),
+            wait_until="commit",
+        )
+        holding(page, module, 1, "the widget's module")
         expect(page.locator("h1")).to_be_visible()
         initial = page.locator("body > main").bounding_box()
-        assert boot, "the positive control did not hold the initial state read"
     wait_until_ready(page)
     presented = page.locator("body > main").bounding_box()
     assert {key: presented[key] for key in ("x", "y", "width")} == pytest.approx(
@@ -73,7 +78,7 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     else:
         control = '<button id="open" commandfor="early" command="show-modal">Open dialog</button>'
         surface = '<dialog id="early"><button commandfor="early" command="close">Close surface</button></dialog>'
-    source = leaf_page("Early native surface", control + surface)
+    source = leaf_page("Early native surface", control + surface + HELD_WIDGET)
     source = source.replace(
         "</head>",
         "<style>#early {position:fixed; inset:0; margin:0; width:100vw; height:100vh; max-width:none; max-height:none; background:rgb(200 20 20); border:0}</style></head>",
@@ -81,15 +86,12 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     watched(page)
-    with hold_routes(page):
-        held, release = _hold_startup(page, "state")
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
         page.goto(serve(source), wait_until="commit")
-        holding(page, held, 1, "the initial state read")
+        holding(page, module, 1, "the widget's module")
         page.locator("#open").wait_for(state="visible")
         page.locator("#open").click()
         expect(page.locator("#early")).to_be_visible()
-        release()
-        held.clear()
     wait_until_ready(page)
     assert startup_presentation.stands_over_panel(page.locator("#early"))
     # Its authored control stays reachable after runtime activation.
@@ -98,50 +100,76 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     expect(page.locator(PANEL)).to_be_visible()
 
 
-def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
-    """The reader's chrome preference, the panel folded to the Leaf icon, is saved for
-    every page on the origin, but an isolated sample's child page starts without
-    inheriting it: the child's panel stands at its row while its host's stays folded."""
-    content = (
-        '<lf-sample id="practice" label="Practice">'
-        '<template id="practice-source" data-sample>'
-        "<h1>Practice</h1><p>A sentence to practise on.</p>"
-        "</template></lf-sample>"
+@pytest.mark.parametrize("address", ["loopback", "plain http"])
+def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
+    browser, serve, address
+):
+    """The panel's rest is the reader's chrome preference for every page on the host,
+    though `leaf server start` serves each page on a port of its own. Folding the panel
+    to the Leaf icon on one page folds it on a page opened later on another port, and
+    unfolding it there unfolds it on the first page as the reader comes back to that
+    tab. A loopback address is a secure context and a plain `http` address another
+    machine reads is not, and the choice carries at both. The cookies every request to
+    the host carries hold that choice alone."""
+    first, second = (
+        serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        for title in ("First", "Second")
     )
-    url = serve(leaf_page("Folded host", content))
-    context = browser.new_context(viewport={"width": 1600, "height": 900})
-    priming = open_page(browser, url, context=context)
-    priming.locator("body").focus()
-    priming.keyboard.press(".")
-    expect(priming.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    priming.close()
-
-    host = context.new_page()
-    host.goto(url, wait_until="load")
-    wait_until_ready(host.locator("#practice iframe").element_handle().content_frame())
-    expect(host.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    child = host.frame_locator("#practice iframe")
-    expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-
-
-def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
-    """The panel's rest is the reader's chrome preference for every page on the
-    origin, so folding the panel to the Leaf icon in one tab folds it in another tab
-    already open, which the browser tells of the write, and unfolding it there unfolds
-    it in the first tab again."""
-    url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    here = open_page(browser, url, context=context)
-    there = open_page(browser, url, context=context)
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    assert urlsplit(first).port != urlsplit(second).port
+    if address == "plain http":
+        context, remote = over_plain_http(browser, first)
+        first, second = remote, second.replace("127.0.0.1", urlsplit(remote).hostname)
+    else:
+        context = browser.new_context(viewport={"width": 1200, "height": 900})
+    here = open_page(browser, first, context=context)
     here.locator("body").focus()
     here.keyboard.press(".")
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    there = open_page(browser, second, context=context)
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     there.locator("body").focus()
     there.keyboard.press(".")
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    hide_and_show(here)
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
+    assert sent == {"lf-chrome-rest"}
+
+
+def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
+    browser, serve
+):
+    """A browser keeps no cookie for a file, such as an exported page, and still keeps
+    web storage."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column")),
+        init_script="""
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
+        """,
+    )
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.reload()
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
+    """A browser ends a cookie a set time after its last write, so a choice the reader
+    leaves alone lasts only if each visit writes it again."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    url = serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column"))
+    page = open_page(browser, url, context=context)
+    # `prefer_rest` keeps a cookie that ends with the browser's session.
+    prefer_rest(page, "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    [kept] = [c for c in context.cookies() if c["name"] == "lf-chrome-rest"]
+    assert kept["expires"] > 0
 
 
 def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
@@ -211,8 +239,8 @@ def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):
     """A data renderer runs after the initial page dressing, and a link it draws wears
-    the mark after a link that leaves the page while its href leaves it, as the page's
-    own links do. The target and rel the renderer wrote stand as written."""
+    the mark after a link that leaves the page while its href leaves it, as a themed
+    page's own links do. The target and rel the renderer wrote stand as written."""
     url = data_projection_page(serve)
     # The page's own module for the family, which takes the package's place.
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
@@ -260,6 +288,39 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     expect(page.locator("#dyn-img-external")).not_to_have_attribute(
         "data-lf-external", ""
     )
+
+
+def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
+    """A link that leaves the page shows only what its author wrote where the page takes
+    no theme, and the mark after its words where a theme draws it, in prose as in the
+    box a widget draws round its author's words. A link holding only a picture takes none
+    on either, and one in a draft, which Leaf draws, takes the mark on both."""
+    source = leaf_page(
+        "outside",
+        '<h1>Outside</h1><p>Read <a id="words" href="https://example.com/">the '
+        'guide</a> <a id="picture" href="https://example.com/"><svg width="16" '
+        'height="16"></svg></a></p>'
+        '<lf-draft id="draft"><pre>Read [the guide](https://example.com/)</pre></lf-draft>',
+    )
+    for packages, reading, content in (
+        ((), False, "none"),
+        (("ui",), False, '""'),
+        ((), True, '""'),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=reading))
+        words = page.locator("#words")
+        expect(words).to_have_attribute("target", "_blank")
+        expect(words).to_have_css("content", content, pseudo="after")
+        page.evaluate("""() => {
+          const drawn = document.createElement('div');
+          drawn.dataset.lfGen = '';
+          drawn.innerHTML = '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
+          document.querySelector('main').append(drawn);
+        }""")
+        expect(page.locator("#held")).to_have_attribute("data-lf-external", "")
+        expect(page.locator("#held")).to_have_css("content", content, pseudo="after")
+        expect(page.locator("#draft a")).to_have_css("content", '""', pseudo="after")
+        expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
 
 
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])
@@ -370,9 +431,11 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
 
 
-def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
+def test_settled_and_shadow_links_wear_the_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
-    async work finishes after the first dress, and declared shadow words live beyond it."""
+    async work finishes after the first dress, and declared shadow words live beyond it.
+    A link a widget draws in its shadow tree, or marks as
+    generated, wears the mark on a page with no theme."""
     entry = {
         "description": "A project-supplied link.",
         "attributes": {
@@ -406,6 +469,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
                 "lf-settled-link.js": (WIDGET_FIXTURES / "settled-link.js").read_text(),
                 "lf-shadow-link.js": (WIDGET_FIXTURES / "shadow-link.js").read_text(),
             },
+            reading=False,
         )
     )
 
@@ -419,6 +483,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
     ):
         expect(link).to_have_accessible_name(name)
         expect(link).to_have_attribute("data-lf-external", "")
+        expect(link).to_have_css("content", '""', pseudo="after")
     # The mark reaches the shadow stage, where it is drawn the em wide its gap and icon
     # take, and at every width that holds the link's last word and the mark, it stays
     # on that word's line.
@@ -792,8 +857,7 @@ def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
 
 def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve):
     """A bounded box a widget draws with no inner box scrolls the bound itself, so it
-    starts its own sticky-header slot and fades each edge it holds more beyond, though
-    nothing marks it a scroller."""
+    starts its own sticky-header slot and fades each edge it holds more beyond."""
     page = open_page(browser, widget_page(serve, "region-own-bound"))
     own = page.locator("#own")
     expect(own).to_have_attribute("data-lf-scrolls", re.compile(".*"))
@@ -890,20 +954,22 @@ def widget_page(serve, name, content=""):
 def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
     """Words that grow past a scroller's width, without resizing the scroller or any box
     it holds, mark the edge they pass: words a widget's view draws anew, the line of a
-    `pre` a revision lengthens, and text a page's script adds to a line."""
+    `pre` a revision lengthens, text a page's script adds to a line, and text it adds
+    while a closed disclosure hides the line, once the disclosure opens."""
 
     def content(line):
-        return "".join(
+        code, scripted, folded = (
             f'<pre id="{id}" style="width:200px;white-space:pre">{text}</pre>'
-            for id, text in (("code", line), ("scripted", "short"))
+            for id, text in (("code", line), ("scripted", "short"), ("folded", "short"))
         )
+        return f"{code}{scripted}<details open><summary>Log</summary>{folded}</details>"
 
     url = widget_page(serve, "region-widen", content=content("short"))
     page = open_page(browser, live_url(url))
     box, code = page.locator("#box"), page.locator("#code")
-    scripted = page.locator("#scripted")
+    scripted, folded = page.locator("#scripted"), page.locator("#folded")
     rendered(page)
-    for scroller in (box, code, scripted):
+    for scroller in (box, code, scripted, folded):
         expect(scroller).not_to_have_attribute("data-lf-more-after", "")
 
     page.get_by_role("button", name="Widen").click()
@@ -919,13 +985,19 @@ def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
     )
     wait_for_revision(page, 2)
     expect(code).to_have_attribute("data-lf-more-after", "")
-    scripted.evaluate(
-        """pre => { const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
-          let last = null;
-          while (words.nextNode()) last = words.currentNode;
-          last.appendData(' and more words'.repeat(30)); }"""
-    )
+    lengthen = """pre => {
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      let last = null;
+      while (words.nextNode()) last = words.currentNode;
+      last.appendData(' and more words'.repeat(30)); }"""
+    scripted.evaluate(lengthen)
     expect(scripted).to_have_attribute("data-lf-more-after", "")
+    summary = page.get_by_text("Log", exact=True)
+    summary.click()
+    folded.evaluate(lengthen)
+    rendered(page)
+    summary.click()
+    expect(folded).to_have_attribute("data-lf-more-after", "")
 
 
 def test_a_box_a_view_rebounds_and_names_keeps_both_its_regions(browser, serve):
@@ -1070,11 +1142,7 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         '<h1 id="heading">A dark document</h1>',
         head="<style>:root { color-scheme: only dark; }</style>",
     )
-    context = browser.new_context(color_scheme="light")
-    context.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
-    open_page(browser, serve(source), context=context)
+    open_page(browser, serve(source), color_scheme="light")
     observed = wait_for(
         lambda: reader_model.read_reader(serve.page_dir),
         bool,

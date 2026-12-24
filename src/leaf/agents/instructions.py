@@ -1,75 +1,59 @@
-"""What Leaf's Claude Code hooks module (`hooks/claude-code.ts`) and Pi extension
-(`hooks/pi.ts`) run for Leaf, and what they report back of each. Leaf's Python
-decides every model call the session makes for it, as instructions, and the
-module or extension runs each and reports what it came to. Claude Code runs forks
-of the conversation and completions; Pi runs completions only. A fork is light or a
-spawn fork. A light fork answers from the conversation in a request or two and can
-call no tool, which suits a question the conversation settles, such as the turn-end
-check's. A spawn fork runs as the agent would, in the background with the session's
-tools and permissions, for work that needs them, such as repairing a page. Claude
-Code's module adds what it alone sees: the tool calls the main thread is running,
-the main thread's last request, which a light fork resends, and the end of a
-main-loop turn the model answered.
+"""The contract between Leaf's Python and the code that runs model calls for it in the
+user's session: Claude Code's hooks module (`hooks/claude-code.ts`) and Pi's extension
+(`hooks/pi.ts`). Python decides each call and writes it as an instruction. The module or
+extension runs the instruction and reports what came of it, and Python decides what
+happens next. Pi runs completions only.
 
-Leaf asks the session's model for these duties, each starting at the function named
-here. Its module's header says when Leaf asks it and what comes of the answer, and
-`hooks.cmd_fork` hands each report to the step that takes it:
+A light fork answers from the conversation in a request or two and can call no tool,
+which suits a question the conversation settles. A spawn fork runs in the background as
+the agent would, with the session's tools and permissions, which suits work such as
+repairing a page.
 
-- the turn-end check (`turn_end_check.turn_ended`), the completion writing its asks'
-  threads (`turn_end_check.writer`) and the page repair it starts
-  (`turn_end_check.repair`, `page_repair.py`);
-- the line fork (`forks.look`) and the summary fork beside it (`summary_fork.due`);
-- a completion a page server asks for (`completions.listed`).
+An instruction holds:
 
-How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Leaf
-reads a fork's answer, or the asks' writer's, against that duty's own schema
-(`read_answer`); a page server's completion goes back to the page server as the
-model wrote it (`completions.replied`). A duty that follows the agent's guidance
-quotes it from the skill's references as the agent reads it (`guidance`).
-
-Claude Code keeps the module it loaded until it loads another copy or the module's
-own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
-Claude Code loads in place (`--plugin-dir`) runs each hook from that checkout as it
-stands, so its module can be older than the Python the module reports to. The user chose that the module only carry instructions, over running
-each kind of fork's steps itself, so a change to what Leaf forks for, to what it asks
-of a call, or to what it does with an answer changes only the Python, and an older
-module runs it as it runs any instruction. The module changes only for a call or an
-event Leaf starts to use: it reports a main-loop turn's end only where the model
-answered, so a fork at an interrupted turn would need it to report that end too. An
-instruction whose `do` an older module doesn't know comes back
-`failed` at once, which moves what waits on it on as any failure does, so nothing
-checks that the two agree.
-
-An instruction is an object: its `id`, unique among the session's instructions, since
-the module runs each id once however often it is listed; `do`, what to run;
-`request`, which the module passes to that call as it stands; and `basis`, which the
-module hands back untouched with every report of it, and whose `kind` names the step
-that takes the result. A basis can come back to a newer Leaf than wrote it, as when
-the follower that listed it runs on under an older one, so a change to a basis's shape
-is one to this contract.
+- `id`, unique in the session. The module runs each id once, however often it is listed.
+- `do`, what to run (below).
+- `request`, passed to that call unchanged.
+- `basis`, handed back unchanged with every report. Its `kind` names the step that takes
+  the result (`hooks.cmd_fork`). A newer Leaf can receive a basis that an older one
+  wrote, so a change to a basis's shape changes this contract.
 
 | `do` | the module runs `request` through | its report adds |
 | --- | --- | --- |
 | `report` | nothing | nothing more |
-| `light-fork` | `$.model.fork`, a light fork (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
-| `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"`, a spawn fork (`spawn_fork`), which the module reports once it ends; it starts none outside the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | `answer`, the fork's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `light-fork` | `$.model.fork` (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"` (`spawn_fork`), only in the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | once the fork ends, `answer`, its final text, or `failed`; `usage`, `elapsed_ms` |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
 
-A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
-the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,
-as a main-loop turn the model answered ends, or the instruction's `done` (its id),
-`do` and `basis` with what came of it. The answer may list instructions to run next
-(`do`) and a line for Claude Code's debug log (`log`); the module reads nothing else
-of it. Where the step that takes an instruction's result fails, the module reports it
-once more with `failed`, so whatever waits on it moves on. That report also carries
-`step_failed`, which tells it from a failed call: a step that acts on a failed call,
-as the turn-end check's writer step applies the fork's findings, applies nothing on
-that report, since its first run may have applied part of the answer.
-Turn ends report one at a time: the report, the instructions its answer lists and
-their reports all finish before the next, and turns that end meanwhile report once
-after. The pages follower lists instructions too (`hooks.cmd_pages`), the module's way
-in for what the session's pages ask, such as a completion a page server wants or a
-line fork for a round of the user's that awaits a progress message from the agent."""
+A report is a run of `leaf hook --fork` (`hooks.cmd_fork`). Its payload carries
+`running`, the calls the main thread is running, each `{"tool", "input"}`, and one of
+two things:
+
+- `turn_end`, sent when a main-loop turn that the model answered ends. The module
+  reports one turn end at a time, and finishes the instructions in Python's reply, with
+  their reports, before it reports the next. Turns that end meanwhile share that next
+  report.
+- the instruction's id (`done`), its `do` and `basis`, and what came of it.
+
+Python's reply may list instructions to run next (`do`) and a line for the debug log
+(`log`). The pages follower lists instructions too (`hooks.cmd_pages`), such as a
+completion that a page server wants.
+
+When the step that takes a result fails, Claude Code's module reports the instruction
+once more, with `failed` and `step_failed`, so that whatever waits on it moves on. Some
+steps, such as the turn-end check's `written`, still do work when a call failed. On a
+`step_failed` report such a step applies nothing, since its first run may have applied
+part of the result.
+
+The maintainer chose that the module only carry instructions, rather than run each kind
+of fork's steps itself. Claude Code keeps the module it loaded while the Python it
+reports to can change, so the module may be the older of the two. A change to what Leaf
+forks for, asks or does with an answer then needs only the Python. The module changes
+only for a call or an event that Leaf starts to use, and an instruction whose `do` it
+doesn't know comes back `failed`.
+
+How the agent hears what a call did is in `agent_queue.py`.
+"""
 
 import json
 
@@ -77,33 +61,28 @@ from leaf.base.schema import SKILL_FILE
 
 # Words an answer gives: a string holding more than whitespace (`read_answer`).
 WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
-# The skill's references, whose paragraphs a duty that follows the agent's guidance
-# quotes (`reference_paragraph`).
+# The skill's references. A call that follows the agent's guidance quotes paragraphs
+# from them (`reference_paragraph`).
 REFERENCES = SKILL_FILE.parent / "references"
 
 
 def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
-    """The instruction `instruction` to fork the conversation lightly with `prompt`,
-    whose report comes back with `basis`.
+    """The instruction to fork the conversation lightly with `prompt`, whose report
+    comes back with `basis`.
 
-    Every light fork thinks at the session's effort. The turn-end check's and the
-    line fork's prompts ask it to answer straight away without thinking it over, as
-    Claude Code's `$.model.fork` documentation suggests for a quick side job, since
-    each answer is worth more the sooner it comes: the line fork's line goes in
-    nowhere once the session's own words reach its thread, and a turn opened before
-    the turn-end check answers drops its asks. The summary fork's prompt doesn't,
-    since its summary comes second to the line. A fork at xhigh asked to answer straight away does as well as one
-    at `low` on the turn-end and line-fork eval cases, and one at `low` writes lines
-    as good as xhigh's while skipping the occasional line xhigh spends seconds
-    thinking over.
+    Every light fork thinks at the session's effort. A fork at another effort reads
+    the conversation from the cache only where Claude Code's per-message effort
+    reaches the model. Elsewhere it writes the conversation to the cache again, as on
+    Vertex, through a proxy that rewrites mid-conversation system messages, or with
+    `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`. Rejected: learning from each fork's
+    usage which backends carry the effort to the model, which needs a stored answer
+    per backend and a regular recheck.
 
-    A fork at another effort reads the conversation from the cache only where Claude
-    Code's per-message effort reaches the model; elsewhere, as on Vertex, through a
-    proxy that rewrites mid-conversation system messages, or with
-    `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`, it writes the conversation to the cache
-    again from the session's first reply on. Learning that per backend from each
-    fork's usage would cost a stored answer per backend, a rewrite to learn it and
-    another to check it again each week."""
+    Where an answer loses its use with time, the prompt instead tells the fork to
+    answer straight away without thinking it over, which scored as well as `low` effort
+    on the eval cases. The line fork's prompt does, since its line is dropped once the
+    session speaks in the thread, and so does the turn-end check's, since its asks
+    are dropped once another turn opens."""
     # TODO: fork at `low` effort again (`"effort": "low"` in the request) once Claude
     # Code carries a change of effort per message on every backend it serves, with no
     # environment variable to set (`ModelForkRequest.effort`).
@@ -116,14 +95,14 @@ def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
 
 
 def complete(instruction: str, request: dict, basis: dict) -> dict:
-    """The instruction `instruction` to make the completion `request`, whose report
-    comes back with `basis`."""
+    """The instruction to make the completion `request`, whose report comes back with
+    `basis`."""
     return {"id": instruction, "do": "complete", "request": request, "basis": basis}
 
 
 def spawn_fork(instruction: str, prompt: str, basis: dict) -> dict:
-    """The instruction `instruction` to start a spawn fork with `prompt`, whose report,
-    once the fork ends, comes back with `basis`."""
+    """The instruction to start a spawn fork with `prompt`, whose report comes back
+    with `basis` once the fork ends."""
     return {
         "id": instruction,
         "do": "spawn-fork",
@@ -133,14 +112,11 @@ def spawn_fork(instruction: str, prompt: str, basis: dict) -> dict:
 
 
 def run_facts(payload: dict) -> dict:
-    """What a page's diagnostics note of a fork's run, from the module's report of it
-    (`light_fork`, `spawn_fork`): its `usage`, its time (`elapsedMs`) and what it
-    resent of the main thread's conversation (`request`), each where the report gives
-    it."""
+    """What a page's diagnostics note of a call, from the module's report of it: its
+    `usage` and its time (`elapsedMs`), each where the report gives it."""
     facts = {
         "usage": payload.get("usage"),
         "elapsedMs": payload.get("elapsed_ms"),
-        "request": payload.get("resent"),
     }
     return {name: value for name, value in facts.items() if value is not None}
 
@@ -165,16 +141,15 @@ def read_answer(text: str, schema: dict) -> dict:
 
 
 def guidance(passages: tuple) -> list[str]:
-    """The agent's guidance in `passages`, each a reference's name and the words
-    that open one of its paragraphs, each paragraph as the agent reads it, with its
-    example (`reference_paragraph`)."""
+    """The paragraphs of the agent's guidance that `passages` name, each by its
+    reference's name and its opening words (`reference_paragraph`)."""
     return [reference_paragraph(*passage) for passage in passages]
 
 
 def reference_paragraph(name: str, opening: str) -> str:
     """The paragraph of the skill's reference `name` that opens with `opening`, with
-    any fenced example right after it, as the agent reads it, for a call that follows
-    the agent's guidance."""
+    any fenced example right after it. A call that follows the agent's guidance quotes
+    it from here, so the guidance is written once."""
     text = (REFERENCES / name).read_text()
     start = text.find(f"\n\n{opening}") + 2
     if start < 2:

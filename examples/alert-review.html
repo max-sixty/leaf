@@ -4,16 +4,16 @@
     <title>Weekly alert review: payments on-call</title>
     <meta
       name="description"
-      content="Work through a week of payments pages in a queue beside its evidence: see which alerts caught real incidents, then decide how each noisy one should change."
+      content="On-call was paged 158 times last week and 17 of those mattered. Go through the nine alerts that need changing, each with its evidence, and decide."
     />
   </head>
   <body>
     <main class="layout-workspace" id="ar-workspace">
       <header>
-        <h1>Which alerts should still page?</h1>
+        <h1>Which alerts should still wake someone?</h1>
         <p id="ar-legend">
           <lf-tally id="ar-left" for="ar-queue" next></lf-tally>
-          <span class="lf-tag warn">7 mostly noise</span>
+          <span class="lf-tag warn">7 noisy</span>
           <span class="lf-tag">2 wrong owner</span>
           <span class="lf-tag danger">5 caught incidents</span>
         </p>
@@ -23,11 +23,14 @@
         <lf-tab
           id="ar-canary"
           label="Canary health check"
-          group="Mostly noise"
-          summary="0 of 47 pages real"
+          group="Noisy"
+          summary="0 of 47 were real"
         >
-          <lf-group id="ar-canary-decision" label="How should the canary probe page?">
-            <h4>How should the canary probe page?</h4>
+          <lf-group
+            id="ar-canary-decision"
+            label="When should the canary check wake someone?"
+          >
+            <h4>When should the canary check wake someone?</h4>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>payments_canary_probe_failed</code></dd>
@@ -38,13 +41,14 @@
             </dl>
             <p>
               Forty-four of the 47 pages came within three minutes of a deploy, while
-              the restarting canary missed one probe; the 10:00, 14:00 and 18:00 trains
-              alone account for 39. It was never down long enough to act on.
+              the restarting canary missed one probe; the scheduled 10:00, 14:00 and
+              18:00 deploys alone account for 39. It was never down long enough to act
+              on.
             </p>
             <lf-chart id="ar-canary-hours" data-height="200">
               <pre>
 {
-  ariaLabel: "Canary pages by hour, UTC: 14 at 10:00, 13 at 14:00 and 12 at 18:00, the three deploy trains; 2 at 11:00 and 3 at 16:00, after other deploys; one each at 03:00, 08:00 and 20:00",
+  ariaLabel: "Canary pages by hour, UTC: 14 at 10:00, 13 at 14:00 and 12 at 18:00, the three scheduled deploys; 2 at 11:00 and 3 at 16:00, after other deploys; one each at 03:00, 08:00 and 20:00",
   marginBottom: 40,
   x: {
     domain: Array.from({length: 24}, (_, h) => `${String(h).padStart(2, "0")}:00`),
@@ -74,27 +78,31 @@
             <lf-options id="ar-canary-choice" across>
               <lf-option
                 id="ar-canary-consecutive"
-                label="Require three failed probes in a row"
+                label="Wait for three failed probes in a row"
                 recommended
               >
+                <strong>Wait for three failed probes in a row</strong>
                 <small class="lf-tag">last week: 0 pages</small>
-                <strong>Require three failed probes in a row</strong>
-                Pages when the canary is down for 90 seconds, which no deploy restart
-                reached.
+                <p>
+                  Pages when the canary has been down for 90 seconds. No deploy took
+                  that long.
+                </p>
               </lf-option>
               <lf-option
                 id="ar-canary-suppress"
                 label="Mute for five minutes after each deploy"
               >
-                <small class="lf-tag">last week: 3 pages</small>
                 <strong>Mute for five minutes after each deploy</strong>
-                Keeps single-probe sensitivity between trains, but depends on deploy
-                events arriving on time.
+                <small class="lf-tag">last week: 3 pages</small>
+                <p>
+                  One failed probe still pages the rest of the time. It only works if we
+                  hear about each deploy on time.
+                </p>
               </lf-option>
-              <lf-option id="ar-canary-keep" label="Keep paging on one failed probe">
+              <lf-option id="ar-canary-keep" label="Keep alerting on one failed probe">
+                <strong>Keep alerting on one failed probe</strong>
                 <small class="lf-tag">last week: 47 pages</small>
-                <strong>Keep paging on one failed probe</strong>
-                No change to the rule.
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>
@@ -102,14 +110,14 @@
         <lf-tab
           id="ar-latency"
           label="Checkout p99 latency"
-          group="Mostly noise"
-          summary="1 of 31 pages real"
+          group="Noisy"
+          summary="1 of 31 was real"
         >
           <lf-group
             id="ar-latency-decision"
-            label="What should the latency alert page on?"
+            label="What should set off the latency alert?"
           >
-            <h4>What should the latency alert page on?</h4>
+            <h4>What should set off the latency alert?</h4>
             <p>Checkout's latency objective is 1.2 seconds at p99 over ten minutes.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
@@ -130,22 +138,24 @@
                 label="Page on the objective itself"
                 recommended
               >
-                <small class="lf-tag">last week: 1 page</small>
                 <strong>Page on the objective itself</strong>
-                1.2 seconds sustained for ten minutes; peaks that recover stop paging.
+                <small class="lf-tag">last week: 1 page</small>
+                <p>
+                  1.2 seconds sustained for ten minutes; peaks that recover stop paging.
+                </p>
               </lf-option>
               <lf-option
                 id="ar-latency-hours"
                 label="Keep 800 ms, page only in working hours"
               >
-                <small class="lf-tag">last week: 12 pages</small>
                 <strong>Keep 800 ms, page only in working hours</strong>
-                Nights and weekends open a ticket instead.
+                <small class="lf-tag">last week: 19 pages</small>
+                <p>Nights and weekends open a ticket instead.</p>
               </lf-option>
               <lf-option id="ar-latency-keep" label="Keep the current threshold">
-                <small class="lf-tag">last week: 31 pages</small>
                 <strong>Keep the current threshold</strong>
-                No change to the rule.
+                <small class="lf-tag">last week: 31 pages</small>
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>
@@ -153,15 +163,18 @@
         <lf-tab
           id="ar-webhooks"
           label="Webhook queue depth"
-          group="Mostly noise"
-          summary="2 of 22 pages real"
+          group="Noisy"
+          summary="2 of 22 were real"
         >
           <lf-group
             id="ar-webhooks-decision"
             label="What should the webhook alert measure?"
           >
             <h4>What should the webhook alert measure?</h4>
-            <p>Depth tracks partner traffic; age tracks whether we are keeping up.</p>
+            <p>
+              A long queue can just mean a busy partner. An old delivery means we’re
+              falling behind.
+            </p>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>webhook_queue_depth_high</code></dd>
@@ -172,8 +185,9 @@
             </dl>
             <p>
               Twenty pages were one partner's bulk retries, which drained within ten
-              minutes each time. The two that mattered were Wednesday's stuck consumer:
-              the queue was short, but its oldest delivery was 40 minutes old.
+              minutes each time. The two that mattered were Wednesday's stuck consumer,
+              and they came late: by the time 5,000 had piled up, the oldest had been
+              waiting 40 minutes.
             </p>
             <lf-options id="ar-webhooks-choice">
               <lf-option
@@ -181,19 +195,22 @@
                 label="Page on the oldest delivery's age"
                 recommended
               >
-                <small class="lf-tag">last week: 2 pages</small>
                 <strong>Page on the oldest delivery's age</strong>
-                Ten minutes old trips it; a burst that drains does not.
+                <small class="lf-tag">last week: 2 pages</small>
+                <p>
+                  Pages once a delivery has waited ten minutes. A burst that drains
+                  doesn’t.
+                </p>
               </lf-option>
               <lf-option id="ar-webhooks-depth" label="Raise the depth to 20,000">
-                <small class="lf-tag">last week: 6 pages</small>
                 <strong>Raise the depth to 20,000</strong>
-                Fewer burst pages, and still blind to a stuck consumer on a short queue.
+                <small class="lf-tag">last week: 6 pages</small>
+                <p>Fewer pages for bursts, and later ones for a stuck consumer.</p>
               </lf-option>
               <lf-option id="ar-webhooks-keep" label="Keep paging at 5,000">
-                <small class="lf-tag">last week: 22 pages</small>
                 <strong>Keep paging at 5,000</strong>
-                No change to the rule.
+                <small class="lf-tag">last week: 22 pages</small>
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>
@@ -201,8 +218,8 @@
         <lf-tab
           id="ar-export"
           label="Ledger export lag"
-          group="Mostly noise"
-          summary="0 of 18 pages real"
+          group="Noisy"
+          summary="0 of 18 were real"
         >
           <lf-group
             id="ar-export-decision"
@@ -219,9 +236,9 @@
               <dd>18, none of which needed a person</dd>
             </dl>
             <p>
-              Every page fell between 01:00 and 03:00 UTC, while the nightly settlement
-              batch holds the ledger lock. The lag cleared by 03:20 each night without
-              anyone touching it.
+              Every page fell between 01:00 and 03:20 UTC, while the nightly settlement
+              batch holds the ledger lock. It caught up each night without anyone
+              touching it.
             </p>
             <lf-chart id="ar-export-hours" data-height="220">
               <pre>
@@ -276,14 +293,14 @@
         <lf-tab
           id="ar-disk"
           label="Replica disk usage"
-          group="Mostly noise"
-          summary="0 of 9 pages real"
+          group="Noisy"
+          summary="0 of 9 were real"
         >
           <lf-group
             id="ar-disk-decision"
-            label="Should the 80% disk alert page at all?"
+            label="Should the 80% disk alert wake anyone?"
           >
-            <h4>Should the 80% disk alert page at all?</h4>
+            <h4>Should the 80% disk alert wake anyone?</h4>
             <p>The 95% alert has not fired this quarter.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
@@ -316,8 +333,8 @@
         <lf-tab
           id="ar-settlement"
           label="Settlement job failed"
-          group="Mostly noise"
-          summary="3 of 6 pages real"
+          group="Noisy"
+          summary="3 of 6 were real"
         >
           <lf-group
             id="ar-settlement-decision"
@@ -336,7 +353,7 @@
             <p>
               The three pages nobody needed were first attempts that the scheduler
               retried successfully five minutes later. The other three were Friday's
-              expired bank credential, which failed every retry.
+              expired bank password, which no retry could fix.
             </p>
             <lf-options id="ar-settlement-choice">
               <lf-option
@@ -344,7 +361,7 @@
                 label="Page when the retry fails too"
                 recommended
               >
-                <strong>Page when the retry fails too</strong> Real failures arrive five
+                <strong>Page when the retry fails too</strong> A real failure pages five
                 minutes later.
               </lf-option>
               <lf-option
@@ -359,11 +376,11 @@
         <lf-tab
           id="ar-3ds"
           label="3-D Secure failure rate"
-          group="Mostly noise"
-          summary="1 of 3 pages real"
+          group="Noisy"
+          summary="1 of 3 was real"
         >
-          <lf-group id="ar-3ds-decision" label="Should one issuer's outage page us?">
-            <h4>Should one issuer's outage page us?</h4>
+          <lf-group id="ar-3ds-decision" label="Should one bank’s outage wake us?">
+            <h4>Should one bank’s outage wake us?</h4>
             <p>Per-issuer failure rates are already on the payments dashboard.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
@@ -423,7 +440,7 @@
           id="ar-cert"
           label="Sandbox TLS expiry"
           group="Wrong owner"
-          summary="0 of 7 pages real"
+          summary="0 of 7 were real"
         >
           <lf-group
             id="ar-cert-decision"
@@ -464,14 +481,14 @@
           id="ar-kafka"
           label="Ledger consumer lag"
           group="Wrong owner"
-          summary="0 of 5 pages real"
+          summary="0 of 5 were real"
         >
           <lf-group
             id="ar-kafka-decision"
             label="Who should hear about ledger consumer lag?"
           >
             <h4>Who should hear about ledger consumer lag?</h4>
-            <p>Lag that outlasts a rebalance does delay the ledger export.</p>
+            <p>If the lag lasts, the ledger export runs late.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>ledger_events_consumer_lag</code></dd>
@@ -481,18 +498,18 @@
               <dd>5, none of which needed a person</dd>
             </dl>
             <p>
-              Each page was a broker rebalance on the shared event cluster, which Data
-              Platform runs. The consumer caught up once partitions were reassigned;
-              nothing on the payments side changed.
+              Each page came while the shared event cluster, which Data Platform runs,
+              was moving work between its machines. We caught up as soon as it finished,
+              without changing anything ourselves.
             </p>
             <lf-options id="ar-kafka-choice">
               <lf-option
                 id="ar-kafka-route"
-                label="Page Data Platform during rebalances"
+                label="Page Data Platform instead"
                 recommended
               >
-                <strong>Page Data Platform during rebalances</strong> Payments hears
-                only when lag outlasts 15 minutes.
+                <strong>Page Data Platform instead</strong> Payments is paged only if
+                the lag lasts 15 minutes.
               </lf-option>
               <lf-option id="ar-kafka-keep" label="Keep paging payments">
                 <strong>Keep paging payments</strong> No change to the rule.
@@ -504,7 +521,7 @@
           id="ar-errors"
           label="Payments API 5xx rate"
           group="Caught incidents"
-          summary="4 of 4 pages real"
+          summary="4 of 4 were real"
         >
           <dl class="lf-facts">
             <dt>Rule</dt>
@@ -522,7 +539,7 @@
           id="ar-fraud"
           label="Fraud score drift"
           group="Caught incidents"
-          summary="2 of 2 pages real"
+          summary="2 of 2 were real"
         >
           <dl class="lf-facts">
             <dt>Rule</dt>
@@ -532,14 +549,14 @@
           </dl>
           <p>
             Both pages were Friday's stale feature pipeline, which left the model
-            scoring on day-old velocity counts. It keeps paging unchanged.
+            scoring payments on day-old data. It keeps paging unchanged.
           </p>
         </lf-tab>
         <lf-tab
           id="ar-payouts"
           label="Payout file rejected"
           group="Caught incidents"
-          summary="2 of 2 pages real"
+          summary="2 of 2 were real"
         >
           <dl class="lf-facts">
             <dt>Rule</dt>
@@ -557,7 +574,7 @@
           id="ar-refunds"
           label="Refund processor timeouts"
           group="Caught incidents"
-          summary="1 of 1 pages real"
+          summary="1 of 1 was real"
         >
           <dl class="lf-facts">
             <dt>Rule</dt>
@@ -574,7 +591,7 @@
           id="ar-disputes"
           label="Dispute deadline near"
           group="Caught incidents"
-          summary="1 of 1 pages real"
+          summary="1 of 1 was real"
         >
           <dl class="lf-facts">
             <dt>Rule</dt>
@@ -590,8 +607,8 @@
       </lf-tabs>
       <footer>
         <p id="ar-next">
-          Payments paged 158 times in week 38; 17 needed a person. Decide in any order;
-          I'll change every rule in one pull request against
+          Payments on-call was paged 158 times in week 38, and 17 of those needed a
+          person. Decide in any order. I’ll change all the rules in one pull request to
           <code>alerts/payments.yaml</code>.
         </p>
       </footer>

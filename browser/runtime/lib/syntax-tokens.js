@@ -15,9 +15,8 @@ import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 // grammar's name is returned. Any other name is null: it colours nothing, and the
 // block stays the colour of its ink, as it would on a page that colours nothing, where
 // a block naming no language (undefined) may take a default, such as a Markdown
-// preview's source; `page check` names such a class (`markup_checks/markup.py`,
-// `language_advice`), unless it is `math`, a formula's LaTeX, which lib/formulas.js
-// typesets.
+// preview's source. `math` names no grammar: it is a formula's LaTeX, which
+// lib/formulas.js typesets.
 const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
 const classLanguageOf = (cls                           )                            => {
   const name = cls?.match(LANGUAGE_CLASS)?.[1];
@@ -213,3 +212,34 @@ export const hangColumns = (text        , tab        ) => {
   }
   return Math.min(indent, 22) + 2;
 };
+
+const NAME_BREAK =
+  /(?<=[\p{L}\p{N}]_+)(?=[\p{L}\p{N}])|(?<=::|[([/])(?=[\p{L}\p{N}_"'&*])|(?=\.\p{L})/gu;
+const PHONE_COLUMNS = 32;
+
+export function codePieces                            (
+  tokens              ,
+  column        ,
+)        {
+  const line = tokens.map(({ text }) => text).join("");
+  const cuts = [...line.matchAll(/\S+/g)]
+    .filter(([run]) => column + run.length > PHONE_COLUMNS)
+    .flatMap(({ 0: run, index }) =>
+      [...run.matchAll(NAME_BREAK)].flatMap((at) => (at.index ? index + at.index : [])),
+    );
+  const pieces        = [[]];
+  let from = 0;
+  for (const token of tokens) {
+    const end = from + token.text.length;
+    while (from < end) {
+      if (cuts[0] === from) {
+        cuts.shift();
+        pieces.push([]);
+      }
+      const to = Math.min(end, cuts[0] ?? end);
+      pieces.at(-1) .push({ ...token, text: line.slice(from, to) });
+      from = to;
+    }
+  }
+  return pieces;
+}

@@ -9,7 +9,7 @@ lf-gloss {
   display: inline;
   position: relative;
   /* The phrase wears its mark's ring, inside its edge, as every mark on it stands
-     (base.css, "Where it stands"). */
+     (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
@@ -64,7 +64,7 @@ lf-gloss .lf-gloss-mark {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-  overflow: visible;
+  max-block-size: 75dvh;
 }
 /* On paper, and where no runtime runs, the explanation follows the phrase in
  * parentheses, out of the popover the platform keeps it in. Where the runtime runs on

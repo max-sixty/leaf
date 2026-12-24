@@ -242,6 +242,16 @@ export function watchWords({ onBeforeEdit }) {
   // Each field holding words: the words, and when the user last edited them.
   const holding = new Map();
   const pending = new Map();
+  // Resetting a form is the user's press on a control that empties it. The browser clears
+  // each field itself, with no write to trace, once the form's listeners let it.
+  listen(window, "reset", (event) => {
+    if (!event.isTrusted || event.defaultPrevented) return;
+    for (const field of [...holding.keys(), ...edited.keys()])
+      if (field.form === event.target) {
+        holding.delete(field);
+        edited.delete(field);
+      }
+  });
   // A value component names its actual field with `input` (WA input/textarea).
   // Its value commits before its native-await renderer paints the inner field.
   // Retain that exact value operation until the same field proves its paint;
@@ -474,18 +484,21 @@ export function watchWords({ onBeforeEdit }) {
   // observed, read then: a foreign write arriving after the loss cannot redeem it.
   const judge = (field, held, source, replaced) => {
     const { words, typedOrder } = held;
-    // Back by the time of judging: a re-render that put them straight back.
-    const heir = shownIn(held);
-    if (heir) {
-      holding.set(heir, held);
-      watching();
-      return;
-    }
     if (replaced || putAway(field, typedOrder, source, words)) return;
     const place = window.lfPlace?.(field) ?? [field.localName];
     window.__leafWatchFinding({ code: "words-left-screen", words, place });
   };
+  // Words a re-render put straight back, read before the user's next edit changes them.
+  const restore = () => {
+    for (const [field, { held }] of pending) {
+      const heir = shownIn(held);
+      if (!heir) continue;
+      pending.delete(field);
+      holding.set(heir, held);
+    }
+  };
   const look = (source, afterFrame = false) => {
+    restore();
     // Input-work orders identify new gestures, not callback execution time. Native
     // beforeinput/input are stages of the key's default; a newer pointer or command
     // gesture supersedes it, while an old sourced callback cannot end a newer key.
@@ -583,6 +596,7 @@ export function watchWords({ onBeforeEdit }) {
     }
   };
   const judgePending = () => {
+    restore();
     for (const [field, { held, source, replaced }] of pending) {
       if (held.close?.pending) continue;
       pending.delete(field);

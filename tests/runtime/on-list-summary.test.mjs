@@ -7,10 +7,29 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedOnListRow, servedState } from "../served.mjs";
+import { standingPanel } from "./panel-fixtures.mjs";
+
+/** The On lists with On standing on `tab`, reading the page's own state. */
+async function listsOver(/** @type {"user" | "agent"} */ tab) {
+  const { createOnLists } = await import("/runtime/panel/on-lists.js");
+  const { pushRoute, selectOnListTab } = await import("/runtime/panel/panel-state.js");
+  await standingPanel();
+  pushRoute({ view: "on-list" });
+  selectOnListTab(tab);
+  const onLists = createOnLists({
+    onMe: {
+      groupingWith: () => "type",
+      arrivesAtWith: () => null,
+      placeWith: () => "",
+    },
+    hasPrimaryReader: () => false,
+    tellView: () => {},
+  });
+  return { onLists };
+}
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  const { agentLayout, createOnListController } =
-    await import("/runtime/panel/on-list-controller.js");
+  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
   documentRuntime.registry.set(agentLayout, "summary");
   t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
@@ -54,21 +73,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const none = () => {};
-  const controller = createOnListController({
-    controls: document.createElement("div"),
-    stage: document.createElement("div"),
-    onMe: {},
-    commentOnTarget: none,
-    getOnListTab: () => "agent",
-    getOpenItem: () => null,
-    getUnfolded: () => new Set(),
-    getOpening: () => ({ id: 1 }),
-    hasPrimaryReader: () => false,
-    whenCommitted: () => Promise.resolve(),
-    refit: none,
-  });
-  const summary = Atom.make((get) => controller.onListProps(get).summary);
+  const { onLists } = await listsOver("agent");
+  const summary = Atom.make((get) => get(onLists.list).summary);
   let latest;
   const stop = documentRuntime.registry.subscribe(
     summary,
@@ -90,10 +96,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
 });
 
 test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
-  const { agentLayout, createOnListController } =
-    await import("/runtime/panel/on-list-controller.js");
+  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
   documentRuntime.registry.set(agentLayout, "list");
-  const { createPanelStore } = await import("/runtime/panel/panel-state.js");
   const running = {
     id: "run-1",
     source: { kind: "task", id: "run-1", subject: { kind: "page" } },
@@ -139,48 +143,24 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const store = createPanelStore(document, {
-    reading: () => ({ drawn: null, handedOn: null, primary: true }),
-    letGo: () => {},
-  });
-  store.dispatch({ _tag: "Open", route: { view: "on-list" } });
-  store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
-  store.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
-  const none = () => {};
-  const controller = createOnListController({
-    stage: document.createElement("div"),
-    onMe: {
-      groupingWith: () => "type",
-      arrivesAtWith: () => null,
-      placeWith: () => "",
-    },
-    commentOnTarget: none,
-    getOnListTab: (get = (a) => documentRuntime.registry.get(a)) =>
-      get(store.atom).onListTab,
-    getOpenItem: (get = (a) => documentRuntime.registry.get(a)) =>
-      get(store.atom).openItem,
-    setOpenItem: (key) => store.dispatch({ _tag: "SetOpenItem", key }),
-    getUnfolded: (get = (a) => documentRuntime.registry.get(a)) =>
-      get(store.atom).unfolded,
-    toggleFoldGroup: (key) => store.dispatch({ _tag: "ToggleFoldGroup", key }),
-    getOpening: () => ({ id: store.peek().openingId }),
-    hasPrimaryReader: () => false,
-    whenCommitted: () => Promise.resolve(),
-    refit: none,
-  });
+  const { toggleUnfolded, setOpenItem, panelNow } =
+    await import("/runtime/panel/panel-state.js");
+  const { onLists } = await listsOver("agent");
+  toggleUnfolded("done:agent");
+  const fold = () => onLists.toggleGroup("done:agent");
   try {
     // Open a Running item, then fold Done: the Running item stays open.
-    store.dispatch({ _tag: "SetOpenItem", key: "run-1" });
-    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
-    assert.equal(store.peek().unfolded.has("done:agent"), false);
-    assert.equal(store.peek().openItem, "run-1");
+    setOpenItem("run-1");
+    fold();
+    assert.equal(panelNow().unfolded.has("done:agent"), false);
+    assert.equal(panelNow().openItem, "run-1");
 
     // Unfold Done, open a Done item, then fold Done: the Done item clears.
-    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
-    store.dispatch({ _tag: "SetOpenItem", key: "done-1" });
-    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
-    assert.equal(store.peek().unfolded.has("done:agent"), false);
-    assert.equal(store.peek().openItem, null);
+    fold();
+    setOpenItem("done-1");
+    fold();
+    assert.equal(panelNow().unfolded.has("done:agent"), false);
+    assert.equal(panelNow().openItem, null);
   } finally {
     applicationState.adopt(servedState());
   }

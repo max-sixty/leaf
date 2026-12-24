@@ -2,81 +2,88 @@
 
 `carry_turn` builds what the prompt hook (`UserPromptSubmit`), tool-boundary hooks
 (`PostToolBatch` / `PostToolUse`), and Stop add to a turn, across every harness
-delivery ack mode (`Harness.delivery_ack`). On Claude Code, Pi, and
-Antigravity these hooks freeze pending input into a delivery and hand it over
-inline or as a pointer; on Codex (`record`), `PostToolUse` and `Stop` offer
-from `codex.offer_hook_delivery` through the same Stop rule and reminders. `hooks`
+delivery ack mode (`Harness.delivery_ack`). They record pending input as a delivery
+and hand it over inline or as a pointer. `hooks`
 calls in here for pages the session owns and for a prompt that could not serve one
 of its pages again (`reconnect`).
 
 Claude Code runs the prompt hook as every turn begins, including a turn opened by a
-background task's end, and adds its output to the turn's context; the Stop hook's
-output continues the turn (`Harness.hook_context`). Leaf's Pi extension
-(`hooks/pi.ts`) calls both hooks and commits their output to the session.
+background task's end, and adds its output to the turn's context
+(`Harness.hook_context`). Its Stop hook only closes the turn (`hooks.py`). Leaf's Pi
+extension (`hooks/pi.ts`) calls both hooks and commits their output to the session, and
+a Stop hook's output continues the turn there, as on Codex and Antigravity.
 
 The Stop hook continues the turn for a page with no running watcher that has
-input pending or a status other than idle, and, where no watch follows the turn
+input pending or isn't a developer preview, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
-(`activity.turn_answers`) and for the running check: the first time a turn
-closes on an item the agent marked running, it asks what carries the item past the
-turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
-Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
+(`activity.turn_answers`), for each of the agent's own tasks that is waiting or stalled
+(`activity.due_own_tasks`), and for the running check: the first time a turn closes on
+an item the agent marked running, it asks what carries the item past the turn, or to
+settle it (`activity.marked_running`, `delivery.reminded`). A repeated Stop
+(`stop_hook_active`) continues only for a newly delivered update that owes an
 answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
-than on one more message about the update it owes, which Claude Code's focus view
-would show in its place; the watch wakes a turn of its own for each, once since the
+than on one more message about the update it owes; the watch wakes a turn of its own
+for each, once since the
 item last moved (`wake.left_owed`). Each prompt lists the items the agent has
 marked running, with how long each has stood, which spends no check.
 
 Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
 prompt hook does. Continuing the turn for the input would have the agent write one
-more message, and a harness that shows each turn's final message alone, as Claude
-Code's focus view does, would show that reply in place of the answer the turn had
-written. Under plain `--print`, or a Codex task that waits with `leaf wait`, nothing
+more message, and a harness that shows each turn's final message alone would show that
+reply in place of the answer the turn had
+written. Under Pi's `--print`, or a Codex task that waits with `leaf wait`, nothing
 opens that turn, so Stop hands the input into the turn it continues. Codex's queue
 adapter would open one on a pointer Codex shows as the user's own message, which is
 noisier than the extra message, so Stop hands the input in there too.
 
 For an update already picked up and still owed an answer, the hook reminds the
-agent by naming the delivery that holds its answer reference. An update the page's
-current owner holds no usable reference for, as when another session received it
+agent with the command that answers it and the one that reads its thread. An update the
+page's current owner has not been handed, as when another session received it
 before the page changed hands, is deliverable again (`delivery.deliverable`), so
 it is input rather than a reminder: the hook hands it over with the owner's other
 input, or leaves it to the later turn that takes them.
 
 The hook records an inline delivery as opened in the turn itself (`receive_held`),
-so the updates read Delivered without waiting for the model, and the envelope's
+so the updates read Delivered without waiting for the model, and its
 `ack` is `"confirmed"` (`acknowledge` is null). It hands inline only the batches it
 recorded: an inline batch left unrecorded would stay pending, and every later hook would
 offer it again as new. A batch can still be refused, as when the page changed hands after
 `read_plans` read it, and its input stays pending for whoever holds the page. A
 delivery whose context the harness wouldn't show the model whole goes as a pointer
-(`Harness.fits_hook_context`), as does one the hook recorded none of; reading the final
-part of `leaf delivery read` confirms it. A pointer never follows a recorded batch, whose
+(`Harness.fits_hook_context`), as does one the hook recorded none of; `leaf delivery
+read` confirms it. A pointer never follows a recorded batch, whose
 opened pickup would read as handed into the turn, and under Pi as received, though
-the model read none of it.
+the model read none of it. Only a delivery is measured, with the lines that go beside
+it. The lines a hook prints without one, or beside a pointer, such as what the agent
+owes and what Leaf queued, can pass the harness's limit.
 
 A pointer's input stays unconfirmed until its reader confirms it via `leaf delivery
-read` (or `leaf delivery ack`), so a later tool boundary of the same turn would freeze
+read` (or `leaf delivery ack`), so a later tool boundary of the same turn would record
 it again and point at it under a new id, and the model would read the same input two or
 more times. A tool boundary carries only new input, so the hook notes each page it
 points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later boundary
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
-again hand unconfirmed input over again, as they do input Escape dropped.
+again hand unconfirmed input over again, as they do input Escape dropped. On Codex, a
+repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input over.
+Where a turn's prompt is itself a pointer, as from the adapter's queue, its input counts
+as pointed at.
 
-Claude Code waits for its tool-boundary hook before every model call, and nearly
+A harness waits for its tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
 folds its pages only for input past a cursor (`new_input`), a status check coming
-due or a line Leaf queued for the agent (`agent_queue`). This module imports the page
-model only where a hook folds a page. An update the cursor has passed that its owner holds no usable
-reference for (`delivery.unreferenced`) reaches the turn only where a hook folds
+due or a line Leaf queued for the agent (`step_waits`). Under Claude Code the session's
+pages follower asks that as its pages change, and the module runs the hook only on a
+yes (`hooks.cmd_pages`). This module imports the page
+model only where a hook folds a page. An update the cursor has passed that its owner
+has not been handed (`delivery.deliverable`) reaches the turn only where a hook folds
 the pages:
 
 - a boundary with new input or a queued line beside it;
 - a boundary whose status check is due, every `STATUS_RENEWAL` and at a session's
   first boundary;
-- Stop under plain `--print`, where no watch follows the turn;
+- a Stop no watch follows;
 - otherwise the prompt of the turn the watch wakes once this one ends.
 
 A page at an older page protocol offers no input (`delivery.deliverable`), so an
@@ -87,9 +94,12 @@ Pi has the context once the hook returns, so its hook records the ack with the
 pickup. Claude Code reads it only once every hook of the event has exited, and
 Escape before then drops a prompt with its context, though not a tool boundary's.
 So a Claude Code hook leaves the ack to the transcript's record of the model's
-context, which every later hook reads first (`delivery.confirm_entered`). Until
-then the handed input is not offered again. Once its turn reads ended, it may not
-have reached the model, so it is input again (`delivery.deliverable`): Claude Code
+context, which every later hook reads first (`delivery.confirm_entered`), and so does
+a Codex hook, whose adapter, or the website's host, reads it too once the turn has
+ended. Until then the handed input is not offered again. Once its turn reads ended,
+input that the transcript doesn't show reached no model and is input again, and input
+that it shows waits for the user's next prompt, since they may have stopped its turn on
+purpose (`delivery.awaiting_ack`). Claude Code
 submits a wake Escape interrupted again at once as a new prompt, and the watch
 its turn's prompt started wakes for it (`hooks.cmd_watch`), or where none runs, as
 after the turn that first claimed the page, the page's server nudges the session
@@ -105,7 +115,7 @@ or a newer Leaf initialized it, offers no input (`delivery.deliverable`), so the
 names the refusal and records no pickup there.
 
 While the agent works, the page's status shows the line it last started. Each
-`STATUS_RENEWAL`, a tool boundary (Claude Code's `PostToolBatch` or Codex's
+`STATUS_RENEWAL`, a tool boundary (`PostToolBatch`, or Codex's
 `PostToolUse`) checks the session's pages and reminds the agent of any status
 line that has stood that long to restate it, in new words where its work has
 moved on (`status_reminders`). A restatement renews the line even where its
@@ -124,10 +134,6 @@ next step (`agent_queue.queued`), and take them off the queue once printed
 (`agent_queue.heard`). Stop carries none: the turn-end check forks only after the turn
 has ended.
 
-A subagent's tool boundary carries nothing: Claude Code names the subagent in its
-PostToolBatch's payload, which the hook skips (`hooks.worker_tool_batch`), so the
-session's input reaches only its main thread, which passes a subagent what it needs.
-
 A harness reads a hook's output only after the hook exits, and discards it if the
 hook times out. So the hook records its handover only before `CONFIRM_WITHIN`, well
 inside its timeout, and prints afterwards. It never waits for a lock past that
@@ -144,22 +150,19 @@ from pathlib import Path
 from leaf.agents.agent_queue import heard, queued
 from leaf.agents.delivery import (
     batch_data,
-    confirmed_envelope,
     deliverable,
-    delivery_pointer_xml,
-    freeze_delivery,
     inline_context,
+    pointed_delivery,
     pointer_context,
-    reader_envelope,
-    reads_reference,
     receive_held,
+    record_delivery,
     record_pickup,
     reminded,
 )
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.sessions import (
@@ -168,11 +171,13 @@ from leaf.base.sessions import (
     pointed_pages,
     session_lock_path,
     session_record,
+    status_check_due,
     take_status_check,
+    turn_open,
 )
 from leaf.base.state import flocked
 from leaf.log.observation_log import note_pages
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
@@ -261,6 +266,16 @@ def new_input(session_id: str) -> bool:
     return False
 
 
+def step_waits(session_id: str) -> bool:
+    """Whether a tool boundary of the session has anything to carry: a line Leaf queued
+    for the agent, a status check that has come due, or new input."""
+    return (
+        bool(queued(session_id))
+        or status_check_due(session_id)
+        or new_input(session_id)
+    )
+
+
 def read_plans(
     session_id: str,
     deadline: float | None = None,
@@ -318,26 +333,14 @@ def read_plans(
                 assert lifecycle is not None
                 pending = deliverable(page, work)
                 watched = harness.watcher_live(listening=state["listening"])
-                # An update owed an answer that this owner holds no usable reference for, as when
+                # An update owed an answer that this owner has not been handed, as when
                 # another session received it before the page changed hands, is
-                # deliverable again (`delivery.unreferenced`): input the hook hands
-                # over or leaves to a later turn, not a debt to name. A reference
-                # into a delivery an earlier Leaf wrote is no use to this one, which
-                # cannot read it.
+                # deliverable again (`delivery.deliverable`): input the hook hands
+                # over or leaves to a later turn, not a debt to name.
                 redelivered = {event["id"] for event in pending}
                 running = marked_running(state)
                 owed = [
-                    {
-                        **item,
-                        "answer": {
-                            key: value
-                            for key, value in item["answer"].items()
-                            if key != "ref"
-                        },
-                    }
-                    if "ref" in item["answer"]
-                    and not reads_reference(item["answer"]["ref"])
-                    else item
+                    item
                     for item in turn_answers(state)
                     if item["input"] not in redelivered
                 ]
@@ -482,7 +485,7 @@ def pick_up_acknowledged(
     plans: list[PagePlan],
     *,
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
-    lifecycle: dict | None = None,
+    deadline: float | None = None,
 ) -> None:
     """Record a prompt's or Stop's entry of already-acked debt, due own tasks
     and the running check's items that `remedies()` actually names as a separate
@@ -491,12 +494,12 @@ def pick_up_acknowledged(
 
     A later ack revalidates captured identities independently. This pickup
     likewise checks generation and turn after reacquiring the page transaction,
-    against `lifecycle` when the caller has already advanced the session's
-    revision (such as Codex's `offer_hook_delivery`), or `plan.lifecycle`.
+    against `plan.lifecycle`.
     A page this Leaf may not write records none; `remedies` tells the turn why.
     Updates already being delivered in `handed`, and items that have moved since
     the plan read them, are left out so no item gets a reminder it was not named for
-    (`delivery.reminded`).
+    (`delivery.reminded`). A page whose locks are still held at the hook's `deadline`
+    records none either, so its reminder may come again.
     """
     from leaf.agents.presence import read_work
     from leaf.records.activity import due_own_tasks, marked_running, turn_answers
@@ -506,14 +509,13 @@ def pick_up_acknowledged(
             not plan.owed and not plan.due_own_tasks and not plan.unchecked
         ) or plan.unwritable:
             continue
-        expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
         try:
             with (
-                reading_page(),
-                PageTransaction(plan.page) as page,
-                flocked(session_lock_path(session_id)),
+                reading_page(plan.page),
+                PageTransaction(plan.page, deadline=deadline) as page,
+                flocked(session_lock_path(session_id), deadline=deadline),
             ):
-                if session_record(session_id) != expected_lifecycle:
+                if session_record(session_id) != plan.lifecycle:
                     continue
                 claim = page.active_claim
                 if not claim or (claim["id"], claim["generation"], claim["turn"]) != (
@@ -556,12 +558,12 @@ def pick_up_acknowledged(
                         turn=claim["turn"],
                         reminder=True,
                     )
-        except (FileNotFoundError, PageUnreadable):
+        except (FileNotFoundError, PageUnreadable, TimeoutError):
             continue
 
 
-# How long after it starts a hook may still start its session's servers again
-# (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
+# How long after it starts a hook may still wait for its session's servers to start
+# again (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
 # that record it; the hook itself takes about 0.4 s, and a server's start about a
 # second. The other half of its timeout covers what this clock does not see: uv's
 # start and the interpreter's imports before it, and the ack's writes and exit
@@ -573,6 +575,18 @@ CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 ATTENTION_OPENING = "Leaf needs attention:"
 
 
+def _note_pointed(sid: str, expected: dict, delivery: dict, deadline: float) -> bool:
+    """Note that the turn `expected` was pointed at `delivery`'s input, and return
+    whether it was noted."""
+    return note_pointed(
+        sid,
+        expected["turn"],
+        expected["turn_opened"],
+        {batch["page"]: batch["events"][-1]["seq"] for batch in delivery["batches"]},
+        deadline=deadline,
+    )
+
+
 def _delivery_message(
     harness: Harness,
     event: str,
@@ -580,60 +594,50 @@ def _delivery_message(
     delivery: dict,
     trailing: list[str],
     *,
-    expected: dict | None,
+    expected: dict,
     deadline: float,
-) -> str:
-    """Choose the hook's delivery and record the offer in its pages. The candidate
+) -> str | None:
+    """Choose the hook's delivery and record the offer in its pages, or return None
+    where a later step or prompt of the same turn has come meanwhile, whose own hook hands
+    the input over. The candidate
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
-    by_record = harness.delivery_ack == "record"
-    body = inline_context(
-        reader_envelope(delivery) if by_record else confirmed_envelope(delivery)
-    )
-    candidate = "\n".join([body, *trailing])
+    candidate = "\n".join([inline_context(delivery), *trailing])
     message = candidate
     reason = None
     omitted: list[str] = []
     if not harness.fits_hook_context(candidate):
         reason = "context_limit"
-    elif not by_record:
-        # An inline batch must be opened while the hook can still return.
-        if time.monotonic() >= deadline:
-            reason = "deadline"
-        else:
-            recorded = receive_held(
-                delivery,
-                sid,
-                expected,
-                deadline=deadline,
-                confirm=harness.delivery_ack == "on_return",
-            )
-            if not recorded:
-                reason = "no_batches_opened"
-            elif len(recorded) < len(batches):
-                opened = {batch["page"] for batch in recorded}
-                omitted = [
-                    batch["page"] for batch in batches if batch["page"] not in opened
+    # An inline batch must be opened while the hook can still return.
+    elif time.monotonic() >= deadline:
+        reason = "deadline"
+    else:
+        recorded = receive_held(
+            delivery,
+            sid,
+            expected,
+            deadline=deadline,
+            confirm=harness.delivery_ack == "on_return",
+        )
+        if not recorded:
+            reason = "no_batches_opened"
+        elif len(recorded) < len(batches):
+            opened = {batch["page"] for batch in recorded}
+            omitted = [
+                batch["page"] for batch in batches if batch["page"] not in opened
+            ]
+            message = "\n".join(
+                [
+                    inline_context({**delivery, "batches": recorded}),
+                    *trailing,
                 ]
-                message = "\n".join(
-                    [
-                        inline_context(
-                            confirmed_envelope({**delivery, "batches": recorded})
-                        ),
-                        *trailing,
-                    ]
-                )
-    if reason:
-        if not by_record:
-            assert expected is not None
-            note_pointed(
-                sid,
-                expected["turn"],
-                expected["turn_opened"],
-                {batch["page"]: batch["through_seq"] for batch in batches},
-                deadline=deadline,
             )
+    if reason:
+        if not _note_pointed(sid, expected, delivery, deadline):
+            now = session_record(sid)
+            if now != expected and turn_open(now, expected["turn"]):
+                return None
         message = "\n".join([pointer_context(delivery), *trailing])
     note_pages(
         (Path(batch["page"]) for batch in batches),
@@ -643,7 +647,7 @@ def _delivery_message(
             "harness": harness.name,
             "hook": event,
             "delivery": delivery["id"],
-            "turn": expected["turn"] if expected else None,
+            "turn": expected["turn"],
             "route": "pointer" if reason else "inline",
             "candidateBytes": len(candidate.encode()),
             "contextBytes": len(message.encode()),
@@ -665,54 +669,18 @@ def carry_turn(
     *,
     started: float,
     unserved: list[Finding],
-) -> tuple[bool, dict | None]:
+) -> bool:
     """Compose this lifecycle's page input, the answers owed, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
-    output its harness reads, across every hook delivery ack mode
-    (`Harness.delivery_ack`).
-
-    Returns `(ended, expected)`: whether Stop lets the turn end, and the
-    session lifecycle revision `hooks` closes against (which a `"record"` offer
-    may renew)."""
+    output its harness reads, and return whether Stop lets the turn end."""
     deadline = started + CONFIRM_WITHIN
-    if event == "PostToolUse":
-        # Codex tool hook: renews turn and offers log-only new input without
-        # folding the page model unless a status-line reminder is due.
-        if harness.delivery_ack != "record" or not payload.get("turn_id"):
-            return False, expected
-        from leaf.agents.codex import offer_hook_delivery
-
-        offered, expected = offer_hook_delivery(sid, expected, received=False)
-        told = queued(sid)
-        renewals = (
-            status_reminders(read_plans(sid, deadline)[0])
-            if take_status_check(sid, deadline=deadline)
-            else []
-        )
-        trailing = [*renewals, *told]
-        message = (
-            _delivery_message(
-                harness,
-                event,
-                sid,
-                offered.payload,
-                trailing,
-                expected=expected,
-                deadline=deadline,
-            )
-            if offered is not None
-            else "\n".join(trailing)
-        )
-        if message:
-            print(json.dumps(harness.hook_context(event, message)), flush=True)
-            heard(sid, told)
-        return False, expected
+    boundary = event in {"PostToolBatch", "PostToolUse"}
+    if boundary and not step_waits(sid):
+        return False
     # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
-    told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
-    due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
-    if event == "PostToolBatch" and not told and not due and not new_input(sid):
-        return False, expected
+    told = queued(sid) if boundary or event == "UserPromptSubmit" else []
+    due = boundary and take_status_check(sid, deadline=deadline)
     # A watch between turns wakes a fresh turn for pending input and reminders, the
     # running check among them, so Stop lets the turn end on its answer; every other
     # wake mode carries pending input into the continuing turn.
@@ -726,72 +694,45 @@ def carry_turn(
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):
-        return False, expected
+        return False
     turn_id = payload.get("turn_id")
     if turn_id and any(plan.claim["turn"] != turn_id for plan in plans):
-        return False, expected
+        return False
+    repeated = event == "Stop" and bool(payload.get("stop_hook_active"))
+    prompted = event == "UserPromptSubmit"
+    if prompted and expected and (named := pointed_delivery(payload.get("prompt", ""))):
+        _note_pointed(sid, expected, named, deadline)
+    # A pointer the turn left unread is not handed over again at a tool boundary, nor at
+    # a repeated Stop where the adapter opens another turn for its input, nor beside the
+    # prompt that is that pointer.
     through = (
         pointed_pages(sid, expected["turn"], expected["turn_opened"])
-        if event == "PostToolBatch" and expected
+        if expected and (boundary or prompted or (repeated and harness.adapter))
         else {}
     )
-    if harness.delivery_ack == "record":
-        batches = (
-            [plan.batch for plan in plans if plan.batch]
-            if event == "Stop" and turn_id
-            else []
+    batches = [
+        plan.batch
+        for plan in plans
+        if plan.batch
+        and not watches
+        and not any(
+            item["seq"] <= through.get(str(plan.page), 0) for item in plan.pending
         )
-    elif event in {"UserPromptSubmit", "PostToolBatch"} or (
-        event == "Stop" and not watches
-    ):
-        batches = [
-            plan.batch
-            for plan in plans
-            if plan.batch
-            and not any(
-                item["seq"] <= through.get(str(plan.page), 0) for item in plan.pending
-            )
-        ]
-    else:
-        batches = []
+    ]
     renewals = status_reminders(plans) if due else []
-    if event == "PostToolBatch" and not batches and not renewals and not told:
-        return False, expected
-    offered = None
-    if event == "Stop":
-        repeated = bool(payload.get("stop_hook_active"))
-        if not stop_continues(plans, batches, repeated=repeated, reminds=watches):
-            return True, expected
-        if harness.delivery_ack == "record" and turn_id:
-            from leaf.agents.codex import offer_hook_delivery
-
-            offered, expected = offer_hook_delivery(sid, expected, received=True)
-            if offered is None:
-                if session_record(sid) != expected:
-                    return False, expected
-                # Nothing was offered from the delivery record; if pending
-                # batches were the only reason Stop continued, let the turn end.
-                if batches and not stop_continues(
-                    plans, [], repeated=repeated, reminds=watches
-                ):
-                    return True, expected
-                batches = []
-            else:
-                batches = offered.payload["batches"]
-    # Record reminders only after Stop / `offer_hook_delivery` have committed to
-    # emitting this turn's hook output, excluding items handed over as batches.
-    if event == "UserPromptSubmit" or (event == "Stop" and not watches):
-        handed = {
-            (batch["page"], item["id"]) for batch in batches for item in batch["events"]
-        }
-        pick_up_acknowledged(sid, plans, handed=handed, lifecycle=expected)
+    if boundary and not batches and not renewals and not told:
+        return False
+    if event == "Stop" and not stop_continues(
+        plans, batches, repeated=repeated, reminds=watches
+    ):
+        return True
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.
-    reminding = [] if event == "PostToolBatch" else plans
+    reminding = [] if boundary else plans
     reasons = [
         *((str(found), None) for found in unserved),
-        *((line, None) for line in unreadable if event != "PostToolBatch"),
+        *((line, None) for line in unreadable if not boundary),
         *remedies(reminding, batches),
     ]
     # The message avoids "unattended": a page can be watched and still be owed
@@ -809,31 +750,14 @@ def carry_turn(
         if reasons
         else []
     )
-    reminders = list(
-        dict.fromkeys(
-            item["answer"]["ref"].partition(":")[0]
-            for plan in reminding
-            for item in plan.owed
-            if "ref" in item["answer"]
-        )
-    )
-    if reminders:
-        attention.extend(
-            [
-                "Read these unanswered updates and their exact answer references "
-                "(run `leaf delivery read <id>` for each and follow any `next` "
-                "command):",
-                *(f"\n{delivery_pointer_xml(identity)}" for identity in reminders),
-            ]
-        )
     attention = [*attention, *renewals, *told]
     if batches:
-        assert event is not None
+        assert event is not None and expected is not None
         message = _delivery_message(
             harness,
             event,
             sid,
-            offered.payload if offered is not None else freeze_delivery(batches),
+            record_delivery(batches),
             attention,
             expected=expected,
             deadline=deadline,
@@ -842,6 +766,14 @@ def carry_turn(
         message = "\n".join(attention)
     if message:
         assert event is not None
+        # Record only the reminders this output gives, less the items it hands over.
+        if prompted or (event == "Stop" and not watches):
+            handed = {
+                (batch["page"], item["id"])
+                for batch in batches
+                for item in batch["events"]
+            }
+            pick_up_acknowledged(sid, plans, handed=handed, deadline=deadline)
         print(json.dumps(harness.hook_context(event, message)), flush=True)
         heard(sid, told)
-    return False, expected
+    return False

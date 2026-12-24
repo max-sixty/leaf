@@ -7,7 +7,7 @@ The catalogue's cases (`_pin_cases`) stand on one page, which is opened at each 
 cover (`faults`).
 
 The command builds that page from this working tree, and with `--base` from the merge
-base with `main` (or REF) too (`leaf_dev.arms.choose_arms`), opens it on each arm in
+base (or REF) too (`leaf_dev.arms.choose_arms`), opens it on each arm in
 each window through `leaf_dev.visits`, the loop `placement cards`, `stills` and
 `probe` share, and writes a Leaf page at
 `.tmp/pins/report/pins.html` that shows each case's crop at every viewport, its targets
@@ -235,7 +235,7 @@ def pins(base) -> None:
     os.environ.update(linux_font_environment())
     OUT.mkdir(parents=True, exist_ok=True)
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-pins-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         fixture = scratch / "cases.html"
         fixture.write_text(source(), encoding="utf-8")

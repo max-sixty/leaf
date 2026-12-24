@@ -27,19 +27,20 @@ On Me or still open, and the user has not answered it since. Leaf uses your note
 draft the thread title and message in the agent's voice and adds it to On Me; the main
 agent will handle the user's answer or withdraw the ask. For each ask, provide:
 
-- `title`: a short topic label (for example, `Merging the two mark styles`,
-  `Reloading the plugin`).
-- `text`: self-contained notes in the agent's voice for Leaf's thread writer (which sees
-  only these notes, not the conversation or page, and whose message the user decides
-  from alone). Include:
-  - the question;
-  - each option the agent offered or the user could choose, and what choosing it does;
-  - the agent's recommendation quoted from its replies, or a note that it gave none (the
-    writer must not invent advice);
-  - the exact material the decision depends on, quoted for the user to judge (such as
-    proposed replacement text beside the passage it replaces, diff lines, or the cases
-    behind a count), with any words the agent proposed but hasn't yet written, drafted
-    in the agent's style.
+- `title`: the question in a few words, as On Me and the terminal list it (for example,
+  `Merge the two mark styles?`, `Reload the plugin?`).
+- `text`: notes in the agent's voice, which Leaf's thread writer works from without
+  seeing the conversation or the page. The user reads the thread beside the passage it's
+  attached to, so don't repeat what the passage says. Without a `passage`, nothing stands
+  beside it. Give:
+  - the question, in a sentence, with what any pull request or commit it names does; if
+    the user has to find something out first, say what, in the same sentence;
+  - each answer, with what choosing it does in a few words;
+  - the agent's advice, quoted, or nothing if it gave none;
+  - anything else the decision rests on that neither the passage beside the thread nor
+    the answers show, quoted in full, such as words the agent proposes and the page
+    doesn't hold, beside the words they replace. Where the agent only described those
+    words, write them in its style.
 - `passage`: where the ask concerns one passage of the page, a few of its words,
   exactly as the page shows them and found nowhere else on it, which the ask then
   stands on. Otherwise empty, and it stands on the page as a whole.
@@ -57,17 +58,18 @@ next step, and repairs a stale passage first. Leaf's earlier messages from this 
 are in the conversation; leave out a finding one of them already passed on. Name:
 
 - `stale`: anything on a page, not a reply, that no longer fits the work as it now
-  stands, wherever it is on the page. That covers words the work or the conversation
-  has since changed, such as a result, a capture or a question the page still asks,
-  and finished or dropped work the page still presents as current, such as a title
-  and opening that still tell finished work as news while the question the work moved
-  on to waits below, or a section the user dropped in chat. Name only what the
-  conversation shows the page holding now, quoting its words where it holds them,
-  and leave out what the page might still hold. A page that doesn't yet mention
-  something isn't stale; the agent decides what to add. Where a few of the page's
-  words say it and a few new words fix it, give the fix as `edit`: `words`, the
-  page's words exactly as its text below shows them and found nowhere else on it,
-  and `replacement`, the words that should stand there now, written as the page
+  stands. That covers words the work or the conversation has since changed, such as a
+  result, a capture or a question the page still asks, and finished or dropped work
+  the page still presents as current, such as a title or opening telling finished
+  work as news, or a section the user dropped in chat. Leave out a title, opening,
+  question or advice overtaken only by an answer on the page, until the user finishes or
+  moves on: they are usually still reading and may answer again. One that still asks
+  for work the agent has since finished, such as a fix, is stale. Name only what the
+  conversation shows the page holding now, quoting its words. A page that doesn't yet
+  mention something isn't stale. Where a few of the page's words say it and a few new
+  words fix it, give the fix as `edit`: `words`, the page's words exactly as its text
+  below shows them and found nowhere else on it, and `replacement`, the words that
+  should stand there now, written as the page
   writes. Leaf makes the change and tells the agent, which can undo it. Where the fix
   needs more, leave `edit` null: Leaf starts a fork of this conversation to make it,
   and tells the agent what it changed.

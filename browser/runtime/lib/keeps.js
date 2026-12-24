@@ -33,7 +33,7 @@
    property keeps its text verbatim instead, so the same drift there is a write of
    different text; a measured length written to one goes through `layoutPx` too. */
 
-import { holdingElement } from "./shadow-tree.js";
+import { builtIn, holdingElement } from "./shadow-tree.js";
 
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a
@@ -59,14 +59,6 @@ export function keepsAttributes(
 ) {
   for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
     keeps(node, name, next[name]);
-}
-
-// Set `node.hidden`, writing only where it changes; `"until-found"` is a value too.
-export function keepsHidden(
-  node                                ,
-  hidden                       ,
-) {
-  if (node && node.hidden !== hidden) node.hidden = hidden;
 }
 
 // Set the words of `node` to `text` as a string, writing only where they differ. Null
@@ -180,6 +172,6 @@ const isStyledElement = (
 // The inline style of `element`, or a TypeError where it has none, as an element in
 // another namespace has none.
 export function inlineStyle(element         ) {
-  if (isStyledElement(element)) return element.style;
+  if (isStyledElement(element)) return builtIn(element, "style");
   throw new TypeError("This element has no native inline style");
 }

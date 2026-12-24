@@ -1,7 +1,7 @@
-"""The page's reading kept in pieces (readings/passages.js, `Piece`), where a browser's answer
-decides it: which slot shows a host's child, since a browser assigns a child to one slot
-where the runtime tests' DOM assigns it to every slot that would take it, and which
-words a search can reach, which it reads off computed styles."""
+"""The page's reading kept in pieces (readings/passages.js, `readingPart`), where a
+browser's answer decides it: which slot shows a host's child, since a browser assigns a
+child to one slot where the runtime tests' DOM assigns it to every slot that would take
+it, and which words a search can reach, which it reads off computed styles."""
 
 import pytest
 from in_page import reading_pieces

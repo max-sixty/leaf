@@ -57,10 +57,9 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
   ".cm-line": { padding: "0 .85rem" },
-  // A line another writer changed (`written`), tinted and barred in the accent.
+  // A line another writer changed (`written`), tinted in the accent.
   ".cm-line.lf-written": {
-    background:
-      "linear-gradient(to right, var(--lf-accent) 3px, oklch(from var(--lf-accent) l c h / 0.1) 3px)",
+    backgroundColor: "oklch(from var(--lf-accent) l c h / 0.1)",
   },
   // Where another writer took whole lines away, a rule in the accent across the gap.
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },
@@ -95,7 +94,6 @@ const theme = EditorView.theme({
   ".cm-deletedChunk": {
     backgroundColor: "color-mix(in srgb, var(--lf-danger) 9%, var(--lf-card))",
     padding: ".35rem .85rem",
-    borderLeft: "3px solid var(--lf-danger)",
   },
   ".cm-deletedChunk .cm-deletedText": {
     backgroundColor: "color-mix(in srgb, var(--lf-danger) 19%, transparent)",
@@ -391,7 +389,7 @@ export function createEditor(
     original = null,
     readOnly = false,
     label = "File contents",
-    description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    description = "Saves automatically",
     keys = {},
     onChange,
   }: {
@@ -414,6 +412,15 @@ export function createEditor(
     keyed = new Compartment();
   let shownKeys = keys;
   let shownHint = "";
+  // Line numbers wait for the file, since a longer one's wider numbers would push its
+  // text along as it lands. The read-only comparison presents both versions through text
+  // decorations and has none.
+  const beside = () =>
+    shownHint
+      ? placeholder(shownHint)
+      : original === null
+        ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()]
+        : [];
   let readonly = readOnly,
     shownLanguage: string | null | undefined = null,
     conflict = original,
@@ -442,13 +449,8 @@ export function createEditor(
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         language.of([]),
-        hint.of([]),
+        hint.of(beside()),
         theme,
-        // Only the primary editor needs line coordinates and an active line.
-        // The read-only comparison presents both versions through text decorations.
-        original === null
-          ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()]
-          : [],
         dropCursor(),
         rectangularSelection(),
         crosshairCursor(),
@@ -565,7 +567,7 @@ export function createEditor(
     set placeholder(text: string) {
       if (shownHint === text) return;
       shownHint = text;
-      view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
+      view.dispatch({ effects: hint.reconfigure(beside()) });
     },
     // The attributes of the widget's keys as they stand now.
     set keys(value: Readonly<Record<string, string>>) {
@@ -618,7 +620,7 @@ export function createEditor(
       const settings = next.update({
         effects: [
           editable.reconfigure(readonlyExtension()),
-          hint.reconfigure(shownHint ? placeholder(shownHint) : []),
+          hint.reconfigure(beside()),
           keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
           languageEffect(langForPath(name)),
         ],

@@ -11,7 +11,7 @@ Each tile stands on a copy of the sample of its own, seeded with the comments it
 (`SEEDS`), since a reader's input leaves the page changed for whatever comes after it:
 a Tab onto an option or an Alt-click on a paragraph reads its thread, which takes the
 thread's unread dot away. The copy is served from this working tree, and with `--base`
-from the merge base with `main` (or REF) too (`leaf_dev.arms`), and `leaf_dev.visits`
+from the merge base (or REF) too (`leaf_dev.arms`), and `leaf_dev.visits`
 opens it in a fresh tab at 2x in the light scheme and runs the tile's drive, the
 reader's input and anything the agent does, such as starting work on a comment or
 stamping a revision to compare. Each capture is cut to `TILE`, held `PAD` outside the
@@ -82,8 +82,8 @@ CARD = ".lf-margin-preview-card:visible"
 COMMENT_BOX = ".lf-anchored-comment-box"
 POINTED_ROW = ".lf-fp-thread.lf-mark-hover"
 # The words the revised copy rewords, and those a draft on words selects.
-REWORDED = "not the savings a finished job will achieve"
-DRAFTED = "a finished job will achieve"
+REWORDED = "The survey’s estimates"
+DRAFTED = "survey’s estimates"
 
 
 def comment(id: str, text: str, **anchor: str) -> dict:
@@ -113,7 +113,7 @@ ON_PARAGRAPH = comment(
 ON_WORDS = comment(
     "on-words",
     "A 20°C difference is a cold-week figure, not a seasonal average.",
-    quote="20°C difference between inside and outside",
+    quote="20°C warmer inside than out",
 )
 ON_OPTION = comment(
     "on-option", "The hatch quote is from March.", element="heat-opt-hatch"
@@ -399,7 +399,7 @@ def words_pointed(page: Page) -> None:
 
 
 def words_draft(page: Page) -> None:
-    """The words a finished job will achieve selected, `c`, and a comment typed."""
+    """`DRAFTED` selected, `c`, and a comment typed."""
     scrolled(page, PARAGRAPH)
     ends = page.locator(PARAGRAPH).evaluate(
         """(el, words) => {
@@ -452,16 +452,16 @@ def at_work(page: Page) -> None:
 
 
 def comparing(page: Page) -> None:
-    """A revision rewording the paragraph's last clause, then Versions open and `v` to
+    """A revision rewording the paragraph's opening, then Versions open and `v` to
     compare it with the version before."""
     source = served_page.get().directory / "index.html"
     text = source.read_text(encoding="utf-8")
     assert REWORDED in text, f"the sample no longer says {REWORDED!r}"
     source.write_text(
-        text.replace(REWORDED, "not the savings a finished job will bring", 1),
+        text.replace(REWORDED, "The surveyor’s estimates", 1),
         encoding="utf-8",
     )
-    as_agent("page", "stamp", "--text", "Reworded the fabric note's last clause")
+    as_agent("page", "stamp", "--text", "Reworded the fabric note's opening")
     wait_until_ready(page, PageClient(served_page.get().address).state())
     more_menu(page)
     page.locator('.lf-fp-item[data-lf-row="versions"]').click()
@@ -1007,7 +1007,7 @@ def marks(base) -> None:
     """Compare marks on one sample, grouped by the questions a reader asks."""
     os.environ.update(linux_font_environment())
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-marks-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         arms = choose_arms(base, scratch)
         for arm in arms:

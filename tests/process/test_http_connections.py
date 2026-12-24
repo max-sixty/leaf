@@ -91,7 +91,6 @@ def test_cli_grant_authenticates_reads_and_stays_outside_page(
         status, raw = fetch(
             server + "/api/connections/source",
             data=json.dumps({"path": path}).encode(),
-            headers={"Origin": server},
         )
         return status, json.loads(raw)
 
@@ -128,21 +127,10 @@ def test_connections_refuse_ungranted_requests_and_unsafe_paths(
     ):
         with subtests.test(body=body), pytest.raises(ConnectionError):
             connection_fetch(page_dir, "source", body)
-    for headers in ({}, {"Origin": "https://other.invalid"}):
-        with subtests.test(headers=headers):
-            assert (
-                fetch(
-                    server + "/api/connections/source",
-                    data=b'{"path":"/"}',
-                    headers=headers,
-                )[0]
-                == 403
-            )
     assert (
         fetch(
             server + "/api/connections/source",
             data=b'{"path":"/"}',
-            headers={"Origin": server},
             token=None,
         )[0]
         == 401
@@ -213,7 +201,6 @@ def test_connections_are_unavailable_in_read_only_previews(page_dir, upstream):
             fetch(
                 preview.origin + "/api/connections/source",
                 data=b'{"path":"/"}',
-                headers={"Origin": preview.origin},
             )[0]
             == 403
         )

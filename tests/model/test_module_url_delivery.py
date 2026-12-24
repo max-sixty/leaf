@@ -13,13 +13,19 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
     """`artifact` as it runs under a runtime and a layer of these files
     (`runtime_selection.executing`), with the vocabulary the delivering Leaf
     composes from the revision's layer selection and its own declarations."""
-    from leaf.source.revision_artifact import Resource
+    from leaf.source.revision_artifact import Resource, resource_type
 
     served = ServingRuntime(
-        MappingProxyType({path: data.encode() for path, data in runtime.items()}),
+        MappingProxyType(
+            {
+                path: Resource(data.encode(), resource_type(path))
+                for path, data in runtime.items()
+            }
+        ),
         None,
         frozenset(),
         MappingProxyType({}),
+        (),
     )
     layer = {
         path: Resource(data.encode(), "application/javascript")
@@ -46,6 +52,8 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
         ("./im\tage.svg", "/page/main.css", ("/page/image.svg", "")),
         ("./im\nage.svg", "/page/main.css", ("/page/image.svg", "")),
         (r"./sub\image.svg", "/page/main.css", ("/page/sub/image.svg", "")),
+        ("http:/page/image.svg", "/index.html", ("/page/image.svg", "")),
+        ("https:page/image.svg", "/index.html", ("/page/image.svg", "")),
         ("HTTPS :image.svg", "/page/main.css", ("/page/HTTPS :image.svg", "")),
         ("./next.svg", "/page/?#%dir/main.css", ("/page/?#%dir/next.svg", "")),
         (
@@ -90,31 +98,11 @@ def test_nonlocal_and_fragment_resources_stay_as_written(reference):
     assert page_path(reference, "/page/image.svg") is None
 
 
-@pytest.mark.parametrize("scheme", ["http", "https"])
-@pytest.mark.parametrize("path", ["/page/image.svg", "page/image.svg"])
-def test_scheme_dependent_html_resources_are_refused(tmp_path, scheme, path):
-    from leaf.serving.revision_delivery import page_path
-    from leaf.source.capture_refusals import ArtifactError
-    from leaf.source.revision_artifact import capture_artifact
-    from leaf.source.structure import SourceDocument
-
-    reference = f"{scheme}:{path}"
-    (tmp_path / "leaf.js").write_text("export {};")
-    (tmp_path / "page").mkdir()
-    (tmp_path / "page/image.svg").write_text("<svg/>")
-    document = SourceDocument(f'<img src="{reference}">')
-    for read in (
-        lambda: capture_artifact(tmp_path, document, {}),
-        lambda: page_path(reference, "/index.html"),
-    ):
-        with pytest.raises(ArtifactError, match="depends on the page's URL scheme"):
-            read()
-
-
 @pytest.mark.parametrize(
-    "reference", ["https:", "http:", "https:#paint", "http:#paint", "https://["]
+    "reference",
+    ["https:", "https:#paint", "https://[", "ftp://example.test/image.svg"],
 )
-def test_invalid_or_scheme_dependent_resource_urls_reach_admission(tmp_path, reference):
+def test_a_resource_no_revision_can_hold_reaches_admission(tmp_path, reference):
     from leaf.source.capture_refusals import ArtifactError
     from leaf.source.revision_artifact import capture_artifact
     from leaf.source.structure import SourceDocument
@@ -504,14 +492,24 @@ def test_document_resource_collection_preserves_external_and_layer_resources(
 
 
 @pytest.mark.parametrize(
-    "value", ["https:", "https:/", "https:#x", "mailto:hello@example.com"]
+    "markup",
+    [
+        '<p title="https:">Hi</p>',
+        '<p title="https:/">Hi</p>',
+        '<p title="https:#x">Hi</p>',
+        '<p title="mailto:hello@example.com">Hi</p>',
+        '<div data="page/notes.txt">Hi</div>',
+        '<a href="mailto:hello@example.com">Hi</a>',
+        '<a href="#page/notes.txt">Hi</a>',
+        '<a href="/versions/v1.html">Hi</a>',
+        '<a href="https://example.com/page/notes.txt">Hi</a>',
+        '<iframe src="about:blank"></iframe>',
+    ],
 )
-def test_resource_collection_does_not_interpret_arbitrary_attributes_as_dependencies(
-    value,
-):
+def test_resource_collection_leaves_what_names_no_page_file(markup):
     from leaf.source.structure import SourceDocument
 
-    document = SourceDocument(f'<p title="{value}">Hi</p>')
+    document = SourceDocument(markup)
     assert not document.authoring.media_refs
     assert not document.authoring.resource_refs
 
@@ -536,8 +534,7 @@ def test_modules_read_on_concurrent_requests_all_resolve():
         together.wait()
         return [
             javascript_imports(
-                f"import './dep{index}.js';\n// {turn}\n{body}".encode(),
-                f"/page/m{index}.js",
+                f"import './dep{index}.js';\n// {turn}\n{body}".encode()
             )[0][2]
             for turn in range(4)
         ]

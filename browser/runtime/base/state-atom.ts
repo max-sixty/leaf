@@ -5,11 +5,23 @@
    A reader follows a state atom through `get`, or reads it once with `readAtom`; the
    code that writes it reads it with `peek`. A write commits inside `Atom.batch`, and an
    unchanged write (`equals`, default `Object.is`) notifies no one.
-   The exposed `atom` is read-only (`Atom.isWritable(atom) === false`), enforcing one
-   writer per fact at runtime as well as in types. Custom `equals` predicates must be
-   reflexive (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
-import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
-import { documentRuntime } from "./effect-runtime.js";
+   The exposed `atom` is the written atom itself, typed `Atom.Atom` so that the type
+   checker refuses any write but the handle's `set`. A reading that reads it through
+   `get` reads a write at once, even inside the batch the write joined. A reading of
+   that reading can still hold the old value until the outermost batch commits. A
+   combinator that copies an atom, such as `Atom.keepAlive` or `Atom.withEquality`,
+   copies its state too: the copy is a second node that `set` never writes, so derive a
+   reading with `Atom.make` instead. Custom `equals` predicates must be reflexive
+   (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
+import {
+  Atom,
+  AtomRegistry,
+  Effect,
+  Option,
+  Scheduler,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { documentRuntime, syncScheduler } from "./effect-runtime.js";
 
 /** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s
  *  `get` context and `readAtom` for one-shot reads. */
@@ -18,11 +30,26 @@ export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
 
+/** Resolves with the first reading of `read` that isn't null, read now and again as
+ *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
+export const until = <T>(read: (get: AtomRead) => T | null): Promise<T> =>
+  Atom.toStream(Atom.make(read)).pipe(
+    Stream.filter((next) => next !== null),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.provideService(Scheduler.Scheduler, syncScheduler),
+    Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+    Effect.runPromise,
+  );
+
 export type StateHandle<T, W = T> = Readonly<{
   atom: Atom.Atom<T>;
   peek: () => T;
   set: (next: W) => boolean;
 }>;
+/** A state atom as its readers have it: the module that makes it keeps `set`, and changes
+ *  it through operations of its own. */
+export type StateReading<T> = Pick<StateHandle<T>, "atom" | "peek">;
 export type StateAtom<T> = StateHandle<T> & Readonly<{ dispose: () => void }>;
 
 type StateOptions<T, W = T> = {
@@ -35,8 +62,8 @@ export function createStateAtom<T>(
   options: StateOptions<T> = {},
 ): StateAtom<T> {
   const state = stateOf(Atom.make<T>(initial), options);
-  // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
-  // that reads it once looks at its value rather than building a node and dropping it.
+  // The atom stays mounted, and its value with it, until `dispose`: a reader that reads
+  // it once looks at its value rather than building a node and dropping it.
   const dispose = (options.registry ?? documentRuntime.registry).mount(state.atom);
   return Object.freeze({ ...state, dispose });
 }
@@ -51,7 +78,7 @@ export function stateOf<T, W = T>(
   { equals = Object.is, registry = documentRuntime.registry }: StateOptions<T, W> = {},
 ): StateHandle<T, W> {
   return Object.freeze({
-    atom: Atom.make((get) => get(writable)),
+    atom: writable,
     peek: (): T => registry.get(writable),
     set: (next: W): boolean => {
       if (equals(registry.get(writable), next)) return false;

@@ -8,53 +8,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import {
-  bindComparisonSelection,
-  versionsAtom,
-} from "/runtime/features/version-picker.js";
-import {
-  VersionsListEvents,
-  VersionsListProps,
-  versionsListView,
-} from "/runtime/panel/versions-list.js";
-import { ReadingRegion } from "/runtime/readings/reading-regions.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
+import { versionsListView } from "/runtime/panel/versions-list.js";
+import { versionsReading } from "./panel-fixtures.mjs";
 
 const VersionsList = Html.component({
   name: "VersionsListTestHost",
-  props: VersionsListProps,
+  props: Schema.Record(Schema.String, Schema.Unknown),
   model: Schema.Struct({}),
-  message: VersionsListEvents,
-  events: VersionsListEvents,
+  message: PanelEvents,
+  events: PanelEvents,
 }).make({
   init: () => ({}),
   update: ($, event) => $.emit(event),
-  view: (h) => versionsListView(h, h.props, (event) => event),
+  view: (h) => versionsListView(h, h.props),
 });
 
-/** @param {number} version @param {object} [facts] */
-const row = (version, facts = {}) => ({
-  key: `version:${version}`,
-  version,
-  active: false,
-  name: `v${version}`,
-  note: null,
-  current: false,
-  at: false,
-  comparable: false,
-  comparing: false,
-  ...facts,
-});
-const props = {
-  failed: null,
-  rows: [
-    row(3, { name: "v3 (latest version)", current: true }),
-    row(2, { note: "Tightened the summary", comparable: true, at: true }),
-    row(1, { comparable: true, comparing: true }),
+const props = versionsReading(
+  [
+    { version: 3, name: "v3 (latest)", current: true },
+    { version: 2, note: "Tightened the summary", comparable: true },
+    { version: 1, comparable: true },
   ],
-  token: "v3",
-};
+  { token: "v3", offered: 2, base: 1 },
+);
 
 /** @template T @param {object} given @param {(s: any) => T} steps */
 const scene = (given, steps) =>
@@ -64,7 +42,7 @@ const scene = (given, steps) =>
 
 test("each version says its name and note, the one shown, and the one it opens at", () =>
   scene(props, (s) => {
-    const shown = HtmlLocator.role("button", { name: "v3 (latest version)" });
+    const shown = HtmlLocator.role("button", { name: "v3 (latest)" });
     assert.equal(s.get(shown).attrs["aria-current"], "location");
     s.expect(Locator.text("Showing")).toExist();
     const noted = s.get(Locator.attr("data-lf-key", "version:2"));
@@ -84,43 +62,29 @@ test("Compare offers each comparable version, Hide the one the page compares wit
 test("a press tells the panel which version to show or compare with", () =>
   scene(props, (s) => {
     s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
-    s.emitted({ _tag: "RequestedShow", version: 2, current: false, active: false });
+    s.emitted({ _tag: "PressedVersion", revision: 2, current: false, active: false });
     s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
-    s.emitted({ _tag: "RequestedCompare", version: 2 });
+    s.emitted({ _tag: "PressedCompare", revision: 2 });
   }));
 
 test("a failed save says what its check found, and no versions say the one shown", () =>
   scene(
-    {
-      failed: { label: "Latest edit not shown", error: "line 3: bad tag" },
-      rows: [],
+    versionsReading([], {
       token: "Draft",
-    },
+      latest: {
+        failed: true,
+        label: "Latest edit not shown",
+        error: "line 3: bad tag",
+      },
+    }),
     (s) => {
-      // The check's words scroll in their own box.
-      s.expectMount(ReadingRegion({ name: "" }));
+      // The check's words scroll in their own box, marked as a scroll surface.
+      s.expect(Locator.className("lf-fp-failed-error")).toHaveAttribute(
+        "data-lf-scroll",
+        "",
+      );
       s.expect(Locator.text("Latest edit not shown")).toExist();
       s.expect(Locator.text("line 3: bad tag")).toExist();
       s.expect(Locator.text("Showing Draft")).toExist();
     },
   ));
-
-test("versionsAtom tracks bound comparison selection updates in documentRuntime", (t) => {
-  assert.equal(Atom.isWritable(versionsAtom), false);
-  const selection = Atom.make({ base: null, on: false }).pipe(Atom.keepAlive);
-  const seen = [];
-  const stop = documentRuntime.registry.subscribe(versionsAtom, (model) => {
-    seen.push([model.selection.on, model.selection.base]);
-  });
-  t.after(() => {
-    stop();
-    bindComparisonSelection(Atom.make({ base: null, on: false }));
-  });
-
-  bindComparisonSelection(selection);
-  documentRuntime.registry.set(selection, {
-    base: { revision: 2, url: "/versions/v2.html", name: "v2" },
-    on: true,
-  });
-  assert.deepEqual(seen.at(-1), [true, 2]);
-});

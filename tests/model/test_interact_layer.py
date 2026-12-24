@@ -8,11 +8,13 @@ import subprocess
 import sys
 import threading
 import tomllib
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
+import click
 import pytest
 import tinycss2
+import yaml
 from conftest import LEAF_COMMAND, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
@@ -21,10 +23,10 @@ from interact_support import (
     ROOT,
     SHIPPED_PACKAGES,
     STATED_TIMEOUT,
-    add_test_widget,
     available_loopback_port,
     command_findings,
     command_notes,
+    composed_sheet,
     declare_on_page,
     element_declaration,
     fetch,
@@ -51,16 +53,15 @@ from packaging.specifiers import SpecifierSet
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import files as interact_files
-from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
+from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import packages as packages_model
@@ -70,12 +71,13 @@ from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.records.revisioning import activate_source
 from leaf.serving.http_assets import page_delivery
+from leaf.source import css_lint, runtime_selection
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
-from leaf.source import runtime_selection
 from leaf.source import structure as structure_model
 from leaf.source import styles as styles_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
 from leaf.source.registry import storage as registry_storage
 from leaf.source.registry import widgets as registry_widgets
 from leaf.source.registry.contract import (
@@ -125,72 +127,18 @@ def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
     return layer_model.selected_vocabulary(record, page).instructions
 
 
-def test_cli_help_groups_commands_with_complete_summaries(regtest):
-    cases = {
-        "root": ["--help"],
-        "connection": ["connection", "--help"],
-        "data": ["data", "--help"],
-        "package": ["package", "--help"],
-        "package-init": ["package", "init", "--help"],
-        "page": ["page", "--help"],
-        "server": ["server", "--help"],
-        "thread": ["thread", "--help"],
-    }
-    outputs = []
-
-    for name, args in cases.items():
-        result = leaf(*args, prog_name="leaf", terminal_width=80)
-
+def test_cli_help_shows_each_command_s_whole_summary():
+    groups = [
+        name
+        for name, command in cli.commands.items()
+        if isinstance(command, click.Group)
+    ]
+    assert groups
+    for group in ([], *([name] for name in groups)):
+        result = leaf(*group, "--help", prog_name="leaf", terminal_width=80)
         assert result.exit_code == 0
-        # pytest-regtest treats code points above Latin-1 as binary.
-        output = result.output.encode("ascii", "backslashreplace").decode()
-        outputs.append(f"## {name}\n{output}")
-
-    regtest.write("\n".join(outputs))
-
-
-def test_wait_help_says_where_a_delivery_says_how_to_confirm_it():
-    result = leaf("wait", "--help", terminal_width=200)
-
-    assert result.exit_code == 0
-    assert "--forward" not in result.output
-    normalized = " ".join(result.output.split())
-    instruction = schema_model.WAIT_BATCH_OUTPUT_INSTRUCTION
-    assert " ".join(instruction.split()) in normalized
-
-
-def test_agent_interaction_command_help(regtest):
-    """The complete help an agent follows between receiving and answering input.
-
-    Keep the full CLI output, including options, beside the snapshots of what the
-    hooks and waits print to the agent. A prose review can then follow a command
-    named by a reminder without reconstructing its help from source docstrings.
-    """
-    outputs = []
-    for command in (
-        "wait",
-        "delivery read",
-        "delivery ack",
-        "page state",
-        "page claim",
-        "page release",
-        "server start",
-        "thread summarize",
-        "page close",
-        "thread create",
-        "thread reply",
-        "thread edit",
-        "thread resolve",
-        "task status",
-        "task show",
-        "page report",
-        "page check",
-        "page stamp",
-    ):
-        result = leaf(*command.split(), "--help", prog_name="leaf", terminal_width=80)
-        assert result.exit_code == 0, result.output
-        outputs.append(f"## leaf {command} --help\n{result.output}")
-    regtest.write("\n".join(outputs).encode("ascii", "backslashreplace").decode())
+        _usage, *lines = result.output.splitlines()
+        assert [line for line in lines if line.endswith("...")] == []
 
 
 def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
@@ -257,8 +205,11 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     assert len(batch["events"]) == 2
     reference = batch["events"][0]["answer"]["ref"]
     references.append(reference)
-    # Delivered, the note names the delivery's exact reference.
     record(["thread", "reply", str(page), "--text", "Answer", "--done"], 1)
+    # `--done` would leave the owed message unanswered beside words that say it is
+    # answered, so its refusal names the delivery's exact reference, as the note
+    # beside a plain message does.
+    record(["thread", "reply", str(page), ids[0], "--text", "Answer", "--done"], 1)
     record(["thread", "reply", str(page), ids[0], "--text", "Answer"], 0)
 
     def response_args(*extra):
@@ -268,20 +219,10 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     answered_events = events_model.read_events(page)
     record(response_args(), 0)
     assert events_model.read_events(page) == answered_events
-    for addressed_option in (["--done"],):
-        record(
-            [
-                "thread",
-                "reply",
-                str(page),
-                ids[0],
-                "--text",
-                "Follow-up",
-                *addressed_option,
-            ],
-            2,
-        )
+    # Answered, the thread owes nothing, so a follow-up there may say so.
+    record(["thread", "reply", str(page), ids[0], "--no-reply"], 1)
     assert events_model.read_events(page) == answered_events
+    record(["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--done"], 0)
     record(
         ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--question"],
         0,
@@ -316,7 +257,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
         runtime = {"path": str(path), "commit": commit}
         write_record(
             page_dir / "service.json",
-            {**service, "enabled": enabled, "runtime": runtime},
+            {**service, "runtime": runtime, **({} if enabled else {"server_id": ""})},
         )
         checked = leaf("page", "check", page_dir)
         assert checked.exit_code == 0, checked.output
@@ -335,6 +276,35 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
     [elsewhere] = advised(own, path=page_dir.parent / "another-checkout")
     assert "another-checkout" in elsewhere["text"]
     assert advised("0123456789ab", enabled=False) == []
+
+
+def test_a_page_kept_in_a_project_stays_out_of_its_git(tmp_path):
+    """Codex's sandbox lets the agent write only the project, so the skill keeps its
+    pages in the project's `.leaf/`. The project's status then lists nothing new,
+    whether Leaf or the agent made the page's folder or the agent moved the page there,
+    and lists the files the user keeps beside the pages as before."""
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    pages = tmp_path / ".leaf"
+
+    def status() -> str:
+        return subprocess.run(
+            ["git", "-C", tmp_path, "status", "--porcelain", "-uall"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    vendoring_model.cmd_init(pages / "plan")
+    (pages / "review").mkdir()
+    (pages / "review" / "index.html").write_text("<h1>Review</h1>")
+    vendoring_model.cmd_init(pages / "review")
+    assert status() == ""
+    vendoring_model.cmd_init(tmp_path / "moved")
+    (tmp_path / "moved").rename(pages / "moved")
+    hosting_model.handoff_page(pages / "moved")
+    assert status() == ""
+    (pages / "notes.md").write_text("The user's own\n")
+    assert status() == "?? .leaf/notes.md\n"
 
 
 def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claimed):
@@ -453,6 +423,59 @@ def test_the_skill_routes_every_reference_it_ships():
             assert relative in skill, f"{root.name}: {relative}"
 
 
+def test_the_skill_approves_only_the_commands_a_page_needs():
+    """In Claude Code's manual mode the user approves each command, except those the
+    skill's `allowed-tools` lists. These ask, since each does more than change a page:
+    it brings in or runs a package's scripts, writes a file of the user's, or gives a
+    page one of their files or credentials. A new command asks until the list names it
+    or its group. Help never asks, so the list names the `--help` of every group and
+    command it doesn't approve whole. A wildcard would also approve `leaf package run
+    PACKAGE SCRIPT --help`, which runs the script.
+    """
+    commands = {}
+
+    def walk(group, name):
+        for part, command in group.commands.items():
+            commands[f"{name} {part}"] = command
+            if isinstance(command, click.Group):
+                walk(command, f"{name} {part}")
+
+    walk(cli, "leaf")
+    header = (PLUGIN_ROOT / "skills/leaf/SKILL.md").read_text().split("---")[1]
+    entries = yaml.safe_load(header)["allowed-tools"]
+    approved = {
+        entry.removeprefix("Bash(").removesuffix(":*)")
+        for entry in entries
+        if entry.endswith(":*)")
+    }
+    asks = {
+        name
+        for name, command in commands.items()
+        if not command.hidden
+        and not any(f"{name} ".startswith(f"{prefix} ") for prefix in approved)
+    }
+    # What takes no prefix is a flag that prints and exits.
+    assert set(entries) - {f"Bash({command}:*)" for command in approved} == {
+        "Bash(leaf --root)",
+        "Bash(leaf --version)",
+        *(f"Bash({name} --help)" for name in {"leaf", *asks}),
+        # The pictures `leaf page check` saves, which are outside the user's project.
+        "Read(~/.local/state/leaf/screens/**)",
+        # The skill's own guides, also outside it. A rule takes an absolute path after `//`,
+        # and the variable starts with one slash of its own.
+        "Read(/${CLAUDE_SKILL_DIR}/**)",
+    }
+    assert approved - commands.keys() == {"jq", "mktemp"}
+    assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
+        "leaf connection bind",
+        "leaf file bind",
+        "leaf package init",
+        "leaf package install",
+        "leaf package run",
+        "leaf page export",
+    }
+
+
 def test_the_root_instructions_name_every_directory_of_the_projects_own_tree():
     """A top-level directory a session works in must be named where sessions read.
 
@@ -526,15 +549,23 @@ def test_hook_options_use_click_order_and_help():
     assert "--harness" in help_result.output
 
 
-def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
-    """A page command given the page's `index.html`, or a page source elsewhere, is
-    told it was handed a file, and a directory with no log is offered `page init`."""
-    source = tmp_path / "page.html"
-    source.write_text(PAGE)
-    for path in (source, tmp_path / "missing"):
-        result = leaf("page", "state", path)
-        assert result.exit_code == 1
-        print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
+def test_a_page_command_takes_the_pages_index_html(tmp_path):
+    """An agent that has just edited `PAGE/index.html` names the page by it, to `page
+    init` as to a command on a page that stands."""
+    page_dir = tmp_path / "page"
+    created = leaf("page", "init", page_dir / "index.html")
+    assert created.exit_code == 0, created.output
+    assert json.loads(created.stdout)["page"] == str(page_dir.resolve())
+    (page_dir / "index.html").write_text(PAGE)
+    read = leaf("page", "state", page_dir / "index.html")
+    assert read.exit_code == 0, read.output
+    assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
+
+
+def test_a_page_command_given_no_page_offers_page_init(tmp_path, regtest):
+    result = leaf("page", "state", tmp_path / "missing")
+    assert result.exit_code == 1
+    print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
 
 
 def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
@@ -668,16 +699,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (closed["kind"], closed["thread"]) == ("resolve", root)
 
 
-def test_init_help_names_the_source_revision_and_version_layout():
-    result = leaf("page", "init", "--help", prog_name="leaf", terminal_width=80)
-
-    assert result.exit_code == 0
-    help_text = " ".join(result.output.split())
-    assert "composes its layer from the selection" in help_text
-    assert "author writes PAGE/index.html" in help_text
-    assert "--package" in result.output
-
-
 @pytest.mark.parametrize(
     "args",
     [
@@ -753,10 +774,10 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
         tmp_path / "plugins" / "cache" / "marketplace" / "leaf" / cached_commit
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
-    # has: every file written then, the running module's own included.
-    copied_at = 1_790_000_000
+    # has, which the files' own dates needn't show: a harness may keep the source's.
     layer = cached / "src" / "leaf" / "source" / "layer.py"
-    os.utime(layer, (copied_at, copied_at))
+    os.utime(layer, (1_790_000_000, 1_790_000_000))
+    copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"
     elsewhere.mkdir()
 
@@ -784,7 +805,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     assert version.returncode == 0, version.stderr
     assert (
         version.stdout.strip()
-        == f"leaf {cached_commit}, installed 2026-09-21T14:13:20+00:00"
+        == f"leaf {cached_commit}, installed {copied_at.isoformat(timespec='seconds')}"
     )
 
     checkout = asked(checkout_launcher, "--version")
@@ -853,6 +874,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-layout.md",
         "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
+        "skills/leaf/references/picture-parts.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
         "packages/default/registry.json",
@@ -1027,7 +1049,9 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
         check=False,
     )
     assert launched.returncode == 0, launched.stdout + launched.stderr
-    assert launched.stderr == ""
+    # Only the launcher speaks, saying what a copy's first command waits on.
+    [said] = launched.stderr.splitlines()
+    assert "first run downloads its environment" in said
     assert launched.stdout.strip() == "mirror-ok hello"
 
 
@@ -1081,9 +1105,9 @@ def test_the_selected_layer_holds_its_packages_but_not_the_runtime(page_dir):
         "events.jsonl",
         "index.html",
         "layer.json",
-        "packages",
+        "package-copies",
     ]
-    assert [path.name for path in (page_dir / "packages").iterdir()] == [
+    assert [path.name for path in (page_dir / "package-copies").iterdir()] == [
         COMMAND_HUB_PACKAGE.name
     ]
     files = layer_files(page_dir)
@@ -1193,43 +1217,9 @@ _FACE = frozenset(
 )
 
 
-def _split_top(text, separators):
-    """Split at separators outside parentheses, brackets and strings."""
-    parts, depth, start, quote = [], 0, 0, None
-    for at, char in enumerate(text):
-        if quote:
-            quote = None if char == quote else quote
-        elif char in "\"'":
-            quote = char
-        elif char in "([":
-            depth += 1
-        elif char in ")]":
-            depth -= 1
-        elif not depth and char in separators:
-            parts.append(text[start:at])
-            start = at + 1
-    parts.append(text[start:])
-    return [part.strip() for part in parts if part.strip()]
-
-
-def _selector_list(prelude, parent=()):
-    """The complex selectors in a prelude, split on the commas separating them, and a
-    nested rule's composed with the rule it stands in.
-
-    `str.split` cannot do it: the commas inside `:is(button, [role="button"])` separate
-    that function's arguments rather than the rule's subjects. A nested selector reads
-    `&` as its parent, or stands after it as a descendant when it names no `&`."""
-    written = _split_top(" ".join(tinycss2.serialize(prelude).split()), ",")
-    if not parent:
-        return written
-    outer = (
-        parent[0]
-        if len(parent) == 1 and len(_split_top(parent[0], " >+~")) == 1
-        else f":is({', '.join(parent)})"
-    )
-    return [
-        one.replace("&", outer) if "&" in one else f"{outer} {one}" for one in written
-    ]
+def _compounds(selector):
+    """The text of each compound of a selector's tree."""
+    return ["".join(part.text for part in each.parts) for each in selector]
 
 
 # The at-rules whose contents are style rules that match elements. An animation's
@@ -1237,6 +1227,19 @@ def _selector_list(prelude, parent=()):
 # have `0%` in one sheet tie with `0%` in another — two animations sharing nothing,
 # reported as a selector both sheets dress.
 _HOLDS_RULES = {"media", "supports", "container", "scope", "layer"}
+# The block that chrome.css and annotation-chrome.css nest the chrome's private rules in.
+_CHROME_BLOCK = ":where(.lf-chrome)"
+
+
+def composed_sheets(kernel, *packages):
+    """The sheets of a layer whose kernel and packages stand at these directories."""
+    composed = layer_model.composed_sheets(
+        [
+            read_package(kernel, schema_model.KERNEL_FILES, ("widgets",)),
+            *(read_package(package) for package in packages),
+        ]
+    )
+    return {name: sheet.text.encode() for name, sheet in composed.items()}
 
 
 def _style_rules(sheet, *, whole=False):
@@ -1244,8 +1247,9 @@ def _style_rules(sheet, *, whole=False):
     the file alone or, `whole`, of the sheet a page receives with its imports in place.
 
     `conditions` are the preludes of the @media, @supports, @container and @layer a rule
-    stands under; `enclosing` is every at-rule keyword around it, @scope included, so a
-    reading can ask for chrome.css's top level or for only what its `@scope` holds. A
+    stands under; `enclosing` is every at-rule keyword around it, with "scope" for a rule
+    in the chrome's private block (`_CHROME_BLOCK`), whose selector is read as written
+    there, so a reading can ask for chrome.css's top level or for only that block. A
     selector list is split, because a rule dressing four shapes states the same fact
     about each and another sheet's copy may name only one of them. Values are kept: a
     rule that answers another with a different value is an override, not a copy."""
@@ -1285,7 +1289,10 @@ def _style_rules(sheet, *, whole=False):
             if rule.type != "qualified-rule":
                 continue
             items = body(rule.content)
-            selectors = _selector_list(rule.prelude, parent)
+            if tinycss2.serialize(rule.prelude).strip() == _CHROME_BLOCK:
+                yield from visit(items, conditions, enclosing | {"scope"}, parent)
+                continue
+            selectors = css_lint._expanded(rule.prelude, parent)
             declarations = declared(items)
             for selector in selectors:
                 yield conditions, enclosing, selector, declarations
@@ -1293,7 +1300,7 @@ def _style_rules(sheet, *, whole=False):
 
     yield from visit(
         tinycss2.parse_stylesheet(
-            layer_model.stylesheet(sheet, schema_model.PLUGIN_ROOT)
+            composed_sheet(sheet, schema_model.PLUGIN_ROOT)
             if whole
             else sheet.read_text(),
             skip_comments=True,
@@ -1332,7 +1339,7 @@ _PAGE_SIDE_SHEETS = [
 
 def _declared_rules(sheet, *, scoped):
     """{(conditions, complex selector): [declarations]}; `scoped` keeps only what stands
-    inside chrome.css's `@scope`."""
+    in the chrome's private block."""
     found = {}
     for conditions, enclosing, selector, declarations in _style_rules(
         sheet, whole=True
@@ -1344,7 +1351,7 @@ def _declared_rules(sheet, *, scoped):
 
 
 def test_the_chrome_restates_no_rule_a_page_side_sheet_already_makes():
-    """A rule inside chrome.css's `@scope` reaches the chrome root; the same rule in
+    """A rule in chrome.css's private block reaches the chrome; the same rule in
     base.css or shadow.css reaches the page, the widget trees, and the chrome root too.
     Written in both, the shape has two statements to keep in step and the chrome's is the
     one anybody reading the page's sheet cannot see — which is how the whole reaction
@@ -1520,8 +1527,8 @@ def _face_overrides(sheets, faces, placed, homes):
                     )
             elif token.type == "function" and token.lower_name in ("is", "where"):
                 options = []
-                for each in _split_top(tinycss2.serialize(token.arguments), ","):
-                    *held, last = _split_top(each, " >+~")
+                for each in css_lint._selectors(token.arguments):
+                    *held, last = _compounds(each)
                     options += [
                         (c, n, t, bool(held) or h) for c, n, t, h in alternatives(last)
                     ]
@@ -1557,7 +1564,7 @@ def _face_overrides(sheets, faces, placed, homes):
     refused = []
     for sheet in sheets:
         for _conditions, enclosing, selector, declarations in _style_rules(sheet):
-            *context, subject = _split_top(selector, " >+~")
+            *context, subject = _compounds(css_lint.selector_tree(selector))
             glyph = "::" in subject and any(
                 name in ("mask", "mask-image", "-webkit-mask", "-webkit-mask-image")
                 and re.search(r"url\(|gradient\(", value)
@@ -1806,8 +1813,8 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
     never runs in the light DOM.
 
     Only chrome.css's top level is asked here. A rule inside its `@layer` loses to any
-    unlayered choice whatever its specificity, and a rule inside its `@scope` wins
-    inside the chrome root while the page-side copy still dresses the same shape
+    unlayered choice whatever its specificity, and a rule in its private block wins
+    inside the chrome while the page-side copy still dresses the same shape
     everywhere else — one statement in two files rather than one that never applies,
     which the test above reads instead.
 
@@ -2066,7 +2073,7 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
     tmp_path, monkeypatch
 ):
     """An enclosing repo is not the payload, and reading the payload leaves Git alone.
-    Codex's copy in its plugin cache is a clone, whose commit Git reads, since Codex
+    Codex's copy of a Git marketplace is a clone, whose commit Git reads, since Codex
     updates it in place under one name, and which reads clean whatever Codex strips
     from it or adds."""
 
@@ -2185,6 +2192,19 @@ def test_payload_provenance_reads_claude_codes_git_versioned_plugin_cache(
     }
 
 
+def test_payload_provenance_reads_the_commit_git_writes_into_an_archive(tmp_path):
+    archive = subprocess.run(
+        ["git", "-C", ROOT, "archive", "HEAD", "src/leaf/source"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    subprocess.run(["tar", "-x", "-C", tmp_path], input=archive, check=True)
+
+    checkout = layer_model.payload_provenance(root=ROOT)
+    archived = layer_model.payload_provenance(root=tmp_path)
+    assert archived == {**checkout, "dirty": False}
+
+
 def test_fresh_page_state_points_only_to_readable_authorities(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page"
@@ -2231,7 +2251,7 @@ def test_the_layer_composer_is_the_browser_module_population():
     this assertion owns the population it checks and includes dependency-only modules."""
     diagram = schema_model.BUNDLED_PACKAGES / "diagram"
     composition = layer_model.compose_layer(
-        [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, diagram]
+        layer_model.package_layer(read_package(diagram))
     )
     upgraded = {
         f"/widgets/{tag}.js" for tag in composition.vocabulary.registry["$modules"]
@@ -2244,7 +2264,7 @@ def test_the_layer_composer_is_the_browser_module_population():
     } <= upgraded
     assert upgraded <= composition.files.keys()
     assert {
-        "/widgets/lf-options-addition.js",
+        "/widgets/option-face.js",
         "/widgets/lf-options-settled.js",
     } <= composition.files.keys()
 
@@ -2263,7 +2283,7 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     monkeypatch.setattr(
         layer_model,
         "_composition",
-        lambda *args: composed.append(args) or composition(*args),
+        lambda *args, **kwargs: composed.append(args) or composition(*args, **kwargs),
     )
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}
     hooks_model.cmd_hook("claude-code", prompt)
@@ -2329,7 +2349,7 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
 @pytest.mark.parametrize(
     ("path", "contents", "named"),
     [
-        ("defaults.css", ".note { broken; }\n", "defaults.css syntax error"),
+        ("defaults.css", ".note { color: red } }\n", "defaults.css syntax error"),
         (
             "widgets/helper.js",
             'export { x } from "/runtime/state/semantic-state.js";\n',
@@ -2347,8 +2367,8 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
         ),
         (
             "registry.json",
-            '{"$languages": {"paths": {".notes": "notes"}}}\n',
-            "$languages.names does not declare",
+            '{".note": {"description": "A note."}}\n',
+            "names no widget",
         ),
     ],
     ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
@@ -2377,7 +2397,8 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     assert stamped.exit_code == 0, stamped.output
     (page / schema_model.PACKAGES_DIR / "notes" / path).write_text(contents)
 
-    # A process of its own, as a hook is, which composes the layer afresh.
+    # Processes of their own, as each command is, which read the copy afresh.
+    layer_model.forget_layers()
     state = subprocess.run(
         [*LEAF_COMMAND, "page", "state", str(page)], capture_output=True, text=True
     )
@@ -2431,6 +2452,35 @@ def test_packages_may_import_earlier_composed_packages_only(tmp_path):
         match="not provided by this package, any earlier composed package, or the kernel",
     ):
         compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
+
+
+def test_a_page_serves_a_package_that_replaces_a_helper_a_bundled_widget_imports(
+    tmp_path,
+):
+    """`lf-options.js` imports `lf-options-settled.js`, which no tag declares, so a
+    package that ships its own copy gives the page a module that is loaded. Another of
+    its modules that nothing declares or imports is still refused by name."""
+    from leaf.source.layer import selected_layer
+    from leaf.source.registry.contract import RegistryError
+
+    helper = "widgets/lf-options-settled.js"
+    bundled = (PLUGIN_ROOT / "packages/default" / helper).read_text()
+
+    def package(name, *modules):
+        (tmp_path / name / "widgets").mkdir(parents=True)
+        (tmp_path / name / "registry.json").write_text("{}")
+        for module in modules:
+            (tmp_path / name / module).write_text(f"{bundled}// The package's own.\n")
+
+    package("own", helper)
+    layer = selected_layer({"packages": ["./own"]}, tmp_path)
+    assert layer.files[f"/{helper}"].endswith(b"// The package's own.\n")
+
+    package("misnamed", helper, "widgets/lf-options-setled.js")
+    with pytest.raises(RegistryError, match="nothing loads these modules") as refused:
+        selected_layer({"packages": ["./misnamed"]}, tmp_path)
+    assert "widgets/lf-options-setled.js" in str(refused.value)
+    assert helper not in str(refused.value)
 
 
 def test_every_test_runs_against_a_throwaway_state_home(tmp_path_factory):
@@ -2487,7 +2537,7 @@ def test_composed_sheets_preserve_each_sources_eof_boundary(tmp_path, first):
         root.mkdir()
         (root / sheet).write_text(css)
 
-    composed = layer_model.composed_sheets(roots)["theme.css"].decode()
+    composed = composed_sheets(*roots)["theme.css"].decode()
     rules = tinycss2.parse_stylesheet(
         composed, skip_whitespace=True, skip_comments=True
     )
@@ -2513,7 +2563,7 @@ def test_a_chrome_sheet_scopes_each_style_rule_where_it_stands(tmp_path):
     for root in (kernel, package):
         root.mkdir()
     (kernel / "base.css").write_text("")
-    assert layer_model.composed_sheets([kernel, package])["chrome.css"] == b""
+    assert composed_sheets(kernel, package)["chrome.css"] == b""
     (package / "chrome.css").write_text(
         '[part~="panel"] { animation: turn 1s; }\n'
         "@keyframes turn { to { rotate: 1turn; } }\n"
@@ -2528,7 +2578,7 @@ def test_a_chrome_sheet_scopes_each_style_rule_where_it_stands(tmp_path):
     )
 
     scoped = layer_model.CHROME_RESTYLE.format
-    assert layer_model.composed_sheets([kernel, package])["chrome.css"].decode() == (
+    assert composed_sheets(kernel, package)["chrome.css"].decode() == (
         scoped('[part~="panel"] { animation: turn 1s; }') + "\n"
         "@keyframes turn { to { rotate: 1turn; } }\n"
         "@layer one { " + scoped(".a { color: blue; }") + " }\n"
@@ -2560,7 +2610,7 @@ def test_a_chrome_sheet_holding_scope_is_refused(tmp_path, css):
     (kernel / "base.css").write_text("")
     (package / "chrome.css").write_text(css)
     with pytest.raises(Refused, match=r"chrome\.css holds @scope"):
-        layer_model.composed_sheets([kernel, package])
+        composed_sheets(kernel, package)
 
 
 def test_a_sheet_composes_the_files_it_imports_in_place(tmp_path):
@@ -2580,12 +2630,10 @@ def test_a_sheet_composes_the_files_it_imports_in_place(tmp_path):
     (package / "parts/open.css").write_text(".open { color: red;")
     (package / "parts/layered.css").write_text(".layered { color: green; }")
 
-    composed = layer_model.composed_sheets([kernel, package])["theme.css"].decode()
+    composed = composed_sheets(kernel, package)["theme.css"].decode()
     assert "@import" not in composed
     # A reader that follows the layer's inputs, such as a live preview, follows them.
-    assert {
-        (package / "parts" / name).resolve() for name in ("open.css", "layered.css")
-    } <= set(layer_model.input_paths([package]))
+    assert {"parts/open.css", "parts/layered.css"} <= set(read_package(package).files)
 
     def shape(rule):
         """A style rule's selector, or an at-rule's prelude and the rules it holds."""
@@ -2618,7 +2666,7 @@ def test_a_sheet_imports_only_its_own_files_whole(tmp_path, imported):
     (package / "a.css").write_text(".a {}")
     (package / "base.css").write_text(f"@import {imported};\n")
     with pytest.raises(Refused, match="import"):
-        layer_model.composed_sheets([package])
+        composed_sheets(package)
 
 
 def test_sheets_that_import_each_other_are_refused_by_name(tmp_path):
@@ -2632,10 +2680,8 @@ def test_sheets_that_import_each_other_are_refused_by_name(tmp_path):
     (package / "a.css").write_text('@import "b.css";\n.a {}\n')
     (package / "b.css").write_text('@import "a.css";\n.b {}\n')
     with pytest.raises(Refused, match=r"a\.css -> .*b\.css -> .*a\.css"):
-        layer_model.composed_sheets([kernel, package])
-    assert {(package / name).resolve() for name in ("a.css", "b.css")} <= set(
-        layer_model.input_paths([package])
-    )
+        composed_sheets(kernel, package)
+    assert {"a.css", "b.css"} <= set(read_package(package).files)
 
 
 @pytest.mark.parametrize(
@@ -2653,7 +2699,7 @@ def test_composed_sheets_replace_surrogate_escapes_as_the_browser_does(tmp_path,
     meaning rather than crash UTF-8 encoding while composing the layer.
     """
     (tmp_path / "base.css").write_text(':root { --kept: "é🍂"; }\n' + css)
-    sheet = layer_model.composed_sheets([tmp_path])["theme.css"].decode()
+    sheet = composed_sheets(tmp_path)["theme.css"].decode()
     assert "\ufffd" in sheet
     assert "é🍂" in sheet
 
@@ -2665,68 +2711,53 @@ def test_package_contributions_keep_their_roles_when_a_widget_is_added(tmp_path)
     package.mkdir()
     (package / "registry.json").write_text("{}")
     (package / "overrides.css").write_text("/* overrides.css */ p { color: purple; }")
-    before = layer_model.composed_sheets([schema_model.ASSETS, package])
+    before = composed_sheets(schema_model.ASSETS, package)
 
     (package / "registry.json").write_text(
         json.dumps({"lf-contribution": element_declaration("lf-contribution")})
     )
-    assert layer_model.composed_sheets([schema_model.ASSETS, package]) == before
+    assert composed_sheets(schema_model.ASSETS, package) == before
     for name in ("theme.css", "defaults.css", "widget-shadow.css", "chrome.css"):
         (package / name).write_text("lf-contribution { color: green; }")
     staged = tmp_path / "installed"
     staged.mkdir()
-    packages_model.copy_package_contract(package, staged)
+    read_package(package).write(staged)
     assert {
         name: (staged / name).read_bytes() for name in schema_model.PACKAGE_STYLES
     } == {name: (package / name).read_bytes() for name in schema_model.PACKAGE_STYLES}
-    assert {package / name for name in schema_model.PACKAGE_STYLES} <= set(
-        layer_model.input_paths([package])
-    )
-    assert layer_model.composed_sheets([schema_model.ASSETS, staged]) == (
-        layer_model.composed_sheets([schema_model.ASSETS, package])
+    assert composed_sheets(schema_model.ASSETS, staged) == (
+        composed_sheets(schema_model.ASSETS, package)
     )
 
 
-def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
-    tmp_path, monkeypatch
-):
-    """`input_paths` lists every sheet composing the layer reads, the kernel's own
-    included, so a guard on where the inputs stand and a live preview's watch see
-    each one."""
+def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
+    """A reading of a package follows its imports, nested ones and those of a sheet that
+    composition refuses included, so a page's copy holds each and a live preview's
+    watch sees it."""
     package = tmp_path / "split"
     (package / "styles").mkdir(parents=True)
     (package / "defaults.css").write_text('@import "./styles/part.css";\n')
     part = package / "styles/part.css"
+    for sheet in ("old", "new"):
+        (package / f"styles/{sheet}.css").write_text(".split-part { color: green; }\n")
+
+    def held():
+        return set(read_package(package).files) - {"defaults.css", "styles/part.css"}
+
     part.write_text('@import "old.css";\n')
-    old = package / "styles/old.css"
-    new = package / "styles/new.css"
-    for sheet in (old, new):
-        sheet.write_text(".split-part { color: green; }\n")
-    inputs = [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, package]
-    read = set()
-    real = layer_model._stylesheet
-
-    def reading(source, root, opened):
-        read.add(source.resolve())
-        return real(source, root, opened)
-
-    monkeypatch.setattr(layer_model, "_stylesheet", reading)
-    layer_model.composed_sheets(inputs)
-    assert {part.resolve(), old.resolve()} <= read
-    before = set(layer_model.input_paths(inputs))
-    assert read <= before
-
-    # A nested edit can change a dependency while keeping the same size and mtime.
-    stat = part.stat()
-    part.write_text('@import "new.css";\n')
-    os.utime(part, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    after = set(layer_model.input_paths(inputs))
-    assert after == before - {old.resolve()} | {new.resolve()}
-
-    part.write_text('p { broken; } @import "new.css";')
-    assert set(layer_model.input_paths(inputs)) == after
+    assert held() == {"styles/old.css"}
+    part.write_text('/* @import "new.css"; */ @import/**/"old.css";\n')
+    assert held() == {"styles/old.css"}
+    part.write_text("@IMPORT url( new.css ) layer(extra);\n")
+    assert held() == {"styles/new.css"}
+    part.write_text(
+        """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
+    )
+    assert held() == {"styles/old.css"}
+    part.write_text('p { color: ] } @import "new.css";')
+    assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):
-        layer_model.stylesheet(part, package)
+        read_package(package).sheet("defaults.css")
 
 
 def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkeypatch):
@@ -2740,17 +2771,17 @@ def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkey
     (package / "registry.json").write_text("{}")
     (package / "defaults.css").write_text('@import "./styles/part.css";\n')
     (package / "styles/part.css").write_text(".split-part { color: green; }\n")
-    source = layer_model.composed_sheets([schema_model.ASSETS, package])
+    source = composed_sheets(schema_model.ASSETS, package)
     assert b".split-part" in b"".join(source.values())
 
     staged = tmp_path / "installed"
     staged.mkdir()
-    packages_model.copy_package_contract(package, staged)
+    read_package(package).write(staged)
     page = tmp_path / "page"
     result = leaf("page", "init", "--package", "./split", page)
     assert result.exit_code == 0, result.output
-    for copy in (staged, page / "packages" / "split"):
-        assert layer_model.composed_sheets([schema_model.ASSETS, copy]) == source
+    for copy in (staged, page / "package-copies" / "split"):
+        assert composed_sheets(schema_model.ASSETS, copy) == source
 
 
 def test_init_merges_registry_layers_by_complete_entry(tmp_path, monkeypatch):
@@ -2827,65 +2858,23 @@ def test_init_merges_facts_by_member(tmp_path, monkeypatch):
     assert registry["$languages"]["names"] == shipped["$languages"]["names"]
 
 
-def test_path_case_policy_matches_the_filesystem(tmp_path):
-    probe = tmp_path / "CaseProbe"
-    probe.mkdir()
-    alias_resolves = (tmp_path / "cASEpROBE").exists()
-
-    assert interact_locations._filesystem_case_sensitive(tmp_path) is not alias_resolves
-
-
-def test_path_overlap_respects_case_sensitive_future_names(tmp_path, monkeypatch):
-    upper = tmp_path / "FutureScope"
-    lower = tmp_path / "fUTUREsCOPE"
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: True
-    )
-    assert not interact_locations.locations_overlap(
-        interact_locations.path_location(upper),
-        interact_locations.path_location(lower),
-    )
-
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    assert interact_locations.paths_same(upper, lower)
-
-
-def test_an_initialized_page_owns_what_the_storage_contract_names(
-    tmp_path, monkeypatch
-):
-    """page-storage.md's "Files" is the page directory's whole inventory: the page
-    owns each file it names and everything beneath each directory, and nothing else
-    is Leaf's there. The same name one level down belongs to no page."""
-    assert sorted(schema_model.PAGE_OWNED_FILES) == STORAGE_FILES
+def test_the_schema_names_what_the_storage_contract_does():
+    """page-storage.md's "Files" is the page directory's whole inventory."""
+    assert sorted(("index.html", *schema_model.PAGE_STATE_FILES)) == STORAGE_FILES
     assert sorted(schema_model.PAGE_OWNED_DIRS) == STORAGE_DIRECTORIES
 
-    monkeypatch.chdir(tmp_path)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    owner = packages_model.initialized_page_owning
-    for name in STORAGE_FILES:
-        assert owner(page / name) == page, name
-        assert owner(page / ".leaf" / name) is None, name
-    for directory in STORAGE_DIRECTORIES:
-        assert owner(page / directory / "future") == page, directory
 
-
-def test_replace_files_rejects_case_aliased_future_targets(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    first = tmp_path / "Result.css"
-    second = tmp_path / "rESULT.CSS"
+def test_replace_files_rejects_two_names_for_one_target(tmp_path):
+    target = tmp_path / "result.css"
+    alias = tmp_path / "alias.css"
+    alias.symlink_to(target)
 
     with pytest.raises(Refused, match="resolve to the same target"):
         interact_files.replace_files(
-            [(first, b"first", False), (second, b"second", False)]
+            [(target, b"first", False), (alias, b"second", True)]
         )
 
-    assert not first.exists() and not second.exists()
+    assert not target.exists()
 
 
 def test_init_reads_the_complete_layer_before_revendoring(tmp_path, monkeypatch):
@@ -2925,7 +2914,7 @@ def test_a_rejected_init_leaves_a_precreated_directory_empty(tmp_path, monkeypat
     page.mkdir()
     layer = tmp_path / ".leaf"
     layer.mkdir()
-    (layer / "overrides.css").write_text(".bad { color red; }\n")
+    (layer / "overrides.css").write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3059,7 +3048,7 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     }
     theme = tmp_path / ".leaf" / "overrides.css"
     theme.parent.mkdir(parents=True)
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3073,104 +3062,28 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     assert after == before
 
 
-@pytest.mark.parametrize(
-    ("source_relative", "destination_relative"),
-    [("widgets", "media"), ("overrides.css", "index.html")],
-)
-def test_init_refuses_a_layer_source_aliased_to_a_page_destination(
-    tmp_path, monkeypatch, source_relative, destination_relative
-):
+def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
+    """A page's directory can be a project's own, which keeps packages under
+    `packages/`. A page selecting another package of one's name, and taking each later
+    edit of it, changes no file of the project's."""
     monkeypatch.chdir(tmp_path)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    destination = page / destination_relative
-    if destination_relative == "index.html":
-        destination.write_text(PAGE)
-    else:
-        destination.mkdir()
-    if destination.is_dir():
-        (destination / "keep-source.txt").write_text(
-            "stale pruning must not delete a package"
-        )
-
-    source = tmp_path / ".leaf" / source_relative
-    source.parent.mkdir(parents=True)
-    source.symlink_to(destination, target_is_directory=destination.is_dir())
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
+    own = {
+        "packages/notes/registry.json": "{}\n",
+        "packages/notes/README.md": "Two months of work.\n",
+        "packages/notes/src/index.ts": "export const mine = 1;\n",
     }
+    for path, text in own.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    sheet = tmp_path / "shared" / "notes" / "theme.css"
+    sheet.parent.mkdir(parents=True)
+    for color in ("red", "blue"):
+        sheet.write_text(f"p {{ color: {color}; }}\n")
+        made = leaf("page", "init", "--package", "./shared/notes", tmp_path)
+        assert made.exit_code == 0, made.output
+        assert f"color: {color}" in layer_files(tmp_path)["/theme.css"].decode()
 
-    result = leaf("page", "init", "--package", "./.leaf", page)
-
-    assert result.exit_code != 0
-    assert "overlaps page destination" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-
-
-@pytest.mark.parametrize("destination", ("revisions", "media"))
-def test_init_refuses_a_package_nested_in_a_page_owned_directory(
-    tmp_path, monkeypatch, destination
-):
-    page = tmp_path / "page"
-    package_parent = page / destination
-    package = package_parent / ".leaf"
-    package.mkdir(parents=True)
-    theme = package / "overrides.css"
-    theme.write_text(":root { --lf-accent: teal; }\n")
-    monkeypatch.chdir(package_parent)
-
-    result = leaf("page", "init", "--package", "./.leaf", page)
-
-    assert result.exit_code != 0
-    assert "overlaps page destination" in result.output
-    assert theme.read_text() == ":root { --lf-accent: teal; }\n"
-    assert not (page / cleanup_model.EVENTS_FILE).exists()
-
-
-@pytest.mark.parametrize(
-    ("example", "code"),
-    [
-        (
-            '<lf-toned-note id="repeat"><p id="repeat">Two</p></lf-toned-note>',
-            "duplicate-ids",
-        ),
-        (
-            '<tr><td id="repeat">One</td><td id="repeat">Two</td></tr>',
-            "duplicate-ids",
-        ),
-        ('<lf-toned-note id="lf-example">One</lf-toned-note>', "reserved-ids"),
-    ],
-    ids=["duplicate", "table-duplicate", "reserved"],
-)
-def test_init_advises_on_invalid_ids_in_a_registry_example(
-    tmp_path, monkeypatch, example, code
-):
-    """An example whose ids a page could not hold is documentation that misleads,
-    not a vocabulary that breaks, so `page init` composes the layer and names the
-    example and the refusal a page holding it would meet."""
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["lf-toned-note"]["example"] = example
-    registry_path.write_text(json.dumps(registry))
-
-    [advice] = command_notes(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page")
-    )
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    assert advice.values["finding"]["code"] == code
+    assert {path: (tmp_path / path).read_text() for path in own} == own
 
 
 def test_explicit_package_order_is_registry_file_and_theme_precedence(
@@ -3191,7 +3104,10 @@ def test_explicit_package_order_is_registry_file_and_theme_precedence(
 
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/first", "./packages/second"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/first",
+        "./package-copies/second",
+    ]
     assert registry["lf-shared"]["description"] == "second"
     assert layer_files(page)["/widgets/shared.js"] == b"// second\n"
     theme = layer_files(page)["/theme.css"].decode()
@@ -3224,10 +3140,10 @@ def test_a_page_wears_the_themes_it_lists_in_that_order(tmp_path, monkeypatch):
     selected, theme = worn("none")
     assert selected == [] and paper not in theme
     selected, theme = worn("built-on", "reading", "./dense")
-    assert selected == ["reading", "./packages/dense"]
+    assert selected == ["reading", "./package-copies/dense"]
     assert theme.index(paper) < theme.index(accent)
     selected, theme = worn("in-its-place", "./dense")
-    assert selected == ["./packages/dense"]
+    assert selected == ["./package-copies/dense"]
     assert accent in theme and paper not in theme
 
 
@@ -3294,14 +3210,14 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     command_notes("page", "init", "--package", "reading", "--package", "diagram", page)
     fixture_service(page, available_loopback_port())
 
-    def refused_start(_page, **_kwargs):
-        raise StartRefused("bind failed")
+    def refused_start(*_args):
+        raise Refused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_spawn", refused_start)
     result = leaf("page", "init", "--package", "diagram", page)
-    assert result.exit_code != 0
     record = json.loads(result.stdout)
-    assert "did not start again" in record["error"], record
+    [refused] = [f for f in record["findings"] if f["code"] == "revive-refused"]
+    assert refused["values"]["error"] == "bind failed"
     assert registry_storage.layer_packages(page) == ["diagram"]
     assert [
         finding["values"]["packages"]
@@ -3345,38 +3261,6 @@ def test_init_refuses_a_noncanonical_instructions_audience(tmp_path, monkeypatch
 
     assert result.exit_code != 0
     assert f"{malformed} must be named <audience>.md" in result.output
-    assert not page.exists()
-
-
-def test_init_refuses_overlapping_package_scopes(tmp_path, monkeypatch):
-    project = tmp_path / "project"
-    project.mkdir()
-    config = tmp_path / "config"
-    user = config / "leaf"
-    user.mkdir(parents=True)
-    (user / "overrides.css").write_text(":root { --lf-accent: teal; }\n")
-    project_layer = project / ".leaf"
-    project_layer.symlink_to(user, target_is_directory=True)
-    monkeypatch.chdir(project)
-    before = {
-        path.relative_to(user): path.read_bytes()
-        for path in user.rglob("*")
-        if path.is_file()
-    }
-    page = tmp_path / "page"
-
-    result = leaf(
-        "page", "init", "--package", "../config/leaf", "--package", "./.leaf", page
-    )
-
-    assert result.exit_code != 0
-    assert "package scopes must be separate" in result.output
-    after = {
-        path.relative_to(user): path.read_bytes()
-        for path in user.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
     assert not page.exists()
 
 
@@ -3486,36 +3370,12 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     assert checked.exit_code == 0, checked.output
 
 
-def test_package_check_advises_on_a_registry_example_that_violates_its_schema(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    entry = registry["lf-toned-note"]
-    entry["attributes"]["properties"]["tone"] = {"enum": ["quiet", "loud"]}
-    entry["attributes"]["required"].append("tone")
-    registry_path.write_text(json.dumps(registry))
-
-    status, [advice] = package_findings(".leaf")
-    assert status == 0
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    example = Finding.loads(advice.values["finding"])
-    assert (example.code, example.values["keyword"]) == ("attribute-schema", "required")
-    assert "'tone'" in example.values["reason"]
-
-
 def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     layer = tmp_path / ".leaf"
     layer.mkdir(parents=True)
     theme = layer / "overrides.css"
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     before = theme.read_bytes()
     result = leaf("package", "check", ".leaf")
@@ -3551,7 +3411,7 @@ def test_package_install_refuses_a_source_it_cannot_check_or_name(
     for source in (broken, unnamable):
         created = leaf("package", "init", source)
         assert created.exit_code == 0, created.output
-    (broken / "overrides.css").write_text(".bad { color red; }\n")
+    (broken / "overrides.css").write_text(".bad { color: red; } }\n")
 
     failed = leaf("package", "install", broken)
     misnamed = leaf("package", "install", unnamable)
@@ -3612,20 +3472,23 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
     """
     source = tmp_path / "package"
     packages_model.cmd_package_init(source)
-    copy_contract = packages_model.copy_package_contract
+    (source / "overrides.css").write_text(".good { color: red; }\n")
+    compose = packages_model.compose_layer
 
-    def changed_during_copy(package, staged):
-        (package / "overrides.css").write_text(".bad { color red; }\n")
-        copy_contract(package, staged)
+    def changed_once_checked(packages):
+        composed = compose(packages)
+        (source / "overrides.css").write_text(".bad { color red; }\n")
+        return composed
 
-    monkeypatch.setattr(packages_model, "copy_package_contract", changed_during_copy)
+    monkeypatch.setattr(packages_model, "compose_layer", changed_once_checked)
     result = leaf("package", "install", source)
-    assert result.exit_code != 0
-    assert "syntax error" in result.output
-    assert layer_model.named_package(source.name) is None
+    assert result.exit_code == 0, result.output
+    installed = layer_model.named_package(source.name)
+    assert installed is not None
+    assert (installed / "overrides.css").read_text() == ".good { color: red; }\n"
 
 
-def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypatch):
+def test_package_init_widget_reads_only_the_package_contract(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     unrelated = tmp_path / "unrelated"
     unrelated.mkdir()
@@ -3691,57 +3554,6 @@ def test_package_init_widget_validates_each_tag_without_writing(tmp_path, monkey
     assert not package.exists()
 
 
-def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
-    tmp_path, monkeypatch
-):
-    """Candidate validation and installation are separated by real work. A second
-    writer winning the module name in that interval keeps its bytes; initialization
-    fails without publishing the generated element declaration around them.
-    """
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / ".leaf"
-    initialized = leaf("package", "init", ".leaf")
-    assert initialized.exit_code == 0, initialized.output
-    before_registry = (package / "registry.json").read_bytes()
-    real_create = packages_model.create_package_files
-
-    def concurrent_create(root, files):
-        module = package / "widgets" / "lf-race-note.js"
-        module.write_text("// concurrent writer keeps this\n")
-        return real_create(root, files)
-
-    monkeypatch.setattr(packages_model, "create_package_files", concurrent_create)
-    result = leaf("package", "init", ".leaf", "--widget", "lf-race-note")
-
-    assert result.exit_code != 0
-    assert "was created while package init was running" in result.output
-    assert (package / "widgets" / "lf-race-note.js").read_text() == (
-        "// concurrent writer keeps this\n"
-    )
-    assert (package / "registry.json").read_bytes() == before_registry
-
-
-def test_package_init_widget_writes_a_candidate_whose_example_package_check_names(
-    tmp_path, monkeypatch
-):
-    """`package init --widget` validates the declaration it writes, and an example a
-    page could not hold is the author's to fix, which `package check` names."""
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-    declaration = element_declaration("lf-risk-note", upgrade=True)
-    declaration["example"] = "<lf-risk-note>Missing the required id.</lf-risk-note>"
-    monkeypatch.setattr(
-        packages_model, "starter_element_declaration", lambda tag: declaration
-    )
-
-    assert (
-        command_notes("package", "init", str(package), "--widget", "lf-risk-note") == []
-    )
-    status, [advice] = package_findings(package)
-
-    assert (status, advice.code, advice.at) == (0, "invalid-example", "<lf-risk-note>")
-
-
 @pytest.mark.parametrize(
     ("relative", "directory"),
     [("vendor", False), ("theme.css", True)],
@@ -3763,76 +3575,6 @@ def test_package_init_validates_the_complete_package(
     assert result.exit_code != 0
     assert str(malformed) in result.output
     assert not (layer / "defaults.css").exists()
-    assert not (layer / "registry.json").exists()
-
-
-def test_package_refuses_an_initialized_page_as_a_layer(tmp_path, monkeypatch):
-    project = tmp_path / "project"
-    project.mkdir()
-    monkeypatch.chdir(project)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-    layer = project / ".leaf"
-    layer.symlink_to(page, target_is_directory=True)
-    result = leaf("package", "init", layer)
-
-    assert result.exit_code != 0
-    assert "owned by initialized page" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-
-
-@pytest.mark.parametrize(
-    ("source_name", "page_name"),
-    [
-        ("overrides.css", "events.jsonl"),
-        ("widgets", schema_model.MEDIA_DIR),
-        ("vendor", "revisions"),
-    ],
-)
-def test_package_refuses_sources_aliased_to_page_owned_state(
-    tmp_path, monkeypatch, source_name, page_name
-):
-    project = tmp_path / "project"
-    project.mkdir()
-    monkeypatch.chdir(project)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    target = page / page_name
-    if source_name in schema_model.LAYER_DIRS:
-        target.mkdir(exist_ok=True)
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-    layer = project / ".leaf"
-    layer.mkdir(parents=True)
-    (layer / source_name).symlink_to(target, target_is_directory=target.is_dir())
-
-    result = leaf("package", "init", ".leaf")
-
-    assert result.exit_code != 0
-    assert "owned by initialized page" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
     assert not (layer / "registry.json").exists()
 
 
@@ -3952,7 +3694,10 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
 
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/solo", "./packages/night"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/solo",
+        "./package-copies/night",
+    ]
     assert "lf-solo" in registry
     assert "/widgets/lf-solo.js" in layer_files(page)
     assert "/widgets/ready.js" in layer_files(page)
@@ -3985,8 +3730,8 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     revendored = leaf("page", "init", page)
     assert revendored.exit_code == 0, revendored.output
     assert vocabulary_model.load_registry(page)["$layer"]["packages"] == [
-        "./packages/solo",
-        "./packages/night",
+        "./package-copies/solo",
+        "./package-copies/night",
     ]
 
 
@@ -4003,7 +3748,7 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
     widget = registry["lf-pr-brief"]
-    assert registry["$layer"]["packages"] == ["./packages/pr-walkthrough.page"]
+    assert registry["$layer"]["packages"] == ["./package-copies/pr-walkthrough.page"]
     assert widget["inputs"] == {
         "request": {
             "contract": "pull-request",
@@ -4085,7 +3830,7 @@ def test_a_bundled_name_wins_over_a_same_named_project_path(tmp_path, monkeypatc
     assert bundled_registry["$layer"]["packages"] == ["diagram"]
     assert "lf-diagram" not in local_registry
     assert "lf-local" in local_registry
-    assert local_registry["$layer"]["packages"] == ["./packages/diagram"]
+    assert local_registry["$layer"]["packages"] == ["./package-copies/diagram"]
 
 
 def layer_files_of_revision(page: Path, revision: int) -> dict[str, bytes]:
@@ -4156,11 +3901,10 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     listener on the window, the first place a key arrives, and in capture on the
     document stops the key that let go and hands it to the keyboard, so the key is heard
     from where the user lands; that listener also hands over a key aimed at the page
-    while a surface standing over it claims every key, as Go-to does, and lands the
-    glides under way for Tab and the paging keys. Escape's
+    while a surface standing over it claims every key, as Go-to does. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
-    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    modifier observer (lib/keys.js, `watchModifier`), which the aim uses, is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
@@ -4183,7 +3927,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
     `@pierre/trees`'s search is open because Trees selects the match and stops
     propagation inside its shadow root without clicking the row, keeping search text
-    and focus in the field. Another is how
+    and focus in the field. The playground's (packages/playground/widgets/lf-playground.js)
+    cancels the repeats of an Enter or Space held on its send button, or on what takes
+    that button's place, so a held key presses once. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4213,6 +3959,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "panel-view.js": 1,
         "media.js": 1,
         "lf-file-tree.js": 1,
+        "lf-playground.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
@@ -4291,8 +4038,8 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
     monkeypatch,
 ):
     """For a page a Firefox last showed, the check launches the installed Firefox through
-    Playwright's WebDriver BiDi channel, and where the host has none, the Chrome it
-    launches for every other reader."""
+    Playwright's WebDriver BiDi channel, told to leave a waiting update alone, and where
+    the host has none, the Chrome it launches for every other reader."""
     from playwright.sync_api import Error as PlaywrightError
 
     for variable in browser_model.VARIABLES:
@@ -4318,17 +4065,16 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
         "a firefox",
         "Firefox",
     )
-    assert calls == [("firefox", {"channel": "moz-firefox"})]
+    env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+    firefox = ("firefox", {"channel": "moz-firefox", "env": env})
+    assert calls == [firefox]
     calls.clear()
     assert browser_model.launch_browser(Playwright(False), "firefox") == (
         "a chromium",
         "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no"
         " firefox",
     )
-    assert calls == [
-        ("firefox", {"channel": "moz-firefox"}),
-        ("chromium", {"channel": "chrome"}),
-    ]
+    assert calls == [firefox, ("chromium", {"channel": "chrome"})]
     calls.clear()
     assert browser_model.launch_browser(Playwright(True)) == ("a chromium", "Chrome")
     assert calls == [("chromium", {"channel": "chrome"})]
@@ -4348,7 +4094,7 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
         "instructions"
     ]["producer"]
     [(package, script)] = re.findall(
-        r"\| leaf package run (\S+) (\S+) \| leaf data set ",
+        r"leaf package run (\S+) (\S+) .*\| leaf data set ",
         producer,
     )
     named_package_result = layer_model.named_package(package)
@@ -4378,10 +4124,15 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     installed = leaf("package", "install", source)
     assert installed.exit_code == 0, installed.output
     shutil.rmtree(source)
+    # uv names itself to what it runs, so one the launcher found outside PATH serves.
+    uv = shutil.which("uv")
+    assert uv is not None
+    outside_path = {"UV": uv, "PATH": "/usr/bin:/bin"}
 
     def run(*arguments):
         return subprocess.run(
             [*LEAF_COMMAND, "package", "run", *arguments],
+            env=os.environ | outside_path,
             input="one\ntwo\n",
             capture_output=True,
             text=True,
@@ -4636,7 +4387,7 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
     widgets.mkdir(parents=True)
     (widgets / "helper.ts").write_text("export const one: number = 1;\n")
     (widgets / "helper.js").write_text("export const one = 1;\n")
-    assert sorted(layer_model.package_files(tmp_path / "demo")) == ["widgets/helper.js"]
+    assert sorted(read_package(tmp_path / "demo").files) == ["widgets/helper.js"]
     assert not [
         path for path in runtime_selection.read_runtime().source if path.endswith(".ts")
     ]

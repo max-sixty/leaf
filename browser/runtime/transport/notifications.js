@@ -10,11 +10,11 @@
    gesture, the press that matters most next, such as the next open thread after a
    Resolve or the undo that takes a gesture back (records/thread/folding.js, `nextStep`; records/undo.js,
    `offerUndo`), and with news, the press that shows what it reports, as Show changes
-   does for the changes since the version the user last saw (host/since-seen.js). The
+   does for the changes since the user last saw the page (host/since-seen.js). The
    floating panel's field says the press at its end, after the words, as "Resolved “One
    reconnect in about 40” … Next thread t". The press names a command (`command`),
    whose press it makes unless it brings its own `run`, as Show changes compares with
-   the version the user last saw under Compare's keys (host/since-seen.js). It names none
+   the revision they are counted from under Compare's keys (host/since-seen.js). It names none
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
    the gesture its notice reports (records/undo.js, `offerUndo`). The field's end shows
    the press under the shared field-end rule (panel/field-readings.ts, `end`). The live
@@ -34,7 +34,7 @@
      and something new on On Me, a failed answer included, is its count
      (host/semantic-news.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
-     the facts it shows (panel/field-controller.ts, `passingFacts`). The page field's
+     the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
      the notice offers a press, which those words don't. The folded Leaf icon's peek covers
      part of the page and offers no press, so it leaves out what the user watched
@@ -46,7 +46,9 @@
    The live region hears all three. The user asked for this, so that the peek says
    nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
-   waiting behind it.
+   waiting behind it. News that offers no press holds it only until newer news comes,
+   unless its caller holds it (`holds`): what the user did that was never sent stands
+   until they act (records/undo.js), since nothing else on the page may say so.
 
    The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text
@@ -57,9 +59,10 @@
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
-   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
+   included (panel/leaf-gestures.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
-   notice shows. */
+   notice shows. The user is still adding to these moments, so a change that adds a
+   moment they notice asks whether the Leaf icon should answer it. */
 import {
   Atom,
   AtomRegistry,
@@ -77,6 +80,9 @@ import {               } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
+
+
+
 
 
 
@@ -150,34 +156,26 @@ const IDLE_NOTICE                = Object.freeze({
 });
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
 
-const steppingState = Atom.make(false);
-const noticeState = Atom.make               (IDLE_NOTICE);
-const gestureState = Atom.make             (INITIAL_GESTURE);
-const announcementState = Atom.make                     (null);
-
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; what it is `about` (the header); whether it is
 // news, which answers no gesture of the user's; and whether it is past its time, held
 // until the user's next input (`showNotice`). Errors are no notices: they go through errors.js, which
-// keeps them until they are dealt with.
-export const answeringStepAtom                     = Atom.make((get) =>
-  get(steppingState),
-);
-export const noticeReadingAtom                           = Atom.make((get) =>
-  get(noticeState),
-);
+// keeps them until they are dealt with. Each reading below is the atom the service sets,
+// typed read-only, so a reader takes the service's own reading and nothing else writes it.
+const stepping = Atom.make(false);
+const noticed = Atom.make               (IDLE_NOTICE);
+const gestured = Atom.make             (INITIAL_GESTURE);
+const announced = Atom.make                     (null);
+export const answeringStepAtom                     = stepping;
+export const noticeReadingAtom                           = noticed;
 // The latest moment the Leaf icon answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
-export const gestureAtom                         = Atom.make((get) =>
-  get(gestureState),
-);
+export const gestureAtom                         = gestured;
 /** The latest words said for a listener, numbered among the announcements (`said`),
  *  which the live region draws (`LiveRegion`). */
 
-export const announcementAtom                                 = Atom.make((get) =>
-  get(announcementState),
-);
+export const announcementAtom                                 = announced;
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
 // quotes the agent's or the user's words too is given as parts, each said by whoever
@@ -200,7 +198,7 @@ function premisesHold(
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
 // from under a hand on its way there. The folded Leaf icon's peek draws no press, so it drops
-// the notice on its time (`held`; panel/field-controller.ts, `passingFacts`). The user's
+// the notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending
 // its notice. News passes on its time,
@@ -226,17 +224,17 @@ export class Notifications extends Context.Service
         const yields = Atom.make((get) => yieldsTo(get));
         const readInRegistry           = (atom) => registry.get(atom);
         const mounted = [
-          registry.mount(gestureAtom),
-          registry.mount(noticeReadingAtom),
-          registry.mount(answeringStepAtom),
-          registry.mount(announcementAtom),
+          registry.mount(stepping),
+          registry.mount(noticed),
+          registry.mount(gestured),
+          registry.mount(announced),
         ];
         const setAtom =    (writable                  , next   ) =>
           Atom.batch(() => registry.set(writable, next));
         // The reading changes in the gesture's task. Its seat paints visible news immediately
         // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
         const presentNotice = (reading               ) =>
-          setAtom(noticeState, Object.freeze(reading));
+          setAtom(noticed, Object.freeze(reading));
 
         const runSeatTimer = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
@@ -249,12 +247,17 @@ export class Notifications extends Context.Service
         // handle owns the active occupant's timer, released with its premise watch by
         // `leaveSeat`.
         let seat       = { kind: "idle" };
-        // The newest news held back while something else has the seat.
+        // The newest news held back while something else has the seat, or older news
+        // whose caller holds it.
         let waiting                = null;
+        const wait = (older               , newer               ) => {
+          const keeps = older?.options.holds && !newer?.options.holds;
+          waiting = keeps ? older : (newer ?? older);
+        };
 
         function gestureInLayer(moment        ) {
-          const beat = registry.get(gestureState).beat + 1;
-          setAtom(gestureState, Object.freeze({ moment, beat }));
+          const beat = registry.get(gestured).beat + 1;
+          setAtom(gestured, Object.freeze({ moment, beat }));
         }
 
         function leaveSeat(keepsNews         ) {
@@ -263,9 +266,9 @@ export class Notifications extends Context.Service
           runSeatTimer(Effect.void);
           if (previous.kind === "notice") {
             previous.stopWatching?.();
-            if (keepsNews) waiting ??= previous.news;
+            if (keepsNews) wait(previous.news, waiting);
           } else if (previous.kind === "step") {
-            setAtom(steppingState, false);
+            setAtom(stepping, false);
           }
         }
 
@@ -279,10 +282,10 @@ export class Notifications extends Context.Service
             Effect.sleep(30).pipe(
               Effect.andThen(
                 Effect.sync(() => {
-                  const said = (registry.get(announcementState)?.said ?? 0) + 1;
+                  const said = (registry.get(announced)?.said ?? 0) + 1;
                   const words = typeof msg === "function" ? msg(readInRegistry) : msg;
                   setAtom(
-                    announcementState,
+                    announced,
                     Object.freeze({ said, words: wordsText(words).trim() }),
                   );
                 }),
@@ -360,8 +363,13 @@ export class Notifications extends Context.Service
           const { background, announce: speak = true, press, stands } = options;
           if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
           if (speak) announceInLayer(message);
-          if (background && (registry.get(yields) || seat.kind !== "idle"))
-            waiting = { message, options };
+          const shown = seat.kind === "notice" && seat.news;
+          const replaces = shown && !shown.options.press && !shown.options.holds;
+          if (
+            background &&
+            (registry.get(yields) || (seat.kind !== "idle" && !replaces))
+          )
+            wait(waiting, { message, options });
           else showNotice(message, options);
         }
 
@@ -378,7 +386,7 @@ export class Notifications extends Context.Service
               ),
             ),
           );
-          setAtom(steppingState, true);
+          setAtom(stepping, true);
         }
 
         const unyield = registry.subscribe(yields, (active) => {
@@ -398,7 +406,7 @@ export class Notifications extends Context.Service
           announceInLayer(detail);
         addEventListener(ANNOUNCE, onAnnounce);
         const stopUserInput = onUserInput((event) => {
-          if (!registry.get(noticeState).held) return;
+          if (!registry.get(noticed).held) return;
           const path = event.composedPath();
           if (
             path.some(
@@ -417,8 +425,8 @@ export class Notifications extends Context.Service
             leaveSeat(false);
             waiting = null;
             presentNotice(IDLE_NOTICE);
-            setAtom(gestureState, INITIAL_GESTURE);
-            setAtom(announcementState, null);
+            setAtom(gestured, INITIAL_GESTURE);
+            setAtom(announced, null);
             for (const unlisten of mounted) unlisten();
           }),
         );
@@ -427,7 +435,12 @@ export class Notifications extends Context.Service
     );
 }
 
-const Said = UiAtom.share(announcementAtom, { name: "Notifications.said" });
+// Shared read-only: a share of the writable atom itself would give views a `.set`
+// Command for it (UiAtom.ts, `share`).
+const Said = UiAtom.share(
+  Atom.make((get) => get(announcementAtom)),
+  { name: "Notifications.said" },
+);
 /** The page's live region, which the chrome draws (document-root.js): the latest
  *  announcement, in a node of its own for each, so a screen reader hears words said
  *  again as a fresh arrival. */

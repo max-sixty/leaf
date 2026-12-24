@@ -4,7 +4,10 @@ goes on a press elsewhere is held to that one press, so a drag between it and th
 leaves it standing, a finger's tap away and a mouse's click away both put it away, a
 finger scrolling the page does not, and Escape, its keyboard route, puts it away too."""
 
+from datetime import UTC, datetime
+
 from in_page import drafts_reply_sessions
+from interact_support import append_event
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -47,19 +50,27 @@ def tap(page, at):
 
 
 def swipe(page, start, end):
-    """A finger dragging the page, which the browser takes for a scroll and cancels."""
+    """A finger dragging the page, which the browser takes for a scroll and cancels. By
+    the times its touches carry it rests a second before it lifts, so the page stops
+    where the finger left it however fast the runner sends them."""
     cdp = devtools(page)
-    cdp.send(
-        "Input.dispatchTouchEvent",
-        {"type": "touchStart", "touchPoints": [dict(zip("xy", start, strict=True))]},
-    )
-    for step in range(1, 9):
-        at = [a + (b - a) * step / 8 for a, b in zip(start, end, strict=True)]
+    began = datetime.now(UTC).timestamp()
+
+    def touch(kind, after, *points):
         cdp.send(
             "Input.dispatchTouchEvent",
-            {"type": "touchMove", "touchPoints": [dict(zip("xy", at, strict=True))]},
+            {
+                "type": kind,
+                "touchPoints": [{"x": x, "y": y} for x, y in points],
+                "timestamp": began + after,
+            },
         )
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    touch("touchStart", 0, start)
+    for step in range(1, 9):
+        at = [a + (b - a) * step / 8 for a, b in zip(start, end, strict=True)]
+        touch("touchMove", step / 50, at)
+    touch("touchEnd", 1.2)
     cdp.detach()
 
 
@@ -135,7 +146,7 @@ def test_a_press_away_ends_a_reply_s_composition(browser, serve):
     _, field = open_reply(page, "margin", root)
     write(field, "A reply still being written.")
     # A resolved thread draws its reply box only while the reply's composition lasts.
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )

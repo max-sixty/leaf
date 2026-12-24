@@ -13,6 +13,7 @@ from render_cases_interaction import (
     THREAD_DIFF_PAGE,
     live_url,
 )
+from render_cases_layout import solid_png
 from render_cases_navigation import (
     TARGETS_PAGE,
 )
@@ -24,6 +25,8 @@ from render_harness import (
     cursor_over,
     delivered,
     expect_design_mode,
+    hold_routes,
+    holding,
     leaf_page,
     mode_exit,
     open_page,
@@ -32,11 +35,13 @@ from render_harness import (
     press_draft_control,
     resized,
     sending,
+    stored_drafts,
     told,
     write,
 )
 
-from browser.threads import open_panel_thread, paste_image
+from browser.drafts import choose_comment_target
+from browser.threads import dispatch_paste, open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -87,7 +92,7 @@ def draw_over(page, locator, *, steps=8, points=STROKE):
     return stroke_over(page, locator, steps=steps, points=points)
 
 
-# Two joined options of one question, with prose around them so the page scrolls them
+# Two options of one question, with prose around them so the page scrolls them
 # into the middle of the window and on past it.
 FILLER = "\n".join(
     f"<p id='filler-{i}'>Paragraph {i}. " + "Filler. " * 20 + "</p>" for i in range(12)
@@ -129,7 +134,8 @@ DATA_REVISION_DIFF = """diff --git a/review.py b/review.py
 -    return "courtyard"
 +    return "terrace"
 """
-UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("terrace", "garden room")
+# The drawings stand on the removed line, which keeps its place while its words do.
+UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("courtyard", "cloister")
 
 
 def open_data_revision_diff(browser, serve):
@@ -891,23 +897,14 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
 
 def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     """The document plane is drawable, but a press on Leaf's chrome remains the
-    control's gesture rather than becoming a drawing; opening the Leaf menu keeps Draw
-    mode standing, while jumping to Threads via `g T` exits Draw mode cleanly."""
+    control's gesture rather than becoming a drawing: the Leaf icon opens Threads, which
+    exits Draw mode cleanly."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
 
     exit_mode = mode_exit(page)
     expect(exit_mode).to_be_visible()
     page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, open=False)
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
     panel_settled(page, view="threads")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
@@ -942,7 +939,7 @@ def test_draw_mode_stands_a_comment_box_down_and_keeps_its_words(browser, serve)
     passage.scroll_into_view_if_needed()
     passage.click(click_count=3)
     page.locator(".lf-response-control").click()
-    box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    box = page.locator(".lf-anchored-comment-box-draft")
     expect(box).to_have_count(1)
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "held through ink")
     page.keyboard.press("Shift+Tab")
@@ -1084,6 +1081,40 @@ def test_an_active_stroke_re_resolves_a_replaced_target(browser, serve):
     (stroke,) = events_model.read_events(serve.page_dir)[-1]["drawing"]["strokes"]
     assert all(coordinate is not None for point in stroke for coordinate in point)
     assert len(stroke) >= 2
+
+
+@pytest.mark.parametrize("late", ["drawing", "text"])
+def test_ink_and_words_written_apart_reach_both_comment_boxes(
+    browser, serve, one_user, late
+):
+    url = serve(TARGETS_PAGE)
+    local = open_page(browser, url, context=one_user)
+    other = open_page(browser, url, context=one_user)
+    words = "Leave this paragraph."
+
+    def draw(page):
+        draw_over(page, page.locator("#prose"))
+
+    def type_comment(page):
+        choose_comment_target(page, "#prose")
+        write(page.locator(".lf-response-control"), words)
+
+    first, second = (draw, type_comment) if late == "drawing" else (type_comment, draw)
+    with hold_routes(local, "**/api/draft") as held:
+        first(local)
+        holding(local, held, 1, "the first tab's draft")
+        second(other)
+        stored_drafts(other)
+
+    for page in (local, other):
+        expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
+        expect(page.locator(".lf-drawing-pending path")).to_have_count(1)
+
+    other.get_by_role("button", name="Remove drawing").click()
+    (record,) = stored_drafts(other).values()
+    assert record["text"] == words
+    assert record["payload"]["drawing"] is None
+    expect(local.locator(".lf-drawing-pending path")).to_have_count(0)
 
 
 def test_an_unsent_drawing_survives_reload_before_it_has_words(browser, serve):
@@ -1531,6 +1562,37 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
     expect(page.get_by_role("dialog", name="Image viewer", exact=True)).to_be_visible()
 
 
+def test_a_stroke_from_another_tab_leaves_a_picture_uploading(browser, serve, one_user):
+    """Another tab adds a stroke to the comment while a picture pasted here uploads. The
+    picture still joins the comment, and undo here takes back the picture alone."""
+    url = serve(TARGETS_PAGE)
+    page = open_page(browser, url, context=one_user)
+    draw_over(page, page.locator("#prose"))
+    ink = page.locator(".lf-drawing-pending path")
+    expect(ink).to_have_count(1)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    box = page.locator(".lf-response-control")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    drawn = ink.get_attribute("d")
+
+    other = open_page(browser, url, context=one_user)
+    draw_over(
+        other, other.locator("#prose"), points=((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
+    )
+    expect(ink).not_to_have_attribute("d", drawn)
+    both = ink.get_attribute("d")
+    held.pop().continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
+    shelf = page.locator(".lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    for _ in range(2):
+        page.keyboard.press("ControlOrMeta+z")
+        expect(shelf).to_have_count(0)
+        expect(ink).to_have_attribute("d", both)
+
+
 def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_replay(
     browser, serve
 ):
@@ -1679,7 +1741,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
 
 def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
-    """Joined option seams use the target under the pointer when the stroke starts."""
+    """Neighbouring options use the target under the pointer when the stroke starts."""
     page = open_page(browser, serve(MAP_CHOICE_PAGE))
     trail = page.locator("#map-trail")
     trail.scroll_into_view_if_needed()
@@ -1707,3 +1769,37 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
     assert event["anchor"] == {"element": target}
     assert page.locator("#map-street").get_attribute("selected") is None
     assert page.locator("#map-trail").get_attribute("selected") is None
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_hiding_the_annotations_hides_sent_ink_and_no_other(request, serve, engine):
+    """A sent drawing is an annotation, so it goes and comes back with the rest, a reload
+    between included. The ink of a drawing being made still shows."""
+    page = open_page(request.getfixturevalue(engine), serve(TARGETS_PAGE))
+    draw_over(page, page.locator("#prose"))
+    with sending(page, "the drawing"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    posted = page.locator(".lf-drawing-posted")
+    expect(posted).to_have_count(1)
+    page.keyboard.press("Escape")
+
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator(".lf-chrome")).to_have_attribute(
+        "data-lf-annotations-hidden", ""
+    )
+    expect(posted).to_have_count(0)
+
+    draw_over(page, page.locator("#prose"))
+    expect(page.locator(".lf-drawing-pending")).to_be_visible()
+    expect(posted).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(1)

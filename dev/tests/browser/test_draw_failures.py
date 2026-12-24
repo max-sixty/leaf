@@ -7,8 +7,8 @@ from conftest import LEAF_COMMAND
 
 from leaf_dev import draw_failures
 
-# A preset whose value its field can't hold, which plain `page check` leaves
-# undrawn, and a thread message whose chart body throws, which it never opens.
+# A preset whose value its field can't hold, and a thread message whose chart body
+# throws, which plain `page check` never opens.
 PAGE = """<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Control</title></head>
@@ -16,11 +16,12 @@ PAGE = """<!doctype html>
 <main>
 <lf-group id="control" label="Control page">
 <h1 id="control-h">Control page</h1>
-<lf-playground id="pg">
-  <aside><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="12"></label></aside>
+<lf-playground id="pg" controls="top">
+  <form>
   <lf-playground-preset id="preset-wide" label="Wide">
     <lf-playground-setting for="radius" value="40"></lf-playground-setting>
   </lf-playground-preset>
+<label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="12"></label><button>Use these settings</button></form>
   <p>Preview</p>
   <lf-playground-output>Radius {radius}</lf-playground-output>
 </lf-playground>
@@ -54,18 +55,19 @@ def check(page, *flags):
     )
 
 
-def test_grader_reports_widgets_plain_check_passes(
+def test_grader_reports_the_thread_widget_plain_check_never_opens(
     initialized_page, headless_shell, tmp_path
 ):
     """The grader reads failures from the final `--render`, which draws the page's
-    widgets and opens each thread holding markup, so it reports both widgets here
-    that plain `page check` passes without a browser."""
+    widgets and goes on past one that fails to open each thread holding markup, so it
+    reports both widgets here, where plain `page check` names the page's alone."""
     page = initialized_page(tmp_path / "page", ("playground",))
     (page / "index.html").write_text(PAGE)
     (page / "events.jsonl").write_text(json.dumps(MESSAGE) + "\n")
 
     plain = json.loads(check(page).stdout)
-    assert (plain["status"], plain["browser"]) == (0, None), plain
+    [error] = [f["text"] for f in plain["findings"] if f["severity"] == "error"]
+    assert '<lf-playground id="pg"> failed' in error, plain
 
     rendered = check(page, "--render")
     context = {

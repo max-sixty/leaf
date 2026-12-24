@@ -5,7 +5,7 @@ import json
 import pytest
 from browser.test_public_api import output_package, output_proof
 from in_page import public_api
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page, resized, scroll_settled
@@ -13,7 +13,6 @@ from render_harness import open_page, resized, scroll_settled
 from leaf.pages.render_check.version import _render_page
 from leaf.pages.render_check.widget_quality import widget_findings
 from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
-from leaf.source.revision_artifact import read_artifact
 
 
 @pytest.mark.parametrize("ending", ["removed", "navigated"])
@@ -37,7 +36,6 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
         ),
         packages=(package,),
     )
-    artifact = read_artifact(serve.page_dir, 1)
     pages = []
 
     def leave_samples(page, registry):
@@ -50,14 +48,13 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
             for frame in page.frames[1:]:
                 frame.goto("about:blank")
 
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
         then=leave_samples,
-        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -75,7 +72,9 @@ def test_package_render_checks_every_exercised_output_before_withdrawal(
     package = tmp_path / "output-package"
     output_package(package, value)
     failures = [
-        f for f in widget_findings(browser.unwatched, package) if f.severity == "error"
+        f
+        for f in widget_findings(browser.unwatched, *checked_package(package))
+        if f.severity == "error"
     ]
     if isinstance(value["count"], int):
         assert failures == []

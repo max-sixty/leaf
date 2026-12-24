@@ -4,7 +4,7 @@
     <title>Two jobs race on one balance</title>
     <meta
       name="description"
-      content="A lost update between two concurrent jobs, stepped through before and after a row lock."
+      content="Why a deposit disappears when two jobs update one bank balance, and how a lock saves it. Step through both runs side by side."
     />
   </head>
   <body>
@@ -13,23 +13,21 @@
       <p id="race-lede">
         Job A deposits 50 and job B withdraws 30 from the same account, which holds 100.
         Each job reads the balance, works for about four seconds, then writes the
-        result. The final balance should be 120. Step through both runs with Previous
-        and Next, or the arrow keys: the playhead marks the same moment in each. The
-        times are illustrative.
+        result. The balance should end at 120. Step through both runs with the arrows;
+        the line marks the same moment in each.
       </p>
       <p id="race-before-summary">
-        Before the fix, B reads the balance before A has written, so B's write is
-        computed from a read that is four seconds stale and replaces A's deposit.
+        Before the fix, B reads the balance before A has written to it. B then works
+        from the old 100, and its write wipes out A’s deposit.
       </p>
       <p id="race-after-summary">
-        After the fix, each job takes a row lock before it reads. B waits until A has
-        written and unlocked, so B reads 150 and both changes survive, three seconds
-        later than the broken run finished.
+        After the fix, each job locks the row before it reads. B waits for A to finish,
+        reads 150, and both changes survive. The whole run takes three seconds longer.
       </p>
       <lf-timeline
         id="race"
         data-width="available"
-        aria-label="The race before and after the fix"
+        label="The race before and after the fix"
       >
         <lf-run label="Before the fix" abbr="Before">
           <lf-lane label="Job A" abbr="A">

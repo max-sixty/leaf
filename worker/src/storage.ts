@@ -15,8 +15,8 @@
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
- * or `api/news` answer is served with the stored drafts in place of those it was
- * captured with. Each drafts store is kept under the `format` of the drafts record it
+ * answer, or the one news event a saved `api/news` stream says, is served with the
+ * stored drafts in place of those it was captured with. Each drafts store is kept under the `format` of the drafts record it
  * was written at (the manifest's `drafts_format`), and a release reads and replaces
  * only the stores at its own format, as a local Leaf reads only the
  * `drafts@<since>.json` of its own shape (`state.Record`). So a release whose Leaf
@@ -37,7 +37,7 @@
  * (`Publications` in `worker/leaf_website/storage.py`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
- * first request after the deploy stops it (`LeafSession` in `index.ts`). The session
+ * first request after the deploy stops it (`VisitorSession` in `index.ts`). The session
  * object answers a store request from a release other than its own code's with 409
  * before reading or writing anything (`pageStore`), so every commit since the object
  * moved to the deployed code was written by the deployed release's image.
@@ -46,19 +46,19 @@
  * (`STORE_TABLES`, which a test pins to the format), the encodings stored in their
  * columns, and the session object's own keys (`index.ts`). A change to any of them moves
  * it, which, as a page protocol bump does, starts every visitor on the published page,
- * since the session's key names it (`recordScope`), rather than leaving a later
+ * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
  * of the HTTP serializer used by Python or the browser. A saved response keeps the
- * headers Python captured, so it is cached as the live answer would be
- * (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`).
+ * headers Python captured, so it is cached as the live answer would be.
  */
 
+import * as Sse from "effect/encoding/Sse";
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type {
   ServedDraftsResponse,
-  ServedNewsResponse,
+  ServedNewsEvent,
   ServedState,
 } from "../../browser/types/contract.js";
 import { hex, type SiteManifest } from "./routing";
@@ -69,7 +69,6 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-export const CHUNK_BYTES = 1024 * 1024;
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const chunks = Schema.Array(digest);
 const file = Schema.Struct({ chunks, modified: Schema.Finite });
@@ -150,7 +149,54 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-export const STORE_FORMAT = 2;
+/** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
+ * gives it (`src/leaf/serving/http_security.py`). */
+export const CACHE_CONTROL = "private, no-cache";
+
+// How Python opens the element that carries a document's first state answer, and the one
+// after it that holds the author's body (`src/leaf/serving/revision_delivery.py`).
+const FIRST_ANSWER =
+  '<script type="application/json" data-lf-first-answer data-lf-runtime>';
+const AUTHORED_BODY = '<template id="lf-source">';
+
+/** `document` carrying its first state answer as this delivery gives it. Python writes
+ * the answer into the head as it serves or publishes the document: the reading of the
+ * document's revision and the headers its state answer carries, or the fault that
+ * reading met, which goes as it came. `deliver` does to them what this delivery does to
+ * that revision's `api/state` answer, so the tab reads its first answer as that route
+ * would give it (`documentRead` in `runtime/host/state-feed.js`).
+ */
+export async function deliverDocumentAnswer(
+  document: Response,
+  deliver: (headers: Headers, state: ServedState) => void,
+): Promise<Response> {
+  const delivered = (text: string | null) => {
+    const response = new Response(text, document);
+    response.headers.delete("Content-Length");
+    return response;
+  };
+  if (document.body === null) return delivered(null);
+  const html = await document.text();
+  const opening = html.indexOf(FIRST_ANSWER);
+  // A document can carry none, and the author's own markup can hold such an element.
+  if (opening === -1 || opening > html.indexOf(AUTHORED_BODY)) return delivered(html);
+  const start = opening + FIRST_ANSWER.length;
+  const end = html.indexOf("</script>", start);
+  const answer = JSON.parse(html.slice(start, end)) as {
+    status: number;
+    headers: Record<string, string>;
+    body: ServedState;
+  };
+  if (answer.status !== 200) return delivered(html);
+  const headers = new Headers(answer.headers);
+  deliver(headers, answer.body);
+  answer.headers = Object.fromEntries(headers);
+  // As Python's `json_script`: no `<` survives to end the element early.
+  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  return delivered(html.slice(0, start) + json + html.slice(end));
+}
+
+export { default as STORE_FORMAT } from "./store-format.json";
 export const STORE_TABLES = `CREATE TABLE IF NOT EXISTS leaf_pages (
   root TEXT, staged INTEGER, identity TEXT, release TEXT, PRIMARY KEY(root, staged)
 ); CREATE TABLE IF NOT EXISTS leaf_files (
@@ -268,8 +314,6 @@ export class PageStore {
 
   async saveBlob(name: string, bytes: ArrayBuffer): Promise<void> {
     decodeDigest(name);
-    if (bytes.byteLength > CHUNK_BYTES)
-      throw new Error("page storage chunk exceeds 1 MiB");
     const actual = await sha256Hex(bytes);
     if (actual !== name)
       throw new Error("page storage chunk digest does not match bytes");
@@ -489,9 +533,19 @@ export class PageStore {
     }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
-      const news = (await new Response(body).json()) as ServedNewsResponse;
+      // A captured page's news stream says its one reading and ends (`news.py`), so the
+      // tab hears it and asks again a tick later.
+      const said: Sse.Event[] = [];
+      Sse.makeParser((each) => {
+        if (each._tag === "Event") said.push(each);
+      }).feed(await new Response(body).text());
+      const event = said.find((each) => each.event === "news");
+      if (event === undefined) throw new Error("a saved news stream said no news");
+      const news = JSON.parse(event.data) as ServedNewsEvent;
       news.drafts = { store: drafts.store, version: drafts.version };
-      return Response.json(news, { headers });
+      return new Response(Sse.encoder.write({ ...event, data: JSON.stringify(news) }), {
+        headers,
+      });
     }
     if (path === "api/state" || path.startsWith("api/state?")) {
       const state = (await new Response(body).json()) as ServedState;
@@ -499,6 +553,11 @@ export class PageStore {
       headers.delete("Content-Length");
       return Response.json(state, { headers });
     }
+    if (headers.get("Content-Type")?.startsWith("text/html"))
+      return deliverDocumentAnswer(new Response(body, { headers }), (answer, state) => {
+        prepareStateDelivery(state, request);
+        answer.set("Leaf-State-Source", "durable");
+      });
     return new Response(body, { headers });
   }
 }

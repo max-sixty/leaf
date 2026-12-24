@@ -3,8 +3,20 @@
 A `leaf-dev probe --journey`: it imports UI SDK's experimental `checkPattern` from
 jsDelivr, so it needs the network. It checks every visible element whose explicit
 role names an APG pattern, open shadow roots included, plus menus and dialogs that
-are open, and returns what `checkPattern` reported for each. Its known false reports
-are in notes/dependency-candidates.md, "UI SDK".
+are open, and returns what `checkPattern` reported for each.
+
+It has found real defects in controls Leaf draws. It also reports defects that aren't
+there, which keeps it out of `page check`:
+
+- It presses keys with synthetic events, which move no focus between native radios.
+- It reads `aria-controls` as an attribute, and misses a reference set through
+  `ariaControlsElements`.
+- It reads focus from `document.activeElement`, which stops at a shadow host.
+- A role on an element in a shadow root whose items are slotted reads as owning none of
+  them.
+
+Pierre's file tree puts its search field inside `role="tree"`. That report is right, and
+the defect is `@pierre/trees`'s.
 """
 
 CHECK = r"""

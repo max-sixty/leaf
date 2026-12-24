@@ -48,6 +48,8 @@ def test_the_page_is_marked_since_the_newest_revision_a_tab_showed(page_dir):
     assert state["active"]["revision"] == second
 
     append_command(page_dir, {"kind": "seen", "author": "user", "revision": second})
+    # Once they have seen the live revision, their visit before it stays to compare with.
+    assert served(page_dir)["last_visit"]["revision"] == first
     # A tab still showing the older revision moves nothing back.
     append_command(page_dir, {"kind": "seen", "author": "user", "revision": first})
     assert served(page_dir)["seen"] == served(page_dir)["active"]
@@ -81,3 +83,4 @@ def test_a_hosted_copy_marks_nothing_for_its_reader(page_dir):
     assert read_served_page(context).state["seen"]["revision"] == first
     hosted = read_served_page(context, publication={"agent": "Claude"}).state
     assert hosted["seen"] is None
+    assert hosted["last_visit"] is None

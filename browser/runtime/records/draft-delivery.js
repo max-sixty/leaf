@@ -29,7 +29,8 @@ import {
   atEnd,
   clearDraft,
   currentWritingPlace,
-  field,
+  draftDrawing,
+  joinedDraftPayload,
   holdReply,
   isReply,
   keepWritingPlace,
@@ -156,14 +157,14 @@ const onceUnmasked = (attempt        , then            ) => {
 };
 
 // An action the sender waits on: a rewrite, or a widget's action sending its verb's
-// draft, such as an edit or an added option (host/leaf-services.js, `RecordAction`).
+// draft, such as an edit or an answer in words (host/leaf-services.js, `RecordAction`).
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
 // so the words are already shown in the document by the time this awaits them. The
 // caller's own control shows the wait.
 //
 // `apart` says whether words written in the draft after the send are composed apart
-// from its own, as a verb's that adds a child is (`creates`), rather than over them, as
-// a rewrite's or a body edit's are (`standGesture`).
+// from its own, as an answer in words is, rather than over them, as a rewrite's or a
+// body edit's are (`standGesture`).
 export async function sendDraft   (
   ctx        ,
   owns               ,
@@ -172,10 +173,6 @@ export async function sendDraft   (
 )                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(ServerClient).deliveryReloading()) {
-    getService(ServerClient).flushDeliveryReload();
-    return null;
-  }
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current, apart);
   const sent = await flight;
@@ -217,10 +214,6 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(ServerClient).deliveryReloading()) {
-    getService(ServerClient).flushDeliveryReload();
-    return null;
-  }
   const untouched = retainUserIntent({ source: document.documentElement });
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current, true);
@@ -261,7 +254,8 @@ export function sendMessage(
       keepWritingPlace(previousPlace);
     // Words a refusal moved to another draft, as a reply held under its refused
     // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
-    // back to it.
+    // back to it. Nor does anything while a reload onto an updated Leaf is owed, which
+    // the user back in a box would hold up (transport/server-client.js).
     if (!sent && !getService(ServerClient).deliveryReloading())
       onceUnmasked(current.attempt, () => {
         if (activeDraftRecord(ctx)?.attempt === current.attempt)
@@ -290,18 +284,13 @@ export function giveBackWords(
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
-    current && (current.text || field(current.payload, "drawing")) ? current : null;
+    current && (current.text || draftDrawing(current.payload)) ? current : null;
   const reply = under === null ? null : activeDraftRecord(under);
-  const drawing = field(payload, "drawing");
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.
-  if (!text && !reply?.text && !drawing) return;
+  if (!text && !reply?.text && !draftDrawing(payload)) return;
   const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
-  const kept = !own
-    ? payload
-    : drawing && !field(own.payload, "drawing")
-      ? { ...own.payload, drawing }
-      : own.payload;
+  const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });

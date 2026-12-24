@@ -27,15 +27,14 @@
    is the keeper's. An explicit landing counts from its start (`startScroll`), even
    when instant, since layout it caused can be announced before its sequence ends.
    A sequence can end frames after its last `scroll` event, as WebKit's do, so
-   continuity takes a reading at the end too. Each sequence ends once, however many
-   frames a glide writes it in (arrivals.js, `watchScrollEnds`). Like that record, this
+   continuity takes a reading at the end too. As in arrivals.js, this
    reads the document's own scrollers, not those inside a shadow root. */
 
-import { cancelRender, nextFrame, sizeObserver } from "../lib/frame-pass.js";
+import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
-  holdScroll,
-  readScrolled,
+  glideGoal,
+  glideTo,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -49,7 +48,8 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { skipped } from "../lib/shadow-tree.js";
+import { builtIn, skipped } from "../lib/shadow-tree.js";
+import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -60,13 +60,13 @@ if (!(nativeScroller instanceof HTMLElement))
   throw new Error("Leaf requires an active HTML document scrollport");
 export const pageScroller = nativeScroller;
 
-// The boxes whose sequence under way Leaf started, a landing or a glide
+// The boxes whose sequence under way Leaf started
 // (`startScroll`), how many Leaf has started in each, and the boxes whose latest scroll
 // followed one of the keys the browser scrolls with, which Leaf leaves to it
 // (panel/navigation.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
 // the browser scrolling decide which: a pointer, a wheel or a touch, or one of those
-// keys. Any other key, such as Leaf's `d`, moves nothing the browser drives, so a `d`
-// pressed during PageDown leaves PageDown's scroll a key's, and a second `d` waits too.
+// keys. Any other key, such as Leaf's `d`, leaves that as it was, so a `d` pressed during
+// PageDown leaves PageDown's scroll a key's, and a second `d` waits too.
 const started = new WeakSet         ();
 const starts = new WeakMap                 ();
 const keyScrolled = new WeakSet         ();
@@ -86,16 +86,14 @@ let scrollKeyLast = false;
 export function trackScrollKey(event       ) {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
-  } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;
+  } else scrollKeyLast = false;
 }
-// Whether `event` asks the browser to scroll the boxes on its path: a touch, or an input
-// the browser scrolls for (`scrollsFor`).
-const aimsScroll = (event       ) => event.type === "touchstart" || scrollsFor(event);
 // Whether the browser scrolls for `event`: a wheel, or one of its scroll keys pressed
 // where focus rests on no control that takes that key. A control takes keys of its own,
-// as Space presses a button and an arrow picks a radio or moves a caret, and a touch may
-// be a tap, so none of those says a scroll will follow; read as one, Space on a button or
-// a tap on one made a keep holding the reader's place across what it changed stand down.
+// as Space presses a button and an arrow picks a radio or moves a caret, and a finger
+// landing may be a tap (`fingerWheel` says when it scrolls), so none of those says a
+// scroll will follow; read as one, Space on a button or a tap on one made a keep holding
+// the reader's place across what it changed stand down.
 // A link takes Enter alone, a plain press Enter and Space, and a radio its arrows
 // (control-selectors.js, `LINKS`, `PLAIN_PRESSES`, `RADIOS`), so the browser scrolls
 // for the rest pressed on one: read as no scroll, PageUp on a link, a radio or a
@@ -112,6 +110,27 @@ export const scrollsFor = (event       ) => {
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
   );
 };
+// The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
+// Chromium, which sends the page no move short of that.
+const FINGER_SLOP = 10;
+let finger                                  = null;
+/** The wheel that scrolls as one finger's travel does, each time it has gone
+ *  `FINGER_SLOP` from where it landed or last answered. Null for a tap that slides less,
+ *  and for two fingers, which pinch. A browser can start a finger's scroll later than a
+ *  sequence waits for one (arrivals.js, `SETTLE_MS`), so each step of its travel answers,
+ *  as each of a wheel's does. */
+export function fingerWheel({ type, touches }            ) {
+  const touch = touches.length === 1 ? touches[0] : null;
+  const at = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  if (type !== "touchmove" || !at || !finger) {
+    finger = type === "touchstart" ? at : null;
+    return null;
+  }
+  const travel = { deltaX: finger.x - at.x, deltaY: finger.y - at.y };
+  if (Math.hypot(travel.deltaX, travel.deltaY) < FINGER_SLOP) return null;
+  finger = at;
+  return new WheelEvent("wheel", travel);
+}
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
@@ -188,11 +207,7 @@ ended.set(pageScroller, pageScroller.scrollTop);
 
 // A new landing or return takes the boxes from a scroll the browser drives, such as a
 // wheel's or PageDown's, with the write that stops it (arrivals.js,
-// `stopWhereItStands`), since no script can say where that scroll goes. A glide of
-// Leaf's goes on: a landing measures from where it is headed and takes it over
-// (readings/landing-scroll.js, `readingBandMoves`), so `t` pressed again while the walk still
-// moves lands as typed slowly, where stopping the glide left the page where it stood
-// whenever the destination was already in view there; a return stops it itself.
+// `stopWhereItStands`), since no script can say where that scroll goes.
 // Chromium can deliver one last compositor scroll after that cancellation, so the
 // caller reads geometry and places the new destination once the stop is drawn
 // (arrivals.js, `scrollDrawn`).
@@ -213,9 +228,7 @@ export const chosenSince = (box         , count        ) =>
 const chooseScroll = (box         ) => chosen.set(box, ++choices);
 // How many moves Leaf has started in `box` (`startScroll`).
 export const scrollStarts = (box         ) => starts.get(box) ?? 0;
-// Record an explicit landing or a glide before native scroll events: an instant move
-// can coincide with layout, and a new gesture can interrupt a glide before its first
-// frame.
+// Record a landing before native scroll events, even if it coincides with layout.
 export function startScroll(box         ) {
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
@@ -395,34 +408,24 @@ watchScrollEnds((box) => {
 
 // The furthest a box scrolls down: its scroll height less what its scrollport shows.
 export const scrollLimit = (box         ) =>
-  Math.max(0, box.scrollHeight - box.clientHeight);
+  Math.max(0, box.scrollHeight - portHeight(box));
 
 // How far short of a scroll edge a box still stands at it: fractional layout and scaled
 // displays leave the browser a pixel short of where a scroll was aimed.
 export const SCROLL_SLACK = 2;
-// The end is a reading destination, rather than the pixel offset it occupies before
-// a box is resized. `top` asks the same of a position the box is headed to.
-export const atScrollEnd = (box         , top         = box.scrollTop) =>
-  scrollLimit(box) - top <= SCROLL_SLACK;
-// A glide under way to the end takes the box to the end as it now stands: a move there,
-// instant or not, leaves a glide already headed there alone and turns one whose end has
-// moved toward the new end. Owners that keep a box at its end, such as a card's keeper
-// and a send's landing (`followEnd`, reply-landing.js), move it there at every fit, and
-// a glide following an answer into sight (records/thread/answers.js, `fit`) runs through
-// those fits.
-export const scrollToEnd = (box         , behavior                 = "instant") => {
-  const glide = holding(box);
-  if (glide?.end && glide.goal === scrollLimit(box)) return;
-  if (glides(box, behavior) || glide?.end) return glideTo(box, scrollLimit(box));
-  stopGlide(box);
-  setScroll(box, { top: scrollLimit(box), behavior: "instant" });
-};
-// Whether a move asked for with `behavior` glides: a smooth one, or an `auto` one in a
-// box whose own `scroll-behavior` asks for smooth motion, which the browser would
-// otherwise answer with its own slow smooth scroll.
-export const glides = (box         , behavior                ) =>
-  behavior === "smooth" ||
-  (behavior === "auto" && getComputedStyle(box).scrollBehavior === "smooth");
+export const atScrollEnd = (box         ) =>
+  scrollLimit(box) - box.scrollTop <= SCROLL_SLACK;
+export const scrollToEnd = (box         ) => setScroll(box, { top: scrollLimit(box) });
+
+// A reading step or jump to an edge takes over native motion, at once or in a glide.
+export function stepTo(box         , top        , { glides = false } = {}) {
+  // Go-to requests the edges with ±Infinity. The browser treats either as zero.
+  const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
+  if (browserScrolls(box)) stopWhereItStands(box);
+  if (glides && motionPlays()) glideTo(box, goal, null);
+  else if (!setScroll(box, { top: goal })) return;
+  startScroll(box);
+}
 
 // Apply a relative movement to the scroller the caller resolved. Keeping the box explicit
 // lets document reading continuity and anchor travel share the operation without either
@@ -439,7 +442,7 @@ export const glides = (box         , behavior                ) =>
 const aims                                                = new WeakMap();
 export const moveScrollerBy = (box         , top        ) => {
   const aim = box.scrollTop + top;
-  setScroll(box, { top: aim, behavior: "instant" });
+  setScroll(box, { top: aim });
   if (Math.abs(aim - box.scrollTop) < 1) aims.set(box, { aim, at: box.scrollTop });
   else aims.delete(box);
 };
@@ -456,185 +459,6 @@ export const aimedTop = (box         ) => {
 export const reachable = (box         , top        , from         = box.scrollTop) =>
   Math.max(-from, Math.min(scrollLimit(box) - from, top));
 
-// A glide moves a box to a goal at the pace of the browser's own paging keys, and every
-// smooth vertical motion Leaf makes is one: the reading-page keys (panel/navigation.js,
-// `stepAlong`), the go-to sequence's edges, and every landing (readings/landing-scroll.js), such
-// as the ones `m`, `t`, a link and Back set off. Native paging is a quick glide — PageDown covers a
-// page in ~150ms in Chromium and Firefox, and Space and the arrows ride the same
-// animator — but JS cannot ask for that animator. A script's smooth scroll is slower by
-// design and has no dial: Chromium lengthens it with the distance (~450ms for a page,
-// ~850ms for three), and Firefox's spring settles in ~550ms, either one past the 300ms
-// that motion the user waits on may take (browser/AGENTS.md). So the runtime drives
-// the glide itself, as keyboard-scrolling extensions such as Vimium do: SCROLL_MS of
-// easing out, each write `instant` rather than `auto` since a page is free to set
-// `scroll-behavior: smooth` on the box it scrolls and a glide built from smooth writes
-// would never land; a move asked for as `auto` in such a box glides (`glides`). A landing moves each box it scrolls
-// with a glide of its own, all in step. Under reduced motion the glide is a jump, the
-// answer the rest of the runtime's motion already gives (scrollBehavior()).
-//
-// Leaf's keys pressed while the page still moves add up as if each motion had landed,
-// as every engine's paging keys do with their own presses in quick succession. A step
-// measures from where the box is headed (`scrollGoal`), the goal of the glide under way,
-// and a new glide in a box takes over the one there, so `m u` typed quickly ends where
-// it ends typed slowly. A key the browser answers, Space or PageDown, scrolls the box
-// to a destination no script can read, so a step pressed during that scroll waits for
-// it to land and moves on from there (`afterBrowserScroll`). A scroll the user's hand
-// drives, a wheel's or a touch's momentum, has no destination, so a step takes the box
-// from it at once, as the browser's own keys do, and so does a landing, whose
-// destination is a place rather than a distance; either moves on from wherever that
-// motion has brought the box. A glide stands down when the reader aims a scroll at its
-// box (`aimsScroll`), even one that moves nothing: a wheel or a touch takes the box
-// where it stands, and a key the browser scrolls for lands the glide first
-// (`landForKey`), so PageDown pressed as `d` sets off pages on from where `d` lands, as
-// typed slowly, and Home takes the page back to the top though `d` hasn't moved it.
-// Stopped where it stood, the glide left PageDown paging from the page mid-way. It
-// stands down too the moment the box moves under any other hand, such as a scrollbar's
-// drag, and a return takes the box from it (records/history.js). A clamp's move is no hand's, as
-// the box's end comes up past where the glide put it, so the glide goes on from there
-// (`holding`). A landing's glide asks the landing at each frame where the box now goes,
-// so a destination layout moves still lands where the landing puts it (`aimed`). A
-// placement that glides the box on past that destination, as a card opening under its
-// passage does to make its room, reads its distance again at each frame from there
-// (`glideBy`), until the next placement or landing takes the glide.
-//
-// Scroll anchoring stays off in a box while a glide moves it (`holdBox`), so the glide
-// is the one thing moving the box besides a clamp and a hand. Content that grows or
-// shrinks above what the reader sees then moves under the moving box, and a landing's
-// glide finds its destination where that left it at the next frame. With anchoring on,
-// a glide had to tell anchoring's move from a hand's by how far the box's scroll height
-// changed, which two changes partly cancelling defeat: a second step pressed on the
-// merge film at phone width redraws the film's parts and the steps by different
-// amounts, and the glide took anchoring's move for a hand's and stopped with the film
-// out of view. A glide toward a distance, as `d`'s, lands at the same offset either way.
-// browser/AGENTS.md ("What the reader reads stays put") states this exception to
-// keeping anchoring on.
-const SCROLL_MS = 140;
-
-
-
-
-
-
-
-
-
-
-
-
-// The glide under way in each box, which holds the box's scroll sequence open from its
-// press to its end, so every frame it writes makes one scroll (arrivals.js,
-// `holdScroll`).
-const glideIn = new Map                ();
-// Land every glide under way at its goal at once, for a key's work that measures the
-// page where it stands and can't ask where the glides are headed: the browser's scroll
-// for a key such as PageDown and its focus navigation for Tab (`landForKey`), a
-// placement Floating UI solves, as the comment box's beside its target
-// (annotations/composing/surface.js), and the Go-to map, which labels only a still scene
-// (panel/page-keys/go-to-sequence.js). Landed first, that work reads the page as the same keys
-// typed slowly leave it. What Leaf reads and moves itself asks where the glides land
-// instead, the user's place (readings/scroll-containers.js, `seenAhead`) and its reveals
-// (readings/landing-scroll.js, `readingBandMoves`), because a box the page carries by anchoring,
-// as a thread card, takes a scroll only at the next frame: with every key landing the
-// glides first, the card a walk had focused read as off screen, and `c` or `d` pressed
-// as `t` set off let go of it. A glide a hand has taken the box from leaves it where the
-// hand did.
-export const landGlides = () => {
-  for (const box of [...glideIn.keys()]) landGlide(box);
-};
-// The glides a key the browser answers would act on, landed before it does: every one
-// for Tab, and those on its path for a key the browser scrolls for (`scrollsFor`). The
-// keyboard controller asks once its let-go has read where they were headed, since
-// landed first, a card a walk had focused would read as off screen (above).
-export function landForKey(event               ) {
-  if (!glideIn.size) return;
-  if (event.key === "Tab") return landGlides();
-  if (!scrollsFor(event)) return;
-  const path = event.composedPath();
-  for (const box of [...glideIn.keys()]) {
-    if (!path.includes(box)) continue;
-    landGlide(box);
-    // The landing's write reads as the box placed, which hid the scroll the key has
-    // just asked the browser for (`aimScroll`) from the next step, so `d` pressed after
-    // PageDown glided against it rather than waiting for it (`afterBrowserScroll`).
-    if (readerScrolls(box)) startReaderScroll(box);
-  }
-}
-function landGlide(box         ) {
-  const glide = holding(box);
-  if (glide) setScroll(box, { top: aimed(box, glide), behavior: "instant" });
-  stopGlide(box);
-}
-// A spatial command takes the page where it is now, so it stops a glide in the box even
-// where it moves nothing itself. A glide stops itself `landed` where its last write left
-// the box where it stood (arrivals.js, `holdScroll`).
-export function stopGlide(box         , landed          = false) {
-  const glide = glideIn.get(box);
-  if (!glide) return;
-  cancelRender(glide.raf);
-  glideIn.delete(box);
-  glide.hearing();
-  glide.release(landed);
-}
-// A glide's claim on its box: it holds while the box stands where the glide last wrote
-// it, or where a clamp has moved it since, back to the end its scroll height gives once
-// that end no longer reaches where the glide put it. Any other move is a hand's, such
-// as the browser's scroll to an element a script focuses, since anchoring moves no box a
-// glide holds (`holdBox`). A hand's scroll back to exactly the end a shrink left in the
-// frame of the shrink reads as the clamp's. The tick asks
-// before every write, and a press asks the same question before trusting the goal —
-// the user can take the box between frames, and a press landing in that gap otherwise
-// measures from a goal the box has already left. A glide taking over the browser's
-// motion holds the box through whatever that motion does until the glide's own write
-// first moves it (`glideTo`).
-const holding = (box         ) => {
-  const glide = glideIn.get(box);
-  if (!glide || glide.wrote === null) return glide ?? null;
-  const moved = box.scrollTop - glide.wrote;
-  const end = box.scrollHeight - box.clientHeight;
-  const clamped = moved < 0 && Math.abs(box.scrollTop - end) <= 1;
-  return Math.abs(moved) <= 1 || clamped ? glide : null;
-};
-// What a glide holds in its box from its press to its end: the box's scroll sequence
-// (arrivals.js, `holdScroll`), and scroll anchoring off (see the header). An animation
-// holds `overflow-anchor` so the hold writes nothing to the author's markup and ends
-// with the glide.
-function holdBox(box         )                             {
-  const scroll = holdScroll(box);
-  const none = { overflowAnchor: "none" };
-  const anchoring = box.animate([none, none], {
-    duration: SCROLL_MS,
-    iterations: Infinity,
-  });
-  // Cancelling is the release, which rejects `finished`.
-  anchoring.finished.catch(() => {});
-  return (landed) => {
-    anchoring.cancel();
-    scroll(landed);
-  };
-}
-// Whether a glide of Leaf's holds `box`, though it may stand at its goal.
-export const gliding = (box         ) => holding(box) !== null;
-// Where `box` is headed: the goal of the glide holding it, else where it stands.
-export const scrollGoal = (box         ) =>
-  Math.max(0, Math.min(scrollLimit(box), holding(box)?.goal ?? box.scrollTop));
-// Read `read` with each of `boxes` that a glide is moving at its goal, as the page will
-// stand once the glides under way land, though none has (arrivals.js, `readScrolled`).
-// Only a box a glide holds is written, so no scroll the browser drives is stopped and
-// the write's events fold into those the glide sends every frame.
-export const whereGlidesLand =    (boxes                   , read         )    =>
-  readScrolled(
-    [...boxes].flatMap((box) => {
-      const goal = scrollGoal(box);
-      return holding(box) && goal !== box.scrollTop ? [[box, goal]] : [];
-    }),
-    read,
-  );
-// Whether `box` stands at its end with no glide taking it away. A glide a press has just
-// started may not have moved the box yet, since its first frame can write where the box
-// already stands. A keeper that read that box as following its end would put it back
-// there and stop the glide, and the press would do nothing.
-const followsEnd = (box         ) =>
-  atScrollEnd(box) && atScrollEnd(box, scrollGoal(box));
 // Run `then` once the scroll a key has the browser drive in `box`, as Space's and
 // PageDown's are, has ended, and say whether it waits. A step pressed while others wait
 // on the box joins them, so they run in the order pressed, and none of them runs if Leaf
@@ -658,149 +482,6 @@ export function afterBrowserScroll(box         , then            ) {
   });
   return true;
 }
-// A glide's goal as its landing and its placement now read it. Its base is where a
-// landing puts the box from the page as it stands, with its destination where layout has
-// moved it, its alignment and its band, or the offset a glide toward a distance asked
-// for; the base stays where it was while the landing no longer finds its destination.
-// The landing reads the page with the box at the base, where its own destination puts
-// it, so a nearest landing doesn't take a placement's distance for its own. A
-// placement's distance (`glideBy`), read with the box at the base, takes the goal on
-// from there; once its placement has ended it asks nothing more. The glide asks at each
-// frame and as a key lands it. Anything else that reads the goal between frames, as a
-// step pressed on does, reads the last frame's.
-function aimed(box         , glide       ) {
-  glide.goal = goalAt(box, glide.base);
-  const top = glide.aim?.();
-  if (top !== null && top !== undefined) glide.base = goalAt(box, top);
-  const from = goalAt(box, glide.base);
-  const further = glide.by ? readScrolled([[box, from]], glide.by) : 0;
-  if (further === null) glide.by = null;
-  glide.goal = goalAt(box, from + (further ?? 0));
-  return glide.goal;
-}
-// Give the glide under way in `box`, where one holds it, to the landing whose `aim` says
-// where the box now goes, as a landing takes every box that scrolls its destination
-// (readings/landing-scroll.js, `scrollIntoView`). The landing's destination is the whole goal.
-export function steerGlide(box         , aim                     ) {
-  const glide = holding(box);
-  if (!glide) return;
-  glide.aim = aim;
-  glide.by = null;
-}
-// Glide `box` on by the distance `by` reads with the box at the glide's base, read again
-// at each frame (`aimed`), as a card makes its room under or over its passage. It takes
-// the place of any placement before it in the glide under way, and with none under way
-// glides from where the box stands, where `by`, read there, asks for a move. `by`
-// returns null once its placement has ended, as when its card closes.
-export function glideBy(box         , by                     ) {
-  if (!holding(box)) {
-    const further = by();
-    if (!further) return;
-    const base = goalAt(box, box.scrollTop);
-    glideTo(box, box.scrollTop + further);
-    const started = holding(box);
-    if (started) started.base = base;
-  }
-  const glide = holding(box);
-  if (!glide) return;
-  glide.by = by;
-  aimed(box, glide);
-}
-// A glide's goal for `top`, clamped to the box and at whole pixels (`glideTo`).
-const goalAt = (box         , top        ) => {
-  const limit = scrollLimit(box);
-  return top >= limit ? limit : Math.max(0, Math.min(limit, Math.round(top)));
-};
-// The goal is clamped here, so a step pressed on at the foot banks no debt for u to press
-// back through, and an edge may be asked for as the height it cannot exceed. The goal and
-// every write are whole pixels, where the box stands, since a write within a pixel of
-// where the box stands moves nothing (arrivals.js, `setScroll`): a fractional goal would
-// leave the box on whichever pixel the glide's last frame reached, and a step back from
-// there, such as `u` after `d`, would stop a pixel short of the edge. A goal at the end
-// stays the end, which `scrollToEnd` and a glide's `end` compare with `scrollLimit`
-// exactly. Motion the
-// browser drives in the box at the press, or that the glide this replaces had yet to
-// take, is this glide's to take over, and stops where the box stands. Otherwise the
-// glide holds the box from the press, and a hand that moves it before the glide's first
-// frame wins. A glide with nothing to move or take over is none.
-//
-// Each frame covers the eased share of the way left, from where the glide last had the
-// box before the box rounded it to a pixel, so a short glide moves from its first
-// frames. Where layout has moved the box since, the glide goes on from where layout
-// left it, and still lands on time. Until a glide taking over the browser's motion has
-// moved the box, it eases from wherever that motion has taken the box, read at each
-// frame rather than at the press: Firefox's smooth scroll runs on ahead of a busy page,
-// whose next frame is the first to say where the stop left the box. A landing passes
-// `aim`, which reads where it now puts the box, and its glide heads there (`aimed`).
-export function glideTo(
-  box         ,
-  top        ,
-  aim                               = null,
-) {
-  const replaced = glideIn.get(box);
-  const takesOver = replaced ? replaced.wrote === null : browserScrolls(box);
-  const goal = goalAt(box, top);
-  if (!replaced && !takesOver && Math.abs(goal - box.scrollTop) < 0.5) return;
-  startScroll(box);
-  if (takesOver) stopWhereItStands(box);
-  if (!motionPlays()) {
-    stopGlide(box);
-    setScroll(box, { top: goal, behavior: "instant" });
-    return;
-  }
-  cancelRender(replaced?.raf);
-  const t0 = performance.now();
-  // Where the glide has the box, and how far through the glide its last frame was.
-  let at = box.scrollTop;
-  let was = 0;
-  const tick = (now        ) => {
-    const current = holding(box);
-    if (!current) {
-      stopGlide(box); // the box moved under another hand; theirs wins
-      return;
-    }
-    if (!motionPlays()) {
-      setScroll(box, { top: aimed(box, current), behavior: "instant" });
-      stopGlide(box);
-      return;
-    }
-    if (current.wrote === null) [at, was] = [box.scrollTop, 0];
-    else if (box.scrollTop !== current.wrote) at = box.scrollTop;
-    const goal = aimed(box, current);
-    // Floored as well as capped: a rAF timestamp is its frame's start, which can precede
-    // the press that scheduled the tick, and an unfloored t walks the ease out past the
-    // start — to a write the box clamps, which the next tick then read as another hand.
-    const t = Math.max(was, Math.min(1, (now - t0) / SCROLL_MS));
-    at = goal - (goal - at) * ((1 - t) / (1 - was)) ** 3;
-    was = t;
-    const from = box.scrollTop;
-    setScroll(box, { top: Math.round(at), behavior: "instant" });
-    // Where the write left the box, not what it asked for: the box clamps at its ends
-    // and snaps to pixels, and the claim the next tick tests is about the box.
-    if (current.wrote !== null || box.scrollTop !== from) current.wrote = box.scrollTop;
-    if (t < 1) current.raf = nextFrame(tick);
-    else stopGlide(box, box.scrollTop === from);
-  };
-  glideIn.set(box, {
-    goal,
-    base: goal,
-    end: goal === scrollLimit(box),
-    wrote: takesOver ? null : box.scrollTop,
-    aim,
-    by: null,
-    raf: nextFrame(tick),
-    release: replaced?.release ?? holdBox(box),
-    // While it runs, a wheel, a touch, or a press the browser scrolls for, aimed at the
-    // box, stops it. A key is the keyboard controller's to stand a glide down for
-    // (`landForKey`).
-    hearing:
-      replaced?.hearing ??
-      onUserInput((event) => {
-        if (event instanceof KeyboardEvent || !aimsScroll(event)) return;
-        if (event.composedPath().includes(box)) stopGlide(box);
-      }),
-  });
-}
 
 // Watch the size of a box and of each child it holds, as children come and go: what
 // changes a scroller's room, its end or what it holds.
@@ -810,7 +491,7 @@ function watchHeld(
 )             {
   const observer = sizeObserver(changed);
   observer.observe(box);
-  for (const child of box.children) observer.observe(child);
+  for (const child of builtIn(box, "children")) observer.observe(child);
   const children = new MutationObserver((records) => {
     for (const { addedNodes, removedNodes } of records) {
       for (const node of addedNodes)
@@ -899,14 +580,8 @@ export function keepFoot(box             )             {
 // scrolled back keeps their offset. Whether the reader stands at the end is read at each
 // scroll, against the end as the box stood after its last change, since by the time a
 // change is seen its end has already moved past them, and a scroll whose event arrives
-// between the change and its size reading reached the end the reader saw. A box moved
-// back from where that reading stood it, or headed back by a glide that has yet to move
-// it, as a press of u starts one up a log a stream feeds, stays where it was sent: a
-// keeper that read only the box's offset put that log back at its end and stopped the
-// glide, so the press did nothing. A glide headed to the end stands the reader there
-// from its start, as a thread's glide to follow an answer does (records/thread/answers.js,
-// `fit`): read from the offset, a picture loading under the glide left the
-// reader short of the new end. A wheel or key heading the box up, or across a log's
+// between the change and its size reading reached the end the reader saw.
+// A wheel, finger or key heading the box up, or across a log's
 // long lines, takes it from the keeper at the input (`readerScroll`): the browser applies
 // that scroll a frame or more later, Firefox each wheel's and key's, and the keeper's
 // write of the end in between cancelled every one, a horizontal wheel's too. So the
@@ -922,7 +597,10 @@ export function keepFoot(box             )             {
 // or, where layout carried it up with entries a log lost, from its end. A reader
 // heading down still stands at the end, and the keeper's write takes them where they
 // were going, so a log a reader wheels down at its end keeps following its entries
-// through the wheel. Layout may carry the box the other way in the change itself, as
+// through the wheel. During a glide of Leaf's own, the reader stands at the end if the
+// glide is headed there (arrivals.js, `glideGoal`): an entry drawn before `u` has moved
+// the box doesn't take them back, and one drawn while `d` takes them to the end brings
+// them to the new one. Layout may carry the box the other way in the change itself, as
 // Chromium's scroll anchoring did by 58px as a shorter window shrank a card's
 // transcript, and that reader still stands at the end. A box the browser doesn't draw,
 // as in a hidden tab or a shut disclosure, is read only once it is drawn again: its
@@ -942,7 +620,7 @@ export function keepFoot(box             )             {
 // anything drawn at the end is. Whenever the end moves
 // under a reader who stood at it, the box first asks `yields`, with how it stood before
 // the change (its scroll height and end), whether another placer places this end, as
-// the thread places an answer to the user's turn (thread-card.js, `placesEnd`); a
+// the thread places an answer to the user's turn (answers.js, `placesEnd`); a
 // bounded log has none. It asks even where layout has already carried the reader to the
 // new end, as Chromium's scroll anchoring does when the node it holds still stands
 // below the growth, such as the end of an answer whose picture loads.
@@ -964,20 +642,19 @@ export function followEnd(
   let stood                                                     = null;
   const stand = ({ extent, limit }           ) => {
     const top = box.scrollTop;
-    const goal = holding(box)?.goal ?? top;
-    stood = { top, extent, limit, end: limit - goal <= SCROLL_SLACK };
+    stood = { top, extent, limit, end: limit - top <= SCROLL_SLACK };
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
   // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
   // would stand its reader at an end of zero and send them to the end when the panel
   // shows again.
   const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
-  // Whether the reader stands at the end where the last reading found them, neither
-  // moved back since, before that scroll's event, nor headed back by a glide.
+  // The reader may have moved back before the next scroll event.
   const atStoodEnd = () => {
-    if (!stood?.end) return false;
-    const back = stood.top - SCROLL_SLACK;
-    return box.scrollTop >= back && (holding(box)?.goal ?? box.scrollTop) >= back;
+    if (!stood) return false;
+    const goal = glideGoal(box);
+    if (goal !== null) return goal >= stood.limit - SCROLL_SLACK;
+    return stood.end && box.scrollTop >= stood.top - SCROLL_SLACK;
   };
   // Whether the reader's input heads the box up or across (`readerScroll`).
   const leaving = () => (readerScroll(box)?.heads ?? "down") !== "down";
@@ -1074,6 +751,6 @@ export function followEnd(
       box.removeEventListener("scroll", scrolled);
     },
     check,
-    standsAtEnd: () => !leaving() && (atStoodEnd() || followsEnd(box)),
+    standsAtEnd: () => !leaving() && (atStoodEnd() || atScrollEnd(box)),
   };
 }

@@ -16,6 +16,7 @@ from interact_support import STATED_TIMEOUT
 
 from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
+from leaf.agents import codex_dialog as codex_dialog_model
 from leaf.base import sessions as sessions_model
 
 
@@ -36,6 +37,32 @@ def test_a_request_waits_for_its_answer_however_long_it_takes():
 
     answer = app_server_model.app_server_request(Slow(), "thread/resume", 1, {})
     assert answer == {"thread": {"id": "codex-thread"}}
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"thread": {"status": "active"}}])
+def test_a_shared_server_that_answers_badly_says_no_dialog_is_open(
+    monkeypatch, app_server, socket_dir, answer
+):
+    """A Codex task's adapter asks the server Codex's terminals share about a dialog
+    between delivering the user's comments, so a server that never answers, or answers
+    in a shape Leaf doesn't know, neither holds the adapter nor ends it."""
+
+    def handle(socket):
+        for raw in socket:
+            request = json.loads(raw)
+            if request["method"] == "initialize":
+                socket.send(json.dumps({"id": request["id"], "result": {}}))
+            elif "id" in request and answer is not None:
+                socket.send(json.dumps({"id": request["id"], "result": answer}))
+
+    control = socket_dir / "app-server-control"
+    control.mkdir()
+    app_server(handle, control / "app-server-control.sock")
+    monkeypatch.setenv("CODEX_HOME", str(socket_dir))
+    monkeypatch.setattr(codex_dialog_model, "SILENCE_S", 0.2 if answer is None else 5)
+    dialog = codex_dialog_model.CodexDialog("codex-thread")
+    assert dialog.shown() is False
+    dialog.close()
 
 
 @pytest.mark.parametrize(
@@ -176,7 +203,7 @@ def test_provider_start_accepts_its_own_synchronous_prompt(claimed):
     assert sessions_model.start_session_turn("s1", "returned-turn", expected) is None
 
 
-def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
+def test_a_delivery_start_a_newer_session_epoch_overtakes_names_no_turn(claimed):
     """A delivery's start adopts the turn App Server names against the session
     epoch read just before the request. A new generation that opens a turn of the
     same id while the request is out keeps its record, and the start reports that
@@ -196,9 +223,7 @@ def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
         lambda method, params: send(method, params, overtaken=False), "s1", payload
     )
     assert admitted["turn"] == "same-turn"
-    with pytest.raises(
-        codex_model.AppServerDeliveryUncertain, match="newer session epoch"
-    ):
+    with pytest.raises(RuntimeError, match="newer session epoch"):
         codex_model.start_app_server_delivery(
             lambda method, params: send(method, params, overtaken=True), "s1", payload
         )

@@ -5,7 +5,7 @@
    this test closes and mounts the root again. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 import { settled } from "./keyboard-host.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
@@ -118,11 +118,13 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
     const memoMap = Layer.makeMemoMapUnsafe();
     const core = buildDocumentBaseLayer(document, coreServicesLayer, scope, memoMap);
     return mountDocument(
-      app.overlay.chrome.pipe(
+      Layer.merge(app.overlay.chrome, app.panel).pipe(
         Layer.provideMerge(app.layer),
         Layer.provideMerge(Layer.succeedContext(core)),
       ),
       unframed,
+      Effect.void,
+      Layer.empty,
       scope,
       memoMap,
     );
@@ -150,7 +152,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   await settled();
   // The owners' keys and rows go with the scope, and so do listeners the root added. The
   // page field's row is its module's, offered while the keyboard's last reading names
-  // its command (panel/field-controller.js).
+  // its command (panel/field.js).
   assert.deepEqual(commands(), commandsBefore);
   assert.deepEqual(
     rows().filter((key) => key !== "command:comment.page"),

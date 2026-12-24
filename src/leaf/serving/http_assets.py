@@ -15,10 +15,9 @@ from pathlib import Path
 from starlette.datastructures import URL
 from starlette.responses import FileResponse, Response
 
-from leaf.base.files import revision_num
-from leaf.base.locations import path_is_within
+from leaf.base.locations import canonical_path, path_is_within
 from leaf.base.page_memory import memo, once
-from leaf.base.schema import BINARY_TYPES, CONTENT_TYPES
+from leaf.base.schema import CONTENT_TYPES
 from leaf.base.state import page_key, state_home
 from leaf.serving.revision_delivery import (
     Delivery,
@@ -47,35 +46,6 @@ from leaf.source.runtime_selection import (
 IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 
 
-def scope_page_urls(value, page_root: str):
-    """Address a state response's documents at a page root.
-
-    A response carries revision and version addresses in their canonical,
-    root-relative form; beneath a prefix they answer at the page root, as the live
-    page's media does. A
-    message's media is the browser's to address as it renders the message
-    (`scopedMediaUrl` in records/page-markdown.js and records/thread/messages.js), since only its
-    rendering tells a reference from words that spell one.
-    """
-    if not page_root:
-        return value
-    if isinstance(value, list):
-        return [scope_page_urls(item, page_root) for item in value]
-    if not isinstance(value, dict):
-        return value
-    scoped = {}
-    for key, item in value.items():
-        if (
-            key == "url"
-            and isinstance(item, str)
-            and item.startswith(("/versions/", "/revisions/"))
-        ):
-            scoped[key] = page_root.rstrip("/") + item
-        else:
-            scoped[key] = scope_page_urls(item, page_root)
-    return scoped
-
-
 def assets_path(identity: str) -> str:
     """The path, below the page root, under which a page server answers the resources
     a revision's documents run. It is named by the identity of every byte served
@@ -97,14 +67,14 @@ class _Executions:
     (`addressed_execution`)."""
 
     def __init__(self) -> None:
-        self.revisions: dict[str, str] = {}
+        self.revisions: dict[str, int] = {}
         self.searched: dict = {}
 
 
 def execution_for_revision(page_dir: Path, source: PageSource, revision: int) -> str:
     """The identity `revision` executes under here, memoized for `addressed_execution`."""
     identity = execution_identity(source.artifact(revision))
-    memo(page_dir, _Executions).revisions[identity] = source.revision_names[revision]
+    memo(page_dir, _Executions).revisions[identity] = revision
     return identity
 
 
@@ -123,10 +93,8 @@ def addressed_execution(
     so an address no revision answers costs one search in this process."""
     held = memo(page_dir, _Executions)
     names = source.revision_names
-    if (
-        (known := held.revisions.get(identity)) is not None
-        and names.get(revision := revision_num(known)) == known
-        and (executed := named_execution(source.artifact(revision), identity))
+    if (revision := held.revisions.get(identity)) is not None and (
+        executed := named_execution(source.artifact(revision), identity)
     ):
         return executed
     for revision in sorted(names, reverse=True):
@@ -152,6 +120,7 @@ def page_delivery(
     share_url: str | None = None,
     probe: str | None = None,
     runtime_identity: str | None = None,
+    marks: Mapping[str, str] | None = None,
 ) -> Delivery:
     """How an HTTP host delivers a page's document: supervised before anything loads.
 
@@ -160,7 +129,7 @@ def page_delivery(
     bootstrap with its server incarnation probe, so historical
     sources inherit the current delivery boundary without carrying delivery markup
     themselves. A keyed top-level page declares its share address here, including
-    on a bare-URL reload. Disposable samples and public website documents have no
+    on a keyless reload. Disposable samples and public website documents have no
     such address. The website's build delivers published documents the same way
     (`leaf_website.live_shell`).
 
@@ -172,7 +141,7 @@ def page_delivery(
     document with (`runtime_selection`), which the tab holds every answer to.
     """
     assets = asset_root if asset_root is not None else page_root
-    address = DeliveryAddress(page_root, assets)
+    address = DeliveryAddress(page_root, assets, marks or {})
     runtime = runtime_settings(
         resources["/runtime/bootstrap.js"].data.decode(),
         layer=layer_id,
@@ -198,6 +167,19 @@ def page_delivery(
     )
 
 
+def page_scope(page_dir: Path) -> str:
+    """Which page a document of a server without a release is. The local server serves
+    its one page on a port that another page's server takes once this one stops, so
+    the page directory names it. What the browser keeps for the page is kept
+    under this name (prepaint.js): by the address alone, Threads listed a draft typed on
+    another page a month before. The tab's requests bring it back (`Leaf-Page`), so a
+    server refuses a tab of the page its port served before
+    (`http.PageEndpoint._answer`).
+
+    A page made again in a deleted page's directory takes its name."""
+    return f"{page_key(page_dir)[:16]}/"
+
+
 def document_delivery(
     artifact: RevisionArtifact,
     *,
@@ -220,6 +202,7 @@ def document_delivery(
         asset_root=asset_root,
         probe=(page_root.rstrip("/") + "/registry.json" if release is None else None),
         runtime_identity=serving_runtime().identity if release is None else None,
+        marks=artifact.marks,
         share_url=(
             str(
                 request_url.replace(
@@ -232,12 +215,8 @@ def document_delivery(
     )
     if release is not None:
         return delivery
-    # Which page the document is, as the prefix of what the browser keeps for it
-    # (prepaint.js). A release's path names its page under its host. The local
-    # server serves its one page at the root of a port that another page's server
-    # takes once this one stops, so the page directory names it: by the address
-    # alone, Threads listed a draft typed on another page a month before.
-    scope = f"{page_key(page_dir)[:16]}{page_root}/"
+    # A release's path names its page under its host (prepaint.js).
+    scope = page_scope(page_dir)
     # The drafts the user is writing arrive with the document, so a box opens on
     # its words before any look (`runtime/records/drafts.js`). A release's document may be
     # the edge's, which its visitors share, so there they arrive with the first look.
@@ -249,6 +228,8 @@ def document_delivery(
     return replace(
         delivery,
         head=delivery.head + drafts,
+        # The reload that brings a new version (runtime/features/version.js).
+        holds_previous_page="_leaf-revision" in request_url.query,
         html_attributes={**delivery.html_attributes, "data-lf-page-scope": scope},
     )
 
@@ -258,13 +239,16 @@ def resource_response(resource: Resource) -> Response:
 
     An in-memory preview capture is already materialized and answers in full;
     HTTP permits ignoring Range. No second range parser lives beside Starlette's.
+    Starlette also names the encoding of a `text/` type. A script opened by itself
+    needs it named too, and any other type goes without: a browser compiles WebAssembly
+    as it arrives only where its type has no parameter.
     """
     ctype = resource.mime
-    if ctype not in BINARY_TYPES:
+    if ctype == "application/javascript":
         ctype += "; charset=utf-8"
     if isinstance(resource.content, Path):
         return FileResponse(resource.content, media_type=ctype)
-    return Response(resource.content, status_code=200, headers={"Content-Type": ctype})
+    return Response(resource.content, media_type=ctype)
 
 
 def compose_served_document(
@@ -319,15 +303,22 @@ def serve_file_beside(
     file the user can this way, through the page's key, so a sample's capability
     and the website's container answer none. The maintainer chose to state that
     reach (extending-leaf.md, "Coordination and server commands") over bounding it at the
-    repository holding the bound file, which one more check would do. Leaf's own
+    repository holding the bound file, which one more check would do. A file bound
+    from the page's own directory reaches only that directory, since the page's record
+    of it is the page author's to write (`file_bindings.py`). Leaf's own
     state stays unread, since it holds each page's connection credentials, which a
     page's scripts never receive (http_connections.py). Text answers as plain
     text, so a linked file shows rather than downloads, and every answer is
     sandboxed, so an SVG a README names, opened on its own, runs no script as the
     page."""
     bound = bound_paths(page_dir).get(binding) if keyed else None
-    file = bound.parent / name if bound else None
-    if file is None or not file.is_file() or path_is_within(file, state_home()):
+    if bound is None:
+        return None
+    file = bound.parent / name
+    if not file.is_file() or path_is_within(file, state_home()):
+        return None
+    own = bound.is_relative_to(canonical_path(page_dir))
+    if own and not path_is_within(file, page_dir):
         return None
     media = (
         CONTENT_TYPES.get(file.suffix.lower())

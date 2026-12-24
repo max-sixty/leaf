@@ -6,9 +6,10 @@
    over HTTP from the served page, as `/runtime/widget-api.js`. What only the render
    check's probes read belongs in check-api.js instead.
 
-   Every export is supported for independent and bundled packages alike; the
-   references/extending-leaf.md files document each one. Kernel widgets import private
-   capabilities from their owners rather than lending them through this surface.
+   Every export is supported for independent and bundled packages alike, and
+   references/extending-leaf.md sends their authors here: the comment beside an export,
+   or its owner's, says what it does. Kernel widgets import private capabilities from
+   their owners rather than lending them through this surface.
 
    Shared web code that reaches none of Leaf's is no part of this surface: it is the
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
@@ -63,8 +64,10 @@ export { langForPath } from "./state/registry.js";
 // It waits for a navigation under way, and writes nothing where nothing would change.
 export { replaceEntry } from "./records/history.js";
 
-// `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
-// `sourceById(get, id, scope)` and `readPageSource(get)` instead.
+// `elementById(get, address, from)`: the element an address names on the page as it
+// stands, including one only the page draws, which has no Source. A widget that follows
+// what holds an id reads the Source with `sourceById(get, id, scope)` and
+// `readPageSource(get)`.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";

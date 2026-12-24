@@ -60,7 +60,8 @@ export function caretProbe(
         // A replacement spans source. A widget beside it, like the picture after
         // its Markdown, can also disappear on typing and rewrap the words.
         (val.point && (from !== to || "widget" in spec)) ||
-        /\blf-md-(unseen|mark)\b/.test(spec.class ?? "") ||
+        // The first word after a fence's marks is its code, drawn below its padding.
+        /\blf-md-(unseen|mark|code-pad-start)\b/.test(spec.class ?? "") ||
         spec.attributes?.part === "lf-external-mark"
       ) {
         out.push(
@@ -122,6 +123,24 @@ export function caretProbe(
     // character, not past the caret, since the word the caret stands in grows with
     // the letter and wraps whole when it no longer fits.
     const rowEnd = view.coordsAtPos(view.moveToLineBoundary(sel, true).head, -1);
+    // Where a line wraps, one offset ends a row and starts the next. End leaves the
+    // caret at the row's end, as a textarea's does, and a letter typed there joins the
+    // word that starts the next row.
+    const end = view.coordsAtPos(sel.head, -1);
+    const next = view.coordsAtPos(sel.head, 1);
+    const nextRow =
+      end &&
+      next &&
+      next.top >= end.bottom - 2 &&
+      coords.top < end.bottom &&
+      coords.bottom > end.top &&
+      Math.abs(coords.left - end.left) <= 1.5
+        ? {
+            left: next.left - box.left,
+            top: next.top - box.top,
+            bottom: next.bottom - box.top,
+          }
+        : null;
     const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
     // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
     view.dispatch({ annotations: isolateHistory.of("full") });
@@ -133,6 +152,7 @@ export function caretProbe(
       left: coords.left - box.left,
       top: coords.top - box.top,
       bottom: coords.bottom - box.top,
+      nextRow,
       prevWidth: prev?.width ?? null,
       roomRight: content.right - Math.max(coords.left, rowEnd?.right ?? coords.left),
       blankLine: !line.text.trim(),
@@ -207,7 +227,7 @@ export function drawnGlyphs(draft             ) {
     const words = body?.dataset.lfSourceWords;
     if (!body || words === undefined) throw new Error("the draft draws no saved words");
     root = body;
-    source = (node, at) => markdownSourceOffset(body, words, node, at, false);
+    source = (node, at) => markdownSourceOffset(body, words, node, at);
   }
   const glyphs                                                             = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

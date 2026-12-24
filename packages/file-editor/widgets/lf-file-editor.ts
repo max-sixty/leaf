@@ -1,4 +1,4 @@
-/* The explicitly bound UTF-8 files `binding` names, one open at a time. Their
+/* The explicitly bound UTF-8 files `source` names, one open at a time. Their
  * authoritative bytes live on disk, outside Leaf's event log; this owner keeps only
  * each file's editing buffer, acknowledged file revision and recoverable tab-local
  * draft. CodeMirror owns editing mechanics.
@@ -102,7 +102,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  asReadingRegion,
   Busy,
   defineWidget,
   type DrawnKeys,
@@ -138,7 +137,7 @@ const Failure = Schema.Struct({
   message: Schema.String,
   replace: Schema.Boolean,
 });
-const ReturnFrom = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
+const StatusControl = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
 const Request = Schema.Struct({
   id: Schema.Number,
   kind: Schema.Literals(["read", "save"]),
@@ -146,7 +145,6 @@ const Request = Schema.Struct({
   lost: Schema.NullOr(Schema.String),
   owedBefore: Schema.Boolean,
   generation: Schema.Number,
-  returnFrom: ReturnFrom,
 });
 
 // The buffer is exposed here as words for request decisions. CodeMirror is the
@@ -177,7 +175,6 @@ const Adoption = Schema.Struct({
 type OpenFile = typeof OpenFile.Type;
 type Snapshot = typeof Snapshot.Type;
 type Request = typeof Request.Type;
-type ReturnFrom = typeof ReturnFrom.Type;
 const Props = Schema.Struct({
   id: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
@@ -203,7 +200,7 @@ const Model = Schema.Struct({
   heldText: Schema.NullOr(Schema.String),
   returned: Schema.NullOr(Schema.Number),
   // The status control focus stands on, as its own focus events tell.
-  on: ReturnFrom,
+  on: StatusControl,
   visible: Schema.NullOr(Schema.Boolean),
   menuOpen: Schema.Boolean,
   choice: Schema.Number,
@@ -222,7 +219,7 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   Read: { binding: Schema.String, current: Snapshot },
   Saved: { binding: Schema.String, saved: SaveResult },
   RequestFailed: { binding: Schema.String, message: Schema.String },
-  FocusedStatus: { on: ReturnFrom },
+  FocusedStatus: { on: StatusControl },
   LeftStatus: {},
   Waited: { binding: Schema.String, id: Schema.Number },
   MenuChanged: { open: Schema.Boolean },
@@ -415,11 +412,9 @@ function begin(
   kind: Request["kind"],
   {
     replace = false,
-    returnFrom = null,
     retry = false,
   }: {
     replace?: boolean;
-    returnFrom?: ReturnFrom;
     retry?: boolean;
   } = {},
 ): { model: Model; commands: FileCommand[] } {
@@ -450,7 +445,6 @@ function begin(
     lost: file.sent,
     owedBefore: file.owed,
     generation: file.generation,
-    returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
   const commands: FileCommand[] =
@@ -462,7 +456,7 @@ function begin(
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
 }
 
-function retry($: Update, returnFrom: ReturnFrom) {
+function retry($: Update) {
   const file = $.model.open;
   const replace = file.failure?.replace === true;
   // Read to settle a lost save before replacing its submitted words with a second send.
@@ -475,7 +469,6 @@ function retry($: Update, returnFrom: ReturnFrom) {
   const next = begin($.model, file, $.props, kind, {
     retry: true,
     replace,
-    returnFrom,
   });
   return $.set(next.model).run(
     ...next.commands,
@@ -491,6 +484,12 @@ function merge(file: OpenFile, current: Snapshot): OpenFile {
   const text = file.base && mergeFileText(file.base.text, file.text, current.text);
   return text === null ? { ...file, latest: current } : adopt(file, current, text);
 }
+
+// Whether settling `file` as `settled` hides the status control `on` names.
+const hides = (file: OpenFile, settled: OpenFile, on: Model["on"]) =>
+  on === "retry"
+    ? Boolean(file.failure && !file.latest) && !(settled.failure && !settled.latest)
+    : on === "conflict" && Boolean(file.latest) && !settled.latest;
 
 // Arrange the next request only after settling the old one. The revision of a
 // receipt is the submitted snapshot's, even if the reader has typed newer words.
@@ -553,17 +552,14 @@ function ended(
       ...updated,
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
-      // Where focus still stands on the status control the request came from, as the
-      // reply arrives and before its draw can hide the control, the user goes back to
-      // the editor.
-      returned:
-        file.request?.returnFrom &&
-        file.request.returnFrom === model.on &&
-        (file.request.returnFrom === "retry"
-          ? !settled.failure || Boolean(settled.latest)
-          : !settled.latest)
-          ? file.request.id
-          : model.returned,
+      // Where focus still stands on a status control as a reply arrives whose draw
+      // hides it, the user goes back to the editor, whichever request the reply
+      // answers: a read the file's return started hides Retry as surely as the one a
+      // press sent.
+      ...(hides(file, settled, model.on) && {
+        returned: file.request?.id ?? model.returned,
+        on: null,
+      }),
     };
   }
   // An owed read has priority over another save, provided the draft isn't held by
@@ -739,14 +735,14 @@ export const FileEditor = Html.component({
       );
     },
     SavePressed: ($) => {
-      if ($.model.open.failure) return retry($, null);
+      if ($.model.open.failure) return retry($);
       const next = begin($.model, $.model.open, $.props, "save");
       return $.set(next.model).run(
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),
       );
     },
-    RetryPressed: ($) => retry($, "retry"),
+    RetryPressed: ($) => retry($),
     FocusedStatus: ($, { on }) => $.evolve({ on }),
     LeftStatus: ($) => $.run(LeaveStatus.make({})),
     FileChanged: ($, { binding }) => {
@@ -906,7 +902,6 @@ export const FileEditor = Html.component({
       const next = begin($.model, $.model.open, $.props, "save", {
         retry: true,
         replace: true,
-        returnFrom: "conflict",
       });
       return $.set(next.model).run(
         CloseChoices.make({ restore: true }),
@@ -1053,7 +1048,7 @@ const CompareVersions = Mount.make(
         filename,
         readOnly: true,
         label: "Compare versions",
-        description: "Read only. Removed text is on disk. Added text is the draft.",
+        description: "Read only. Removed: on disk. Added: draft.",
       });
       yield* Effect.addFinalizer(() => Effect.sync(editor.destroy));
       yield* Stream.runForEach(changes, (next) =>
@@ -1088,6 +1083,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
+  const folders = name.slice(0, name.lastIndexOf("/") + 1);
   const retryable = Boolean(failure && !latest && writable);
   const status = latest
     ? ""
@@ -1159,9 +1155,14 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
         h.div.class("lf-file-editor-head").children(
           h.span
             .class("lf-file-editor-name")
-            .pipe(asReadingRegion({ name: "" }))
             .attr("data-lf-said", "")
-            .children(name),
+            .children(
+              folders &&
+                h.span
+                  .class("lf-file-editor-folders")
+                  .children(folders.split(/(?<=\/)/).flatMap((part) => [part, h.wbr])),
+              h.span.children(name.slice(folders.length)),
+            ),
           h.span
             .attrs(offerAttributes("span", "lf-file-editor-status"))
             .attr("title", failure?.message)
@@ -1271,7 +1272,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .children(
             h.p
               .class("lf-file-editor-legend")
-              .children("Removed text is on disk. Added text is the draft."),
+              .children("Removed: on disk · Added: draft"),
             comparing &&
               latest &&
               h.div
@@ -1327,7 +1328,7 @@ const FileEditorHost = Html.component({
   reads: {
     bound: {
       provider: BoundFiles,
-      select: (_model, props) => props.attrs?.binding ?? "",
+      select: (_model, props) => props.attrs?.source ?? "",
     },
   },
 }).make({

@@ -7,7 +7,7 @@ import { scrollIntoView } from "/runtime/widget-api.js";
 /** Bring `target` clear of the panel as a Tab's arrival does, moving nothing where the
  *  user already sees it. */
 export function landOn(target: Element): void {
-  scrollIntoView(target, { block: "nearest", behavior: "instant" });
+  scrollIntoView(target, { block: "nearest" });
 }
 
 /** The band the page lands a target in (dom/geometry.ts, `landingBand`), by its top

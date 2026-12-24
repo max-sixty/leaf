@@ -2,6 +2,7 @@
 reply editor's growth, and what a sent or arriving turn leaves in view."""
 
 import base64
+import re
 from io import BytesIO
 from itertools import pairwise
 
@@ -54,7 +55,7 @@ from browser.margin import (
     open_long_thread,
     send_anchored_comment,
 )
-from browser.threads import append_agent_reply
+from browser.threads import THREAD_BARS_TAKE_ROOM, append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, devtools, text_field
@@ -331,7 +332,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    margin_card.fail_draft(reply, "That writing place is unavailable")
+    margin_card.fail_draft(reply, "Draft kept; can't be edited here")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -760,6 +761,77 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
         expect(preview.locator(".lf-thread-news:visible")).to_have_count(0)
     rendered(page)
     assert preview.evaluate(REPLY_BOX) == pytest.approx(typed, abs=0.5)
+
+
+def test_the_answer_to_a_comment_sent_low_in_the_window_shows_whole(browser, serve):
+    """The agent's progress and then its answer show whole as each lands in the card of
+    a comment on words low in the window, with no room beside them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A comment low in the window",
+                '<div style="height: 60vh"></div>'
+                '<p id="low">Sizes marked with a tilde are estimated from mass.</p>'
+                '<div style="height: 200vh"></div>',
+            )
+        ),
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1024, 768)
+    page.locator("#low").click(modifiers=["Alt"], position={"x": 40, "y": 8})
+    page.keyboard.insert_text(
+        "What does the tilde mean here? If these sizes are guessed from mass, say so "
+        "on the page and let me filter to only the measured ones."
+    )
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
+    rendered(page)
+    root = card.locator(".lf-page-thread").get_attribute("data-lf-thread")
+    transcript = card.locator(".lf-thread-transcript")
+
+    def shows_whole(words):
+        # The agent's progress draws as the thread's working message, its answer as
+        # a message (transcript.js).
+        message = transcript.locator(".lf-msg, .lf-thread-working", has_text=words)
+        expect(message).to_be_visible()
+        rendered(page)
+        expect(card.locator(".lf-new-reply")).to_have_count(0)
+        shown, room = message.bounding_box(), transcript.bounding_box()
+        assert room["y"] - 0.5 <= shown["y"], (room, shown)
+        assert shown["y"] + shown["height"] <= room["y"] + room["height"] + 0.5, (
+            room,
+            shown,
+        )
+        assert room["y"] + room["height"] <= 768, room
+
+    reply = {"kind": "reply", "author": "agent", "agent": "Claude", "parent": root}
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            **reply,
+            "revision": 1,
+            "ephemeral": True,
+            "text": "Checking how the sizes were estimated and where the page says so.",
+        },
+    )
+    told(page)
+    shows_whole("Checking how the sizes")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            **reply,
+            "revision": 1,
+            "responds": root,
+            "text": "The tilde marks a size estimated from mass using the relation the "
+            "page describes. I said so beside the Size filter; the page has no "
+            "measured-only filter yet, so its Size filter still includes estimates.",
+        },
+    )
+    told(page)
+    shows_whole("The tilde marks a size")
 
 
 def test_news_under_a_card_s_words_waits_once_the_user_begins_in_its_reply_box(
@@ -1437,7 +1509,7 @@ def test_a_card_at_its_end_follows_its_last_turn_as_it_grows(browser, serve):
     holding(page, held, 1, "the answer's picture")
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
-    picture = transcript.locator('img[src="/media/051bee487bfb5d13.png"]')
+    picture = transcript.locator('img[src$="/media/051bee487bfb5d13.png"]')
     before = picture.evaluate("image => image.getBoundingClientRect().height")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     held[0].fulfill(body=pixels, content_type="image/png")
@@ -1734,23 +1806,6 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before
 
 
-# macOS draws the transcript's scrollbar as an overlay, which takes no room; a styled
-# one takes room on every host, as Linux and Windows, or macOS with a mouse, draw it.
-# Chromium styles a bar with `::-webkit-scrollbar` only once the standard properties
-# are unset. The sheet unsets them a type selector's weight above Leaf's thin bar, so a
-# rule Leaf states on the transcript's own state, such as hiding its bar, still wins.
-TRANSCRIPT_BAR_TAKES_ROOM = """(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`
-    .lf-margin-thread .lf-thread-transcript:not(a) {
-      scrollbar-width: auto;
-      scrollbar-color: auto;
-    }
-    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar { width: 11px; }`);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})()"""
-
-
 # Where the transcript's words stand against its scrollbar, and how far it scrolls
 # sideways.
 CLEARANCE = """list => {
@@ -1774,7 +1829,7 @@ def opened_transcript(browser, serve, events):
     page = open_page(
         browser,
         serve(LONG_THREAD_PAGE, events=events),
-        init_script=TRANSCRIPT_BAR_TAKES_ROOM,
+        init_script=THREAD_BARS_TAKE_ROOM,
     )
     resized(page, 1440, 900)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
@@ -2892,9 +2947,9 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
 def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, serve):
     """A card that opens on a reply too long to show whole leaves it unread, so Next
     unread stands on its head line, drawn by the thread as in the floating panel's view
-    (thread-card.js, `settled`). A press on it, or a key, lands on that reply; once
-    every reply reads a card draws nothing for it, since nothing on its line moves for
-    the press."""
+    (records/thread/card.js, `hasUnread`). A press on it, or a key, lands on that reply;
+    once every reply reads a card draws nothing for it, since nothing on its line moves
+    for the press."""
     short_reply = {
         **LONG_THREAD[1],
         "text": "Landed: the first two now close to the page.",
@@ -3000,7 +3055,7 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
 ):
     """A reader at the card's end who wheels up its transcript as the answer to their
     turn arrives goes where the wheel takes them, New reply standing for the answer
-    (thread-card.js, `#fitAnswer`). Firefox applies the wheel's scroll a frame or more
+    (records/thread/answers.js). Firefox applies the wheel's scroll a frame or more
     after the wheel, and the answer's placement, reading the reader at the end in
     between, moved their turn into sight and cancelled the wheel."""
     page, preview, transcript = open_long_thread(request.getfixturevalue(engine), serve)
@@ -3193,13 +3248,8 @@ def test_an_answer_a_card_followed_says_new_reply_once_its_picture_outgrows_it(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_grows(
-    engine, request, serve
-):
-    """A reader at the card's end whose answer arrives too long to show with their turn
-    has the card glide their turn into sight above New reply (thread-card.js,
-    `#fitAnswer`), and the turn stands there though a message above it grows 150px as
-    the card glides."""
+def test_a_turn_stays_above_new_reply_as_the_transcript_grows(engine, request, serve):
+    """A long answer leaves the user's turn visible as a message above it grows."""
     page, preview, transcript = open_long_thread(request.getfixturevalue(engine), serve)
     page.emulate_media(reduced_motion="no-preference")
     press = preview.locator(".lf-new-reply")
@@ -3209,8 +3259,7 @@ def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_gro
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
-    # The first message grows in the task that sets the glide off, after New reply
-    # joins the card.
+    # Grow the first message as New reply joins the card.
     transcript.evaluate(
         """list => new MutationObserver((records, observer) => {
           if (!list.closest('.lf-margin-preview').querySelector('.lf-new-reply'))
@@ -3270,7 +3319,7 @@ def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, s
     # loads.
     page.evaluate(
         """picture => {
-          const image = document.querySelector(`.lf-margin-preview img[src="${picture}"]`);
+          const image = document.querySelector(`.lf-margin-preview img[src$="${picture}"]`);
           const loaded = new Promise(resolve =>
             image.addEventListener('load', resolve, {once: true}));
           const own = Response.prototype.text;
@@ -3430,9 +3479,10 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
             leaf_page(
                 "Above card reply",
                 '<div style="height: 1000px"></div>'
-                '<section id="low"><h2>Near the foot</h2>'
+                '<section id="low" style="scroll-margin-bottom: 90px">'
+                "<h2>Near the foot</h2>"
                 "<p>A card on this block stands above it so it stays in view.</p>"
-                "</section>",
+                '</section><div style="height: 300px"></div>',
             ),
         ),
     )

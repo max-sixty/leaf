@@ -18,15 +18,16 @@
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside it. Both kinds of bar stand in one lane, clear of the
-   ring and reference contours Leaf draws round the block and round the boxes about it
-   (`barLeft`), so none of the user's marks there touches a bar; where the agent works on a block that has already changed, its bar
-   covers the change's until the work ends, and the Change entry still names the
-   change. The user chose the lane over bars nearer the block, which ran into the user's
+   in the change's muted ink beside the words it holds itself. Both kinds of bar stand in
+   one lane, clear of the ring and reference contours Leaf draws round the block and
+   round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
+   where the agent works on a block that has already changed, its bar covers the change's
+   until the work ends, and the Change entry still names the change. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change's mark is an annotation, so hiding
+   a change's new side reaches zero. A change in a closed `details` puts its bar beside
+   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
    annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
    Change entry opens which words went and came. The user chose the bar
    over a wash of the block's own background, which hid whatever the block shades
@@ -37,7 +38,7 @@
    describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
-   (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
+   (margin-projection.js, `trace`), wears the trace a comment's entry draws
    round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
    all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an
@@ -91,7 +92,6 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
-import { objectIds } from "../base/ids.js";
 import {
   CHANGE_CARD,
   changeRedline,
@@ -101,18 +101,18 @@ import {
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { gapHolder } from "./version-comparison.js";
+import { changeKey, elementKey, gapHolder, ownRange } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
+import { stepping } from "../records/current-target.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
-import { scrollBehavior } from "../dom/motion.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -123,6 +123,7 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import type { Change, Comparing } from "./version.js";
 import type { Placement, StandRect } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
+import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
@@ -142,13 +143,6 @@ export function outlineChange(change: Change | null) {
   documentRuntime.registry.set(outlined, change);
 }
 
-// An element's part in a key: its id where it has one, so the element a revision draws
-// anew in its place takes the same key, else the element itself.
-const elementIds = objectIds();
-const elementKey = (element: Element) =>
-  element.id ? `#${element.id}` : `@${elementIds(element)}`;
-// A change's key: where it stands, and for a gap which side of that element, or in it.
-const changeKey = ({ at, gap }: Change) => `${elementKey(at)} ${gap ?? "blocks"}`;
 // The id a gap's stand-in wears, by its change's key, which the walk finds it by.
 const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 
@@ -156,23 +150,45 @@ const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target: Element, rect: Box): Box => inkedBox(target) ?? rect;
-// Where a bar stands: `CLEAR` outside the marks round what the target draws and round
-// each box about it whose marks reach the lane (readings/mark-room.js, `markRoom`), on its start
-// edge, which is its right in right-to-left text, and outside its table's marks for a
-// cell, so the bar stands in the margin rather than in the cell before it. A target
-// with no room before it, such as a site header standing at the window's edge beside
-// `main`, keeps its bar inside the window, over its own edge.
-function barLeft(target: Element, rect: Box) {
+const shownAs = (element: Element) => getComputedStyle(element).display;
+const wordsBeside = (target: Element, line: Element): boolean =>
+  [...line.childNodes].some((node) =>
+    node instanceof Element
+      ? node !== target && shownAs(node) === "inline" && wordsBeside(target, node)
+      : node instanceof Text && node.data.trim() !== "",
+  );
+// The block whose words share a line with `target`, as a slider's label does.
+function wordedLine(target: Element) {
+  let line = target.parentElement;
+  if (
+    !line ||
+    !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex"))
+  )
+    return null;
+  while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
+  return wordsBeside(target, line) ? line : null;
+}
+// The lane a target's bars stand in, which a pin's seat keeps clear of
+// (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
+// target draws and round each box about it whose marks reach the lane
+// (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
+// right-to-left text, and outside its table's marks for a cell or its line's for a
+// target among words, so the bar stands in the margin rather than on the cell or word
+// before it. A target with no room before it, such as a
+// site header standing at the window's edge beside `main`, keeps its bar inside the
+// window, over its own edge.
+export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
-  const table = target.closest("table");
-  const edge = (table && markedBox(table)) ?? { left: Infinity, right: -Infinity };
-  return target.matches(":dir(rtl)")
+  const around = target.closest("table") ?? wordedLine(target);
+  const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
+  const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,
         document.documentElement.clientWidth - BAR,
       )
     : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, 0);
+  return { left, right: left + BAR };
 }
 // The gap a change that only took blocks out stands in: from the element it stands by to
 // the nearest box across the gap, the next shown sibling, else its parent's own edge
@@ -312,30 +328,61 @@ const atWorkAtom = Atom.make((get): readonly Element[] => {
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
-// A bar beside `target`.
-const bar = (kind: "change" | "work", target: Element): Item => ({
+// A bar beside `target`, or beside `words`, the part of it that changed.
+const bar = (
+  kind: "change" | "work",
+  target: Element,
+  words: Range | null = null,
+): Item => ({
   key: `${kind} ${elementKey(target)}`,
   face: {
     key: `${kind} ${elementKey(target)}`,
     className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
-    for: target.id || null,
+    for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
   },
   target,
   rect: ({ rect }) => {
-    const left = barLeft(target, rect);
-    return { left, right: left + BAR, top: rect.top, bottom: rect.bottom };
+    const { top, bottom } = words?.getBoundingClientRect() ?? rect;
+    return { ...barLane(target, rect), top, bottom };
   },
   watches: [target],
 });
+// The bar beside a closed disclosure's own line, for the changes it holds out of sight.
+const foldBar = (line: Element): Item => {
+  const own = bar("change", line);
+  const key = `fold ${elementKey(line)}`;
+  const fold = line.parentElement as HTMLDetailsElement;
+  return {
+    ...own,
+    key,
+    face: { ...own.face!, key },
+    rect: (placed) => {
+      const rect = own.rect(placed);
+      return fold.open ? { ...rect, bottom: rect.top } : rect;
+    },
+    watches: [fold],
+  };
+};
+// The line of each disclosure holding `change`.
+function foldLines(change: Change) {
+  const lines: Element[] = [];
+  for (let at: Element | null = change.blocks[0] ?? gapHolder(change); at;) {
+    const fold: Element | null = at.closest("details");
+    const line = fold?.querySelector(":scope > summary");
+    if (line && !line.contains(at)) lines.push(line);
+    at = fold?.parentElement ?? null;
+  }
+  return lines;
+}
 // The bar standing in a gap, centred in it.
 const gapBar = (change: Change): Item => ({
   key: `gap ${changeKey(change)}`,
   face: {
     key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
-    for: change.at.id || null,
+    for: builtIn(change.at, "id") || null,
     gap: change.gap ?? "",
     traced: false,
   },
@@ -344,10 +391,8 @@ const gapBar = (change: Change): Item => ({
     const { top, bottom } = gapOf(change, rect);
     const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
     const middle = (top + bottom) / 2;
-    const left = barLeft(change.at, rect);
     return {
-      left,
-      right: left + BAR,
+      ...barLane(change.at, rect),
       top: middle - tall / 2,
       bottom: middle + tall / 2,
     };
@@ -387,9 +432,10 @@ const paintAtom = Atom.family((ringed: string | null) =>
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items: Item[] = [
       ...changes.flatMap((change) =>
-        change.blocks.map((block) => bar("change", block)),
+        change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
+      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change
@@ -675,8 +721,8 @@ const ActOnGap = Command.make(
       else if (change) {
         reveal(gapHolder(change), retainUserIntent());
         scrollIntoView(gapRange(change), {
-          behavior: scrollBehavior(),
           block: "nearest",
+          walk: stepping(),
         });
       }
       return Component.noop;

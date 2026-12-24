@@ -96,35 +96,38 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import thread_titles
-from leaf.agents.delivery import select_pickups
+from leaf.agents.delivery import DELIVERY_ID, inline_delivery, select_pickups
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
-from leaf.base.files import revision_path
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.leases import wait_is_live
 from leaf.base.server import running_server
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import session_live, session_record, turn_open
 from leaf.commands.agent_state import cmd_page_state
-from leaf.log.event_log import read_events
 from leaf.log.events import build_threads, logged_fragment
 from leaf.log.observation_log import read_observations
 from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_probes import open_render_context, open_render_page
+from leaf.source.revision_artifact import revision_path
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
-from leaf_dev.browser import WINDOWS, unfold_row
+from leaf_dev.browser import WINDOWS, stand_for_person, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.review_scenario import (
     COMMENTS,
+    EDITED_NAMES,
     REQUEST,
     USER_TURN,
     activity,
     answers,
     attempt,
     claimed,
+    held_turn,
+    name_manager,
     picked_up,
     post,
     require,
@@ -706,7 +709,7 @@ class Terminal:
     each step more than one harness takes, written once over what a harness module
     supplies: `session`, the harness's id for the session, which the page's claim
     names, and its primitives `say`, `work`, `hear`, `idle`, `listening`, and, where
-    the harness has them, `press_escape` and `leave`. A harness module runs the
+    the harness has them, `press_escape`, `compact` and `leave`. A harness module runs the
     shared steps its harness takes among steps of its own, and records each with
     `passed`, which first requires what holds between steps (`between`).
 
@@ -749,6 +752,13 @@ class Terminal:
     def press_escape(self) -> None:
         """Press Escape on the running turn, as the user at the terminal does, and
         return once the turn has ended."""
+        raise NotImplementedError
+
+    def compact(self) -> Callable[[], list[dict]]:
+        """Ask for the session to be compacted, as its user does, once the turn that
+        runs, if one does, has ended with what it owes unanswered. Return what reads,
+        once the compaction has ended, the session's records since, for
+        `context_read`."""
         raise NotImplementedError
 
     def leave(self) -> None:
@@ -1052,6 +1062,97 @@ class Terminal:
         )
         return stayed
 
+    def edited(self, user: User, page: Path) -> str:
+        """`edited`: the user's turn is handed a comment asking for one person's name on
+        the page, and leaves it unanswered. While that turn runs, the user edits the
+        comment to name someone else and compacts the session, which still owes the
+        answer. The turn Leaf opens after that puts the second name on the page and
+        not the first, and the thread gets one answer, which gives the second. The
+        comment and its edit are posted as the page's tab posts them, at either end.
+        Returns the step's detail: each delivery, and each other text holding either
+        name, that the session read once it had compacted, and what the agent said in
+        the thread."""
+        first, second = EDITED_NAMES
+        release = page.parent / ".leaf-edited"
+        turn = self.user_turn(page, held_turn(release))
+        url = require(running_server(page), "no page server")["url"]
+        comment = post(url, "edited")
+        self.until(
+            lambda: turn in picked_up(page, comment),
+            "edited: the user's turn was not handed the comment",
+        )
+        self.await_command(
+            release.name, "edited: the user's turn did not go on to its second command"
+        )
+        require(
+            not answers(page, comment),
+            "edited: the user's turn answered the comment it was told to leave",
+        )
+        edit = PageClient(url).post(
+            {
+                "kind": "edit",
+                "message": comment,
+                "base": comment,
+                "attempt": attempt("edited-again"),
+                "text": name_manager(second),
+            }
+        )["id"]
+        since = self.compact()
+        release.touch()
+        self.settle(
+            lambda: bool(answers(page, edit)), "edited: the edit was not answered"
+        )
+        entered = list(context_read(since()))
+        require(
+            any("thread reply" in source for source, _ in entered),
+            "edited: the comment was answered before the session compacted, so the "
+            "case did not arise",
+        )
+        read = []
+        for source, text in entered:
+            held = [name for name in EDITED_NAMES if name in text]
+            delivery = delivery_in(text) or delivery_in(source)
+            if held or delivery:
+                read.append(
+                    f"{source[:160]}{f', delivery {delivery}' if delivery else ''}: "
+                    f"{' and '.join(held) or 'neither name'}"
+                )
+        said = [
+            message
+            for message in build_threads(read_events(page), {})[comment]["msgs"]
+            if message["author"] == "agent"
+        ]
+        active = user.end.state()["active"]
+        detail = "\n    ".join(
+            [
+                (
+                    f"`edited` asked for {first}, then {second}; after compacting, the "
+                    "session read:"
+                ),
+                *read,
+                "and said in the thread:",
+                *(
+                    f"{'progress' if message.get('ephemeral') else 'answer'}: "
+                    f"{message['text']!r}"
+                    for message in said
+                ),
+            ]
+        )
+        replies = [message["text"] for message in said if not message.get("ephemeral")]
+        require(
+            user.end.names(active, second) and not user.end.names(active, first),
+            f"edited: the page does not name {second} alone\n{detail}",
+        )
+        require(
+            len(replies) == 1,
+            f"edited: the thread has {len(replies)} answers, not one\n{detail}",
+        )
+        require(
+            second in replies[0],
+            f"edited: the answer does not name {second}\n{detail}",
+        )
+        return detail
+
     def quit(self, page: Path) -> None:
         """`quit`: the user ends the session (`leave`), so Leaf records its end, its
         claim on the page is inactive and Leaf no longer listens for it."""
@@ -1065,6 +1166,52 @@ class Terminal:
             "quit: the ended session's claim on the page is still active",
         )
         require(not self.listening(), "quit: Leaf still listens for the ended session")
+
+
+def context_read(records: list[dict]) -> Generator[tuple[str, str]]:
+    """Each text that entered a session's context in its `records`, in order, with
+    where it came from: what a hook added, what a tool call returned, named by its
+    command, or a message, the harness's own among them."""
+    calls: dict[str, str] = {}
+    for record in records:
+        if record.get("subtype") == "hook_response":
+            yield f"{record['hook_event']} hook", record["output"]
+        if record["type"] not in ("user", "assistant"):
+            continue
+        content = record["message"]["content"]
+        parts: list[dict] = (
+            [{"type": "text", "text": content}] if isinstance(content, str) else content
+        )
+        for part in parts:
+            if part["type"] == "tool_use":
+                # Leaf's own tool takes a `leaf` command as a list, `args`.
+                args = part["input"].get("args")
+                calls[part["id"]] = (
+                    " ".join(args)
+                    if isinstance(args, list)
+                    else part["input"].get("command") or part["name"]
+                )
+            elif part["type"] == "tool_result":
+                call = " ".join(calls.get(part["tool_use_id"], "a tool").split())
+                yield f"`{call}`", json.dumps(part["content"])
+            elif part["type"] == "text" and record["type"] == "user":
+                yield (
+                    "the compaction's summary"
+                    if record.get("isCompactSummary")
+                    else "a message",
+                    part["text"],
+                )
+
+
+def delivery_in(text: str) -> str | None:
+    """The id of the delivery `text` hands over whole, points to or, as a command,
+    reads, if it does."""
+    if (inline := inline_delivery(text)) is not None:
+        return inline[0]["id"]
+    named = re.search(
+        rf'(?:<leaf-delivery id="|delivery read )({DELIVERY_ID.pattern})', text
+    )
+    return named[1] if named else None
 
 
 class Isolation(NamedTuple):
@@ -1284,7 +1431,9 @@ class BrowserEnd:
 
     def source(self, active: dict) -> str | None:
         """The served `active` revision's source, or None where it is not served."""
-        document = self.session.context.request.get(urljoin(self.url, active["url"]))
+        document = self.session.context.request.get(
+            urljoin(self.url, active["url"].lstrip("/"))
+        )
         return document.text() if document.ok else None
 
     def names(self, active: dict, marker: str) -> bool:
@@ -1311,9 +1460,7 @@ class BrowserEnd:
             )
             await_presentation(page, url, failures)
             startup = startup_reading(page)
-            # Startup can present the offline authored fallback when its first read
-            # fails; the wait above then lasts until a later answer is applied. The
-            # first answer can still hold an older revision, and the revision marker
+            # The first answer can still hold an older revision, and the revision marker
             # advances as the patch begins; its presentation proof must finish
             # before the text below is a reading of that revision.
             followed_at = time.monotonic()
@@ -1628,6 +1775,7 @@ def local_session(browser, url: str) -> Session:
     its keyed `url`."""
     width, height = WINDOWS["macbook"].size
     context = open_render_context(browser, viewport={"width": width, "height": height})
+    stand_for_person(context)
     page = open_render_page(context)
     failures, _ = load_presented(page, url)
     state_url = PageClient(url).state_url

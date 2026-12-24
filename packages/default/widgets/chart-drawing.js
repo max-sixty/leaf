@@ -24,6 +24,7 @@
  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
  * whole chart's. */
 
+import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
   boxPoint,
@@ -53,6 +54,11 @@ const axisGroup = (node         ) => {
   const [, scale, kind] = AXIS_GROUP.exec(group?.dataset.lfPlot ?? "") ?? [];
   return group && scale && kind ? { group, scale, kind } : null;
 };
+
+// What a reader hears an axis called. A facet's is the labels of the chart's rows or
+// columns.
+export const axisName = (scale        ) =>
+  ({ fx: "column labels", fy: "row labels" })[scale] ?? `${scale} axis`;
 
 // What a text says, a line apart from the next, without the arrow Plot sets beside an
 // axis's title.
@@ -84,6 +90,7 @@ export const pointWords = (point       ) => {
 };
 
 const ringRound = (mark                  , point       ) => {
+  keeps(mark, "display", null);
   keeps(mark, "cx", String(point.x));
   keeps(mark, "cy", String(point.y));
 };
@@ -144,13 +151,30 @@ function refuseNaN(marks         , place = "marks") {
 
 
 
-function drawPlot(bundle            , body          , width        , height        ) {
+
+
+
+
+
+function drawPlot(
+  bundle            ,
+  body          ,
+  width        ,
+  height        ,
+  margins          ,
+) {
   const { Plot } = bundle;
   const options = drawOptions(body, Plot, width, Math.max(1, height));
   const points = readPoints(bundle, options.marks);
+  const settled                        = {};
+  const readMargins                 = (_index, _scales, _values, dimensions) => {
+    settled.margins = dimensions;
+    return null;
+  };
   let built                              = Plot.plot({
     ...options,
-    marks: [options.marks, points.marks],
+    ...margins,
+    marks: [options.marks, points.marks, readMargins],
   });
   // With a legend, Plot returns a <figure> holding it and the drawing. The page gives
   // its own figures margins and reads them as blocks a comment can stand on, and this
@@ -197,18 +221,13 @@ function drawPlot(bundle            , body          , width        , height     
   // face and paper remain stylesheet-owned; authored Plot style options keep
   // their inline priority, including legend styles.
   for (const style of built.querySelectorAll("style"))
-    style.textContent = `@layer lf-base {\n${style.textContent}\n}`;
+    style.textContent = inBaseLayer(style.textContent ?? "");
   // Plot writes a mark's `title` channel as each shape's <title>, the platform's
   // tooltip, which would stand beside the chart's own.
   for (const title of drawing.querySelectorAll("title")) title.remove();
   // Comment anchors sit behind the reader’s ring, in the same viewport.
   const marks = document.createElementNS(SVG, "g");
   marks.setAttribute("class", "lf-chart-marks");
-  const aim = document.createElementNS(SVG, "circle");
-  aim.setAttribute("class", "lf-chart-aim");
-  aim.setAttribute("r", "7");
-  aim.setAttribute("display", "none");
-  marks.append(aim);
   const ring = document.createElementNS(SVG, "g");
   ring.setAttribute("class", "lf-chart-at");
   ring.setAttribute("display", "none");
@@ -218,10 +237,10 @@ function drawPlot(bundle            , body          , width        , height     
   ring.append(rule, dot);
   drawing.append(marks, ring);
   const reading = points.done();
-  // The reach of the reading's point, round its ring and along each line, as wide as
-  // the smallest box a user aims at (chart.css): shapes that draw nothing and take no
-  // pointer, which the browser asks whether the pointer is within. A line's copy
-  // stands in the line's own transforms.
+  // The reach of a point, round it and along each line, as wide as the smallest box a
+  // user aims at (chart.css): shapes that draw nothing and take no pointer, which
+  // `pointAt` asks the browser whether the pointer is within. A line's copy stands in
+  // the line's own transforms.
   const reach = document.createElementNS(SVG, "g");
   reach.setAttribute("class", "lf-chart-reach");
   const around = document.createElementNS(SVG, "circle");
@@ -239,7 +258,23 @@ function drawPlot(bundle            , body          , width        , height     
     reach.append(copy);
   }
   drawing.append(reach);
-  return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
+  // Plot leaves 20px over the plot, where a side axis's title at Leaf's size touches the
+  // axis's top number.
+  const { margin, marginTop = margin } = options;
+  const titled = drawing.querySelector('[data-lf-plot="y-axis label"]');
+  return {
+    built,
+    svg: drawing,
+    margins: settled.margins,
+    over: titled && marginTop === undefined ? 26 : 0,
+    reading,
+    marks,
+    ring,
+    dot,
+    rule,
+    around,
+    copies,
+  };
 }
 
 
@@ -262,9 +297,68 @@ export class ChartDrawing {
            nodes         ;
            plotHeight        ;
 
-  constructor(bundle            , body          , width        , height        ) {
-    this.nodes = drawPlot(bundle, body, width, height);
+  constructor(
+    bundle            ,
+    body          ,
+    width        ,
+    height        ,
+    margins          ,
+  ) {
+    this.nodes = drawPlot(bundle, body, width, height, margins);
     this.plotHeight = Math.max(1, height);
+  }
+
+  /** Margins that hold the words this drawing cuts off or crowds, or null where wider
+   * ones hold no more. A drawing with wider margins may cut other words, since widening
+   * one side moves the frame toward the other. */
+  widerMargins()                 {
+    const { svg, margins, over } = this.nodes;
+    if (!margins) return null;
+    const { marginTop, marginRight, marginBottom, marginLeft } = margins;
+    const width = svg.width.baseVal.value;
+    const height = svg.height.baseVal.value;
+    const edge = svg.getBoundingClientRect();
+    const zoom = edge.width / width;
+    const short = { top: Math.max(0, over - marginTop), right: 0, bottom: 0, left: 0 };
+    for (const text of svg.querySelectorAll("text")) {
+      const box = text.getBoundingClientRect();
+      const mark = text.closest("g[data-lf-plot]");
+      if (!box.width || !mark) continue;
+      const title = axisGroup(text)?.kind === "label";
+      let [x, y] = [-marginLeft, -marginTop];
+      for (let at                 = text; at && at !== mark; at = at.parentElement) {
+        const moved = (at                      ).transform.baseVal[0]?.matrix;
+        x += moved?.e ?? 0;
+        y += moved?.f ?? 0;
+      }
+      x /= width - marginLeft - marginRight;
+      y /= height - marginTop - marginBottom;
+      if ([x, y].some((share) => share < -0.01 || share > 1.01)) continue;
+      for (const [start, end, share] of [
+        ["left", "right", x],
+        ["top", "bottom", y],
+      ]         ) {
+        const before = (edge[start] - box[start]) / zoom;
+        const after = (box[end] - edge[end]) / zoom;
+        // A title at an end of its axis stands at the drawing's edge whatever the margin.
+        if ((before > 1 && after > 1) || (title && Math.abs(share - 0.5) > 0.4))
+          continue;
+        if (before > 1 && share <= 0.5)
+          short[start] = Math.max(short[start], before / (1 - share));
+        if (after > 1 && share >= 0.5) short[end] = Math.max(short[end], after / share);
+      }
+    }
+    const given = (asked        , taken        , room        ) =>
+      asked && Math.min(1, Math.max(0, (room * 2) / 3 - taken) / asked);
+    const across = given(short.left + short.right, marginLeft + marginRight, width);
+    const down = given(short.top + short.bottom, marginTop + marginBottom, height);
+    if (!across && !down) return null;
+    return {
+      marginTop: marginTop + Math.ceil(short.top * down),
+      marginRight: marginRight + Math.ceil(short.right * across),
+      marginBottom: marginBottom + Math.ceil(short.bottom * down),
+      marginLeft: marginLeft + Math.ceil(short.left * across),
+    };
   }
 
   get reading()          {
@@ -285,12 +379,13 @@ export class ChartDrawing {
   }
 
   // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
-  // box Plot drew as the node, or else `near`, the reading's point, where the pointer
-  // is within what Plot drew for it, a dot filled or not or an area through it, or
-  // within its reach round its ring or along its line.
+  // box Plot drew as the node, or else `near`, where the pointer is within what Plot
+  // drew for it, a dot filled or not or an area through it, or within its reach round it
+  // or along its line.
   pointAt(node         , x        , y        , near              ) {
     const boxed = boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
+    ringRound(this.nodes.around, near);
     const shape = drawnOf(this.reading, near);
     const run = runOf(this.reading, near);
     const area = run?.kind === "area" ? run.path : null;
@@ -327,11 +422,7 @@ export class ChartDrawing {
   }
 
   partAt(point       ) {
-    return {
-      id: POINT + datumOf(point),
-      element: shapeOf(this.reading, point) ?? this.nodes.aim,
-      label: pointWords(point),
-    };
+    return this.part(POINT + datumOf(point), () => point) ;
   }
 
   // The parts a reader picks from a list, each axis's box framing its tick labels as
@@ -422,7 +513,7 @@ export class ChartDrawing {
         around.prepend(box);
         if (axes.has(axis.scale)) continue;
         const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
-        const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
+        const label = `${axisName(axis.scale)}${title ? `, ${said(title)}` : ""}`;
         axes.set(axis.scale, { id: AXIS + axis.scale, element: around, label });
       }
     }
@@ -443,8 +534,9 @@ export class ChartDrawing {
     return mark;
   }
 
-  present(at              , away              ) {
-    const { ring, rule, aim, around } = this.nodes;
+  // Stand the ring, and the rule to the axis, at `at`, or at no point.
+  present(at              ) {
+    const { ring, rule } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -452,11 +544,5 @@ export class ChartDrawing {
       keeps(rule, "x2", String(across ? at.drawn.left - at.x : 0));
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
-    const point = at ?? away;
-    keeps(around, "display", point ? null : "none");
-    if (point) ringRound(around, point);
-    const ringed = point && !shapeOf(this.reading, point) ? point : null;
-    keeps(aim, "display", ringed ? null : "none");
-    if (ringed) ringRound(aim, ringed);
   }
 }

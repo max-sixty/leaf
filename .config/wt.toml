@@ -13,8 +13,9 @@
 # the lint rewrites the tree the suite reads, and the suite and Node checks need the
 # install the first block makes.
 #
-# Setup waits for any background preparation, then verifies the dependencies the
-# suite reads. It owns installation and serialization for both entry points.
+# Setup waits for any install already writing this checkout's `node_modules`, then
+# verifies the dependencies the suite reads. `dev/leaf_dev/commands/setup.py` says what
+# it waits for in other checkouts.
 # Installs write only ignored files, so they run beside the lint.
 [[pre-merge]]
 checks = "wt lint"
@@ -32,12 +33,7 @@ node-checks = "pnpm run check"
 # or `wt merge`), since `agy plugin` has no `update` subcommand and does not
 # auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
 #
-# `agy plugin install` replaces the plugin directory in place without `.venv`.
-# An in-flight `uv run` that validated the old `.venv/pyvenv.cfg` before the
-# swap can unpack packages into the new copy's `.venv` without `pyvenv.cfg`,
-# which `uv` then refuses until `.venv` is cleared. Skipping when a refresh is
-# already in flight stops this hook's warm-up sync from racing a second install,
-# and warming `.venv` here keeps `bin/leaf` free of environment management.
+# A refresh is skipped while another is in flight, so two never write the copy at once.
 [[post-merge]]
 agy-plugin = '''
 p="$HOME/.gemini/config/plugins/leaf"
@@ -56,8 +52,9 @@ command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" 
 exec flock -o -n "$lock" sh -c "$refresh" _ "$p"
 '''
 
-# Prepare a new worktree while the agent starts working. The setup command also
-# serializes overlapping installs; its foreground entry below is the test barrier.
+# Prepare a new worktree while the agent starts working. The foreground entry below is
+# the test barrier: it waits for any install already writing this checkout's
+# `node_modules`, then verifies the dependencies itself.
 [post-start]
 setup = "uv run --frozen leaf-dev setup"
 
@@ -66,13 +63,3 @@ setup = "uv run --frozen leaf-dev setup"
 setup = "uv run --frozen leaf-dev setup"
 # Every pre-commit hook, the `manual` stage's linters and analyses included.
 lint = "uv run pre-commit run -a --hook-stage manual"
-
-[[aliases.cloud]]
-setup = "wt setup"
-
-[[aliases.cloud]]
-tests = '''
-# urllib matches the IPv6 URL's bracketed host literally.
-NO_PROXY="${NO_PROXY:-},${no_proxy:-},[::1]"; export NO_PROXY no_proxy="$NO_PROXY"
-uv run pytest tests {{ args }}
-'''

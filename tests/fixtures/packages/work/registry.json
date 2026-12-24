@@ -91,13 +91,13 @@
         "state": {
           "enum": ["working", "waiting", "blocked", "idle", "reaped", "done"]
         },
-        "on": { "type": "string" }
+        "target": { "type": "string" }
       },
       "required": ["id", "state"]
     },
     "owners": ["lf-test-roster", "lf-test-plan", "lf-test-task"],
     "refers": {
-      "on": {}
+      "target": {}
     },
     "verbs": {
       "state": {

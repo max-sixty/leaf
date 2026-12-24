@@ -80,7 +80,7 @@ type Shown = {
     let dirty = false;
     const inView = new Set<Element>();
     const observed = new WeakSet<Element>();
-    // A message names its event by `data-lf-event` (records/thread/messages.js).
+    // A message names its event by `data-lf-event` (records/thread/transcript.js).
     const message = ".lf-msg[data-lf-author=agent][data-lf-event]";
     const selector = `${message}, .lf-thread-news`;
     const note = (
@@ -225,13 +225,7 @@ type Shown = {
     document.querySelector('meta[name="lf-revision"]')?.getAttribute("content") ?? null;
 
   const api = {
-    identity() {
-      const script = serverScript();
-      return {
-        layer: script.dataset.lfLayer,
-        release: script.dataset.lfRelease,
-      };
-    },
+    release: () => serverScript().dataset.lfRelease,
     async scopedMedia(): Promise<{
       path: ReturnType<typeof Checks.scopedMediaUrl>;
       root: string | undefined;
@@ -251,7 +245,7 @@ type Shown = {
     async activateSession(activation: string) {
       const client = await serverClient();
       const response = await fetch(activation, {
-        headers: client.layerHeaders(),
+        headers: client.documentHeaders(),
         signal: window.AbortSignal.timeout(30_000),
       });
       if (!response.ok || response.headers.get("Leaf-Session") !== "active")

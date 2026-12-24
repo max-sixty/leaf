@@ -18,6 +18,7 @@
 import { setScroll } from "../dom/arrivals.js";
 import { canPlaceFocus } from "../dom/focus-targets.js";
 import { scrollContainer } from "../dom/geometry.js";
+import { composedRanges } from "../dom/native-selection.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../lib/rect.js";
 import type { SelectionRange, EditorState } from "@codemirror/state";
@@ -177,7 +178,6 @@ function editorViewOver({
     setScroll(port, {
       left: port.scrollLeft + (port.scrollWidth > port.clientWidth ? x / scaleX : 0),
       top: port.scrollTop + (port.scrollHeight > port.clientHeight ? y / scaleY : 0),
-      behavior: "instant",
     });
   }
 
@@ -186,7 +186,7 @@ function editorViewOver({
   const reveal = EditorView.scrollHandler.of((view, selection, options) => {
     const { destination, rectangle } = caretAt(view, selection.head);
     placeWithinEditor(view, selection, options, rectangle);
-    scrollIntoView(destination, { block: "nearest", behavior: "instant" });
+    scrollIntoView(destination, { block: "nearest" });
     return true;
   });
   const withNavigation = (state: EditorState) =>
@@ -236,15 +236,14 @@ function editorViewOver({
       if (!selection) return;
       if (
         this.root.activeElement !== this.contentDOM &&
-        selection
-          .getComposedRanges({
-            shadowRoots: this.root instanceof ShadowRoot ? [this.root] : [],
-          })
-          .some(
-            (range) =>
-              this.contentDOM.contains(range.startContainer) ||
-              this.contentDOM.contains(range.endContainer),
-          )
+        composedRanges(
+          selection,
+          this.root instanceof ShadowRoot ? [this.root] : [],
+        ).some(
+          (range) =>
+            this.contentDOM.contains(range.startContainer) ||
+            this.contentDOM.contains(range.endContainer),
+        )
       )
         selection.removeAllRanges();
       this.#focusing = true;

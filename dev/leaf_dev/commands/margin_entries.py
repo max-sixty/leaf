@@ -3,8 +3,8 @@
     uv run leaf-dev margin-entries [--base [REF]]
 
 The command writes a page on which each face (`SECTIONS`) is the one entry of a margin
-row, has Leaf draw it on this working tree, and with `--base` on the merge base with
-`main` (or REF) too (`leaf_dev.arms`), through `leaf_dev.visits`, the loop `placement
+row, has Leaf draw it on this working tree, and with `--base` on the merge base
+(or REF) too (`leaf_dev.arms`), through `leaf_dev.visits`, the loop `placement
 pins` and `stills` share, and crops each face:
 
 - threads, seeded as events: a thread, one the agent is at work on, one waiting on the
@@ -508,7 +508,7 @@ def margin_entries(base) -> None:
     """Draw every margin entry's face, and write a Leaf page of them side by side."""
     os.environ.update(linux_font_environment())
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-margin-entries-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         source = scratch / "entries.html"
         source.write_text(fixture(), encoding="utf-8")

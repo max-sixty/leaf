@@ -7,9 +7,10 @@ Playwright drives no iOS browser, so this drives the simulator's Safari through
 safaridriver, Apple's WebDriver server, with Selenium as its client.
 
 The simulator shares the Mac's loopback, so a page served here opens at its own
-address. A booted iPhone simulator is used and left running; otherwise the newest
-runtime's first iPhone boots for the run and shuts down after it. The host needs Xcode
-with an iOS runtime (`xcodebuild -downloadPlatform iOS`).
+address. The run uses an iPhone on the newest iOS runtime installed. A booted one is
+used and left running; otherwise the runtime's first iPhone boots for the run and shuts
+down after it. The host needs Xcode with an iOS runtime
+(`xcodebuild -downloadPlatform iOS`).
 """
 
 import json
@@ -43,11 +44,15 @@ def simctl(*args: str) -> str:
 
 
 def iphone() -> tuple[str, bool]:
-    """A booted iPhone simulator's udid, else the newest runtime's first iPhone's, and
-    whether it was already booted."""
+    """The udid of an iPhone simulator on the newest iOS runtime, a booted one if any
+    is, else the runtime's first, and whether it was already booted."""
     devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
     phones = [
-        (tuple(map(int, re.findall(r"\d+", runtime))), device)
+        (
+            tuple(map(int, re.findall(r"\d+", runtime))),
+            device["state"] == "Booted",
+            device["udid"],
+        )
         for runtime, listed in devices.items()
         if ".iOS-" in runtime
         for device in listed
@@ -58,10 +63,8 @@ def iphone() -> tuple[str, bool]:
             "no iPhone simulator; install an iOS runtime with "
             "`xcodebuild -downloadPlatform iOS`"
         )
-    for _, device in phones:
-        if device["state"] == "Booted":
-            return device["udid"], True
-    return max(phones, key=lambda phone: phone[0])[1]["udid"], False
+    _, booted, udid = max(phones, key=lambda phone: phone[:2])
+    return udid, booted
 
 
 @contextmanager
@@ -126,8 +129,8 @@ def evaluate(driver, expression: str, arg=None):
 
 # Finite motion has run its course and the fonts have loaded: what a reading after
 # `settle` relies on, short of the render driver, which only Playwright installs. A
-# scroll-driven animation, such as lf-trace's overview window, follows the scroll
-# rather than the clock and never ends, so only the document timeline's count.
+# scroll-driven animation follows the scroll rather than the clock and never ends, so
+# only the document timeline's count.
 SETTLED = """async () => {
   await document.fonts.ready;
   const finite = document.getAnimations()

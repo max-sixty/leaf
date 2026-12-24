@@ -1,4 +1,4 @@
-/* The comment's session across the boxes that draw it (annotations/composing/selection.js,
+/* The comment's session across the boxes that draw it (annotations/composing/box-acts.js,
    `standBox`): a box drawn afresh while the user writes takes them once it stands where
    they can, and a handoff that leaves them elsewhere ends their writing there, so a later
    box takes no focus from wherever they went. */
@@ -16,41 +16,39 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
-const selection = await import("/runtime/annotations/composing/selection.js");
-const { COMMENT_SESSION } =
-  await import("/runtime/annotations/composing/anchored-comment-box.js");
+const { boxStands, openBox, standBox } =
+  await import("/runtime/annotations/composing/box-acts.js");
+const { placedBy } = await import("/runtime/annotations/composing/box.js");
+const { anchoredCommentBoxCtx } = await import("/runtime/records/drafts.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 
-// The handoffs the page makes to a box drawn afresh, each settling as the page answers it,
-// without landing.
-const handoffs = [];
-const anchoredCommentBox = selection.createAnchoredCommentBox(
-  new Proxy(
-    {
-      landBoxFocus: () => new Promise((settle) => handoffs.push(settle)),
-      beginBoxFocus: () => ({}),
-    },
-    { get: (given, key) => given[key] ?? (() => null) },
-  ),
+// The overlay's placement of the floating box, which stands it once `placed`.
+let placed = false;
+placedBy({ place: () => {}, frame: () => null, ready: () => placed });
+const PASSAGE = { element: "session" };
+const DRAFT = anchoredCommentBoxCtx(PASSAGE);
+// The page keeps the last box's session (annotations/composing/comment-destination.js,
+// `commentLayer`).
+Effect.runSync(
+  getService(EditorSessions).keep(DRAFT).pipe(Scope.provide(Scope.makeUnsafe())),
 );
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
  *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the
- *  bar's box (anchored-comment-box.js, `StandBox`). What it gives back is the bar going. */
+ *  bar's box (box-view.js, `StandBox`). What it gives back is the bar going. */
 const bar = () => {
   const drawn = document.createElement("div");
-  const input = Object.assign(document.createElement("div"), { value: "" });
-  const trigger = document.createElement("span");
-  drawn.append(input, trigger);
+  const input = Object.assign(document.createElement("textarea"), { value: "" });
+  drawn.append(input);
   document.body.append(drawn);
   const standing = Scope.makeUnsafe();
   Effect.runSync(
     getService(EditorSessions)
-      .attach(COMMENT_SESSION, { field: input, draft: null, land: () => {} })
+      .attach(DRAFT, { field: input, blank: { text: "" }, land: () => {} })
       .pipe(Scope.provide(standing)),
   );
-  const go = anchoredCommentBox.standBox({ bar: drawn, input, trigger });
+  const go = standBox(drawn, input, false);
   return {
     input,
     go: () => {
@@ -62,31 +60,29 @@ const bar = () => {
 };
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
-  anchoredCommentBox.openAnchoredCommentBox({ element: "session" }, "", {
-    focus: false,
-  });
+  const writing = () => getService(EditorSessions).userIn(DRAFT);
+  openBox(PASSAGE, { focus: false });
   const a = bar();
   // The user comes into the field.
-  a.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-  assert.equal(anchoredCommentBox.writing(), true, "the user writes in the box");
+  a.input.focus();
+  assert.equal(writing(), true, "the user writes in the box");
   a.go();
   // The page hands them to the next box once it stands, and they go on to something
   // else meanwhile.
   const b = bar();
-  assert.equal(handoffs.length, 1);
   const elsewhere = document.createElement("button");
   document.body.append(elsewhere);
   elsewhere.focus();
-  handoffs.shift()(false);
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(anchoredCommentBox.writing(), false, "they are writing in it no longer");
+  placed = true;
+  boxStands();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(writing(), false, "they are writing in it no longer");
   b.go();
   bar();
+  await new Promise((resolve) => setTimeout(resolve));
   assert.equal(
     document.activeElement,
     elsewhere,
     "the next box leaves them where they went",
   );
-  assert.equal(handoffs.length, 0);
 });

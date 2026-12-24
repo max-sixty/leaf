@@ -12,11 +12,13 @@
  * stripped and none of the host's settings, plugins, hooks, memory or project
  * instructions:
  *
- * - `claude-code` runs one turn through the installed Agent SDK from `tmpdir()`, with
- *   no tools, no MCP servers and `system` as `systemPrompt`. Claude Code still adds a
- *   few lines of its own to the request, such as the working directory and the date, so
- *   `system` is not quite all the model reads. `cost` is Claude Code's estimate of the
- *   call in dollars at API prices.
+ * - `claude-code` runs one turn through the installed Agent SDK, with no tools, no MCP
+ *   servers and `system` as `systemPrompt`. Each call runs in an empty directory of its
+ *   own, removed once the call finishes, because an `@` in the prompt makes Claude Code
+ *   list every file under its working directory. Claude Code still adds a few lines of
+ *   its own to the request, such as the working directory and the date, so `system` is
+ *   not quite all the model reads. `cost` is Claude Code's estimate of the call in
+ *   dollars at API prices.
  * - `antigravity` delegates to `AntigravityJudge` (`antigravity_judge.py`), which owns
  *   isolation, tool gating and prompt spillover. Because `agy` has no `--system-prompt`
  *   flag and its `.gemini/config/rules/` budget can exclude large instruction files such
@@ -84,42 +86,47 @@ async function askClaude({ model, system, prompt, images }) {
     };
     yield message;
   }
-  const run = query({
-    prompt: input(),
-    options: {
-      model,
-      cwd: tmpdir(),
-      env,
-      tools: [],
-      allowedTools: [],
-      strictMcpConfig: true,
-      settingSources: [],
-      settings: { autoMemoryEnabled: false, disableAllHooks: true },
-      persistSession: false,
-      permissionMode: "dontAsk",
-      systemPrompt: system,
-      maxTurns: 1,
-    },
-  });
-  for await (const message of run) {
-    if (message.type !== "result") continue;
-    if (message.subtype !== "success" || message.is_error)
-      throw new Error(`Claude did not complete: ${message.subtype}`);
-    const { usage } = message;
-    return {
-      output: message.result,
-      cost: message.total_cost_usd,
-      tokenUsage: {
-        prompt:
-          usage.input_tokens +
-          usage.cache_read_input_tokens +
-          usage.cache_creation_input_tokens,
-        completion: usage.output_tokens,
-        cached: usage.cache_read_input_tokens,
+  const cwd = await mkdtemp(join(tmpdir(), "leaf-ask-"));
+  try {
+    const run = query({
+      prompt: input(),
+      options: {
+        model,
+        cwd,
+        env,
+        tools: [],
+        allowedTools: [],
+        strictMcpConfig: true,
+        settingSources: [],
+        settings: { autoMemoryEnabled: false, disableAllHooks: true },
+        persistSession: false,
+        permissionMode: "dontAsk",
+        systemPrompt: system,
+        maxTurns: 1,
       },
-    };
+    });
+    for await (const message of run) {
+      if (message.type !== "result") continue;
+      if (message.subtype !== "success" || message.is_error)
+        throw new Error(`Claude did not complete: ${message.subtype}`);
+      const { usage } = message;
+      return {
+        output: message.result,
+        cost: message.total_cost_usd,
+        tokenUsage: {
+          prompt:
+            usage.input_tokens +
+            usage.cache_read_input_tokens +
+            usage.cache_creation_input_tokens,
+          completion: usage.output_tokens,
+          cached: usage.cache_read_input_tokens,
+        },
+      };
+    }
+    throw new Error("Claude returned no result");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
-  throw new Error("Claude returned no result");
 }
 
 async function askAntigravity({ model, system, prompt, images }) {

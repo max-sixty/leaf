@@ -215,7 +215,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     expect(footer).to_contain_text("This revision asks two release-blocking questions")
 
     page.goto(live_url(newest))
-    rendered(page)
+    wait_until_ready(page)
     expect_showing(page, 2)
     expect(page.locator("#review-cache-auto")).to_have_attribute("selected", "")
     expect(page.locator("#review-billing-legacy")).to_have_attribute("selected", "")
@@ -472,9 +472,6 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(note).to_have_value("c ? 1 T")
     settings()
     expect(setting).to_be_checked()
-    expect(setting).to_have_accessible_description(
-        "Use letters, numbers and symbols for Leaf actions."
-    )
     # The preference itself is reachable by Tab and native Space.
     page.get_by_role("combobox", name="Search commands").press("Shift+Tab")
     expect(setting).to_be_focused()
@@ -486,7 +483,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     # that key was previously reserved for typing, named for where it goes from there.
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
-    page.get_by_role("button", name="Close the command reference").click()
+    page.get_by_role("button", name="Close Keyboard shortcuts").click()
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
@@ -671,9 +668,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     changed = '[route]\nname = "river path"\ndistance_km = 2.1\nstatus = "updated"\n'
     page_data_model.cmd_data_set(serve.page_dir, "gallery-source", changed)
     expect(live.locator("code")).to_have_text(changed)
-    expect(page.locator("#bg-measurement-guide")).to_contain_text(
-        "measurement is behind its source"
-    )
 
     # The gallery's margin holds many kinds of row, and a refresh restates nothing in
     # them.
@@ -685,10 +679,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The gallery waits on the user, so the Leaf icon opens On Me, and its name ends in
-    # the status.
+    # The Leaf icon's name says what waits on the user and ends in the status.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · .+ · \S")
+        "aria-label", re.compile(r"^Threads · .+ · \S")
     )
     panel_control(page, "on-list").click()
     map_question = page.locator(".lf-fp-on-item").filter(
@@ -714,7 +707,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     media_thread.locator(".lf-message-media").click()
     viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
@@ -911,7 +904,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
         "node => node.open"
     ):
         disclosure.click()
-    first = navigation.get_by_role("link", name="Review finding", exact=True)
+    first = navigation.get_by_role("link", name="How it works", exact=True)
     expect(first).to_be_in_viewport()
     if width < 500:
         assert (
@@ -922,7 +915,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     # A real pointer press leaves the reader at a later section, with its heading
     # visible rather than under page chrome. On desktop the map's labels show once the
     # pointer enters its spine, and the map stays in view.
-    change = navigation.get_by_role("link", name="Change surface", exact=True)
+    change = navigation.get_by_role("link", name="Where the changes are", exact=True)
     expect(change).to_be_in_viewport()
     if width > 500:
         navigation.hover()
@@ -942,7 +935,9 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     ):
         disclosure.click()
     focus.release_focus(page)
-    invariant = navigation.get_by_role("link", name="Review invariants", exact=True)
+    invariant = navigation.get_by_role(
+        "link", name="Two tests and the temporary index", exact=True
+    )
     for _ in range(30):
         page.keyboard.press("Tab")
         if invariant.evaluate("node => node.matches(':focus')"):
@@ -1397,7 +1392,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     expect(page.locator("#opt-a")).to_have_attribute("selected", "")
 
     # The two completions that take no digit: an edge of the page is one place, so the
-    # second key completes the route — G glides to the bottom, g to the top.
+    # second key completes the route — G takes the bottom, g the top.
     foot = page.evaluate(
         "() => document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight"
     )
@@ -1489,7 +1484,10 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "And one on the prose above the patch.",
-            "anchor": {"element": "pr-scale-intro", "quote": "Risk is concentrated"},
+            "anchor": {
+                "element": "pr-scale-intro",
+                "quote": "Read the first two groups closely",
+            },
         },
     )
     told(page)
@@ -1654,8 +1652,8 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.wait_for_function(shown)
     # A click from the card's thread into its Reply, cut off at the window's top, leaves
     # the page and the box under the pointer still: the pointer found the box where it
-    # is. The first word typed there brings the card back, as a browser brings a field
-    # back for its caret. The box goes past the pixel of slack, as above.
+    # is. Words typed there leave it still too while the user sees the caret, as a
+    # browser leaves a field. The box goes past the pixel of slack, as above.
     page.keyboard.press("Escape")
     expect(card.locator(".lf-page-thread")).to_be_focused()
     reply.evaluate(
@@ -1679,10 +1677,9 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     assert page.evaluate("() => document.scrollingElement.scrollTop") == held
     assert reply.bounding_box()["y"] == pytest.approx(pressed["y"], abs=0.5)
     page.keyboard.type("S")
-    page.wait_for_function(
-        "() => document.querySelector('.lf-margin-preview leaf-text')"
-        ".getBoundingClientRect().top >= 0"
-    )
+    expect(reply).to_have_js_property("value", "S")
+    rendered(page)
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == held
 
 
 def test_an_addressed_link_leaves_the_user_at_its_destination(
@@ -1768,7 +1765,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     expect(external).to_have_accessible_name("other leaf documentation")
     expect(external).to_have_accessible_description("curated source")
     # The mark stands inside the link, so the paragraph ends where it was written: an
-    # empty inline box whose padding the icon fills (surfaces.css).
+    # empty inline box whose padding the icon fills (code-face.css).
     expect(page.locator("#external ~ *")).to_have_count(0)
     expect(external).to_have_attribute("data-lf-external", "")
     mark = external.evaluate("""link => {

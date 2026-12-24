@@ -25,6 +25,7 @@ from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
+from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base import machine as machine_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
@@ -67,9 +68,9 @@ def pytest_configure(config):
     - The failing harness programs go first on PATH.
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
-      shell the `_chromium` fixture drives. A test whose subject is how a host that
-      named no browser gets one clears every variable (`test_render_commands`,
-      `unnamed_browser`).
+      shell the `_chromium` fixture drives. Only a test that opens it needs it
+      installed. A test whose subject is how a host that named no browser gets one
+      clears every variable (`test_render_commands`, `unnamed_browser`).
     - On Linux, text is laid out in the fixed fontconfig's faces
       (`leaf_dev.browser.linux_font_environment`).
     - A test that outlives most of `faulthandler_timeout` has its stacks printed to
@@ -84,7 +85,7 @@ def pytest_configure(config):
     run = pytest.MonkeyPatch()
     config.add_cleanup(run.undo)
     run.setenv("PATH", f"{FAILING_HARNESS_PROGRAMS}{os.pathsep}{os.environ['PATH']}")
-    run.setenv(browser_model.VARIABLE, shell_executable())
+    run.setenv(browser_model.VARIABLE, shell_executable(installed=False))
     for name, value in linux_font_environment().items():
         run.setenv(name, value)
     signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -555,16 +556,49 @@ def isolated_session(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", f"pytest-{os.getpid()}")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    # As Leaf's hooks module says that it delivers here (`hooks/claude-code.ts`).
+    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
     # A test's own browser reports its window to the pages it opens, so `page check
     # --render` reads the fixed window unless a test unsets this.
     monkeypatch.setenv(render_command_model.PIN_VARIABLE, "fixed")
     monkeypatch.setenv(handover_pass_model.VARIABLE, "off")
+    # A test stands for a process of its own, so a commit made in this checkout since the
+    # worker began is no update of the Leaf it runs (`loaded_copy.load_copy`).
+    monkeypatch.setattr(loaded_copy_model, "_AT_START", loaded_copy_model._standing())
     # A Claude Code session whose harness runs Leaf's hooks and its module in this
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.
     for session in HOOKED_SESSIONS:
         sessions_model.record_hook_seen(session)
     return cleanup_model.state_home()
+
+
+@pytest.fixture
+def full_trace():
+    """The user set `full_trace`, so a page's trace keeps browser rows whole
+    (`observation_log.kept`)."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("full_trace = true\n")
+
+
+@pytest.fixture(autouse=True)
+def fast_checks_open_no_browser(request, monkeypatch):
+    """In `model/` and `process/`, an in-process check starts no browser, finds nothing
+    and saves no screens. `page check` draws every page, which costs more seconds than a
+    test there has, and those tests are about what the markup says. A test of the
+    browser's part puts the real `browser_check` back, or its own in place of this one,
+    or stands in a later tier. Both callers read the name as they call it, so nothing
+    keeps this one."""
+    if any(request.path.is_relative_to(TESTS / fast) for fast in ("model", "process")):
+        from leaf.pages.render_check import command
+
+        def drawn(page_dir, snapshot, run, *, render, screens=True):
+            window = command.Desktop(1280, 720, "none, in the fast tests")
+            return command.BrowserCheck(["page code"], window, "none")
+
+        monkeypatch.setattr(command, "browser_check", drawn)
+        monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
 
 
 @pytest.fixture(autouse=True)
@@ -969,23 +1003,3 @@ def headless_shell():
     """The pinned headless shell the run names as the host's browser
     (`pytest_configure`)."""
     return os.environ[browser_model.VARIABLE]
-
-
-@pytest.fixture
-def installed_copy(monkeypatch):
-    """Point `leaf.base.state.PLUGIN_ROOT` and its startup descriptors at a test copy."""
-    opened: list[int] = []
-
-    def use(root: Path) -> Path:
-        resolved = root.resolve()
-        fds = cleanup_model.copy_descriptors(resolved)
-        opened.extend(fd for fd in fds if fd is not None)
-        monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", resolved)
-        monkeypatch.setattr(cleanup_model, "LOADED_COPY_FDS", fds)
-        return resolved
-
-    try:
-        yield use
-    finally:
-        for fd in opened:
-            os.close(fd)

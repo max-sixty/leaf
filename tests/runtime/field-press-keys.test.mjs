@@ -9,13 +9,25 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
-import { createFieldController } from "/runtime/panel/field-controller.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import { createField } from "/runtime/panel/field.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { restPanel } from "/runtime/panel/panel-state.js";
+import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { byUser } from "./user-event.mjs";
+import "./first-answer.mjs";
 
-applicationState.setPhase("ready");
+/** The page's field, unfolded, with nothing open above it. */
+async function pageField({ onMeLeads = false } = {}) {
+  await standingPanel();
+  restPanel("row");
+  return createField({
+    threadActions: {},
+    onMeLeads: () => onMeLeads,
+    showThread: () => {},
+  });
+}
 
 test("the field offers a notice's press once its owner says the command runs", async (t) => {
   await hostKeyboard(t);
@@ -39,36 +51,14 @@ test("the field offers a notice's press once its owner says the command runs", a
     ]),
     () => {},
   );
-  const host = document.createElement("div");
-  const field = document.createElement("div");
-  host.append(field);
-  document.body.append(host);
-  const none = () => {};
-  const fields = createFieldController({
-    host,
-    field,
-    threadActions: {},
-    observeFeedback: () => () => {},
-    getStatus: () => ({ summaryParts: [] }),
-    getTop: () => undefined,
-    isFolded: () => false,
-    hasPointerAtom: Atom.make(false),
-    hasActiveSearch: () => false,
-    onMeLeads: () => false,
-    streamSend: none,
-    showThread: none,
-    openPageField: none,
-    writeOnPage: none,
-    whenCommitted: () => Promise.resolve(),
-    focusPageField: none,
-  });
+  const field = await pageField();
   // About the version the page shows, which the field says itself unless the notice
   // offers a press it can make.
   getService(Notifications).notice("Version 2 is the latest", {
     about: "version",
     press: { action: "react", command: "reaction.open", stands: () => true },
   });
-  const says = Atom.make((get) => fields.fieldReading(null, null, get).says);
+  const says = Atom.make((get) => get(field.reading).says);
   let latest;
   const stop = documentRuntime.registry.subscribe(says, (value) => (latest = value), {
     immediate: true,
@@ -83,60 +73,39 @@ test("the field offers a notice's press once its owner says the command runs", a
     stop();
     withdraw();
     open.dispose();
-    host.remove();
   }
 });
 
-test("inputs with a resting pointer do not rebuild the page reading when its offer is unchanged", async () => {
-  const host = document.createElement("div");
-  const field = document.createElement("div");
-  host.append(field);
-  document.body.append(host);
-  const pointer = createStateAtom(true);
-  const none = () => {};
-  const fields = createFieldController({
-    host,
-    field,
-    threadActions: {},
-    observeFeedback: () => () => {},
-    getStatus: () => ({ summaryParts: [] }),
-    getTop: () => undefined,
-    isFolded: () => false,
-    hasPointerAtom: pointer.atom,
-    hasActiveSearch: () => false,
-    onMeLeads: () => false,
-    streamSend: none,
-    showThread: none,
-    openPageField: none,
-    writeOnPage: none,
-    whenCommitted: () => Promise.resolve(),
-    focusPageField: none,
-  });
+test("inputs with a resting pointer do not rebuild the page reading when its offer is unchanged", async (t) => {
+  const { host } = await standingBox(t);
+  host.dispatchEvent(new window.PointerEvent("pointermove", { clientX: 200 }));
+  const field = await pageField();
   let builds = 0;
   const reading = Atom.make((get) => {
     builds += 1;
-    return fields.fieldReading(null, null, get).end?.word ?? null;
+    return get(field.reading).end?.word ?? null;
   });
-  const stop = documentRuntime.registry.subscribe(reading, none, { immediate: true });
+  const stop = documentRuntime.registry.subscribe(reading, () => {}, {
+    immediate: true,
+  });
   try {
     assert.equal(builds, 1);
-    field.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+    document.body.dispatchEvent(
+      byUser(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true })),
     );
-    field.dispatchEvent(
+    document.body.dispatchEvent(
       new PointerEvent("pointerup", { bubbles: true, isPrimary: true }),
     );
-    field.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    field.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }),
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.body.dispatchEvent(
+      byUser(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })),
     );
-    field.dispatchEvent(new Event("wheel", { bubbles: true }));
+    document.body.dispatchEvent(byUser(new Event("wheel", { bubbles: true })));
     await Promise.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(builds, 1);
   } finally {
     stop();
-    host.remove();
   }
 });
 
@@ -164,32 +133,11 @@ test("window blur keeps a press between actions and keeps it cleared while the c
     ]),
     () => {},
   );
-  const host = document.createElement("div");
-  const field = document.createElement("div");
   const input = document.createElement("input");
-  host.append(field);
-  document.body.append(host, input);
-  const none = () => {};
-  const fields = createFieldController({
-    host,
-    field,
-    threadActions: {},
-    observeFeedback: () => () => {},
-    getStatus: () => ({ summaryParts: [] }),
-    getTop: () => undefined,
-    isFolded: () => false,
-    hasPointerAtom: Atom.make(false),
-    hasActiveSearch: () => false,
-    onMeLeads: () => true,
-    streamSend: none,
-    showThread: none,
-    openPageField: none,
-    writeOnPage: none,
-    whenCommitted: () => Promise.resolve(),
-    focusPageField: none,
-  });
+  document.body.append(input);
+  const field = await pageField({ onMeLeads: true });
   const endWord = () => {
-    const end = fields.fieldReading(null, null).end;
+    const end = documentRuntime.registry.get(field.reading).end;
     return typeof end === "object" && end ? end.word : null;
   };
   try {
@@ -218,7 +166,6 @@ test("window blur keeps a press between actions and keeps it cleared while the c
     withdraw();
     document.hasFocus = originalHasFocus;
     window.dispatchEvent(new window.Event("focus"));
-    host.remove();
     input.remove();
   }
 });

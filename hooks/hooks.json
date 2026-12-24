@@ -1,12 +1,45 @@
 {
   "modules": ["./claude-code.ts"],
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "async": true,
+            "timeout": 600
+          }
+        ]
+      },
+      {
+        "matcher": "fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qs '\"movedFromSessionId\"' \"$CLAUDE_JOB_DIR/state.json\" && cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; python=\"$CLAUDE_PLUGIN_ROOT/.venv/bin/python\"; [ ! -r \"$watch\" ] || [ ! -x \"$python\" ] || exec \"$python\" \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",
@@ -20,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; python=\"$CLAUDE_PLUGIN_ROOT/.venv/bin/python\"; [ ! -r \"$watch\" ] || [ ! -x \"$python\" ] || exec \"$python\" \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",

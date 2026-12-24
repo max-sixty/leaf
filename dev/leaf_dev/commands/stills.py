@@ -7,9 +7,9 @@ changed.
 Each state of `leaf_dev.states` (all of them unless `--state` names some) is visited on
 both arms through the loop `leaf-dev probe` runs too (`leaf_dev.visits`), which brings
 a fresh tab on each to the state, in the engine `--browser` names. The base is the
-merge base with `main` unless `--base` names another commit, and the head is a copy of
-this working tree as the run starts, uncommitted edits included, so an edit made
-after it doesn't reach the runtime a later state is captured on
+merge base unless `--base` names another commit, and the head is a copy of this
+working tree as the run starts, uncommitted edits included, so an edit made after
+it doesn't reach the runtime a later state is captured on
 (`leaf_dev.arms.choose_arms`). Each page is built from this working tree's example
 source, as it reads when the page is built, and served by the arm's own launcher, so
 only the runtime, theme and server differ between the two stills of a state unless
@@ -87,7 +87,6 @@ from selenium.webdriver.remote.webdriver import WebDriver
 
 from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.source.render_probes import open_render_context, open_render_page
-from leaf.source.revision_artifact import resource_type
 from leaf.source.runtime_selection import read_runtime
 from leaf_dev import ROOT, gallery, geometry
 from leaf_dev.arms import (
@@ -407,7 +406,7 @@ def differences(out: Path, browser):
         elif path.startswith("/vendor/") and package.is_file():
             route.fulfill(path=package)
         elif path in runtime:
-            route.fulfill(body=runtime[path], content_type=resource_type(path))
+            route.fulfill(body=runtime[path].data, content_type=runtime[path].mime)
         elif path.endswith(".png"):
             route.fulfill(path=out / path.lstrip("/"))
         else:
@@ -514,7 +513,7 @@ def stills(
         )
 
     with (
-        tempfile.TemporaryDirectory(prefix="leaf-stills-") as built,
+        tempfile.TemporaryDirectory(dir=out) as built,
         launch(engine, scheme) as browser,
         differences(out, browser) as compare,
     ):

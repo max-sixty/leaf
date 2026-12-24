@@ -82,14 +82,14 @@
       "/vendor/jsdiff.esm.js": [
         "../../build/entries/jsdiff/entry.mjs"
       ],
+      "/vendor/turndown.esm.js": [
+        "../../build/entries/turndown/entry.mjs"
+      ],
       "/vendor/diff-match-patch.esm.js": [
         "../../build/entries/diff-match-patch/entry.mjs"
       ],
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
-      ],
-      "/vendor/density-clustering.esm.js": [
-        "../../build/entries/density-clustering/entry.mjs"
       ],
       "/vendor/plot.esm.js": [
         "../../build/entries/plot/entry.mjs"
@@ -105,7 +105,6 @@
       ],
       "/vendor/*": [
         "../vendor/*",
-        "../../packages/code-review/vendor/*",
         "../../packages/deck/vendor/*",
         "../../packages/default/vendor/*",
         "../../packages/detail/vendor/*",
@@ -119,13 +118,13 @@
         "../../packages/playground/vendor/*",
         "../../packages/playwright/vendor/*",
         "../../packages/reading/vendor/*",
+        "../../packages/table/vendor/*",
         "../../packages/timeline/vendor/*",
         "../../packages/ui/vendor/*",
         "../../packages/work/vendor/*"
       ],
       "/widgets/*": [
         "../widgets/*",
-        "../../packages/code-review/widgets/*",
         "../../packages/deck/widgets/*",
         "../../packages/default/widgets/*",
         "../../packages/detail/widgets/*",
@@ -139,6 +138,7 @@
         "../../packages/playground/widgets/*",
         "../../packages/playwright/widgets/*",
         "../../packages/reading/widgets/*",
+        "../../packages/table/widgets/*",
         "../../packages/timeline/widgets/*",
         "../../packages/ui/widgets/*",
         "../../packages/work/widgets/*"

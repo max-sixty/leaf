@@ -1,7 +1,7 @@
 """Survey local Leaf state over a time window for session review.
 
 Reads Leaf's state home and every page under `pages/` or named by a claim, through Leaf's
-canonical readers (`page_timings`, `read_observations`, `is_preview`, `DELIVERY`,
+canonical readers (`page_timings`, `read_observations`, `is_preview`,
 `HARNESSES`), plus pure path lookup via `Harness.transcript_path`. Parses no
 external harness transcripts, scrubs no prose with regexes, and applies no
 heuristic scoring weights: returns clean structured facts for the reviewing
@@ -11,18 +11,17 @@ agent to interpret alongside the linked primary transcripts and page logs.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.claims import known_pages
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
 from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
 from leaf.base.service import is_preview
 from leaf.base.state import EVENTS_FILE, state_home
-from leaf.log.event_log import initialized, jsonl_line
+from leaf.log.event_log import initialized
 from leaf.log.observation_log import (
     distinct_observations,
     observation_time,
@@ -68,7 +67,7 @@ _PAGE_TOTAL_KEYS = (
     "edits",
     "design_comments",
     "drawings",
-    "detached_reanchors",
+    "detached_threads",
     "page_errors",
     "browser_error_notices",
     "offline_events",
@@ -225,7 +224,7 @@ def _read_page(
     message_kinds: frozenset[str],
     harness: str | None,
 ) -> dict[str, Any] | None:
-    rows = read_observations(page_dir, until=until, types=_OBS_TYPES, gaps=False)
+    rows = read_observations(page_dir, until=until, types=_OBS_TYPES)
     timings = page_timings(
         page_dir, since=since, until=until, records=lambda _: None, observations=rows
     )
@@ -243,7 +242,7 @@ def _read_page(
 
     counts: Counter[str] = Counter()
     watches: list[dict] = []
-    browser_errors: Counter[str] = Counter()
+    browser_errors: Counter[str | None] = Counter()
     commands: list[dict] = []
     model_rows: dict[str, list[dict]] = {
         "fork_asked": [],
@@ -303,10 +302,9 @@ def _read_page(
                     counts["edits"] += 1
                 if ev.get("about") == "design":
                     counts["design_comments"] += 1
-            elif kind == "reanchor" and ev.get("anchor") is None:
-                counts["detached_reanchors"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
+            counts["detached_threads"] += list(ev.get("moved", {}).values()).count(None)
         elif rtype in ("tab_start", "click", "wheel"):
             tab = row.get("tab")
             if tab and tab not in headless:
@@ -331,8 +329,9 @@ def _read_page(
             window_rows += 1
             if rtype == "error" and row.get("tab") not in headless:
                 counts["browser_error_notices"] += 1
-                if msg := str(row.get("message") or "").splitlines()[:1]:
-                    browser_errors[msg[0]] += 1
+                # A notice's words are kept only under the `full_trace` setting.
+                words = str(row.get("message") or "").splitlines()
+                browser_errors[words[0] if words else None] += 1
             elif rtype == "offline" and row.get("tab") not in headless:
                 counts["offline_events"] += 1
             elif rtype == "watch" and row["source"] == "cli":
@@ -423,7 +422,7 @@ def _read_page(
 
 def _hook_offers(pages: list[dict]) -> dict:
     """Actual hook offers, counting an attempt mirrored to several pages once.
-    Several offers of the same frozen envelope are separate attempts."""
+    Several offers of the same delivery are separate attempts."""
     by_harness = defaultdict(list)
     for row in distinct_observations(
         row for page in pages for row in page["hook_offers"]
@@ -441,88 +440,6 @@ def _hook_offers(pages: list[dict]) -> dict:
         }
         for name, rows in sorted(by_harness.items())
     }
-
-
-def _scan_deliveries(
-    deliveries_dir: Path,
-    *,
-    since: datetime,
-    until: datetime,
-    surveyed_pages: set[str],
-    included_sessions: set[str] | None,
-) -> tuple[dict, int, int]:
-    sizes: list[float] = []
-    above_read = 0
-    elided_threads = 0
-    elided_samples: list[dict] = []
-    excluded = 0
-    unreadable = 0
-    since_ts = since.timestamp()
-
-    if deliveries_dir.is_dir():
-        try:
-            entries = sorted(DELIVERY.glob(deliveries_dir))
-        except OSError:
-            entries = []
-            unreadable += 1
-    else:
-        entries = []
-
-    for path in entries:
-        disk_path = DELIVERY.file(path)
-        try:
-            if disk_path.stat().st_mtime < since_ts:
-                continue
-            record = DELIVERY.read(path)
-        except OSError:
-            unreadable += 1
-            continue
-        if record is None:
-            continue
-        stamp = datetime.fromtimestamp(float(record["created_at"]), UTC)
-        if stamp < since or stamp >= until:
-            continue
-        batches = record["batches"]
-        if batches and all(batch["page"] not in surveyed_pages for batch in batches):
-            excluded += 1
-            continue
-        if included_sessions is not None and not any(
-            batch["claim"] in included_sessions for batch in batches
-        ):
-            continue
-
-        # This estimates today's CLI read of a frozen envelope. Only the hook
-        # that composed an actual offer knows what it selected and how large it was.
-        size = len(jsonl_line(reader_envelope(record)).encode("utf-8")) + 1
-        sizes.append(size)
-        above_read += size > READ_BYTES
-
-        for batch in batches:
-            for thread in batch["threads"]:
-                elided = thread["elided"]
-                if elided["messages"] + elided["actions"] > 0:
-                    elided_threads += 1
-                    if len(elided_samples) < 10:
-                        elided_samples.append(
-                            {
-                                "delivery": str(disk_path),
-                                "page": batch["page"],
-                                "elided": elided,
-                            }
-                        )
-
-    return (
-        {
-            "count": len(sizes),
-            "current_reader_bytes": _value_spread(sizes),
-            "current_read_bytes_limit": READ_BYTES,
-            "above_current_read_bytes": above_read,
-            "elided_threads": elided_threads,
-            "elided_samples": elided_samples,
-        },
-        excluded,
-        unreadable,
-    )
 
 
 def _sample_refusals(rows: list[dict[str, str | None]], limit: int = 5) -> list[dict]:
@@ -684,23 +601,6 @@ def review_sessions(
             continue
         kept.append(reading)
 
-    deliveries, excluded_deliveries, unreadable_deliveries = _scan_deliveries(
-        root / "deliveries",
-        since=since,
-        until=until,
-        surveyed_pages=surveyed_pages,
-        included_sessions={
-            sid
-            for page in kept
-            for sid, session in page["sessions"].items()
-            if session["harness"] == harness
-        }
-        if harness is not None
-        else None,
-    )
-
-    deliveries["hook_offers"] = _hook_offers(kept)
-
     all_samples = [sample for item in kept for sample in item["samples"]]
     page_totals: Counter[str] = sum((item["counts"] for item in kept), Counter())
     engagement_counts = Counter(item["summary"]["engagement"] for item in kept)
@@ -710,7 +610,7 @@ def review_sessions(
             row for item in kept for row in item["watches"]
         )
     )
-    browser_errors: Counter[str] = sum(
+    browser_errors: Counter[str | None] = sum(
         (item["browser_errors"] for item in kept), Counter()
     )
     commands = list(
@@ -833,9 +733,7 @@ def review_sessions(
             "preview_pages": preview_pages,
             "outside_window_pages": outside_window,
             "headless_browser_tabs": sum(item["headless"] for item in kept),
-            "excluded_deliveries": excluded_deliveries,
             "unreadable_pages": unreadable_pages,
-            "unreadable_deliveries": unreadable_deliveries,
         },
         "pages": {
             "active": len(kept),
@@ -913,6 +811,6 @@ def review_sessions(
                 "top_pages": render_top_pages,
             },
         },
-        "deliveries": deliveries,
+        "deliveries": {"hook_offers": _hook_offers(kept)},
         "sessions": sessions,
     }

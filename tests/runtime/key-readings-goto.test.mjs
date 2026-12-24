@@ -4,47 +4,52 @@
    are go-to-keys.test.mjs's and hint-session.test.mjs's. */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import "./boot.mjs";
-import { applicationState } from "/runtime/state/semantic-state.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
+  closeSelectMode,
+  PageSearchAsks,
   PickerKeys,
-  SelectMode,
-  createSelectMode,
   pickerLayer,
 } from "/runtime/annotations/composing/select-mode.js";
 import { handKey } from "/runtime/base/field-keys.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { Layer } from "/vendor/effect-ui.js";
+import { viewChannel } from "/runtime/panel/panel-events.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
+import "./first-answer.mjs";
 
-applicationState.setPhase("ready");
+// The widgets a page declares, which its targets are read by.
+adoptRegistry(
+  JSON.parse(
+    readFileSync(
+      new URL("../../packages/default/registry.json", import.meta.url),
+      "utf8",
+    ),
+  ),
+);
 
 test("Select mode's way out says where it goes as search opens over the hints", async (t) => {
-  const control = () => document.createElement("button");
-  const picker = createSelectMode({
-    commentOnTarget: () => {},
-    updateBox: () => {},
-    readTargets: () => [],
-    armChanged: () => {},
-    searchPanel: { previous: control(), next: control(), present: () => {} },
-  });
+  // The channel search's asks go by, which the application provides (application.js).
+  t.after(provideDocumentLayer(document, viewChannel(PageSearchAsks)));
   // The keyboard as the document's root hosts it, with the picker's keys as the chrome
   // draws them.
   const keys = await hostKeyboard(
     t,
     PickerKeys,
     pickerLayer.pipe(
-      Layer.provide(Layer.succeed(SelectMode, picker)),
       Layer.provide(Notifications.layer(() => false)),
       Layer.provide(documentRuntime.layer),
     ),
   );
   pageScriptsRan.set(true);
   t.after(async () => {
-    picker.closeSelectMode();
+    closeSelectMode();
     pageScriptsRan.set(false);
   });
   await settled();
@@ -67,9 +72,9 @@ test("Select mode's way out says where it goes as search opens over the hints", 
   };
 
   assert.equal(await pressed("s"), true);
-  assert.equal(wayOut(), "close picker");
+  assert.equal(wayOut(), "exit Select mode");
   assert.equal(await pressed("/"), true);
   assert.equal(wayOut(), "back to hints");
   assert.equal(await pressed("Escape"), true);
-  assert.equal(wayOut(), "close picker");
+  assert.equal(wayOut(), "exit Select mode");
 });

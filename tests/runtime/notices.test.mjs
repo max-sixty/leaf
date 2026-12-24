@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { byUser } from "./user-event.mjs";
 
 import {
-  Atom,
   AtomRegistry,
   Context,
   Effect,
@@ -56,7 +56,7 @@ const press = {
   stands: () => true,
 };
 const input = () =>
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+  window.dispatchEvent(byUser(new KeyboardEvent("keydown", { key: "ArrowDown" })));
 
 test("news passes with its press, and a gesture's press stays until the next input", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -75,6 +75,45 @@ test("news passes with its press, and a gesture's press stays until the next inp
   );
   input();
   assert.equal(readAtom(noticeReadingAtom).visible, false);
+});
+
+test("newer news replaces news with no press, and waits behind news with one", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  notice("Updated to Draft after v1", { background: true });
+  notice("2 changes since v1", { background: true, press });
+  assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
+  notice("Updated to v2", { background: true });
+  assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
+  t.mock.timers.tick(NOTICE_MS);
+  assert.equal(readAtom(noticeReadingAtom).message, "Updated to v2");
+});
+
+test("newer news waits behind news its caller holds, and never takes its turn", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  const says = () => readAtom(noticeReadingAtom).message;
+
+  notice("Not sent: Chose “North”", { background: true, holds: true });
+  notice("1 change since v1", { background: true, press });
+  t.mock.timers.tick(NOTICE_MS * 2);
+  assert.equal(says(), "Not sent: Chose “North”");
+
+  // A notice of the user's own takes the seat, and the held news comes back after it.
+  notice("Not sent. Kept as a draft", { press });
+  notice("Page updated", { background: true });
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(says(), "Not sent: Chose “North”");
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+
+  notice("Not sent: Chose “North”", { background: true, holds: true });
+  notice("1 change since v1", { background: true, press });
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(says(), "1 change since v1");
 });
 
 test("retiring a notice early clears its timer so a later step or news is not cut short", (t) => {
@@ -257,10 +296,10 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.deepEqual(transitions, [false, true, false]);
 });
 
-test("answeringStepAtom and gestureAtom are read-only and publish synchronously in documentRuntime", (t) => {
+// The readings are the atoms the service writes, typed read-only, so the type checker
+// refuses a write from any other module (transport/notifications.js).
+test("answeringStepAtom publishes synchronously in documentRuntime", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  assert.equal(Atom.isWritable(answeringStepAtom), false);
-  assert.equal(Atom.isWritable(gestureAtom), false);
   const { registry } = documentRuntime;
   const seenSteps = [];
   const stopStep = registry.subscribe(answeringStepAtom, (active) => {

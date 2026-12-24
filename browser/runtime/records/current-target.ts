@@ -64,6 +64,7 @@
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
+import { seenAtRest } from "../dom/geometry.js";
 import { ListNavigation } from "/vendor/effect-ui.js";
 import { answers } from "../dom/keyboard/bindings.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
@@ -95,12 +96,12 @@ import {
   settleStep,
 } from "./walk-cursor.js";
 import type { LetGoInput, WalkCursor, WalkId } from "./walk-cursor.js";
-import { seenAhead } from "../readings/scroll-containers.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { questionPlace, questionSource, readWork } from "./work/place.js";
 import { ON_CARD } from "./questions/view-elements.js";
 import {
+  builtIn,
   byRenderedOrder,
   isElement,
   composedParentNode,
@@ -182,8 +183,8 @@ export function questionsAround(
 ): (Question | Task)[] {
   const near = new Set<number>();
   for (let at: Node | null = node; at; at = composedParentNode(at)) {
-    if (!isElement(at) || !at.id) continue;
-    for (const order of placeNames.get(at.id) ?? []) near.add(order);
+    if (!isElement(at)) continue;
+    for (const order of placeNames.get(builtIn(at, "id")) ?? []) near.add(order);
   }
   return [...near].sort((a, b) => a - b).map((order) => all[order]!);
 }
@@ -384,7 +385,7 @@ function parkingPlace(
   const question = asked && asked.thread === thread ? asked.id : null;
   const place = placeOf(get, question ? view : node);
   if (place) {
-    if (!seenAhead(place)) return { kind: "clear" };
+    if (!seenAtRest(place)) return { kind: "clear" };
     return {
       kind: "placed",
       node: new WeakRef(node),
@@ -406,6 +407,7 @@ onCurrentLocation((node) => {
   );
   cursor.set(onLocationEvent(cursor.peek(), hasTarget));
 });
+export const stepping = () => cursor.peek().tag === "stepping";
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
  *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root
@@ -434,7 +436,7 @@ const parkedTarget = (at: Cursor) =>
   readParked(at, {
     isPlaceVisible: (ref) => {
       const place = ref.deref();
-      return Boolean(place?.isConnected && seenAhead(place));
+      return Boolean(place?.isConnected && seenAtRest(place));
     },
     currentScrollChoice: scrollChoices(),
   });
@@ -462,9 +464,8 @@ export function walkCursorHolds(walk: WalkId, get: AtomRead) {
 
 // Where a walk starts: the user's current location, else what they let go of while they
 // still see it (or before they choose a scroll for a placeless thread), else what the
-// viewport shows, each read where the glides under way leave it
-// (readings/scroll-containers.js, `seenAhead`; readings/reading-place.js,
-// `readingBlock`). Only a current location can be on a stop; the others are `at` one,
+// viewport shows (readings/reading-place.js, `readingBlock`). Only a current
+// location can be on a stop. The others are `at` one,
 // and the viewport's is a `view`.
 export function walkOrigin(): WalkOrigin {
   const here = currentLocationOrigin();

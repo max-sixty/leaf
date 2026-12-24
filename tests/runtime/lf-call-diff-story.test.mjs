@@ -77,7 +77,7 @@ const mountCallDiff = (id, source) => {
   const host = document.createElement("div");
   document.body.append(host);
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-call-diff id="${id}" source="${source}" diff="patch"></lf-call-diff>`;
+  tpl.innerHTML = `<lf-call-diff id="${id}" source="${source}" for="patch"></lf-call-diff>`;
   const tree = mountTree(host, walkSource(tpl.content));
   return {
     host,
@@ -111,7 +111,7 @@ test("a location's press travels to its line in the linked diff, taking focus th
       .expectExact(
         Navigate.make({
           to: {
-            reference: "diff",
+            reference: "for",
             datum: key,
             success: "Opened app.py:2 in the exact patch",
             missing: "app.py:2 is not present in the exact patch",
@@ -281,7 +281,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
   try {
     assert.equal(
       mounted.element().querySelector(".lf-call-summary")?.textContent,
-      "1 changed root · 1 added · 1 removed · 5 items",
+      "1 call tree · 1 added · 1 removed",
     );
     assert.deepEqual(
       [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>

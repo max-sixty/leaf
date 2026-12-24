@@ -1,14 +1,18 @@
 import type { ServedState } from "../../browser/types/contract.js";
+import { readFileSync } from "node:fs";
 import { ReadableStream } from "node:stream/web";
-import { describe, expect, it, vi } from "vitest";
+import { URL as FileURL } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
 
 const forwardedContainerFetch = vi.hoisted(() =>
   vi.fn(async (_request: Request) => new Response("container")),
 );
-// The session object an edge request reaches by its name.
+// The session object an edge request reaches by its name, and what keeps the container
+// of the one an outbound request comes from running.
 const getByName = vi.hoisted(() => vi.fn());
+const stay = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -25,8 +29,14 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
-import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
-import { activeCookie } from "../src/routing";
+import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
+import { HOSTED_MODEL } from "../src/model-proxy";
+import {
+  COPY_KEPT,
+  copyCookies,
+  SAMPLE_POLICY,
+  sessionReference,
+} from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -35,10 +45,11 @@ function executionContext(waitUntil = vi.fn()): ExecutionContext {
 
 const RELEASE = "a".repeat(64);
 const PROTOCOL = 60;
+const SCOPE = `${PROTOCOL}.${STORE_FORMAT}`;
 const LAYER = "edge-layer";
 const MANIFEST = {
   release: RELEASE,
-  protocol: PROTOCOL,
+  scope: SCOPE,
   drafts_format: "leaf-drafts/51",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
@@ -129,9 +140,77 @@ const MANIFEST = {
   },
 };
 
-const SCOPE = `${PROTOCOL}.${STORE_FORMAT}`;
+// What the build publishes as a page's reading (`initial_state`), as the edge's
+// published states hold it.
+const PUBLISHED_READING = {
+  reading: "published",
+  data: {
+    version: "v1",
+    sources: { notes: { contract: "text", value: "Published </script>" } },
+  },
+  layer: { identity: LAYER },
+  publication: { agent: "Agent" },
+  release: RELEASE,
+  now: "2000-01-01T00:00:00Z",
+  taken: 0,
+};
+
+type CarriedAnswer = {
+  status: number;
+  headers: Record<string, string>;
+  body: ServedState;
+};
+
+// An author's own element spelled as the one Leaf writes in the head, and no JSON.
+const AUTHORED_ANSWER =
+  '<script type="application/json" data-lf-first-answer data-lf-runtime>{ mine</script>';
+
+// A document as Python composes it, carrying `answer` as the tab's first state answer
+// (`Delivery.answer`, `json_script`).
+function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
+  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  return new Response(
+    "<!doctype html><html><head>" +
+      `<script type="application/json" data-lf-first-answer data-lf-runtime>${json}</script>` +
+      `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
+  );
+}
+
+// The first state answer a served document carries, as the runtime reads it
+// (`documentRead` in `runtime/host/state-feed.js`).
+async function carriedAnswer(document: Response): Promise<CarriedAnswer> {
+  const html = await document.text();
+  const element =
+    /<script type="application\/json" data-lf-first-answer data-lf-runtime>(.*?)<\/script>/su.exec(
+      html,
+    );
+  expect(element).not.toBeNull();
+  return JSON.parse(element![1]) as CarriedAnswer;
+}
+
+// The headers of a state answer that the runtime reads (`admitResponse`), by their
+// lowercase names, as a document's answer carries them.
+function leafHeaders(response: Response): Record<string, string> {
+  return Object.fromEntries(
+    [...response.headers].filter(([name]) => name.startsWith("leaf-")),
+  );
+}
+
+// A reading less its delivery dates, which each delivery stamps anew.
+function undated({ now: _now, taken: _taken, ...reading }: ServedState) {
+  return reading;
+}
+
+// Dates stamped at the delivery that began at `requested`.
+function expectDelivered(reading: ServedState, requested: number) {
+  expect(Date.parse(reading.now)).toBeGreaterThanOrEqual(requested);
+  expect(Date.parse(reading.now)).toBe(reading.taken * 1000);
+}
+
+const UPLOADED = "2026-01-01T00:00:00Z";
 const activeMarker = (root: string, scope = SCOPE) =>
-  activeCookie(true, root, scope).split(";", 1)[0];
+  copyCookies("0".repeat(32), true, root, scope, null)[1].split(";", 1)[0];
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
 
 function environment(overrides: Partial<Env> = {}): Env {
@@ -143,27 +222,21 @@ function environment(overrides: Partial<Env> = {}): Env {
   const fetch = vi.fn(async (request: Request) => {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/_leaf/site.json") return Response.json(MANIFEST);
-    if (pathname.startsWith("/_leaf/state/")) {
-      return Response.json({
-        reading: "published",
-        data: {
-          version: "v1",
-          sources: { notes: { contract: "text", value: "Published" } },
-        },
-        layer: { identity: LAYER },
-        publication: { agent: "Agent" },
-        release: RELEASE,
-        now: "2000-01-01T00:00:00Z",
-        taken: 0,
-      });
-    }
+    if (pathname.startsWith("/_leaf/state/")) return Response.json(PUBLISHED_READING);
     return suppliedAssets?.fetch(request) ?? new Response("not found", { status: 404 });
   });
   return {
     ASSETS: { fetch } as unknown as Fetcher,
-    PAGES: { getByName, ...overrides.PAGES } as unknown as Env["PAGES"],
+    PAGES: {
+      getByName,
+      idFromString: (id: string) => id,
+      get: () => ({ stay }),
+      ...overrides.PAGES,
+    } as unknown as Env["PAGES"],
     WEBSITE_EVENTS: { writeDataPoint: vi.fn() },
+    CF_VERSION_METADATA: { id: "", tag: "", timestamp: UPLOADED },
     SOURCE_AGENT_RATE_LIMITER: allow,
+    MODEL_RATE_LIMITER: allow,
     OPENAI_API_KEY: "test-key",
     ...rest,
   };
@@ -197,7 +270,10 @@ describe("product-site delivery", () => {
     const sample = `/examples/triage-board/api/samples/${sampleId}~${objectId}`;
     const id = { toString: () => objectId } as DurableObjectId;
     const allocationFetch = vi.fn(async () =>
-      Response.json({ url: allocated, page: `/api/samples/${sampleId}` }),
+      Response.json(
+        { url: allocated, page: `/api/samples/${sampleId}` },
+        { headers: { "Leaf-Session": "active" } },
+      ),
     );
     getByName.mockReturnValue({ fetch: allocationFetch } as never);
     const containerFetch = vi.fn(async (request: Request) => {
@@ -227,6 +303,14 @@ describe("product-site delivery", () => {
         {
           headers: {
             "Access-Control-Allow-Origin": "*",
+            "Clear-Site-Data": '"cookies"',
+            "Content-Security-Policy": "sandbox",
+            ETag: '"1"',
+            "Leaf-Session": "active",
+            "Leaf-Release": "c".repeat(64),
+            "Leaf-Layer": "container-layer",
+            Refresh: "0; url=https://example.com/",
+            "Service-Worker-Allowed": "/",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -249,8 +333,10 @@ describe("product-site delivery", () => {
       env,
       ctx,
     );
-    // The edge passes on the release a container names, which this one leaves out.
-    expect(allocation.headers.get("Leaf-Release")).toBeNull();
+    expect(allocation.headers.get("Leaf-Release")).toBe(RELEASE);
+    // The page showing the sample stays the published one.
+    expect(allocation.headers.get("Leaf-Session")).toBeNull();
+    expect(allocation.headers.get("Set-Cookie")).toBeNull();
     expect(await allocation.json()).toEqual({
       url: `${sample}/`,
       page: `/api/samples/${sampleId}~${objectId}`,
@@ -263,6 +349,7 @@ describe("product-site delivery", () => {
       ["GET", `${sample}/revisions/r1-0123456789abcdef/leaf.js`],
       ["GET", `${sample}/api/state`],
       ["POST", `${sample}/api/event`],
+      ["POST", `${sample}/api/release`],
       ["OPTIONS", `${sample}/api/event`],
       ["POST", `${sample}/api/samples`],
       ["GET", `${sample}/api/samples/${"07".repeat(16)}/api/state`],
@@ -281,9 +368,26 @@ describe("product-site delivery", () => {
         );
         expect(response.status).toBe(method === "OPTIONS" ? 204 : 200);
         expect(response.headers.get("Set-Cookie")).toBeNull();
+        expect(response.headers.get("Clear-Site-Data")).toBeNull();
+        expect(response.headers.get("Refresh")).toBeNull();
+        expect(response.headers.get("Service-Worker-Allowed")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-        // The container names no release, and the edge adds none of its own.
+        if (method === "GET") {
+          expect(response.headers.get("Content-Security-Policy")).toBe(
+            `${SAMPLE_POLICY}, sandbox`,
+          );
+          expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+          expect(response.headers.get("Content-Type")).toBe("application/json");
+          expect(response.headers.get("ETag")).toBe('"1"');
+        }
+        // The container's release needn't be the one of the page round the sample.
         expect(response.headers.get("Leaf-Release")).toBeNull();
+        expect(response.headers.get("Leaf-Layer")).toBeNull();
+        // The sample's own page is private; its release says nothing of the page round it.
+        if (method === "GET")
+          expect(response.headers.get("Leaf-Session")).toBe("active");
+        if (path.endsWith("/api/release"))
+          expect(response.headers.get("Leaf-Session")).toBeNull();
         if (method === "POST" && path.endsWith("/api/samples"))
           expect(await response.json()).toEqual({
             url: `${sample}/api/samples/${"07".repeat(16)}/`,
@@ -306,6 +410,30 @@ describe("product-site delivery", () => {
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
   });
 
+  it("answers a request for a service worker's script with one that removes itself", async () => {
+    const pages = { idFromString: vi.fn(), get: vi.fn() };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    for (const path of [
+      "/leaf.js",
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/page/worker.js`,
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://leaf.page${path}`, {
+          headers: { "Service-Worker": "script" },
+        }),
+        env,
+        executionContext(),
+      );
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
+    }
+    expect(pages.get).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
   it("never treats a routing reference outside a sample prefix as parent session identity", async () => {
     const objectId = "06".repeat(32);
     const pages = { idFromString: vi.fn(), get: vi.fn() };
@@ -322,10 +450,44 @@ describe("product-site delivery", () => {
     expect(pages.get).not.toHaveBeenCalled();
   });
 
-  it("refuses an invalid namespace object ID before starting a sample container", async () => {
+  it("lets an opaque sample frame read the container's own failure", async () => {
+    // A container that exits or drops its connection answers from the session object
+    // (`lostAttempt`), not from Python, so its answer carries no CORS headers of its own.
+    const pages = {
+      idFromString: vi.fn(() => ({})),
+      get: vi.fn(() => ({
+        fetch: vi.fn(
+          async () =>
+            new Response("Lost the container's connection: reset", { status: 500 }),
+        ),
+      })),
+    };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    const response = await worker.fetch(
+      new Request(
+        `https://leaf.page/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`,
+        {
+          headers: {
+            Origin: "null",
+            "Access-Control-Request-Headers": "Leaf-Held-Basis",
+          },
+        },
+      ),
+      env,
+      executionContext(),
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
+      "Leaf-Held-Basis",
+    );
+    expect(await response.text()).toBe("Lost the container's connection: reset");
+  });
+
+  it("refuses an object ID of another class, or of none, before starting a sample container", async () => {
     const pages = {
       idFromString: vi.fn(() => {
-        throw new TypeError("invalid Durable Object ID");
+        throw new TypeError("Durable Object ID is not valid for this namespace.");
       }),
       get: vi.fn(),
     };
@@ -633,10 +795,10 @@ describe("product-site delivery", () => {
         sequence: 4,
         type: "sample",
         phase: "phase secret",
-        host: -1,
-        allocation: Infinity,
+        host: "host-secret",
+        allocation: "allocation-secret",
         revision: "4",
-        elapsed: -1,
+        elapsed: "elapsed-secret",
         sample: "/?token=capability-secret",
         document: "document-secret",
         leafDocument: "header-secret",
@@ -693,7 +855,7 @@ describe("product-site delivery", () => {
           sampleReference: "645988520964",
           documentReference: "706379782844",
           status: 200,
-          leafDocument: 4,
+          leafDocument: "4",
         },
         {
           monotonic_ms: 123,
@@ -725,9 +887,7 @@ describe("product-site delivery", () => {
           revision: 4,
           elapsed: 101,
           sampleReference: "645988520964",
-          documentReference: null,
           reason: "destroyed",
-          leafDocument: null,
         },
         {
           monotonic_ms: 123,
@@ -795,7 +955,7 @@ describe("product-site delivery", () => {
           observed_at: "2026-09-25T12:00:01.000Z",
           sequence: 2,
           type: "input",
-          target: ['input[name="private-token"]:nth-of-type(2)'],
+          target: ['input[name="private-token"]'],
           key: "s",
           code: "KeyS",
           location: "/?token=location-secret#fragment-secret",
@@ -806,6 +966,7 @@ describe("product-site delivery", () => {
           clipboard: "clipboard-secret",
           label: "label-secret",
           error: "error-secret",
+          userAgent: "agent-secret",
           json: "json-secret",
           arbitrarySecret: "arbitrary-secret",
         },
@@ -892,7 +1053,7 @@ describe("product-site delivery", () => {
             observed_at: "2026-09-25T12:00:01.000Z",
             sequence: 2,
             type: "input",
-            target: ["input:nth-of-type(2)"],
+            target: ["input"],
           },
           {
             monotonic_ms: 123,
@@ -986,6 +1147,48 @@ describe("product-site delivery", () => {
     }
   });
 
+  it("keeps the container of a page its visitor is using", async () => {
+    const sessionId = "18".repeat(16);
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    getByName.mockClear().mockReturnValue({ stay } as never);
+    stay.mockClear();
+    const sends = (cookie: string, entry: Record<string, unknown>) =>
+      worker.fetch(
+        new Request("https://leaf.page/examples/triage-board/api/interaction", {
+          method: "POST",
+          headers: { Cookie: `__Host-leaf-page=${sessionId}${cookie}` },
+          body: JSON.stringify({
+            tab: "a".repeat(32),
+            entries: [
+              {
+                monotonic_ms: 1,
+                visibility: "visible",
+                observed_at: "2026-11-10T12:00:00.000Z",
+                sequence: 1,
+                ...entry,
+              },
+            ],
+          }),
+        }),
+        environment(),
+        executionContext(),
+      );
+    try {
+      const active = `; ${activeMarker("/examples/triage-board")}`;
+      const scroll = { type: "scroll", trusted: true };
+      expect((await sends("", scroll)).status).toBe(204);
+      // What the page reports by itself isn't its visitor's doing.
+      expect((await sends(active, { type: "resource" })).status).toBe(204);
+      expect(getByName).not.toHaveBeenCalled();
+      await sends(active, scroll);
+      expect(getByName).toHaveBeenCalledExactlyOnceWith(containerId(sessionId));
+      expect(stay).toHaveBeenCalledOnce();
+    } finally {
+      getByName.mockClear();
+      logged.mockRestore();
+    }
+  });
+
   it("has the session's container compose the page when the visitor focuses a text box", async () => {
     const sessionId = "17".repeat(16);
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -1031,6 +1234,7 @@ describe("product-site delivery", () => {
       expect(request.url).toBe(
         "http://container/examples/triage-board/_leaf/agent/prewarm",
       );
+      expect(request.headers.get("Leaf-Record-Scope")).toBe(SCOPE);
       expect(logged).toHaveBeenCalledWith(
         expect.objectContaining({ event: "container_prewarm_completed" }),
       );
@@ -1065,11 +1269,14 @@ describe("product-site delivery", () => {
 
     expect(getByName).toHaveBeenCalledWith(containerId(sessionId));
     expect(await response.json()).toMatchObject({ reading: "private" });
-    expect(response.headers.get("Set-Cookie")).toBeNull();
+    // Each answer from the copy starts its seven days again.
+    expect(response.headers.getSetCookie()).toEqual(
+      copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
+    );
   });
 
   // A container names the release its image runs, which a deploy can leave behind the
-  // edge's while the container keeps serving its tab (`LeafSession`), so the edge
+  // edge's while the container keeps serving its tab (`VisitorSession`), so the edge
   // passes the container's own release on rather than its own.
   it.each([
     ["a state read", "GET", "api/state"],
@@ -1097,7 +1304,6 @@ describe("product-site delivery", () => {
             headers: {
               Cookie: `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`,
               "Content-Type": "application/json",
-              "Leaf-Layer": LAYER,
               "Leaf-Release": RELEASE,
             },
             ...(method === "POST" && { body: JSON.stringify({ kind: "comment" }) }),
@@ -1137,24 +1343,114 @@ describe("product-site delivery", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
-  it("identifies a fresh historical document without allocating its session", async () => {
-    const response = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/versions/v1.html"),
-      environment({
-        ASSETS: {
-          fetch: async () =>
-            new Response("<!doctype html><title>Earlier</title>", {
-              headers: { "Content-Type": "text/html; charset=utf-8" },
-            }),
-        } as unknown as Fetcher,
+  it("answers a released file with the build's compressed copy where the browser reads one", async () => {
+    const held: Record<string, string> = {
+      "/_leaf/br/examples/triage-board/leaf.js": "compressed",
+      "/examples/triage-board/leaf.js": "whole",
+      "/examples/triage-board/vendor/plot.esm.js": "never compressed ahead",
+    };
+    const env = environment({
+      ASSETS: {
+        fetch: async (request: Request) => {
+          const body = held[new URL(request.url).pathname];
+          return new Response(body ?? "not found", { status: body ? 200 : 404 });
+        },
+      } as unknown as Fetcher,
+    });
+    const answer = async (file: string, clientAcceptEncoding: string) => {
+      const request = new Request(
+        `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/${file}`,
+      );
+      Object.defineProperty(request, "cf", { value: { clientAcceptEncoding } });
+      const response = await worker.fetch(request, env, executionContext());
+      expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
+      return [response.headers.get("Content-Encoding"), await response.text()];
+    };
+
+    expect(await answer("leaf.js", "gzip, br")).toEqual(["br", "compressed"]);
+    expect(await answer("leaf.js", "gzip")).toEqual([null, "whole"]);
+    expect(await answer("vendor/plot.esm.js", "gzip, br")).toEqual([
+      null,
+      "never compressed ahead",
+    ]);
+  });
+
+  it("gives a historical document's published reading as a new visit's first state answer, without allocating its session", async () => {
+    const assetFetch = vi.fn(async ({ headers }: Request) =>
+      headers.has("If-None-Match") || headers.has("If-Modified-Since")
+        ? new Response(null, { status: 304 })
+        : servedDocument(
+            { status: 200, headers: {}, body: PUBLISHED_READING },
+            { ETag: '"built"' },
+          ),
+    );
+    const env = environment({ ASSETS: { fetch: assetFetch } as unknown as Fetcher });
+
+    const requested = Date.now();
+    const document = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/versions/v1.html", {
+        // A browser that visited before documents carried an answer still holds these.
+        headers: { "If-None-Match": '"built"', "If-Modified-Since": UPLOADED },
       }),
+      env,
+      executionContext(),
+    );
+    expect(document.status).toBe(200);
+    const minted =
+      /^__Host-leaf-page=([0-9a-f]{32}); Path=\/; Secure; HttpOnly; SameSite=Lax$/u.exec(
+        document.headers.get("Set-Cookie") ?? "",
+      );
+    expect(minted).not.toBeNull();
+    // What the state route answers the session the document began, for its revision.
+    const state = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/state", {
+        headers: {
+          Cookie: `__Host-leaf-page=${minted![1]}`,
+          "Leaf-View-Revision": "1",
+        },
+      }),
+      env,
       executionContext(),
     );
 
-    expect(response.headers.get("Set-Cookie")).toMatch(
-      /^__Host-leaf-page=[0-9a-f]{32}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
-    );
+    const answer = await carriedAnswer(document);
+    expect(answer.headers).toEqual(leafHeaders(state));
+    expect(answer.headers).toMatchObject({
+      "leaf-session": "passive",
+      "leaf-session-reference": sessionReference(minted![1]),
+    });
+    expect(undated(answer.body)).toEqual(undated(await state.json<ServedState>()));
+    expectDelivered(answer.body, requested);
+    // A browser asks again for the whole document, whose answer is this load's.
+    expect(document.headers.get("ETag")).toBeNull();
+    expect(document.headers.get("Cache-Control")).toBe("private, no-cache");
     expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
   });
 
   it("maps a release-addressed module graph to immutable edge assets", async () => {
@@ -1190,7 +1486,10 @@ describe("product-site delivery", () => {
         `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/runtime/host/state-feed.js`,
         {
           method: "OPTIONS",
-          headers: { Origin: "null", "Access-Control-Request-Headers": "leaf-layer" },
+          headers: {
+            Origin: "null",
+            "Access-Control-Request-Headers": "leaf-view-revision",
+          },
         },
       ),
       env,
@@ -1306,17 +1605,19 @@ describe("product-site delivery", () => {
   });
 
   it.each([
-    // A revision is named by its content, so a published copy is the same file; only a
-    // revision the release didn't publish reaches the container.
-    ["/examples/triage-board/revisions/r3-aabbccdd.html", 1],
+    // The document carries the visitor's own answers, which no published copy has.
+    "/examples/triage-board/revisions/r3-aabbccdd.html",
     // A version is named by its number, and a record an earlier release saved holds
     // its own: the release's published version of that number may be another page.
-    ["/examples/triage-board/versions/v3.html", 0],
-  ])("serves an active page's %s from its own record", async (pathname, published) => {
+    "/examples/triage-board/versions/v3.html",
+    // The address the asset server sent a passive visitor to for either.
+    "/examples/triage-board/revisions/r3-aabbccdd",
+    "/examples/triage-board/versions/v3",
+  ])("serves an active page's %s from its own record", async (pathname) => {
     const sessionId = "18".repeat(16);
     const assetFetch = vi.fn(async () => new Response("not found", { status: 404 }));
     const containerFetch = vi.fn(
-      async () =>
+      async (_request: Request) =>
         new Response("<!doctype html><title>Private revision</title>", {
           headers: { "Content-Type": "text/html; charset=utf-8" },
         }),
@@ -1336,9 +1637,12 @@ describe("product-site delivery", () => {
       executionContext(),
     );
 
-    expect(assetFetch).toHaveBeenCalledTimes(published);
+    expect(assetFetch).not.toHaveBeenCalled();
     expect(getByName).toHaveBeenCalledWith(containerId(sessionId));
     expect(containerFetch).toHaveBeenCalledOnce();
+    // The record knows each by its file name.
+    const [asked] = containerFetch.mock.lastCall!;
+    expect(new URL(asked.url).pathname).toMatch(/\/(r3-aabbccdd|v3)\.html$/);
     expect(await response.text()).toContain("Private revision");
   });
 
@@ -1400,6 +1704,45 @@ describe("product-site delivery", () => {
     expect(containerFetch).toHaveBeenCalledTimes(3);
   });
 
+  // A container of the release before this one serves a document that carries no answer,
+  // and its runtime asks for one.
+  it.each([
+    ["an answer that names the session", { ...PUBLISHED_READING, reading: "live" }],
+    ["no answer, from a container older than this edge", null],
+  ])("passes on a running container's document with %s", async (_name, body) => {
+    const named = { "Leaf-Session": "active" };
+    const carrying = (headers: Record<string, string>) =>
+      servedDocument({ status: 200, headers, body }).text();
+    const html = body
+      ? await carrying(named)
+      : `<!doctype html><head><title>Before</title></head><body><template id="lf-source">${AUTHORED_ANSWER}</template>`;
+    getByName.mockReturnValue({
+      fetch: async () =>
+        new Response(html, { headers: { "Content-Type": "text/html", ...named } }),
+    } as never);
+
+    const document = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/", {
+        headers: {
+          Cookie: `__Host-leaf-page=${"1d".repeat(16)}; ${activeMarker("/examples/triage-board")}`,
+        },
+      }),
+      environment(),
+      executionContext(),
+    );
+
+    if (body)
+      expect(await carriedAnswer(document)).toEqual({
+        status: 200,
+        headers: {
+          "leaf-session": "active",
+          "leaf-session-reference": sessionReference("1d".repeat(16)),
+        },
+        body,
+      });
+    else expect(await document.text()).toBe(html);
+  });
+
   it.each([
     "/examples/triage-board/media/private.png",
     "/examples/triage-board/revisions/r3-aabbccdd.html",
@@ -1438,11 +1781,7 @@ describe("product-site delivery", () => {
       expect(getByName).not.toHaveBeenCalled();
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(response.headers.get("Leaf-Session")).toBe("passive");
-      // A stored answer serves only a request naming the same data version.
-      expect(response.headers.get("Cache-Control")).toBe("no-cache");
-      expect(response.headers.get("Vary")).toBe(
-        "Leaf-Data-Version, Leaf-View-Revision",
-      );
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();
@@ -1450,12 +1789,7 @@ describe("product-site delivery", () => {
       expect(state.taken).toBeGreaterThan(0);
       expect(state.now).not.toBe("2000-01-01T00:00:00Z");
       expect(state.data).toEqual(
-        version === "v1"
-          ? { version: "v1" }
-          : {
-              version: "v1",
-              sources: { notes: { contract: "text", value: "Published" } },
-            },
+        version === "v1" ? { version: "v1" } : PUBLISHED_READING.data,
       );
     },
   );
@@ -1642,9 +1976,10 @@ describe("product-site delivery", () => {
     expect(containerFetch).toHaveBeenCalledOnce();
     expect(response.headers.get("Leaf-Session")).toBe("active");
     expect(response.headers.get("Leaf-Session-Reference")).toBe("610422516507");
-    expect(response.headers.get("Set-Cookie")).toBe(
-      `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-    );
+    expect(response.headers.getSetCookie()).toEqual([
+      `__Host-leaf-page=${sessionId}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800`,
+      `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800`,
+    ]);
   });
 
   it("leaves the reader passive when their container never answered", async () => {
@@ -1716,8 +2051,8 @@ describe("product-site delivery", () => {
     for (const response of responses) {
       expect(response.headers.get("Leaf-Session")).toBe("active");
       expect(response.headers.get("Leaf-Session-Reference")).toBe(reference);
-      expect(response.headers.get("Set-Cookie")).toBe(
-        `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      expect(response.headers.getSetCookie()).toEqual(
+        copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
       );
     }
   });
@@ -1746,17 +2081,21 @@ describe("product-site delivery", () => {
     },
   );
 
-  it("rejects a historical revision absent from the release manifest", async () => {
+  it("answers a tab on a revision the page never had with its active state", async () => {
+    const env = environment();
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/state", {
         headers: { "Leaf-View-Revision": "99" },
       }),
-      environment(),
+      env,
       executionContext(),
     );
 
-    expect(response.status).toBe(400);
-    expect(await response.text()).toBe("unknown page revision");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Leaf-Release")).not.toBeNull();
+    expect(vi.mocked(env.ASSETS.fetch).mock.lastCall?.[0]).toMatchObject({
+      url: "https://leaf.page/_leaf/state/examples--triage-board--r2.json",
+    });
     expect(getByName).not.toHaveBeenCalled();
   });
 
@@ -1987,7 +2326,7 @@ function sessionContext(storage: DurableObjectStorage) {
 // A session object whose container its first request started.
 async function startedSession(storage: DurableObjectStorage, env = environment()) {
   const ctx = sessionContext(storage);
-  const session = new LeafSession(ctx as never, env);
+  const session = new VisitorSession(ctx as never, env);
   await session.fetch(new Request("https://leaf.page/"));
   expect(ctx.container.running).toBe(true);
   forwardedContainerFetch.mockClear();
@@ -2002,6 +2341,41 @@ function storeRequest(path: string, init: RequestInit = {}) {
   });
 }
 
+// Commit `responses` as a page's saved responses, by their paths under its `root`, as
+// a container on this release publishes them (`Publications` in
+// `worker/leaf_website/storage.py`).
+async function savePage(
+  session: VisitorSession,
+  root: string,
+  responses: Record<string, Response>,
+) {
+  const blobs = new Map<string, Uint8Array>();
+  const saved: Record<string, { headers: Record<string, string>; chunks: string[] }> =
+    {};
+  for (const [path, response] of Object.entries(responses)) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = await sha256Hex(bytes);
+    blobs.set(digest, bytes);
+    saved[path] = { headers: Object.fromEntries(response.headers), chunks: [digest] };
+  }
+  const publication = { root, record: {}, responses: saved };
+  const prepared = (await (
+    await session.pageStore(
+      storeRequest("/prepare", { method: "PUT", body: JSON.stringify(publication) }),
+    )
+  ).json()) as { identity: string; missing: string[] };
+  for (const digest of prepared.missing)
+    await session.pageStore(
+      storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
+    );
+  await session.pageStore(
+    storeRequest("/publication", {
+      method: "PUT",
+      body: JSON.stringify({ root, identity: prepared.identity }),
+    }),
+  );
+}
+
 // The container's outbound requests as the session object `containerId` names routes
 // them.
 function outbound(
@@ -2009,9 +2383,43 @@ function outbound(
   env: Env,
   { containerId }: { containerId: string },
 ) {
-  return new SessionOutbound({ props: { session: containerId } } as never, env).fetch(
-    request,
-  );
+  return new SessionOutbound(
+    { ...executionContext(), props: { session: containerId } } as never,
+    env,
+  ).fetch(request);
+}
+
+// A model request with the fields the container's Codex sends, and its tools where it
+// puts them.
+function modelRequest(
+  fields: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+) {
+  const tools = [
+    {
+      type: "namespace",
+      name: "functions",
+      tools: [
+        { type: "custom", name: "exec" },
+        { type: "function", name: "wait" },
+      ],
+    },
+  ];
+  return new Request("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: HOSTED_MODEL,
+      stream: true,
+      reasoning: { effort: "low", context: "all_turns" },
+      store: false,
+      input: [
+        { type: "additional_tools", role: "developer", tools },
+        { type: "message", role: "user", content: [] },
+      ],
+      ...fields,
+    }),
+  });
 }
 
 describe("website page agent", () => {
@@ -2061,7 +2469,7 @@ describe("website page agent", () => {
           return new Response("ok");
         },
       }));
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
       );
@@ -2099,7 +2507,7 @@ describe("website page agent", () => {
       ctx.container.monitor.mockRejectedValue(
         new Error("there is no container instance that can be provided"),
       );
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const news = await session.fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
@@ -2119,7 +2527,7 @@ describe("website page agent", () => {
         },
       }));
       failing.container.monitor.mockRejectedValue(crashed);
-      const response = await new LeafSession(failing as never, environment()).fetch(
+      const response = await new VisitorSession(failing as never, environment()).fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
       expect(response.status).toBe(500);
@@ -2154,7 +2562,7 @@ describe("website page agent", () => {
         slow.container.monitor.mockRejectedValue(
           new Error("there is no container instance that can be provided"),
         );
-        const exhausted = await new LeafSession(slow as never, environment()).fetch(
+        const exhausted = await new VisitorSession(slow as never, environment()).fetch(
           new Request("https://leaf.page/examples/triage-board/api/news"),
         );
         expect(exhausted.status).toBe(503);
@@ -2461,7 +2869,7 @@ describe("website page agent", () => {
       Object.assign(ctx.container, { destroy });
       // The deploy restarts the object on the new release's code; its container still
       // runs the earlier image.
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const state = () =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
       expect(await (await state()).text()).toBe("container");
@@ -2476,30 +2884,186 @@ describe("website page agent", () => {
     }
   });
 
-  it("answers 404 with CORS for sample routes when the container is stopped", async () => {
+  it("leaves a record another protocol wrote alone, and says the site is being updated", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
+      const edge = environment();
+      const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+      Object.assign(edge, {
+        ASSETS: {
+          fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
+        } as unknown as Fetcher,
+      });
+      getByName.mockReturnValue(session as never);
+      const ask = (path: string, init: RequestInit = {}) =>
+        worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board/${path}`, {
+            ...init,
+            headers: {
+              Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
+            },
+          }),
+          edge,
+          executionContext(),
+        );
+      const opened = await ask("");
+      expect(opened.status).toBe(503);
+      expect(opened.headers.get("Refresh")).toBe("2");
+      expect(await opened.text()).toContain("leaf.page is being updated.");
+      expect(opened.headers.get("Set-Cookie")).toBeNull();
+      const sent = await ask("api/event", { method: "POST", body: "{}" });
+      expect(sent.status).toBe(503);
+      expect(ctx.container.start).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
+    const { storage, close } = sqliteStorage();
+    const now = vi.spyOn(Date, "now");
+    const minute = 60_000;
+    try {
+      now.mockReturnValue(0);
+      const { ctx, session } = await startedSession(storage);
+      const page = "https://leaf.page/examples/triage-board";
+      now.mockReturnValue(3 * minute);
+      for (const [path, method] of [
+        ["news", "GET"],
+        ["state", "GET"],
+        ["reader", "POST"],
+      ]) {
+        await session.fetch(new Request(`${page}/api/${path}`, { method }));
+        expect(await storage.getAlarm()).toBe(10 * minute);
+      }
+      now.mockReturnValue(4 * minute);
+      await session.fetch(
+        new Request(`${page}/api/event`, { method: "POST", body: "{}" }),
+      );
+      expect(await storage.getAlarm()).toBe(14 * minute);
+      await session.alarm();
+      expect(ctx.container.destroy).toHaveBeenCalledOnce();
+      // A container the tab itself starts, for an answer its page is owed, stops too.
+      now.mockReturnValue(20 * minute);
+      await session.fetch(new Request(`${page}/api/news`));
+      expect(ctx.container.running).toBe(true);
+      expect(await storage.getAlarm()).toBe(30 * minute);
+    } finally {
+      now.mockRestore();
+      close();
+    }
+  });
+
+  it("deletes a copy seven days after its visitor last came, once its cookies have ended", async () => {
+    const { storage, close } = sqliteStorage();
+    const now = vi.spyOn(Date, "now");
+    const hour = 60 * 60_000;
+    const kept = COPY_KEPT * 1000;
+    try {
+      now.mockReturnValue(0);
+      const { session } = await startedSession(storage);
+      const visit = () =>
+        session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
+      // The last visit, too soon after the one before it to be noted.
+      const last = 24 * hour + 59 * 60_000;
+      for (const at of [24 * hour, last]) {
+        now.mockReturnValue(at);
+        await visit();
+      }
+      const alarms = async () => {
+        const at = await storage.getAlarm();
+        now.mockReturnValue(at!);
+        await session.alarm();
+        return at!;
+      };
+      await alarms();
+      const due = (await storage.getAlarm())!;
+      expect(due).toBeGreaterThan(last + kept);
+      expect(due).toBeLessThan(last + kept + 2 * hour);
+      expect(storage.kv.get("last-visit")).toBe(24 * hour);
+      await alarms();
+      expect(storage.kv.get("last-visit")).toBeUndefined();
+      expect(await storage.getAlarm()).toBeNull();
+      // Whoever comes to the same object after that starts a copy of their own.
+      expect((await visit()).status).toBe(200);
+      expect(storage.kv.get("last-visit")).toBe(due);
+    } finally {
+      now.mockRestore();
+      close();
+    }
+  });
+
+  it("keeps a copy whose last visit was never noted", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      storage.kv.put("container-release", RELEASE);
+      const session = new VisitorSession(
+        sessionContext(storage) as never,
+        environment(),
+      );
+      await session.alarm();
+      expect(storage.kv.get("container-release")).toBe(RELEASE);
+    } finally {
+      close();
+    }
+  });
+
+  it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
+    const answer = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/news", {
+        headers: { "Leaf-Release": RELEASE, "Leaf-View-Revision": "9" },
+      }),
+      environment(),
+      executionContext(),
+    );
+    expect(answer.status).toBe(204);
+    expect(answer.headers.get("Leaf-Release")).toBe("none");
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("opens the published page at an address that only a visitor's copy had", async () => {
+    const missing = { fetch: async () => new Response("not found", { status: 404 }) };
+    const env = environment();
+    const site = env.ASSETS.fetch;
+    env.ASSETS = {
+      fetch: async (request: Request) =>
+        new URL(request.url).pathname === "/_leaf/site.json"
+          ? site(request)
+          : missing.fetch(),
+    } as unknown as Fetcher;
+    const open = (path: string, headers: Record<string, string>) =>
+      worker.fetch(
+        new Request(`https://leaf.page${path}`, { headers }),
+        env,
+        executionContext(),
+      );
+    const page = "/examples/triage-board";
+    const opened = await open(`${page}/versions/v9.html`, {
+      "Sec-Fetch-Mode": "navigate",
+    });
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get("Location")).toBe(`https://leaf.page${page}/`);
+    expect((await open(`${page}/versions/v9.html`, {})).status).toBe(404);
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for sample routes when the container is stopped", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const session = new VisitorSession(ctx as never, environment());
       const sampleUrl = `https://leaf.page/examples/triage-board/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`;
       for (const init of [
         { method: "GET" },
         { method: "POST", body: JSON.stringify({ kind: "comment" }) },
       ]) {
         const response = await session.fetch(
-          new Request(sampleUrl, {
-            ...init,
-            headers: {
-              Origin: "null",
-              "Access-Control-Request-Headers": "Leaf-Held-Basis",
-            },
-          }),
+          new Request(sampleUrl, { ...init, headers: { Origin: "null" } }),
         );
         expect(response.status).toBe(404);
-        expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-        expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
-          "Leaf-Held-Basis",
-        );
       }
       expect(ctx.container.start).not.toHaveBeenCalled();
     } finally {
@@ -2511,54 +3075,19 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
-      const responses: Record<
-        string,
-        { headers: Record<string, string>; chunks: string[] }
-      > = {};
-      const blobs = new Map<string, Uint8Array>();
-      for (const [path, body] of [
-        [
-          "api/state?revision=2",
-          JSON.stringify({
-            saved: "comment and choice",
-            taken: 1,
-            data: {
-              version: "v1",
-              sources: { notes: { contract: "text", value: "Saved" } },
-            },
-          }),
-        ],
-        ["api/news", "saved-reading"],
-        ["revisions/r3-private.html", "<p>Private revision</p>"],
-      ]) {
-        const bytes = new TextEncoder().encode(body);
-        const digest = Buffer.from(
-          await crypto.subtle.digest("SHA-256", bytes),
-        ).toString("hex");
-        blobs.set(digest, bytes);
-        responses[path] = { headers: {}, chunks: [digest] };
-      }
-      const publication = { root: "/examples/triage-board", record: {}, responses };
-      const prepared = (await (
-        await session.pageStore(
-          storeRequest("/prepare", {
-            method: "PUT",
-            body: JSON.stringify(publication),
-          }),
-        )
-      ).json()) as { identity: string; missing: string[] };
-      for (const digest of prepared.missing) {
-        await session.pageStore(
-          storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
-        );
-      }
-      await session.pageStore(
-        storeRequest("/publication", {
-          method: "PUT",
-          body: JSON.stringify({ root: publication.root, identity: prepared.identity }),
+      const session = new VisitorSession(ctx as never, environment());
+      await savePage(session, "/examples/triage-board", {
+        "api/state?revision=2": Response.json({
+          saved: "comment and choice",
+          taken: 1,
+          data: {
+            version: "v1",
+            sources: { notes: { contract: "text", value: "Saved" } },
+          },
         }),
-      );
+        "api/news": new Response("saved-reading"),
+        "revisions/r3-private.html": new Response("<p>Private revision</p>"),
+      });
       forwardedContainerFetch.mockClear();
       const state = await session.fetch(
         new Request("https://leaf.page/examples/triage-board/api/state", {
@@ -2614,11 +3143,92 @@ describe("website page agent", () => {
     }
   });
 
+  it("gives the reading a saved document carries as the visit's first state answer", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const env = environment();
+      const session = new VisitorSession(ctx as never, env);
+      getByName.mockReturnValue({
+        fetch: (request: Request) => session.fetch(request),
+      } as never);
+      // What the container's Python names on its answers, and in the answer each
+      // document it serves carries (`WebsitePageEndpoint._delivery_headers`).
+      const named = {
+        "Leaf-Session": "active",
+        "Leaf-Release": RELEASE,
+        "Leaf-Layer": LAYER,
+        "Leaf-Server": "website",
+      };
+      const reading = (revision: number) => ({
+        ...PUBLISHED_READING,
+        reading: `saved at revision ${revision}`,
+      });
+      const carrying = (revision: number) =>
+        servedDocument({ status: 200, headers: named, body: reading(revision) }, named);
+      const fault = { status: 500, headers: named, body: { error: "KeyError: 'q'" } };
+      await savePage(session, "/examples/triage-board", {
+        "": carrying(2),
+        "versions/v1.html": carrying(1),
+        "versions/v2.html": servedDocument(fault, named),
+        "api/state?revision=1": Response.json(reading(1), { headers: named }),
+        "api/state?revision=2": Response.json(reading(2), { headers: named }),
+      });
+      const sessionId = "1c".repeat(16);
+      const cookie = `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`;
+
+      for (const [path, revision] of [
+        ["/", 2],
+        ["/versions/v1.html", 1],
+      ] as const) {
+        const requested = Date.now();
+        const document = await worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board${path}`, {
+            headers: { Cookie: cookie },
+          }),
+          env,
+          executionContext(),
+        );
+        const state = await worker.fetch(
+          new Request("https://leaf.page/examples/triage-board/api/state", {
+            headers: { Cookie: cookie, "Leaf-View-Revision": String(revision) },
+          }),
+          env,
+          executionContext(),
+        );
+
+        const answer = await carriedAnswer(document);
+        expect(answer.headers).toEqual(leafHeaders(state));
+        expect(answer.headers).toMatchObject({
+          "leaf-session": "active",
+          "leaf-session-reference": sessionReference(sessionId),
+          "leaf-state-source": "durable",
+        });
+        expect(answer.body).toMatchObject({
+          reading: `saved at revision ${revision}`,
+        });
+        expect(undated(answer.body)).toEqual(undated(await state.json<ServedState>()));
+        expectDelivered(answer.body, requested);
+      }
+      const faulted = await worker.fetch(
+        new Request("https://leaf.page/examples/triage-board/versions/v2.html", {
+          headers: { Cookie: cookie },
+        }),
+        env,
+        executionContext(),
+      );
+      expect(await carriedAnswer(faulted)).toEqual(fault);
+      expect(ctx.container.start).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
   it("stores bounded binary chunks in the outbound proxy's owning session", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const env = environment();
-      const session = new LeafSession(sessionContext(storage) as never, env);
+      const session = new VisitorSession(sessionContext(storage) as never, env);
       const get = vi.fn(() => session);
       const idFromString = vi.fn((id: string) => id);
       env.PAGES = { get, idFromString } as never;
@@ -2709,12 +3319,14 @@ describe("website page agent", () => {
       );
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
-      const oversized = await ask(`/blobs/${digest}`, {
+      const mismatched = await ask(`/blobs/${digest}`, {
         method: "PUT",
-        body: new Uint8Array(1024 * 1024 + 1),
+        body: new Uint8Array(1),
       });
-      expect(oversized.status).toBe(500);
-      expect(await oversized.text()).toBe("page storage chunk exceeds 1 MiB");
+      expect(mismatched.status).toBe(500);
+      expect(await mismatched.text()).toBe(
+        "page storage chunk digest does not match bytes",
+      );
       // A container still on the previous image after a deploy reads nothing this
       // release shaped and writes nothing, and its refusal says so apart from a fault.
       for (const release of ["previous-release", null]) {
@@ -2754,7 +3366,7 @@ describe("website page agent", () => {
         ...environment(),
         ASSETS: { fetch: async () => Response.json(previous) } as unknown as Fetcher,
       };
-      const session = new LeafSession(sessionContext(storage) as never, objectEnv);
+      const session = new VisitorSession(sessionContext(storage) as never, objectEnv);
       const env = environment();
       env.PAGES = { get: () => session, idFromString: (id: string) => id } as never;
       const restore = (release: string) =>
@@ -2776,27 +3388,69 @@ describe("website page agent", () => {
     }
   });
 
-  it("keeps the OpenAI secret in the trusted outbound handler", async () => {
+  it("keeps the OpenAI secret in the trusted outbound handler, and the container running", async () => {
     const env = environment();
+    stay.mockClear();
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const response = await outbound(
-      new Request("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: { Authorization: "Bearer leaf-outbound-proxy" },
-        body: "{}",
-      }),
+      modelRequest({}, { Authorization: "Bearer leaf-outbound-proxy" }),
       env,
       { containerId: "user-container" },
     );
 
     expect(await response.text()).toBe("ok");
-    expect(env.SOURCE_AGENT_RATE_LIMITER.limit).toHaveBeenCalledWith({
-      key: "model:user-container",
+    expect(env.MODEL_RATE_LIMITER.limit).toHaveBeenCalledWith({
+      key: "user-container",
     });
     const forwarded = upstream.mock.calls[0][0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");
+    expect(stay).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
+  });
+
+  it("forwards only the hosted model's requests, at its standard rate", async () => {
+    // The model the container runs, for turns and for titles.
+    for (const [path, name] of [
+      ["../leaf_website/server.py", "HOSTED_MODEL"],
+      ["../../src/leaf/agents/inference/codex.py", "CODEX_MODEL"],
+    ]) {
+      const source = readFileSync(new FileURL(path, import.meta.url), "utf8");
+      expect(source).toContain(`\n${name} = "${HOSTED_MODEL}"\n`);
+    }
+    const upstream = vi.fn(async (_request: Request) => new Response("ok"));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const status = async (fields: Record<string, unknown>) =>
+        (
+          await outbound(modelRequest(fields), environment(), {
+            containerId: "user-container",
+          })
+        ).status;
+      expect(await status({ service_tier: null })).toBe(200);
+      expect(await upstream.mock.calls[0][0].json()).toMatchObject({
+        model: HOSTED_MODEL,
+        input: [{ type: "additional_tools" }, { type: "message" }],
+      });
+      upstream.mockClear();
+      const billedTool = [{ type: "image_generation" }];
+      for (const fields of [
+        { model: "gpt-6.3-astra" },
+        { service_tier: "fast" },
+        { background: true },
+        { prompt_cache_options: { ttl: "12h" } },
+        { prompt_cache_retention: "24h" },
+        { reasoning: { effort: "low", mode: "pro" } },
+        { tools: billedTool },
+        { input: [{ type: "additional_tools", tools: billedTool }] },
+        { input: [{ type: "configuration_update", tools: { add: billedTool } }] },
+        { tools: [{ type: "namespace", name: "functions", tools: billedTool }] },
+      ])
+        expect([fields, await status(fields)]).toEqual([fields, 403]);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("logs content-free model timings with the Codex turn", async () => {
@@ -2820,7 +3474,11 @@ describe("website page agent", () => {
             ),
           ),
           {
-            headers: { "x-request-id": "upstream-request" },
+            headers: {
+              "x-request-id": "upstream-request",
+              "x-ratelimit-limit-tokens": "2000000",
+              "x-ratelimit-remaining-tokens": "1900000",
+            },
           },
         ),
     );
@@ -2830,9 +3488,9 @@ describe("website page agent", () => {
 
     try {
       const response = await handler(
-        new Request("https://api.openai.com/v1/responses", {
-          method: "POST",
-          headers: {
+        modelRequest(
+          { instructions: "private prompt" },
+          {
             "x-codex-turn-metadata": JSON.stringify({
               request_kind: "turn",
               thread_id: "app-thread",
@@ -2840,8 +3498,7 @@ describe("website page agent", () => {
               workspace: "private workspace",
             }),
           },
-          body: "private prompt",
-        }),
+        ),
         env,
         { containerId: "user-container" },
       );
@@ -2853,7 +3510,6 @@ describe("website page agent", () => {
       ).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_completed",
       ]);
@@ -2864,17 +3520,90 @@ describe("website page agent", () => {
         threadId: "app-thread",
         turnId: "app-turn",
       });
-      expect(records[3]).toMatchObject({
+      expect(records[1]).toMatchObject({
+        tokenLimit: 2_000_000,
+        tokensLeft: 1_900_000,
+      });
+      expect(records[2]).toMatchObject({
         responseEvent: "response.output_item.added",
         outputType: "reasoning",
         upstreamRequestId: "upstream-request",
       });
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         status: 200,
       });
       expect(JSON.stringify(records)).not.toContain("private");
     } finally {
       logged.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["with a 429", 429, false],
+    ["inside the stream of a 200", 200, true],
+  ])("spreads out the tries OpenAI's limit refuses %s", async (_, status, streamed) => {
+    const error = {
+      code: "rate_limit_exceeded",
+      message: "Please try again in 317ms.",
+    };
+    const opening = "x".repeat(40_000);
+    const refusal = streamed
+      ? [
+          { type: "response.created", response: opening },
+          { type: "response.in_progress", response: opening },
+          { type: "error", error },
+        ]
+          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+          .join("")
+      : JSON.stringify({ error });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(refusal, { status, headers: { "retry-after": "1" } }),
+      ),
+    );
+    const random = vi.spyOn(Math, "random");
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const waits = [];
+      for (const drawn of [0, 0.999]) {
+        random.mockReturnValue(drawn);
+        const response = await outbound(modelRequest(), environment(), {
+          containerId: "user-container",
+        });
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ error });
+        waits.push(response.headers.get("retry-after"));
+      }
+      expect(waits).toEqual(["3", "9"]);
+      const events = logged.mock.calls.map(([record]) => record);
+      expect(events.at(-1)).toMatchObject({
+        event: "model_response_refused",
+        status,
+        retryAfter: 9,
+      });
+      expect(events).toHaveLength(6);
+    } finally {
+      logged.mockRestore();
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("passes on a stream whose error is not the account's limit", async () => {
+    const body = 'data: {"type":"error","error":{"code":"server_error"}}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body)),
+    );
+    try {
+      const response = await outbound(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(body);
+    } finally {
       vi.unstubAllGlobals();
     }
   });
@@ -2901,14 +3630,9 @@ describe("website page agent", () => {
     const handler = outbound;
 
     try {
-      const response = await handler(
-        new Request("https://api.openai.com/v1/responses", {
-          method: "POST",
-          body: "{}",
-        }),
-        environment(),
-        { containerId: "user-container" },
-      );
+      const response = await handler(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
       const reader = response.body!.getReader();
       expect((await reader.read()).value).toEqual(keepalive);
       // Codex waits on a silent stream with a read pending when it cancels.
@@ -2924,11 +3648,10 @@ describe("website page agent", () => {
       expect(records.map((record) => record.event)).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_cancelled",
       ]);
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         bytes: keepalive.byteLength,
         idleMs: expect.any(Number),
         status: 200,
@@ -2956,21 +3679,16 @@ describe("website page agent", () => {
     const denied = {
       limit: vi.fn(async () => ({ success: false })),
     } as unknown as RateLimit;
-    const env = environment({ SOURCE_AGENT_RATE_LIMITER: denied });
+    const env = environment({ MODEL_RATE_LIMITER: denied });
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const handler = outbound;
 
-    const response = await handler(
-      new Request("https://api.openai.com/v1/responses", {
-        method: "POST",
-        body: "{}",
-      }),
-      env,
-      { containerId: "user-container" },
-    );
+    const request = modelRequest();
+    const response = await handler(request, env, { containerId: "user-container" });
 
     expect(response.status).toBe(429);
+    expect(request.bodyUsed).toBe(false);
     expect(upstream).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -3035,14 +3753,14 @@ describe("website page agent", () => {
 
       expect(response.status).toBe(200);
       expect(waitUntil).toHaveBeenCalledOnce();
+
+      resolveAgentStart(Response.json({ status: "started", thread: "codex-thread" }));
+      await waitUntil.mock.calls[0][0];
       expect(env.WEBSITE_EVENTS.writeDataPoint).toHaveBeenCalledWith({
         indexes: [eventId],
         blobs: [route, _kind, "comment", null, RELEASE, sessionReference],
         doubles: [1, 1],
       });
-
-      resolveAgentStart(Response.json({ status: "started", thread: "codex-thread" }));
-      await waitUntil.mock.calls[0][0];
 
       const startRequest = containerFetch.mock.calls[1][0];
       expect(await startRequest.json()).toEqual({ event: eventId });
@@ -3050,21 +3768,64 @@ describe("website page agent", () => {
     },
   );
 
+  it("starts the agent for a comment whose browser drops the request", async () => {
+    const eventId = "03".repeat(16);
+    let admit: (response: Response) => void = () => undefined;
+    const admitted = new Promise<Response>((resolve) => {
+      admit = resolve;
+    });
+    const containerFetch = vi
+      .fn()
+      .mockReturnValueOnce(admitted)
+      .mockResolvedValueOnce(
+        Response.json({ status: "started", thread: "codex-thread" }),
+      );
+    getByName.mockReturnValue({ fetch: containerFetch } as never);
+    const waitUntil = vi.fn();
+
+    // The browser drops this request once a state reading shows it the event
+    // (`browser/runtime/host/delivery.ts`, `deliver`), which can come before the answer,
+    // and the runtime then cancels whatever `waitUntil` doesn't hold.
+    void worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/event", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `__Host-leaf-page=${"04".repeat(16)}`,
+        },
+        body: JSON.stringify({ kind: "comment", attempt: "dropped-attempt-1" }),
+      }),
+      environment(),
+      executionContext(waitUntil),
+    );
+    await vi.waitFor(() => expect(waitUntil).toHaveBeenCalledOnce());
+    admit(
+      Response.json({
+        ok: true,
+        event: { id: eventId, attempt: "dropped-attempt-1", kind: "comment" },
+        needs_reply: true,
+      }),
+    );
+    await waitUntil.mock.calls[0][0];
+
+    expect(await containerFetch.mock.calls[1][0].json()).toEqual({ event: eventId });
+  });
+
   it("does not dispatch work after Leaf says the accepted event is settled", async () => {
     const sessionId = "06".repeat(16);
     const attempt = "settled-attempt-1";
-    getByName.mockReturnValue({
-      fetch: async () =>
-        Response.json({
-          ok: true,
-          event: { id: "07".repeat(16), attempt, kind: "comment", revision: 1 },
-          needs_reply: false,
-          state: {
-            events: [{ id: "07".repeat(16), attempt, kind: "comment", revision: 1 }],
-            activity: { answers: [] },
-          },
-        }),
-    } as never);
+    const containerFetch = vi.fn(async () =>
+      Response.json({
+        ok: true,
+        event: { id: "07".repeat(16), attempt, kind: "comment", revision: 1 },
+        needs_reply: false,
+        state: {
+          events: [{ id: "07".repeat(16), attempt, kind: "comment", revision: 1 }],
+          activity: { answers: [] },
+        },
+      }),
+    );
+    getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
 
     await worker.fetch(
@@ -3080,7 +3841,8 @@ describe("website page agent", () => {
       executionContext(waitUntil),
     );
 
-    expect(waitUntil).not.toHaveBeenCalled();
+    await waitUntil.mock.calls[0][0];
+    expect(containerFetch).toHaveBeenCalledOnce();
   });
 
   it("settles an over-limit direct dispatch visibly", async () => {
@@ -3132,36 +3894,37 @@ describe("website page agent", () => {
     });
   });
 
-  it("settles a failed direct startup with a visible failure reply", async () => {
-    const sessionId = "08".repeat(16);
+  // What the container was asked, after it took a comment, where it answers each start
+  // from `starts` in turn, and each failure from `fails` before it takes one.
+  async function agentAsked(
+    starts: (() => Promise<Response>)[],
+    fails: (() => Promise<Response>)[] = [],
+  ) {
     const eventId = "09".repeat(16);
-    const attempt = "failed-start-attempt";
-    const containerFetch = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({
+    const attempt = "a-start-that-fails";
+    const asked: unknown[] = [];
+    const containerFetch = vi.fn(async (request: Request) => {
+      const action = new URL(request.url).pathname.split("/_leaf/agent/")[1];
+      if (action === undefined)
+        return Response.json({
           ok: true,
           event: { id: eventId, attempt, kind: "comment", revision: 1 },
           needs_reply: true,
-          state: {
-            events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { answers: [eventId] },
-          },
-        }),
-      )
-      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
-      .mockResolvedValueOnce(
-        Response.json({ status: "appended", event: "10".repeat(16) }),
+        });
+      asked.push([action, await request.json()]);
+      const answer = action === "start" ? starts.shift() : fails.shift();
+      return (
+        answer?.() ?? Response.json({ status: "appended", event: "10".repeat(16) })
       );
+    });
     getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
-
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/event", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Cookie: `__Host-leaf-page=${sessionId}`,
+          Cookie: `__Host-leaf-page=${"08".repeat(16)}`,
         },
         body: JSON.stringify({ kind: "comment", attempt }),
       }),
@@ -3169,14 +3932,489 @@ describe("website page agent", () => {
       executionContext(waitUntil),
     );
     await waitUntil.mock.calls[0][0];
-
     expect(response.status).toBe(200);
-    expect(containerFetch.mock.calls[2][0].url).toBe(
-      "http://container/examples/triage-board/_leaf/agent/fail",
+    return { asked, event: eventId };
+  }
+
+  const lost = async (): Promise<Response> => {
+    throw new Error("Durable Object reset because its code was updated.");
+  };
+
+  it("starts the agent once more where an upload cut its start off", async () => {
+    const { asked, event } = await agentAsked([
+      lost,
+      async () => Response.json({ status: "started", thread: "thread-1" }),
+    ]);
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["start", { event }],
+    ]);
+  });
+
+  it("answers a comment with a failure where its second start fails too", async () => {
+    const { asked, event } = await agentAsked([
+      lost,
+      async () => new Response("unavailable", { status: 503 }),
+    ]);
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
+  });
+
+  it("asks once for a start that the container answers with a failure", async () => {
+    const { asked, event } = await agentAsked([
+      async () => new Response("unavailable", { status: 503 }),
+    ]);
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
+  });
+
+  it("sends a failure again where an upload cut it off", async () => {
+    const { asked, event } = await agentAsked(
+      [async () => new Response("unavailable", { status: 503 })],
+      [lost],
     );
-    expect(await containerFetch.mock.calls[2][0].json()).toEqual({
-      event: eventId,
-      failure: "startup_failed",
-    });
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
+  });
+});
+
+const REPLACED = "b".repeat(64);
+const CARRIED = `/_leaf/releases/${REPLACED}`;
+
+// A version that carries the release it replaces. Each release's files say whose they are.
+function uploadEnvironment(replaced: Partial<typeof MANIFEST> = {}): Env {
+  const release = (id: string) => ({
+    release: id,
+    pages: Object.fromEntries(
+      Object.entries(MANIFEST.pages).map(([root, page]) => [
+        root,
+        { ...page, layer: `layer-${id[0]}`, assets: page.assets.replace(RELEASE, id) },
+      ]),
+    ),
+  });
+  const manifests: Record<string, unknown> = {
+    "/_leaf/site.json": { ...MANIFEST, ...release(RELEASE), carried: CARRIED },
+    [`${CARRIED}/_leaf/site.json`]: { ...MANIFEST, ...release(REPLACED), ...replaced },
+  };
+  return {
+    ...environment(),
+    ASSETS: {
+      fetch: async (request: Request) => {
+        const { pathname } = new URL(request.url);
+        if (manifests[pathname]) return Response.json(manifests[pathname]);
+        const carried = pathname.startsWith(`${CARRIED}/`);
+        const inside = carried ? pathname.slice(CARRIED.length) : pathname;
+        const id = carried ? REPLACED : RELEASE;
+        if (inside.endsWith("/media/replaced.png") && !carried)
+          return new Response("not found", { status: 404 });
+        if (inside.endsWith("/versions/v1.html"))
+          return new Response(null, {
+            status: 307,
+            headers: { Location: pathname.replace(/\.html$/, "") },
+          });
+        if (inside.startsWith("/_leaf/state/"))
+          return Response.json({ release: id, data: { version: "v1", sources: {} } });
+        return new Response(`${id[0]} ${inside}`);
+      },
+    } as unknown as Fetcher,
+  };
+}
+
+describe("a deploy's first five minutes", () => {
+  const board = "https://leaf.page/examples/triage-board";
+  const session = `__Host-leaf-page=${"1a".repeat(16)}`;
+  const ask = (env: Env, path: string, headers: Record<string, string> = {}) =>
+    worker.fetch(new Request(`${board}${path}`, { headers }), env, executionContext());
+  const afterUpload = (seconds: number) =>
+    vi.setSystemTime(Date.parse(UPLOADED) + seconds * 1000);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    getByName.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("serves the release it replaces, then its own to every load and reload", async () => {
+    const env = uploadEnvironment();
+    for (const [seconds, release] of [
+      [0, REPLACED],
+      [299, REPLACED],
+      [300, RELEASE],
+    ] as const) {
+      afterUpload(seconds);
+      for (const cookie of ["", session]) {
+        const page = await ask(env, "/", { Cookie: cookie });
+        expect(await page.text()).toBe(`${release[0]} /examples/triage-board/`);
+        expect(page.headers.get("Leaf-Release")).toBe(release);
+        expect(page.headers.get("Leaf-Layer")).toBe(`layer-${release[0]}`);
+      }
+    }
+  });
+
+  it("gives each release's document that release's own first state answer", async () => {
+    const env = uploadEnvironment();
+    const files = env.ASSETS.fetch.bind(env.ASSETS);
+    const before = "<!doctype html><title>Before answers were carried</title>";
+    let replacedCarries = true;
+    env.ASSETS.fetch = async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const replaced = pathname.startsWith(CARRIED);
+      if (!pathname.endsWith("/examples/triage-board/")) return files(request);
+      if (replaced && !replacedCarries)
+        return new Response(before, { headers: { "Content-Type": "text/html" } });
+      const release = replaced ? REPLACED : RELEASE;
+      const body = { ...PUBLISHED_READING, release };
+      return servedDocument({ status: 200, headers: {}, body });
+    };
+    for (const [seconds, release] of [
+      [0, REPLACED],
+      [3600, RELEASE],
+    ] as const) {
+      afterUpload(seconds);
+      const document = await ask(env, "/");
+      expect(document.headers.get("Leaf-Release")).toBe(release);
+      expect(await carriedAnswer(document)).toMatchObject({
+        headers: { "leaf-release": release, "leaf-layer": `layer-${release[0]}` },
+        body: { release },
+      });
+    }
+    // The runtime of a release from before then asks for its state, as it did.
+    replacedCarries = false;
+    afterUpload(0);
+    expect(await (await ask(env, "/")).text()).toBe(before);
+  });
+
+  it("names a revision's document for the release that published it", async () => {
+    const env = uploadEnvironment();
+    const files = env.ASSETS.fetch.bind(env.ASSETS);
+    // Each release published a revision the other lacks.
+    env.ASSETS.fetch = async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const release = pathname.startsWith(CARRIED) ? REPLACED : RELEASE;
+      const revision = /\/revisions\/(\w)\.html$/.exec(pathname);
+      if (revision === null) return files(request);
+      if (revision[1] !== release[0]) return new Response("not found", { status: 404 });
+      return servedDocument({ status: 200, headers: {}, body: PUBLISHED_READING });
+    };
+    for (const seconds of [0, 3600])
+      for (const release of [REPLACED, RELEASE]) {
+        afterUpload(seconds);
+        const document = await ask(env, `/revisions/${release[0]}.html`);
+        const named = { "leaf-release": release, "leaf-layer": `layer-${release[0]}` };
+        expect(leafHeaders(document)).toMatchObject(named);
+        expect((await carriedAnswer(document)).headers).toMatchObject(named);
+      }
+  });
+
+  it("answers an open tab as the release it names, however old the version", async () => {
+    const env = uploadEnvironment();
+    for (const seconds of [0, 3600])
+      for (const release of [REPLACED, RELEASE]) {
+        afterUpload(seconds);
+        const answer = await ask(env, "/api/state", { "Leaf-Release": release });
+        expect(await answer.json()).toMatchObject({ release });
+        expect(answer.headers.get("Leaf-Release")).toBe(release);
+      }
+    // A release it doesn't hold gets the one it serves, which reloads the tab.
+    const older = await ask(env, "/api/state", { "Leaf-Release": "c".repeat(64) });
+    expect(older.headers.get("Leaf-Release")).toBe(RELEASE);
+  });
+
+  it("holds both releases' files at their addresses", async () => {
+    const env = uploadEnvironment();
+    for (const seconds of [0, 300]) {
+      afterUpload(seconds);
+      for (const release of [REPLACED, RELEASE]) {
+        const file = await worker.fetch(
+          new Request(
+            `https://leaf.page/_leaf-release/${release}/examples--triage-board/leaf.js`,
+          ),
+          env,
+          executionContext(),
+        );
+        expect(await file.text()).toBe(`${release[0]} /examples/triage-board/leaf.js`);
+        // A tab that couldn't start probes its own release's registry, and reloads once
+        // the answer names another.
+        expect(file.headers.get("Leaf-Release")).toBe(
+          seconds === 0 ? release : RELEASE,
+        );
+      }
+    }
+    expect(await (await ask(env, "/media/replaced.png")).text()).toBe(
+      "b /examples/triage-board/media/replaced.png",
+    );
+    afterUpload(0);
+    const version = await ask(env, "/versions/v1.html");
+    expect(version.headers.get("Location")).toBe("/examples/triage-board/versions/v1");
+  });
+
+  it("asks a visitor's own session object for a release this version lacks", async () => {
+    const fetch = vi.fn(async () => new Response("the object's file"));
+    getByName.mockReturnValue({ fetch } as never);
+    const file = `https://leaf.page/_leaf-release/${"c".repeat(64)}/examples--triage-board/leaf.js`;
+    const read = (cookie: string) =>
+      worker.fetch(
+        new Request(file, { headers: { Cookie: cookie } }),
+        environment(),
+        executionContext(),
+      );
+    expect((await read(session)).status).toBe(404);
+    expect(getByName).not.toHaveBeenCalled();
+    const own = await read(`${session}; ${activeMarker("/examples/triage-board")}`);
+    expect(await own.text()).toBe("the object's file");
+    expect(getByName).toHaveBeenCalledWith(containerId("1a".repeat(16)));
+  });
+
+  it("asks the object the cookie names while an upload moves the record scope", async () => {
+    getByName.mockReturnValue({
+      fetch: async () => new Response("the object's file"),
+    } as never);
+    const file = `https://leaf.page/_leaf-release/${"c".repeat(64)}/examples--triage-board/leaf.js`;
+    const read = (scope: string) => {
+      const Cookie = `${session}; ${activeMarker("/examples/triage-board", scope)}`;
+      return worker.fetch(
+        new Request(file, { headers: { Cookie } }),
+        environment(),
+        executionContext(),
+      );
+    };
+    for (const written of ["", "any-name", `${SCOPE}.1`, "1".repeat(40)])
+      expect((await read(written)).status).toBe(404);
+    expect(getByName).not.toHaveBeenCalled();
+    const next = `${PROTOCOL + 1}.${STORE_FORMAT}`;
+    expect(await (await read(next)).text()).toBe("the object's file");
+    expect(getByName).toHaveBeenCalledExactlyOnceWith(`${next}:${"1a".repeat(16)}`);
+  });
+
+  it.each([
+    ["protocol", `${PROTOCOL - 1}.${STORE_FORMAT}`],
+    ["store's format", `${PROTOCOL}.${STORE_FORMAT - 1}`],
+  ])(
+    "moves a visitor's own page on where the %s moved, and no one else's",
+    async (_, scope) => {
+      const env = uploadEnvironment({ scope });
+      const earlier = activeMarker("/examples/triage-board", scope);
+      const headers = { "Leaf-Release": REPLACED };
+      afterUpload(0);
+      const own = await ask(env, "/api/state", {
+        ...headers,
+        Cookie: `${session}; ${earlier}`,
+      });
+      expect(own.headers.get("Leaf-Release")).toBe(RELEASE);
+      const reader = await ask(env, "/api/state", { ...headers, Cookie: session });
+      expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
+      // A marker from before both releases opens no document early, whose files an edge
+      // still on the old version would lack.
+      const stale = await ask(uploadEnvironment(), "/", {
+        Cookie: `${session}; ${earlier}`,
+      });
+      expect(stale.headers.get("Leaf-Release")).toBe(REPLACED);
+      expect(getByName).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends an old tab's request to an object of the deployed scope alone", async () => {
+    const scope = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+    const env = uploadEnvironment({ scope });
+    const fetch = vi.fn(
+      async (_: Request) =>
+        new Response("{}", { headers: { "Leaf-Release": RELEASE } }),
+    );
+    getByName.mockReturnValue({ fetch } as never);
+    const own = `${session}; ${activeMarker("/examples/triage-board", scope)}`;
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      const page = await ask(env, "/", { Cookie: own });
+      expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
+      for (const Cookie of [own, session]) {
+        const answer = await worker.fetch(
+          new Request(`${board}/api/event`, {
+            method: "POST",
+            headers: { Cookie, "Leaf-Release": REPLACED },
+            body: "{}",
+          }),
+          env,
+          executionContext(),
+        );
+        expect(answer.headers.get("Leaf-Release")).toBe(RELEASE);
+        expect(getByName).toHaveBeenLastCalledWith(containerId("1a".repeat(16)));
+      }
+    }
+    expect(getByName).toHaveBeenCalledTimes(6);
+  });
+
+  it("removes a service worker at every moment, whichever release it is asked of", async () => {
+    const env = uploadEnvironment();
+    const files = vi.spyOn(env.ASSETS, "fetch");
+    const owned = `${session}; ${activeMarker("/examples/triage-board")}`;
+    const board = "/examples/triage-board/";
+    const released = (release: string) =>
+      `/_leaf-release/${release}/examples--triage-board/leaf.js`;
+    const paths = [
+      board,
+      `${board}leaf.js`,
+      `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
+      ...[REPLACED, RELEASE, "c".repeat(64)].map(released),
+    ];
+    for (const seconds of [0, 299, 300, 3600]) {
+      afterUpload(seconds);
+      for (const path of paths)
+        for (const named of ["", REPLACED, RELEASE]) {
+          const answer = await worker.fetch(
+            new Request(`https://leaf.page${path}`, {
+              headers: {
+                Cookie: owned,
+                "Leaf-Release": named,
+                "Service-Worker": "script",
+              },
+            }),
+            env,
+            executionContext(),
+          );
+          expect(answer.status).toBe(200);
+          expect(await answer.text()).toContain("registration.unregister()");
+          expect(answer.headers.get("Cache-Control")).toBe("no-store");
+        }
+    }
+    expect(files).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("takes no post from another site for either release", async () => {
+    const env = uploadEnvironment();
+    const Cookie = `${session}; ${activeMarker("/examples/triage-board")}`;
+    const board = "/examples/triage-board";
+    for (const seconds of [0, 299, 3600]) {
+      afterUpload(seconds);
+      for (const named of ["", REPLACED, RELEASE])
+        for (const path of [
+          `${board}/api/event`,
+          `${board}/api/samples`,
+          `${board}/`,
+          ...[REPLACED, RELEASE, "c".repeat(64)].map(
+            (release) => `/_leaf-release/${release}/examples--triage-board/leaf.js`,
+          ),
+        ]) {
+          const answer = await worker.fetch(
+            new Request(`https://leaf.page${path}`, {
+              method: "POST",
+              headers: {
+                Cookie,
+                "Leaf-Release": named,
+                "Sec-Fetch-Site": "cross-site",
+              },
+              body: "words",
+            }),
+            env,
+            executionContext(),
+          );
+          expect(answer.headers.getSetCookie()).toEqual([]);
+        }
+    }
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("holds a sample to its policy whichever release the tab names", async () => {
+    const env = uploadEnvironment();
+    const fetch = vi.fn(
+      async () =>
+        new Response("<!doctype html>", {
+          headers: {
+            "Content-Type": "text/html",
+            "Leaf-Release": RELEASE,
+            Refresh: "0; url=https://example.com/",
+            "Set-Cookie": "from-the-container=1",
+          },
+        }),
+    );
+    env.PAGES = {
+      idFromString: (name: string) => name,
+      get: () => ({ fetch }),
+    } as never;
+    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    for (const seconds of [0, 299, 3600]) {
+      afterUpload(seconds);
+      for (const named of ["", REPLACED, RELEASE]) {
+        const answer = await ask(env, sample, { "Leaf-Release": named });
+        expect(await answer.text()).toBe("<!doctype html>");
+        expect(answer.headers.get("Content-Security-Policy")).toBe(SAMPLE_POLICY);
+        expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        for (const dropped of ["Leaf-Release", "Refresh", "Set-Cookie"])
+          expect(answer.headers.get(dropped)).toBeNull();
+      }
+    }
+  });
+
+  it("opens a page the replaced release lacks, and its live sample, from the start", async () => {
+    const { "/examples/triage-board": _, ...pages } = MANIFEST.pages;
+    const env = uploadEnvironment({ pages: pages as typeof MANIFEST.pages });
+    env.PAGES = {
+      ...env.PAGES,
+      idFromString: () => ({}),
+      get: () => ({ fetch: async () => new Response("the sample") }),
+    } as never;
+    afterUpload(0);
+    const page = await ask(env, "/");
+    expect(await page.text()).toBe(`${RELEASE[0]} /examples/triage-board/`);
+    expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
+    const sample = await ask(
+      env,
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`,
+    );
+    expect(await sample.text()).toBe("the sample");
+  });
+
+  it("opens a live sample in a reader's page without moving the tab on", async () => {
+    const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;
+    const fetch = vi.fn(async (_request: Request) =>
+      Response.json(
+        { url: `${sample}/`, page: "/api/samples" },
+        { headers: { "Leaf-Release": "c".repeat(64), "Leaf-Layer": "layer-c" } },
+      ),
+    );
+    getByName.mockReturnValue({ fetch } as never);
+    // On the version an upload brings, and on one the upload hasn't reached yet, whose
+    // visitors' containers are on a release it doesn't hold.
+    for (const [env, release, layer] of [
+      [uploadEnvironment(), REPLACED, "layer-b"],
+      [environment(), RELEASE, LAYER],
+    ] as const) {
+      env.PAGES = {
+        ...env.PAGES,
+        idFromName: () => ({ toString: () => "06".repeat(32) }),
+      } as never;
+      const answer = await worker.fetch(
+        new Request(`${board}/api/samples`, {
+          method: "POST",
+          headers: {
+            Cookie: session,
+            "Leaf-Release": release,
+            "Leaf-View-Revision": "2",
+          },
+          body: JSON.stringify({ template: "try" }),
+        }),
+        env,
+        executionContext(),
+      );
+      expect(await answer.json()).toMatchObject({
+        url: `${sample}~${"06".repeat(32)}/`,
+      });
+      expect(answer.headers.get("Leaf-Release")).toBe(release);
+      expect(answer.headers.get("Leaf-Layer")).toBe(layer);
+      // The container's copy of the page needn't hold the tab's revision.
+      const asked = fetch.mock.lastCall![0];
+      expect(asked.headers.get("Leaf-View-Revision")).toBeNull();
+      expect(await asked.json()).toEqual({ template: "try" });
+    }
   });
 });

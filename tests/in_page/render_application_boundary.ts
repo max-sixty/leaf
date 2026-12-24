@@ -1,23 +1,18 @@
 /* What tests/browser/test_render_application_boundary.py and its journeys namesake do
    inside the page. */
 import {
-  applicationPresented,
   dispatchWidget,
   getService,
   holdFocus,
-  readApplication,
-  readApplicationPresentation,
   readAtom,
   readingRegionFor,
   readWidget,
   ThreadActions,
   watchPresentation,
-  watchSemantic,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
 import { beforeLandingFrame } from "./landing.js";
-import { offerMessages } from "./package_reader.js";
 import { threadRow } from "./thread_reading.js";
 
 let requestedAt: number | null = null;
@@ -35,37 +30,6 @@ export function backBeforeLanding(): void {
 /** Where the window stood as `backBeforeLanding` went back, or null before it has. */
 export function backRequestedAt(): number | null {
   return requestedAt;
-}
-
-let moves = 0;
-
-/** Count each move of the page's semantic reading from now (`watchSemantic`), for
- *  `standing`. */
-export function countMoves(): void {
-  moves = 0;
-  watchSemantic(() => {
-    moves += 1;
-  });
-}
-
-/** Where the page's application stands: its reading's phase, how often the reading
- *  has moved since `countMoves`, whether its publication has sealed, the regions it
- *  has yet to present, and whether it stands presented. */
-export function standing(): {
-  phase: string;
-  moves: number;
-  sealed: boolean;
-  pending: string[];
-  presented: boolean;
-} {
-  const { sealed, pending } = readApplicationPresentation();
-  return {
-    phase: readApplication().phase,
-    moves,
-    sealed,
-    pending: [...pending],
-    presented: applicationPresented(),
-  };
 }
 
 const refusal = (attempt: () => unknown): string | null => {
@@ -234,21 +198,6 @@ export function readsWithin(editor: Element, region: string): boolean {
     scrollerFor(editor) === reader &&
     readingRegionFor(editor)?.body === reader
   );
-}
-
-/** On each of the next presses of `key`, offer the threads' messages as parts in
- *  `outlet` (package_reader.ts, `offerMessages`): the first press emptying `outlet`
- *  and offering them in order, the second reversing them. */
-export function offerMessagesOnPress(outlet: Element, key: string): void {
-  let presses = 0;
-  const offer = (event: KeyboardEvent) => {
-    if (event.key !== key) return;
-    presses += 1;
-    if (presses === 1) outlet.replaceChildren();
-    else document.removeEventListener("keydown", offer);
-    void offerMessages(outlet, presses > 1);
-  };
-  document.addEventListener("keydown", offer);
 }
 
 let created: string | null = null;

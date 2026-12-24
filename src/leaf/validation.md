@@ -3,212 +3,199 @@
 Each input is validated once, where it enters, and code past that point reads it
 directly:
 
-- an event, whether a browser posted it or a command wrote it, at the append door
-  ([events.md, "Admission"](events.md#admission));
-- a page's authored source at `check_source` (`records/authored_checks/source.py`), which
-  `page check`, activation, `page stamp` and `page init` all run ("Static
-  validation");
-- the HTML in an agent's message at `authored_checks.admission.check_markup`, which
-  applies the same structure and vocabulary checks to the markup the message draws
-  (`passages.message_markup`) and notes its advice beside the command's result;
-- a layer at `registry.validation.incoming_registry`, wherever a Leaf composes its
-  files: `page init`, `page check`, serving and export, but not reading the page
-  ([layer-registry.md](layer-registry.md));
-- what only a browser can see at `page check --render` ("Browser validation").
+- **An event**, from a browser or a command, as admission appends it ([events.md,
+  "Admission"](events.md#admission)).
+- **A page's source**, by `check_source` (`records/authored_checks/source.py`), which
+  `page check`, activation, `page stamp` and `page init` all run ("Static validation").
+- **The HTML in an agent's message**, by `authored_checks.admission.check_markup`, which
+  holds it to the same vocabulary as the page. The user's words never draw HTML.
+- **A layer**, by `page init` and by each Leaf process that serves, checks or exports
+  with it, but not where a page is only read ([layer-registry.md](layer-registry.md)).
+- **What only a browser can see**, by the browser runs below.
+
+Every check reports `findings.Finding` records, and the words of each message are in
+`findings.py` rather than in the check. A finding either refuses the input, or lets it
+through and is printed as advice with the command's result.
 
 ## Static validation
 
-The static check reads the exact `index.html` with no browser. It is deterministic and
-near-free, which is what makes running it on every save affordable, so keep a new
-check that way and put anything needing a browser in the browser half. The rules live
-in `records/authored_checks/source.py`, which reads the source and its capture,
-`records/authored_checks/documents.py`, the gate the page's document and each sample's
-child pass, and `records/markup_checks/`, the markup rules either applies; these are
-the decisions behind them:
+The static check reads the saved `index.html` and the files it names, with no browser.
+It is cheap and gives the same answer every time, so agents can run it on every save.
+Keep a new check that way, and put anything that needs a browser under "Browser
+validation". The rules are in `records/authored_checks/` and `records/markup_checks/`.
+These are the decisions behind them:
 
-- Page code may be any script, classic or module, inline or a file, with its literal
-  local import graph under `/page/`. Delivery holds scripts inside `<head>` and `<body>`
-  in `<template id="lf-source">` until the runtime has read the page and listens for
-  errors (`wrap_source_template`, `runHeadScripts`). Anything on another server is named
-  by its http(s) URL and loaded as written.
-- The runtime, theme, page identity and declarations about the whole document (a
-  `<base>`, an http-equiv `<meta>`, an import map) belong to delivery, which inserts
-  them at the start of `<head>`, so source may not author them. Message markup may not
-  author the last three either, since it renders in every revision.
-- The runtime's `lf-` and `data-lf-` namespaces are reserved, for names it uses now
-  and later, but for the classes the kernel's idioms name
-  (`structure.AUTHORED_CLASSES`), which a page writes to take what the idiom offers.
-  No id is one the log already gives an event (`event_log.logged_ids`), since
-  a command's ID names a widget or a message in one address space.
-- Historical references never veto a revision: wording, placement, subjects and
-  vocabulary may all change. The check reports the threads that move (events.md,
-  "Anchors"), and activation records them in the same page transaction as the
+- **Page code may be any script**, classic or module, inline or a file. Its local
+  imports are under `/page/`, and anything on another server is named by its http(s) URL
+  and loaded as written. Delivery holds the page's scripts back until the runtime has
+  read the page and has started listening for errors
+  (`revision_delivery.wrap_source_template`).
+- **What belongs to delivery can't be authored**: the runtime, the theme, the page's
+  identity, and declarations about the whole document (`<base>`, an http-equiv `<meta>`,
+  an import map). A message can't hold a `<base>`, such a `<meta>` or an import map
+  either, because it is drawn in every revision.
+- **The browser cleans a message's HTML as it draws it**, through DOMPurify
+  (`browser/runtime/records/thread/messages.ts`, `authoredFragment`), since Markdown
+  draws the tags a message quotes. The checks here still refuse document declarations,
+  styles, and Leaf elements and attributes the registry doesn't declare. Whatever else
+  DOMPurify takes out goes without a finding.
+- **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
+  later. The exception is the `lf-` classes that Leaf offers for pages to write in their
+  own markup (`structure.AUTHORED_CLASSES`).
+- **On a page, an element and an event can't share an id**, because a command that takes
+  an id accepts either.
+- **The past never vetoes a revision.** Wording, placement and vocabulary may all
+  change. The check says which threads would move ([events.md,
+  "Revisions"](events.md#revisions)), and activation records the moves together with the
   revision.
-- The check captures the revision (`revision_artifact.capture_artifact`) whenever
-  the page's vocabulary reads, whatever the markup holds, so one run reports both.
-  Each problem has one owner. The document's markup is the markup rules'. The
-  capture owns what delivery can't deliver: each reference, a `/media/` file the
-  page won't answer, whether markup or a stylesheet names it, and CSS that
-  delivery's own reader (`styles._read_css`) can't read, in a file or
-  any sheet delivery rewrites in the document, which the capture finds by
-  delivery's own walk (`structure.delivered_tree`), templates and declared shadow
-  roots included. What that reader reads whole but a browser drops, such as `broken;`
-  in a rule, the source check reports as `css-dropped` advice
-  (`styles.dropped_css`). A message, which no capture
-  reads, asks what the capture would refuse at its own gate
-  (`revision_artifact.uncaptured_errors`).
+- **Each problem has one owner**, so that one run reports everything once. The markup
+  rules own the document's markup. The capture, which collects the document and every
+  file it names into a revision, owns whatever delivery couldn't deliver: a file that
+  doesn't exist, or CSS that delivery's own reader can't parse
+  (`revision_artifact.capture_artifact`). A message has no capture, so its gate asks the
+  same of `revision_artifact.uncaptured_errors`.
+- **A live sample**, a working page inside another, **is checked as a page of its own**
+  against the log it will start with, whether its template is in a page or a message
+  (`authored_checks.documents.sample_errors`). A sample can ask to start with threads
+  from its parent's log. If that log doesn't hold one yet, the check goes on without it,
+  so the parent page may be written before its log. Only generating the shipped example
+  corpus refuses that.
 
-The effective registry is validated only where it differs from the active revision's
-captured copy. A layer's sheets and modules are validated wherever a Leaf composes
-its files (`layer-registry.md` says where).
+A button whose `commandfor` names no element is refused, as any other broken reference
+is, since the browser wouldn't report it. A widget's `resolves` must name a thread the
+log holds.
 
-An authored `commandfor` is checked as a reference is, and its `command` for one the
-browser delivers (`markup_checks.instances.invoker_errors`), since the browser reports
-nothing for a button that reaches no element.
+The code behind each kind of write decides whether the write also activates the saved
+source. An agent's answer does. Progress and failure replies don't, and are made on the
+revision already live (`agents/thread.py`).
 
-A reference to a thread, such as a widget's `resolves`, is checked against the thread
-ids the log holds (`thread_context.thread_ids`), including a thread whose opening
-comment the log lost. A live sample template's child is checked as a page against its
-initial history wherever the template is declared, in the page or in a message's
-markup (`authored_checks.documents.sample_errors`, which builds that history with
-`initial_sample_events`). A `data-sample-threads` thread the parent's log does not
-hold yet leaves the child without it, so a first revision may name threads whose seed
-log is unwritten. Corpus generation composes from the shipped log, so there a missing
-thread is a mistake in the declaration and is refused.
+## Browser validation
 
-Which writes check and activate the saved source is the writer's: progress and
-failure replies use the active revision, a detach still checks the saved source, and a
-successful reply activates the source it checked (`thread._compose_and_append`, and
-`revision_activation.py`'s header for how an activation and its anchor moves land
-together).
+A browser run needs a browser on the host, and Leaf never downloads one. Where there is
+none, every browser check is skipped with a note and changes no exit status, since the
+page reports the same errors whenever a browser draws it.
 
-### Page code
+**Page code, and the page's picture.** Plain `page check` also runs every page once in a
+browser, at its reader's window, and fails on whatever the runtime would post as an
+`error` event. The same run saves one picture, the window as the page opens
+(`screens.save_opening`). Most faults a reader meets first, such as a chart with no line,
+break no rule that a check states, and the author sees them there before serving the
+page. A message that places a widget only its module can judge
+(`source/browser_judged.py`) is run the same way, with no picture, before it posts and
+before the command takes the page's lock.
 
-Plain `page check` runs one browser reading as well. A page that runs code of its own,
-or places a data widget or a widget naming page media, is run once, and fails on each
-`error` event its runtime posts, the same events `leaf wait` delivers
-(`pages/render_check/page_code.py`). A thread command runs message markup placing one of those
-widgets the same way before it posts, apart from the page lease, and refuses it on the
-same reports (`pages/render_check/messages.message_check`); markup without one waits on no
-browser.
+A gate that fails leaves the later ones to run wherever the page can still be drawn, so
+one check names every fault it can see. It stops at the markup only where the page can't
+be captured or never gets ready.
 
-Leaf runs without a browser. Where the host has none, every browser gate (this run,
-`--render` and `package check --render`) is skipped with a note and leaves the status
-alone, since the page posts the same `error` events whenever a browser draws it
-(`pages/render_check/command.run_in_browser`).
+**`page check --render`** draws the page at a sweep of window sizes and looks for faults
+at each. It starts from the window and color scheme of the browser that last showed the
+page, and draws in Firefox if that is what the reader uses and the host has it, and
+otherwise in Chromium (`render_check/command.py`). An agent runs it before first handing
+over a page's URL. The page's server runs it on each revision the agent hands over, and
+sends the agent a `render` event with the findings that the reading before it didn't
+have (`handover_pass.py`). `render_check.version.render_revision` is its one
+implementation, which the suite calls over the shipped examples.
+
+- It fails a page only for a fault that the page's author can fix. A fault in Leaf's own
+  chrome or theme belongs in the suite.
+- It checks each output that a widget publishes against its data contract, and names the
+  module that published a bad one (`data_contracts.output_findings`).
+- A decision the user made earlier may be drawn in place of what the revision authors,
+  and that alone doesn't refuse the revision. An agent that wants a fresh answer marks
+  the element `restated`.
+- It doesn't check another live Leaf page inside a frame, which has checks of its own,
+  and draws a stand-in there.
+- The probes and the runtime they read come from the Leaf running the command, so the
+  two always match.
+- It saves screens for the author to look at, except of a page that never got ready
+  (`render_check/screens.py`).
 
 ## Delivery policy
 
 A page carries no content policy or `frame-ancestors` restriction of its own: its code
 is its author's, and may load, fetch and compile what it likes, and local or hosted
-shells may embed served pages in frames. Cookies ignore ports, so the key's cookie
-reaches every server on the page's host, and any of them can frame a live page with the
-user's authority; nothing yet keeps such a frame from covering the page's controls with
-its own. On framed loopback arrivals (`Sec-Fetch-Dest`
-of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server sets a `Partitioned`
-`SameSite=None; Secure` key cookie so embedded frames keep their own partitioned cookie
-jar; all other arrivals receive `SameSite=Strict`. Every response carries
-`X-Content-Type-Options: nosniff`, and the data and media routes serve only JSON and
-admitted image types, so neither can become a script module.
+shells may embed served pages in frames.
 
-## Browser validation
+No other website can reach a local page's server. Two things keep it out
+(`http_security.check_key_authorization`):
 
-`page check --render` loads the exact saved source in the host's browser once
-before a page's URL is first handed over (`pages/render_check/browser.py` says which browser
-and why). It fails a page only for a fault its author can fix by editing the
-page; a fault in Leaf's own chrome or theme belongs in the suite
-(`pages/render_check/readings.py`, header). Another live Leaf page the page frames is checked
-on its own, so the gate shows a stand-in in its frame
-(`pages/render_check/scheme.stand_in_other_pages`). `pages/render_check/version.render_revision` is
-the one implementation the command and the `tests/*/test_render_*.py` modules call
-over the shipped examples, and `_render_revision_attempt`'s docstring lists what it
-reads. Its desktop is the window of the browser that last reported viewing the page, or a fixed
-laptop window (`render_check.command.desktop_viewport`); the sweep and desktop screens
-use that window's height, and the widest-window screen is at least
-`screens.WIDEST_MIN_HEIGHT` (1080px) tall. It draws in that browser's engine where the
-host has it, Firefox, and in Chromium otherwise (`render_check.command.user_engine`), and
-prefers the color scheme that browser drew the page in, or light
-(`render_check.command.user_scheme`).
-The suite uses Chromium's headless shell, and for the Firefox launch, Playwright's own
-Firefox driven as an installed one; the end-to-end render-check tests cover the launches
-the command uses.
+- **The key's cookie** says whose browser asks. On framed loopback arrivals
+  (`Sec-Fetch-Dest` of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server
+  sets a `Partitioned` `SameSite=None; Secure` key cookie so embedded frames keep their
+  own partitioned cookie jar; all other arrivals receive `SameSite=Lax`, since iOS
+  WebKit sends the request that restores a tab after a relaunch as another site's and
+  would withhold a `Strict` one. Fetches, frames and form posts from another site carry
+  no `Lax` cookie.
+- **The page's address** says who sent the browser, which the cookie can't: a browser
+  sends a `Lax` one with a tab another site sends here, and what the user goes on typing
+  or clicking there would land in the page as theirs. So each page is served under a
+  path made from the key and the page (`server.page_root`), and a tab, window or frame
+  opens nothing at any other address unless its link carries the key. A page's own
+  script may spell an address from the server's root: a fetch is answered there, and a
+  tab or frame, which names the page in `Referer`, is sent on to the page's address.
 
-The page's server runs the same check on a revision the agent hands over, and tells the
-agent what is new in a `render` event (`handover_pass.py`).
+Another site can still send a tab Back to a page the user left in that tab for it, since
+the browser keeps the page's address. A link that leaves a page opens in a new tab, so
+the user gets there by typing or choosing another address in the page's tab, or by a
+link whose author wrote `target="_self"`.
 
-Every widget output published during the check, including one subsequently withdrawn
-or published by a disposed sample, is validated against its data contract. A failure
-identifies the producer and the owners of its module, output declaration and contract
-in the vocabulary the check ran (`data_contracts.output_findings`).
+Cookies ignore ports, so another server on the page's host receives the key's cookie
+and can do what the key's holder can.
 
-A decision in force may paint over a changed authored baseline. That is the state
-fold's behavior, not a reason to refuse the revision; `restated` retracts a decision
-when the agent needs a fresh answer.
-
-Every check behind `page check` reports a record (`findings.py` owns its fields and
-words), and the browser probes return those records rather than sentences.
-
-A render reading gets screens for its author to read, including when it reports
-findings, and `package check --render` gets screens of the widgets its worked examples
-draw (`pages/render_check/screens.py`). `browser.screens` groups saved filenames by view
-description (`pages/render_check/command.py`). A screen is taken of a ready page. A reading that
-stopped early, as at a page that cannot start, or that found the page never got ready,
-gets none, because the page would be no readier for a screen. A page that is not ready
-when the check opens it for a screen, as one whose module fails only on a phone, fails
-the check with a `not-ready` finding, and the check saves no screens. Screens are the
-command's, so the suite takes none.
-
-The gate serves its probe modules and the runtime they import from the Leaf running
-the command (`runtime_selection.py`), so the probes always meet the runtime they were
-written for.
+A JSON route takes only a body declared `application/json`, which a browser
+sends to another origin only once that origin allows it, as only a live sample's routes do.
+Every response carries `X-Content-Type-Options: nosniff`, and the data and media
+routes serve only JSON and admitted image, video and audio types, so neither can become
+a script module.
+An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+Every answer under a live sample's address carries the sandbox its frame has
+(`http_security.SAMPLE_POLICY`), so the sample keeps an origin of its own however it is
+opened.
 
 ## Passages
 
-The browser is the one reader of a stored quote's words: it finds them in the page it
-draws (`readings/anchor-resolution.js`, `resolveAnchor`), and stands a quote it can't
-place once on its element, or nowhere without one. A selection's anchor carries the
-context that tells its copy apart, as an agent's does where Leaf's reading of the files
-finds the words once. Without context, only a sole copy answers a quote (`findQuote`).
+A quote is found by the browser, in the page it draws (`readings/anchor-resolution.js`,
+`resolveAnchor`). Where the words appear once, the thread stands on them. Where they
+appear several times, the words stored on either side pick the copy. Where that settles
+nothing, the thread stands on its element, or in Threads if it has none.
 
-`leaf thread create` checks what the files settle, the `--element` it names, and
-stores the quote as given. It also reads the active revision's file the way the anchor
-pass reads the DOM, as evidence: where that reading finds the words once, the anchor
-stores the words beside them and, when the agent named none, their enclosing element,
-and where it finds them zero or several times, the command notes where the page shows
-the thread if it doesn't show them once either (`anchor_capture.capture_anchor`,
-`unplaced-quote`). Words an element draws from a source's value, as a bound file's
-preview does, are read from the value (`anchor_capture.value_copies`). A revision
-moves an open thread to its element where that reading finds its quote in the
-predecessor and not in the candidate (`source_history.revision_reanchors`). A change to
-data makes no revision and moves nothing, so `page check` and each reply advise of each
-open thread on a user's selection in data that the changed data no longer holds
-(`source.dropped_quotes`).
-`passages.py`'s header comment owns the reading: what the registry's `verbatim` and
-`retired-when` contribute, and where a fence stops a quote. Both runtimes take whitespace collapse from the kernel's
-`$passages`. Direct members declared by `owners` with `content: markup` retain their own
-prose reading inside a data widget; the rest of its source body remains withheld. A
-widget preserves those authored member nodes independently of its source rendering.
-Runtime anchors were resolved against rendered words, so admission does not recapture
-them.
+Leaf also reads the page's words from its files (`source/passages.py`), and that reading
+is only evidence, since it can differ from what a widget draws. It is used to:
 
-A visual part an agent names (`thread create --part` or `thread reply --part`) passes
-where its visual's declaration admits the id (`registry.contract.visual_parts`), and is
-then checked against what the page drew of that visual: the page's render reading or
-on-demand visual cache (`render_reading.py`, `drawn-visuals`), or else a drawing the
-command makes itself (`pages/render_check/drawn_anchor.py`). `anchor_capture.drawn_part`
-says which parts each drawing admits.
+- fill in an agent's anchor. `leaf thread create` checks that the element it names
+  exists, and takes the quote as given. If the files hold the quote once, the anchor
+  stores the words beside it, and the element around it where the agent named none. If
+  they hold it several times or not at all, the agent gets a note
+  (`anchor_capture.capture_anchor`);
+- move a thread as a revision activates. An open thread goes to its element when the
+  files held its quote before and no longer do, and is detached when the element has
+  gone too (`source_history.revision_moves`);
+- tell the agent about a selection in data. A change to data makes no revision and moves
+  no thread. An anchor with an `identity` follows its subject from one value to the next
+  ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the
+  words an open thread quotes, `page check` and each of the agent's answers list that
+  thread (`source.dropped_quotes`).
+
+The registry says which of a widget's words count as the page's. `verbatim` marks an
+element that keeps the words its author wrote, and `retired-when` names the outcome that
+takes an element off the page. A data widget's body doesn't count, except for the child
+elements that `owners` lists with `content: markup`. Python and the browser both take
+the rules for whitespace from `$passages` in the kernel registry.
+
+A visual part that an agent names is checked twice: against what its widget declares
+(`registry.contract.visual_parts`), and then against what the page drew
+(`anchor_capture.drawn_part`), where Leaf has drawn the page as it stands.
 
 ## Parsed source
 
-TurboHTML's WHATWG tree drives the one `SourceDocument` reading of what markup declares
-and says, with exact source spans, and tinycss2 reads the CSS a `<style>` block holds.
-A new question about a page becomes a field on one of those readings rather than a
-pattern over the file's text, because a pattern answers something adjacent to the
-question asked.
+`SourceDocument` is the one reading of what markup declares and says, over TurboHTML's
+tree, and tinycss2 reads the CSS. Put a new question about a page to one of those rather
+than to a pattern over the file's text, because a pattern matches text that only
+resembles what was asked about.
 
-Immutable inputs are read once for as long as the process keeps the page's memory
-(`page_memory`): a stored revision through `revision_artifact.read_revision`, a
-candidate through the one `SourceReading` its check takes, which the revision it
-activates adopts, and each logged wording's markup through
-`events.logged_fragment`. Markup a writer hands in is parsed afresh at its
-gate.
+What can't change is read once for as long as the process keeps the page
+(`page_memory`): a stored revision through `revision_artifact.read_revision`, and each
+logged message's markup through `events.logged_fragment`. A revision adopts the reading
+its check already made. Markup that a writer hands in is parsed at its gate and trusted
+from there.

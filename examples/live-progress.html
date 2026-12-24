@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Release page: checkout v2 canary</title>
+    <title>Follow a release: checkout v2</title>
     <meta
       name="description"
-      content="Follow an active checkout release through its current state, named checks, rollout steps, traffic ramp, live log, rollback decision, and code changes."
+      content="A release paused at 25% of traffic because one check failed: what is known so far, the log, and the choice to roll back or wait."
     />
     <style>
       main {
+        overflow-wrap: break-word;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-4) var(--lf-sp-5);
@@ -72,6 +73,7 @@
 
       #lp-body {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-4);
         align-content: start;
         container-type: inline-size;
@@ -116,17 +118,12 @@
         inline-size: 100%;
       }
 
-      #lp-checks-table td,
-      #lp-owners th[scope="row"] {
+      #lp-checks-table td {
         white-space: nowrap;
       }
 
       #lp-checks-table tr.check-fail {
         background: color-mix(in oklch, var(--lf-danger-tint) 45%, transparent);
-      }
-
-      #lp-checks-table tr.check-fail th[scope="row"] {
-        box-shadow: inset 3px 0 0 var(--lf-danger);
       }
 
       #lp-checks-table tr.check-fail th,
@@ -144,6 +141,7 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
         gap: var(--lf-sp-4);
         align-items: start;
+        overflow-wrap: anywhere;
       }
 
       @container (width < 42rem) {
@@ -268,29 +266,29 @@
     <main>
       <header id="lp-header">
         <hgroup id="lp-title">
-          <p>Production release · checkout-v2</p>
+          <p>production release</p>
           <h1>Checkout v2 release</h1>
           <p id="lp-lede">
-            Replacing stable <code>checkout-v1</code> · last observed 14:24:44
+            Replacing <code>checkout-v1</code> · last checked at 14:24:44
           </p>
         </hgroup>
 
         <div id="lp-status">
           <dl id="lp-k-traffic" class="lf-metric">
-            <dt>Candidate traffic</dt>
-            <dd><strong>25%</strong> <small>paused canary</small></dd>
+            <dt>Traffic on v2</dt>
+            <dd><strong>25%</strong> <small>paused at 14:09</small></dd>
           </dl>
           <dl id="lp-k-checks" class="lf-metric">
             <dt>Checks passing</dt>
-            <dd><strong>4 of 5</strong> <small>finance parity failing</small></dd>
+            <dd><strong>4 of 5</strong> <small>finance export failing</small></dd>
           </dl>
           <dl id="lp-k-latency" class="lf-metric">
             <dt>p95 latency</dt>
-            <dd><strong>184 ms</strong> <small>below 300 ms</small></dd>
+            <dd><strong>184 ms</strong> <small>limit 300 ms</small></dd>
           </dl>
           <dl id="lp-k-observed" class="lf-metric">
-            <dt>Last observation</dt>
-            <dd><strong>14:24:44</strong> <small>hold until 14:32</small></dd>
+            <dt>Last check</dt>
+            <dd><strong>14:24:44</strong> <small>decide by 14:32</small></dd>
           </dl>
         </div>
       </header>
@@ -298,16 +296,15 @@
       <div id="lp-body">
         <aside class="lf-callout warn" id="lp-current-state">
           <p>
-            <strong>Paused at 25%.</strong> Automatic promotion stopped when the
-            finance-parity check failed (1,998 of 1,999 expected rows — missing order
-            <code>co_18427</code> in <code>partially_refunded</code> state). Customer
-            checkout is healthy, and <code>checkout-v2</code> stays live at 25% while
-            <code>ledger</code> traces a partial-refund fixture mismatch; the exact
-            failing producer is not yet established.
+            <strong>Paused at 25%.</strong> Before each increase we replay 2,000 of
+            yesterday’s orders through the new version. This time one is missing from
+            the finance export: order 18427, which was partly refunded. Customers are
+            checking out normally.
           </p>
           <p id="lp-hold-policy">
-            <strong>Hold until 14:32.</strong> Escalate to Finance at 14:30; roll back
-            sooner if a customer guardrail fails.
+            <strong>Decide by 14:32,</strong> when our policy says a paused release must
+            move or roll back. If errors or latency pass their limits before then, I’ll
+            roll back without asking.
           </p>
         </aside>
 
@@ -315,7 +312,7 @@
           <div class="lp-section-head">
             <h2>Release checks</h2>
             <p class="lp-section-meta" id="lp-checks-note">
-              Four checks pass. One blocks promotion.
+              The finance export is stopping the release.
             </p>
           </div>
           <div class="lf-scroll">
@@ -324,8 +321,8 @@
                 <tr>
                   <th>Check</th>
                   <th>Status</th>
-                  <th align="right">Observed</th>
-                  <th align="right">Required</th>
+                  <th align="right">Now</th>
+                  <th align="right">Needs</th>
                 </tr>
               </thead>
               <tbody>
@@ -337,7 +334,7 @@
                     >
                   </td>
                   <td align="right">0.08%</td>
-                  <td align="right">Below 0.50%</td>
+                  <td align="right">under 0.50%</td>
                 </tr>
                 <tr id="lp-check-latency">
                   <th scope="row">p95 latency</th>
@@ -347,17 +344,17 @@
                     >
                   </td>
                   <td align="right">184 ms</td>
-                  <td align="right">Below 300 ms</td>
+                  <td align="right">under 300 ms</td>
                 </tr>
                 <tr id="lp-check-orders">
-                  <th scope="row">Order parity</th>
+                  <th scope="row">Order totals match v1</th>
                   <td>
                     <span class="lf-tag ok release-check-result" data-status="pass"
                       >Pass</span
                     >
                   </td>
-                  <td align="right">2,000</td>
-                  <td align="right">2,000</td>
+                  <td align="right">2,000 orders</td>
+                  <td align="right">2,000 orders</td>
                 </tr>
                 <tr id="lp-check-finance" class="check-fail">
                   <th scope="row">Finance export</th>
@@ -366,18 +363,18 @@
                       >Fail</span
                     >
                   </td>
-                  <td align="right">1,998 rows</td>
                   <td align="right">1,999 rows</td>
+                  <td align="right">2,000 rows</td>
                 </tr>
                 <tr id="lp-check-rollback">
-                  <th scope="row">Rollback target</th>
+                  <th scope="row">Rollback rehearsal</th>
                   <td>
                     <span class="lf-tag ok release-check-result" data-status="pass"
                       >Pass</span
                     >
                   </td>
-                  <td align="right">3 batches</td>
-                  <td align="right">Final delta 0</td>
+                  <td align="right">0 dropped</td>
+                  <td align="right">0 dropped</td>
                 </tr>
               </tbody>
             </table>
@@ -394,20 +391,18 @@
               <li id="lp-step-build" class="lp-step step-done">
                 <span class="lp-step-num">1</span>
                 <div class="lp-step-head">
-                  <strong>Build and verify the candidate</strong>
-                  <small class="lf-tag ok">done · 14:18</small>
+                  <strong>Build and test v2</strong>
+                  <small class="lf-tag ok">done · 13:55</small>
                 </div>
-                <p class="lp-step-detail">Image signed and provenance recorded.</p>
+                <p class="lp-step-detail">Tests pass and the image is signed.</p>
               </li>
               <li id="lp-step-canary" class="lp-step step-done">
                 <span class="lp-step-num">2</span>
                 <div class="lp-step-head">
-                  <strong>Deploy the 25% canary</strong>
-                  <small class="lf-tag ok">done · 14:22</small>
+                  <strong>Send it 25% of traffic</strong>
+                  <small class="lf-tag ok">done · 14:05</small>
                 </div>
-                <p class="lp-step-detail">
-                  Candidate serving production checkout traffic.
-                </p>
+                <p class="lp-step-detail">In three increases over five minutes.</p>
               </li>
               <li id="lp-step-checks" class="lp-step step-blocked">
                 <span class="lp-step-num">3</span>
@@ -415,9 +410,7 @@
                   <strong>Pass release checks</strong>
                   <small class="lf-tag danger">blocked · now</small>
                 </div>
-                <p class="lp-step-detail">
-                  Finance export has 1,998 of 1,999 expected rows.
-                </p>
+                <p class="lp-step-detail">The finance export is one row short.</p>
               </li>
               <li id="lp-step-promote" class="lp-step">
                 <span class="lp-step-num">4</span>
@@ -429,7 +422,7 @@
               <li id="lp-step-observe" class="lp-step">
                 <span class="lp-step-num">5</span>
                 <div class="lp-step-head">
-                  <strong>Observe and complete</strong>
+                  <strong>Watch for an hour, then retire v1</strong>
                   <small class="lf-tag">planned</small>
                 </div>
               </li>
@@ -438,50 +431,47 @@
 
           <section id="lp-traffic">
             <div class="lp-section-head">
-              <h2>Candidate traffic since deploy</h2>
-              <p class="lp-section-meta">Held at 25% since 35s</p>
+              <h2>Traffic on checkout-v2</h2>
+              <p class="lp-section-meta">25% since 14:05</p>
             </div>
             <lf-chart id="lp-traffic-chart" data-height="215">
               <pre>
 (() => {
   const data = [
-    { second: 0, share: 0, note: "Canary started (14:22:01)" },
-    { second: 7, share: 5, note: "Ramped to 5% (14:22:08)" },
-    { second: 23, share: 10, note: "Ramped to 10% (14:22:24)" },
-    { second: 35, share: 25, note: "Ramped to 25% (14:22:36)" },
-    { second: 138, share: 25, note: "Held at 25% (14:24:19)" },
-    { second: 158, share: 25, note: "Held at 25% (14:24:39)" },
-    { second: 163, share: 25, note: "Last observation (14:24:44)" },
+    { minute: 0, share: 0, at: "14:00:17" },
+    { minute: 1.05, share: 5, at: "14:01:20" },
+    { minute: 3.45, share: 10, at: "14:03:44" },
+    { minute: 5.25, share: 25, at: "14:05:32" },
+    { minute: 24.45, share: 25, at: "14:24:44" },
   ];
   return {
     ariaLabel:
-      "Share of checkout traffic on checkout-v2: 5% at 7 seconds, 10% at 23 seconds, then 25% from 35 seconds, paused at 61 seconds, through the last observation at 163 seconds",
+      "Share of checkout traffic on checkout-v2: 5% after one minute, 10% after three and a half, then 25% from the fifth minute, paused at nine minutes and still 25% at 24 minutes",
     marginTop: 22,
     marginRight: 20,
     marginBottom: 38,
     marginLeft: 44,
     x: {
-      label: "Seconds since deploy",
-      domain: [0, 170],
-      ticks: width &lt; 320 ? [0, 60, 120, 160] : [0, 30, 60, 90, 120, 150],
-      tickFormat: (d) => `${d}s`,
+      label: "minutes since 14:00",
+      domain: [0, 25.5],
+      ticks: width &lt; 320 ? [0, 10, 20] : [0, 5, 10, 15, 20, 25],
     },
     y: {
       grid: true,
-      label: "Checkout traffic",
+      label: "share of checkouts",
       domain: [0, 32],
       ticks: [0, 10, 20, 30],
       tickFormat: (d) => `${d}%`,
     },
     marks: [
       Plot.ruleY([0]),
-      Plot.ruleX([61], {
+      Plot.ruleX([9.15], {
         stroke: "var(--lf-warn)",
         strokeDasharray: "4 3",
         strokeWidth: 1.5,
       }),
-      Plot.text([{ second: 61, share: 30.5, label: "Paused at 61s" }], {
-        x: "second",
+      Plot.text([{ minute: 9.15, share: 30.5, label: "paused at 14:09" }], {
+        x: "minute",
         y: "share",
         text: "label",
         textAnchor: "start",
@@ -491,28 +481,28 @@
         fontWeight: 600,
       }),
       Plot.areaY(data, {
-        x: "second",
+        x: "minute",
         y: "share",
         curve: "step-after",
         fill: "var(--lf-series-1)",
         fillOpacity: 0.14,
       }),
       Plot.lineY(data, {
-        x: "second",
+        x: "minute",
         y: "share",
         curve: "step-after",
         stroke: "var(--lf-series-1)",
         strokeWidth: 2,
       }),
       Plot.dot(data, {
-        x: "second",
+        x: "minute",
         y: "share",
         r: 3.5,
         fill: "var(--lf-series-1)",
         stroke: "var(--lf-paper)",
         strokeWidth: 1.5,
         tip: true,
-        title: (d) => `${d.second}s since deploy\n${d.share}% traffic\n${d.note}`,
+        title: (d) => `${d.at}\n${d.share}% of checkouts`,
       }),
     ],
   };
@@ -524,10 +514,8 @@
 
         <section id="lp-log">
           <div class="lp-section-head">
-            <h2>Run log</h2>
-            <p class="lp-section-meta" id="lp-log-note">
-              Snapshot ending at 14:24:44 · follows newest lines unless you scroll back
-            </p>
+            <h2>Release log</h2>
+            <p class="lp-section-meta" id="lp-log-note">newest line at the bottom</p>
           </div>
           <lf-text-document
             id="lp-live-log"
@@ -539,45 +527,45 @@
 
         <section id="lp-release-owners">
           <div class="lp-section-head">
-            <h2>Release owners</h2>
-            <p class="lp-section-meta">5 roles</p>
+            <h2>Agents on this release</h2>
           </div>
           <div class="lf-scroll">
             <table id="lp-owners">
               <thead>
                 <tr>
-                  <th>Owner</th>
+                  <th>Agent</th>
                   <th>State</th>
-                  <th>Current work</th>
+                  <th>Doing now</th>
                 </tr>
               </thead>
               <tbody>
                 <tr id="lp-agent-deployer">
                   <th scope="row"><code>deployer</code></th>
                   <td><span class="lf-tag warn">waiting</span></td>
-                  <td>Holding promotion at 25% while finance parity is red.</td>
+                  <td>Holding traffic at 25%.</td>
                 </tr>
                 <tr id="lp-agent-ledger">
                   <th scope="row"><code>ledger</code></th>
                   <td><span class="lf-tag warn">working</span></td>
                   <td>
-                    Reconciling <code>co_18427</code> against the candidate export.
+                    Tracing order 18427. It had two refunds in the same minute; the
+                    other 11 partly refunded orders are all in the export.
                   </td>
                 </tr>
                 <tr id="lp-agent-finance">
                   <th scope="row"><code>finance</code></th>
                   <td><span class="lf-tag danger">blocked</span></td>
-                  <td>Waiting for the missing export row before signing off.</td>
+                  <td>Can’t sign off until the row turns up.</td>
                 </tr>
                 <tr id="lp-agent-observer">
                   <th scope="row"><code>observer</code></th>
-                  <td><span class="lf-tag">idle</span></td>
-                  <td>Ready to watch the release after promotion.</td>
+                  <td><span class="lf-tag warn">working</span></td>
+                  <td>Watching errors and latency.</td>
                 </tr>
                 <tr id="lp-agent-builder">
                   <th scope="row"><code>builder</code></th>
                   <td><span class="lf-tag ok">done</span></td>
-                  <td>Signed the candidate and recorded its provenance.</td>
+                  <td>Built, tested and signed <code>checkout-v2</code>.</td>
                 </tr>
               </tbody>
             </table>
@@ -586,23 +574,20 @@
 
         <section id="lp-release">
           <div class="lp-section-head">
-            <h2>Release details</h2>
+            <h2>If we roll back</h2>
           </div>
-          <dl class="lf-facts" id="lp-release-facts">
-            <dt>Environment</dt>
-            <dd>Production</dd>
-            <dt>Candidate</dt>
-            <dd><code>checkout-v2</code></dd>
-            <dt>Stable</dt>
-            <dd><code>checkout-v1</code></dd>
-          </dl>
 
           <details class="lp-disclosure" id="lp-rollback-procedure">
-            <summary>Rollback procedure · 3 steps</summary>
+            <summary>The three steps</summary>
             <ol>
               <li>Route new checkout sessions to <code>checkout-v1</code>.</li>
-              <li>Drain the candidate after active sessions finish.</li>
-              <li>Verify order counts and finance-export isolation.</li>
+              <li>
+                Let sessions already on <code>checkout-v2</code> finish, then stop it.
+              </li>
+              <li>
+                Check that today’s orders are all in the finance export, with none
+                twice.
+              </li>
             </ol>
           </details>
         </section>
@@ -613,11 +598,14 @@
             <p class="lp-section-meta">2 files · +18 −4</p>
           </div>
           <details class="lp-disclosure" id="lp-release-notes">
-            <summary>Release notes · 3 changes</summary>
+            <summary>What’s in this release · 3 changes</summary>
             <ul>
-              <li>Keep partial-refund state through checkout retries.</li>
-              <li>Write refund adjustments to the finance export.</li>
-              <li>Add parity checks before production promotion.</li>
+              <li>An order can be partly refunded, and refunded more than once.</li>
+              <li>Partly refunded orders are now in the finance export too.</li>
+              <li>
+                Yesterday’s orders are replayed through a new version before it takes
+                more traffic.
+              </li>
             </ul>
           </details>
           <lf-diff id="lp-release-diff" source="release-patch" collapsed>
@@ -626,10 +614,9 @@
               file="services/checkout/refunds.py"
               side="new"
               at="48"
-              >Writes partial-refund adjustments to <code>finance_export</code>;
-              <code>ledger</code> has not yet established whether this producer or a
-              downstream fixture caused the missing
-              <code>co_18427</code> row.</lf-diff-note
+              >This call is new in v2 and writes the export row. Two refunds in one
+              minute reach it twice with the same order id, which is where I’d look
+              first for the missing row.</lf-diff-note
             >
           </lf-diff>
         </section>
@@ -637,25 +624,27 @@
 
       <aside id="lp-rail">
         <lf-group id="lp-rollback-region">
-          <h2>Roll back now, or hold for Ledger’s trace?</h2>
+          <h2>Roll back now, or wait for the missing row?</h2>
           <p>
-            Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),
-            while Finance export is missing order <code>co_18427</code>
-            (<code>partially_refunded</code>). Escalate to Finance at 14:30; policy hold
-            ends at 14:32 unless a customer guardrail fails sooner.
+            Customers aren’t affected. If we wait, a few real refunds might also go
+            missing from the export, and Finance would have to add them by hand.
           </p>
           <lf-options id="lp-rollback">
             <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-              <small class="lf-tag warn">immediate</small>
               <strong>Roll back to <code>checkout-v1</code></strong>
-              Returns all traffic from <code>checkout-v2</code> to the stable release
-              without repairing the missing finance row.
+              <small class="lf-tag warn">immediate</small>
+              <p>
+                New checkouts go back to v1 within a minute. We fix the export and start
+                the release again tomorrow.
+              </p>
             </lf-option>
             <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-              <small class="lf-tag">policy window</small>
               <strong>Hold at 25% until 14:32</strong>
-              Keeps canary traffic on <code>checkout-v2</code> while Ledger traces the
-              partial-refund fixture.
+              <small class="lf-tag">about 7 minutes</small>
+              <p>
+                The ledger agent keeps tracing the order. If it hasn’t found the row by
+                then, I’ll roll back.
+              </p>
             </lf-option>
           </lf-options>
         </lf-group>

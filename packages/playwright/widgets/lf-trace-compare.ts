@@ -1,22 +1,7 @@
-/* A comparison keeps its source chooser in place while each recording owns its
- * native timeline, playback and moments. Explicit bookmark keys pair results;
- * elapsed times and labels never establish correspondence. A chosen key also
- * reaches recordings whose data arrives later. Source switches share the image
- * inspection view and pause hidden recordings without moving their playheads.
- * Each direct authored child is one recording view: a trace or a wrapper holding
- * one, including its caption. The comparison holds the recording it shows by the
- * recording's id, which a recording must have, so a revision that keeps it drawn leaves
- * the reader on the recording they chose, or, where it took that one away, on the one
- * after it (lib/held-member.js). The chooser's measured height clears focus and
- * navigation in the views through a custom property the widget sets on its own
- * `<lf-trace-compare>`.
- *
- * Single-tree Effect UI architecture:
- * - Reads recording views directly from `props.children` (`SourceNode[]`) and draws
- *   them as children of its own `<lf-trace-compare>` via `drawSource` with
- *   `data-lf-view` and `hidden`.
- * - Synchronizes sibling `<lf-trace>` widgets purely through `TraceCompareShare`
- *   (no imperative element properties or DOM custom events). */
+/* A comparison shows one of its recordings at a time. Each direct child is a recording
+ * view, an `lf-trace` or a wrapper holding one, whose recording must have an id. The
+ * recordings share the image's view, and a moment chosen in one is found in the others
+ * by its bookmark key alone. A hidden recording's playhead moves for nothing else. */
 import {
   Command,
   Component,
@@ -24,7 +9,6 @@ import {
   Html,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -39,95 +23,53 @@ import {
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { radioGroup } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
-  ImageView,
-  TraceCompareInspection,
-  TraceComparePaired,
   TraceCompareReport,
   TraceCompareShare,
   TraceCompareState,
 } from "./lf-trace.js";
 
-const findTraceInSource = (node: SourceElement): SourceElement | null => {
-  if (node.tag === "lf-trace") return node;
-  if (node.tag === "template" || node.opaque) return null;
-  for (const child of node.children) {
-    if (typeof child === "string") continue;
-    const found = findTraceInSource(child);
-    if (found) return found;
-  }
-  return null;
+const under = (node: SourceElement): readonly SourceElement[] => [
+  node,
+  ...(node.tag === "template" || node.opaque
+    ? []
+    : node.children.flatMap((child) =>
+        typeof child === "string" ? [] : under(child),
+      )),
+];
+type View = {
+  readonly source: SourceElement;
+  readonly ids: readonly (string | undefined)[];
+  readonly id: string;
+  readonly label: string | null;
 };
-
-const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
-  return false;
-};
-
-// A recording view: its recording's id, and the name the source chooser shows.
-const Member = Schema.Struct({
-  id: Schema.String,
-  label: Schema.NullOr(Schema.String),
-});
-type Member = typeof Member.Type;
-
-type ParsedViews = Readonly<{
-  views: readonly SourceElement[];
-  members: readonly Member[];
-}>;
-
-const Props = Schema.Struct(widgetProps);
-type Props = typeof Props.Type;
-
-const parsedCache = new WeakMap<readonly SourceNode[], ParsedViews>();
-function viewsFromProps(props: Props): ParsedViews {
-  const children = props.children ?? [];
-  const hit = parsedCache.get(children);
-  if (hit) return hit;
-  const views: SourceElement[] = [];
-  const members: Member[] = [];
-  for (const child of children) {
-    if (typeof child === "string" || !child.view) continue;
-    const recording = findTraceInSource(child);
-    if (!recording)
-      throw new Error(
-        "Each lf-trace-compare child must be an lf-trace or contain one; put shared introductory text outside the comparison.",
-      );
-    views.push(child);
-    members.push({
-      id: recording.attrs.id ?? "",
-      label: recording.attrs.label ?? recording.attrs.source ?? null,
+const recordingViews = (children: readonly SourceNode[] = []) =>
+  children
+    .filter((child) => typeof child !== "string")
+    .filter(({ view }) => view)
+    .map((source): View => {
+      const nodes = under(source);
+      const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
+      if (!attrs?.id)
+        throw new Error(
+          "Each lf-trace-compare child must be an lf-trace with an id or contain one; put shared introductory text outside the comparison.",
+        );
+      return {
+        source,
+        ids: nodes.map((node) => node.attrs.id),
+        id: attrs.id,
+        label: attrs.label ?? attrs.source ?? null,
+      };
     });
-  }
-  const result = { views, members };
-  parsedCache.set(children, result);
-  return result;
-}
-
-// Where the recording `id` stands, or -1 where none does.
-const indexOfRecording = (members: readonly Member[], id: string | null) =>
-  id === null ? -1 : members.findIndex((member) => member.id === id);
-
-// The view `activeView` names, else the first.
-function initialSelectedOf(props: Props, parsed: ParsedViews): number {
-  const active = props.activeView;
-  const named = active
-    ? parsed.views.findIndex((view) => sourceContainsId(view, active))
-    : -1;
-  return named >= 0 ? named : parsed.views.length > 0 ? 0 : -1;
-}
 
 const Message = UiSchema.TaggedEnum({
-  ChoseSource: { index: Schema.Number },
+  ChoseSource: { id: Schema.String },
   RevealedView: { index: Schema.Number },
   Revised: { before: Schema.Array(Schema.String) },
   ChoseMoment: { id: Schema.String, key: Schema.String },
@@ -136,210 +78,133 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 
-const ScopeMsg = UiSchema.TaggedEnum({
+const ScopeMessage = UiSchema.TaggedEnum({
   ChoseMoment: { id: Schema.String, key: Schema.String },
   Collected: { reports: Schema.Array(TraceCompareReport) },
 });
-
 const TraceCompareScope = Html.component({
   name: "TraceCompare",
   props: TraceCompareState,
   model: Schema.Null,
-  message: ScopeMsg,
-  events: ScopeMsg,
+  message: ScopeMessage,
+  events: ScopeMessage,
   shares: {
     key: TraceCompareShare,
     schema: TraceCompareState,
-    value: ({ props }) => ({
-      activeId: props.activeId,
-      paired: props.paired,
-      inspection: props.inspection,
-    }),
+    value: ({ props }) => props,
     receives: ["ChoseMoment"],
     collects: {
       schema: TraceCompareReport,
-      onChange: (reports) => ScopeMsg.Collected({ reports }),
+      onChange: (reports) => ScopeMessage.Collected({ reports }),
     },
   },
 }).make({
   init: () => null,
   update: {
-    ChoseMoment: ($, { id, key }) => $.emit(ScopeMsg.ChoseMoment({ id, key })),
-    Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })),
+    ChoseMoment: ($, message) => $.emit(message),
+    Collected: ($, message) => $.emit(message),
   },
   parts: () => ({}),
 });
 
-// The comparison's own element, whose views Leaf's view store shows.
 const ComparisonRoot = Renderer.ref<HTMLElement>("TraceComparison.root");
-
-// Notifies Leaf's view store (`viewsOf(host).show`) and emits `lf-layout` after
-// declarative visibility updates.
 const ShowRecording = Command.make(
   "ShowComparedRecording",
-  {
-    args: {
-      selected: Schema.Number,
-      fromReveal: Schema.optional(Schema.Boolean),
-    },
-  },
-  ({ selected, fromReveal }) =>
+  { args: { index: Schema.Number, revealed: Schema.Boolean } },
+  ({ index, revealed }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(ComparisonRoot));
       if (!host) return Component.noop;
-      const views = viewsOf(host).members;
-      if (!fromReveal) yield* viewsOf(host).show(views[selected] ?? null);
+      const views = viewsOf(host);
+      if (!revealed) yield* views.show(views.members[index] ?? null);
       layoutChanged(host);
       return Component.noop;
     }),
 );
-
-// Each view a link reveals on the comparison's own element.
 const FollowViews = Mount.makeStream("FollowComparedViews", {}, (host: HTMLElement) => {
   const views = viewsOf(host);
   return views.reveals.pipe(
     Stream.map((view) => Message.RevealedView({ index: views.members.indexOf(view) })),
   );
 });
-
-// The chooser's height, which the views' sticky tops clear.
 const MeasureHeader = Mount.makeStream(
   "MeasureComparisonHeader",
   {},
-  (header: HTMLDivElement) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          let paint = 0;
-          let lastHeight = -1;
-          const size = sizeObserver((entries) => {
-            cancelRender(paint);
-            // Clearance resizes the stage. Publish outside size delivery.
-            paint = nextRender(() => {
-              for (const entry of entries)
-                for (const box of entry.borderBoxSize) {
-                  const height = Math.round(box.blockSize * 64) / 64;
-                  if (height !== lastHeight) {
-                    lastHeight = height;
-                    Queue.offerUnsafe(queue, Message.MeasuredHeader({ height }));
-                  }
-                }
-            });
-          });
-          size.observe(header, { box: "border-box" });
-          return () => {
-            size.disconnect();
-            cancelRender(paint);
-          };
-        }),
-        (stop) => Effect.sync(stop),
-      ),
-    ),
+  (header: HTMLElement) =>
+    listenEvents<Msg>((send) => {
+      const size = sizeObserver(() => {
+        const { height } = header.getBoundingClientRect();
+        send(Message.MeasuredHeader({ height }));
+      });
+      size.observe(header, { box: "border-box" });
+      return () => size.disconnect();
+    }),
 );
-
-const drawComparedView = (h: Html.H<Msg>, view: SourceElement, shown: boolean) =>
-  drawSource(h, view, {
-    attrs: {
-      "data-lf-view": "",
-      hidden: shown ? undefined : "",
-    },
-  });
 
 export const TraceComparison = Html.component({
   name: "TraceComparison",
-  props: Props,
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({
     selected: Schema.NullOr(Schema.String),
-    pairSeq: Schema.Number,
-    paired: Schema.NullOr(TraceComparePaired),
-    inspectionSeq: Schema.Number,
-    inspection: Schema.NullOr(TraceCompareInspection),
-    inspections: Schema.Record(Schema.String, Schema.NullOr(ImageView)),
+    paired: TraceCompareState.fields.paired,
+    reports: Schema.Array(TraceCompareReport),
     headHeight: Schema.NullOr(Schema.Number),
   }),
   message: Message,
 }).make({
   init: ($) => {
-    const parsed = viewsFromProps($.props);
-    const selected = initialSelectedOf($.props, parsed);
+    const { activeView, children } = $.props;
+    const views = recordingViews(children);
+    const named = activeView
+      ? views.findIndex(({ ids }) => ids.includes(activeView))
+      : 0;
+    const index = Math.max(0, named);
     return $.set({
-      selected: parsed.members[selected]?.id ?? null,
-      pairSeq: 0,
+      selected: views[index]?.id ?? null,
       paired: null,
-      inspectionSeq: 0,
-      inspection: null,
-      inspections: {},
+      reports: [],
       headHeight: null,
-    }).run(ShowRecording.make({ selected }));
+    }).run(ShowRecording.make({ index, revealed: false }));
   },
-  // A revision that keeps the comparison drawn may reorder or remove its views.
   onPropsChange: (props, previous) =>
     props.children === previous.children
       ? undefined
       : Message.Revised({
-          before: viewsFromProps(previous).members.map(({ id }) => id),
+          before: recordingViews(previous.children).map(({ id }) => id),
         }),
   update: {
     Revised: ($, { before }) => {
-      const ids = viewsFromProps($.props).members.map(({ id }) => id);
+      const ids = recordingViews($.props.children).map(({ id }) => id);
       const selected = heldMember($.model.selected, before, ids);
       if (selected === $.model.selected) return $;
-      const at = selected === null ? -1 : ids.indexOf(selected);
-      const shown = $.evolve({ selected });
-      return at >= 0 ? shown.run(ShowRecording.make({ selected: at })) : shown;
+      const index = ids.indexOf(selected ?? "");
+      return $.evolve({ selected }).run(ShowRecording.make({ index, revealed: false }));
     },
-    ChoseSource: ($, { index }) => {
-      const { members } = viewsFromProps($.props);
-      const next = members[index];
-      const shown = indexOfRecording(members, $.model.selected);
-      if (!next || index === shown) return $;
-      const previous = members[shown];
-      const nextSeq = $.model.inspectionSeq + 1;
-      const transfer =
-        previous && next.id
-          ? {
-              inspectionSeq: nextSeq,
-              inspection: {
-                targetId: next.id,
-                view: $.model.inspections[previous.id] ?? null,
-                seq: nextSeq,
-              },
-            }
-          : {};
-      return $.evolve({ selected: next.id, ...transfer }).run(
-        ShowRecording.make({ selected: index }),
+    ChoseSource: ($, { id }) => {
+      if (id === $.model.selected) return $;
+      const index = recordingViews($.props.children).findIndex(
+        (view) => view.id === id,
+      );
+      return $.evolve({ selected: id }).run(
+        ShowRecording.make({ index, revealed: false }),
       );
     },
     RevealedView: ($, { index }) => {
-      const { members } = viewsFromProps($.props);
-      const view = members[index];
-      if (!view || index === indexOfRecording(members, $.model.selected)) return $;
-      return $.evolve({ selected: view.id }).run(
-        ShowRecording.make({ selected: index, fromReveal: true }),
-      );
+      const id = recordingViews($.props.children)[index]?.id;
+      return id === undefined || id === $.model.selected
+        ? $
+        : $.evolve({ selected: id }).run(ShowRecording.make({ index, revealed: true }));
     },
-    ChoseMoment: ($, { id, key }) => {
-      const seq = $.model.pairSeq + 1;
-      return $.evolve({
-        pairSeq: seq,
-        paired: { sourceId: id, key, seq },
-      });
-    },
-    CollectedTraces: ($, { reports }) => {
-      const inspections: Record<string, typeof ImageView.Type | null> = {};
-      for (const report of reports) {
-        if (report.id) inspections[report.id] = report.inspectionView;
-      }
-      return $.evolve({ inspections });
-    },
+    ChoseMoment: ($, { id, key }) =>
+      $.evolve({
+        paired: { sourceId: id, key, seq: ($.model.paired?.seq ?? 0) + 1 },
+      }),
+    CollectedTraces: ($, { reports }) => $.evolve({ reports }),
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected: key, paired, inspection, headHeight }) => {
-    const { views, members } = viewsFromProps(h.props);
-    const exhibit = Boolean(h.props.exhibit);
-    const selected = indexOfRecording(members, key);
-    const activeId = members[selected]?.id ?? null;
+  view: (h, { selected, paired, reports, headHeight }) => {
+    const views = recordingViews(h.props.children);
     return drawRoot(h, (root) =>
       root
         .ref(ComparisonRoot)
@@ -349,34 +214,42 @@ export const TraceComparison = Html.component({
         .onMount(FollowViews({}))
         .children(
           h.div
-            .class("lf-trace-compare-controls")
-            .attr("data-lf-gen", "1")
+            .attrs(offerAttributes("div", "lf-trace-compare-controls"))
             .onMount(MeasureHeader({}))
             .children(
               radioGroup(h, {
                 className: "lf-trace-sources",
                 label: "Recording",
-                items: members,
+                items: views,
                 optionClass: "lf-trace-source",
                 value: ({ id }) => id,
-                checked: (_member, index) => index === selected,
-                disabled: exhibit,
-                onPick: (_member, index) => Message.ChoseSource({ index }),
+                checked: ({ id }) => id === selected,
+                disabled: Boolean(h.props.exhibit),
+                onPick: ({ id }) => Message.ChoseSource({ id }),
                 render: (button, { label }) => button.children(label),
               }),
             ),
           views.length
             ? TraceCompareScope(h, {
-                props: { activeId, paired, inspection },
+                props: {
+                  activeId: selected,
+                  view: reports.find(({ id }) => id === selected)?.view ?? null,
+                  paired,
+                },
                 onEmit: {
-                  ChoseMoment: ({ id, key }) => Message.ChoseMoment({ id, key }),
-                  Collected: ({ reports }) => Message.CollectedTraces({ reports }),
+                  ChoseMoment: Message.ChoseMoment,
+                  Collected: Message.CollectedTraces,
                 },
                 view: () =>
                   contents(
                     h,
-                    views.map((view, index) =>
-                      drawComparedView(h, view, index === selected),
+                    views.map(({ source, id }) =>
+                      drawSource(h, source, {
+                        attrs: {
+                          "data-lf-view": "",
+                          hidden: id === selected ? undefined : "",
+                        },
+                      }),
                     ),
                   ),
               })

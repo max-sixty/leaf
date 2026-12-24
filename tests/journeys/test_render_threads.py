@@ -36,6 +36,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    page_path,
     panel_field,
     resized,
     rgb_pixel,
@@ -129,7 +130,7 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
@@ -147,9 +148,12 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     expect(bar.locator(".lf-compose-media")).to_be_hidden()
     expect(field).to_be_focused()
     field.press("Tab")
-    expect(bar.locator(".lf-response-options")).to_be_visible()
+    options = bar.locator(".lf-response-options")
+    expect(options).to_be_visible()
+    expect(options.locator(":focus")).to_have_count(1)
     page.keyboard.press("Escape")
     expect(field).to_be_focused()
+    rendered(page)
     action = bar.get_by_role("button", name="Other responses", exact=True)
     action.focus()
     expect(action).to_be_focused()
@@ -247,7 +251,9 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     expect(reply).to_have_js_property("value", "")
     draft_image = page.locator(".lf-fp-card .lf-compose-media-item img")
     expect(draft_image).to_be_visible()
-    expect(draft_image).to_have_attribute("src", "/media/051bee487bfb5d13.png")
+    expect(draft_image).to_have_attribute(
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
+    )
     remove = page.locator(".lf-fp-card .lf-compose-media-remove")
     expect(remove).to_have_css("border-radius", "3px")
     expect(field.get_by_role("button", name="Send", exact=True)).to_have_attribute(
@@ -277,10 +283,10 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
         f"Fault is here\n\n{image_markdown}",
     )
     image = thread.locator(".lf-msg[data-lf-author=user] .lf-msg-body img")
-    expect(image).to_have_attribute("src", "/media/051bee487bfb5d13.png")
+    expect(image).to_have_attribute("src", re.compile(r"/media/051bee487bfb5d13\.png$"))
     media_open = image.locator("xpath=..")
     expect(media_open).to_have_attribute(
-        "data-lf-media-url", "/media/051bee487bfb5d13.png"
+        "data-lf-media-url", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.wait_for_function(
         "image => image.naturalWidth > 0", arg=image.element_handle()
@@ -291,7 +297,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     expect(viewer).to_be_visible()
     assert viewer.evaluate("dialog => dialog.matches(':modal')")
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     assert page.url == url_before
     # The modal viewer holds the keyboard: a page command does not reach the page.
@@ -306,7 +312,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     media_open.click()
     expect(viewer).to_be_visible()
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     expect(viewer.locator("img")).to_have_attribute("alt", "Attached image")
     # Native close notification arrives after its gesture. An image opened before that
@@ -327,7 +333,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     assert closed
     expect(viewer).to_be_visible()
     expect(viewer.locator("img.pswp__img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     expect(viewer.get_by_role("button", name="Close image viewer")).to_be_focused()
     page.keyboard.press("Escape")
@@ -378,9 +384,11 @@ def test_capture_area_draws_live_samples_and_survives_removed_links(browser, ser
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    media_url = page.locator(".lf-compose-media-item img").get_attribute("src")
+    picture = page.locator(".lf-compose-media-item img")
+    expect(picture).to_have_attribute("src", re.compile("/media/"))
+    media_url = picture.get_attribute("src")
     image = Image.open(
-        io.BytesIO((serve.page_dir / media_url.lstrip("/")).read_bytes())
+        io.BytesIO((serve.page_dir / page_path(media_url).lstrip("/")).read_bytes())
     ).convert("RGB")
     paint = page.locator("#capture-sample iframe").content_frame.locator("#child-paint")
     inside = paint.bounding_box()
@@ -426,9 +434,11 @@ def test_capture_area_draws_a_turned_sample_as_its_reader_sees_it(browser, serve
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    media_url = page.locator(".lf-compose-media-item img").get_attribute("src")
+    picture = page.locator(".lf-compose-media-item img")
+    expect(picture).to_have_attribute("src", re.compile("/media/"))
+    media_url = picture.get_attribute("src")
     image = Image.open(
-        io.BytesIO((serve.page_dir / media_url.lstrip("/")).read_bytes())
+        io.BytesIO((serve.page_dir / page_path(media_url).lstrip("/")).read_bytes())
     ).convert("RGB")
     scale = page.evaluate("devicePixelRatio")
     down = round((frame["y"] + frame["height"] / 4 - top) * scale)
@@ -478,8 +488,13 @@ def test_a_rewrite_never_replaces_words_it_did_not_see(browser, serve):
     in_a.locator(".lf-msg-text").dblclick()
     a.keyboard.press("ControlOrMeta+a")
     a.keyboard.type("Saved in A.")
+    # A's keys reach B through the draft the two rewrites share, and A's save clears it.
+    # B acts once it has heard both, so no late draft write lands between its keys.
+    in_b_words = in_b.locator(".lf-msg-editor leaf-text")
+    expect(in_b_words).to_have_js_property("value", "Saved in A.")
     a.keyboard.press("Enter")
     round_trip(a)
+    expect(in_b_words).to_have_js_property("value", "Fit the north bracket.")
     b.bring_to_front()
     in_b.locator(".lf-msg-editor leaf-text").focus()
     b.keyboard.press("ControlOrMeta+a")
@@ -534,8 +549,9 @@ def test_capture_area_keeps_scrolled_shadow_pixels_and_its_comment_anchor(
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
     media_url = attachment.get_attribute("src")
-    pixels = (serve.page_dir / media_url.lstrip("/")).read_bytes()
+    pixels = (serve.page_dir / page_path(media_url).lstrip("/")).read_bytes()
     image = Image.open(io.BytesIO(pixels)).convert("RGB")
     assert image.size == (720, 360)
     assert rgb_pixel(image, (40, 80)) == (30, 80, 240)
@@ -548,13 +564,13 @@ def test_capture_area_keeps_scrolled_shadow_pixels_and_its_comment_anchor(
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment"
     assert sent["anchor"]["element"] == "capture-target"
-    assert media_url in sent["text"]
+    assert page_path(media_url) in sent["text"]
     assert "Inspect this captured diagram." in sent["text"]
     page.reload()
     wait_until_ready(page)
     thread = open_panel_thread(page, sent["id"])
     expect(thread.locator(".lf-message-media img")).to_have_attribute("src", media_url)
-    assert (serve.page_dir / media_url.lstrip("/")).read_bytes() == pixels
+    assert (serve.page_dir / page_path(media_url).lstrip("/")).read_bytes() == pixels
 
 
 def test_firefox_paints_the_author_and_words_in_the_same_send_flash(

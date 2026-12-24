@@ -20,17 +20,21 @@ from browser.test_render_floating_panel import (
 from browser.threads import paste_image
 from in_page import render_floating_panel
 from playwright.sync_api import expect
+from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
 from render_harness import (
     EDITOR_ROOTS,
     LONG_PAGE,
     PREVIEW,
+    expect_preview_words,
     latest_press,
     open_page,
     panel_menu,
     panel_settled,
+    panel_view,
     resized,
     stamp_page,
+    told,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -38,7 +42,7 @@ from render_harness import leaf_page as titled_page
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
-from leaf_dev.browser import ticked
+from leaf_dev.browser import panel_tab, ticked
 from leaf_dev.in_page import threads_in_panel
 
 
@@ -73,17 +77,12 @@ from interact_support import (
     record_claim,
     working,
 )
-from render_cases_interaction import (
-    panel_comment,
-)
 from render_harness import (
     expect_panel_says,
     open_threads,
-    panel_view,
     round_trip,
     sending,
     show_resolved,
-    told,
     undo,
 )
 
@@ -841,9 +840,7 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         field(page).hover()
         return field(page).get_attribute("title")
 
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert titled() is None
     record_claim(serve.page_dir)
     for status, says in ((CUT_STATUS, True), ("Drafting the rollout", False)):
@@ -881,7 +878,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(page.locator(".lf-live")).to_have_text("No saved drafts")
+    expect(page.locator(".lf-live")).to_have_text("No saved page comment")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the Leaf icon's draft dot show at once.
@@ -1071,7 +1068,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     expect(panel).to_have_attribute("data-lf-expanded", "")
 
     # Going back to Threads and clicking the page field closes Threads and resets
-    # thread expansion (same as `c` -> clearRow).
+    # thread expansion (as `c` does).
     page.locator(".lf-fp-back").click()
     expect(page.locator(panel_view("threads"))).to_be_visible()
     field(page).click()
@@ -1142,3 +1139,51 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     expect(view).to_be_visible()
     page.set_viewport_size({"width": 390, "height": 800})
     expect(head_expand).to_be_hidden()
+
+
+def test_a_pointer_press_on_the_joined_notice_lands_the_walk_on_its_row(browser, serve):
+    """A pointer's or a finger's press on the notice lands the list's walk on the first
+    row it names, as Enter on it does. Where the user stood on a row of the list, or on
+    the view itself, as Escape from Threads' search leaves them, focus goes with the
+    walk, since the arrows walk from focus there. Where focus stands outside the list
+    (such as on the tab strip), the walk moves and focus stays."""
+    url = serve(LONG_PAGE, comments=3)
+    page = floating(browser, url)
+    dev_browser.go_to_threads(page)
+    panel_settled(page, view="threads")
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    page.keyboard.press("ArrowDown")
+    stood = rows.nth(1)
+    expect(stood).to_be_focused()
+    notice = page.locator(".lf-fp-joined .lf-thread-news")
+
+    panel_comment(serve.page_dir, "Should the close name the rollout?", author="agent")
+    told(page)
+    expect_preview_words(notice, "1 new thread")
+    notice.click()
+    joined = rows.filter(has_text="Should the close name the rollout?")
+    expect(joined).to_be_focused()
+    expect(joined).to_have_attribute("tabindex", "0")
+    expect(stood).to_have_attribute("tabindex", "-1")
+
+    page.keyboard.press("/")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("threads"))).to_be_focused()
+    panel_comment(serve.page_dir, "Is the retry window documented?", author="agent")
+    told(page)
+    expect_preview_words(notice, "1 new thread")
+    notice.click()
+    searched = rows.filter(has_text="Is the retry window documented?")
+    expect(searched).to_be_focused()
+    expect(searched).to_have_attribute("tabindex", "0")
+
+    threads_tab = panel_tab(page, "Threads")
+    threads_tab.focus()
+    panel_comment(serve.page_dir, "Does the summary need a date?", author="agent")
+    told(page)
+    expect_preview_words(notice, "1 new thread")
+    notice.click()
+    later = rows.filter(has_text="Does the summary need a date?")
+    expect(later).to_have_attribute("tabindex", "0")
+    expect(threads_tab).to_be_focused()

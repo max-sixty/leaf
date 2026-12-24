@@ -372,11 +372,9 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     focused button still owns Space; focus therefore returns to the page rather than
     merely blurring to nowhere."""
     url = serve(LONG_PAGE, comments=1)
-    # Something waits on the user, so the Leaf icon opens On Me.
-    panel_comment(serve.page_dir, "Ship it today?", author="agent", question=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
-    panel = page.locator(panel_view("on-list"))
+    panel = page.locator(panel_view("threads"))
     ringed = """() => getComputedStyle(document.querySelector('.lf-fp-leaf'))
       .outlineStyle !== 'none'"""
     top = "() => document.scrollingElement.scrollTop"
@@ -421,13 +419,13 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened by a key, the user stands in the view, on its first row where it has one.
     page.wait_for_function(
         "view => document.querySelector(view)?.contains(document.activeElement)",
-        arg=panel_view("on-list"),
+        arg=panel_view("threads"),
     )
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
 
-    # And Space is the page's again.
+    # A second Escape leaves the user on the page, with nothing ringed.
     page.keyboard.press("Escape")
     assert page.evaluate(on_body)
     assert not page.evaluate(ringed)
@@ -580,16 +578,16 @@ def test_late_scroll_surfaces_gain_continuation_marks_and_native_keyboard_reach(
 
 
 # Controls to Tab onto at a scroller's edge. Each wears its ring on a different box:
-# the radio on itself, a playground choice on its face, a joined option group's pick on
-# its row.
+# the radio on itself, a playground choice on its face, an option's pick on
+# its option.
 EDGE_CONTROLS = {
     "radio": '<p><label><input id="at" type="radio" name="r" checked> Pick</label></p>',
     "playground": (
         '<lf-group id="pg-ask" label="Which tone?">'
-        '<lf-playground id="pg"><aside><fieldset id="tone"><legend>Tone</legend>'
+        '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
         '<label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>'
         '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>'
-        "</fieldset></aside>"
+        "</fieldset><button>Use these settings</button></form>"
         "<p>Preview</p><lf-playground-output>Use"
         ' <output for="tone"></output></lf-playground-output>'
         "</lf-playground></lf-group>"
@@ -691,7 +689,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     """Every closer names where the user goes back to, most particular first, and
     `handBack` lands them on the first that takes focus. A place still in the document
     gets the next frame, for a close whose own paint still hides it, unless the user
-    moved, let go after a landing, or pressed another key first. With nowhere to go
+    moved or let go after a landing first. With nowhere to go
     the user is let go on the block they are reading, so their next Tab carries on
     from it: not from the closed layer, which is where the browser left them, and
     not from the top of the document, which is where focusing the body would. The
@@ -703,7 +701,6 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
             "first that lands",
             "shown by the next frame",
             "user moved on",
-            "user pressed another key",
             "user landed and let go",
             "disabled first",
         ]
@@ -712,7 +709,6 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         "first that lands": "open",
         "shown by the next frame": "shut",
         "user moved on": "open",
-        "user pressed another key": "body",
         "user landed and let go": "body",
         "disabled first": "open",
     }

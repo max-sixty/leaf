@@ -4,7 +4,7 @@
       "unified-diff": {
         "description": "A unified patch, either as one text value or as a file manifest holding each file's patch.",
         "instructions": {
-          "producer": "Pipe the exact Git patch, with Git's default `a/` and `b/` prefixes, through this package's producer script into the source:\n\n```bash\ngit diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set \"$PAGE\" <source-id>\n```\n\nThe script keys each file by its destination path and, when run in the repository, includes each modified file's preimage so `lf-diff` can expand hidden lines. A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
+          "producer": "In the repository, give this package's producer script `git diff`'s own arguments:\n\n```bash\nleaf package run diff patch_manifest.py <base>...<head> | leaf data set <page> <source-id>\n```\n\nGiven no arguments, it reads a patch from elsewhere, such as `gh pr diff`, on stdin. It keys each file by its destination path and includes each modified file's preimage, where the repository holds it, so `lf-diff` can expand hidden lines. A patch with no files shows as \"No changes.\" A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
         },
         "records": {
           "items": "files",
@@ -15,7 +15,6 @@
           "properties": {
             "files": {
               "type": "array",
-              "minItems": 1,
               "items": {
                 "type": "object",
                 "properties": {
@@ -43,7 +42,7 @@
       "calldiff": {
         "description": "CallDiff's native JSON diff result, including trees, statuses and optional source coordinates.",
         "instructions": {
-          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set \"$PAGE\" <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
+          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set <page> <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
         },
         "schema": {
           "type": "object",
@@ -166,6 +165,9 @@
     "outputs": {
       "files": {
         "contract": "file-list"
+      },
+      "patch": {
+        "contract": "unified-diff"
       }
     },
     "space": "wide",
@@ -202,9 +204,9 @@
     "description": "A commentable call-tree diff, linked to the `lf-diff` that holds its patch.",
     "attributes": {
       "properties": {
-        "diff": { "type": "string" }
+        "for": { "type": "string" }
       },
-      "required": ["id", "source", "diff"]
+      "required": ["id", "source", "for"]
     },
     "content": "empty",
     "inputs": {
@@ -212,13 +214,18 @@
         "contract": "calldiff",
         "source": "source",
         "property": "value"
+      },
+      "patch": {
+        "contract": "unified-diff",
+        "reference": "for",
+        "property": "patch"
       }
     },
     "refers": {
-      "diff": {}
+      "for": {}
     },
-    "instructions": "Set `diff` to the id of the `lf-diff` holding the exact patch. Keep the unchanged items in the tree as landmarks. In a large repository, give each widget one file or entry point. Don't copy the output into markup, add attribute reads as calls, or draw separate before and after diagrams.",
-    "example": "<lf-call-diff id=\"request-calls\" source=\"request-call-diff\" diff=\"request-patch\"></lf-call-diff>"
+    "instructions": "Set `for` to the id of the `lf-diff` holding the exact patch. Keep the unchanged items in the tree as landmarks. In a large repository, give each widget one file or entry point. Don't copy the output into markup, add attribute reads as calls, or draw separate before and after diagrams.",
+    "example": "<lf-call-diff id=\"request-calls\" source=\"request-call-diff\" for=\"request-patch\"></lf-call-diff>"
   },
   "lf-worktree-diffs": {
     "description": "A supplied set of expandable worktree snapshots, with aggregate change totals and independent diff readers.",

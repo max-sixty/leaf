@@ -109,11 +109,11 @@ def test_a_reply_renders_its_markdown_and_a_suggestion_shows_its_characters(
                 && r.startContainer.data.slice(r.startOffset, r.endOffset) === 'def')"""
         )
         # An agent's block of tags draws as its elements.
-        expect(body.locator("lf-callout > div")).to_have_text("a tile")
+        expect(body.locator("aside.lf-callout > div")).to_have_text("a tile")
         # A Markdown link that leaves the page opens a new tab, leaving the thread open.
         link = body.locator('a[href="https://example.com/notes"]')
         expect(link).to_have_attribute("target", "_blank")
-        expect(link).to_have_attribute("data-lf-external", "")
+        expect(link).to_have_css("content", '""', pseudo="after")
         expect(
             body.locator(
                 'a[href^="javascript:"], a[href^="data:"], '

@@ -3,7 +3,6 @@ test suite."""
 
 import time
 from pathlib import Path
-from urllib.parse import urljoin
 
 from leaf.base.schema import RENDER_PROBES_DIR
 
@@ -46,16 +45,14 @@ PROBE_ROOT = Path(__file__).with_name("render-probes")
 PROBE_ROUTE = f"/{RENDER_PROBES_DIR}/index.js"
 DRIVER_SOURCE = PROBE_ROOT / "driver.js"
 WINDOW_ERRORS_SOURCE = PROBE_ROOT / "init.js"
+OUTPUTS_SOURCE = PROBE_ROOT / "outputs.js"
 PROBE_SOURCES = {
     f"/{RENDER_PROBES_DIR}/{source.name}": source
     for source in sorted(PROBE_ROOT.glob("*.js"))
     if source != DRIVER_SOURCE
 }
 
-_RUNTIME_ENTRY = """() => {
-  const entry = document.querySelector('script[data-lf-entry]')?.dataset.lfEntry;
-  return entry ? new URL(entry, location.href).href : null;
-}"""
+_OUTPUTS_REPORTED = "() => globalThis.__leafOutputsReported?.() ?? true"
 _DRIVER_PRESENT = "() => Boolean(globalThis.__leafRenderDriver)"
 # Null when this document has no driver yet: one opened before the driver was installed.
 _LOAD_PROBES = "route => globalThis.__leafRenderDriver?.load(route) ?? null"
@@ -136,40 +133,12 @@ def install_driver(page) -> None:
     page._leaf_render_driver_installed = True
 
 
-def is_runtime_entry(request) -> bool:
-    """Whether this request names its document's delivered runtime entry.
-
-    The delivery's bootstrap marker precedes loadable resources. Read it without
-    waiting for the parser: a classic authored script can also be named leaf.js.
-    """
-    from playwright.sync_api import Error as PlaywrightError
-
-    frame = request.frame
-    while True:
-        try:
-            return request.url == frame.evaluate(_RUNTIME_ENTRY)
-        except PlaywrightError as error:
-            # A request can arrive during navigation. Read the marker in the new
-            # document if the frame survived, just as we read readiness there.
-            if frame.is_detached():
-                return False
-            if _DOCUMENT_REPLACED not in str(error):
-                raise
-
-
-def observe_output_documents(page) -> None:
-    """Capture producer publications before the checked document or a sample upgrades.
-
-    The binding retains values outside their realm, including a disposed sample.
-    Only render tools install it; the ordinary runtime retains no publication history.
-    """
-    from playwright.sync_api import Error as PlaywrightError
-
-    if hasattr(page, "_leaf_output_values"):
-        return
-    install_driver(page)
+def observe_outputs(page) -> None:
+    """Keep every output the widgets of `page` and of its samples publish from its
+    navigation on, for `output_values`, outside their realms, so a disposed sample's
+    stay. Only render tools install this; the ordinary runtime retains no publication
+    history."""
     page._leaf_output_values = []
-    page._leaf_output_documents = {}
 
     def heard(source, value):
         if source["frame"] != page.main_frame:
@@ -177,35 +146,7 @@ def observe_output_documents(page) -> None:
         page._leaf_output_values.append(value)
 
     page.expose_binding("__leafOutputValue", heard)
-
-    def before_entry(route):
-        frame = route.request.frame
-        if not is_runtime_entry(route.request):
-            route.fallback()
-            return
-        # Let the browser order the subscription before this entry's upgrade. A route
-        # callback must not wait for a document: sibling sample routes can nest while
-        # its parser is awaiting another response, stranding both. This imports the
-        # same check API graph as the runtime; no publication can precede the call.
-        try:
-            response = route.fetch(timeout=_timeout(page, None))
-        except PlaywrightError:
-            route.abort()
-            return
-        document = frame.url
-        probe = urljoin(route.request.url, f"{RENDER_PROBES_DIR}/outputs.js")
-        route.fulfill(
-            response=response,
-            body=(
-                f'import {{ observeOutputValues }} from "{probe}";\n'
-                "observeOutputValues();\n" + response.text()
-            ),
-        )
-        page._leaf_output_documents[frame] = document
-
-    # Observe publications before each document's entry runs, including the main
-    # document and samples opened later by the check's sweep.
-    page.route("**/leaf.js", before_entry)
+    page.add_init_script(path=OUTPUTS_SOURCE)
 
 
 def close_render_page(page) -> None:
@@ -221,9 +162,18 @@ def close_render_page(page) -> None:
 
 def output_values(page) -> list[dict]:
     """Wait for live realms' reports, then read all publications retained by the check."""
-    for frame, document in page._leaf_output_documents.items():
-        if not frame.is_detached() and frame.url == document:
-            wait_for_probe(frame, "outputsReported")
+    from playwright.sync_api import Error as PlaywrightError
+
+    for frame in page.frames:
+        try:
+            _wait_for_driver(
+                frame, _OUTPUTS_REPORTED, None, "a published output never reached Leaf"
+            )
+        except PlaywrightError:
+            # A page may take one of its frames away meanwhile, and the binding keeps
+            # what the frame had reported.
+            if not frame.is_detached():
+                raise
     return page._leaf_output_values
 
 
@@ -419,7 +369,6 @@ UNREADY = {
     "answering": "the page stopped answering",
     "started": "the runtime never started",
     "upgraded": "the widget layer never finished upgrading",
-    "log": "the runtime never finished replaying the log",
     "state": "the runtime never applied the state the server held (reading {reading})",
     "presented": "the runtime never presented the page after applying its current state",
     "arrived": "work the page deferred past presentation never landed",
@@ -435,8 +384,8 @@ _PAINTS_ASKED = """() => {
   return (asked ?? []).map((el) => `<${el.localName}${el.id ? ' id=' + el.id : ''}>`);
 }"""
 # Where the page's presentation stands (`presentationStanding` in runtime/state/
-# semantic-state.js): whether its current publication has sealed, and the regions it
-# claimed that have yet to present, which name the widget or stage the page waits on.
+# semantic-state.js): the regions whose work stands, which name the widget or stage the
+# page waits on.
 _PRESENTATION_STANDING = """() => document.querySelector('script[data-lf-entry]')
   ?.lfPresentationStanding?.() ?? null"""
 
@@ -465,11 +414,6 @@ class HandoverProgress:
             return False
         self._fewest[stage] = left
         return True
-
-
-# The query marks `runtime/bootstrap.js` takes off a document's address before the user
-# sees it: a revision mark, startup recovery's mark (`asked_again`) and the host key.
-ADDRESS_MARKS = frozenset({"_leaf-revision", "_leaf-recovered", "t"})
 
 
 def asked_again(url: str) -> str:
@@ -574,9 +518,7 @@ def wait_until_ready(
     if stage in ("upgraded", "presented") and (
         presenting := _bounded_read(page, _PRESENTATION_STANDING)
     ):
-        if not presenting["sealed"]:
-            message += ", and its presentation had not sealed"
-        elif waiting := presenting["pending"]:
+        if waiting := presenting["pending"]:
             message += f", and its presentation still waited on {', '.join(waiting)}"
         else:
             message += ", with its presentation complete"
@@ -775,8 +717,8 @@ def install_window_errors(page, heard) -> None:
     as `{"text": ..., "resizeLoop": ...}`, from navigation on.
 
     Chrome writes those to no console: a ResizeObserver loop notice is one, which the
-    gate and the suite each judge over a confirming reading rather than at once, so
-    `init.js` says which a report is where it reads the event. One channel per page,
+    render check leaves out and the suite judges over a second load, so `init.js` says
+    which a report is where it reads the event. One channel per page,
     shared by every reader installed on it, since a binding is registered once."""
     install_driver(page)
     page = getattr(page, "page", page)

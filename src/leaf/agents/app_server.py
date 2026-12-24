@@ -49,13 +49,13 @@ _ConnectionOptions = TypedDict(  # noqa: UP013
 )
 
 
-def app_server_connect(endpoint: str):
+def app_server_connect(endpoint: str, *, open_timeout: float = START_TIMEOUT):
     """Open one connection to a local App Server, by socket or by loopback."""
     from websockets.sync.client import connect, unix_connect
 
     socket_path = _socket_path(endpoint)
     options: _ConnectionOptions = {
-        "open_timeout": START_TIMEOUT,
+        "open_timeout": open_timeout,
         "close_timeout": 1,
         "compression": None,
         # App Server completion items include complete command output. A page read can
@@ -170,6 +170,8 @@ def app_server_request(
     request_id: int,
     params: dict,
     on_notification=None,
+    *,
+    silence: float | None = None,
 ) -> dict:
     """Make one request on an App Server connection and return its result.
 
@@ -179,13 +181,14 @@ def app_server_request(
     arrival order.
 
     A request waits for its answer however long it takes, as a full-history resume
-    of a long task can take tens of seconds. Only the connection's close ends the
-    wait: App Server's exit, or the websocket's keepalive once App Server stops
-    answering its pings.
+    of a long task can take tens of seconds. The connection's close ends the wait:
+    App Server's exit, or the websocket's keepalive once App Server stops answering
+    its pings. So does `silence`, the seconds a caller gives each next message,
+    which raises `TimeoutError`.
     """
     socket.send(json.dumps({"method": method, "id": request_id, "params": params}))
     while True:
-        message = json.loads(socket.recv())
+        message = json.loads(socket.recv(timeout=silence))
         if message.get("id") == request_id and "method" not in message:
             if error := message.get("error"):
                 raise AppServerRequestRejected(
@@ -247,6 +250,8 @@ def app_server_handshake(
     name: str,
     title: str,
     on_notification=None,
+    *,
+    silence: float | None = None,
 ) -> None:
     """Complete the exchange every Leaf App Server connection opens with."""
     app_server_request(
@@ -255,6 +260,7 @@ def app_server_handshake(
         request_id,
         _initialize_params(name, title),
         on_notification,
+        silence=silence,
     )
     socket.send(json.dumps({"method": "initialized", "params": {}}))
 

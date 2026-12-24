@@ -4,23 +4,23 @@ import json
 
 import pytest
 from in_page import landing, public_api, widget_preparation
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import (
+    SHADOW_STAGE,
+    SHADOW_STAGE_MODULE,
+    WIDGET_FIXTURES,
+    add_test_widget,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page
 
 from leaf.pages.render_check.version import _render_page
 from leaf.source.render_probes import (
-    HANDOVER_DEADLINE_MS,
     RENDER_VIEWPORT,
     SERVED_TIMEOUT_MS,
-    close_render_page,
-    observe_output_documents,
-    output_values,
     rendered,
     wait_until_ready,
 )
-from leaf.source.revision_artifact import read_artifact
 
 
 def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, subtests):
@@ -54,8 +54,6 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
                 "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
                 "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
                 "br": "Line one<br>Line two",
-                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
-                " tail</span> rest</div>",
                 "inlineDiv": '<div style="display:inline">Alpha</div>'
                 '<div style="display:inline">beta</div>',
                 "blockSpan": '<span style="display:block">Alpha</span>'
@@ -155,15 +153,13 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
         packages=(package,),
         page_files={"widgets/lf-output-proof.js": OUTPUT_PROOF_MODULE},
     )
-    artifact = read_artifact(serve.page_dir, 1)
     pages = []
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -188,7 +184,7 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     def read_script(page, registry):
         assert page.evaluate("window.authoredScriptRan") is True
 
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
@@ -198,172 +194,6 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     )
     assert complete
     assert not [f for f in findings if f.severity == "error"]
-
-
-def test_output_capture_survives_navigation_during_the_entry_read(
-    browser, serve, monkeypatch, tmp_path
-):
-    package = tmp_path / "output-package"
-    output_package(package, {"count": 2})
-    url = serve(
-        leaf_page("Page output", output_proof({"count": 3})), packages=(package,)
-    )
-    replacement = url.partition("?")[0] + "?replacement"
-    page = browser.unwatched.new_page()
-    observe_output_documents(page)
-    frame = page.main_frame
-    evaluate = frame.evaluate
-
-    def replace_during_read(expression):
-        # Keep the first read pending until navigation destroys its context.
-        patch.undo()
-        return evaluate("url => new Promise(() => location.replace(url))", replacement)
-
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(frame, "evaluate", replace_during_read)
-            page.goto(url, wait_until="commit")
-            page.wait_for_url(replacement)
-        wait_until_ready(page)
-        assert [report["value"] for report in output_values(page)] == [
-            {"count": 2},
-            {"count": 3},
-        ]
-    finally:
-        close_render_page(page)
-
-
-@pytest.mark.parametrize("reader", ["page", "widgets"])
-def test_closing_an_output_observer_during_its_body_read_keeps_the_browser_usable(
-    browser, serve, monkeypatch, reader
-):
-    """A context disposes fetched responses before its page reports itself closed."""
-    import asyncio
-    import time
-
-    from playwright._impl.fetch import APIRequestContext, APIResponse
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-    from leaf.pages.render_check import version, widget_quality
-
-    pages = []
-    body, dispose = APIResponse.body, APIRequestContext.dispose
-    reading, released, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    readings = []
-
-    async def held_body(response):
-        reading.set()
-        await asyncio.wait_for(released.wait(), SERVED_TIMEOUT_MS / 1000)
-        readings.append(pages[0].is_closed())
-        try:
-            return await body(response)
-        finally:
-            finished.set()
-
-    async def disposed(context, **kwargs):
-        await dispose(context, **kwargs)
-        # Hold context closure at its real disposal boundary: the page has not
-        # closed yet, but the observer's API response is already unavailable.
-        released.set()
-        await asyncio.wait_for(finished.wait(), SERVED_TIMEOUT_MS / 1000)
-
-    def abandoned_check(page):
-        pages.append(page)
-        observe_output_documents(page)
-        page.goto(url, wait_until="commit")
-        deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not reading.is_set():
-            assert time.monotonic() < deadline, "the observer never read its entry body"
-            page.evaluate("1")
-        raise PlaywrightTimeout("the check was abandoned during output capture")
-
-    url = serve(leaf_page("closing observer", "<h1>Closing</h1>"), packages=())
-    with monkeypatch.context() as patch:
-        patch.setattr(APIResponse, "body", held_body)
-        patch.setattr(APIRequestContext, "dispose", disposed)
-        owner = version if reader == "page" else widget_quality
-        patch.setattr(owner, "observe_output_documents", abandoned_check)
-        if reader == "page":
-            _findings, _notices, complete = _render_page(
-                browser.unwatched, url, RENDER_VIEWPORT, SERVED_TIMEOUT_MS, []
-            )
-            assert not complete
-        else:
-            with pytest.raises(widget_quality.UnreadablePage):
-                widget_quality._readings(browser.unwatched, url, [], press=False)
-        next_page = browser.unwatched.new_page()
-        assert next_page.evaluate("1 + 1") == 2
-        assert readings == [False]
-
-
-def test_output_capture_fetch_failure_reaches_the_browsers_network_boundary(
-    browser, serve, monkeypatch
-):
-    from playwright.sync_api import Error as PlaywrightError
-    from playwright.sync_api import Route
-
-    url = serve(leaf_page("Interrupted entry", "<p>A page.</p>"))
-    attempted, failed = [], []
-
-    def unavailable(route, **options):
-        attempted.append(route.request.url)
-        raise PlaywrightError("The entry server stopped answering")
-
-    monkeypatch.setattr(Route, "fetch", unavailable)
-    page = browser.unwatched.new_page()
-    page.on("requestfailed", lambda request: failed.append(request.url))
-    observe_output_documents(page)
-    # Aborting ends the browser request, so load completes instead of hanging
-    # until the handover deadline behind an unfulfilled interception.
-    page.goto(url, wait_until="load", timeout=HANDOVER_DEADLINE_MS)
-    assert attempted
-    assert set(attempted) <= set(failed)
-
-
-@pytest.mark.parametrize("override", ["output", "contract"])
-def test_page_output_declaration_keeps_its_owner_beside_the_package_implementation(
-    tmp_path, browser, serve, override
-):
-    package = tmp_path / "output-package"
-    output_package(package, {"count": 2})
-    registry = json.loads((package / "registry.json").read_text())
-    contract = "small-count" if override == "output" else "count"
-    registry["$data"]["contracts"][contract] = {
-        "description": "The page accepts only small counts.",
-        "schema": {
-            "type": "object",
-            "properties": {"count": {"type": "integer", "maximum": 1}},
-        },
-    }
-    registry["lf-output-proof"]["outputs"]["count"]["contract"] = contract
-    if override == "contract":
-        registry = {"$data": registry["$data"]}
-    url = serve(
-        leaf_page("Page output contract", output_proof({"count": 2})),
-        packages=(package,),
-        page_files={"registry.json": json.dumps(registry)},
-    )
-    artifact = read_artifact(serve.page_dir, 1)
-    pages = []
-    findings, _, complete = _render_page(
-        browser.unwatched,
-        url,
-        RENDER_VIEWPORT,
-        SERVED_TIMEOUT_MS,
-        pages,
-        page_declarations=artifact.page_declarations,
-    )
-    assert complete
-    failures = [f for f in findings if f.code == "invalid-output"]
-    assert len(failures) == 1
-    assert failures[0].values["owner"] == "package"
-    assert failures[0].values["declaration_owner"] == (
-        "page" if override == "output" else "package"
-    )
-    assert failures[0].values["contract_owner"] == "page"
-    assert failures[0].values["module"] == "/widgets/lf-output-proof.js"
-    assert "package implementation" in str(failures[0])
-    assert "page contract" in str(failures[0])
 
 
 def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
@@ -392,19 +222,6 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     wait_until_ready(page)
     assert page.locator("#proof").text_content() == "Drawn."
     assert not widget_preparation.drawings_pending(page, "proof")
-
-
-# A widget that moves its authored children into its declared shadow tree as it mounts.
-SHADOW_STAGE = {
-    "lf-shadow-stage": {
-        "description": "A widget that stages its authored children in a shadow tree.",
-        "attributes": {"properties": {}, "required": ["id"]},
-        "content": "markup",
-        "shadow": True,
-        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
-    }
-}
-SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 
 
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):

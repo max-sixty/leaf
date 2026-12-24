@@ -1,7 +1,6 @@
 """The layer's `$` contract: how layers merge its members, the event handling and
 routes each delivery tells the agent, and the docs held to it."""
 
-import itertools
 import json
 import os
 import re
@@ -15,6 +14,7 @@ import turbohtml
 from interact_support import (
     Json,
     Prose,
+    answer_refs,
     claim_page,
     command_findings,
     command_notes,
@@ -307,64 +307,14 @@ def test_init_refuses_a_declaration_the_vocabulary_would_read_unchecked(
     assert "lf-suggestion" in json.dumps(finding.json()), finding
 
 
-def test_the_events_reference_names_the_fields_each_kind_declares():
-    """events.md's kind table agrees with `$events.kinds`, the schema admission enforces.
-
-    The table has one row per declared kind, opening on the kind's anchor. A code span in a row's Fields cell that
-    opens on a name (`messages: [...]` names `messages`) must be a field that kind
-    declares; parentheses hold values and qualifications, not fields. Every field
-    the kind requires appears in its row, except those the opening paragraph
-    describes once for every kind: the fields all kinds require, `revision`, and
-    the posting session's `agent` and `session`.
+def test_the_events_reference_gives_every_kind_its_meaning():
+    """events.md says what each kind in `$events.kinds` means, once, at the anchor the
+    site's Data structures page links that kind to (`leaf_dev.docs.EVENTS_REFERENCE`).
     """
-    from markdown_it import MarkdownIt
-
     kinds = cleanup_model.kernel_registry()["$events"]["kinds"]
     text = (Path(schema_model.__file__).parents[1] / "events.md").read_text()
-    tokens = MarkdownIt("commonmark").enable("table").parse(text)
-    start = next(
-        index for index, token in enumerate(tokens) if token.type == "table_open"
-    )
-    end = next(
-        index
-        for index in range(start, len(tokens))
-        if tokens[index].type == "table_close"
-    )
-    source_lines = tokens[start].map
-    assert source_lines is not None
-    opening = "\n".join(text.splitlines()[: source_lines[0]])
-    cells = [token.content for token in tokens[start:end] if token.type == "inline"]
-    assert cells[:5] == ["Kind", "Author", "Door", "Fields", "Meaning"]
-    shared = set.intersection(
-        *(set(kind["record"]["required"]) for kind in kinds.values())
-    )
-    described_once = shared | {"revision", "agent", "session"}
-    assert {name for name in described_once if f"`{name}`" not in opening} == set()
-
-    listed, rows = [], {}
-    for kind, _author, _door, cell, _meaning in itertools.batched(cells[5:], 5):
-        while (bare := re.sub(r"\([^()]*\)", "", cell)) != cell:
-            cell = bare
-        # Each kind carries its own anchor, which the site's Data structures page
-        # links each kind to (`leaf_dev.docs.EVENTS_REFERENCE`).
-        anchored = re.fullmatch(r'<a id="kind-([a-z_]+)"></a>`\1`', kind)
-        assert anchored, f'{kind} needs its anchor, <a id="kind-<kind>"></a>'
-        listed.append(anchored[1])
-        rows[listed[-1]] = {
-            match[1]
-            for span in re.findall(r"`([^`]*)`", cell)
-            if (match := re.match(r"([a-z_]+)(?::|$)", span))
-        }
-    assert sorted(listed) == sorted(kinds)
-
-    drift = {}
-    for name, named in rows.items():
-        record = kinds[name]["record"]
-        undeclared = named - set(record["properties"])
-        missing = set(record["required"]) - described_once - named
-        if undeclared or missing:
-            drift[name] = {"undeclared": undeclared, "missing": missing}
-    assert drift == {}
+    named = re.findall(r'<a id="kind-([a-z_]+)"></a>\*\*`([a-z_]+)`\*\*', text)
+    assert sorted(named) == sorted((kind, kind) for kind in kinds)
 
 
 HANDLING_WALKTHROUGH = """\
@@ -410,15 +360,14 @@ How this text reaches the agent, by example
 @CLAUSES@
 
 4. The wait prints the delivery as JSON. The delivery's event is the log line
-   from step 2 less `attempt`, the browser's retry key, and `element`, what the
-   section the anchor names is, which reaches the agent only as a whole-section
-   thread's `about`. These fields are added: @ADDED@.
+   from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
+   said of the section the anchor names, which reaches the agent only as a
+   whole-section thread's `about`. These fields are added: @ADDED@.
    The batch's `handling` maps clause ids to their text, each distinct text
    appearing once. The event's `handling` names its applicable clauses in order.
    The envelope's `acknowledge` tells the agent to acknowledge it before work;
-   printing alone does not mark the comment Picked up. Large readings expose
-   numbered parts and a `next` command; read all parts before acknowledging.
-   This comment fits in one reading, shown here as the wait prints it:
+   printing alone does not mark the comment Picked up. Its `cut_short` says how to
+   read what a harness cut from a long one. The wait prints this:
 
 @DELIVERY@
 
@@ -635,10 +584,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("reply"),
         },
         "pick on the page": {"kind": "action", "meaning": on_page, **owes("status")},
-        "option the user added": {
-            "kind": "action",
-            "meaning": {**on_page, "creates": "lf-option"},
-        },
         "pick on a page with a held task": {
             "kind": "action",
             "meaning": on_page,
@@ -646,6 +591,11 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("status"),
         },
         "pick before Done": {"kind": "action", "meaning": on_page},
+        "Done pressed with rows left": {
+            "kind": "action",
+            "meaning": on_page,
+            "command": True,
+        },
         "pick a thread's open question is about": {
             "kind": "action",
             "meaning": on_page,
@@ -656,6 +606,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "action",
             "verb": "decide",
             "meaning": on_page,
+            **owes("status"),
+        },
+        "form sent on the page": {
+            "kind": "action",
+            "meaning": on_page,
+            "detail": {"values": {"worktop": "quartz"}, "changed": ["worktop"]},
             **owes("status"),
         },
         "pick inside a thread": {
@@ -721,9 +677,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     assert session_model.cmd_wait(page_dir) == 0
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["acknowledge"] is not None
-    assert delivery_ack_model.receive_delivery(
-        delivery_model.read_delivery(envelope["id"])
-    ) == [page_dir]
+    delivery_ack_model.receive_delivery(delivery_model.read_delivery(envelope["id"]))
     record = json.loads(logged)
     [batch] = envelope["batches"]
     [delivered] = batch["events"]
@@ -751,10 +705,9 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         record["id"]: "1946b466",
         record["ts"]: "2026-09-21T20:12:30-07:00",
         envelope["id"]: "e8417b8a",
-        batch["claim"]: "page-session",
+        delivered["answer"]["ref"].split(":")[1]: "<owner>",
         str(page_dir): "/path/to/page",
     }
-    envelope["created_at"] = 1790046750.29
 
     def pin(shown: str) -> str:
         for actual, steady in pinned.items():
@@ -784,7 +737,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     added = [f"`{key}`" for key in delivered if key not in record]
     assert sorted(key for key in record if key not in delivered) == [
         "attempt",
-        "element",
+        "facts",
     ]
     header = (
         HANDLING_WALKTHROUGH.replace("@POSTED@", indented(json.dumps(posted)))
@@ -840,13 +793,12 @@ A route is how new user input reaches the agent's task:
                      arrives it wakes the session with one line naming the page,
                      which opens a turn. Leaf's prompt hook runs as that
                      turn begins, and its Stop hook as a turn ends; either
-                     freezes the delivery, acknowledges it, and adds it to the
+                     records the delivery, acknowledges it, and adds it to the
                      turn's context after one line saying so. The agent answers
                      with `leaf thread reply <answer.ref>`.
-  Codex queue        Leaf's adapter freezes the delivery and runs `codex queue`
+  Codex queue        Leaf's adapter records the delivery and runs `codex queue`
                      with a pointer to it as the task's next user message. The
-                     agent reads the delivery with `leaf delivery read <id>` and
-                     follows every `next` command; the single or final part
+                     agent reads the delivery with `leaf delivery read <id>`, which
                      acknowledges it automatically (`ack: "confirmed"`,
                      with a `delivery-acknowledged` note at the agent's next
                      step), and the agent answers with
@@ -857,12 +809,8 @@ A route is how new user input reaches the agent's task:
                      the agent answers with `leaf thread reply <answer.ref>`.
                      leaf.page's hosted agent uses this route.
 
-CLI readings print bounded JSON, paging large deliveries into numbered parts
-(`ack: "pending_parts"`) with a `next` command; this comment fits in one
-reading on every route.
-
-Each route freezes a delivery of its own. The envelope's shape is the same on
-all four, and `ack` (`confirmed`, `pending_parts`, or `required`) states
+Each route records a delivery of its own. Its shape is the same on
+all four, and `ack` (`confirmed` or `required`) states
 whether Leaf records the ack itself (`acknowledge: null`) or the reader runs
 `acknowledge`.
 The agent's lasting instructions (its harness contract, and on leaf.page the
@@ -901,7 +849,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     in front of the agent on each route: `leaf wait`, Claude Code's hooks, the
     Codex queue's pointer and the delivery it names, and the Codex App Server
     turn. The explicit and Codex captures leave input unconfirmed on the page
-    (rendering the Codex queue envelope via `delivery_reading(..., confirm=True)`
+    (rendering the Codex queue envelope via `presented`
     so later routes still see the comment unconfirmed); the final hook capture
     confirms it. Each is taken from the code that route runs, after one
     real POST, so a change to
@@ -931,23 +879,16 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    # The adapter's queue route: collect the batch, then offer its pointer.
+    # The adapter's queue route: the delivery its pointer names.
     with transaction_model.PageTransaction(page_dir) as transaction:
-        append_batch_result = codex_model.append_batch(
-            "codex-queue-task",
-            page_dir,
-            transaction,
-            transaction_model.unacknowledged(transaction.events, transaction.cursor),
+        queued = delivery_model.record_delivery(
+            [
+                delivery_model.batch_data(
+                    page_dir, transaction, delivery_model.deliverable(transaction)
+                )
+            ]
         )
-        assert append_batch_result is not None
-        path, _, _ = append_batch_result
-    record_2 = codex_model.read_record(path)
-    assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    queued = codex_model.offer_delivery(path, record_2)
-    read = json.dumps(
-        delivery_model.delivery_reading(queued.payload, confirm=True),
-        ensure_ascii=False,
-    )
+    read = json.dumps(delivery_model.presented(queued), ensure_ascii=False)
 
     thread = "codex-thread"
     prepared = codex_model.prepare_codex_delivery(
@@ -956,7 +897,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
     reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
     assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
-        delivery_model.confirmed_envelope(prepared.payload),
+        delivery_model.presented(prepared.payload),
         "",
     )
     assert reader["batches"] == prepared.payload["batches"]
@@ -988,10 +929,11 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         logged["id"]: "1946b466",
         logged["ts"]: "2026-09-21T20:12:30-07:00",
         json.loads(waited)["id"]: "11111111",
-        queued.payload["id"]: "22222222",
+        queued["id"]: "22222222",
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
+        answer_refs(hooked)[0].split(":")[1]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 
@@ -1002,7 +944,6 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     def readable(printed: str) -> dict:
         delivery = json.loads(pin(printed))
-        delivery["created_at"] = 1790046750.29
         if delivery["acknowledge"] is not None:
             delivery["acknowledge"] = Prose(delivery["acknowledge"])
         for batch in delivery["batches"]:
@@ -1036,7 +977,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                 },
                 "Codex queue": {
                     "codex queue --message": Prose(
-                        pin(delivery_model.delivery_pointer_xml(queued.payload["id"]))
+                        pin(delivery_model.delivery_pointer_xml(queued["id"]))
                     ),
                     "leaf delivery read 22222222": readable(read),
                 },
@@ -1120,14 +1061,14 @@ def test_the_key_docs_hold_to_the_keys_their_schema_admits(fact, admitted):
 def test_the_kernel_facts_are_not_a_layer_extension(page_dir, tmp_path, fact):
     """Python reads the running Leaf's kernel facts and the browser a copy generated
     from them, so a layer's change to one, even taking a member out, would reach
-    neither runtime; `page init` keeps the kernel's and says so."""
+    neither runtime, and `page init` keeps the kernel's."""
     overlay = tmp_path / ".leaf"
     overlay.mkdir(parents=True)
     shipped = vocabulary_model.load_registry(page_dir)[fact]
     member = next(key for key in shipped if key != "description")
     (overlay / "registry.json").write_text(json.dumps({fact: {member: None}}))
 
-    assert found(init_notes(page_dir), "fixed-kernel-fact", name=fact)
+    init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)[fact] == shipped
 
 

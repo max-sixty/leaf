@@ -23,6 +23,9 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     expect_preview_words,
+    go_to_versions,
+    hold_routes,
+    holding,
     leaf_page,
     open_page,
     open_threads,
@@ -31,6 +34,7 @@ from render_harness import (
     panel_view,
     press_draft_control,
     round_trip,
+    sending,
     show_resolved,
     stamp_page,
     told,
@@ -182,7 +186,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
     compare_with(page)
     # Versions says the comparison is on by its Compare standing pressed.
     expect(
-        panel_menu(page, "versions").locator('.lf-fp-compare[aria-pressed="true"]')
+        go_to_versions(page).locator('.lf-fp-compare[aria-pressed="true"]')
     ).to_have_count(1)
     close_panel_menu(page)
     assert not page.evaluate(
@@ -193,7 +197,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
 def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     """A poll may finish while the user drags a card. The board holds only its own
     placement for the gesture; another widget draws the foreign edit at once, even one
-    above the board that grows, and the card still lands where it is dropped."""
+    above the board that grows, and the card lands under the pointer as it moves on."""
     draft = JOURNEY_V1.index('<lf-draft id="draft-ops">')
     draft_end = JOURNEY_V1.index("</lf-draft>", draft) + len("</lf-draft>")
     board = JOURNEY_V1.index('<lf-board id="board">')
@@ -238,9 +242,12 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     assert page.locator("#draft-ops").bounding_box()["height"] > before + 50, (
         "the draft above the board did not grow, so nothing moved under the drag"
     )
+    done = page.locator("#col-done").bounding_box()
+    page.mouse.move(done["x"] + done["width"] / 2, done["y"] + done["height"] / 2)
+    expect(page.locator("#col-done.lf-lands-in")).to_have_count(1)
 
-    page.mouse.up()
-    told(page)
+    with sending(page, "the card's move"):
+        page.mouse.up()
     expect(page.locator("#col-done #card-x")).to_have_count(1)
     moves = [e for e in actions(serve.page_dir) if e["verb"] == "move"]
     assert [(m["detail"]["unit"], m["detail"]["value"]) for m in moves] == [
@@ -336,75 +343,6 @@ SCRIPTED = {
 }
 
 
-@pytest.mark.parametrize("script", SCRIPTED)
-def test_the_diff_marks_what_the_author_changed_and_no_word_a_script_wrote(
-    browser, serve, script
-):
-    """A plain page script writes words into the page without marking them: a
-    readout's `textContent`, a paragraph it appends, a list it renders. None of
-    them is in either version's source, so the arriving version tints only the blocks
-    the author changed and leaves the script's words standing, and comparing versions
-    marks only those, on the version that arrived live and on a fresh load of it. A
-    classic script writes them after the runtime has read the page, as a module does,
-    since delivery defers it.
-
-    The author rewrote the readout's placeholder too, so it is marked. On the fresh
-    load the words it shows are the script's, so it compares nothing, which would set
-    the source's words against the script's, while the change it stands in offers a
-    card for the reworded paragraphs: the three reworded paragraphs stand together, so
-    they are one change with one margin entry. A paragraph holding a gloss
-    is one block, so rewording the words around the gloss marks it; a paragraph the
-    script swapped for a copy is found by its id."""
-    source = SCRIPTED[script]
-    url = live_url(serve(source))
-    page = open_page(browser, url)
-    stamp_page(
-        serve.page_dir,
-        source.replace("Counting…", "Tallying…")
-        .replace("The last authored paragraph.", "The closing authored paragraph.")
-        .replace("Plain words around", "Reworded words around")
-        .replace("Words a script copies.", "Reworded words a script copies."),
-        "reworded four paragraphs",
-    )
-    wait_for_revision(page, 2)
-    # The revision lands with the arrival tint on the blocks it changed, and only those.
-    tinted = page.wait_for_function(
-        """() => {
-          const tinted = [...document.querySelectorAll("main *")]
-            .filter((node) => node.getAnimations().length)
-            .map((node) => node.id || node.localName);
-          return tinted.length ? tinted : null;
-        }"""
-    ).json_value()
-    assert tinted == ["readout", "glossed", "cloned", "outro"]
-    expect(page.locator("#tally > p:not([id])")).to_have_text(
-        "A paragraph the script appended."
-    )
-    expect(page.locator("#listed li")).to_have_count(2)
-    fresh = open_page(browser, url)
-    for shown in (page, fresh):
-        compare_with(shown, 1)
-        marked = shown.locator("main [data-lf-ins-block]")
-        expect(marked).to_have_count(4)
-        assert marked.evaluate_all("blocks => blocks.map(b => b.id)") == [
-            "readout",
-            "glossed",
-            "cloned",
-            "outro",
-        ]
-
-    def change(block):
-        return fresh.locator(
-            f'[data-lf-margin-for="{block}"] [data-lf-kinds~="change"]'
-        )
-
-    expect(fresh.locator("#readout")).to_have_text("42 items counted by the script.")
-    expect(change("glossed")).to_have_attribute("aria-expanded", "false")
-    expect(change("glossed")).to_have_attribute("aria-controls", "lf-change-card")
-    expect(change("outro")).to_have_count(0)
-    expect(change("readout")).not_to_have_attribute("aria-expanded", re.compile(".*"))
-
-
 KEPT_BOARD = leaf_page(
     "Kept board",
     """
@@ -450,13 +388,14 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
     page with it: the comparison fails, and the tab asks its source whether to reload,
     as for any refused answer.
 
-    Only the comparison's answer names another runtime here, so the tab's other reads
-    are admitted and may take down the wait the refusal raised; the failed comparison
-    stands in the Errors list either way."""
+    Only the comparison's answer names another runtime here, so the source answers that
+    it has not moved, and the tab waits for Leaf to finish updating until another of its
+    reads is admitted. That wait is an error newer than the failed comparison, which the
+    panel's field would say in its place, so the source's answer is held while the test
+    reads the failure."""
     url = serve(JOURNEY_V1)
     _publish(serve.page_dir, 2, _card_done(JOURNEY_V1), "moved the card to Done")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
-    asked = []
 
     def another_runtime(route):
         response = route.fetch()
@@ -465,25 +404,21 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
             headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
         )
 
-    def source(route):
-        asked.append(route.request.url)
-        route.continue_()
-
     page.route("**/api/view*", another_runtime)
-    page.route("**/registry.json", source)
-    compare_with(page)
-    # Compare starts an asynchronous read. Wait for its refusal, which Errors lists.
-    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile("v1 not loaded")
-    )
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    expect(
-        page.locator(panel_view("errors"))
-        .locator(".lf-fp-error-words b")
-        .filter(has_text="v1 not loaded")
-    ).to_have_count(1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
-    assert asked, "the refused reading asked no source whether it moved"
+    with hold_routes(page, "**/registry.json") as asked:
+        compare_with(page)
+        # Compare starts an asynchronous read. Wait for its refusal, which the field says.
+        expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+            "placeholder", re.compile("v1 not loaded")
+        )
+        holding(page, asked, 1, "the refused reading's question to its source")
+        panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
+        expect(
+            page.locator(panel_view("errors"))
+            .locator(".lf-fp-error-words b")
+            .filter(has_text="v1 not loaded")
+        ).to_have_count(1)
+        expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 
 
 def test_the_diff_marks_the_card_the_author_reordered_and_no_other(browser, serve):

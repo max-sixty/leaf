@@ -1,12 +1,12 @@
 /* Document-arrival precedence: one pure decision for what places the page when a
-   document loads, shared by session history, revision continuity, fragment aiming,
-   thread links, waiting-draft recovery and saved anchored comment box recovery.
+   document loads, shared by session history, revision continuity, fragment aiming and
+   thread links.
 
    The browser reports how the document arrived through two APIs that spell the same
    three kinds differently: `navigation.activation.navigationType` ("push" | "replace" |
    "reload" | "traverse") and `PerformanceNavigationTiming.type` ("navigate" | "reload" |
    "back_forward" | "prerender"). `readNavigationKind` reads that fact once so history,
-   continuity, fragment aiming, thread arrival and draft recovery never disagree.
+   continuity, fragment aiming and thread arrival never disagree.
 
    Precedence on arrival:
    - Reload or history traversal (`isRestoredNavigation`): the entry's `EntryRecord`
@@ -18,13 +18,12 @@
      the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
      taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
-     it (`restoresSavedView(aimedAt, currentRevision)`); an "Updated to ..." notice is
-     shown only when `savedView` came from an earlier revision
-     (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
-     arrival—and no saved anchored comment box reopened—an element marked with HTML `autofocus`
+     it (`restoresSavedView`); a "Page updated" notice is shown only when the page shows
+     a revision newer than any the tab has shown (`showsUpdatedNotice(currentRevision)`).
+     When none of those claims a fresh arrival, an element marked with HTML `autofocus`
      receives default arrival focus (`landsAutofocus`).
-   - Any online arrival where neither an entry record nor a thread URL claims the
-     arrival allows a saved anchored comment box to reopen (`opensSavedAnchoredCommentBox`). */
+   - A new comment's box opens only where the entry's record says the user was in it. An
+     unsent comment is otherwise a stop of the thread walk and a row of Threads. */
 
 export type NavigationKind = "navigate" | "reload" | "traverse";
 
@@ -39,13 +38,14 @@ type DocumentArrivalInput = {
   readonly hasEntryRecord: boolean;
   readonly hasSavedView: boolean;
   readonly savedViewRevision: number | null | undefined;
+  /** The newest revision the tab has shown, or 0 where it has shown none. */
+  readonly newestShown: number;
   readonly threadId: string | null;
   readonly hasFragmentTarget: boolean;
 };
 
 type DocumentArrival = {
   readonly thread: ThreadArrival;
-  readonly opensSavedAnchoredCommentBox: boolean;
   readonly aimsFragment: boolean;
   readonly showsUpdatedNotice: (currentRevision: number | null) => boolean;
   readonly restoresSavedView: (
@@ -55,7 +55,6 @@ type DocumentArrival = {
   readonly landsAutofocus: (
     aimedAt: boolean,
     currentRevision: number | null,
-    draftOpened?: boolean,
   ) => boolean;
 };
 
@@ -108,35 +107,26 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
             id: input.threadId,
             besideFragment: input.hasFragmentTarget,
           };
-  const opensSavedAnchoredCommentBox =
-    !input.offline && !activeEntryRecord && thread.kind === "none";
   const aimsFragment = fresh;
   const showsUpdatedNotice = (currentRevision: number | null) =>
     !input.offline &&
-    input.hasSavedView &&
     currentRevision !== null &&
-    typeof input.savedViewRevision === "number" &&
-    input.savedViewRevision < currentRevision;
+    input.newestShown > 0 &&
+    input.newestShown < currentRevision;
   const restoresSavedView = (aimedAt: boolean, currentRevision: number | null) =>
     !input.offline &&
     fresh &&
     !aimedAt &&
     input.hasSavedView &&
     input.savedViewRevision !== currentRevision;
-  const landsAutofocus = (
-    aimedAt: boolean,
-    currentRevision: number | null,
-    draftOpened = false,
-  ) =>
+  const landsAutofocus = (aimedAt: boolean, currentRevision: number | null) =>
     fresh &&
     thread.kind === "none" &&
     !aimedAt &&
-    !draftOpened &&
     !restoresSavedView(aimedAt, currentRevision);
 
   return {
     thread,
-    opensSavedAnchoredCommentBox,
     aimsFragment,
     showsUpdatedNotice,
     restoresSavedView,

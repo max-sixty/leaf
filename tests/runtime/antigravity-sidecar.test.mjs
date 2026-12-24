@@ -221,15 +221,9 @@ EOF
       await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 1);
 
-      // A write in page-listings/ invalidates via fs.watch, so the next poll past
-      // cacheMs refreshes.
-      // Poll until the watcher's event arrives; the suite's deadline
-      // (`run.mjs`) bounds a lost one.
+      // Once a listing is written, the next poll past cacheMs refreshes.
       writeFileSync(join(listingsDir, "p1.json"), "{}");
-      while (invocations() < 2) {
-        await new Promise((r) => setTimeout(r));
-        await readSessionPages("conv-1", opts);
-      }
+      await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 2);
 
       // Once quietCacheMs expires with no file writes, the liveness sweep refreshes;

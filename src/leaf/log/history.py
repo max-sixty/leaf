@@ -3,10 +3,9 @@
 A row is one logged event with everything a reader of it needs that the log alone
 does not say outright, derived here once: the thread it belongs to and that
 thread's current title, whether a later `undo` took it back, and for a widget
-action the words its ids had in the action's own document (`ActionWords`), under
-the declaration that document gave the widget. A later revision rewording or
-removing an option therefore leaves the row as the user made it, and a retired
-widget's rows read as they did before it retired.
+action what it did, in the words admission recorded with it (`action_words.action`). A
+later revision rewording or removing an option therefore leaves the row as the user made
+it, and a retired widget's rows read as they did before it retired.
 
 What a row names on the page the user is reading now — the section a comment sits
 in, the widget a row links to — stays with the page, which holds those places;
@@ -22,7 +21,7 @@ only the rows that changed (`served_state/tail.py`).
 """
 
 from leaf.base.schema import agent_name
-from leaf.log.action_words import ActionWords
+from leaf.log.action_words import action
 from leaf.log.events import withdrawn_ids
 from leaf.log.thread_context import event_threads
 
@@ -38,9 +37,7 @@ SHOWN = THREAD_KINDS | {
 }
 
 
-def history(
-    events: list, threads: dict, words: ActionWords, names: dict, widgets: dict
-) -> list[dict]:
+def history(events: list, threads: dict, names: dict, widgets: dict) -> list[dict]:
     """The newest `LIMIT` rows, newest first.
 
     `threads` is the `build_threads` fold, and `names` and `widgets` are
@@ -86,7 +83,7 @@ def history(
             row["thread"] = thread_of(event)
         elif kind == "action":
             row["widget"] = event["widget"]
-            row["action"] = words.action(event)
+            row["action"] = action(event)
         elif kind == "report":
             detail = event["detail"]
             value = detail["value"]

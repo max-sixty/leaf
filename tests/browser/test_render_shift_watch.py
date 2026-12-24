@@ -8,7 +8,7 @@ from html import escape
 from urllib.parse import quote
 
 import pytest
-from in_page import render_shift_watch, widget_preparation
+from in_page import diff_holds, render_shift_watch, widget_preparation
 from interact_support import STATED_TIMEOUT, running_http_server
 from playwright.sync_api import expect
 from render_harness import (
@@ -1924,7 +1924,7 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     the press owns nothing while it waits.
 
     Opening a closed lf-diff file loads its evidence in a promise the widget presents
-    (`present`). Holding the grammar keeps complete rendering pending while its
+    (`present`). Holding the renderer keeps complete rendering pending while its
     counted queue rests, as a loaded machine does."""
     patch = "".join(
         f"diff --git a/{name}.md b/{name}.md\n--- a/{name}.md\n+++ b/{name}.md\n"
@@ -1942,11 +1942,11 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
         ),
     )
     held = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     first = page.locator("#patch .lf-diff-file").first
     control = page.locator("#control")
     first.locator(".lf-diff-head").click()
-    holding(page, held, 1, "the markdown grammar")
+    holding(page, held, 1, "the renderer")
     rendered(page, facts=("updatesSettled",))
     assert not widget_preparation.preparations_settled(page)
     assert page.evaluate(OUTSTANDING, PRESENTED) == "presented"
@@ -2104,9 +2104,8 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
             )
         ),
     )
-    answer, grammar = [], []
+    answer = []
     page.route("**/held-answer", lambda route: answer.append(route))
-    page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
     render_shift_watch.open_late_with_work(page.locator("#patch"), input_at)
     holding(page, answer, 1, "the page's own request")
     if input_at == "outside":
@@ -2117,13 +2116,17 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
         ).click()
     if input_at.startswith("same-disclosure"):
         assert not page.locator("#patch details").first.evaluate("node => node.open")
+    if input_at == "same-widget":
+        # The press's own file is drawn, so only the late one waits.
+        expect(page.locator("#patch [data-line]")).to_have_count(2)
+    diff_holds.hold_diffs(page)
     answer[0].fulfill(status=204)
-    holding(page, grammar, 1, "the markdown grammar")
+    diff_holds.holds.wait(page, 1)
     rendered(page, facts=("updatesSettled",))
     judge_watches()
     assert page.lf_errors == []
 
-    grammar[0].continue_()
+    diff_holds.release_diffs(page)
     expect(
         page.locator("#patch .lf-diff-file").first.locator("[data-line]").last
     ).to_contain_text("new")
@@ -2282,8 +2285,8 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
             )
         ),
     )
-    grammar = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
+    renderer = []
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: renderer.append(route))
     page.evaluate(
         """cancelled => {
       const details = document.querySelector('#patch details');
@@ -2308,9 +2311,9 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
     assert page.lf_errors == []
 
     page.evaluate("document.querySelector('#patch details').open = true")
-    holding(page, grammar, 1, "the markdown grammar")
+    holding(page, renderer, 1, "the renderer")
     paint(page)
-    grammar[0].continue_()
+    renderer[0].continue_()
     expect(page.locator("#patch [data-line]").last).to_contain_text("new")
     rendered(page)
     judge_watches()
@@ -2716,10 +2719,11 @@ def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
 # a server reading. A stand-in for the runtime never settles its rendering, so the
 # press's rendering is still open when the news lands. What moves the line is the
 # page's `data-motion`: the news growing a box above it (none), the news beginning a
-# bar's slide above it (`news`), or the press beginning that slide, which runs on past
-# news that moves nothing (`press`). The translation arms slide the line itself
-# instead of flowing it: by its margin, or by a registered property its translate
-# reads. `data-retarget` has the news cancel the slide and begin its replacement in the
+# bar's slide above it once the reading is stamped (`news`) or as it draws, before the
+# stamp (`news draws`), or the press beginning that slide, which runs on past news that
+# moves nothing: as the press lands (`press`), or in the frame the news lands in, just
+# before it (`before news`). The translation arms slide the line itself instead of
+# flowing it: by its margin, or by a registered property its translate reads. `data-retarget` has the news cancel the slide and begin its replacement in the
 # task that adopts the reading: from where it is drawn to the same end (`drawn`) or a
 # farther one (`farther`), or from where it began (`restart`). A translation paints no
 # layout shift, which every passive verdict starts from, so a box no reader reads slides
@@ -2761,12 +2765,17 @@ NEWS = """<!doctype html><body style="margin:0">
     while (performance.now() < until) {}
     frames(3, () => {
       arm().inputHeld = String(!document.querySelector('script[data-lf-entry]').lfRenderingState().updatesSettled);
-      document.body.setAttribute("data-lf-reading", "news");
-      if (arm().motion === "news") slide();
-      if (!arm().motion) document.getElementById("above").style.height = "40px";
-      // Once the watch has heard the reading, as the runtime's renderers follow it.
-      if (arm().retarget) queueMicrotask(retarget);
-      arm().newsFromTrustedPress = String(event.isTrusted);
+      if (arm().motion === "before news") slide();
+      // The news is no work of the press's, as a server's message is not.
+      lfWatchPlatform.microtask(() => {
+        if (arm().motion === "news draws") slide();
+        document.body.setAttribute("data-lf-reading", "news");
+        if (arm().motion === "news") slide();
+        if (!arm().motion) document.getElementById("above").style.height = "40px";
+        // Once the watch has heard the reading, as the runtime's renderers follow it.
+        if (arm().retarget) queueMicrotask(retarget);
+        arm().newsFromTrustedPress = String(event.isTrusted);
+      });
     });
   });
 </script>"""
@@ -2795,7 +2804,11 @@ def news_page(browser, motion="", work_ms=65, *, translation="", retarget=""):
     return page
 
 
-@pytest.mark.parametrize("motion", ["", "news"], ids=["grows a box", "begins a slide"])
+@pytest.mark.parametrize(
+    "motion",
+    ["", "news", "news draws"],
+    ids=["grows a box", "begins a slide", "begins a slide as it draws"],
+)
 @pytest.mark.parametrize("work_ms", [65, 650], ids=["ordinary", "ten-times-slower"])
 def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     page = news_page(browser, motion, work_ms)
@@ -2803,10 +2816,12 @@ def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     consume_browser_errors(page, moved_within("div#below"))
 
 
-def test_press_owned_native_height_flow_is_credited(browser):
-    """A press-owned size animation carries a later box in the same flow."""
-    page = news_page(browser, "press")
-    assert page.evaluate("parseFloat(getComputedStyle(bar).height)") > 0
+@pytest.mark.parametrize("motion", ["press", "before news"])
+def test_press_owned_native_height_flow_is_credited(browser, motion):
+    """A press-owned size animation carries a later box in the same flow, even where
+    news lands before any frame has read the motion."""
+    page = news_page(browser, motion)
+    page.wait_for_function("parseFloat(getComputedStyle(bar).height) > 0")
     assert (
         page.locator("#below").bounding_box()["y"]
         > page.locator("#bar").bounding_box()["y"]
@@ -4452,6 +4467,8 @@ scroller.scrollTop = 200;</script>"""
         ("smooth", "row", "document"),
         ("long_run", "", "scroller"),
         ("long_run", "row", "scroller"),
+        ("late_callbacks", "", "scroller"),
+        ("late_callbacks", "row", "scroller"),
         ("step", "", "part"),
         ("step", "row", "part"),
         ("twice", "", "part"),
@@ -4466,9 +4483,10 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
     again in that frame, by the same offset from the words, a row whose words scroll
     again before it catches up, a row through a smooth scroll no input makes, and a
     carried row whose inner-scroller catch-up stays inside a multi-frame run past paint
-    checkpoints are credited, whether the words stand in the document or in a shadow tree
-    the document names through `::part()`, and beside a shadow tree's private anchor of
-    the same name; a row placed elsewhere still fails."""
+    checkpoints, even when its frames' callbacks run late, are credited, whether the
+    words stand in the document or in a shadow tree the document names through
+    `::part()`, and beside a shadow tree's private anchor of the same name; a row placed
+    elsewhere still fails."""
     page = browser.new_page()
     fixture = {
         "document": CARRIED_ROW,
@@ -4525,6 +4543,31 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
             "() => { const [motion] = pulse.getAnimations(); motion.finish();"
             " return motion.finished; }"
         )
+    elif scroll == "late_callbacks":
+        # A busy page runs a frame's callbacks long after the frame's start, so the
+        # frame before a run can have started before poses whose predecessors the watch
+        # has already dropped. The scroller takes a pose, a checkpoint passes it, and a
+        # run opens; the scroll then asks where the words stood before it.
+        page.evaluate(
+            """() => {
+              const frame = lfWatchPlatform.frame;
+              lfWatchPlatform.frame = (callback) =>
+                frame((time) => callback(time - 1000));
+            }"""
+        )
+        paint(page)
+        page.evaluate("scroller.style.opacity = '.99'; lfShiftsJudged()")
+        page.evaluate("lfShiftsJudged()")
+        page.evaluate(
+            """() => {
+              scroller.style.opacity = '.98';
+              pulse.style.transform = 'translateX(40px)';
+              return lfShiftsJudged();
+            }"""
+        )
+        page.evaluate(f"scroller.scrollBy(0, -180); place({moved})")
+        paint(page)
+        page.evaluate("pulse.getAnimations()[0].finish()")
     else:
         page.evaluate(
             """by => new Promise((done) => {
@@ -4871,8 +4914,8 @@ def test_an_owned_animation_that_ended_unsampled_reports_no_ending(browser):
 <button id="control">Retained control</button></div>
 <p id="trigger" style="position:absolute;left:10px;top:400px">Paint checkpoint</p>
 <script>
-start.onpointerdown = () => panel.classList.add('sliding');
-start.onpointerup = () => panel.classList.remove('sliding');
+start.onpointerup = () => panel.classList.add('sliding');
+start.onclick = () => panel.classList.remove('sliding');
 </script></body>""")
     )
     paint(page)
@@ -4983,6 +5026,8 @@ motion.pause();motion.currentTime=150;
     [
         ("none", False),
         ("none", True),
+        ("nested", False),
+        ("nested", True),
         ("loses", False),
         ("loses", True),
         ("wins", True),
@@ -5007,6 +5052,9 @@ def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
     # report for it before the fault it is here to catch.
     guards = {
         "none": "",
+        # A rule nested in another places the surface, as every chrome rule does.
+        "nested": """:where(body) { #tip { position:fixed;position-anchor:--source;
+          @media all { left:anchor(left);top:anchor(bottom) } } }""",
         # A rollback followed by the surface's own rule retains native anchoring.
         # The independent margin fault must still report with that reset present.
         "loses": f"#tip {{ all: revert-layer }} #tip {{ {anchored} }}",

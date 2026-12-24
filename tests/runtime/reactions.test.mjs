@@ -5,116 +5,101 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import "./first-answer.mjs";
 
-const { createReactionController } = await import("/runtime/annotations/reactions.js");
-const { marginReactions, standingReactions } =
-  await import("/runtime/annotations/composing/anchored-comment-box.js");
+const { putAwayReactions, reactionsLayer } =
+  await import("/runtime/annotations/reactions.js");
+const { supplyMargin } = await import("/runtime/annotations/overlay.js");
+const {
+  closeReactions,
+  endReactions,
+  marginReactions,
+  raiseReactions,
+  standingReactions,
+} = await import("/runtime/annotations/margin-reactions.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { pageScriptsRan } = await import("/runtime/state/page-source.js");
+const { registry } = await import("/runtime/state/registry.js");
+const { handKey } = await import("/runtime/base/field-keys.js");
+const { hostKeyboard, settled } = await import("./keyboard-host.mjs");
+const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
 
-// `createReactionController` registers page-wide reaction commands once per document.
-let hooks = {
-  reactionsShown: () => false,
-  boxAnchorAt: () => null,
-  boxTargetAt: () => null,
-};
-const reactions = createReactionController({
-  closeCard: () => {},
-  reactionsShown: () => hooks.reactionsShown(),
-  returnToCovered: () => {},
-  response: {
-    boxAnchorAt: () => hooks.boxAnchorAt(),
-    boxTargetAt: () => hooks.boxTargetAt(),
-    hasPageSelectionTarget: () => false,
-    putAwayBox: () => {},
-    showBox: () => {},
-    showBoxOptions: () => {},
-    syncResponseOptions: () => {},
-    updateBox: () => {},
-  },
-  commentTarget: () => null,
-  designModeActive: () => false,
-});
-reactions.buildReactBox({
-  withdrawReaction: () => Promise.resolve(true),
-  postReaction: () => Promise.resolve(true),
-});
-
-test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", () => {
-  applicationState.setPhase("ready");
+test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", async (t) => {
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(Layer.buildWithScope(reactionsLayer, scope));
+  registry.$reactions = { emoji: ["👍"] };
+  let shown = false;
+  const unsupply = supplyMargin({
+    closeCard: () => {},
+    reactionsShown: () => shown,
+    returnToCovered: () => {},
+    marginEntryContextContains: () => false,
+  });
+  t.after(() => {
+    Effect.runSync(Scope.close(scope, Exit.void));
+    unsupply();
+    endReactions();
+    pageScriptsRan.set(false);
+    delete registry.$reactions;
+  });
+  pageScriptsRan.set(true);
   document.body.replaceChildren();
   const target = document.createElement("p");
   target.id = "p1";
+  target.tabIndex = 0;
   document.body.append(target);
-  hooks = {
-    reactionsShown: () => false,
-    boxAnchorAt: () => ({ element: "p1" }),
-    boxTargetAt: () => target,
+  target.focus();
+  await hostKeyboard(t);
+  const raise = async () => {
+    handKey(new window.KeyboardEvent("keydown", { key: "e", cancelable: true }));
+    await settled();
   };
-  try {
-    reactions.setReact(true);
-    assert.equal(marginReactions.peek(), null);
-    assert.equal(reactions.isReactArmed(), false);
+  await raise();
+  assert.equal(marginReactions.peek(), null);
 
-    hooks.reactionsShown = () => true;
-    reactions.setReact(true);
-    assert.equal(readAtom(standingReactions)?.target, target);
-    assert.equal(reactions.isReactArmed(), true);
-    reactions.setReact(false);
-    assert.equal(readAtom(standingReactions), null);
-    assert.deepEqual(marginReactions.peek()?.closing, { back: true });
-  } finally {
-    marginReactions.set(null);
-  }
+  shown = true;
+  await raise();
+  assert.equal(readAtom(standingReactions)?.target, target);
+  // A user at nowhere is owed the way back.
+  target.blur();
+  await settled();
+  putAwayReactions(true);
+  assert.equal(readAtom(standingReactions), null);
+  assert.deepEqual(marginReactions.peek()?.closing, { back: true });
 });
 
-test("reactions the page took out from under them are put away with their box, and those a close marked go as it said", async (t) => {
-  const { Atom, Component, Layer } = await import("/vendor/effect-ui.js");
-  const { MarginReactions, MarginReactionsHost, marginReactionCommands } =
-    await import("/runtime/annotations/reactions.js");
-  const { mountChrome } = await import("/runtime/readings/effect-root.js");
-  const { settled } = await import("./keyboard-host.mjs");
-  const backs = [];
-  const View = Component.provide(
-    MarginReactions,
-    marginReactionCommands.pipe(
-      Layer.provide(
-        Layer.succeed(MarginReactionsHost, {
-          putAway: (back) => backs.push(back),
-          choices: () => [],
-        }),
-      ),
-    ),
-  );
+test("reactions the page took out from under them go with no way back, and those a close marked go as it said", async (t) => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { MarginReactions } = await import("/runtime/annotations/reactions.js");
+  const { mountChrome } = await import("./chrome-root.mjs");
   // Their target has left the page, so the reading the chrome draws them from says
   // they are leaving as the view first draws.
   const target = document.createElement("p");
-  const leave = async (key, closing) => {
-    marginReactions.set({
-      key,
-      anchor: { element: "gone" },
-      target,
-      from: null,
-      closing,
-    });
+  const leave = async (closing, from) => {
+    raiseReactions({ anchor: { element: "gone" }, target, from });
+    if (closing) closeReactions(closing.back);
+    const { key } = marginReactions.peek();
     const box = document.createElement("div");
     document.body.append(box);
-    const view = mountChrome(View, box, Atom.make({ key, leaving: true }));
+    const view = mountChrome(MarginReactions, box, Atom.make({ key, leaving: true }));
     t.after(() => {
       view.close();
       box.remove();
     });
     await settled();
   };
-  try {
-    await leave(1, null);
-    assert.deepEqual(backs, [false]);
-    assert.equal(marginReactions.peek(), null);
+  // Where the user stood as `e` raised them, which only a close that owes it lands on.
+  const from = document.createElement("button");
+  document.body.append(from);
+  t.after(() => {
+    endReactions();
+    from.remove();
+  });
+  await leave(null, from);
+  assert.equal(marginReactions.peek(), null);
+  assert.notEqual(document.activeElement, from);
 
-    await leave(2, { back: false });
-    assert.deepEqual(backs, [false]);
-    assert.equal(marginReactions.peek(), null);
-  } finally {
-    marginReactions.set(null);
-  }
+  await leave({ back: true }, from);
+  assert.equal(marginReactions.peek(), null);
+  assert.equal(document.activeElement, from);
 });

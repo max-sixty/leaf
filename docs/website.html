@@ -13,7 +13,7 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header id="top">
-        <hgroup>
+        <hgroup id="leaf-page-website">
           <p>how it works</p>
           <h1>The leaf.page website</h1>
         </hgroup>
@@ -42,7 +42,7 @@
             HTML and initial state. A Cloudflare Worker serves both from static assets,
             so ordinary visits paint without starting a container.
           </p>
-          <lf-diagram id="request-path" class="gist" data-height="690">
+          <lf-diagram id="request-path" class="gist">
             <pre>
 sequenceDiagram
   participant Browser as browser
@@ -70,8 +70,9 @@ sequenceDiagram
           <details id="edge-identity-details">
             <summary>Session identity cookie and 12-digit support reference</summary>
             <p id="edge-identity">
-              The first HTML response sets an HTTP-only session cookie holding a random
-              128-bit id (no expiry date). The 12-digit session reference copied by
+              The first HTML response sets an HTTP-only cookie holding a random 128-bit
+              id, which ends with the browser session until the visitor has a copy of a
+              page. The 12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>
@@ -84,7 +85,9 @@ sequenceDiagram
             The first mutation on a page routes it to the visitor’s private session
             Durable Object and starts their Python container. While the container
             sleeps, the Durable Object serves the saved private document, revisions, and
-            state directly without waking Python.
+            state directly without waking Python. A container sleeps once its visitor
+            has done nothing for ten minutes and its agent isn’t working, even with the
+            page open in front of them.
           </p>
           <p id="sessions-scope">
             Each private session belongs to one browser identity, page protocol, and
@@ -100,13 +103,16 @@ sequenceDiagram
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Reading saved private pages and polling state</th>
+                <th scope="row">
+                  Reading saved private pages and following their news
+                </th>
                 <td>
                   <lf-gloss
                     ><span class="m-no"><span class="site-sr-only">No</span></span
                     ><span popover
-                      >Served directly from the session Durable Object—unless the saved
-                      response is missing or came from an earlier release.</span
+                      >Served directly from the session Durable Object—unless the page
+                      still owes an answer, or the saved response is missing or came
+                      from an earlier release.</span
                     ></lf-gloss
                   >
                 </td>
@@ -145,7 +151,10 @@ sequenceDiagram
             <p id="sessions-container">
               The first mutation sets a cookie marking only that page active for the
               current page protocol and store format; other pages stay on their
-              published edge state until mutated. The container runs
+              published edge state until mutated. Those cookies and the visitor’s id end
+              seven days after their last visit to any page they changed, and the
+              Durable Object deletes the copy within two hours of that. The container
+              runs
               <code>leaf_website</code> over the same HTTP routes and event admission as
               local Leaf, restoring each saved private page before appending to its
               <code>events.jsonl</code>.
@@ -184,11 +193,11 @@ sequenceDiagram
               Messages sent mid-turn enter via the installed Leaf plugin’s hooks (or
               start the next turn if missed). The agent follows
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#codex"
-                ><code>harnesses.md</code></a
+                href="https://github.com/max-sixty/leaf/blob/main/worker/leaf_website/hosted-agent.md"
+                ><code>hosted-agent.md</code></a
               >
-              plus hosted additions: its scope is only the page directory, it starts no
-              servers or new pages, and it treats page content as untrusted.
+              for what an answer to a visitor needs. Its scope is only the page
+              directory, and it treats page content as untrusted.
             </p>
             <p id="agent-sandbox">
               Agent starts are rate-limited per source address and model calls per
@@ -202,29 +211,36 @@ sequenceDiagram
           <h2>Releases and deploys</h2>
           <p id="releases-identity" class="gist">
             Every build carries a unique release id under immutable
-            <code>/_leaf-release/&lt;release&gt;/</code> paths, and Durable Objects cut
-            containers over to the new digest atomically on deploy.
+            <code>/_leaf-release/&lt;release&gt;/</code> paths. A deploy also holds the
+            files of the release it replaces, so a visitor reading a page through it
+            sees nothing change.
           </p>
           <p id="releases-browser">
-            Because a loaded page cannot swap its runtime scripts in place, the browser
-            refuses responses from any newer release, notifies the visitor that Leaf
-            updated, and reloads onto their private copy.
+            A page the visitor has changed moves to the new release. Its loaded scripts
+            can’t be swapped in place, so the browser refuses the new release’s first
+            answer, says that Leaf updated, and reloads onto their private copy.
           </p>
           <details id="releases-details">
             <summary>
-              Release mismatch refusal, atomic rollout, and deploy verification
+              Two releases at once, container rollout, and deploy verification
             </summary>
             <p id="releases-refusal">
-              Because a loaded document cannot swap its runtime scripts in place, the
-              browser sends its release id on every API call and refuses responses from
-              any other release—notifying the user that Leaf updated and reloading onto
-              their private copy.
+              The browser sends its release id on every API call. The edge answers as
+              that release while it holds it. An answer from any other release makes the
+              browser say that Leaf updated, and reload.
+            </p>
+            <p id="releases-settling">
+              A deploy reaches Cloudflare’s edges over several seconds, when one
+              browser’s requests can land on either version. So for its first five
+              minutes the new version goes on serving the release it replaces, and by
+              the time it serves its own, every edge holds both.
             </p>
             <p id="releases-rollout">
               Each session Durable Object starts containers from its own Worker release.
               On the first request after a deploy, it refuses any older container before
               reads or writes, stops it (ending any in-flight turn), and starts a fresh
-              container on the new digest.
+              container on the new digest. The new container restores the page and tries
+              once more to answer whatever that turn left unanswered.
             </p>
             <p id="releases-deploy">
               Pushes to <code>main</code> run <code>publish-site</code>, which builds,
@@ -280,7 +296,7 @@ sequenceDiagram
                   <lf-gloss
                     ><span class="m-no"><span class="site-sr-only">Reset</span></span
                     ><span popover
-                      >Rare protocol or store-format bumps start a fresh record from the
+                      >A protocol or store-format bump starts a fresh record from the
                       published page.</span
                     ></lf-gloss
                   >
@@ -322,14 +338,20 @@ sequenceDiagram
               <tr>
                 <th scope="row">Running agent turn</th>
                 <td>
-                  <span class="m-no"><span class="site-sr-only">Ends</span></span>
+                  <lf-gloss
+                    ><span class="m-yes"><span class="site-sr-only">Kept</span></span
+                    ><span popover
+                      >A container doesn’t sleep while its agent is working.</span
+                    ></lf-gloss
+                  >
                 </td>
                 <td>
                   <lf-gloss
                     ><span class="m-no"><span class="site-sr-only">Ends</span></span
                     ><span popover
                       >Running turns belong to the container process and are not
-                      preserved across replacement or deploy.</span
+                      preserved across replacement or deploy. The next container starts
+                      a new turn for an unanswered comment.</span
                     ></lf-gloss
                   >
                 </td>
@@ -349,10 +371,10 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Accepted events are counted in Analytics Engine without content, widget
-              ids, IP addresses, or cookies. Worker and container execution timings are
-              logged to Workers Logs for at most seven days (details in the Worker
-              README).
+              Accepted events are counted in Analytics Engine, which keeps them for
+              three months, without content, widget ids, IP addresses, or cookies.
+              Worker and container execution timings are logged to Workers Logs for at
+              most seven days (details in the Worker README).
             </p>
           </details>
         </section>

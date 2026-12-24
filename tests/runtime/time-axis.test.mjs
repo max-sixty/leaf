@@ -156,7 +156,8 @@ test("An axis given a start reads as a clock, its ticks on the clock's round tim
     ["13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00"],
   );
   assert.equal(major[0].at, 4 / (4 * 60 + 32));
-  // A clock of seconds shows them, and a step below a second its decimals.
+  // A clock of seconds shows them, a step below a second its decimals, and the midnight
+  // that starts a later day its date.
   const seconds = drawn(0, 60_000, 60_000, 900 / 60_000, "2026-11-25T23:59:30");
   assert.deepEqual(
     seconds.major.map(({ label }) => label),
@@ -164,7 +165,7 @@ test("An axis given a start reads as a clock, its ticks on the clock's round tim
       "23:59:30",
       "23:59:40",
       "23:59:50",
-      "00:00:00",
+      "2026-11-26",
       "00:00:10",
       "00:00:20",
       "00:00:30",
@@ -184,7 +185,19 @@ test("A time from a start reads as the time of day, with as few parts as show it
   assert.equal(elapsed(30_000, start), "12:56:30");
   assert.equal(elapsed(1_250, start), "12:56:01.25");
   assert.equal(elapsed(0, "2026-11-25T12:56:00.000Z"), "12:56");
+  // A time on a later day says which day.
+  assert.equal(elapsed(12 * 3_600_000, start), "2026-11-26 00:56");
   assert.equal(elapsed(0, null), "0 s");
+});
+
+test("The dates of a plan of months stand clear of one another", () => {
+  // Twelve weeks across 600 pixels: ten days would be 71 pixels, less than a date needs.
+  const duration = 84 * 24 * 3_600_000;
+  const { major } = drawn(0, duration, duration, 600 / duration, "2026-10-05T00:00");
+  assert.deepEqual(
+    major.map(({ label }) => label),
+    ["2026-10-14", "2026-11-03", "2026-11-23", "2026-12-13"],
+  );
 });
 
 test("Overlapping extents never share a row", () => {

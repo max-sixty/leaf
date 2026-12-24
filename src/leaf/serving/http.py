@@ -26,29 +26,34 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 import anyio
+import anyio.from_thread
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
+from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
-from leaf.base.schema import NO_KEY
-from leaf.base.server import preview_metadata
+from leaf.base.schema import ANOTHER_PAGE, NO_KEY
+from leaf.base.server import is_loopback, page_root, preview_metadata
 from leaf.log.observation_log import append_observations
+from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
     assets_root,
     compose_served_document,
     document_delivery,
     execution_for_revision,
+    page_scope,
     revision_resource_response,
-    scope_page_urls,
 )
 from leaf.serving.http_routes import (
     POST_ROUTES,
@@ -56,10 +61,12 @@ from leaf.serving.http_routes import (
     handle_get,
     named_revision,
     revision_layer,
+    serve_artifact_resource,
 )
 from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
+    SAMPLE_POLICY,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
@@ -82,8 +89,7 @@ _NO_KEY_HTML = (
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
     f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
+    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
 ).encode()
 
 
@@ -121,7 +127,11 @@ class PageEndpoint:
         # transport strips its own prefix there and every route below reads the page's
         # own address, while the query it arrived with is untouched either way.
         # ASGI already decoded the path; rebuilding a URL encodes literal ?/# again.
-        self.path = request.scope["path"]
+        # A local page's own root goes first (`server.page_root`), whichever page's it is:
+        # an address may be the one this page had before its directory moved, or may name
+        # the page this port served before. The tab goes on to this page's own once it has
+        # the document (`bootstrap.js`).
+        self.path = re.sub(r"^/[0-9a-f]{16}(?=/|$)", "", request.scope["path"]) or "/"
         self.query = parse_qs(request.url.query)
         # The page this request is against. A one-page server binds it here for the
         # life of the server, through `page_endpoint`; a multiplexed transport binds
@@ -137,16 +147,21 @@ class PageEndpoint:
         # A website release spans its document, static layer and container image.
         # Ordinary page servers have no release boundary beyond their layer identity.
         self.release = release
-        # Empty on the ordinary one-page server. A published site and a sample's child
-        # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
+        # The path the page is served under, which `path` leaves out: a local page's
+        # own (`server.page_root`), a published page's or a sample's child's. Only
+        # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # The layer identity this answer speaks: none until `_answer` names the
-        # layer of the revision the tab reads, narrowed by a route to the revision it
-        # actually served.
+        # Whether the request is at that path, or a page at it sent the tab: another site
+        # can't know the one, and its browser names the other in `Referer`.
+        self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
+        self.sent_by_page = f"{page_root}/" in self.headers.get("Referer", "")
+        # The layer identity this answer speaks: none until `_get` or `_answer` names
+        # the layer of the revision the tab reads, narrowed by a route to the revision
+        # it actually served.
         self.response_layer = ""
-        # The revision a POST's layer gate held it to (`http_routes.layer_gate`): the
-        # one the tab named, or the active one when it named none. None until that gate runs.
-        self.layer_revision: int | None = None
+        # The revision the tab reads, on a route that refuses one the page lacks
+        # (`http_routes.revision_gate`). None until that gate runs.
+        self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
         # Set by `authorized` when the request carried the page's key, as only the
@@ -156,10 +171,9 @@ class PageEndpoint:
         # transport doesn't drain a body the peer may never finish sending.
         self.body_unread = False
         # Set by a route whose successful answer is housekeeping rather than
-        # interaction history, which `_record_response` leaves out of the trace: an
-        # attention check, which an untouched page makes four times a second, a
-        # resource's bytes, which a document load asks for a few hundred times, or a
-        # tab's own reports. A refusal or fault on any of these is still traced.
+        # interaction history, which `_record_response` leaves out of the trace: the
+        # news stream, which every visible page holds, a resource's bytes, which a
+        # document load asks for a few hundred times, or a tab's own reports. A refusal or fault on any of these is still traced.
         self.housekeeping = False
         self.event_refusal_codes: list[str] | None = None
         # Set when the route names a child capability, including a revoked one.
@@ -217,15 +231,22 @@ class PageEndpoint:
         async def deliver(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
+                headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
+                    headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
                 await self._record_response(message["status"], started)
             elif self.method == "HEAD":
                 message = {**message, "body": b""}
             await send(message)
 
+        # A reader on another device waits on the network, and one on this machine would
+        # wait on the compression. A website's edge compresses for its own readers.
+        client = scope.get("client")
+        if self.release is None and client and not is_loopback(client[0]):
+            response = GZipMiddleware(response, compresslevel=6)
         await response(scope, receive, deliver)
 
     def _response(self) -> Response:
@@ -321,18 +342,17 @@ class PageEndpoint:
 
         What a tab is sent of it is `sent`'s to say.
         """
-        return self.state_service().page_state(view_revision)
+        state = self.state_service().page_state(view_revision)
+        # The answer names the layer its state was read in. The activation above may have
+        # left a newer revision active than the one `_named_layer` read.
+        self.response_layer = state["layer"]["identity"]
+        return state
 
     def sent(self, state: dict) -> dict:
-        """What a tab is sent of `state`, addressed at this page's root
-        (`scope_page_urls`), so the readings this names and compares are the ones the
-        tab holds: only what changed since the reading it names by `Leaf-Held-Basis`,
-        where this process still remembers that reading, else the whole of it
-        (`served_state.tail`). Without this every update's answer would carry back
-        every record and past event the tab already holds. The answer goes out as
-        it stands (`json_body`), since addressing it again would address its
-        revisions and versions twice. The log travels apart from the reading, and its
-        events hold no address.
+        """What a tab is sent of `state`: only what changed since the reading it names
+        by `Leaf-Held-Basis`, where this process still remembers that reading, else the
+        whole of it (`served_state.tail`). Without this every update's answer would
+        carry back every record and past event the tab already holds.
 
         A whole answer to a tab that names, in `Leaf-Data-Version`, the data version
         it still holds leaves out its sources for the tab to restore (`completeState`
@@ -345,12 +365,10 @@ class PageEndpoint:
         leaf.page saves them as a published page's responses, one for each revision,
         and none is a reading a tab goes on to extend from this process, so
         remembering them would only push out the readings the tabs hold."""
-        reading = {key: value for key, value in state.items() if key != "events"}
-        scoped = {**scope_page_urls(reading, self.page_root), "events": state["events"]}
         answer = (
-            scoped
+            state
             if self.page_snapshot is not None
-            else tail_answer(scoped, self.headers.get("Leaf-Held-Basis"), self.page_dir)
+            else tail_answer(state, self.headers.get("Leaf-Held-Basis"), self.page_dir)
         )
         if "since" not in answer and (
             self.headers.get("Leaf-Data-Version") == answer["data"]["version"]
@@ -361,15 +379,18 @@ class PageEndpoint:
     def authorized(self) -> bool:
         """The key, from the handover URL or from the cookie an earlier request
         set out of it. One arrival is enough: the runtime's own fetches are
-        relative and carry no query, and the bootstrap leaves only the bare
+        relative and carry no query, and the bootstrap leaves only the page's own
         address in the tab, which the cookie authorizes on reload or from a
-        bookmark. A bare `GET /` renews the cookie so an actively used browser
+        bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
         to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
-            self.token, self.query.get("t", [""])[0], self.request.cookies
+            self.token,
+            self.query.get("t", [""])[0],
+            self.request.cookies,
+            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -377,6 +398,12 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    def _opens_a_tab(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -396,10 +423,6 @@ class PageEndpoint:
         return Response(body, status_code=status, headers={"Content-Type": ctype})
 
     def json(self, obj, status: int = 200) -> Response:
-        return self.json_body(scope_page_urls(obj, self.page_root), status)
-
-    def json_body(self, obj, status: int = 200) -> Response:
-        """`obj`, already addressed at this page's root, as a JSON answer."""
         if (
             status >= 400
             and isinstance(obj, dict)
@@ -440,7 +463,9 @@ class PageEndpoint:
         if self._post_route is None:
             return {}, None
         route, _ = self._post_route
-        return route.decode(self.read_body(MAX_POSTED_BYTES))
+        return route.decode(
+            self.read_body(MAX_POSTED_BYTES), self.headers.get("Content-Type", "")
+        )
 
     def _speaks_events(self) -> bool:
         """Whether this request's route answers in the event door's shape."""
@@ -472,7 +497,8 @@ class PageEndpoint:
         the one person still looking, and `record_fault` keeps a copy for whoever
         else reads this host. This is the only place a 500 is written: a route that
         cannot answer raises rather than composing one of its own, so no fault
-        reaches a browser without passing the record. Authorization lives here:
+        reaches a browser without passing the record. A document alone is served
+        around a fault, that of the state answer it carries (`first_answer`). Authorization lives here:
         a disposable child's unguessable path grants that child's routes; every
         parent route requires its handover key or cookie. A route added later
         cannot be the one that forgot to ask.
@@ -488,6 +514,15 @@ class PageEndpoint:
         carries. So it is never an event rejection, whose `final` would have the
         browser drop the gesture; the runtime keeps the gesture pending and
         names the link (`transport/server-client.js`).
+
+        A tab of another page answers 409 with `{"error": ANOTHER_PAGE}`: a local
+        server's port passes to another page's server once it stops, while a tab of
+        the first page stays open, and what the user writes there belongs in that
+        page's log, not this one's (`http_assets.page_scope`). Like a refused key it
+        judges nothing that was sent, so the tab keeps its gestures and sends them once
+        its own page is served there again. HTTP's own word for this is 421, but
+        Chromium and Firefox send a request answered 421 a second time by themselves.
+        An address under a release or a sample's capability names its page itself.
         """
         prepared = False
         try:
@@ -500,15 +535,27 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
+                if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
-            self.response_layer = self._named_layer()
+            if self._opens_a_tab() and self.sent_by_page and not self.addressed:
+                # A page's script can spell an address from the server's root.
+                query = self.request.url.query
+                return RedirectResponse(
+                    self.page_root + quote(self.path) + (query and f"?{query}")
+                )
+            named = self.headers.get("Leaf-Page")
+            if (
+                named is not None
+                and self.release is None
+                and self.parent is None
+                and named != page_scope(self.page_dir)
+            ):
+                if prepare:
+                    self.body_unread = True
+                return self.json({"error": ANOTHER_PAGE}, 409)
             if prepare:
+                self.response_layer = self._named_layer()
                 self.posted, self.posted_error = prepare()
                 prepared = True
             return route()
@@ -575,8 +622,8 @@ class PageEndpoint:
     def _named_layer(self) -> str:
         """The layer identity an answer speaks unless its route serves another
         revision. It is the one the tab reading `named_revision` speaks
-        (`revision_layer`), or the page's own layer's when the tab names a revision
-        the page lacks."""
+        (`revision_layer`), or the page's own layer's when the tab names a malformed
+        revision."""
         try:
             revision = named_revision(self.query, self.headers, self.source)
         except ValueError:
@@ -594,30 +641,40 @@ class PageEndpoint:
         return None
 
     def serve_document(
-        self, artifact: RevisionArtifact, revision: int, version: int | None
+        self,
+        revision: int,
+        version: int | None,
+        answer: tuple[int, dict] | None = None,
     ) -> Response:
-        """Serve one immutable document under the current delivery boundary."""
-        artifact = executing(artifact)
-        self.response_layer = artifact.registry["$layer"]["identity"]
+        """Serve one immutable document under the current delivery boundary, carrying
+        the tab's first state answer for `revision` (`first_answer`), with the headers
+        the runtime reads off it. A caller that read the page's state to choose the
+        revision passes its answer. A document a page fetches for its markup, which the
+        fetch says by naming the page, carries none."""
+        artifact = executing(self.source.artifact(revision))
         delivery = self._delivery(artifact, revision)
-        # Plain HTTP away from loopback carries no Fetch Metadata. In that case
-        # the bootstrap can still tell a tab from an embedded page.
-        handover = (
-            self.keyed
-            and "t" in self.query
-            and self.headers.get("Sec-Fetch-Site") in {None, "cross-site"}
-            and self.headers.get("Sec-Fetch-Dest") in {None, "document"}
-        )
-        if handover:
+        self.response_layer = artifact.registry["$layer"]["identity"]
+        if "Leaf-Page" not in self.headers:
+            status, body = answer or self.first_answer(revision)
+            headers = {
+                name: value
+                for name, value in self._delivery_headers().items()
+                if name.startswith("Leaf-")
+            }
             delivery = replace(
-                delivery,
-                html_attributes={**delivery.html_attributes, "data-lf-handover": ""},
+                delivery, answer={"status": status, "headers": headers, "body": body}
             )
-        response = compose_served_document(artifact, revision, version, delivery)
-        if handover:
-            # Keep the key out of the same-origin navigation's Referer.
-            response.headers["Referrer-Policy"] = "no-referrer"
-        return response
+        return compose_served_document(artifact, revision, version, delivery)
+
+    def first_answer(self, view_revision: int | None = None) -> tuple[int, dict]:
+        """The status and body `GET /api/state` would answer a tab that holds nothing.
+        A document carries a fault of that reading as it carries the reading, so the
+        page still opens as authored and says what failed."""
+        try:
+            return 200, self.sent(self.page_state(view_revision))
+        except Exception as error:
+            self.record_fault(error)
+            return 500, {"error": f"{type(error).__name__}: {error}"}
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
@@ -647,6 +704,10 @@ class PageEndpoint:
         return response
 
     def _get(self) -> Response:
+        # A resource names its own layer, and a document load asks for hundreds.
+        if (resource := serve_artifact_resource(self)) is not None:
+            return resource
+        self.response_layer = self._named_layer()
         return handle_get(self)
 
     @cached_property
@@ -737,7 +798,8 @@ def page_endpoint(
     about the page this server was started over. So is whether this Leaf can serve
     that page at all: every one-page server, durable or temporary, passes here before
     it binds, and refuses, naming the repair, when the page has no layer record, or
-    one this Leaf cannot serve (`registry.storage.layer_record`) or compose. The
+    one this Leaf cannot serve (`registry.storage.layer_record`) or compose, or a log
+    it can't read. The
     layer's identity is read with each answer instead (`http_routes.revision_layer`),
     so a package installed under the server reaches its tabs. Reading the page needs
     only its vocabulary (`layer.LayerVocabulary`), so this is where `server start`
@@ -749,9 +811,12 @@ def page_endpoint(
     without one."""
     if page_snapshot is None:
         selected_layer(require_layer(page_dir), page_dir)
+        with reading_page(page_dir):
+            read_events(page_dir)
     return partial(
         endpoint,
         page_dir=page_dir,
+        page_root=page_root(page_dir, token),
         token=token,
         preview=preview_metadata(page_dir),
         page_snapshot=page_snapshot,
@@ -765,9 +830,8 @@ def page_app(endpoint, server):
     Every request becomes its own `PageEndpoint` and nothing else: no state crosses
     between two of them. The routes are ordinary blocking code — page transactions,
     log reads, atomic writes — so they run on the serving loop's worker threads.
-    Each answer completes rather than keeping a per-document HTTP connection open;
-    the one that waits, for the list of other pages to change, answers within
-    `http_routes.PAGES_HOLD_S`. The Leaf the server runs, and the browser runtime it serves, are read here, as
+    Each answer completes, apart from the news stream a visible document holds open
+    (`news.py`), which ends once the server begins to stop. The Leaf the server runs, and the browser runtime it serves, are read here, as
     it is built, rather than at its first request, after which its checkout may have
     moved on (`layer.running_leaf`, `runtime_selection.serving_runtime`).
     """
@@ -782,7 +846,7 @@ def page_app(endpoint, server):
         scope, forwarded_prefix = apply_loopback_proxy_headers(scope)
         answering = endpoint(Request(scope, receive), server)
         if forwarded_prefix:
-            answering.page_root = forwarded_prefix
+            answering.page_root = forwarded_prefix + answering.page_root
         await answering(scope, receive, send)
 
     return app

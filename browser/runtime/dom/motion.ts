@@ -15,7 +15,7 @@
 // can unfold height only after those readers have measured the settled layout, and only
 // on a surface where the unfold can't move a place hold. Or a container tween can
 // report its final height through `createHeightTransition`'s `targetHeight()` (read by
-// `restRect()` in panel/box-motion-controller.js). Each thread surface has its own layout reader, so
+// `restRect()` in panel/box-motion.js). Each thread surface has its own layout reader, so
 // test a change to arrival or container motion on every surface: the `-k new_reply`
 // cases in tests/browser/test_render_floating_panel.py,
 // tests/journeys/test_render_floating_panel.py,
@@ -30,16 +30,15 @@
 // final layout. A widget whose drag moves its own nodes defers its correction.
 
 import { pagePresented } from "../base/page-paint.js";
+import { inChrome } from "../base/ui-marks.js";
+import { layoutChanged } from "../lib/widget-events.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { elementBorderFrame } from "./element-axes.js";
 
-// The theme's reduced-motion guard covers CSS animation and transitions; motion
-// driven from JS — smooth scrolls here, Web-Animations moves in widgets — checks
-// this instead.
+// CSS handles its own motion preference. Scripted animations check it here.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
 export const reducedMotion = () => preference.matches;
-export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
@@ -72,6 +71,9 @@ export const motion = (
   options?: { readonly pseudoElement?: string },
 ) => playMotion(el, keyframes, { duration: ms, ...options });
 
+// The properties that carry a box, and what stands in it, without resizing anything.
+const GLIDES = ["translate", "transform", "scale", "rotate"];
+
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
 // a tint does and a surface reading its own curve with lib/motion-timing.js's
@@ -90,6 +92,7 @@ export function playMotion(
   },
 ) {
   if (!motionPlays()) return null;
+  const first = (Array.isArray(keyframes) ? keyframes[0] : keyframes) ?? {};
   const played = el.animate(keyframes, {
     duration,
     easing: easing ?? motionEasing("--lf-motion-ease", el),
@@ -109,11 +112,15 @@ export function playMotion(
   // frame; it still leaves no filled animation behind.
   // Cancellation is already the release, and the rejection arm consumes it so an
   // interrupted move reports no unhandled promise.
+  // A CSS transition's end is an event the page can hear and this one's is not, so a
+  // glide says itself that what stands beside the element can be placed again.
+  const glides = !pseudoElement && !inChrome(el) && GLIDES.some((key) => key in first);
   played.finished.then(
     () =>
       queueMicrotask(() => {
         active.delete(played);
         played.cancel();
+        if (glides) layoutChanged(el);
       }),
     () => active.delete(played),
   );

@@ -8,18 +8,22 @@ import pytest
 from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import actions
 from render_harness import (
     example_media,
     leaf_page,
     open_page,
     reported_browser_errors,
     resized,
+    round_trip,
     scroll_settled,
+    sending,
     stamp_page,
     wait_for_revision,
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.example_data import named_source
 
 # A drawing a study drives, which moves its authored `#dot` with the study's clock.
 DOT_SKETCH = (WIDGET_FIXTURES / "motion-dot-sketch.js").read_text()
@@ -34,7 +38,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
                 "Motion comparison",
                 """<h1>Motion comparison</h1>
 <div id="holder" style="min-height: 400px">
-  <lf-motion id="study" duration="1000" aria-label="Two travel sketches">
+  <lf-motion id="study" duration="1000" label="Two travel sketches">
     <lf-travel-sketch id="travel-sketch">
       <svg viewBox="0 0 300 80" role="img" aria-label="Forward travel">
         <circle id="forward" cx="20" cy="40" r="10" />
@@ -121,7 +125,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
     )
     page.clock.run_for(160)
     stopped = float(
-        page.evaluate("detachedStudy.querySelector('input[name=\"time\"]').value")
+        page.evaluate("detachedStudy.querySelector('input[type=range]').value")
     )
     assert stopped == pytest.approx(current, abs=4)
     page.evaluate("document.getElementById('holder').append(detachedStudy)")
@@ -148,13 +152,13 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
             leaf_page(
                 "Motion failures",
                 """<h1>Motion failures</h1>
-<lf-motion id="sketch" duration="1000" aria-label="A sketch that breaks past its start">
+<lf-motion id="sketch" duration="1000" label="A sketch that breaks past its start">
   <lf-breaking-sketch id="breaking">
     <figure id="sketch-study"><svg viewBox="0 0 300 80" role="img" aria-label="Travel">
       <circle id="dot" cx="20" cy="40" r="10" /></svg></figure>
   </lf-breaking-sketch>
 </lf-motion>
-<lf-motion id="recording" duration="1000" aria-label="A recording that cannot play">
+<lf-motion id="recording" duration="1000" label="A recording that cannot play">
   <figure><video muted playsinline width="160" height="90" aria-label="Clip"></video>
   </figure>
 </lf-motion>""",
@@ -231,6 +235,33 @@ window.firstPlay = {};
 """
 
 
+def test_a_long_study_s_time_stays_on_one_line_on_a_phone(browser, serve):
+    """The transport runs left to right on a right-to-left page, as the time does."""
+    body = """<h1>Soak</h1><div dir="rtl">
+<lf-motion id="soak" duration="98765432" label="A day of traffic"><p>Traffic</p></lf-motion>
+</div>"""
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(
+        browser, serve(leaf_page("Soak", body), packages=("motion",)), context=context
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    clock = page.locator(".lf-motion-clock")
+    expect(clock).to_have_text("98765432 ms")
+    at_end = clock.bounding_box()
+    assert at_end["x"] + at_end["width"] <= 390, at_end
+    slider = time.bounding_box()
+    assert slider["x"] + slider["width"] <= at_end["x"], (slider, at_end)
+    lines = clock.evaluate(
+        """clock => {
+          const range = document.createRange();
+          range.selectNodeContents(clock);
+          return range.getClientRects().length;
+        }"""
+    )
+    assert lines == 1
+
+
 def test_play_arrives_available_only_where_there_is_something_to_play(browser, serve):
     context = browser.new_context()
     context.add_init_script(FIRST_PAINT_PLAY)
@@ -240,11 +271,11 @@ def test_play_arrives_available_only_where_there_is_something_to_play(browser, s
             leaf_page(
                 "Play availability",
                 """<h1>Play availability</h1>
-<lf-motion id="recording" duration="1000" aria-label="A recording">
+<lf-motion id="recording" duration="1000" label="A recording">
   <figure><video muted playsinline width="160" height="90" aria-label="Clip"></video>
   </figure>
 </lf-motion>
-<lf-motion id="sketch" duration="1000" aria-label="A sketch nothing draws">
+<lf-motion id="sketch" duration="1000" label="A sketch nothing draws">
   <figure><svg viewBox="0 0 300 80" role="img" aria-label="Travel"></svg></figure>
 </lf-motion>""",
             ),
@@ -263,6 +294,45 @@ def test_play_arrives_available_only_where_there_is_something_to_play(browser, s
     expect(sketch).to_have_accessible_name("Play")
 
 
+def test_playing_a_study_in_a_form_leaves_the_forms_answer_alone(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Timing",
+                """<h1>Timing</h1>
+<lf-playground id="timing" label="Which timing?"><form>
+  <lf-motion id="study" duration="1000" label="Two timings">
+    <label>Crisp <input type="radio" name="timing" value="crisp"></label>
+    <label>Calm <input type="radio" name="timing" value="calm" checked></label>
+  </lf-motion>
+  <button>Use it</button> <button type="reset">Reset</button>
+</form></lf-playground>""",
+            ),
+            packages=("motion", "playground"),
+        ),
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    page.get_by_label("Crisp").check()
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Use it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"timing": "crisp"}
+
+    time.press("ArrowLeft")
+    page.get_by_role("combobox", name="Speed").select_option("0.5")
+    round_trip(page)
+    expect(page.get_by_role("button", name="Use it")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+
+    page.get_by_role("button", name="Reset").click()
+    expect(page.get_by_label("Calm")).to_be_checked()
+    expect(time).to_have_value("999")
+    page.get_by_role("button", name="Undo").and_(page.locator("[type=reset]")).click()
+    expect(page.get_by_label("Crisp")).to_be_checked()
+
+
 def revised_study(added=""):
     """A study long enough to read inside, whose revision adds paragraphs at its top."""
     notes = "".join(
@@ -271,7 +341,7 @@ def revised_study(added=""):
     return leaf_page(
         "Motion revision",
         f"""<h1>Motion revision</h1>
-<lf-motion id="study" duration="1000" aria-label="A travel sketch">
+<lf-motion id="study" duration="1000" label="A travel sketch">
   <p>The sketch, introduced.</p>{added}
   <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
     <circle cx="20" cy="40" r="10" /></svg>
@@ -329,7 +399,7 @@ def test_recordings_a_revision_adds_join_the_studys_clock(browser, serve):
         return leaf_page(
             "Recording revision",
             f"""<h1>Recording revision</h1>
-<lf-motion id="study" duration="8000" aria-label="Two recordings">
+<lf-motion id="study" duration="8000" label="Two recordings">
   <p>The recordings follow.</p>{added}
 </lf-motion>""",
         )
@@ -371,9 +441,9 @@ def test_a_nested_study_keeps_its_recordings_to_its_own_clock(browser, serve):
                 leaf_page(
                     "Nested studies",
                     f"""<h1>Nested studies</h1>
-<lf-motion id="outer" duration="8000" aria-label="The outer study">
+<lf-motion id="outer" duration="8000" label="The outer study">
   {recording.format(label="Outer")}
-  <lf-motion id="inner" duration="8000" aria-label="The nested study">
+  <lf-motion id="inner" duration="8000" label="The nested study">
     {recording.format(label="Inner")}
   </lf-motion>
 </lf-motion>""",
@@ -412,7 +482,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
             leaf_page(
                 "Motion scroll",
                 """<h1>Motion scroll</h1>
-<lf-motion id="study" duration="1000" aria-label="Scrollable travel sketch">
+<lf-motion id="study" duration="1000" label="Scrollable travel sketch">
   <lf-dot-sketch id="dot-sketch">
     <div id="preview-box" style="height: 900px; padding: 12px">
       <button type="button" id="preview-action">Inspect frame</button>
@@ -483,15 +553,15 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
         leaf_page(
             "Inferred motion",
             """<h1>Inferred motion</h1>
-<lf-motion id="inferred" aria-label="Inferred clip">
+<lf-motion id="inferred" label="Inferred clip">
   <figure><video muted playsinline width="320" height="180" aria-label="Clip"
     src="/media/2930ad3df7819c50.mp4"></video></figure>
 </lf-motion>
-<lf-motion id="explicit" duration="500" aria-label="Explicit clip">
+<lf-motion id="explicit" duration="500" label="Explicit clip">
   <figure><video muted playsinline width="320" height="180" aria-label="Clip"
     src="/media/2930ad3df7819c50.mp4"></video></figure>
 </lf-motion>
-<lf-motion id="sketch" duration="1000" aria-label="Declared sketch">
+<lf-motion id="sketch" duration="1000" label="Declared sketch">
   <lf-dot-sketch id="dot-sketch">
     <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
       <circle id="dot" cx="0" cy="40" r="10" />
@@ -532,3 +602,23 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
     expect(page.locator("#dot")).to_have_attribute("cx", "20")
     sketch_slider.press("End")
     expect(page.locator("#dot")).to_have_attribute("cx", "280")
+
+
+def test_enlarge_opens_the_recording_where_only_a_video_can_fill_the_screen(
+    browser, serve
+):
+    """Safari on iPhone has no `requestFullscreen`, and opens a video in its own player."""
+    page = open_page(
+        browser,
+        serve(named_source("motion-playground")),
+        init_script="""
+          delete Element.prototype.requestFullscreen;
+          HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+            document.body.dataset.enlarged = this.getAttribute("aria-label");
+          };
+        """,
+    )
+    page.get_by_role("button", name="Enlarge crisp recording").click()
+    expect(page.locator("body")).to_have_attribute(
+        "data-enlarged", "Crisp panel animation"
+    )

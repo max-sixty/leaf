@@ -16,6 +16,8 @@ from render_cases_navigation import (
     compose,
 )
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     heard_draft,
     holding,
@@ -224,8 +226,8 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
 def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_user):
     """One key for the anchored comment box was enough while a draft died with its tab; shared, it
     is a draft on one passage overwriting the words being typed on another. The key is
-    the anchor, so the two coexist — and the record says when it was touched, which is
-    what a tab arriving to both of them reopens on."""
+    the anchor, so the two coexist, and a tab arriving to both opens each on its own
+    passage."""
     url = serve(LONG_PAGE)
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
@@ -241,11 +243,12 @@ def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_u
         second.locator(".lf-anchored-comment-box-draft leaf-text")
     ).to_have_js_property("value", late)
 
-    # A tab arriving now: one anchored comment box, on the passage touched last.
     third = open_page(browser, url, context=one_user)
-    expect(
-        third.locator(".lf-anchored-comment-box-draft leaf-text")
-    ).to_have_js_property("value", late)
+    for passage, words in (("#p3", early), ("#p9", late)):
+        compose(third, passage)
+        expect(
+            third.locator(".lf-anchored-comment-box-draft leaf-text")
+        ).to_have_js_property("value", words)
 
 
 def test_executable_revision_does_not_restore_a_new_draft_generation(browser, serve):
@@ -325,7 +328,8 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
             leaf_page(
                 "Resume writing",
                 '<h1>Resume writing</h1><p id="subject">A passage worth discussing.</p>'
-                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>',
+                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>'
+                + HELD_WIDGET,
             )
         ),
     )
@@ -349,14 +353,16 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     expect(box).to_have_js_property("value", "Mygi original comment")
     page.keyboard.press("Escape")
     held = []
-    page.route("**/api/state", lambda route: held.append(route))
-    page.reload()
-    holding(page, held, 1, "the reloaded page's initial state")
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the reloaded page's widget module")
     # A user gesture while presentation waits supersedes automatic draft recovery.
     # It must not later steal focus and turn the page shortcut into typed letters.
+    # A key counts once the page shows.
+    expect(page.locator("#subject")).to_be_visible()
     page.keyboard.press("Escape")
     held[0].continue_()
-    page.unroute("**/api/state")
+    page.unroute(HELD_WIDGET_MODULE)
     wait_until_ready(page)
     # The anchored comment box stays shut, so its box is not on the page to hold focus.
     expect(page.locator("leaf-text:focus")).to_have_count(0)

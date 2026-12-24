@@ -2,7 +2,7 @@
 this process (`running_leaf`) and a page's server (`other_serving_leaf`).
 
 A page's layer record (`registry.storage.LAYER`) selects two compositions, held
-together by the inputs the selection resolves to, for the process or in the page's
+together by the packages the selection resolves to, for the process or in the page's
 memory (`_held`), and each is refused as a registry fault (`layer-unavailable`) where
 the selection no longer resolves or composes. Its vocabulary (`selected_vocabulary`,
 `LayerVocabulary`) is all a reader of the page needs, merged and stamped but not
@@ -17,15 +17,18 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import cache, cached_property, lru_cache
+from functools import cache, cached_property
 from pathlib import Path
+
+import tinycss2
 
 from leaf.base import state
 from leaf.base.files import file_stamp
-from leaf.base.locations import first_overlap, located, paths_same
+from leaf.base.locations import paths_same
 from leaf.base.machine import package_store
 from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
@@ -35,19 +38,36 @@ from leaf.base.schema import (
     DEFAULT_PACKAGE,
     HTML_NAME,
     INSTRUCTIONS_DIR,
-    INSTRUCTIONS_FILE,
     JAVASCRIPT_SUFFIXES,
     KERNEL,
     KERNEL_FILES,
     LAYER_DIRS,
-    PACKAGE_DIRS,
-    PACKAGE_FILES,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
     kernel_registry,
 )
 from leaf.base.server import running_server
+from leaf.source.capture_refusals import artifact_error
+from leaf.source.package import (
+    Package,
+    forget_packages,
+    read_package,
+    shared_package,
+)
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
+from leaf.source.styles import (
+    CssReading,
+    composed_css,
+    css_stylesheet,
+    css_tokens,
+    read_css,
+)
+
+
+@cache
+def bundled_packages() -> dict[str, Path]:
+    """The packages this Leaf ships, by name, as this process first found them."""
+    return {path.name: path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()}
 
 
 def named_package(name: str) -> Path | None:
@@ -59,24 +79,29 @@ def named_package(name: str) -> Path | None:
     """
     installed = package_store() / "names" / name
     if installed.is_symlink():
-        return installed.resolve(strict=True)
-    bundled = BUNDLED_PACKAGES / name
-    return bundled if bundled.is_dir() else None
+        snapshot = installed.resolve()
+        if not snapshot.is_dir():
+            raise Refused(
+                f"installed package {name!r} has lost {snapshot}; install it again"
+            )
+        return snapshot
+    return bundled_packages().get(name)
 
 
 def selectable_packages() -> dict[str, Path]:
     """Each package a bare name selects, in name order, resolved as
     `named_package` resolves it: an installed package in place of a bundled one of
-    its name."""
-    names = {path.name for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()}
+    its name. One whose files are gone is left out, and selecting it says why."""
+    names = set(bundled_packages())
     installed = package_store() / "names"
     if installed.is_dir():
         names |= {path.name for path in installed.iterdir()}
-    return {
-        name: root
-        for name in sorted(names)
-        if (root := named_package(name)) is not None
-    }
+    packages = {}
+    for name in sorted(names):
+        with suppress(Refused):
+            if (root := named_package(name)) is not None:
+                packages[name] = root
+    return packages
 
 
 def resolve_packages(selected: tuple[str, ...], base: Path) -> list[Path]:
@@ -117,134 +142,63 @@ def resolve_packages(selected: tuple[str, ...], base: Path) -> list[Path]:
     return packages
 
 
-def layer_inputs(
-    selected: tuple[str, ...] = (), base: Path | None = None
-) -> list[Path]:
-    """The kernel, bundled default, and explicitly selected packages, in order, a
-    path selection resolving against `base` or else the working directory."""
+def layer_roots(selected: tuple[str, ...] = (), base: Path | None = None) -> list[Path]:
+    """Where the kernel, the bundled default and the explicitly selected packages stand,
+    in order, a path selection resolving against `base` or else the working directory."""
     return [ASSETS, DEFAULT_PACKAGE, *resolve_packages(selected, base or Path.cwd())]
 
 
-def package_layer_inputs(package: Path) -> list[Path]:
+def read_layer(roots: Sequence[Path]) -> tuple[Package, ...]:
+    """The package at each of `roots` (`layer_roots`), read once and refused where one is
+    misshapen: read for this process where nothing writes to it, which holds for Leaf's
+    own, those it ships and the installed ones (`package.shared_package`), and otherwise
+    now."""
+    snapshots = (package_store() / "snapshots").resolve()
+    packages = (
+        kernel_package()
+        if root == ASSETS
+        else shared_package(root)
+        if ships(root) or root.is_relative_to(snapshots)
+        else read_package(root)
+        for root in roots
+    )
+    return tuple(package.sound() for package in packages)
+
+
+def layer_inputs(
+    selected: tuple[str, ...] = (), base: Path | None = None
+) -> tuple[Package, ...]:
+    """The packages of the layer a selection makes, in order (`layer_roots`)."""
+    return read_layer(layer_roots(selected, base))
+
+
+def kernel_package(read: Callable[..., Package] = shared_package) -> Package:
+    """What Leaf's own browser directory gives every layer."""
+    return read(ASSETS, KERNEL_FILES, ("widgets",))
+
+
+def runtime_packages(
+    read: Callable[..., Package] = shared_package,
+) -> tuple[Package, Package]:
+    """What the Leaf serving a page supplies beside its layer (`runtime_selection`):
+    the runtime's source modules and the kernel compiled from them, empty where none
+    is built."""
+    return (
+        read(ASSETS, (RUNTIME_ENTRY,), RUNTIME_DIRS),
+        read(KERNEL, (RUNTIME_ENTRY,), ("runtime",)),
+    )
+
+
+def package_layer(package: Package) -> tuple[Package, ...]:
     """The layer a page selecting this package alone composes: the mandatory layer,
     then this package, once."""
-    inputs = layer_inputs()
-    if not any(paths_same(package, root) for root in inputs):
-        inputs.append(package)
-    return inputs
-
-
-def checked_inputs(inputs: list[Path]) -> list[Path]:
-    """Existing, structurally valid kernel and package roots.
-
-    A path of the wrong kind is authored input, not an absent package.
-    Refuse it here once so every merger can assume the public directory contract.
-    """
-    roots = []
-    for root in inputs:
-        if not (root.exists() or root.is_symlink()):
-            continue
-        if not root.is_dir():
-            raise Refused(f"{root} must be a directory")
-        for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
-            path = root / name
-            if (path.exists() or path.is_symlink()) and not path.is_file():
-                raise Refused(f"{path} must be a file")
-        for sub in PACKAGE_DIRS:
-            directory = root / sub
-            if not (directory.exists() or directory.is_symlink()):
-                continue
-            if not directory.is_dir():
-                raise Refused(f"{directory} must be a directory")
-            if sub == INSTRUCTIONS_DIR:
-                for path in directory.iterdir():
-                    if not path.is_file():
-                        raise Refused(f"{path} must be a file")
-                    if not INSTRUCTIONS_FILE.fullmatch(path.name):
-                        raise Refused(f"{path} must be named <audience>.md")
-                continue
-            for path in directory.rglob("*"):
-                if path.is_dir() and not path.is_symlink():
-                    continue
-                if not path.is_file():
-                    raise Refused(f"{path} must be a file or real directory")
-        roots.append(root)
-    return roots
-
-
-def composed(path: Path) -> bool:
-    """Whether a layer composes `path`. A TypeScript module is a maintainer's source,
-    and the layer serves the JavaScript the build compiles beside it
-    (build/typescript.mjs), so a page neither loads nor copies the source."""
-    return path.suffix != ".ts"
-
-
-def input_paths(inputs: list[Path]) -> list[Path]:
-    """Every path the layer inputs read, each symlink resolved to its target:
-    each input's root and its `_input_entries`."""
-    return [path.resolve() for root in inputs for path in (root, *_input_entries(root))]
-
-
-def package_files(root: Path) -> dict[str, bytes]:
-    """The files of package `root` a layer composes (`_input_entries`), by their path
-    in the package. A copy of a package is these files, so a page's copy and an
-    installed one compose as the source does."""
-    root = root.resolve()
-    return {
-        path.relative_to(root).as_posix(): path.read_bytes()
-        for path in _input_entries(root)
-        if path.is_file()
-    }
-
-
-def _input_entries(root: Path) -> Iterator[Path]:
-    """What layer input `root` holds that a layer reads (`checked_inputs`): its top
-    files, every sheet one of its sheets imports, wherever in the input that stands
-    (`stylesheet`), and each of its directories with what it holds. Each path is
-    listed whatever its kind, a dangling symlink included; `package_files` keeps the
-    files."""
-    for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
-        path = root / name
-        if not (path.exists() or path.is_symlink()):
-            continue
-        yield path
-        if name.endswith(".css") and path.is_file():
-            yield from imported_sheets(path, root)
-    for sub in PACKAGE_DIRS:
-        directory = root / sub
-        if not (directory.exists() or directory.is_symlink()):
-            continue
-        yield directory
-        if directory.is_dir():
-            yield from sorted(
-                path
-                for path in (
-                    directory.iterdir()
-                    if sub == INSTRUCTIONS_DIR
-                    else directory.rglob("*")
-                )
-                if composed(path)
-            )
-
-
-def overlapping_inputs(inputs: list[Path]):
-    """The first resolved path shared by two precedence scopes."""
-    located_inputs = [(root, located(input_paths([root]))) for root in inputs]
-    for index, (left_root, left_paths) in enumerate(located_inputs):
-        for right_root, right_paths in located_inputs[index + 1 :]:
-            if overlap := first_overlap(left_paths, right_paths):
-                left, right = overlap
-                return left_root, left, right_root, right
-    return None
-
-
-def _directory(root: Path, sub: str) -> Iterator[Path]:
-    """Each file the layer composes from one directory of an input."""
-    directory = root / sub
-    if directory.is_dir():
-        for path in directory.rglob("*"):
-            if path.is_file() and composed(path):
-                yield path
+    layer = layer_inputs()
+    if package.root == ASSETS:
+        return layer
+    return (
+        *(each for each in layer if not paths_same(each.root, package.root)),
+        package,
+    )
 
 
 # The document's cascade tiers rank each of Leaf's rules by whose element it styles, and
@@ -307,126 +261,6 @@ DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
 # and generated widget UI wears the same inline face (`inline-face.css`) as page prose.
 DRAWN_PHRASING = ".lf-phrasing"
 
-# tinycss2 currently decodes surrogate escapes to lone surrogates. CSS requires
-# U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
-_CSS_SURROGATES = dict.fromkeys(range(0xD800, 0xE000), 0xFFFD)
-
-
-def stylesheet(source: Path, root: Path) -> str:
-    """One sheet as a page receives it: validated, its EOF recovery completed, its
-    comments dropped, and each `@import` replaced by the sheet it names.
-
-    A sheet's sources are what an author edits, so a sheet split into files needs no
-    build and can never be served older than its parts. An import names a file inside
-    `root`, relative to the importing sheet, optionally with `layer(name)`; its rules
-    stand where the import stood, so a relative `url()` in them resolves against the
-    page's copy of the importing sheet. The page then receives complete sheets and asks
-    for no import, which an adopted sheet couldn't make anyway. A dependency's sheet,
-    which an install has no `node_modules` to read, is bundled into a file beside its
-    importer (`build/styles.mjs`).
-    """
-    return _stylesheet(source, root, ())
-
-
-def _stylesheet(source: Path, root: Path, opened: tuple[Path, ...]) -> str:
-    """`stylesheet`, inside the imports of `opened`."""
-    opened = (*opened, source.resolve())
-    try:
-        css = source.read_text(encoding="utf-8")
-    except UnicodeDecodeError as error:
-        raise Refused(f"{source} must be UTF-8") from error
-    rules, error = _stylesheet_parts(css, source)
-    if error is not None:
-        raise Refused(error)
-    parts = []
-    for part in rules:
-        if isinstance(part, str):
-            parts.append(part)
-        else:
-            path, layer = _import(part, source, root, opened)
-            sheet = _stylesheet(path, root, opened)
-            parts.append(f"@layer {layer} {{\n{sheet}}}\n" if layer else sheet)
-    serialized = "".join(parts).translate(_CSS_SURROGATES)
-    return serialized if serialized.endswith("\n") else serialized + "\n"
-
-
-@lru_cache(maxsize=512)
-def _stylesheet_parts(css: str, source: Path) -> tuple[tuple, str | None]:
-    """The sheet's import rules interleaved with normalized CSS. For a broken sheet,
-    discovery still follows the imports and composition reports the first error."""
-    import tinycss2
-
-    from leaf.source.styles import css_stylesheet, css_syntax_errors
-
-    rules = css_stylesheet(css)
-    if errors := css_syntax_errors(css, str(source)):
-        return tuple(filter(_is_import, rules)), str(errors[0])
-    return (
-        tuple(
-            node if _is_import(node) else tinycss2.serialize([node]) for node in rules
-        ),
-        None,
-    )
-
-
-def imported_sheets(source: Path, root: Path) -> list[Path]:
-    """Every file `stylesheet(source, root)` reads besides `source`, for a reader that
-    follows a sheet's inputs. An import composition would refuse is left out, since
-    composing reports it."""
-    return _imported_sheets(source, root, ())
-
-
-def _imported_sheets(source: Path, root: Path, opened: tuple[Path, ...]) -> list[Path]:
-    opened = (*opened, source.resolve())
-    found = []
-    try:
-        rules, _ = _stylesheet_parts(source.read_text(encoding="utf-8"), source)
-    except (OSError, UnicodeDecodeError):
-        return found
-    for node in rules:
-        if isinstance(node, str):
-            continue
-        try:
-            path, _ = _import(node, source, root, opened)
-        except Refused:
-            continue
-        found += [path, *_imported_sheets(path, root, opened)]
-    return found
-
-
-def _is_import(node) -> bool:
-    return node.type == "at-rule" and node.lower_at_keyword == "import"
-
-
-def _import(
-    rule, source: Path, root: Path, opened: tuple[Path, ...]
-) -> tuple[Path, str | None]:
-    """The file one `@import` in `source` names, and the cascade layer it asks for.
-    `opened` is the chain of sheets importing it, `source` last."""
-    import tinycss2
-
-    target, *conditions = [t for t in rule.prelude if t.type != "whitespace"] or [None]
-    if target is not None and target.type == "function" and target.lower_name == "url":
-        target = next((t for t in target.arguments if t.type == "string"), None)
-    layer = None
-    if conditions and getattr(conditions[0], "lower_name", None) == "layer":
-        layer = tinycss2.serialize(conditions[0].arguments).strip() or None
-    unplaced = conditions[1:] if layer else conditions
-    if target is None or target.type not in ("string", "url") or unplaced:
-        raise Refused(
-            f"{source}: `@import {tinycss2.serialize(rule.prelude).strip()}` takes a "
-            "file's relative path and at most `layer(name)`; wrap the imported rules in "
-            "@media or @supports inside that file"
-        )
-    path = (source.parent / target.value).resolve()
-    if not path.is_relative_to(root.resolve()) or not path.is_file():
-        raise Refused(f"{source} imports {target.value!r}, which is no file in {root}")
-    if path in opened:
-        cycle = [*opened[opened.index(path) :], path]
-        raise Refused("stylesheets import each other: " + " -> ".join(map(str, cycle)))
-    return path, layer
-
-
 # Where each style rule of a package's chrome.css stands: in the chrome's scope, so it
 # matches only what the chrome holds, and under its root at two ids' weight, which no
 # rule of Leaf's chrome carries.
@@ -436,20 +270,6 @@ CHROME_RESTYLE = "@scope (.lf-chrome) {{ :scope:not(#\\#):not(#\\#) {{ {} }} }}"
 CHROME_RESTYLE_GROUPS = frozenset(
     {"media", "supports", "container", "layer", "starting-style"}
 )
-
-
-def _holds_scope(nodes) -> bool:
-    """Whether any rule among `nodes`, at any depth, is an @scope."""
-    for node in nodes:
-        keyword = getattr(node, "lower_at_keyword", None) or (
-            node.lower_value if node.type == "at-keyword" else None
-        )
-        if keyword == "scope":
-            return True
-        for child in ("prelude", "content", "arguments"):
-            if (tokens := getattr(node, child, None)) and _holds_scope(tokens):
-                return True
-    return False
 
 
 def chrome_restyle(sheet: str, source: Path) -> str:
@@ -472,11 +292,13 @@ def chrome_restyle(sheet: str, source: Path) -> str:
     beside the chrome's, reaching the page, and nested in a rule Chromium matches
     nothing in it.
     """
-    import tinycss2
-
-    from leaf.source.styles import css_stylesheet
-
-    if _holds_scope(css_stylesheet(sheet)):
+    rules = css_stylesheet(sheet)
+    if any(
+        node.type in ("at-rule", "at-keyword")
+        and (node.lower_at_keyword if node.type == "at-rule" else node.lower_value)
+        == "scope"
+        for node in css_tokens(rules)
+    ):
         raise Refused(
             f"{source} holds @scope; Leaf already scopes chrome.css to its chrome, "
             "so write its rules without one"
@@ -506,10 +328,10 @@ def chrome_restyle(sheet: str, source: Path) -> str:
                 parts.append(tinycss2.serialize([node]))
         return "".join(parts)
 
-    return restyled(css_stylesheet(sheet))
+    return restyled(rules)
 
 
-def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
+def composed_sheets(inputs: Sequence[Package]) -> dict[str, CssReading]:
     """The layer's three stylesheets: each contribution in its role's cascade tier,
     in input order. Leaf places sheets and rewrites none of their rules but
     chrome.css's, which it nests in the chrome (`chrome_restyle`).
@@ -534,58 +356,52 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     lf-overrides. A theme reaches shadow trees through the custom properties they
     inherit. chrome.css restyles Leaf's chrome, which takes it above its own rules
     (`chrome_restyle`, `revision_delivery.delivery_sheets`). Each sheet
-    is read with its relative imports (`stylesheet`).
+    is read with its relative imports (`Package.sheet`).
 
     The document reads every tier from theme.css, whose first rule orders them
-    (`DOCUMENT_LAYER_ORDER`). The kernel supplies both halves: the faces of the
-    author's own elements (styles/page-control-face.css, styles/markup.css) and
-    base.css in lf-theme, and the faces of what Leaf draws (styles/control-face.css,
-    styles/parts.css) and elements.css in lf-base, which opens with markup's reading
-    face scoped to the text Leaf draws (`DRAWN_TEXT`). There the face's own layer
+    (`DOCUMENT_LAYER_ORDER`). The kernel's sheets stand in both lf-theme and lf-base. In
+    lf-theme are the faces of the author's own elements (styles/markup.css) and
+    base.css. In lf-base are the faces of what Leaf draws (styles/control-face.css,
+    styles/parts.css) and elements.css, after markup's reading face and the page
+    controls' faces (styles/page-control-face.css, styles/vendor/page-controls.css),
+    which are scoped to the text Leaf draws (`DRAWN_TEXT`). The reading face's own layer
     makes it the lowest of lf-base, as it is the lowest of lf-theme. A shadow tree reads
     the shared halves together (shadow.css), with markup's reading face and the page
     controls' faces (styles/vendor/page-controls.css) only within `DRAWN_TEXT`, since a
-    tree's own elements are the widget's rather than the page's markup, and what it
-    slots wears the document's sheets. Its native controls' default face
+    tree's own elements are the widget's rather than the page's markup, and what it slots
+    wears the document's sheets. Its native controls' default face
     (styles/control-face.css) stands in lf-reset there, below the rules a widget adopts,
-    as that sheet's header explains. The kernel's Layouts and semantic state retain
-    their own tiers. Page CSS remains unlayered.
+    as that sheet's header explains. The kernel's Layouts and semantic state retain their
+    own tiers. Page CSS remains unlayered.
     """
     kernel, *packages = inputs
-    if not (kernel / "base.css").is_file():
+    if "base.css" not in kernel.files:
         raise Refused("the incoming layer has no base.css")
     theme = [DOCUMENT_LAYER_ORDER]
     parts = []
     shadow = [f"@layer {', '.join(SHADOW_LAYERS)};\n"]
     chrome = []
 
-    def place(sheets, tier, root, name):
-        source = root / name
-        if source.is_file():
-            sheets.append(f"@layer {tier} {{\n{stylesheet(source, root)}}}\n")
+    def sheet(package, name):
+        return package.marked_sheet(name) if name in package.files else ""
 
-    if (leading := kernel / "styles/shadow-leading.css").is_file():
-        shadow.insert(0, stylesheet(leading, kernel))
+    def place(sheets, tier, package, name):
+        if name in package.files:
+            sheets.append(f"@layer {tier} {{\n{sheet(package, name)}}}\n")
+
+    shadow.insert(0, sheet(kernel, "styles/shadow-leading.css"))
     place(theme, "lf-theme", kernel, "styles/markup.css")
     place(theme, "lf-theme", kernel, "base.css")
-    inline_face = (
-        stylesheet(source, kernel)
-        if (source := kernel / "styles/components/inline-face.css").is_file()
-        else ""
-    )
-    drawn_faces = inline_face + "".join(
-        stylesheet(source, kernel)
-        for name in (
-            "styles/components/code-face.css",
-            "styles/components/prose-face.css",
+    inline_face = sheet(kernel, "styles/components/inline-face.css")
+    drawn_faces = "".join(
+        (
+            inline_face,
+            sheet(kernel, "styles/components/code-face.css"),
+            sheet(kernel, "styles/components/prose-face.css"),
         )
-        if (source := kernel / name).is_file()
     )
-    drawn_controls = "".join(
-        stylesheet(source, kernel)
-        for name in ("styles/page-control-face.css", "styles/vendor/page-controls.css")
-        if (source := kernel / name).is_file()
-    )
+    page_controls = sheet(kernel, "styles/vendor/page-controls.css")
+    drawn_controls = sheet(kernel, "styles/page-control-face.css") + page_controls
     if drawn_faces:
         parts.append(
             f"@layer lf-base {{\n@layer lf-reading-face {{\n"
@@ -619,80 +435,46 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
             f"@scope ({DRAWN_PHRASING}) {{\n"
             f"{inline_face}}}\n}}\n}}\n"
         )
-    if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
+    if page_controls:
         shadow.append(
             f"@layer lf-shadow {{\n@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
-            f"{stylesheet(shadow_controls, kernel)}}}\n}}\n"
+            f"{page_controls}}}\n}}\n"
         )
     place(shadow, "lf-shadow", kernel, "shadow.css")
-    for root in packages:
-        place(theme, "lf-theme", root, "theme.css")
-        place(parts, "lf-base", root, "widget-shadow.css")
-        place(shadow, "lf-shadow", root, "widget-shadow.css")
-        place(parts, "lf-base", root, "defaults.css")
+    for package in packages:
+        place(theme, "lf-theme", package, "theme.css")
+        place(parts, "lf-base", package, "widget-shadow.css")
+        place(shadow, "lf-shadow", package, "widget-shadow.css")
+        place(parts, "lf-base", package, "defaults.css")
         for name in ("theme.css", "defaults.css"):
-            if (source := root / name).is_file():
+            if name in package.files:
                 shadow.append(
                     f"@layer lf-shadow {{\n@scope (.lf-thread-transcript) {{\n"
-                    f"{stylesheet(source, root)}}}\n}}\n"
+                    f"{sheet(package, name)}}}\n}}\n"
                 )
-        place(parts, "lf-overrides", root, "overrides.css")
-        if (source := root / "chrome.css").is_file():
-            chrome.append(chrome_restyle(stylesheet(source, root), source))
-    for name in ("layouts.css", "state.css"):
-        if (source := kernel / name).is_file():
-            sheet = stylesheet(source, kernel)
-            parts.append(sheet)
-            if name == "state.css":
-                shadow.append(sheet)
+        place(parts, "lf-overrides", package, "overrides.css")
+        if "chrome.css" in package.files:
+            source = package.root / "chrome.css"
+            chrome.append(chrome_restyle(package.sheet("chrome.css").text, source))
+    state = sheet(kernel, "state.css")
+    parts += [sheet(kernel, "layouts.css"), state]
+    shadow.append(state)
     return {
-        "theme.css": "".join((*theme, *parts)).encode(),
-        "shadow.css": "".join(shadow).encode(),
-        "chrome.css": "".join(chrome).encode(),
+        "theme.css": composed_css("".join((*theme, *parts))),
+        "shadow.css": composed_css("".join(shadow)),
+        "chrome.css": read_css("".join(chrome)),
     }
 
 
-def composed_instructions(inputs: list[Path]) -> dict[str, dict[str, str]]:
+def composed_instructions(packages: Sequence[Package]) -> dict[str, dict[str, str]]:
     """Package instructions by sorted audience, then by package in the order
-    `inputs` lists them. A file holding only whitespace adds nothing."""
+    `packages` lists them. A file holding only whitespace adds nothing."""
     parts: dict[str, dict[str, str]] = {}
-    for root in inputs:
-        directory = root / INSTRUCTIONS_DIR
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.iterdir()):
-            if not path.is_file():
-                continue
-            try:
-                instructions = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError as error:
-                raise Refused(f"{path} must be UTF-8") from error
-            if text := instructions.strip():
-                parts.setdefault(path.stem, {})[root.name] = f"{text}\n"
+    for package in packages:
+        for path in package.under(INSTRUCTIONS_DIR):
+            if text := package.text(path).strip():
+                parts.setdefault(Path(path).stem, {})[package.name] = f"{text}\n"
     return dict(sorted(parts.items()))
-
-
-def checked_layer_inputs(inputs: list[Path]) -> list[Path]:
-    """Structurally valid, non-overlapping inputs in composition order."""
-    roots = checked_inputs(inputs)
-    if overlap := overlapping_inputs(roots):
-        left_root, left, right_root, right = overlap
-        raise Refused(
-            f"layer inputs {left_root} and {right_root} overlap at {left} and "
-            f"{right}; package scopes must be separate"
-        )
-    return roots
-
-
-def kernel_runtime_paths() -> set[str]:
-    """The kernel's runtime modules, which a package imports only where they are
-    public: the source modules and the compiled kernel's, so one boundary holds
-    whichever a page runs."""
-    return {
-        path.relative_to(root / "runtime").as_posix()
-        for root in (ASSETS, KERNEL)
-        for path in (root / "runtime").rglob("*.js")
-    }
 
 
 @dataclass(frozen=True, eq=False)
@@ -710,15 +492,14 @@ class LayerVocabulary:
     registry: dict
     widgets: frozenset[str]
     instructions: dict[str, dict[str, str]]
-    # The inputs composed, in order.
-    roots: tuple[Path, ...]
+    # The packages composed, in order.
+    packages: tuple[Package, ...]
 
     @cached_property
     def identity(self) -> str:
-        """The layer's identity (`layer_identity`), read on first use, since it reads
-        the files of the packages Leaf doesn't ship, which a reader of the page's
-        documents, such as a hook, doesn't."""
-        return layer_identity(list(self.roots))
+        """The layer's identity (`layer_identity`), digested on first use, which a
+        reader of the page's documents, such as a hook, never makes."""
+        return layer_identity(self.packages)
 
 
 @dataclass(frozen=True, eq=False)
@@ -726,6 +507,8 @@ class LayerComposition:
     vocabulary: LayerVocabulary
     # Every file the layer serves, by its rooted page path.
     files: dict[str, bytes]
+    # The reading of each stylesheet it composed.
+    sheets: dict[str, CssReading]
 
     @cached_property
     def files_digest(self) -> str:
@@ -743,24 +526,21 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
 
     A page records only its selection (`registry.storage.LAYER`), so every Leaf
     that serves, checks or exports it composes its own layer, the way it supplies
-    its own runtime (`runtime_selection`). The layer is held by the package roots
-    the selection resolves to rather than its spelling, since an installed name
-    resolves to another snapshot after `package install`; `_held` says for how
-    long."""
+    its own runtime (`runtime_selection`). `_held` says for how long it is kept."""
     try:
-        inputs, held = _held(tuple(record["packages"]), page_dir)
-        return once(
-            held,
-            "layer",
-            lambda: _composition(checked_layer_inputs(list(inputs)), held),
-        )
+        packages, held = _held(record, page_dir)
+
+        def compose() -> LayerComposition:
+            return _composition(packages, held, shipped=False)
+
+        return once(held, "layer", compose)
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
 
 def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
     """The vocabulary of the layer `selected_layer` composes for the same record, all
-    a reader of the page's documents needs, without reading the layer's files, held
+    a reader of the page's documents needs, without composing the layer's files, held
     with that layer. Refused as `selected_layer` refuses a selected package that is
     gone or whose registry can't be read or merged. Its registry is not validated
     (`compose_vocabulary`).
@@ -770,10 +550,19 @@ def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
     needs several of the layer's facts takes them all from one call, which it passes
     to `layer_vocabulary` and `layer_widgets`."""
     try:
-        inputs, held = _held(tuple(record["packages"]), page_dir)
-        return once(
-            held, "vocabulary", lambda: compose_vocabulary(checked_inputs(list(inputs)))
-        )
+        packages, held = _held(record, page_dir)
+        return once(held, "vocabulary", lambda: compose_vocabulary(packages))
+    except Refused as error:
+        raise registry_error("layer-unavailable", error=str(error)) from None
+
+
+def selected_registry(record: dict, page_dir: Path) -> dict:
+    """The registry of the layer `selected_vocabulary` composes for the same record,
+    refused where it is invalid too."""
+    from leaf.source.registry.validation import incoming_registry
+
+    try:
+        return incoming_registry(layer_inputs(tuple(record["packages"]), page_dir))
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
@@ -782,7 +571,7 @@ def layer_metadata(record: dict, vocabulary: LayerVocabulary) -> dict:
     """What the layer `record` selects is to a document delivered in it, the
     `$layer` of the registry it loads (`runtime_selection.executing`): the selection,
     and the identity of the layer this Leaf composes from it, which the document
-    speaks to its server (`layer_identity`). `vocabulary` is the layer
+    compares with each answer's (`layer_identity`). `vocabulary` is the layer
     `selected_vocabulary` composed for `record`."""
     return {"packages": list(record["packages"]), "identity": vocabulary.identity}
 
@@ -808,71 +597,72 @@ def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
 
 
 class _Layers(Stamped):
-    """Layers by the inputs they compose (`_held`)."""
+    """Layers by selection, each kept beside what the selection resolves to (`_held`)."""
 
 
 _shared = _Layers()
 
 
-def _held(packages: tuple[str, ...], page_dir: Path) -> tuple[tuple[Path, ...], dict]:
-    """The inputs a selection resolves to, and what is kept of the layer they compose.
+def _held(record: dict, page_dir: Path) -> tuple[tuple[Package, ...], dict]:
+    """The packages the selection of `record` resolves to, and what is kept of the layer
+    they compose, until the selection resolves to others.
 
-    A selection of shared package roots alone, the kernel's and the bundled and
-    installed packages', is held for the process, since a plugin update may replace
-    the tree under a running server, which keeps answering with the bytes it started
-    with. A selection that includes a copy the page holds of a package it selects by
-    path is a reading of that page, held in the page's memory (`page_memory`) beside
-    the copy's stamp, since the page's next `page init` replaces the copy in place, and
-    beside the shared layers, since `forget_layers` replaces those. The layer read
-    under either's new stamp replaces the one before it, and goes when the page's
-    memory does; a page's server holds that memory for its life
+    A selection of shared packages alone, the kernel's and the bundled and installed
+    ones, is held for the process. One that includes a copy the page holds of a package
+    it selects by path is a reading of that page, held in the page's memory
+    (`page_memory`) beside the copy's stamp, since the page's next `page init` replaces
+    the copy in place, and beside the kernel's package, since `forget_layers` drops
+    that. A page's server holds that memory for its life
     (`page_listing_publisher.PageListingPublisher`)."""
-    inputs = tuple(layer_inputs(packages, page_dir))
-    copies = tuple(file_stamp(root) for root in inputs if root.is_relative_to(page_dir))
-    if not copies:
-        return inputs, _shared.of(inputs, ())
-    return inputs, memo(page_dir, _Layers).of(inputs, (_shared, copies))
+    selected = tuple(record["packages"])
+    roots = layer_roots(selected, page_dir)
+    copies = tuple(file_stamp(root) for root in roots if root.is_relative_to(page_dir))
+    layers = memo(page_dir, _Layers) if copies else _shared
+    held = layers.of(selected, (kernel_package(), *roots, *copies))
+    return once(held, "packages", lambda: read_layer(roots)), held
 
 
 def forget_layers() -> None:
-    """Drop every layer and vocabulary this process holds (`selected_layer`), and the
-    Leaf it read itself to be (`running_leaf`), which a layer names as its producer
-    (`runtime_selection.forget_tree`). A layer kept in a page's memory was kept beside
-    the shared layers this drops (`_held`), so the page's next read composes it again."""
+    """Drop every package, layer and vocabulary this process holds (`selected_layer`),
+    and the Leaf it read itself to be (`running_leaf`), which a layer names as its
+    producer (`runtime_selection.forget_tree`). What a page's memory keeps of its
+    copies and their layer was kept beside the shared packages this drops (`_held`), so
+    the page's next read reads and composes them again."""
     global _shared
     _shared = _Layers()
+    bundled_packages.cache_clear()
+    forget_packages()
     running_leaf.cache_clear()
 
 
-def layer_identity(roots: list[Path]) -> str:
-    """Identify what a layer composed from `roots` gives an open document to run, so
+def ships(root: Path) -> bool:
+    """Whether Leaf ships layer input `root`, the kernel's or a bundled package's, whose
+    files change only with Leaf itself. An installed package that takes a bundled one's
+    name is the user's."""
+    return root == ASSETS or root.parent == BUNDLED_PACKAGES
+
+
+def layer_identity(packages: Sequence[Package]) -> str:
+    """Identify what a layer composed from `packages` gives an open document to run, so
     a tab whose layer this no longer names reloads (`layer-registry.md`, "Layer
-    identity"): each root's name, in order, and the files a browser receives of each
-    root Leaf doesn't ship (`package_files`, less the agent instructions), an
-    installed package's snapshot or a page's copy of a package, wherever either
-    stands. A root Leaf ships, the kernel's or a bundled package, adds its name
-    alone, since its bytes change only with Leaf itself, which a server names apart
-    (`runtime_selection.ServingRuntime.identity`). An installed package that takes a
-    bundled one's name is the user's, and adds its files."""
+    identity"): each package's name, in order, and the files a browser receives of each
+    one Leaf doesn't ship (`Package.browser_files`), an installed package's snapshot or
+    a page's copy of a package, wherever either stands. One Leaf ships, the kernel's or
+    a bundled package, adds its name alone, since a server names Leaf itself apart
+    (`runtime_selection.ServingRuntime.identity`)."""
     return files_identity(
         {
-            f"{index}:{root.name}": (
+            f"{index}:{package.name}": (
                 b""
-                if root == ASSETS or root.parent == BUNDLED_PACKAGES
-                else files_identity(
-                    {
-                        path: data
-                        for path, data in package_files(root).items()
-                        if not path.startswith(f"{INSTRUCTIONS_DIR}/")
-                    }
-                ).encode()
+                if ships(package.root)
+                else files_identity(package.browser_files).encode()
             )
-            for index, root in enumerate(roots)
+            for index, package in enumerate(packages)
         }
     ).removeprefix("sha256:")[:16]
 
 
-def files_identity(files: dict[str, bytes]) -> str:
+def files_identity(files: Mapping[str, bytes]) -> str:
     """Identify a set of named bytes, unambiguously across names and contents."""
     digest = hashlib.sha256()
     for name in sorted(files):
@@ -891,6 +681,7 @@ def payload_python_inputs(root: Path) -> list[Path]:
         *sorted(path for path in (root / "src").rglob("*.py") if path.is_file()),
         *sorted(path for path in (root / "src").rglob("*.json") if path.is_file()),
         root / "browser/registry.json",
+        root / "browser/runtime/kernel-registry.json",
         root / "pyproject.toml",
         root / "uv.lock",
     ]
@@ -899,27 +690,14 @@ def payload_python_inputs(root: Path) -> list[Path]:
 def payload_server_inputs(root: Path) -> list[Path]:
     """The serving code, the browser runtime it serves (`runtime_selection`), and the
     dependency manifests an init must restart to adopt."""
-    runtime = [
-        root / "browser" / RUNTIME_ENTRY,
-        *(root / "browser" / name for name in RUNTIME_DIRS),
-        root / "dist/kernel",
-        root / "src/leaf/source/render-probes",
+    served = [
+        read_package(root / "browser", (RUNTIME_ENTRY,), RUNTIME_DIRS),
+        read_package(root / "dist/kernel", (RUNTIME_ENTRY,), ("runtime",)),
+        read_package(root / "src/leaf/source", (), ("render-probes",)),
     ]
-    served = sorted(
-        path
-        for top in runtime
-        for path in ([top] if top.is_file() else top.rglob("*"))
-        if path.is_file()
-    )
     return [
         *payload_python_inputs(root),
-        *served,
-        *(
-            sheet
-            for path in served
-            if path.suffix == ".css"
-            for sheet in imported_sheets(path, root / "browser")
-        ),
+        *(package.root / path for package in served for path in package.files),
     ]
 
 
@@ -930,10 +708,9 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
     """Describe the Leaf payload that is running this command, when its source can.
 
     Beside the commit, one of two dates says how old the payload is: `committed`,
-    the commit's committer date, where Git can read it; or `installed`, when the
-    payload has no `.git` directory. Both are ISO 8601 with an offset. Developer
-    preparations can pass `root` to read another checkout through the same
-    provenance rules.
+    the commit's committer date, where `.git` or GitHub's archive gives it; or
+    `installed` otherwise. Both are ISO 8601 with an offset. Developer preparations
+    can pass `root` to read another checkout through the same provenance rules.
     """
     source = Path(__file__) if root is None else root / "src/leaf/source/layer.py"
     root = state.PLUGIN_ROOT if root is None else root.resolve()
@@ -943,14 +720,19 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         published = json.loads(distribution.read_text())
         provenance.update(published["producer"])
         return provenance
-    # A payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
-    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself from its
-    # module's mtime rather than invoking Git, which would otherwise walk up into
-    # any enclosing repo. Where the directory name is a commit SHA, as Claude Code
-    # names its cache entries, record that commit too.
+    # Git fills in `archived.txt` where Leaf comes from GitHub's archive. Any other
+    # payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
+    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself by its module's
+    # ctime, which moves even when a copy keeps mtimes. It doesn't invoke Git, which
+    # would walk up into any enclosing repo. Where the directory name is a commit SHA,
+    # as Claude Code names its cache entries, record that commit too.
     if not (root / ".git").exists():
         if source.is_file():
-            installed = datetime.fromtimestamp(source.stat().st_mtime, UTC)
+            commit, committed = source.with_name("archived.txt").read_text().split()
+            if _COMMIT_NAME.fullmatch(commit):
+                provenance.update(commit=commit[:12], committed=committed, dirty=False)
+                return provenance
+            installed = datetime.fromtimestamp(source.stat().st_ctime, UTC)
             provenance.update(
                 dirty=False,
                 installed=installed.astimezone().isoformat(timespec="seconds"),
@@ -1017,26 +799,29 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     server runs or this Leaf started it.
 
     A server keeps the runtime and layer it started with, so what this process checks
-    may not be what the user's tab draws until the server restarts. Another Leaf is
-    another install or checkout, this one at another commit (as after a commit or an
-    in-place git update under Codex, Pi, or Antigravity), or a non-git copy at
-    another install timestamp, until its server follows the update
-    (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
-    edits don't count, since the record can't say whether they changed after the
-    server started. `leaf server start` restarts such a server under this Leaf
-    (`hosting.start_page`), and `page check` notes it
-    (`authored_checks.source.source_advice`)."""
+    may not be what the user's tab draws until the server restarts, as the session's
+    next prompt restarts one an update left behind (`reconnect.to_move`). `leaf server
+    start` restarts such a server under this Leaf (`hosting.start_page`), and `page
+    check` notes it (`authored_checks.source.source_advice`)."""
     server = running_server(page_dir)
     if server is None:
         return None
     served = server["runtime"]
+    return None if is_running_leaf(served) else served
+
+
+def is_running_leaf(provenance: dict) -> bool:
+    """Whether `provenance`, which another process recorded of itself
+    (`payload_provenance`), is of the Leaf this process runs. Another Leaf is another
+    install or checkout, this one at another commit (as after a commit or an update in
+    place under Codex, Pi or Antigravity), or a non-git copy at another install
+    timestamp. Uncommitted edits don't count, since the record can't say whether they
+    changed after that process started."""
     current = running_leaf()
     here = {"path": str(state.PLUGIN_ROOT), "commit": current.get("commit")}
     if current.get("commit") is None and "installed" in current:
         here["installed"] = current["installed"]
-    if all(served.get(key) == value for key, value in here.items()):
-        return None
-    return served
+    return all(provenance.get(key) == value for key, value in here.items())
 
 
 def provenance_label(provenance: dict) -> str:
@@ -1058,8 +843,8 @@ def provenance_label(provenance: dict) -> str:
     return label
 
 
-def compose_vocabulary(roots: list[Path]) -> LayerVocabulary:
-    """Read the vocabulary of the layer checked inputs produce (`LayerVocabulary`).
+def compose_vocabulary(packages: Sequence[Package]) -> LayerVocabulary:
+    """The vocabulary of the layer `packages` produce (`LayerVocabulary`).
 
     Its registry is merged and stamped but not validated. `page init` validated the
     selection, and every Leaf that serves, exports or checks the page validates it
@@ -1067,72 +852,102 @@ def compose_vocabulary(roots: list[Path]) -> LayerVocabulary:
     doesn't validate it."""
     from leaf.source.registry.layer import merged_registry, stamp_composition
 
-    return _vocabulary(roots, stamp_composition(merged_registry(roots)[0]))
+    return _vocabulary(packages, stamp_composition(merged_registry(packages)[0]))
 
 
-def _vocabulary(roots: list[Path], incoming: dict) -> LayerVocabulary:
+def _vocabulary(packages: Sequence[Package], incoming: dict) -> LayerVocabulary:
     widgets = frozenset(
-        path.relative_to(root / "widgets").as_posix()
-        for root in roots
-        for path in _directory(root, "widgets")
+        path.removeprefix("widgets/")
+        for package in packages
+        for path in package.under("widgets")
     )
     return LayerVocabulary(
-        incoming, widgets, composed_instructions(roots), tuple(roots)
+        incoming, widgets, composed_instructions(packages), tuple(packages)
     )
 
 
-def compose_layer(roots: list[Path]) -> LayerComposition:
-    """Read and validate the complete layer produced by checked inputs: its
-    vocabulary (`LayerVocabulary`) and every file it serves.
+def compose_layer(
+    packages: Sequence[Package], *, shipped: bool = True
+) -> LayerComposition:
+    """Validate and compose the complete layer `packages` produce: its vocabulary
+    (`LayerVocabulary`) and every file it serves. `shipped` is `_check_modules`'s.
 
     The kernel's own runtime, `leaf.js` and its `runtime/` and `vendor/` files, is
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
-    every root contributes."""
-    return _composition(roots, {})
+    every package contributes."""
+    return _composition(packages, {}, shipped=shipped)
 
 
-def _composition(roots: list[Path], held: dict) -> LayerComposition:
+def _composition(
+    packages: Sequence[Package], held: dict, *, shipped: bool
+) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
     Use the held vocabulary if any, otherwise build it from this registry."""
     from leaf.source.registry.validation import incoming_registry
+
+    incoming = incoming_registry(packages)
+    vocabulary = once(held, "vocabulary", lambda: _vocabulary(packages, incoming))
+
+    files = {}
+    for package in packages:
+        for directory in LAYER_DIRS:
+            files |= {
+                f"/{path}": each for path, each in package.under(directory).items()
+            }
+    _check_modules(packages, vocabulary, shipped)
+    sheets = {f"/{name}": sheet for name, sheet in composed_sheets(packages).items()}
+    files |= {path: sheet.text.encode() for path, sheet in sheets.items()}
+    files["/icon.svg"] = packages[0].files["icon.svg"]
+    return LayerComposition(vocabulary, files, sheets)
+
+
+def _check_modules(
+    packages: Sequence[Package], vocabulary: LayerVocabulary, shipped: bool
+) -> None:
+    """Refuse a package module that imports what no page would give it, and one named as
+    a widget's that nothing loads, which reads every import in the package. `shipped`
+    says whether to read the packages Leaf ships too: a page skips those, since Leaf's
+    own suite checks them."""
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
         dependency_reference,
         javascript_imports,
+        refuse_bare_import,
     )
 
-    incoming = incoming_registry(roots)
-    vocabulary = once(held, "vocabulary", lambda: _vocabulary(roots, incoming))
-
+    # One boundary holds whichever a page runs, the source modules or the compiled
+    # kernel.
+    source, compiled = runtime_packages()
     private_modules = {
-        "/leaf.js",
-        *(f"/runtime/{name}" for name in kernel_runtime_paths()),
+        f"/{path}"
+        for path in (*source.files, *compiled.files)
+        if path.endswith(".js") and not path.startswith("vendor/")
     } - set(PUBLIC_MODULES)
-    available = set(PUBLIC_MODULES) | {
-        "/" + entry.relative_to(ASSETS).as_posix()
-        for entry in _directory(ASSETS, "vendor")
-    }
+    available = set(PUBLIC_MODULES) | {f"/{path}" for path in source.under("vendor")}
     imported = set()
-    files = {}
-    for root in roots:
-        kernel = root.resolve() == ASSETS.resolve()
+    for package in packages[1:]:
         own = {
-            "/" + entry.relative_to(root).as_posix(): entry.read_bytes()
-            for sub in LAYER_DIRS
-            if not (kernel and sub in RUNTIME_DIRS)
-            for entry in sorted(_directory(root, sub))
+            f"/{path}": data
+            for directory in LAYER_DIRS
+            for path, data in package.under(directory).items()
         }
-        files.update(own)
-        if kernel:
-            continue
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
+        if ships(package.root) and not shipped:
+            # A page may replace a module that only Leaf's own package imports.
+            imported.update(own)
+            continue
         for path, data in own.items():
             if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue
-            module = root / path.removeprefix("/")
-            for _, _, specifier in javascript_imports(data, path):
+            module = package.root / path.removeprefix("/")
+            try:
+                named = javascript_imports(data)
+            except UnicodeDecodeError as error:
+                raise artifact_error("script-not-utf8", module) from error
+            for _, _, specifier in named:
+                refuse_bare_import(specifier, path)
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue
@@ -1173,6 +988,3 @@ def _composition(roots: list[Path], held: dict) -> LayerComposition:
             "imports them. A widget's module is `widgets/<tag>.js`:\n"
             + "\n".join(f"  - widgets/{name}" for name in unloaded)
         )
-    files |= {f"/{name}": data for name, data in composed_sheets(roots).items()}
-    files["/icon.svg"] = (roots[0] / "icon.svg").read_bytes()
-    return LayerComposition(vocabulary, files)

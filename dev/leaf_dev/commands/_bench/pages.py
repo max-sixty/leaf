@@ -188,20 +188,20 @@ def draft_sections(n: int) -> str:
 
 def playground_sections(n: int) -> str:
     """`n` sections, each a question holding a playground: a range and a text field in
-    its aside, a preset, a preview whose card reads both, and an instruction."""
+    its form, a preset, a preview whose card reads both, and an instruction."""
     return page(
         "Playgrounds",
         "".join(
             f'<section id="s{g}"><h2>Card {g}</h2>'
             f'<lf-group id="q{g}" label="Which card {g}?">'
-            f'<lf-playground id="p{g}"><aside>'
-            f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
-            ' max="24" value="10" /></label>'
-            f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
-            "</aside>"
+            f'<lf-playground id="p{g}" controls="top"><form>'
             f'<lf-playground-preset id="preset-{g}" label="Round">'
             '<lf-playground-setting for="radius" value="20"></lf-playground-setting>'
             "</lf-playground-preset>"
+            f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
+            ' max="24" value="10" /></label>'
+            f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
+            "<button>Use these settings</button></form>"
             f'<article id="card-{g}"><p>A card with <output for="radius"></output>px'
             " corners.</p></article>"
             "<lf-playground-output>Build the card with"
@@ -335,7 +335,7 @@ def call_diff_sections(n: int) -> str:
         PATCH
         + "".join(
             f'<section id="s{g}"><h2>Calls {g}</h2>'
-            f'<lf-call-diff id="cd{g}" source="c{g}" diff="patch"></lf-call-diff>'
+            f'<lf-call-diff id="cd{g}" source="c{g}" for="patch"></lf-call-diff>'
             "</section>"
             for g in range(1, n + 1)
         ),
@@ -633,7 +633,14 @@ def crowd_comment(t: int) -> dict:
 
 
 # The lines `one_file_patch` leaves as they were, each a datum both sides share.
-CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
+CONTEXT_LINES = [line for line in range(16) if line % 4 != 3]
+
+
+def line_datum(line: int) -> str:
+    """The key of the unchanged line `step_{line}` of a patch, which its words name."""
+    return json.dumps(
+        ["steps.py", "new", f"step_{line} = {line}"], separators=(",", ":")
+    )
 
 
 def long_line_comment(t: int) -> dict:
@@ -646,9 +653,7 @@ def long_line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": "lines",
-            "datum": json.dumps(
-                ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
-            ),
+            "datum": line_datum(t),
         },
     }
 
@@ -665,9 +670,7 @@ def line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": f"seat-{t % SEATS + 1}",
-            "datum": json.dumps(
-                ["steps.py", "both", line, line], separators=(",", ":")
-            ),
+            "datum": line_datum(line),
         },
     }
 
@@ -788,7 +791,7 @@ def file_editor_sections(n: int) -> str:
     return page(
         "File editors",
         "".join(
-            f'<lf-file-editor id="editor-{binding}" binding="{binding}"></lf-file-editor>'
+            f'<lf-file-editor id="editor-{binding}" source="{binding}"></lf-file-editor>'
             for binding in editor_bindings(n)
         ),
     )
@@ -835,7 +838,7 @@ def file_trees(n: int) -> str:
     return page(
         "File trees",
         "".join(
-            f'<lf-file-tree id="tree-{i}" source="files" aria-label="Files {i}">'
+            f'<lf-file-tree id="tree-{i}" source="files" label="Files {i}">'
             "</lf-file-tree>"
             for i in range(n)
         ),
@@ -940,7 +943,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: page(
             "Screenshot comparisons",
             "".join(
-                f'<lf-shot id="shot-{index}" alt="Run list before and after"'
+                f'<lf-shot id="shot-{index}" view="slider" alt="Run list before and after"'
                 ' before="/media/051bee487bfb5d13.png"'
                 ' after="/media/a99a1b63048502d0.png"></lf-shot>'
                 for index in range(n)

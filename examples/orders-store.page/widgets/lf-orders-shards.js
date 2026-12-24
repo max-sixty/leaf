@@ -213,7 +213,8 @@ const Shards = Html.component({
             .key(`note:${s}`)
             .class("note-slot")
             .attr("role", "row")
-            .attr("hidden", model.noteHidden ? "" : undefined)
+            .attr("hidden", model.noteHidden ? "until-found" : undefined)
+            .on("beforematch", Msg.ToggledNote())
             .children(h.div.attr("role", "cell").children(drawSource(h, note))),
         );
     });

@@ -14,10 +14,12 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    press_visible,
     resized,
+    scroll_settled,
 )
 
-from leaf.source.render_probes import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -58,6 +60,45 @@ def top(page, selector):
     """Where the node stands once the blocks have finished gliding into place."""
     page.wait_for_function("() => document.getAnimations().length === 0")
     return page.locator(selector).evaluate("node => node.getBoundingClientRect().top")
+
+
+def test_back_between_topics_returns_to_the_line(browser, serve):
+    """One topic has a dial's bar at the window's top and the other none. A link between
+    them lands its section clear of the bar, and Back returns the reader to the line they
+    left, however often they go."""
+    words = "".join(f"<p>Paragraph {n} of the overview.</p>" for n in range(60))
+    dial = "".join(section(name, 3) for name in SECTIONS)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Topics",
+                '<h1>Topics</h1><lf-tabs id="topics" flow="page">'
+                f'<lf-tab id="overview" label="Overview">{words}'
+                '<p id="from">See <a id="to-cause" href="#cause">the cause</a>.</p>'
+                f'{words}</lf-tab><lf-tab id="detail" label="Detail">'
+                f'<lf-dial id="dial">{dial}</lf-dial></lf-tab></lf-tabs>',
+            )
+        ),
+    )
+    resized(page, 1440, 900)
+    link = page.locator("#to-cause")
+    page.locator("#from").evaluate(
+        "p => scrollBy({ top: p.getBoundingClientRect().top - 400, behavior: 'instant' })"
+    )
+    scroll_settled(page)
+    left = link.bounding_box()["y"]
+    for _ in range(3):
+        link.click()
+        heading = page.locator("#cause h2")
+        expect(heading).to_be_in_viewport()
+        scroll_settled(page)
+        bar = page.locator(".lf-dial-bar").bounding_box()
+        assert heading.bounding_box()["y"] >= bar["y"] + bar["height"]
+        page.go_back()
+        expect(link).to_be_in_viewport()
+        scroll_settled(page)
+        assert link.bounding_box()["y"] == pytest.approx(left, abs=2)
 
 
 def test_depths_fold_keep_the_place_and_restore(browser, serve):
@@ -134,6 +175,45 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     page.keyboard.press("ArrowRight")
     expect(read).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(0)
+
+
+def test_an_opened_gap_and_its_place_outlast_a_reload_and_back(browser, serve):
+    """A gap opened at Skim, by its ⋯ or by a link into it, is still open with the reader
+    where they were after a reload and after going to another page and Back; pressing
+    Skim folds it for good."""
+    url = serve(DIAL_PAGE.replace("What happened.", '<a href="#owners-2">Owners</a>'))
+    page = open_page(browser, url)
+    depth(page, "Skim")
+    page.get_by_role("link", name="Owners").click()
+    expect(page.locator("#owners-2")).to_be_focused()
+    page.locator("#cause .lf-dial-more button").click()
+    expect(page.locator("#cause-0")).to_be_focused()
+    page.locator("#owners-2").evaluate(
+        "p => document.scrollingElement.scrollTop += "
+        "p.getBoundingClientRect().top - innerHeight * 0.25 + 10"
+    )
+    reading = top(page, "#owners-2")
+
+    def returned():
+        wait_until_ready(page)
+        for block in ("#cause-0", "#owners-2"):
+            expect(page.locator(block)).to_be_visible()
+        expect(page.locator("#impact-0")).to_be_hidden()
+        assert abs(top(page, "#owners-2") - reading) < 2
+
+    page.reload()
+    returned()
+    page.goto("about:blank")
+    page.go_back()
+    returned()
+
+    depth(page, "Skim")
+    expect(page.locator("#owners-2")).to_be_hidden()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("[data-lf-dial-folded][hidden]")).to_have_count(
+        4 * len(SECTIONS)
+    )
 
 
 def words(count, word="word"):
@@ -227,6 +307,33 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
     assert top(page, "#incident-cause-gist") == pytest.approx(gist, abs=1)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engine):
+    """The question a margin mark stands beside glides to its new place as the user
+    turns to Skim and back, and the mark stands beside it again each time."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(named_source("incident-report"))
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#incident-fix-ask").evaluate(
+        "ask => scrollBy({top: ask.getBoundingClientRect().top - innerHeight * 0.3, "
+        "behavior: 'instant'})"
+    )
+    rendered(page)
+    mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker'
+
+    def beside():
+        ask = top(page, "#incident-fix-ask")
+        rendered(page)
+        return top(page, mark) - ask
+
+    stood = beside()
+    for label in ("Skim", "Read"):
+        depth(page, label)
+        assert beside() == pytest.approx(stood, abs=2), label
+
+
 def incident_with_rows(*, disclosures=False):
     source = named_source("incident-report").read_text()
     source = re.sub(
@@ -314,21 +421,37 @@ def test_skim_holds_the_reading_when_a_margin_mark_moves_up(
     expect(question).to_be_in_viewport()
 
 
-def test_read_leaves_native_anchoring_to_keep_a_place_without_a_stand_in(
-    firefox_browser, serve
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_read_stands_a_closed_disclosure_where_its_words_were_read(
+    request, serve, engine, nested
 ):
-    """Read closes the disclosure being read and one above it. The next section
-    comes into view by native anchoring even though the folded page still scrolls."""
-    page = open_page(firefox_browser, serve(incident_with_rows(disclosures=True)))
+    """Read closes the long disclosure being read and one above it, and the summary
+    left showing takes the place of the words folded under it. One already in view
+    stays where it is."""
+    source = incident_with_rows(disclosures=True)
+    if nested:
+        source = source.replace(
+            "<details><summary>Supplemental rows</summary>",
+            "<details><summary>Supplemental</summary><details><summary>Rows</summary>",
+        ).replace("row 80\n</pre></details>", "row 80\n</pre></details></details>")
+    page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
-    depth(page, "Everything")
-    expect(page.locator("#rows")).to_be_visible()
-    read_rows_at(page, -100)
+    summary = 'summary:has-text("Supplemental")'
 
+    depth(page, "Everything")
+    read_rows_at(page, -700)
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
-    rendered(page)
-    expect(page.locator("#incident-missed h2")).to_be_in_viewport()
+    assert 0 < top(page, summary) < page.viewport_size["height"] / 3
+
+    depth(page, "Everything")
+    read_rows_at(page, 180)
+    stood = top(page, summary)
+    assert stood > 0
+    depth(page, "Read")
+    expect(page.locator("#rows")).to_be_hidden()
+    assert top(page, summary) == pytest.approx(stood, abs=2)
 
 
 def centre_x(locator):
@@ -338,9 +461,9 @@ def centre_x(locator):
 
 def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, browser):
     """Each depth says under its word how long it takes to read. Pointing at one hangs
-    each depth's page under its own button, Skim's shortest and Everything's longest, and
-    fades on the page what Skim would fold. A
-    press on another depth keeps them up the whole time it is held and as it is let go,
+    each depth's page under its own button, all one width, Skim's shortest and
+    Everything's longest, and fades on the page what Skim would fold. A press on another
+    depth keeps them up the whole time it is held and as it is let go,
     however long it was held, and moves the frame to it; Escape puts them away and
     leaves focus on the depth."""
     page = open_page(clocked(browser), serve(DIAL_PAGE))
@@ -356,8 +479,10 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, bro
     page.wait_for_function("() => document.getAnimations().length === 0")
     for i in range(3):
         assert centre_x(sheets.nth(i)) == pytest.approx(centre_x(buttons.nth(i)), abs=1)
-    heights = [sheets.nth(i).bounding_box()["height"] for i in range(3)]
+    boxes = [sheets.nth(i).bounding_box() for i in range(3)]
+    heights = [box["height"] for box in boxes]
     assert heights[0] < heights[1] <= heights[2]
+    assert [box["width"] for box in boxes] == pytest.approx([boxes[0]["width"]] * 3)
     assert centre_x(frame) == pytest.approx(centre_x(read), abs=1)
     buttons.filter(has_text="Skim").hover()
     expect(page.locator('[data-lf-dial-ghost="goes"]').first).to_be_attached()
@@ -429,31 +554,6 @@ def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve
     expect(gaps.and_(page.locator('[data-lf-dial-ghost="comes"]'))).to_have_count(
         len(SECTIONS)
     )
-
-
-def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
-    """A folded `lf-diagram` kept the 170px its package's `min-block-size` reserved, so
-    Skim left a blank gap where the drawing was. A block Skim folds takes no room
-    whatever height the page or its package gave it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Dial",
-                '<h1>Report</h1><lf-dial id="dial">'
-                '<section id="flow"><h2>Flow</h2>'
-                '<p class="gist" id="flow-gist">Every order ends in one queue.</p>'
-                '<div id="drawn">A sized block.</div></section>'
-                '<section id="next"><h2 id="next-heading">Next</h2>'
-                '<p class="gist">The warehouse picks in order.</p></section>'
-                "</lf-dial>",
-                head="<style>#drawn { block-size: 240px; min-block-size: 170px; }</style>",
-            )
-        ),
-    )
-    depth(page, "Skim")
-    expect(page.locator("#drawn")).to_have_attribute("hidden", "until-found")
-    expect(page.locator("#drawn")).to_be_hidden()
 
 
 SQUARE = '<svg viewBox="0 0 10 10" width="40" height="40"><rect width="10" height="10"/></svg>'
@@ -609,3 +709,38 @@ def test_a_dial_in_a_page_s_body_governs_the_body_alone(browser, serve):
     expect(page.locator("#route [data-lf-dial-folded]")).to_have_count(0)
     expect(regions).to_have_count(2)
     assert regions.evaluate_all(across) == before
+
+
+def test_a_phones_dial_leaves_no_letters_beside_it(webkit_browser, serve):
+    """Stuck over a phone's column, the dial covers each passing line whole, and a tap
+    there still turns it."""
+    paragraphs = "".join(
+        f"<p>{'The heater shared a breaker with the lights. ' * 6}</p>"
+        for _ in range(12)
+    )
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Outage",
+                "<h1>Outage</h1>"
+                '<lf-dial id="depth"><section id="cause"><h2>Cause</h2>'
+                f'<p class="gist">A frozen sensor.</p>{paragraphs}</section></lf-dial>',
+            ),
+            packages=("reading", "detail"),
+        ),
+        context=context,
+    )
+    page.evaluate("scrollTo(0, 900)")
+    rendered(page)
+    dial = page.locator("#depth").get_by_role("radiogroup")
+    strip, column = dial.bounding_box(), page.locator("#cause").bounding_box()
+    assert strip["y"] >= 0
+    assert strip["x"] <= column["x"]
+    assert strip["x"] + strip["width"] >= column["x"] + column["width"]
+    skim = dial.get_by_role("radio", name="Skim")
+    press_visible(page, skim, touch=True)
+    expect(skim).to_have_attribute("aria-checked", "true")

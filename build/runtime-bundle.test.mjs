@@ -6,12 +6,13 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
-import { kernelOutputs, runtimeEntries } from "./runtime-bundle.mjs";
+import { kernelOutputs, OVERLAY, runtimeEntries } from "./runtime-bundle.mjs";
 
 // The entries the fixture below writes a source of its own for, to follow state
 // through them.
 const traced = new Set([
   "leaf.js",
+  OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
   "runtime/widget-api.js",
@@ -113,7 +114,7 @@ test("the kernel preserves native packages and shared state", async () => {
       "kernel.json",
       "leaf.js",
       "runtime/annotations/annotation-overlay/check-api.js",
-      "runtime/bundle-annotation-overlay.js",
+      "runtime/annotations/annotation-overlay/index.js",
       "runtime/bundle-lib.js",
       "runtime/bundle-state.js",
       "runtime/check-api.js",
@@ -144,7 +145,7 @@ test("the kernel preserves native packages and shared state", async () => {
     // The framework shares the runtime's one state instance and the page's one Effect UI.
     assert.equal(javascript.split("clicks: 0").length - 1, 1);
     assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
-    // A lazily imported kernel module is a chunk, and its vendor import stays native.
+    // A lazily imported vendor module stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
     assert.doesNotMatch(javascript, /bundle-[A-Z0-9]{8}/);
   } finally {

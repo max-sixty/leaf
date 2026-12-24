@@ -1,6 +1,5 @@
 """One document's typed data bindings and inventory, the registry contracts that
-judge a value, and measurement lag. `page_data` reads the bindings across a page's
-history.
+judge a value. `page_data` reads the bindings across a page's history.
 
 A document's reading (`data_document_readings`) retains only binding records and
 data declarations, so a reading of the page's history survives eviction of its
@@ -220,57 +219,6 @@ def data_binding_inventory(lf_elements: list, registry: dict) -> dict:
     return {source: inventory[source] for source in sorted(inventory)}
 
 
-def measurement_lag_entries(lf_elements: list, registry: dict, stored: dict) -> list:
-    """Authored measurements whose bound source has completed a later run.
-
-    An input (`inputs`) that declares `measured` joins the live half (its source)
-    to the frozen half (the run receipt attribute it names). Invalid attributes stay
-    with widget validation, and an unset source says only that no later run is known, so
-    neither becomes advice here.
-    """
-    entries = []
-    for rec in lf_elements:
-        for spec in registry.get(rec["tag"], {}).get("inputs", {}).values():
-            if "measured" not in spec:
-                continue
-            source = rec["attrs"].get(spec.get("source"))
-            captured = rec["attrs"].get(spec["measured"])
-            snapshot = (
-                stored["sources"].get(source) if isinstance(source, str) else None
-            )
-            current = snapshot.get("run") if isinstance(snapshot, dict) else None
-            if not captured or not current or current == captured:
-                continue
-            entries.append(
-                {
-                    "tag": rec["tag"],
-                    "widget": rec["attrs"].get("id"),
-                    "line": rec["line"],
-                    "source": source,
-                    "run": captured,
-                    "current_run": current,
-                }
-            )
-    return entries
-
-
-def measurement_lag(lf_elements: list, registry: dict, stored: dict) -> list[Finding]:
-    """`measurement_lag_entries` as source-check advice."""
-    return [
-        Finding(
-            "measurement-lag",
-            element_at(entry["tag"], entry["widget"] or ""),
-            {
-                "line": entry["line"],
-                "source": entry["source"],
-                "run": entry["run"],
-                "current_run": entry["current_run"],
-            },
-        )
-        for entry in measurement_lag_entries(lf_elements, registry, stored)
-    ]
-
-
 def payload_error(producer: str, contract: str, value, registry: dict) -> str | None:
     """Validate one produced value; `producer` is its reader-facing identity.
 
@@ -334,24 +282,8 @@ def payload_error(producer: str, contract: str, value, registry: dict) -> str | 
     )
 
 
-def output_findings(
-    readings: list[dict],
-    registry: dict,
-    page_declarations: dict | None = None,
-) -> list[Finding]:
-    """Judge exercised outputs, naming both the code and declaration owners.
-
-    A page can override either the module or its declaration independently. The
-    check names both owners without choosing which side should change. Direct
-    render probes may lack page declarations and still report the producer and contract.
-    """
-
-    def owner(key, declarations, local):
-        if page_declarations is not None and key in declarations:
-            return "page" if key in local else "package"
-        return None
-
-    local = page_declarations or {}
+def output_findings(readings: list[dict], registry: dict) -> list[Finding]:
+    """Judge exercised outputs, naming whose module published each bad one."""
     found = []
     for reading in readings:
         if error := payload_error(
@@ -372,12 +304,6 @@ def output_findings(
                     "owner": ("page" if module.startswith("page/") else "package")
                     if module
                     else "widget",
-                    "declaration_owner": owner(reading["tag"], registry, local),
-                    "contract_owner": owner(
-                        reading["contract"],
-                        registry.get("$data", {}).get("contracts", {}),
-                        local.get("$data", {}).get("contracts", {}),
-                    ),
                     "module": "/" + module if module else None,
                     **(
                         {"document": reading["document"]}

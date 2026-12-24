@@ -42,9 +42,8 @@ import { placedThread,                } from "../records/thread/anchor-placement
 
 import { targetElement, targetSegments } from "../readings/resolved-target.js";
 import { threadCollectionAtom } from "../records/thread/state.js";
-import { eventInvalidation,               } from "../base/state-atom.js";
-import { pagePresented } from "../base/page-paint.js";
-import { PRESENTATION } from "../readings/presentation.js";
+
+import { presentedAtom } from "../readings/presentation.js";
 
 
 
@@ -55,8 +54,6 @@ import { PRESENTATION } from "../readings/presentation.js";
 
 
 
-
-const presented = eventInvalidation(document, PRESENTATION);
 
 // Where a thread's notes stand, by its placement: at each block its passage spans, or
 // at its element. A resolved thread, and one the shown revision doesn't hold, stand
@@ -66,10 +63,7 @@ function seatsOf(get          , thread        , found                       ) {
   // Let a part drawn during startup take the note directly, without first naming
   // it on the loading placeholder. At presentation a widget still waiting to draw
   // (such as a document in a closed tab) takes the note until its part appears.
-  if (awaitsDrawing(thread.anchor, found) && !pagePresented()) {
-    get(presented);
-    return [];
-  }
+  if (awaitsDrawing(thread.anchor, found) && !get(presentedAtom)) return [];
   // A passage seats a note at each block it spans, by the rule its `place` follows:
   // inside a datum, the datum stands for text no block holds.
   const fallback = found.datumElement ? () => found.datumElement : undefined;

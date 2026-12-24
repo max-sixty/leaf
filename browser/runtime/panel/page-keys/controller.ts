@@ -38,7 +38,6 @@ import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { landArrival } from "../../readings/landing-scroll.js";
 import { focusPlace } from "../../readings/user-place.js";
-import { landForKey } from "../../dom/scrolling.js";
 
 // Whether a surface standing over the user claims every key (see the header).
 const claimedOver = () =>
@@ -83,10 +82,6 @@ export const capturedKeys = Layer.effectDiscard(
     document.addEventListener(
       "keydown",
       (ev) => {
-        // Tab and the paging keys go on to the browser, which moves focus or scrolls from
-        // where the page stands, so the glides under way land first (dom/scrolling.js,
-        // `landForKey`), once the let-go has read where they were headed.
-        landForKey(ev);
         if (wentFrom === ev) {
           ev.stopPropagation();
           handKey(ev);

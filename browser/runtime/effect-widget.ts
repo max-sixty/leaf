@@ -6,7 +6,7 @@
    draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
-  type AtomRegistry,
+  AtomRegistry,
   Command as UiCommand,
   Component,
   Effect,
@@ -77,7 +77,8 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
-export { PageSearch, type PageSearchState } from "./state/page-search.js";
+export { PageSearch } from "./annotations/composing/select-mode.js";
+export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
@@ -650,7 +651,12 @@ export type HeldReadingState<T> = {
 export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   args: In,
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
-): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
+): Mount.Factory<
+  UiCommand.ArgsOf<In>,
+  HeldReadingState<T>,
+  Element,
+  AtomRegistry.AtomRegistry
+> {
   type Args = UiCommand.ArgsOf<In>;
   const { current, shown: readShown, release: readRelease, regions, moves } = options;
   const hasShown = readShown !== undefined;
@@ -659,7 +665,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     `HoldReading:${++nextHoldReading}`,
     { args },
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
-      Stream.callback<HeldReadingState<T>>((queue) =>
+      Stream.callback<HeldReadingState<T>, never, AtomRegistry.AtomRegistry>((queue) =>
         Effect.gen(function* () {
           let latest = initial;
           let lastRelease = readRelease?.(initial);
@@ -673,8 +679,8 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
               createHeldReading<T>(
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
-                (reason) => {
-                  evaluate(latest, reason === "show");
+                () => {
+                  evaluate(latest, true);
                 },
                 hasShown ? undefined : rememberedBy.get(owner),
               ),

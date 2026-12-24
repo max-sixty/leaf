@@ -32,8 +32,8 @@ def test_an_input_s_post_through_the_shared_transport_counts_as_caused():
     page = "http://127.0.0.1:1/page/"
     traffic = Traffic()
     traffic.alone_spans.append((0, 1000))
-    sent(traffic, "alone", page + "api/news?since=1", 0.5)
-    sent(traffic, "poll", page + "api/news?since=2", 1.5)
+    sent(traffic, "alone", page + "api/reader", 0.5)
+    sent(traffic, "report", page + "api/reader", 1.5)
     sent(traffic, "post", page + "api/event", 1.6, body='{"attempt": "a"}')
     sent(traffic, "sample", page + "api/samples/s1/", 1.7)
     window: dict = {"opened": 1000, "closed": 2000}

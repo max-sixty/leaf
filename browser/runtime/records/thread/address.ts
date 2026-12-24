@@ -41,7 +41,7 @@
    user to the view they had left. Where the record says
    the floating panel showed a list, the list comes back as the user left it: On on
    its tab, read to where they had read it, standing on the row the record names, the
-   one the user left by, else the row of the thread put away (panel/floating-panel.js,
+   one the user left by, else the row of the thread put away (panel/panel.js,
    `putThreadAway`), so Back from a thread opened from Threads returns to Threads on
    its row though a reload has forgotten the panel's views since, or Escape put the
    thread away first.
@@ -70,12 +70,13 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
+import { PENDING } from "../../state/thread/identity.js";
 import type { ThreadArrival } from "../document-arrival.js";
 import type { RecordList, ThreadClaim } from "../history.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import type { createThreadDestinations } from "./destination.js";
+import type { OpenThread as ThreadRoute } from "./destination.js";
 import { readAtom } from "../../base/state-atom.js";
 
 // The query parameter and hash prefix that name the thread an entry shows.
@@ -123,7 +124,7 @@ export function createThreadAddress({
     from: string | null,
     intent: UserIntent,
   ) => unknown;
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: ThreadRoute;
 }) {
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {
@@ -160,6 +161,20 @@ export function createThreadAddress({
     );
   }
 
+  function threadOrError(id: string) {
+    const state = readAtom(threadStateAtom);
+    const thread = threadNamed(id, state);
+    // Only the page that sent a pending thread knew it by that id. Where its comment came
+    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
+    if (!thread && !id.startsWith(PENDING))
+      getService(Errors).raiseError(
+        state.collection.phase === "offline"
+          ? THREADS_OFFLINE
+          : "This page has no such thread",
+      );
+    return thread;
+  }
+
   const claim: ThreadClaim = (url, record, intent) => {
     const id = named(url);
     const open = registry.get(shown);
@@ -177,10 +192,7 @@ export function createThreadAddress({
     // navigation or the user's own input ends.
     return async () => {
       if (!intent()) return false;
-      if (!threadNamed(id, readAtom(threadStateAtom))) {
-        getService(Errors).raiseError(`Thread ${id} is unavailable`);
-        return false;
-      }
+      if (!threadOrError(id)) return false;
       // Where the user stands, moving no scroller: a passage the page no longer shows
       // there, as one a revision moved into a closed tab, leaves the thread to the
       // floating panel rather than reveal it under the user.
@@ -206,11 +218,8 @@ export function createThreadAddress({
     const beside = plan.kind === "fresh" && plan.besideFragment;
     return async () => {
       if (!intent()) return null;
-      const thread = threadNamed(id, readAtom(threadStateAtom));
-      if (!thread) {
-        getService(Errors).raiseError(`Thread ${id} is unavailable`);
-        return null;
-      }
+      const thread = threadOrError(id);
+      if (!thread) return null;
       const reply =
         id !== thread.root.id && thread.msgs.some((message) => message.id === id);
       return openPageThread(id, {

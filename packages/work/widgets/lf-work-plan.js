@@ -1,6 +1,6 @@
-/* Compiled from lf-work-plan.ts by build/typescript.mjs; edit that file. */ /* The plan orders steps. Only a recorded gate makes a task a prerequisite,
- * and only the update matching this answer can appear beside it. A task can
- * belong to several goals or none, independently of where the queue puts it. */
+/* Compiled from lf-work-plan.ts by build/typescript.mjs; edit that file. */ /* A goal's steps stand in the order the server lists them. Only a recorded gate makes a
+ * task a prerequisite, and only the update matching this answer can appear beside it. A
+ * record belongs to one goal or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -18,9 +18,9 @@ import {
 
 } from "/runtime/lib/inline.js";
 import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, outline,           } from "./plan.js";
+import { gatingTasks, goalNames,           } from "./plan.js";
 
-// A question or a task the plan or the lists name.
+// A question or a task in the plan or the lists.
 
 const marks                              = {
   done: "check",
@@ -38,7 +38,7 @@ const progressText = (step      ) => `${step.done} of ${step.total} done`;
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const { phase, work, unanswered, byId } = readWork(get);
+    const { phase, work, unanswered } = readWork(get);
     const gates = get(gatingTasks);
     const tasks = new Map(
       [...work.on_agent, ...work.finished].map((row) => [row.record.id, row]),
@@ -55,17 +55,21 @@ const WorkPlanReading = UiAtom.share(
       const name = nameOf(get, item);
       const act = item.next_actor === "user";
       const needed = gates.open.get(id);
-      const held = !task && item.next_actor === "agent";
+      // A goal on no list only waits on a step of its own, which says the rest.
+      const waits = !task && source.kind === "task" ? (step?.lead ?? item) : null;
+      const held = !task && !waits && item.next_actor === "agent";
       let status;
       let detail                           ;
-      if (act) {
+      if (waits) {
+        status = null;
+      } else if (act) {
         const ended = gates.ended.get(id);
         detail = ended ? joinInline(ended, " · ") : undefined;
         status =
           source.kind === "message"
             ? "Reply"
             : source.kind === "update"
-              ? "Review"
+              ? "Send it again"
               : "Answer";
       } else if (held) {
         status = `Waiting on ${agent}`;
@@ -95,9 +99,16 @@ const WorkPlanReading = UiAtom.share(
       return {
         id,
         act,
-        state: act ? "request" : held ? "blocked" : (outcome ?? state),
+        state:
+          act || waits?.next_actor === "user"
+            ? "request"
+            : waits
+              ? waits.state
+              : held
+                ? "blocked"
+                : (outcome ?? state),
         title: name,
-        owner: task ? agent : "Me",
+        owner: task || waits ? agent : "Me",
         status,
         detail: inlineText(detail) === inlineText(name) ? null : detail,
         progress: step?.total ? progressText(step) : null,
@@ -109,36 +120,29 @@ const WorkPlanReading = UiAtom.share(
 
 
 
-    const linesFor = (
-      steps                 ,
-      occurrences = new Map                (),
-    )         => {
-      const lines         = [];
-      for (const step of steps) {
-        const children = linesFor(step.steps, occurrences);
-        if (!step.item) {
-          lines.push({ heading: step, children });
-          continue;
-        }
-        const item = byId.get(step.item.id);
-        if (!item) {
-          // Removing a question doesn't remove the work under it.
-          lines.push(...children);
-          continue;
-        }
-        const n = occurrences.get(item.id) ?? 0;
-        occurrences.set(item.id, n + 1);
-        lines.push({ row: describe(item, step), key: `${item.id}:${n}`, children });
-      }
-      return lines;
+
+    const lineFor = (step      )       => ({
+      row: describe(step.record, step),
+      children: step.steps.map(lineFor),
+    });
+    // What the agent says of the goal itself, once it has started, parked or ended it.
+    const noteOn = ({ record }      ) => {
+      if (record.state === "waiting") return null;
+      const { status, detail } = describe(record);
+      return joinInline([status, detail], " · ");
     };
-    const { sections, goals } = get(outline);
-    const groups                                                         = [];
-    for (const { goal, steps } of sections) {
-      const lines = linesFor(steps);
-      if (lines.length)
-        groups.push(goal ? { title: goal.title, goal, lines } : { title: null, lines });
-    }
+    const groups
+
+
+
+
+        = work.plan.map((goal) => ({
+      title: nameOf(get, goal.record),
+      goal,
+      note: noteOn(goal),
+      lines: goal.steps.map(lineFor),
+    }));
+    const goals = get(goalNames);
     const other = [
       ...work.on_user.flat(),
       ...unanswered.filter(
@@ -152,7 +156,7 @@ const WorkPlanReading = UiAtom.share(
     if (other.length)
       groups.push({
         title: groups.length ? "Outside the plan" : null,
-        lines: other.map((item) => ({ row: describe(item), key: item.id })),
+        lines: other.map((item) => ({ row: describe(item), children: [] })),
       });
     return { phase, groups, agent };
   }),
@@ -179,15 +183,11 @@ const WorkPlan = Html.component({
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline"
-              ? "Work is unavailable offline"
-              : phase === "ready"
-                ? "No work on this page"
-                : "Loading work…",
+            phase === "offline" ? "Work couldn't be loaded" : "No work on this page",
           );
-      const heading = (title        , step       ) =>
+      const heading = (title        , step       , note                ) =>
         h.div.class("lf-plan-heading").children(
-          h.span.children(title),
+          h.span.children(drawInline(h, title)),
           step?.total
             ? h.span.class("lf-plan-count").children(
                 h.span
@@ -198,16 +198,18 @@ const WorkPlan = Html.component({
                       .filter((child) => child.outcome !== "dropped")
                       .map((child) =>
                         h.span
-                          .attr("data-lf-state", child.outcome ?? child.state)
+                          .attr("data-lf-state", child.outcome ?? child.lead.state)
                           .children(),
                       ),
                   ),
-                progressText(step),
+                h.bdi.children(progressText(step)),
               )
+            : null,
+          note
+            ? h.span.class("lf-plan-detail lf-plan-note").children(drawInline(h, note))
             : null,
         );
       const show = (line                                          ) => {
-        if ("heading" in line) return heading(line.heading.title ?? "", line.heading);
         const { id, title, act, owner, status, detail, state, voice, next, progress } =
           line.row;
         const icon = marks[state];
@@ -216,7 +218,7 @@ const WorkPlan = Html.component({
             ? h.span
                 .class("lf-plan-detail")
                 .children(
-                  progress,
+                  progress && h.bdi.children(progress),
                   progress && detail ? " · " : null,
                   drawInline(h, detail),
                 )
@@ -265,17 +267,16 @@ const WorkPlan = Html.component({
       const list = (lines                                  )               =>
         steps.children(
           lines.map((line) =>
-            ("key" in line ? h.li.key(line.key) : h.li).children(
-              show(line),
-              line.children?.length ? list(line.children) : null,
-            ),
+            h.li
+              .key(line.row.id)
+              .children(show(line), line.children.length ? list(line.children) : null),
           ),
         );
       return body.children(
-        groups.map(({ title, goal, lines }) =>
+        groups.map(({ title, goal, note, lines }) =>
           h.div
             .class("lf-plan-section")
-            .children(title ? heading(title, goal) : null, list(lines)),
+            .children(title ? heading(title, goal, note) : null, list(lines)),
         ),
       );
     }),

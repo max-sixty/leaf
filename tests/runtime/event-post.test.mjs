@@ -23,7 +23,6 @@ const { getService, provideDocumentLayer } =
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 provideDocumentLayer(document, coreServicesLayer);
 const serverClient = getService(ServerClient);
-serverClient.revealLayer();
 
 test("a gesture's post asks to outlive its page unless it is too long to", async () => {
   /** @param {string} text */

@@ -2,8 +2,8 @@
 
 A command that runs Leaf at two versions, such as `stills`, `probe` or `bench`, runs
 `head`, a copy of this working tree as it stands when the command starts, uncommitted
-and untracked files included, and with `--base`, `base`, the merge base with the local
-`main` unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
+and untracked files included, and with `--base`, `base`, the merge base (`merge_base`)
+unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
 is a whole tree of its own, built one way (`new_arm`), so it serves pages and runs the
 preview worker as a checkout does, and an edit made after the head is copied reaches
 neither arm's Leaf. The pages they serve are built by this checkout's tooling from
@@ -89,7 +89,7 @@ HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.2-sol",
     AntigravityHarness.name: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
@@ -98,7 +98,7 @@ MODELS = {
     "journey-session": "claude-sonnet-5-5",
 }
 JUDGE_MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.3-astra",
     AntigravityHarness.name: "gemini-4-neon-high",
 }
@@ -112,6 +112,13 @@ MODEL_PRICES: dict[str, dict[str, float]] = {
         "write_1h": 16.0,
         "read": 0.2,
         "output": 40.0,
+    },
+    "claude-opus-5-6": {
+        "input": 4.0,
+        "write_5m": 5.0,
+        "write_1h": 8.0,
+        "read": 0.2,
+        "output": 20.0,
     },
     "claude-opus-5-5": {
         "input": 4.0,
@@ -329,10 +336,11 @@ def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
 
 
 def merge_base() -> str:
-    """The commit `HEAD` branched from the local `main`: the base a command compares
-    this working tree with unless it is handed another."""
+    """The merge base of `HEAD` and `origin/main`, which a command compares this working
+    tree with unless it is handed another. The local `main` can be behind the commit the
+    branch started from."""
     return subprocess.run(
-        ["git", "-C", ROOT, "merge-base", "HEAD", "main"],
+        ["git", "-C", ROOT, "merge-base", "HEAD", "origin/main"],
         capture_output=True,
         text=True,
         check=True,
@@ -367,7 +375,8 @@ def copy_working(paths: Iterable[str], dest: Path) -> None:
 
 
 def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
-    """Extract the requested paths present at `ref` into an existing destination."""
+    """Extract the requested paths present at `ref` into an existing destination, the
+    ones `.gitattributes` leaves out of an install included."""
     present = subprocess.run(
         ["git", "-C", ROOT, "ls-tree", "--name-only", ref, *paths],
         capture_output=True,
@@ -375,7 +384,9 @@ def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
         check=True,
     ).stdout.split()
     archive = subprocess.run(
-        ["git", "-C", ROOT, "archive", ref, *present],
+        ["git", f"--git-dir={ROOT / '.git'}", "archive", "--worktree-attributes"]
+        + [ref, *present],
+        cwd=dest,
         capture_output=True,
         check=True,
     ).stdout
@@ -462,10 +473,10 @@ def base_option(*, paired: bool = False):
         default="" if paired else None,
         metavar="[REF]",
         callback=named_commit,
-        help="Compare with REF instead of the merge base with main."
+        help="Compare with REF instead of the merge base with origin/main."
         if paired
-        else "Also run the merge base with main, or REF. Without REF, put it after "
-        "any arguments.",
+        else "Also run the merge base with origin/main, or REF. Without REF, put "
+        "it after any arguments.",
     )
 
 
@@ -490,7 +501,10 @@ def new_arm(ref: str | None, scratch: Path, paths: Iterable[str] = (".",)) -> Ar
     """`paths` at `ref`, or as the working tree has them now when `ref` is None,
     built in a directory of their own under `scratch`'s `arms/` (`build_arm`). The
     directory is named at random, so a child reading its plugin's path can't tell
-    which arm it is."""
+    which arm it is.
+
+    A whole tree and its environment take longer to remove than a harness leaves a
+    command it stops (about a second in Claude Code, before SIGKILL)."""
     (scratch / "arms").mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
     return Arm(directory, build_arm(ref, directory, paths=paths))
@@ -511,8 +525,8 @@ def choose_arms(
     arm is a copy of the plugin payload alone, so a child can't read its way to the
     other arm."""
     paths = PAYLOAD if payload else (".",)
-    # Both commits are fixed before either tree is built, so a HEAD or main that
-    # moves during the head's build doesn't move the base.
+    # Both commits are fixed before either tree is built, so a HEAD or origin/main
+    # that moves during the head's build doesn't move the base.
     ref = None if base is None else arm_commit(base or merge_base())
     head = new_arm(None, scratch, paths)
     try:

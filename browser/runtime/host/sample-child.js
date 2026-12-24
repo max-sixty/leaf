@@ -4,8 +4,8 @@
  * (document-root.js), hears what the host sends for as long as it stands: it draws
  * what the host has the page wear, tells the root when the host asks for a window or a
  * block, which the root's head writes, and passes the rest to `hearHost`. `ready`
- * announces the usable, upgraded interface, independently of saved state. Commands
- * that need history wait at their owning child capability. */
+ * announces the usable, upgraded interface. Commands that need the page presented wait
+ * at their owning child capability. */
 import {
   Command,
   Effect,
@@ -317,11 +317,14 @@ if (inSample) {
   // (dom/user-inputs.js, `onUserInput`). A click is input of its own, since by pointer or by
   // Enter or Space it lands after the press that began it.
   const input = (event       ) => {
-    if (!event.isTrusted || event.type === "blur") return;
+    if (event.type === "blur") return;
     sendToHost({ type: "input", detail: { type: event.type } });
   };
   onUserInput(input);
-  window.addEventListener("click", input, { capture: true, passive: true });
+  window.addEventListener("click", (event) => event.isTrusted && input(event), {
+    capture: true,
+    passive: true,
+  });
   registerSampleCommand("restore-current-location", () => {
     if (!currentLocation?.isConnected || !canPlaceFocus()) return false;
     focusDestination(currentLocation, "return");

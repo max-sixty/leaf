@@ -71,6 +71,7 @@ import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
+import { PENDING } from "../../state/thread/identity.js";
 import type { ThreadArrival } from "../document-arrival.js";
 import type { RecordList, ThreadClaim } from "../history.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
@@ -163,7 +164,9 @@ export function createThreadAddress({
   function threadOrError(id: string) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);
-    if (!thread)
+    // Only the page that sent a pending thread knew it by that id. Where its comment came
+    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
+    if (!thread && !id.startsWith(PENDING))
       getService(Errors).raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE

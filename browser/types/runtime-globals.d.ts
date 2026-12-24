@@ -55,6 +55,12 @@ interface Window {
   ) => void;
 }
 
+interface PerformanceResourceTiming {
+  /** How the browser came by the resource, which TypeScript's DOM types leave out:
+   *  "cache" from its own store, "" from the network. */
+  readonly deliveryType?: string;
+}
+
 interface HTMLElement {
   /** The exception behind the first startup fault, kept before modules load. */
   lfStartupException?: { name: string; message: string; stack?: string } | null;

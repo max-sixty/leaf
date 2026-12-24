@@ -37,7 +37,7 @@
  * (`Publications` in `worker/leaf_website/storage.py`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
- * first request after the deploy stops it (`LeafSession` in `index.ts`). The session
+ * first request after the deploy stops it (`VisitorSession` in `index.ts`). The session
  * object answers a store request from a release other than its own code's with 409
  * before reading or writing anything (`pageStore`), so every commit since the object
  * moved to the deployed code was written by the deployed release's image.
@@ -50,8 +50,7 @@
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
  * of the HTTP serializer used by Python or the browser. A saved response keeps the
- * headers Python captured, so it is cached as the live answer would be
- * (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`).
+ * headers Python captured, so it is cached as the live answer would be.
  */
 
 import * as Sse from "effect/encoding/Sse";
@@ -148,6 +147,53 @@ export function prepareStateDelivery(
   state.taken = delivered.getTime() / 1000;
   if (request.headers.get("Leaf-Data-Version") === state.data.version)
     state.data = { version: state.data.version };
+}
+
+/** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
+ * gives it (`src/leaf/serving/http_security.py`). */
+export const CACHE_CONTROL = "private, no-cache";
+
+// How Python opens the element that carries a document's first state answer, and the one
+// after it that holds the author's body (`src/leaf/serving/revision_delivery.py`).
+const FIRST_ANSWER =
+  '<script type="application/json" data-lf-first-answer data-lf-runtime>';
+const AUTHORED_BODY = '<template id="lf-source">';
+
+/** `document` carrying its first state answer as this delivery gives it. Python writes
+ * the answer into the head as it serves or publishes the document: the reading of the
+ * document's revision and the headers its state answer carries, or the fault that
+ * reading met, which goes as it came. `deliver` does to them what this delivery does to
+ * that revision's `api/state` answer, so the tab reads its first answer as that route
+ * would give it (`documentRead` in `runtime/host/state-feed.js`).
+ */
+export async function deliverDocumentAnswer(
+  document: Response,
+  deliver: (headers: Headers, state: ServedState) => void,
+): Promise<Response> {
+  const delivered = (text: string | null) => {
+    const response = new Response(text, document);
+    response.headers.delete("Content-Length");
+    return response;
+  };
+  if (document.body === null) return delivered(null);
+  const html = await document.text();
+  const opening = html.indexOf(FIRST_ANSWER);
+  // A document can carry none, and the author's own markup can hold such an element.
+  if (opening === -1 || opening > html.indexOf(AUTHORED_BODY)) return delivered(html);
+  const start = opening + FIRST_ANSWER.length;
+  const end = html.indexOf("</script>", start);
+  const answer = JSON.parse(html.slice(start, end)) as {
+    status: number;
+    headers: Record<string, string>;
+    body: ServedState;
+  };
+  if (answer.status !== 200) return delivered(html);
+  const headers = new Headers(answer.headers);
+  deliver(headers, answer.body);
+  answer.headers = Object.fromEntries(headers);
+  // As Python's `json_script`: no `<` survives to end the element early.
+  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  return delivered(html.slice(0, start) + json + html.slice(end));
 }
 
 export { default as STORE_FORMAT } from "./store-format.json";
@@ -507,6 +553,11 @@ export class PageStore {
       headers.delete("Content-Length");
       return Response.json(state, { headers });
     }
+    if (headers.get("Content-Type")?.startsWith("text/html"))
+      return deliverDocumentAnswer(new Response(body, { headers }), (answer, state) => {
+        prepareStateDelivery(state, request);
+        answer.set("Leaf-State-Source", "durable");
+      });
     return new Response(body, { headers });
   }
 }

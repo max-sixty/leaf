@@ -83,14 +83,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     )
     page = open_page(browser, url)
     late = workflow_of(open_panel_thread(page, unpicked["id"]), unpicked["id"])
-    expect(late).to_have_text("No agent; saved")
-    expect_preview_words(late, "No agent; saved")
+    expect(late).to_have_text("No agent")
+    expect_preview_words(late, "No agent")
 
     view = open_panel_thread(page, held)
     held_workflow = workflow_of(view, held)
     expect(view.locator(".lf-msg-sending")).to_have_count(1)
     expect(held_workflow).to_be_visible()
-    expect(held_workflow).to_have_text("No agent; saved")
+    expect(held_workflow).to_have_text("No agent")
     beside_the_time = (
         "node => node.parentElement.matches('.lf-msg-meta') "
         "&& node.previousElementSibling.matches('time')"

@@ -8,8 +8,7 @@
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
-   whether the clipboard refused a copy (`menu.ts`).
+   advances); and `unreadSeatAt`, the opening that offers Next unread.
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for the place kept in each list a
@@ -89,7 +88,6 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
-  readonly copyRefused: boolean;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
   readonly entry: PanelEntry | null;
@@ -143,8 +141,7 @@ export type PanelAction =
   | { readonly _tag: "ToggleFoldGroup"; readonly key: string }
   | { readonly _tag: "OfferUnread"; readonly opening: string }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
-  | { readonly _tag: "SetOpenItem"; readonly key: string | null }
-  | { readonly _tag: "RefuseCopy" };
+  | { readonly _tag: "SetOpenItem"; readonly key: string | null };
 
 const EMPTY_TRAIL: readonly PanelRoute[] = Object.freeze([]);
 const EMPTY_UNFOLDED: ReadonlySet<string> = new Set();
@@ -165,7 +162,6 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   under: null,
   left: null,
   openItem: null,
-  copyRefused: false,
   entry: null,
 });
 
@@ -336,8 +332,6 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "on-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
-    case "RefuseCopy":
-      return state.copyRefused ? state : { ...state, copyRefused: true };
   }
 }
 
@@ -629,8 +623,6 @@ export const offerUnread = () =>
   act({ _tag: "OfferUnread", opening: store.peek().opening });
 export const toggleOpenItem = (key: string) => act({ _tag: "ToggleOpenItem", key });
 export const setOpenItem = (key: string | null) => act({ _tag: "SetOpenItem", key });
-/** The clipboard refused a copy, so the menu offers no copy rows from now on. */
-export const refuseCopy = () => act({ _tag: "RefuseCopy" });
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;
@@ -687,17 +679,28 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const held = pageModesStand(get);
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
-  const folded = get(restAtom) === "mark" && bare && !held && !offersWords;
-  const passing =
-    get(passingRest.atom) === "row" &&
-    (anchored || get(chromeRest) !== "row") &&
-    !panelTop(get) &&
-    canClose;
+  const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
+  const folded = restsFolded && bare;
+  const forNow =
+    get(passingRest.atom) === "row" && (anchored || get(chromeRest) !== "row");
+  const passing = forNow && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded &&
       (Boolean(panelTop(get)) || passing || response || (offersWords && canClose))
     : onViewStands(get);
-  return { anchored, response, held, canClose, folded, passing, leafCloses };
+  return {
+    anchored,
+    response,
+    held,
+    canClose,
+    // Whether the panel returns to the Leaf icon once the view over it is put away.
+    restsFolded,
+    folded,
+    // Whether the row stands only until then.
+    goesWithView: forNow && !response,
+    passing,
+    leafCloses,
+  };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

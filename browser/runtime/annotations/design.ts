@@ -33,6 +33,7 @@ import {
 import { Notifications } from "../transport/notifications.js";
 import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
 import type { Box } from "../base/box.js";
 import type { AimPlacement } from "../readings/target-paint.js";
@@ -61,7 +62,7 @@ const designScopes = (on: boolean): readonly KeyScope[] => {
       {
         command: "design.mode.enter",
         title: "design mode",
-        description: "Comment on how the page looks and works",
+        description: "Comment on how the page looks",
         keys: ["l"],
         touch: { words: "Design mode", group: "annotate" },
         does: on ? "unavailable" : "runs",
@@ -80,8 +81,6 @@ const designScopes = (on: boolean): readonly KeyScope[] => {
         {
           command: "design.mode.comment",
           title: "Comment on appearance",
-          description:
-            "Click a widget, control or picture. Text still selects as usual",
           keys: [],
           label: "click",
           does: "browser",
@@ -112,8 +111,7 @@ export const designModeLayer = SetDesignMode.toLayer(
         setDesignMode(on);
         notifications.announce(
           on
-            ? (get) =>
-                `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys(get, [DESIGN_EXIT])}`
+            ? (get) => `Design mode. ${sayKeys(get, [DESIGN_EXIT])}`
             : "Design mode off",
         );
       });
@@ -180,7 +178,7 @@ const legendIds = objectIds();
 const legendFace = Atom.family((target: Element) =>
   Atom.make(() => ({
     key: `@${legendIds(target)}`,
-    for: target.id,
+    for: builtIn(target, "id"),
     name: tagsDeclaring((e) => e.owners).includes(target.tagName.toLowerCase())
       ? null
       : designName(target),

@@ -1,7 +1,6 @@
 """Page claims: which session and harness hold a page, what a claim records, when it
 is active, and the leases and page locks that keep a wait and a claim exclusive."""
 
-import contextlib
 import fcntl
 import json
 import os
@@ -23,6 +22,7 @@ from interact_support import (
     claim_and_wait_command,
     claim_page,
     end_work,
+    fixture_service,
     lock_contention,
     page_state,
     record_claim,
@@ -171,8 +171,8 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     assert claim_record_2["cwd"] == str(work)
     assert presence_model.presence(page_dir, [])["session_cwd"] == str(work)
     # Diagnostic joins survive replacement/ending of the live claim and lifecycle.
+    from leaf.base.event_reader import read_events
     from leaf.commands.tasks import take_in_hand
-    from leaf.log.event_log import read_events
     from leaf.log.observation_log import read_observations
 
     append_carried_log_record(
@@ -835,14 +835,14 @@ def test_second_claim_requires_alongside_and_names_held_pages(
     second = initialized_page(tmp_path / "second", (), reading=False)
     third = initialized_page(tmp_path / "third", (), reading=False)
 
-    started_calls: list[tuple[Path, bool]] = []
+    started_calls: list[Path] = []
 
-    @contextlib.contextmanager
-    def fake_starting(directory, _host, persistent, **_kwargs):
-        started_calls.append((directory.resolve(), persistent))
-        yield hosting_model.PageStart("http://127.0.0.1:1/", None, directory, True)
+    def fake_start(directory, service, _lock):
+        started_calls.append(directory.resolve())
+        fixture_service(directory, 1, service["lifetime"], server_id="")
+        return "http://127.0.0.1:1/"
 
-    monkeypatch.setattr(hosting_model, "_starting_server", fake_starting)
+    monkeypatch.setattr(hosting_model, "_spawn", fake_start)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-one")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     runner = CliRunner()
@@ -878,7 +878,7 @@ def test_second_claim_requires_alongside_and_names_held_pages(
         cli_model.cli, ["server", "start", "--alongside", str(second)]
     )
     assert alongside_start.exit_code == 0, alongside_start.output
-    assert started_calls == [(second.resolve(), True), (second.resolve(), False)]
+    assert started_calls == [second.resolve(), second.resolve()]
 
     # `--alongside` claims the second page on `page claim`.
     claimed_second = runner.invoke(

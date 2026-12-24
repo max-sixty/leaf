@@ -99,12 +99,13 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     const status = panelStatus(get);
     // Over an open view the icon keeps the view's name, since `expanded` says it is open.
     const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
-    const counts = [
-      onUser && `${onUser} waiting on me`,
-      news
-        ? counted(news, "unread thread")
-        : kept && `${counted(kept, "draft")} unsent`,
-    ]
+    // What the icon's dot stands for; its badge already shows what waits on the user.
+    const dot = news
+      ? counted(news, "unread thread")
+      : kept
+        ? `${counted(kept, "draft")} unsent`
+        : "";
+    const counts = [onUser && `${onUser} waiting on me`, dot]
       .filter(Boolean)
       .join(", ");
     return {
@@ -119,7 +120,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
       says:
         folded && passing(get)
           ? null
-          : { name, counts, status: folded ? status.explanationParts : null },
+          : { name, dot, status: folded ? status.explanationParts : null },
     };
   }
   return { marks, press, pressName, face };

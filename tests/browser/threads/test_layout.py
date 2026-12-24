@@ -1578,7 +1578,7 @@ def test_a_carried_card_travels_with_the_pointer_when_turned(browser, serve, tur
 
 def test_a_zoomed_floating_draft_and_sent_comment_fit_a_narrow_window(browser, serve):
     """Under root zoom, the draft and the thread Send opens in the panel keep to a
-    narrow window, and the card the thread moves to in a wide one shows its words."""
+    narrow window, and the card Show on page opens in a wide one shows its words."""
     width = 605
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, width, 898)
@@ -1613,7 +1613,7 @@ def test_a_zoomed_floating_draft_and_sent_comment_fit_a_narrow_window(browser, s
     bounds = view.bounding_box()
     assert 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= width + 0.1, bounds
     resized(page, 1440, 900)
-    rendered(page)
+    page.get_by_role("button", name="Show on page", exact=True).click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
     text = card.locator(".lf-msg-text").first

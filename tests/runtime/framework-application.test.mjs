@@ -21,7 +21,7 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: spec.creates ?? null,
+  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -227,7 +227,7 @@ test("a publication of the page's reach alone moves no semantic reading", () => 
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -395,19 +395,6 @@ test("a publication that moves no widget's part reads no widget again", () => {
   assert.ok(reads > unread);
   assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
   stop();
-});
-
-test("widget actions await a complete reading after loading or failed history", () => {
-  const app = setup();
-  const selected = app.selectWidget(descriptor);
-  for (const phase of ["waiting", "offline", "ready"]) {
-    app.setPhase(phase);
-    assert.equal(
-      registry.get(selected.atom).actions.decide.available,
-      phase === "ready",
-      phase,
-    );
-  }
 });
 
 test("an offline document publishes every host command as unavailable", () => {
@@ -638,7 +625,7 @@ test("accepted reading order includes non-event activity and data taken in order
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -938,7 +925,7 @@ test("semantic readings include visible revision facts but not transport metadat
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -1272,12 +1259,12 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
     revision: 1,
   };
   app.enqueue(comment, "now");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.equal(
     app.peek().effective.thread.collection.threads[0].root.text,
     "Keep this",
   );
-  assert.equal(app.peek().effective.thread.collection.phase, "waiting");
+  assert.equal(app.peek().effective.thread.collection.phase, "offline");
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   const read = state(2);
@@ -1402,7 +1389,7 @@ test("refusal removes a local thread without requiring a saved reading", () => {
   );
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   app.refuse("early");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.deepEqual(app.peek().effective.thread.collection.threads, []);
 });
 
@@ -1545,13 +1532,6 @@ test("a pending gesture leaves questions and On Me as served until the log answe
 
 test("the publisher carries the server's question reading, page questions before thread questions", () => {
   const app = capture();
-  // The authored document names the question, but only the log's reading says whether it
-  // still stands, so neither the wait for that reading nor an offline page lists it.
-  for (const phase of ["waiting", "offline"]) {
-    app.setPhase(phase);
-    assert.deepEqual(app.peek().effective.work.all, []);
-  }
-
   const read = state(2);
   const page = wireQuestion("question", "section", "choice", "lf-choice");
   const threadAsk = {
@@ -2075,59 +2055,4 @@ test("unchanged selection republishes when a move changes its members", () => {
   assert.equal(paints, 3);
   assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
   stop();
-});
-
-test("parent memberships include flat creations until undone", () => {
-  const sow = {
-    unit: "seed",
-    writer: "user",
-    creates: { child: "lf-seedling", words: "label" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const tray = {
-    ...descriptor,
-    id: "tray",
-    tag: "lf-tray",
-    declaration: {
-      verbs: { sow, choose },
-    },
-  };
-  const app = setup(
-    [[tray.id, tray]],
-    [
-      [
-        tray.id,
-        {
-          tag: tray.tag,
-          specs: new Map([
-            ["sow", sow],
-            ["choose", choose],
-          ]),
-          state: {
-            sow: { value: {}, units: {} },
-            choose: { action: null, value: [], detail: { value: [] } },
-          },
-        },
-      ],
-    ],
-  );
-  const selected = app.selectWidget(tray);
-  const created = app.enqueue(
-    {
-      kind: "action",
-      revision: 1,
-      widget: "tray",
-      verb: "sow",
-      detail: { seed: "elm", label: "Elm" },
-      attempt: "sow-elm",
-    },
-    "now",
-  );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
-  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
 });

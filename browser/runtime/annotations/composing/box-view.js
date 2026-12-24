@@ -51,7 +51,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
-import { savedReadingSettled, stepFocus } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -69,7 +69,6 @@ import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 
@@ -79,7 +78,6 @@ import {
   box,
   boxDraftAtom,
   closeOptions,
-  COMMENT_SESSION,
   commentKeys,
   commentSeatAtom,
   draftNow,
@@ -131,37 +129,32 @@ const restFace = (get          ) => {
   };
 };
 // The open box: the draft it writes and what its field says and sends, which the draft's
-// mode decides; the quote the field is described by, quiet where the page shows it; the
-// reactions a live page offers, each pressed where it stands on the target; and the
-// second send an outlet's hold offers, which a suggestion and a drawing's comment hold
-// nothing with (`$events`, comment).
+// mode decides; the quote the field is described by; the reactions a live page offers,
+// each pressed where it stands on the target; and the second send an outlet's hold
+// offers, which a suggestion and a drawing's comment hold nothing with (`$events`,
+// comment).
 const openBox = (get          ) => {
   const { on } = get(box.atom);
   const draft = get(boxDraftAtom);
   if (!on || !draft) return null;
   const { anchor, about, suggest, drawing } = draft;
   const label = anchor ? targetName(get, anchor, about) : "";
-  const placed = pendingPlacement(get);
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label,
     quote,
-    quiet: !quote || (Boolean(placed && placed.status !== "outdated") && !about),
     suggest,
     reactions: offlineInteractive
       ? null
       : {
-          does: !savedReadingSettled(get)
-            ? ("pending"         )
-            : reactionAvailable(get)
-              ? ("runs"         )
-              : ("unavailable"         ),
+          does: reactionAvailable(get) ? ("runs"         ) : ("unavailable"         ),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
           })),
         },
     draft: on.draft,
+    blank: on.blank,
     hint: suggest
       ? "Replacement text"
       : about
@@ -434,7 +427,6 @@ const optionKeys = (h   , reactions                      ) => {
           {
             command: "reaction.open",
             keys: ["e"],
-            description: "On the selection or the focused item",
             title: "reactions",
             does: "runs"         ,
           },
@@ -488,11 +480,10 @@ const optionKeys = (h   , reactions                      ) => {
 // The scope the open list names, where a choice's keys work.
 const CHOICES = "response-choices";
 
-// The comment's field (records/comment-field.js), keyed by the passage's draft, in the
-// comment's editing session: what the draft's mode says and sends, its drawing in its
-// shelf, and Other responses' ⋯ beside its words, which follows whether they stand and
-// stand open. It is the field they hand focus back to (Dialog's `finalFocus`), described
-// by the quote it is about.
+// The comment's field (records/comment-field.js), keyed by the passage's draft: what
+// the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
+// beside its words, which follows whether they stand and stand open. It is the field they
+// hand focus back to (Dialog's `finalFocus`), described by the quote it is about.
 const field = (
   h   ,
   open         ,
@@ -504,7 +495,7 @@ const field = (
     key: open.draft,
     props: {
       draft: open.draft,
-      session: COMMENT_SESSION,
+      blank: { text: "", payload: open.blank },
       // A floating comment box rings its box over it; one in a row or an outlet rings the
       // editor alone (`.lf-response-control`).
       ring: floating ? "over" : "self",
@@ -512,9 +503,7 @@ const field = (
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,
       sends: open.suggest ? "suggest" : "comment",
-      refusesMedia: open.suggest
-        ? "Images can be added to comments, not replacement text"
-        : null,
+      refusesMedia: open.suggest ? "Images can’t go in replacement text" : null,
       alternate: open.alternate,
       drawing,
       marks: {
@@ -629,7 +618,7 @@ export const AnchoredCommentBox = Html.component({
               // `[id]:not(.lf-ui)` of the element rather than of its ancestors.
               h.blockquote
                 .key("quote")
-                .class(open.quiet ? "lf-ui lf-quiet" : "lf-ui")
+                .class("lf-ui")
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),

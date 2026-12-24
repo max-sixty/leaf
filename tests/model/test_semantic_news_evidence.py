@@ -15,11 +15,11 @@ def test_terminal_failure_workflow_names_exact_reply_source(page_dir):
         page_dir,
         {"kind": "comment", "id": "user-input", "author": "user", "text": "A"},
     )
-    failure = thread.post_reply(
+    failure = thread.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent turn ended.",
-        failure="turn_failed",
         attempt="response-attempt",
     )
 

@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
@@ -300,13 +299,8 @@ def mark_point(page, name, index=0):
 
 
 def anchored_comment_box_quote(page):
-    """What the anchored comment box says about its own passage, and whether the user can see it.
-    The node stays in the accessibility tree either way — a painted mark has no exposure,
-    so it is the box's aria description — which is why this asks the class, not the text."""
-    return page.evaluate("""() => {
-        const q = document.getElementById('lf-anchored-comment-box-quote');
-        return {text: q.textContent, shown: !q.classList.contains('lf-quiet')};
-    }""")
+    """The passage the anchored comment box's description names."""
+    return page.locator("#lf-anchored-comment-box-quote").text_content()
 
 
 def mark_shows_beside_anchored_comment_box(page):
@@ -801,9 +795,6 @@ THIN_V2 = THIN_V1.replace(
 # the widget owes the user the text without them.
 SENTENCE = "The version stamp never lands, so migration 0041 replays on every deploy."
 DRAFT_TEXT = "Run the migration before deploying.\nIt is online."
-# A draft reads as a Markdown file, so its source's line break inside the paragraph
-# draws as a space.
-DRAFT_DRAWN = "Run the migration before deploying. It is online."
 DRAFT_EDITED = "Run the migration before deploying. It takes about a minute."
 JOURNEY_SCAFFOLD = leaf_page(
     "journey",
@@ -910,37 +901,6 @@ KEYS_PAGE = leaf_page(
 SMOOTH_LONG_PAGE = LONG_PAGE.replace(
     "</head>", "<style>html { scroll-behavior: smooth; }</style>\n</head>"
 )
-FIRST_PRESENTATION = """
-  window.__lfPresentation = { frames: [], releases: 0 };
-  new MutationObserver((changes) => {
-    window.__lfPresentation.releases += changes.length;
-  }).observe(document, {
-    subtree: true,
-    attributeFilter: ["data-lf-presented"],
-  });
-  const sample = () => {
-    const old = document.querySelector("#sug lf-old");
-    if (old) {
-      const box = old.getBoundingClientRect();
-      window.__lfPresentation.frames.push({
-        upgraded: document.body.hasAttribute("data-lf-upgraded"),
-        authoredPainted: old.checkVisibility({
-          opacityProperty: true,
-          visibilityProperty: true,
-        }),
-        authoredHit: old.contains(document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        )),
-        height: old.getBoundingClientRect().height,
-        startupSheet: getComputedStyle(document.body, "::after").content,
-      });
-    }
-    if (document.body?.dataset.lfPresented === undefined)
-      requestAnimationFrame(sample);
-  };
-  requestAnimationFrame(sample);
-"""
 _CARD = '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>'
 
 
@@ -1047,25 +1007,9 @@ def value_digest(value):
     return hashlib.md5(encoded.encode()).hexdigest()[:16]
 
 
-def patch_value(page_dir, source, datum=None):
-    """What a comment on `datum`, a line or file of the patch `source`, records the
-    patch holds now: the digest of its file's patch, or of the only file's."""
-    path = json.loads(datum)[0] if datum else None
-    value = _source_reading(page_dir, source)["value"]
-    if isinstance(value, dict):
-        [shown] = [
-            [file["patch"], file["before"]] if "before" in file else file["patch"]
-            for file in value["files"]
-            if path in (None, file["path"])
-        ]
-    else:
-        [shown] = [
-            section
-            for section in re.split(r"(?m)^(?=diff --git )", value)
-            if section.startswith("diff --git ")
-            and (path is None or section.split("\n", 1)[0].endswith(f" b/{path}"))
-        ]
-    return value_digest(shown)
+def line_key(path, side, words):
+    """The key of the line of a diff's `path` that alone reads `words` on its `side`."""
+    return json.dumps([path, side, words], separators=(",", ":"), ensure_ascii=False)
 
 
 def data_projection_page(serve):

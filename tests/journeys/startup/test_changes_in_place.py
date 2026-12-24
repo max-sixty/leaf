@@ -171,6 +171,7 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
     (d / "events.jsonl").write_text("")
+    assert revise(d) == 1
     page = open_page(browser, url)
     marked = page.locator("main [data-lf-ins-block]")
     visibility(page, "hidden")
@@ -238,8 +239,9 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
     pane = page.locator("#pane")
     pane.evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
     compare_with(page, 1)
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
+    notes = page.locator('[aria-controls="notes"]')
+    expect(notes).to_have_accessible_description("1 change")
+    expect(page.locator('[aria-controls="others"]')).to_have_accessible_description("")
     rendered(page)
 
     stops = []

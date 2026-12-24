@@ -37,7 +37,7 @@ import { renderingState, observePreparations } from "./runtime/base/rendering.js
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
-import { beginRead } from "./runtime/host/state-feed.js";
+import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { presentationStanding } from "./runtime/state/semantic-state.js";
 import {
   AtomRegistry,
@@ -87,7 +87,6 @@ async function boot() {
   );
   const serverClient = Context.get(coreContext, ServerClient);
   try {
-    const initialStateRead = beginRead(coreContext);
     const initialDocument = captureInitialDocument();
     // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
@@ -222,8 +221,6 @@ async function boot() {
         const retained = retainUserIntent({ available: () => !signal.aborted });
         // A host view never takes focus, but newer child input still supersedes it.
         const intent = restrictUserIntent(retained, retained);
-        // The host's usable interface includes comments while history still loads.
-        // Selecting a saved conversation needs the child's authoritative reading.
         return afterPresentation(async () => {
           if (!intent()) return false;
           if (surface === "panel") {
@@ -268,17 +265,24 @@ async function boot() {
     if (!offlineInteractive) defineLeafIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
-    // within the scope that holds what the application's owners hear, and then starts
-    // the page over what it drew (runtime/page-startup.js).
+    // within the scope that holds what the application's owners hear, once the state
+    // feed has applied the page's first answer, and then starts the page over what it
+    // drew (runtime/page-startup.js).
     await mountDocument(
       rootLayer,
       start,
+      Effect.gen(function* () {
+        const feed = yield* StateFeed;
+        const answer = yield* documentRead;
+        yield* Effect.tryPromise({
+          try: () => feed.startFeed(answer),
+          catch: (error) => error,
+        });
+      }),
       pageStartup({
         app,
         scripts: initialDocument.scripts,
-        initialStateRead,
         bootIntent,
-        layoutRead: annotationRenderer?.syncMarginContentLayout,
       }),
       entryScope,
       memoMap,

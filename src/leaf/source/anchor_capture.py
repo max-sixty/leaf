@@ -26,7 +26,6 @@ several times stands on its element, and the agent may get a note about words th
 places."""
 
 from collections.abc import Callable
-from typing import NamedTuple
 
 from leaf.base.findings import Finding
 from leaf.source.passages import collapse, file_words, page_passages
@@ -130,7 +129,6 @@ def capture_anchor(
     decided=None,
     rewrites=None,
     part: str | None = None,
-    additions: dict | None = None,
     drawn: Callable[[set[str]], dict] | None = None,
 ) -> tuple[dict, Finding | None]:
     """The anchor a target makes, written the way a selection's is, and the note to
@@ -156,14 +154,12 @@ def capture_anchor(
 
     `decided` and `rewrites` make this the reading the user is looking at rather
     than the revision as authored: a slot their decision retired is off the page, and a
-    body their edit rewrote holds their words. `additions` supplies the declared
-    children of events in force, so user-created elements are reachable before
-    an author incorporates them in source."""
+    body their edit rewrote holds their words."""
     if part and not element:
         raise ValueError("--part needs --element to name its visual")
     if part and quote:
         raise ValueError("--part names a visual box; use it without --quote")
-    passages = page_passages(document, registry, decided, rewrites, additions)
+    passages = page_passages(document, registry, decided, rewrites)
     retired, gone = passages.retired, passages.gone
     if element:
         # Against the structure, not the text: an element anchor is the one a click makes
@@ -225,20 +221,11 @@ def capture_anchor(
     )
 
 
-class Drawing(NamedTuple):
-    """What one drawing of a revision read of each visual, by the visual's id, as the
-    render reading keeps it (`render_reading.READING`, `visuals`); None where no
-    browser could draw the page. `when` names the drawing in a message's words, such
-    as "when the page was last checked"."""
-
-    visuals: dict[str, dict] | None
-    when: str
-
-
-def drawn_part(element: str, part: str, drawing: Drawing) -> Finding | None:
-    """What `drawing` says of a thread on `part` in the visual `element`, whose
-    declaration admits the id (`capture_anchor`), as the browser resolves its anchor
-    (`resolveAnchor`): the note to give beside the thread, or None.
+def drawn_part(element: str, part: str, visual: dict | None) -> Finding | None:
+    """What the page's last drawing of the visual `element` (`visual`, as
+    `render_reading.drawn_visuals` keeps it, or None where none read it) says of a
+    thread on `part`, whose declaration admits the id (`capture_anchor`), as the browser
+    resolves its anchor (`resolveAnchor`): the note to give beside the thread, or None.
 
     - The visual drew the part: None.
     - It didn't, and the page puts the thread on the whole visual until the visual
@@ -248,8 +235,7 @@ def drawn_part(element: str, part: str, drawing: Drawing) -> Finding | None:
     - It didn't, and the page would show the thread nowhere: a ValueError naming the
       parts it drew and the way to put the thread on the whole visual, which every
       visual takes, so the agent can always post.
-    - No drawing read the visual: a note saying the part went unchecked."""
-    visual = (drawing.visuals or {}).get(element)
+    - Nothing has drawn the visual: a note saying the part went unchecked."""
     if visual is None:
         return Finding("unchecked-part", values={"element": element, "part": part})
     drew = _drew(visual)
@@ -257,13 +243,7 @@ def drawn_part(element: str, part: str, drawing: Drawing) -> Finding | None:
         return None
     if visual["whole"]:
         return Finding(
-            "part-on-whole",
-            values={
-                "element": element,
-                "part": part,
-                "when": drawing.when,
-                "drew": drew,
-            },
+            "part-on-whole", values={"element": element, "part": part, "drew": drew}
         )
     named = (
         f"it drew {', '.join(drew)}. Name one of those, or leave"
@@ -271,13 +251,13 @@ def drawn_part(element: str, part: str, drawing: Drawing) -> Finding | None:
         else "it drew no part at all. Leave"
     )
     raise ValueError(
-        f"#{element} drew no part {part!r} {drawing.when}; {named} out --part to put "
-        "the thread on the whole visual"
+        f"#{element} drew no part {part!r} when the page was last drawn; {named} out"
+        " --part to put the thread on the whole visual"
     )
 
 
 def _drew(visual: dict) -> list[str]:
-    """The ids of the parts a visual drew, as a drawing read it (`Drawing`)."""
+    """The ids of the parts a visual drew, as a drawing read it."""
     return [drawn["id"] for drawn in visual["parts"]]
 
 
@@ -291,7 +271,7 @@ def _shown_nowhere(part: str, visual: dict) -> bool:
 def undrawn_threads(threads: dict, visuals: dict[str, dict]) -> list[Finding]:
     """A finding for each open thread in `threads` (`events.build_threads`) that
     stands on a part the page shows it nowhere on, as a drawing read the page's
-    `visuals` (`Drawing`): a part its visual didn't draw, where the visual doesn't put
+    `visuals`: a part its visual didn't draw, where the visual doesn't put
     such a thread on the whole visual. `thread create --part` and `thread reply --part`
     refuse such a part (`drawn_part`), while a revision that stops drawing a part can
     leave a thread there, and this tells the agent of each, however it came there. A

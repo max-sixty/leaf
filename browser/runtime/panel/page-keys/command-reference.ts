@@ -301,9 +301,7 @@ const commandItem = (entry: ReferenceEntry, promoted: boolean) =>
 
 // What the meta line says of the row ↑↓ selects. The row already shows its title.
 const selectionMeta = (entry: ReferenceEntry) =>
-  [entry.description || entry.title, entry.steps[0], "⏎ activate"]
-    .filter(Boolean)
-    .join(" · ");
+  [entry.description || entry.title, entry.steps[0]].filter(Boolean).join(" · ");
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
 // what the results show, in order, each row keyed by its command, and the commands among
@@ -385,9 +383,13 @@ function rankCatalog(catalog: ReferenceCatalog, words: string) {
   };
 }
 
+/** Whether the reference finds any of `commands` by `words`. */
+export const referenceFinds = (commands: readonly KeyCommand[], words: string) =>
+  rankCatalog(readingCatalog(commands), words).shown > 0;
+
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line, which says the
-// chosen command, else the notice, else the count.
+// chosen command, else the notice, else how many commands a search shows.
 function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
   const ranked = rankCatalog(catalog, state.query);
   const selected =
@@ -396,10 +398,7 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
     ...ranked,
     metadata: selected
       ? selectionMeta(selected)
-      : (state.notice ??
-        (ranked.query
-          ? `${ranked.shown} of ${ranked.total} commands · ↑↓ choose · ⏎ activate`
-          : `${ranked.total} commands · ↑↓ choose · ⏎ activate`)),
+      : (state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "")),
     selectedCommandId: selected?.id ?? null,
     tabStopCommandId: selected?.id ?? ranked.visibleCommands[0]?.id ?? null,
   };
@@ -543,7 +542,7 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find a key or action…",
+  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening
@@ -1143,7 +1142,6 @@ export const CommandReference = Html.component({
                 .attr("name", "quick-keyboard-shortcuts")
                 .attr("autocomplete", "off")
                 .attr("aria-labelledby", "lf-quick-keyboard-label")
-                .attr("aria-describedby", "lf-quick-keyboard-help")
                 .prop("checked", h.reads.quick)
                 .on("change", ({ checked }) =>
                   CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
@@ -1151,10 +1149,6 @@ export const CommandReference = Html.component({
               h.span
                 .attr("id", "lf-quick-keyboard-label")
                 .children("Quick keyboard shortcuts"),
-              h.small
-                .class("lf-command-reference-help")
-                .attr("id", "lf-quick-keyboard-help")
-                .children("Use letters, numbers and symbols for Leaf actions."),
             ),
             searchFieldView(h, SEARCH, {
               value: model.query,
@@ -1230,7 +1224,7 @@ export const CommandReference = Html.component({
                       .attr("role", "option")
                       .attr("aria-disabled", "true")
                       .attr("hidden", shown.shown !== 0 ? "" : undefined)
-                      .children("No matching commands."),
+                      .children("Nothing matches."),
                   ]),
             }),
           ),

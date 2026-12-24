@@ -26,8 +26,12 @@ be shared.
 
 ## Address and authentication
 
-The URL's key, kept in a browser cookie, covers every page on the machine. Leaf opens no
-public tunnel. A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
+The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
+the URL is the page's own address, which the tab keeps and which opens the page again in
+that browser. The host and port alone open nothing, so a user who sees "Key required"
+needs the page's URL, which `leaf page list` prints. Leaf opens no public tunnel.
+
+A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
 on the address an SSH session arrived at, else on loopback. A name set there or with
 `--host` opens the port on every interface, except that `localhost` or a loopback
 address opens it to no network. An SSH address opens it only on the network the session
@@ -57,14 +61,16 @@ in `~/.config/leaf/config.toml`.
 
 ## Leaf updates
 
-A running server keeps the Leaf it started under until the holding session loads an
-update, the harness updates its copy in place (Codex, Pi, Antigravity), or
-`leaf server start` runs from another Leaf — restarting at the same URL and reloading
-open tabs.
+A running server keeps the Leaf it started under, and goes on taking the user's input,
+until the holding session's next prompt after an update or a `leaf server start` from
+another Leaf restarts it at the same URL and reloads open tabs. In Codex, a prompt does
+that only once the user has trusted the updated hooks. No prompt restarts a page no
+session holds, so run `leaf server start <page>` for a persistent one.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
 turn or write command, keeping its log and source; a read-only command such as `leaf
-page state` doesn't. Leaf won't upgrade a page that another live session holds, that a
+page state` doesn't. A page whose log the new Leaf can't read has to be made again, and
+the refusal says how. Leaf won't upgrade a page that another live session holds, that a
 newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
 recovery command. Run `leaf page check` after an update (with `--render` for page
 widgets) to catch schema or API changes. `page init` also restarts a running server at

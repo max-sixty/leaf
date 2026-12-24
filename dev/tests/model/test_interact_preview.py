@@ -10,16 +10,19 @@ opening a browser.
 import json
 import os
 import shutil
+import socket
 import sys
 from functools import partial
 from pathlib import Path
 
+import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
     record_claim,
+    vendored_at_another_protocol,
     wait_for,
 )
 from model_folds import leaf_page
@@ -693,42 +696,6 @@ def test_an_unrelated_ancestor_layer_does_not_change_an_external_source(tmp_path
     assert preview.media_source(source) == source.parent / "media"
 
 
-def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted(
-    page_dir, monkeypatch
-):
-    from leaf.base import detached
-    from leaf.base.service import page_claim
-    from leaf.pages.hosting import cmd_stop
-
-    owner = preview.PreviewService(page_dir, user=True)
-    sent = detached.socket.socket.sendall
-
-    def accept_then_interrupt(speaker, data):
-        if data == b"\n":
-            assert owner.claim is not None
-            sent(speaker, data)
-            wait_for(
-                lambda: page_claim(page_dir),
-                lambda claim: claim is not None,
-                failure="accepted start did not publish its claim",
-            )
-            raise KeyboardInterrupt
-        return sent(speaker, data)
-
-    monkeypatch.setattr(detached.socket.socket, "sendall", accept_then_interrupt)
-    try:
-        with pytest.raises(KeyboardInterrupt), owner.starting():
-            pass
-        assert owner.claim is not None
-        claim_record = page_claim(page_dir)
-        assert claim_record is not None
-        assert claim_record["acquisition"] == owner.claim["acquisition"]
-        owner.stop()
-        assert not server.running_server(page_dir)
-    finally:
-        cmd_stop(page_dir)
-
-
 def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
     page_dir,
 ):
@@ -737,10 +704,9 @@ def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
     from leaf.pages.hosting import claim_for_harness, cmd_stop
 
-    owner = preview.PreviewService(page_dir, user=True)
+    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     try:
-        with owner.starting():
-            pass
+        owner.start()
         claim_for_harness(page_dir, ClaudeCodeHarness("successor", "Claude"))
         owner.stop()
         held = service.page_claim(page_dir)
@@ -765,11 +731,10 @@ def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):
     from leaf.base.findings import hold, release
     from leaf.pages.hosting import cmd_stop
 
-    owner = preview.PreviewService(page_dir, user=True)
+    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     hold()
     try:
-        with owner.starting() as url:
-            pass
+        url = owner.start()
         reading = json.loads(owner.reading(url))
         assert release() == []
         assert owner.claim is not None
@@ -936,7 +901,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
             {"$captures": {"after": {"file": "code.txt"}}, "notes": "Replacement seed"}
         )
     )
-    service = preview.PreviewService(page, False)
+    service = preview.PreviewService(page, False, ROOT / "bin/leaf", ROOT)
     try:
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
@@ -1071,6 +1036,88 @@ def test_preview_keeps_watching_after_unreadable_inputs(tmp_path, monkeypatch, c
     )
     with pytest.raises(StopIteration):
         preview.serve_preview(source, page, ROOT / "bin/leaf", ROOT, False)
+
+
+def user_preview(tmp_path, monkeypatch, edits):
+    """Serve a small `--user` preview through the input batches `edits(page, source)`
+    yields, and stop it."""
+    source = tmp_path / "reading.html"
+    source.write_text(
+        "<!doctype html><html><head><title>Reading</title></head><body><main>"
+        "<h1>Reading</h1></main></body></html>"
+    )
+    (tmp_path / "layer.json").write_text('["default"]')
+    page = tmp_path / "page"
+    batches = edits(page, source)
+    monkeypatch.setattr(
+        preview, "watch_changes", lambda watched: _ScriptedChanges(batches, watched)
+    )
+    with pytest.raises(StopIteration):
+        preview.serve_preview(source, page, ROOT / "bin/leaf", ROOT, True)
+
+
+def kill_server(page):
+    for child in psutil.Process().children(recursive=True):
+        if "_serve" in child.cmdline() and str(page) in child.cmdline():
+            child.kill()
+            child.wait()
+    assert server.running_server(page) is None
+
+
+def test_a_user_preview_takes_a_page_left_at_an_older_protocol_to_its_own(
+    tmp_path, monkeypatch
+):
+    """An edit to the checkout can move its page protocol while a preview runs. A
+    server that then dies comes back on the page taken to that protocol, rather than
+    being refused for as long as the preview runs."""
+
+    def edits(page, _source):
+        before = server.running_server(page)
+        assert before is not None
+        vendored_at_another_protocol(page)
+        kill_server(page)
+        yield set()
+        after = server.running_server(page)
+        assert after is not None
+        assert after["port"] == before["port"]
+
+    user_preview(tmp_path, monkeypatch, edits)
+
+
+def test_a_refused_user_preview_tries_again_only_after_an_edit(
+    tmp_path, monkeypatch, capsys
+):
+    """A start that was refused is refused again while nothing it reads has changed,
+    so the preview says why once and starts nothing more until an input changes."""
+    from leaf.pages import hosting
+
+    tries = []
+    start = hosting.revive
+
+    def counted(*args, **kwargs):
+        tries.append(args)
+        return start(*args, **kwargs)
+
+    monkeypatch.setattr(hosting, "revive", counted)
+
+    def edits(page, source):
+        running = server.running_server(page)
+        assert running is not None
+        kill_server(page)
+        with socket.socket() as holder:
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            holder.bind(("127.0.0.1", running["port"]))
+            holder.listen()
+            capsys.readouterr()
+            for _ in range(4):
+                yield set()
+            assert len(tries) == 1
+            assert capsys.readouterr().err.count("already in use") == 1
+        source.write_text(source.read_text().replace("</main>", "<p>More</p></main>"))
+        yield {str(source)}
+        assert server.running_server(page) is not None
+
+    user_preview(tmp_path, monkeypatch, edits)
 
 
 def test_per_example_layer_manifest_overrides_directory_manifest_without_hiding_media():

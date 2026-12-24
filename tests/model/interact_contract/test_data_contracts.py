@@ -449,7 +449,7 @@ def test_a_sample_checks_the_messages_it_copies_under_its_own_registry(page_dir)
 
 @pytest.mark.parametrize(
     "publishing",
-    [{"validate_source": True}, {"element": "plan"}],
+    [{}, {"element": "plan"}],
     ids=["check", "move"],
 )
 def test_a_reply_publishing_saved_edits_checks_its_markup_under_their_registry(
@@ -545,7 +545,7 @@ def test_widget_data_inputs_accept_typed_outputs_and_refuse_ambiguous_bindings()
         records = document.lf_elements
         by_id = {rec["attrs"]["id"]: rec for rec in records}
         return widget_errors(records, registry) + reference_errors(
-            records, registry, document.ids, by_id, thread_ids=set()
+            records, registry, document.ids, by_id, thread_ids=set(), task_ids=set()
         )
 
     assert errors('for="feed"') == []
@@ -671,18 +671,18 @@ def test_a_package_reads_another_packages_output_by_the_contracts_name(
 def test_a_board_card_shows_only_a_widget_holding_a_choice(initialized_page, tmp_path):
     """A card's `for` binds the `choice` of the widget it names, so `page check`
     refuses one naming a widget that holds none, such as the question's section, before
-    the board draws it."""
+    the board draws it. A column may name any option by its id."""
     page_dir = initialized_page(tmp_path / "page", ())
 
     def checked(target):
         (page_dir / "index.html").write_text(
             '<!doctype html><html lang="en"><head><title>Plan</title></head><body>'
             '<main><lf-group id="rail-section" label="Keep the rail?">'
-            '<lf-options id="rail"><lf-option id="rail-next" value="next">Next'
+            '<lf-options id="rail"><lf-option id="PAY-142">Next'
             '</lf-option></lf-options></lf-group><lf-board id="plan">'
             '<lf-column id="plan-open" label="Undecided"><lf-card id="plan-rail"'
             f' label="Keep the rail" for="{target}">Keep the rail</lf-card>'
-            '</lf-column><lf-column id="plan-next" label="Next" value="next">'
+            '</lf-column><lf-column id="plan-next" label="Next" value="PAY-142">'
             "</lf-column></lf-board></main></body></html>"
         )
         status, findings = check_findings(page_dir)

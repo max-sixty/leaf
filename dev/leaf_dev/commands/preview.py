@@ -78,7 +78,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -134,9 +133,6 @@ TMP = ROOT / ".tmp"
 SLOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # The idle wake-up at which a preview checks its server and owning session.
 WATCH_INTERVAL_SECS = 2
-# A refused bind is retried without requiring the author to edit the page. Keep
-# starts apart while the port is occupied; repeat diagnostics only when they change.
-REVIVE_INTERVAL_SECS = 1
 
 
 def worker_inputs(runtime: Path) -> list[Path]:
@@ -329,27 +325,36 @@ class PreviewService:
     around a layer change. The two modes are told apart here and nowhere else.
     """
 
-    def __init__(self, page: Path, user: bool, page_options: dict | None = None):
+    def __init__(
+        self,
+        page: Path,
+        user: bool,
+        launcher: Path,
+        runtime: Path,
+        page_options: dict | None = None,
+    ):
         self.page = page
+        self.launcher = launcher
+        self.runtime = runtime
         self.user = user
         self.page_options = page_options
         self.temporary = None
         self.address: dict = {}
-        self.revive_at = 0.0
-        self.revive_refusal: str | None = None
+        # Whether the last try at `serve_again` was refused, until an input changes.
+        self.refused = False
         self.claim: dict | None = None
 
-    @contextlib.contextmanager
-    def starting(self):
-        """Prepare serving; claim the page only when the caller accepts on exit."""
-        from leaf.pages.hosting import claim_and_start
+    def start(self) -> str:
+        """Serve the page, claiming it for a `--user` preview."""
+        from leaf.base.harness import session_harness
+        from leaf.base.service import prepare_claim
+        from leaf.pages.hosting import start_page
 
         if not self.user:
-            yield self._serve_temporary()
-            return
-        with claim_and_start(self.page) as started:
-            self.claim = started.claim
-            yield started.url
+            return self._serve_temporary()
+        if (harness := session_harness()) is not None:
+            self.claim = prepare_claim(harness, self.page)
+        return start_page(self.page, alongside=True, claim=self.claim)
 
     def reading(self, url: str) -> str:
         """Describe the committed service at `url`: a `--user` one as one JSON line,
@@ -363,34 +368,35 @@ class PreviewService:
         return json.dumps(with_held({"url": url} | server_reading(self.page)))
 
     def serve_again(self) -> None:
-        """Put a `--user` service that is down but still wanted back up.
+        """Put a `--user` service that is down but still wanted back up, unless a try
+        since the preview's inputs last changed was refused.
 
-        A revival: it claims nothing, since the claim the first start took is
+        `page init` first takes the page to the checkout's page protocol, which an
+        edit can have moved since this process loaded, and serves a page it changes. It
+        runs through the launcher, so it speaks the protocol the server will.
+
+        The start is a revival: it claims nothing, since the claim the first start took is
         still this session's and taking it again would reopen a turn the Stop hook
         closed, and it starts only a service still enabled, so a stop that lands
-        first is kept. A refused start is retried on later watcher polls; the same
-        refusal is printed once while it stands."""
-        from leaf.base.detached import StartRefused
+        first is kept."""
         from leaf.base.harness import claim_harness
-        from leaf.pages.hosting import start_server
+        from leaf.base.refusals import Refused
+        from leaf.pages.hosting import revive
 
-        if time.monotonic() < self.revive_at:
+        if self.refused:
             return
         try:
-            start_server(
-                self.page,
-                revive=True,
-                harness=claim_harness(self.claim) if self.claim else None,
+            leaf(self.launcher, self.runtime, "page", "init", str(self.page))
+            if not self.running:
+                revive(self.page, claim_harness(self.claim))
+        except (LeafFailed, Refused) as error:
+            self.refused = True
+            print(
+                f"The preview's server is down: {error}. It is tried again after the "
+                "next edit; restart this preview to try sooner.",
+                file=sys.stderr,
+                flush=True,
             )
-        except StartRefused as error:
-            refusal = str(error)
-            if refusal != self.revive_refusal:
-                print(refusal, file=sys.stderr, flush=True)
-            self.revive_refusal = refusal
-            self.revive_at = time.monotonic() + REVIVE_INTERVAL_SECS
-        else:
-            self.revive_refusal = None
-            self.revive_at = 0.0
 
     @contextlib.contextmanager
     def replacing(self, initializing: bool):
@@ -409,10 +415,8 @@ class PreviewService:
             from leaf.pages.hosting import restarting_server
 
             with (
-                serving_locked(self.page),
-                restarting_server(
-                    self.page, claim_harness(self.claim) if self.claim else None
-                ),
+                serving_locked(self.page) as lock,
+                restarting_server(self.page, claim_harness(self.claim), lock=lock),
             ):
                 yield
             return
@@ -444,15 +448,22 @@ class PreviewService:
 
     def stop(self) -> None:
         """Stop serving and withdraw this preview's acquisition, keeping successors."""
-        from leaf.pages.hosting import cmd_stop
-        from leaf.records.transaction import ClaimTransition, restore_page_claim
+        from leaf.base.claims import claim_path, remove_claim
+        from leaf.base.leases import serving_locked
+        from leaf.base.service import page_claim, same_claim
+        from leaf.pages.hosting import end_server
+        from leaf.records.transaction import PageTransaction
 
-        if self.user:
-            cmd_stop(self.page, owner=self.claim)
-            if self.claim is not None:
-                restore_page_claim(self.page, ClaimTransition(None, self.claim, {}))
-        else:
+        if not self.user:
             self._close_temporary()
+            return
+        with serving_locked(self.page):
+            # None too where the stop interrupted a start that had yet to publish it.
+            held = page_claim(self.page)
+            if held is None or same_claim(held, self.claim):
+                end_server(self.page, stopping=True)
+                with PageTransaction(self.page):
+                    remove_claim(claim_path(self.page))
 
     @property
     def running(self) -> bool:
@@ -471,7 +482,7 @@ class PreviewService:
 
         A `--user` service still enabled but down is not ended. That is a server
         that died, or one `page init` restarted but could not start again (the
-        recorded port was taken), and the watcher tries it again."""
+        recorded port was taken), and the watcher tries it again (`serve_again`)."""
         from leaf.base.server import read_service
         from leaf.base.service import claim_is_active, page_claim, same_claim
 
@@ -871,7 +882,7 @@ def serve_preview(
             }
         prepared_page = None
         if resumed:
-            service = PreviewService(page, user, page_options=page_options)
+            service = PreviewService(page, user, launcher, runtime, page_options)
             refresh_preview(source, page, launcher, runtime, state, service)
         else:
             # The fixture owner builds all versions, seed history, data and media
@@ -889,7 +900,7 @@ def serve_preview(
                 )
                 mark_preview(source, staged, runtime, user, state["authored"])
                 staged.rename(page)
-            service = PreviewService(page, user, page_options=page_options)
+            service = PreviewService(page, user, launcher, runtime, page_options)
         record_run_context(
             page,
             purpose="user-review" if user else "author-preview",
@@ -900,8 +911,7 @@ def serve_preview(
         # same write, so a reader of the log who waits for the URL meets it too.
         hold()
         try:
-            with service.starting() as url:
-                pass
+            url = service.start()
             roots = source_roots(source, runtime)
             watched = watch_paths(source, runtime, roots)
             changes = watch_changes(watched)
@@ -952,6 +962,7 @@ def serve_preview(
                         continue
                     if not reported & current.paths:
                         continue
+            service.refused = False
             try:
                 changed = worker_identity(runtime) != loaded
             except OSError as error:
@@ -986,7 +997,7 @@ def serve_preview(
             watched = rebuilt
             if service.user and not service.running:
                 # A server that died, or that `page init` could not start again,
-                # which said why. The next watcher poll is another try.
+                # which said why.
                 service.serve_again()
             if refreshed and service.running:
                 print(f"Updated {source.stem}", flush=True)

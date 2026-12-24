@@ -23,7 +23,6 @@ from interact_support import (
 from model_folds import leaf_page
 
 from leaf.base import claims as claims_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
@@ -33,6 +32,7 @@ from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
 from leaf.commands import hooks as hooks_model
+from leaf.commands import reconnect as reconnect_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
 from leaf.pages import hosting as hosting_model
@@ -41,6 +41,7 @@ from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.drafts import DRAFTS, no_drafts
+from leaf.serving.http import page_endpoint
 from leaf.source.file_bindings import BINDINGS, bind_file, bound_paths, unbind_file
 
 
@@ -153,9 +154,18 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     claimed, monkeypatch, capsys, protocol
 ):
     """The next prompt of a session whose claim an update left at another shape takes
-    the page back and hands over what the user wrote since. Where the update moved the
-    page protocol too, the prompt names the one command that does both."""
-    serving(claimed, 1)
+    the page back and hands over what the user wrote since, renewing the page where the
+    update moved the page protocol too."""
+    activate_source(claimed)
+    fixture_service(claimed, 1)
+    started = []
+    monkeypatch.setattr(
+        hosting_model,
+        "revive",
+        lambda page_dir, *_, **_options: started.append(
+            event_contracts_model.write_refusal(page_dir)
+        ),
+    )
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -165,9 +175,7 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
 
     run_hook(monkeypatch, "UserPromptSubmit")
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    if protocol == "older":
-        assert f"`leaf page claim {claimed}`" in context["additionalContext"]
-        return
+    assert started == [None]
     [batch] = inlined(context["additionalContext"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
     assert transaction_model.held_pages("s1") == [claimed]
@@ -191,18 +199,19 @@ def test_a_page_taken_while_a_prompt_starts_it_stays_taken(
     claimed, monkeypatch, capsys, shape
 ):
     """A session that takes the page once another's prompt has set out to serve it
-    again, and before that start has the page's lock, keeps it."""
+    again, and before that claim has the page's lock, keeps it."""
     fixture_service(claimed, 1, "session")
     if shape == "another":
         claim_at_another_shape(claimed, monkeypatch)
-    renew = vendoring_model.renew_for_serve
+    prepare = reconnect_model.prepare_claim
 
-    def taken_after(page_dir, *args, **kwargs):
-        renew(page_dir, *args, **kwargs)
+    def taken_after(harness, page_dir, directory):
+        claim = prepare(harness, page_dir, directory)
         record_claim(page_dir, id="other")
         serving(page_dir, 1)
+        return claim
 
-    monkeypatch.setattr(vendoring_model, "renew_for_serve", taken_after)
+    monkeypatch.setattr(reconnect_model, "prepare_claim", taken_after)
     run_hook(monkeypatch, "UserPromptSubmit")
     assert "another session has taken the page" in capsys.readouterr().out
     assert service_model.held_elsewhere(claimed, None) == "session other"
@@ -290,33 +299,6 @@ def test_a_wait_for_no_session_takes_no_input_from_a_page_held_at_another_shape(
     assert f"leaf server start {page_dir}` in an agent session" in printed.err
 
 
-def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
-    page_dir, monkeypatch
-):
-    """A takeover that fails after publishing, as a Codex start whose offer fails
-    does, puts back the claim of another shape it removed, so the session holding
-    the page under another Leaf keeps it."""
-    payload = claims_model.claim_path(page_dir)
-    other = another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
-    held = other.read_bytes()
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-
-    harness = harness_model.session_harness()
-    assert harness is not None
-    with (
-        leases_model.serving_locked(page_dir),
-        transaction_model.PageTransaction(page_dir) as page,
-    ):
-        transition = page.take_claim(harness)
-    assert not other.exists()
-    transaction_model.restore_page_claim(page_dir, transition)
-
-    assert other.read_bytes() == held
-    assert service_model.page_claim(page_dir) is None
-    assert service_model.held_elsewhere(page_dir, None)
-
-
 @pytest.mark.parametrize("command", ["start", "run"])
 def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
     page_dir, monkeypatch, command
@@ -335,13 +317,12 @@ def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     def serve(directory, *_args, **_kwargs):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", serve)
-    monkeypatch.setattr(hosting_model, "cmd_serve", serve)
+    monkeypatch.setattr(hosting_model, "run_page", serve)
     runner = CliRunner()
 
     refused = runner.invoke(cli, ["server", command, str(page_dir)])
@@ -400,10 +381,9 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     runner = CliRunner()
 
     def checked_start(directory, host, persistent, **_options):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", checked_start)
 
@@ -443,10 +423,9 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     def checked_start(directory, host, persistent, **_options):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", checked_start)
 

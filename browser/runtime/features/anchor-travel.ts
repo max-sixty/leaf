@@ -80,7 +80,7 @@ import {
 import { placeHolder, showsContents } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { isElement, renderedParent } from "../lib/shadow-tree.js";
+import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/current-target.js";
@@ -125,7 +125,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
-import { reportTravel } from "../records/thread/destination.js";
+import { leaveCard, reportTravel } from "../records/thread/destination.js";
 import type {
   ThreadCardOpen,
   ThreadPart,
@@ -137,6 +137,7 @@ import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
 import { readAtom } from "../base/state-atom.js";
+import { inlineStyle } from "../lib/keeps.js";
 
 // An earlier visible element in the same tree pointing at `target` through
 // `aria-details` (a source line above its docked note, or prose above a footnote).
@@ -144,10 +145,11 @@ import { readAtom } from "../base/state-atom.js";
 // relation there when shelving runtime notes beside an authored `aria-details`,
 // leaving the content attribute empty.
 function detailSubject(target: Element): Element | null {
-  if (!target.id) return null;
+  const id = builtIn(target, "id");
+  if (!id) return null;
   const root = target.getRootNode();
   if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
-  const selector = `[aria-details~="${CSS.escape(target.id)}"], [aria-details=""]`;
+  const selector = `[aria-details~="${CSS.escape(id)}"], [aria-details=""]`;
   return (
     [...root.querySelectorAll(selector)].find(
       (el) =>
@@ -218,14 +220,14 @@ const skippableBox = (at: Element | Range) => {
 // it is read; two frames later the browser has found it in view, and it is released.
 function drawForLanding(box: Element) {
   if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
-  drawnForLanding.set(box, box.style.getPropertyValue("content-visibility"));
-  box.style.setProperty("content-visibility", "visible");
+  drawnForLanding.set(box, inlineStyle(box).getPropertyValue("content-visibility"));
+  inlineStyle(box).setProperty("content-visibility", "visible");
   nextFrame(() =>
     nextFrame(() => {
       const before = drawnForLanding.get(box);
       drawnForLanding.delete(box);
-      if (before) box.style.setProperty("content-visibility", before);
-      else box.style.removeProperty("content-visibility");
+      if (before) inlineStyle(box).setProperty("content-visibility", before);
+      else inlineStyle(box).removeProperty("content-visibility");
     }),
   );
 }
@@ -267,12 +269,11 @@ export function scrollToElement(
   return ready;
 }
 
-export function scrollToRange(where: Range) {
+export function scrollToRange(where: Range, intent = retainUserIntent()) {
   if (!placeHolder(where)) return undefined;
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
-  const intent = retainUserIntent();
   const { ready, pending } = reveal(
     isElement(start) ? start : renderedParent(start),
     intent,
@@ -287,9 +288,9 @@ export function scrollToRange(where: Range) {
 
 // A passage is scrolled to where its words start (readings/passage-geometry.js,
 // `passageStart`): a search's match, the comment box brought back to its passage.
-export function scrollToPassage(segments: readonly Segment[]) {
+export function scrollToPassage(segments: readonly Segment[], intent?: UserIntent) {
   const start = passageStart(segments);
-  return start.length ? scrollToRange(rangeOf(start)) : undefined;
+  return start.length ? scrollToRange(rangeOf(start), intent) : undefined;
 }
 
 /** What a surface floating over the page does as an arrival lands under it: puts
@@ -466,10 +467,13 @@ export const navigations = Effect.gen(function* () {
       if (returning === intent) reportTravel((returning = null));
     }
   };
-  // Whether a navigation to the thread `id` names may still land the user there itself.
-  const travellingTo = (id: string) =>
+  // Whether a navigation, to the thread `id` names where given, may still land the user
+  // itself.
+  const travellingTo = (id?: string) =>
     Boolean(
-      latest?.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id) &&
+      latest &&
+      (id === undefined ||
+        latest.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id)) &&
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );
@@ -489,7 +493,8 @@ function createAnchorTravel({
   notifications: NotificationsService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
-  // A navigation to a place that is no thread's, whose steps are `work`.
+  // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
+  // thread open beside a passage it hid (records/thread/destination.js, `leaveCard`).
   const travelTo = <A>(
     retained: UserIntent,
     work: (mayArrive: UserIntent) => Promise<A>,
@@ -497,10 +502,24 @@ function createAnchorTravel({
   ) => {
     const { intent, run } = navigate(retained, null);
     return run(
-      Effect.promise(() => work(intent)),
+      Effect.tap(
+        Effect.promise(() => work(intent)),
+        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+          leaveCard((atom) => registry.get(atom)),
+        ),
+      ),
       superseded,
     );
   };
+
+  // A step of the page's search to a match out of sight, which can stand in a tab that
+  // hides the passage of the thread the user is leaving. It adds no history entry.
+  const showMatch = (segments: readonly Segment[]) =>
+    travelTo(
+      retainUserIntent(),
+      async (mayArrive) => scrollToPassage(segments, mayArrive),
+      undefined,
+    );
 
   // A remembered passage carries semantic words, never retained DOM endpoints.
   // Resolve on each side of reveal/focus so a revision cannot leave stale nodes in
@@ -925,6 +944,7 @@ function createAnchorTravel({
         false,
       ),
     arriveEditor,
+    showMatch,
     restoreSelection,
     followFragment,
     returnToFragment,

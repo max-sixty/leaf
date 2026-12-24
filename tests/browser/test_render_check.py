@@ -47,6 +47,8 @@ from render_cases_widgets import (
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     TOKEN,
     _traffic,
@@ -55,6 +57,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    holding,
     leaf_page,
     left_alone,
     live_counts,
@@ -1410,21 +1413,23 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
 def test_shadow_stage_withholds_package_transitions_until_presentation(
     browser, serve, tmp_path
 ):
-    """The shared shadow stage suppresses a package transition during arrival."""
+    """The shared shadow stage suppresses a package transition during arrival: while
+    another widget's module holds the page unpresented, and until it presents."""
     theme = tmp_path / "transition-theme"
     theme.mkdir()
     (theme / "widget-shadow.css").write_text(
         ":host(lf-staged) details { transition: color 60s linear; }\n"
     )
     page = browser.new_page()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    module = []
+    page.route(HELD_WIDGET_MODULE, lambda route: module.append(route))
     page.goto(
         serve(
             leaf_page(
                 "Staged disclosure",
                 '<h1 id="t">Staged disclosure</h1><lf-staged id="staged"><details>'
-                "<summary>More</summary><p>Held words.</p></details></lf-staged>",
+                "<summary>More</summary><p>Held words.</p></details></lf-staged>"
+                + HELD_WIDGET,
             ),
             packages=(*EXAMPLE_PACKAGES, "./transition-theme"),
             layer_registry={
@@ -1442,15 +1447,18 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
         ),
         wait_until="load",
     )
-    render_probes_model.wait_for_probe(page, "upgraded")
-    assert held, "the state read completed before the shadow guard was observed"
+    holding(page, module, 1, "the held widget's module")
+    page.wait_for_function(
+        "() => document.querySelector('#staged')?.shadowRoot?.querySelector('details')"
+    )
     assert page.locator("body").get_attribute("data-lf-presented") is None
     transition = """() => getComputedStyle(document.querySelector("#staged")
           .shadowRoot.querySelector("details")).transitionProperty"""
     assert page.evaluate(transition) == "none"
 
-    held.pop().continue_()
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in module:
+        route.continue_()
     wait_until_ready(page)
     assert page.evaluate(transition) == "color"
 

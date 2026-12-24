@@ -772,24 +772,27 @@ def on_agent_plan(page: Page) -> None:
     """On the agent's tab, headed by the agent's plan: one step done with what its end
     said, one under way with its running line, one waiting on the user, one ahead."""
     served = served_page.get()
-    made = served.leaf(
-        "task",
-        "plan",
-        str(served.directory),
-        "--text",
-        '[{"depth": 0, "title": "Ship the resend"},'
-        ' {"depth": 1, "task": "Reproduce the stall"},'
-        ' {"depth": 1, "task": "Patch the retry loop"},'
-        ' {"depth": 1, "item": "widget:off-release"},'
-        ' {"depth": 1, "task": "Write the release note"}]',
+
+    def opened(*args: str) -> str:
+        made = served.leaf(args[0], "create", str(served.directory), *args[1:])
+        return json.loads(made.stdout.strip().splitlines()[-1])["id"]
+
+    goal = opened("task", "page", "--title", "Ship the resend")
+    under = ("--parent", goal)
+    reproduce = opened("task", "page", "--title", "Reproduce the stall", *under)
+    patch = opened("task", "page", "--title", "Patch the retry loop", *under)
+    opened(
+        *("thread", "--title", "Release window", "--question", *under),
+        *("--text", "Can the resend ship on Friday?"),
     )
-    _, reproduce, patch, _, _ = json.loads(made.stdout.strip().splitlines()[-1])[
-        "steps"
-    ]
+    opened(
+        *("task", "page", "--title", "Write the release note", "--status", "later"),
+        *under,
+    )
     as_agent(
         "task",
         "status",
-        reproduce["item"],
+        reproduce,
         "done",
         "--text",
         "Reproduced in tests/test_resend.py",
@@ -797,7 +800,7 @@ def on_agent_plan(page: Page) -> None:
     as_agent(
         "task",
         "status",
-        patch["item"],
+        patch,
         "running",
         "--text",
         "Backing off the resend on a stalled socket",
@@ -1482,8 +1485,8 @@ def proxy_gloss(page: Page) -> None:
 
 
 def option_empty(page: Page) -> None:
-    """An option list's empty one-line add field, focused."""
-    field = page.locator(".lf-another leaf-text").first
+    """The empty field under a question's options, focused."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     expect(field).to_be_focused()
@@ -1968,7 +1971,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
+        page.locator("#comparison-policy-current .lf-key-badge[data-lf-key-face]")
     ).to_have_count(1)
 
 
@@ -2051,13 +2054,13 @@ def on_me_choice_answered(page: Page) -> None:
 
 
 def on_me_long_answer_held(page: Page) -> None:
-    """A card's answer too long for its line, held to one line beside its Undo."""
+    """A card's answer too long for a phone's line, held to one line beside its Undo."""
     on_me(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:release-query-playground"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:cu-nextest-choice"]'
     )
     card.scroll_into_view_if_needed()
-    card.locator(".lf-fp-commit").click()
+    card.locator(".lf-fp-answer", has_text="Ask Tomasz").click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
@@ -2259,7 +2262,7 @@ def call_tree(page: Page) -> None:
     page.get_by_role("tab", name="CallDiff", exact=True).click()
     widget = page.locator("#pr-call-diagram")
     widget.scroll_into_view_if_needed()
-    widget.locator(".lf-call-root-location a").first.focus()
+    widget.get_by_role("link").first.focus()
 
 
 def diagram_flow(page: Page) -> None:
@@ -2298,22 +2301,16 @@ def toc_map_search(page: Page) -> None:
 
 
 def tabs_side_search(page: Page) -> None:
-    """Page search over a grouped side-list tab queue, badging matching and active
+    """Page search over a grouped side-list tab queue, marking matching and active
     tabs beside their On Me indicators."""
     search_for(page, "alert")
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def parts_search(page: Page) -> None:
-    """Page search over a multi-part document, badging matching parts and nested tabs."""
+    """Page search over a multi-part document, marking matching parts and nested tabs."""
     search_for(page, "check")
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def accepted_page_search(page: Page) -> None:
@@ -2792,8 +2789,8 @@ def card_reply_error(page: Page) -> None:
 
 
 def option_long(page: Page) -> None:
-    """An option list's added option, typed long enough to wrap beside its Add press."""
-    field = page.locator(".lf-another leaf-text").first
+    """An answer in the user's own words, typed long enough to wrap beside its Send."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     page.keyboard.insert_text(
@@ -2804,22 +2801,22 @@ def option_long(page: Page) -> None:
     )
 
 
-def option_added(page: Page) -> None:
-    """A row of cards laid across, under the option the user added to it from words
-    long enough to wrap."""
+def option_own_words(page: Page) -> None:
+    """A row of cards laid across, over an answer in the user's own words, long enough to
+    wrap."""
     option_long(page)
     page.keyboard.press("Enter")
-    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]")).to_have_count(1)
     settle(page)
 
 
-def option_add_hover(page: Page) -> None:
-    """A compact alternative's Add face beside its one-line draft, under a resting
+def option_send_hover(page: Page) -> None:
+    """The Send beside a one-line answer under a question's options, under a resting
     pointer whose preview names the press and its key."""
-    form = page.locator("#bg-choice .lf-another")
-    form.locator("leaf-text").click()
+    cell = page.locator("#bg-choice .lf-options-write")
+    cell.locator("leaf-text").click()
     page.keyboard.insert_text("Keep the current behavior")
-    form.get_by_role("button", name="Add and select option", exact=True).hover()
+    cell.locator(".lf-compose-submit").hover()
     rest_past_dwell(page)
 
 
@@ -3852,6 +3849,14 @@ def playground_instruction(page: Page) -> None:
     page.mouse.move(0, 0)
 
 
+def playground_sent(page: Page) -> None:
+    """A playground's form sent, its button and instruction in the look of a choice."""
+    page.get_by_role("button", name="Build query").click()
+    expect(page.locator("lf-playground")).to_have_attribute(
+        "data-lf-playground-chosen", re.compile(".")
+    )
+
+
 def playground_tall_stage(page: Page) -> None:
     """The last alert's last choice, pressed far down a stage taller than the window."""
     choice = page.locator("#alert-board label:has(> input[type=radio])").last
@@ -3992,16 +3997,29 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
-def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
+def fleet_row(
+    origin,
+    key,
+    title,
+    agent,
+    on_user,
+    unread,
+    *,
+    session=None,
+    name=None,
+    **activity,
+) -> dict:
     """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
-    the news stream sends it, framed as a blank document (`serve_fleet_listing`)."""
+    the news stream sends it, framed as a blank document (`serve_fleet_listing`). The
+    page is its own session's unless `session` names one, which `name` names."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
-        "claim_session": f"session-{key}",
-        "session_cwd": f"/Users/max/workspace/aviary.{key}",
+        "claim_session": session or f"session-{key}",
+        "session_name": name,
+        "session_cwd": f"/Users/max/workspace/aviary.{session or key}",
         "agent": agent,
         "activity": {
             "presence": "here",
@@ -4057,8 +4075,11 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
+    # A row for each page, and one more for each session holding several.
+    held = [row["claim_session"] for row in pages]
+    sessions = {session for session in held if held.count(session) > 1}
     rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)")
-    expect(rows).to_have_count(len(pages))
+    expect(rows).to_have_count(len(pages) + len(sessions))
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -4147,8 +4168,9 @@ def fleet_requests(page: Page) -> None:
 
 
 def fleet_row_popover(page: Page) -> None:
-    """A Fleet row's `···` popover, open on what waits on the user in its page and on
-    the row's own actions: Park, End session and Open tab."""
+    """A Fleet row's `···` popover for a session holding one page, open on what waits
+    on the user in its page and on the row's own actions: Park, End session and Open
+    tab."""
     fleet_row_marks(page)
     title = "Cut the importer over"
     # The row shows its `···` to a pointer over it.
@@ -4159,6 +4181,14 @@ def fleet_row_popover(page: Page) -> None:
         page.get_by_role("dialog", name=f"Details and actions for {title}")
     ).to_be_visible()
     settle(page)
+
+
+def fleet_row_tooltip(page: Page) -> None:
+    """The tooltip of the middle of three Fleet rows, as the pointer rests on it, with
+    the rows above and below it."""
+    fleet_row_marks(page)
+    page.locator(".lf-fleet-row", has_text="Cut the importer over").hover()
+    rest_past_dwell(page)
 
 
 def fleet_composer_picture(page: Page) -> None:
@@ -4178,16 +4208,22 @@ def fleet_composer_picture(page: Page) -> None:
 
 
 def fleet_agent_order(page: Page) -> None:
-    """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
-    the user answers above the one whose agent works with a question waiting and the
-    one with only unread threads, each group in the agent's rank, and each row in Needs
-    attention with the agent's reason as its second line; below them, one working with
-    nothing waiting."""
+    """Fleet's rail ordered by its agent (`fleet.data.json`): a session idle until the
+    user answers above one whose agent works on one of its two pages, each page with a
+    question, and one with only unread threads, each group in the agent's rank, and each
+    session in Needs attention with the agent's reason as its second line, the one with
+    two pages over a one-line row for each; below them, one working with nothing
+    waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
+    importer = {"session": "importer", "name": "Importer release"}
     pages = [
-        fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
-        fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
+        fleet_row(
+            origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
+        ),
+        fleet_row(
+            origin, "schema", "Schema review", "Claude", 1, 0, **importer, **working
+        ),
         fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="idle"),
         fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
         fleet_row(
@@ -4197,17 +4233,37 @@ def fleet_agent_order(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_session_menu(page: Page) -> None:
+    """The `···` of a Fleet session holding two pages, open on its Park and on its End
+    session, which says how many pages it takes."""
+    fleet_agent_order(page)
+    row = page.locator('lf-fleet [data-lf-row="session"]').first
+    if not row.is_visible():
+        # A phone folds the sidebar behind the shown page's title.
+        page.locator(".lf-fleet-ribbon-trigger").click()
+    row.hover()
+    row.get_by_role("button", name="Details and actions for Importer release").click()
+    expect(
+        page.get_by_role("dialog", name="Details and actions for Importer release")
+    ).to_be_visible()
+    settle(page)
+
+
 def fleet_sessions(page: Page) -> None:
     """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
-    sessions `fleet.data.json` lists that no row names as its page's session, each with
-    its Ask for a page, and the first one asked."""
+    sessions `fleet.data.json` lists that no row names as its page's session, each as a
+    session's row with nothing beneath, and the first one asked for a page from its
+    `···`."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
     if not group.is_visible():
         # A phone folds the sidebar behind the shown page's title.
         page.locator(".lf-fleet-ribbon-trigger").click()
     group.click()
-    page.locator(".lf-fleet-ask-btn").first.click()
+    first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first
+    first.hover()
+    first.get_by_role("button", name=re.compile(r"^Details and actions for")).click()
+    page.get_by_role("button", name="Ask for a page").click()
     settle(page)
 
 
@@ -4241,7 +4297,14 @@ STATES = (
         fleet_row_popover,
         region=".lf-fleet-popover:visible",
     ),
+    State("fleet-row-tooltip", "fleet", fleet_row_tooltip, region="lf-fleet"),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State(
+        "fleet-session-menu",
+        "fleet",
+        fleet_session_menu,
+        region=".lf-fleet-popover:visible",
+    ),
     State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(
         "fleet-composer-picture",
@@ -4747,6 +4810,7 @@ STATES = (
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
+    State("playground-sent", "release-query", playground_sent),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
         "playground-short-window", "release-query", page_end, window=Window((844, 390))
@@ -5091,7 +5155,9 @@ STATES = (
     State(
         "plan-panel-dictating", "review-a-plan", panel_dictating, region=".lf-fp-row"
     ),
-    State("plan-option-empty", "review-a-plan", option_empty, region=".lf-another"),
+    State(
+        "plan-option-empty", "review-a-plan", option_empty, region=".lf-options-write"
+    ),
     State(
         "proxy-note-own-annotations",
         "page-annotations",
@@ -5171,14 +5237,17 @@ STATES = (
     ),
     State("alert-queue-tally", "alert-review", tally_after_an_answer),
     State(
-        "option-add-hover",
+        "option-send-hover",
         "feature-gallery",
-        option_add_hover,
+        option_send_hover,
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
     State(
-        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+        "alert-option-own-words",
+        "alert-review",
+        option_own_words,
+        region="#ar-canary-choice",
     ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
@@ -5307,7 +5376,12 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
-    State("explorer-answer-held", "release-query", on_me_long_answer_held),
+    State(
+        "on-me-answer-held",
+        "catch-up",
+        on_me_long_answer_held,
+        window=WINDOWS["phone"],
+    ),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

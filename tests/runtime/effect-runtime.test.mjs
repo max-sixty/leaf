@@ -386,16 +386,12 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
 });
 
 test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {
-  applicationState.setReach({ reach: "unreachable" });
-  t.after(() => applicationState.setReach({ reach: "waiting" }));
   let notifications = 0;
   const stop = documentRuntime.registry.subscribe(statusEntryAtom, () => {
     notifications += 1;
   });
   t.after(stop);
 
-  const initial = documentRuntime.registry.get(statusEntryAtom);
-  assert.ok(initial !== null);
   await getService(ServerClock).tickClock(() => {});
   await getService(ServerClock).tickClock(() => {});
   assert.equal(notifications, 0);

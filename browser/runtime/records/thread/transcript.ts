@@ -127,6 +127,7 @@ import {
 } from "./message-edit.js";
 import { CommentField, SeatedSend } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
+import { SESSION } from "../editor-sessions.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -509,6 +510,8 @@ const ThreadMessagePropsSchema = Schema.Struct({
   ),
   commands: MessageCommandsSchema,
   delegatedFocus: Schema.optional(Schema.Boolean),
+  // Whether the surface is giving the thread up, so a rewrite goes on in another view.
+  leaving: Schema.optional(Schema.Boolean),
 });
 export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
@@ -688,8 +691,8 @@ const paletteOf = (surface: string) => `lf-reactions-${surface}`;
 // pointer; double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT`
 // opens a rewrite; `beforematch` opens a closed fold;
 // first mount tints an arriving turn; mount and updates claim a released open rewrite
-// (such as when a margin card holding changed words closes); unmount releases ownership
-// for another mounted view or the next view.
+// (such as when a margin card holding changed words closes); unmounting, or the surface
+// starting to leave, releases ownership for another mounted view or the next view.
 const MessageNode = Mount.makeStream(
   "ThreadMessage.node",
   {
@@ -795,6 +798,7 @@ const MessageNode = Mount.makeStream(
               unnamed = nameMessage(node, next.id, next.scope);
             }
             ({ id, surface, editable, summary } = next);
+            if (!editable) releaseRewrite(id, surface);
             if (
               next.editable &&
               next.released &&
@@ -989,6 +993,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
+          .attr(SESSION, rewriteContext(message.id))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -1119,7 +1124,6 @@ const reactKeys = (
                   command: "reaction.open",
                   keys: ["e"],
                   title: "reactions",
-                  description: "On the agent's latest reply",
                   does: "runs",
                 },
               ],
@@ -1353,11 +1357,12 @@ const ThreadMessageNoDeps = Html.component({
   },
   view: (h, model) => {
     const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
-    const editing = message.editable && h.reads.rewrite?.owner === model.surface;
+    const { owner, left } = h.reads.rewrite ?? {};
+    const editing = message.editable && model.surface === (owner ?? left);
     // The rewrite's words: its draft's, emptied ones too, else the message's own.
     const drafted = h.reads.rewriteDraft;
     const rewriteWords = drafted && !drafted.sending ? drafted.text : message.body.text;
-    const released = h.reads.rewrite?.owner === null;
+    const released = owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
       !editing && message.body.authored
@@ -1391,13 +1396,7 @@ const ThreadMessageNoDeps = Html.component({
               .attr("title", editedWords(message.edited))
               .children("edited")
           : null,
-        kept
-          ? h.span
-              .key("kept")
-              .class("lf-msg-kept")
-              .attr("title", "The edit is kept; open it to save or discard")
-              .children("unsaved edit")
-          : null,
+        kept ? h.span.key("kept").class("lf-msg-kept").children("unsaved edit") : null,
       ]),
       message.unread
         ? h.span
@@ -1557,7 +1556,7 @@ const ThreadMessageNoDeps = Html.component({
           id: message.id,
           scope: copying?.scope ?? "",
           surface: model.surface,
-          editable: message.editable,
+          editable: message.editable && !h.props.leaving,
           released,
           entering: model.entering !== null,
           summary: place.summary,
@@ -1605,6 +1604,8 @@ const ThreadMessagesPropsSchema = Schema.Struct({
     Schema.Struct({ scope: Schema.String, of: Schema.String, at: Schema.String }),
   ),
   commands: TranscriptCommandsSchema,
+  // As a message's.
+  leaving: Schema.optional(Schema.Boolean),
 });
 export type TranscriptProps = (typeof ThreadMessagesPropsSchema)["Type"];
 
@@ -1868,6 +1869,7 @@ export const ThreadMessages = Html.component({
             keys: null,
             commands,
             delegatedFocus: surface === "margin",
+            leaving: h.props.leaving,
           },
           onEmit: {
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),

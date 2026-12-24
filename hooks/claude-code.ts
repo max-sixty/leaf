@@ -37,8 +37,8 @@
  * `hooks.json` has command hooks for the ones it would need, the starts after a
  * compaction and at a resume. An organization can also refuse the module whole (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and a `leaf` command that takes a page
- * tells the agent to wait for input itself (`ClaudeCodeHarness.hooks_silent`).
+ * (`announce`), is missing: the watch stands down, and the page's server messages the idle
+ * session, naming the command that hands the input over (`wake.input_line`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.

@@ -13,7 +13,7 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header id="top">
-        <hgroup>
+        <hgroup id="leaf-page-website">
           <p>how it works</p>
           <h1>The leaf.page website</h1>
         </hgroup>
@@ -70,8 +70,9 @@ sequenceDiagram
           <details id="edge-identity-details">
             <summary>Session identity cookie and 12-digit support reference</summary>
             <p id="edge-identity">
-              The first HTML response sets an HTTP-only session cookie holding a random
-              128-bit id (no expiry date). The 12-digit session reference copied by
+              The first HTML response sets an HTTP-only cookie holding a random 128-bit
+              id, which ends with the browser session until the visitor has a copy of a
+              page. The 12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>
@@ -150,7 +151,10 @@ sequenceDiagram
             <p id="sessions-container">
               The first mutation sets a cookie marking only that page active for the
               current page protocol and store format; other pages stay on their
-              published edge state until mutated. The container runs
+              published edge state until mutated. Those cookies and the visitor’s id end
+              seven days after their last visit to any page they changed, and the
+              Durable Object deletes the copy within two hours of that. The container
+              runs
               <code>leaf_website</code> over the same HTTP routes and event admission as
               local Leaf, restoring each saved private page before appending to its
               <code>events.jsonl</code>.

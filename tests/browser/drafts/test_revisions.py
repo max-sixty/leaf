@@ -3,17 +3,21 @@ focus and session, and the revision a draft aims at."""
 
 import pytest
 from in_page import drafts_revisions, tab_drafts, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import append_carried_log_record, append_command, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
 from render_harness import (
     REPLY_HOST_PAGE,
+    close_panel_menu,
     consume_browser_errors,
     holding,
+    http_error_console,
+    latest_press,
     leaf_page,
     open_latest,
     open_page,
+    open_threads,
     panel_field,
     press_draft_control,
     refuse,
@@ -254,7 +258,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
         page.locator('#draft-root [data-lf-draft-action="edit"]').click()
         editor = page.locator("#draft-root leaf-text")
     elif kind == "option":
-        editor = page.locator("#options-root .lf-another leaf-text")
+        editor = page.locator("#options-root .lf-options-write leaf-text")
     else:
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
@@ -527,7 +531,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     words = "Keep this actual editing session through the executable replacement."
     write(editor, words)
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -568,7 +572,7 @@ def test_in_place_revision_restores_the_current_generated_editor(browser, serve,
         _seat, editor = open_seat_box(page, "#seat-root")
         revised = original.replace("What should we do?", "What should we do next?")
     else:
-        editor = page.locator("#options-root .lf-another leaf-text")
+        editor = page.locator("#options-root .lf-options-write leaf-text")
         revised = original.replace("Initial choice", "A revised initial choice")
     write(editor, "An unsent edit keeps its exact selection.")
     editor.evaluate("el=>el.setSelectionRange(4,9,'backward')")
@@ -975,3 +979,85 @@ def test_what_arrives_mid_word_leaves_the_comment_box_as_the_user_has_it(
     stamp_page(serve.page_dir, source, "Put a paragraph above the passage")
     expect(page.locator("#above")).to_be_visible()
     undisturbed()
+
+
+CREW = """<section id="crew"><h2>Crew</h2>
+<lf-draft id="crew-note"><pre>Two on deck.</pre></lf-draft></section>"""
+CREW_PAGE = leaf_page("Crew", f'<h1>Crew list</h1><p id="lede">Four boats.</p>{CREW}')
+
+
+def drop_crew_while_editing(page, serve, words, revision):
+    """Type `words` in the crew's draft, and open the version without its section."""
+    page.locator("#crew-note").hover()
+    press_draft_control(page, "edit", "crew-note")
+    write(page.locator("#crew-note leaf-text"), words)
+    round_trip(page)
+    (serve.page_dir / "index.html").write_text(CREW_PAGE.replace(CREW, ""))
+    latest_press(page).click()
+    wait_for_revision(page, revision)
+    consume_browser_errors(page, {"code": "words-left-screen", "words": words})
+    open_threads(page)
+    listed = page.locator(".lf-fp-draft")
+    expect(listed).to_have_count(1)
+    expect(listed).to_contain_text(words)
+    return listed
+
+
+def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
+    browser, serve
+):
+    """The user opens a version without the section whose draft they are editing. Their
+    words are under Drafts until the section comes back, and its editor opens on them;
+    saving or discarding them there leaves none under Drafts."""
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    editor = page.locator("#crew-note leaf-text")
+    for revision, words, ending in (
+        (2, "Three on deck in winter.", "save"),
+        (4, "Nobody on deck at all.", "cancel"),
+    ):
+        listed = drop_crew_while_editing(page, serve, words, revision)
+        expect(listed).to_contain_text("Not on the page")
+
+        (serve.page_dir / "index.html").write_text(CREW_PAGE)
+        wait_for_revision(page, revision + 1)
+        expect(editor).to_have_js_property("value", words)
+        expect(listed).to_have_count(0)
+        press_draft_control(page, ending, "crew-note")
+        expect(editor).to_have_count(0)
+        open_threads(page)
+        expect(listed).to_have_count(0)
+        close_panel_menu(page)
+    expect(page.locator("#crew-note")).to_contain_text("Three on deck in winter.")
+
+
+def test_a_press_on_an_edit_whose_section_is_gone_puts_it_in_the_page_comment(
+    browser, serve
+):
+    """Pressed under Drafts, the words move to the page's comment box, to read or copy."""
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    listed = drop_crew_while_editing(page, serve, "Four on deck.", 2)
+    listed.click()
+    expect(panel_field(page)).to_have_js_property("value", "Four on deck.")
+
+
+def test_words_saved_into_a_section_that_has_gone_stay_the_users(browser, serve):
+    """The agent's version without the section arrives as the user writes there, and they
+    save. The page says the save didn't take, keeps their words in the editor, and once
+    they open the new version has them under Drafts."""
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    page.locator("#crew-note").hover()
+    press_draft_control(page, "edit", "crew-note")
+    editor = page.locator("#crew-note leaf-text")
+    write(editor, "Four on deck.")
+    round_trip(page)
+    (serve.page_dir / "index.html").write_text(CREW_PAGE.replace(CREW, ""))
+    expect(latest_press(page)).to_be_visible()
+    editor.press("ControlOrMeta+Enter")
+    expect(page.locator("#crew-note")).to_contain_text("Not saved; edit kept")
+    expect(editor).to_have_js_property("value", "Four on deck.")
+    consume_browser_errors(page, http_error_console(400))
+
+    latest_press(page).click()
+    wait_for_revision(page, 2)
+    open_threads(page)
+    expect(page.locator(".lf-fp-draft")).to_contain_text("Four on deck.")

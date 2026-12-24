@@ -18,6 +18,7 @@ import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    fixture_service,
     record_claim,
     serving,
     wait_for,
@@ -27,7 +28,6 @@ from leaf.agents import wake as wake_model
 from leaf.agents.inference import antigravity as antigravity_inference
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import dispatch as inference_dispatch
-from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
@@ -161,7 +161,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
 
 def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
     """A delivery exceeding Antigravity's 48 KiB step cap falls back to a pointer
-    referencing the frozen delivery file rather than being silently truncated."""
+    that `leaf delivery read` reads rather than being silently truncated."""
     page_dir, sid = agy_claimed
     sessions_model.close_session_turn(sid)
     append_carried_log_record(
@@ -273,11 +273,10 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
     assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
 
 
-def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
+def test_antigravity_live_turn_and_session_name(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
-    keeps a per-conversation Connect `not_found` 404 from blacklisting the
-    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
+    and `session_name()`, and caches multiple sessions per `REGISTRY_READ_S` bucket.
+    A conversation it doesn't have, or a CLI without the service, gives neither."""
     sid = "agy-live-1"
     sid_other = "agy-live-2"
     sid_missing = "agy-missing-1"
@@ -341,14 +340,8 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
-    # A per-conversation Connect `not_found` 404 returns None without blacklisting
-    # the Desktop App LS address for other conversations.
     assert missing_harness.session_name() is None
-    assert ("127.0.0.1:58802", os.getpid()) not in (
-        antigravity_model._antigravity_no_conversation_service
-    )
 
     turn = harness.live_turn()
     assert turn == {"state": "busy", "since": "2026-11-28T10:00:00Z"}
@@ -363,16 +356,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert turn2 == {"state": "idle", "since": "2026-11-28T10:05:00Z"}
     assert harness.session_name() == "Fallback summary title"
 
-    # CLI 404 negative cache: second call skips opener.open completely.
     sid_cli = "agy-cli-404"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_cli, "antigravity"),
         {"address": "127.0.0.1:59999", "token": "tok", "pid": os.getpid()},
     )
-    attempts = []
 
     def fail_404(req, timeout=None):
-        attempts.append(req.full_url)
         raise urllib.error.HTTPError(
             req.full_url, 404, "Not Found", Message(), io.BytesIO()
         )
@@ -385,7 +375,6 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() is None
-    assert len(attempts) == 1
 
 
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
@@ -571,7 +560,6 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     monkeypatch.setattr(
         antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
     monkeypatch.setattr(
         antigravity_model,
         "_fetch_antigravity_conversation",
@@ -943,17 +931,11 @@ def test_framed_loopback_cookie_headers(page_dir):
     assert "SameSite=Lax" in ep_remote._delivery_headers()["Set-Cookie"]
 
 
-def test_antigravity_in_place_install_provenance_and_loaded_copy(
-    page_dir, tmp_path, monkeypatch, installed_copy
-):
+def test_antigravity_in_place_install_provenance(page_dir, tmp_path, monkeypatch):
     """Antigravity installs without `.git` into a fixed `plugins/leaf` directory
     and updates it in place. `payload_provenance` dates it by `installed` without
-    inventing `commit: "leaf"`, `other_serving_leaf` distinguishes copies at the
-    same path by `installed`, and `LoadedCopy` watches `PLUGIN_ROOT`'s directory
-    identity so running page servers follow atomic directory replacements (while
-    Claude Code GC removing `.venv` inside a non-git copy does not false-trigger)."""
-    import shutil
-
+    inventing `commit: "leaf"`, and `other_serving_leaf` distinguishes copies at the
+    same path by `installed`."""
     from leaf.base import server as server_model
     from leaf.records.authored_checks.source import source_advice
     from leaf.records.revisioning import activate_source
@@ -1001,34 +983,6 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     ]
     assert len(notes) == 1
     assert "(installed 2026-11-28T10:00:00-08:00)" in str(notes[0])
-
-    # 3. `LoadedCopy` detects atomic directory replacement in place.
-    installed_copy(plugin)
-    copy = loaded_copy_model.LoadedCopy()
-    assert copy.replaced() is False
-
-    # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
-    replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
-    (replacement / ".antigravity-plugin").mkdir(parents=True)
-    (replacement / ".antigravity-plugin" / "plugin.json").write_text(
-        '{"name":"leaf"}\n'
-    )
-    backup = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.old"
-    plugin.rename(backup)
-    replacement.rename(plugin)
-    shutil.rmtree(backup)
-
-    assert copy.replaced() is True
-
-    # 4. Removing `.venv` inside a non-git copy (Claude Code GC) does not trigger `replaced`.
-    claude_copy = (
-        tmp_path / ".claude" / "plugins" / "cache" / "leaf" / "leaf" / "97f3316d7084"
-    )
-    (claude_copy / ".venv").mkdir(parents=True)
-    installed_copy(claude_copy)
-    cc_copy = loaded_copy_model.LoadedCopy()
-    shutil.rmtree(claude_copy / ".venv")
-    assert cc_copy.replaced() is False
 
 
 def test_antigravity_failed_nudge_logs_and_backs_off(
@@ -1235,6 +1189,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
+    fixture_service(page_dir, 4321)
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()
     antigravity_model.ANTIGRAVITY_APP.write(
@@ -1332,7 +1287,6 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
     def register(name: str, sid: str, address: str, pid: int = live_pid):
         page = tmp_path / name
@@ -1397,126 +1351,3 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
     #    while their process lives.
     assert service_model.claim_is_active(service_model.page_claim(cli_page))
     assert service_model.claim_is_active(service_model.page_claim(flaky_page))
-
-
-def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
-    agy_claimed, tmp_path, monkeypatch
-):
-    """When `vendoring.follow_copy` hits an unreadable page held by an idle
-    Antigravity session, `wake.queue_waking` nudges it directly with the queued
-    notice (reading only session and claim files) and clears the queue."""
-    from interact_support import HELD_LEASES, vendored_at_another_protocol
-
-    from leaf.agents import agent_queue as agent_queue_model
-    from leaf.base import leases as leases_model
-    from leaf.log import event_log as event_log_model
-    from leaf.pages import vendoring as vendoring_model
-
-    page_dir, sid = agy_claimed
-    # The fixture's fake server lease has no process watching `service.json`, so
-    # release it once `follow_copy`'s restart stops that server.
-    monkeypatch.setattr(
-        hosting_model.time,
-        "sleep",
-        lambda _seconds: (
-            leases_model.release_lease(HELD_LEASES.pop()) if HELD_LEASES else None
-        ),
-    )
-    fake_exe = tmp_path / "language_server"
-    fake_exe.write_text("#!/bin/sh\nexit 0\n")
-    fake_exe.chmod(0o755)
-    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
-        state_model.session_file(sid, "antigravity"),
-        {
-            "address": "127.0.0.1:58803",
-            "token": "tok",
-            "pid": os.getpid(),
-            "exe": str(fake_exe),
-        },
-    )
-    sessions_model.record_hook_seen(sid)
-    event_log_model.append_event(
-        page_dir,
-        {"kind": "unknown_past_kind", "author": "page", "attention": False},
-    )
-    vendored_at_another_protocol(page_dir)
-    sessions_model.close_session_turn(sid)
-
-    sent = []
-
-    def ok_popen(cmd, **kw):
-        sent.append(cmd)
-        return SimpleNamespace()
-
-    monkeypatch.setattr(subprocess, "Popen", ok_popen)
-    vendoring_model.follow_copy(page_dir, "fixture-server")
-
-    assert len(sent) == 1
-    assert sent[0][1:6] == ["agentapi", "send-message", "--title", "Leaf: notice", sid]
-    assert sent[0][6].startswith("leaf wake: ")
-    assert "unknown_past_kind" in sent[0][6]
-    assert agent_queue_model.waking(sid) == []
-
-
-def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
-    agy_claimed, monkeypatch, capsys
-):
-    """A waking line queued mid-turn waits until `Stop` closes the turn and
-    `wake_session` nudges it. `wake_queued` skips when a live watch holds the
-    session lease, when the session was already woken for the same turn
-    ending, or when `Harness.input_wakes` is false."""
-    from leaf.agents import agent_queue as agent_queue_model
-    from leaf.base import leases as leases_model
-
-    page_dir, sid = agy_claimed
-    nudged = []
-    can_wake = [True]
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "input_wakes",
-        lambda self: can_wake[0],
-    )
-    monkeypatch.setattr(
-        antigravity_model.AntigravityHarness,
-        "nudge",
-        lambda self, line, **kw: nudged.append((kw["title"], line())) or True,
-    )
-
-    # Mid-turn: `queue_waking` holds off; `Stop` closes the turn and wakes via `wake_session`.
-    notice = f"{page_dir}: server stays stopped"
-    assert wake_model.queue_waking(sid, [notice]) is False
-    assert nudged == []
-    hooks_model.cmd_hook(
-        "antigravity",
-        {
-            "hookEventName": "Stop",
-            "conversationId": sid,
-            "terminationReason": "NO_TOOL_CALL",
-        },
-    )
-    capsys.readouterr()
-    assert nudged == [("Leaf: notice", f"leaf wake: {notice}")]
-    assert agent_queue_model.waking(sid) == []
-
-    # Live watch lease suppresses `queue_waking`.
-    lease_path = leases_model.waiter_lease_path(None, sid)
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease is not None
-    try:
-        assert wake_model.queue_waking(sid, [notice]) is False
-        assert agent_queue_model.waking(sid) == [notice]
-    finally:
-        leases_model.release_lease(lease)
-
-    # `input_wakes() == False` leaves lines queued without dropping them.
-    can_wake[0] = False
-    assert wake_model.wake_queued(sid) is False
-    assert agent_queue_model.waking(sid) == [notice]
-    can_wake[0] = True
-
-    # A session already woken for this turn ending lets the incoming turn's prompt
-    # hook carry the queued line instead of double-nudging.
-    wake_model.note_woken(sid)
-    assert wake_model.wake_queued(sid) is False
-    assert agent_queue_model.waking(sid) == [notice]

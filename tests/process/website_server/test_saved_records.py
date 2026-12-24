@@ -29,11 +29,13 @@ from interact_support import (
     stamp_version,
 )
 
-from leaf.base.files import revision_path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file
+from leaf.source.revision_artifact import revision_path
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import page_layer
 from leaf_website import server as website_server
@@ -232,19 +234,20 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
 ):
     from leaf.pages import page_snapshot
 
-    activation = website_server.activate_source(page_dir)
+    activation = revisioning.activate_source(page_dir)
     assert activation.error is None
     revision = activation.revision
     assert not any(event["kind"] == "version" for event in read_events(page_dir))
     assert revision is not None
-    marker = revision_path(page_dir, revision)
-    os.utime(marker, (1_700_000_000, 1_700_000_000))
+    # A restored container writes the page's files again.
+    os.utime(revision_path(page_dir, revision), (1_700_000_000, 1_700_000_000))
     captured_at = "2030-01-01T00:00:00+00:00"
     monkeypatch.setattr(page_snapshot, "now_iso", lambda: captured_at)
     live = website_server.PageStateService(page_dir).page_state()
     public = website_server.initial_state(page_dir, "release")
     expected = live["active"]["activated_at"]
-    assert expected == "2023-11-14T22:13:20+00:00"
+    [activated] = read_events(page_dir)
+    assert expected == activated["ts"]
     assert public["active"]["activated_at"] == expected
     candidate = page_snapshot.capture_page_snapshot(
         page_dir,
@@ -371,7 +374,7 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    assert website_server.activate_source(private).error is None
+    assert revisioning.activate_source(private).error is None
     service = website_server.PageStateService(private)
     held = tail.answer(service.page_state(), None, private)["browser"]["basis"]["key"]
     with durable_page_store() as (store_url, stored):
@@ -386,8 +389,8 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     page_dir, tmp_path, monkeypatch
 ):
     """A comment on a published revision—or a private revision that edits only
-    its document—saves its document, not the revision's runtime/layer resources:
-    the release publishes that execution at the edge, so the saved document names
+    its document—saves its document, which carries the visitor's comment in its state
+    answer, not the revision's runtime/layer resources: the release publishes that execution at the edge, so the saved document names
     it there and reloads load those scripts from the edge without waking the
     container or duplicating them in durable storage."""
     from leaf_website.storage import restore
@@ -400,7 +403,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/example"]
-    page["revisions"] = [revision_path(private, 1).stem]
+    page["revisions"] = [revision_name(private, 1)]
     page["layer"] = page_layer(private, 1)["identity"]
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
@@ -429,9 +432,19 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         revised_publication = stored["publications"][-1]
     response = publication["responses"][""]
     document = b"".join(stored["blobs"][digest] for digest in response["chunks"])
-    published = f"{page['assets']}/revisions/{revision_path(private, 1).stem}"
+    published = f"{page['assets']}/revisions/{revision_name(private, 1)}"
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in document
-    assert not any(path.startswith("revisions/") for path in publication["responses"])
+    names = [f"revisions/{revision_name(private, number)}.html" for number in (1, 2)]
+
+    def saved_revisions(publication):
+        return [path for path in publication["responses"] if "revisions/" in path]
+
+    assert saved_revisions(publication) == names[:1]
+    saved = b"".join(
+        stored["blobs"][digest]
+        for digest in publication["responses"][names[0]]["chunks"]
+    )
+    assert b"Saved beside the published revision" in saved
     assert "Leaf-Body-SHA256" not in response["headers"]
 
     revised_document = b"".join(
@@ -439,12 +452,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         for digest in revised_publication["responses"][""]["chunks"]
     )
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in revised_document
-    revision_paths = [
-        path
-        for path in revised_publication["responses"]
-        if path.startswith("revisions/")
-    ]
-    assert revision_paths == [f"revisions/{revision_path(private, 2).name}"]
+    assert saved_revisions(revised_publication) == names
 
 
 @pytest.mark.parametrize("layers", ["AB", "ABC", "ABA"])
@@ -477,7 +485,7 @@ def test_a_saved_page_loads_the_layer_its_document_names(
             manifest["release"] = release
             manifest["pages"]["/example"].update(
                 assets=f"/_leaf-release/{release}/example",
-                revisions=[revision_path(page, 1).stem],
+                revisions=[revision_name(page, 1)],
                 layer=page_layer(page, 1)["identity"],
             )
             path.write_text(json.dumps(manifest))
@@ -950,11 +958,11 @@ def test_a_read_shows_a_visitors_comment_only_once_the_page_store_holds_it(
 def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     page_dir, tmp_path, monkeypatch
 ):
-    """The agent undoes an edit while a publication checks the edit. That publication
-    holds what it checked, so the next settle publishes the page again, though the
-    page is back as the publication before left it, and though a tab's read activates
-    the page again while the publication uploads (`storage.Publications`)."""
-    from leaf.records import revisioning
+    """The agent undoes an edit while a publication checks the edit in the page's
+    transaction, as it does where the page moved during each check ahead of it. That
+    publication holds what it checked, so the next settle publishes the page again,
+    though the page is back as the publication before left it, and though a tab's read
+    activates the page again while the publication uploads (`storage.Publications`)."""
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -984,6 +992,7 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         settle(publications, private)
         os.replace(source, aside)
         source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
+        monkeypatch.setattr(revisioning, "check_ahead", lambda page: None)
         monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
         monkeypatch.setattr(storage, "_store", read_while_uploaded)
         settle(publications, private)

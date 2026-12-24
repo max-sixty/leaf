@@ -9,6 +9,7 @@ from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import line_key
 from render_harness import (
     consume_browser_errors,
     holding,
@@ -163,10 +164,12 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
         anchored=[("far", "Far thread.")],
     )
     page = open_page(browser, url)
-    datum = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    datum = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(datum).to_be_in_viewport()
     page.locator("h1").click()
-    render_diff_controls.go_to_datum_before_landing(page, '["app.py","new",1]')
+    render_diff_controls.go_to_datum_before_landing(
+        page, line_key("app.py", "new", "new")
+    )
     page.keyboard.press("t")
     arrival = render_diff_controls.datum_arrival.wait(page)
     assert arrival.json_value() == "arrived"
@@ -247,19 +250,11 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     expect(item).to_have_attribute("aria-selected", "true")
     expect(first_item).not_to_have_attribute("aria-selected", "true")
 
-    # An explicit URL fragment for another file still overrides the tab's kept active
-    # file on reload, opening a file that booted `hidden="until-found"`.
-    # Redirect the reload itself. replaceState starts a same-document trip to
-    # the other file, so the outgoing page can pick it before the reload.
+    # A link to another file, opened in this tab from elsewhere, overrides the active file
+    # the tab kept, opening a file that booted `hidden="until-found"`.
     document = page.url.split("#")[0]
-    page.route(
-        document,
-        lambda route: route.fulfill(
-            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
-        ),
-        times=1,
-    )
-    page.reload()
+    page.goto("about:blank")
+    page.goto(document + '#patch:["app.py","file"]')
     wait_until_ready(page)
     expect(first).to_be_visible()
     expect(picked).to_be_hidden()
@@ -1004,7 +999,12 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tenant-scoped key computed once before the loop looks right.",
-            "anchor": {"element": "patch", "datum": '["uploader.py","new",4]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key(
+                    "uploader.py", "new", '    key = f"upload:{job.tenant_id}:{job.id}"'
+                ),
+            },
         },
     )
     reply = (
@@ -1123,7 +1123,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     search.fill("no-such-file")
     expect(tree.get_by_role("treeitem")).to_have_count(0)
-    expect(tree).to_contain_text("No matching files.")
+    expect(tree).to_contain_text("Nothing matches.")
     search.fill("")
     expect(row).to_be_visible()
     search.fill("main")

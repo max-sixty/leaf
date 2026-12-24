@@ -162,7 +162,6 @@ function advance(
 
 
 
-
 /** The state the server serves (`served_state/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
@@ -463,12 +462,10 @@ const shownView = (served                        )                  =>
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. Flat creates
- * supply additional members to their creator without becoming widget owners. */
+ * position fold supplies current parentage for declared descendants. */
 function currentWidgetRelations(
   descriptors                                 ,
   widgets                                   ,
-  desired                                              ,
 ) {
   const parents = new Map(
     [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
@@ -507,9 +504,6 @@ function currentWidgetRelations(
         break;
       }
     }
-    for (const { e, unit, spec } of desired.values())
-      if (spec.creates && named.has(e.widget) && !descriptors.has(unit))
-        members(e.widget, attr).push(unit);
     for (const owner of named) members(owner, attr).sort();
   }
   return { parents, memberships };
@@ -684,7 +678,7 @@ const widgetParts = (root              ) => ({
   widgets: root.effective.widgets,
   memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
-  ready: root.phase === "ready",
+  ready: root.effective.phase === "ready",
   index: widgetIndex(root),
 });
 
@@ -767,7 +761,6 @@ export function createSemanticApplication({
 
 
 
-
   const inputs             = {
     document: {
       revision: null,
@@ -779,8 +772,7 @@ export function createSemanticApplication({
     unresolved: [],
     settled: [],
     markingRead: [],
-    reach: { reach: "waiting" },
-    phase: "waiting",
+    reach: { reach: "unreachable" },
     hostAvailable: true,
   };
   const initial = {
@@ -807,7 +799,6 @@ export function createSemanticApplication({
     settled,
     markingRead,
     reach,
-    phase,
     hostAvailable,
   }            ) {
     const events = state?.events ?? [];
@@ -859,7 +850,8 @@ export function createSemanticApplication({
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The questions need the log to say which
     // of them the page still holds, so their inventory waits for that reading.
-    const ready = phase === "ready";
+    const ready = state !== null;
+    const phase = ready ? "ready" : "offline";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
       ({ event, thread, pendingName, localId, timestamp })                  =>
@@ -880,11 +872,7 @@ export function createSemanticApplication({
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(
-      document.descriptors,
-      widgets,
-      projection.desired,
-    );
+    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,
@@ -1044,6 +1032,7 @@ export function createSemanticApplication({
       ),
     };
     return {
+      phase,
       hostAvailable,
       projection,
       widgets,
@@ -1065,8 +1054,6 @@ export function createSemanticApplication({
         // (held-news.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served rows and
       // this tab's sends, each on its record's list (`localOnLists`).
       on_lists: onLists,
@@ -1225,9 +1212,6 @@ export function createSemanticApplication({
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
     },
-    setPhase(phase        ) {
-      return publishFold({ phase });
-    },
     setReach(reach       ) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
@@ -1280,7 +1264,6 @@ export function createSemanticApplication({
         unresolved,
         ...(left.length && { settled: [...prior.settled, ...left] }),
         reach: { reach: "reached" },
-        phase: "ready",
       });
       return true;
     },

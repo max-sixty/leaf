@@ -301,10 +301,10 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
 
 
 def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
-    """A document's source reads null until the page's first state answer brings its
-    text, as it does for a source with nothing to read. Drawn then, it showed a one-row
-    "no data" listing whose gutter widened when the text arrived, so no caption or
-    listing shows before the text does. The module may build its frame before then,
+    """A document's source reads null for a source with nothing to read, which draws a
+    one-row "no data" listing whose gutter would widen as text arrived. A document whose
+    source holds text never shows that listing: no caption or listing shows before the
+    text does. The module may build its frame before then,
     hidden until its text stands in it, so a drawing counts once it shows."""
     source_page = leaf_page(
         "waiting document",
@@ -424,9 +424,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         "“Original instructions.”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert (
-        anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
-    )
+    assert anchored_comment_box_quote(page).strip("“”") == "Original instructions."
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Keep this exact source.",
@@ -458,7 +456,7 @@ QUEUED_STATE_READS = """() => {
   window.fetch = async (...args) => {
     const input = args[0];
     const url = typeof input === 'string' ? input : input.url;
-    if (new URL(url, location.href).pathname !== '/api/state') return native(...args);
+    if (!new URL(url, location.href).pathname.endsWith('/api/state')) return native(...args);
     window.__leafStateRequests += 1;
     while (!window.__leafStateReads.length)
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1044,7 +1042,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
         const revision = document.querySelector('meta[name="lf-revision"]')?.content;
         if (
           revision === '2' &&
-          path.startsWith('/revisions/') &&
+          path.includes('/revisions/') &&
           path.endsWith('/registry.json')
         ) {
           window.__lfRevisionRegistryBlocked = true;

@@ -238,7 +238,7 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
       // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
       // introducing spurious line-break opportunities. Interactive/replaced widgets
-      // and unrevealed soft-break joints keep their buffers.
+      // keep their buffers.
       // CodeMirror 6.44.2.
       if (fullViewport)
         edited = seam(
@@ -926,6 +926,15 @@ const bundles = {
     entryPoints: [input("entries/jsdiff/entry.mjs")],
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
+    },
+  }),
+
+  // The HTML a paste carries, as Markdown, for the runtime's text fields.
+  turndown: () => ({
+    out: `${assets}/vendor/turndown.esm.js`,
+    entryPoints: [input("entries/turndown/entry.mjs")],
+    banner: {
+      js: `/*! turndown ${version("turndown")} — MIT — https://github.com/mixmark-io/turndown */`,
     },
   }),
 

@@ -38,9 +38,9 @@
    its thread only while its target is drawn: a target the document hides, as a tab
    switched away or a closed disclosure does, or a revision, gives the thread to the
    floating panel, with a user who was in it, and it comes back to the card once the
-   target draws again (margin-projection.js, `standsCard`). One hidden by the user going
-   elsewhere leaves the card standing until they land (records/thread/destination.js,
-   `reportTravel`).
+   target draws again, unless the user is in the panel then (margin-projection.js,
+   `standsCard`). One hidden by the user going elsewhere leaves the card standing until
+   they land (records/thread/destination.js, `reportTravel`).
 
    As it grows, the card keeps one line of itself still (comment-placement.js, `keeps`):
    what stands over that line grows it up, and what stands under it grows it down. The line
@@ -192,12 +192,16 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { randomId } from "../../base/ids.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  deliveringSizes,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
-import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
@@ -213,7 +217,7 @@ import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
-import { seatedThreadsAtom } from "../../records/thread/outlets.js";
+import { THREAD_CARD, seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -474,10 +478,6 @@ export function createMarginCard({
 
 
 
-
-
-
-
  ) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -521,9 +521,7 @@ export function createMarginCard({
   const openerControl = (get          )                 => {
     const shown = get(shownCardAtom);
     if (!shown) return null;
-    const control = controlFor(get, shown.entry, {
-      accompanies: shown.intent.accompanies,
-    });
+    const control = controlFor(get, shown.entry, shown.intent.accompanies);
     return control?.isConnected ? control : null;
   };
   const visibleOpener = (get          )                 => {
@@ -916,10 +914,10 @@ export function createMarginCard({
                 return wrapped;
               };
 
-              function placeNow(active                  , delivered = false) {
+              function placeNow(active                  ) {
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
-                return placeThread(delivered);
+                return placeThread();
               }
               function schedule() {
                 const active = session;
@@ -990,11 +988,13 @@ export function createMarginCard({
                 reading                ,
                 active                  ,
                 thread              ,
-                delivered         ,
                 ownLine         ,
               ) {
+                // An arriving card fits itself at once, since the turn it opens at is
+                // scrolled to in this same measure.
+                const delivering = !active.arriving && deliveringSizes();
                 if (
-                  delivered &&
+                  delivering &&
                   card.style.getPropertyValue("width") !== layoutPx(room)
                 ) {
                   schedule();
@@ -1032,7 +1032,7 @@ export function createMarginCard({
                   share === null
                     ? wornShare >= 0
                     : !(Math.abs(wornShare - share) < 0.5);
-                if (delivered) {
+                if (delivering) {
                   if (fits || shares) schedule();
                 } else {
                   if (fits) card.style.setProperty("max-height", layoutPx(cap));
@@ -1056,8 +1056,7 @@ export function createMarginCard({
                 moveScrollerBy(transcript, -active.sent.fromEnd);
               }
 
-              /** @param delivered a size-observer delivery asked for it (`measureThreadCard`) */
-              function placeThread(delivered = false) {
+              function placeThread() {
                 const active = session;
                 const shown = readAtom(shownCardAtom);
                 const control = openerControl(readAtom);
@@ -1219,7 +1218,6 @@ export function createMarginCard({
                               reading,
                               active,
                               thread,
-                              delivered,
                               line === "line",
                             );
                           let fitted = measure();
@@ -1299,6 +1297,7 @@ export function createMarginCard({
                     // Its thread fits its answer to where the card stands in this task,
                     // which may follow a draw that changed the card's content.
                     landed.set({ route, key: active.threadKey, side });
+                    if (driver.resized()) placeNow(active);
                   })
                   .catch((error) => {
                     if (stillCurrent()) close();
@@ -1360,8 +1359,6 @@ export function createMarginCard({
                     },
                   });
                   carryPlaced = carry.placed;
-                  // The face resizing, which a size-observer delivery measures against
-                  // (`measureThreadCard`).
                   const faceSizes = sizeObserver(() => {
                     const active = session;
                     if (
@@ -1371,7 +1368,7 @@ export function createMarginCard({
                       running
                     )
                       return;
-                    placeNow(active, true);
+                    placeNow(active);
                   });
                   faceSizes.observe(face);
                   // Words typed in the card stop its opening's motion, and a move into or out
@@ -1601,6 +1598,7 @@ export function createMarginCard({
                               thread: active.threadKey,
                               surface: "margin",
                               folded: false,
+                              leaving: fading,
                               line: active.line,
                               region: "margin-thread",
                             },
@@ -1678,12 +1676,10 @@ export function createMarginCard({
     threadItem = null,
     origin = null,
     accompanies = false,
-    forced = false,
     disclosed = false,
-    prepare = null,
+    prepare,
     reader,
   }
-
 
 
 
@@ -1706,8 +1702,8 @@ export function createMarginCard({
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
     const prevIntent = ownPlace();
-    const beforeControl =
-      openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
+    const control = () => controlFor(readAtom, entry, accompanies);
+    const beforeControl = openerControl(readAtom) ?? control();
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
     const sameThread = prevIntent?.threadKey === selectedKey;
     const nextIntent             = {
@@ -1715,7 +1711,6 @@ export function createMarginCard({
       entryKey: entry.key,
       index: selectedIndex,
       accompanies,
-      forced,
       disclosed,
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
       route: randomId(),
@@ -1723,19 +1718,18 @@ export function createMarginCard({
     if (sameThread) holdReading(selectedKey);
     else held = null;
     preparing = true;
-    let preparedControl                ;
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
         cardPlace.set({ place: nextIntent, leaving: null });
       });
-      preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
+      prepare?.(carryOpener);
     } finally {
       preparing = false;
     }
     if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
-    const liveControl = preparedControl ?? openerControl(readAtom);
+    const liveControl = control();
     if (
       carryOpener &&
       liveControl &&

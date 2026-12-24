@@ -27,7 +27,7 @@ asking the agent to pass `--title` on `leaf thread reply`:
   answer now: on Claude Code and Pi once the session's follower is up (including on a
   session's first page once its follower starts after `leaf server start` or `leaf
   page claim`), while an open thread still has `title is None`;
-- atomically on a non-ephemeral reply (`thread._compose_and_append`) with
+- atomically on a non-ephemeral reply (`thread._append_reply`) with
   `fallback_title` whenever the thread still has `title is None`, covering sessions
   with no follower (such as unhooked `claude -p` or `pi --print`).
 
@@ -86,10 +86,11 @@ from pathlib import Path
 
 from leaf.agents.inference.base import RateLimited
 from leaf.agents.inference.dispatch import harness_generator
+from leaf.base.event_reader import read_events
 from leaf.base.harness import claim_harness
 from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
-from leaf.log.event_log import EventRefused, read_events
+from leaf.log.event_log import EventRefused
 from leaf.log.events import spoken_messages
 from leaf.log.observation_log import append_observations
 from leaf.log.thread_context import active_threads, thread_names

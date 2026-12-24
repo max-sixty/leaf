@@ -42,7 +42,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import TARGETS_PAGE, patch_value
+from render_cases_navigation import TARGETS_PAGE, line_key
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -74,6 +74,7 @@ from render_harness import (
     open_page,
     open_threads,
     pane_scroll_behavior,
+    panel_field,
     panel_menu,
     panel_settled,
     panel_view,
@@ -2130,6 +2131,31 @@ def test_a_reload_under_a_held_aim_rearms_on_the_first_move(browser, serve):
     page.keyboard.up("Alt")
 
 
+def test_a_tap_beside_a_link_in_design_mode_stays_on_the_page(iphone, serve):
+    """Safari gives a tap just beside a link the link's click, though the press itself
+    lands on the paragraph. In Design mode it opens a design comment and follows
+    nothing."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Copies",
+                '<h1>Copies</h1><p id="copies">Each page here is '
+                '<a id="own" href="#end">your own copy</a> to change.</p>'
+                '<div style="height: 1800px"></div><p id="end">The end.</p>',
+            )
+        ),
+        context=iphone,
+    )
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    link = page.locator("#own").bounding_box()
+    page.touchscreen.tap(link["x"] + link["width"] / 2, link["y"] - 2)
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert "#end" not in page.url
+    assert page.evaluate("scrollY") < 100
+
+
 def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser, serve):
     """A press in design mode is a design comment, and that is all it does.
 
@@ -3164,11 +3190,8 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -4591,8 +4614,8 @@ def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     browser, serve, reply
 ):
     """A target hidden and shown again by its `visibility` alone, which moves no box,
-    still moves what stands on it: the comment box to the window's corner and back,
-    the user writing in it throughout, and a card's reply box out of sight and back."""
+    still moves what stands on it: the comment box to the window's corner and back, and
+    a card's reply to the panel, where it stays with the user writing in it."""
     page, words = _open_attachment_draft(
         browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
@@ -4608,6 +4631,8 @@ def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     page.locator("#ordinary").evaluate("el => el.style.visibility='hidden'")
     if reply:
         expect(field).not_to_be_visible()
+        field = panel_field(page)
+        expect(field).to_be_focused()
     else:
         expect(box).to_have_attribute("data-lf-plane", "window")
         assert _draft_in_view(page, words, field)

@@ -21,8 +21,10 @@ from interact_support import (
     fetch,
     handed_over,
     install_payload,
+    leaf,
     page_packages,
     read_record,
+    serve_page,
     stamp_version,
     start_server_command,
     wait_for,
@@ -139,7 +141,8 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     A page another live session holds is refused before anything stops, served or
     stopped, since only that session's Leaf changes it (`service.refuse_held`). A
     session service whose session has ended has nobody to come back for, so the
-    re-vendor stops it and leaves it for the next `server start`.
+    re-vendor ends its server and leaves the page to be served, by that session's
+    next prompt or a `server start`.
     """
     stamp_version(page_dir)
     started = start_server_command(page_dir, session_id="other")
@@ -167,8 +170,8 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert result.exit_code == 0, result.output
     assert revendored
     assert server_model.running_server(page_dir) is None
-    assert not read_record(page_dir / "service.json")["enabled"]
-    assert "has no live session owner" in result.output
+    assert read_record(page_dir / "service.json")["enabled"]
+    assert "stays down" in result.output
 
 
 @pytest.mark.parametrize("lifetime", ["persistent", "session"])
@@ -296,11 +299,20 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
             "widget": "d1",
             "verb": "decide",
             "detail": {"decision": "approved"},
+            "facts": {"says": {}, "names": {}, "sent": True},
             "meaning": {
                 "scope": "page",
                 "unit": "d1",
                 "depends": ["d1"],
                 "answer": None,
+                "state": {
+                    "origin": "lf-draft",
+                    "unit": "widget",
+                    "record": None,
+                    "creates": None,
+                    "decides": True,
+                    "detail": True,
+                },
             },
         },
     )
@@ -351,7 +363,7 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "local_one")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     claim_page(page_dir)
-    assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
+    assert serve_page(page_dir)
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
     generation = claim_record_2["generation"]
@@ -432,7 +444,7 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert response.status == 200
     assert response.headers["Leaf-Server"] == service["server_id"]
 
-    # Replacing a running server also takes ownership only after binding.
+    # A replacement that can't bind takes nothing from the page's holder or its reader.
     with socket.create_server(("127.0.0.1", 0)) as busy:
         port = busy.getsockname()[1]
         refused = start_server_command(
@@ -445,6 +457,7 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
+    assert urllib.request.urlopen(state).status == 200
 
 
 def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_dir):
@@ -563,8 +576,9 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
 
     # A `server run` of its own finds this one up and reports the lifetime the
     # running server has, not the one this claiming launch would have given it.
-    hosting_model.cmd_serve(page_dir, harness=harness_model.session_harness())
-    served = json.loads(capsys.readouterr().out)
+    ran = leaf("server", "run", page_dir)
+    assert ran.exit_code == 0, ran.output
+    served = json.loads(ran.stdout)
     assert (served["url"], served["lifetime"]) == (launched["url"], "persistent")
 
     sessions_model.end_harness_instance("later")
@@ -594,7 +608,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
     claim_page(page_dir)
-    assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
+    assert serve_page(page_dir)
     assert read_record(page_dir / "service.json")["lifetime"] == "session"
     sessions_model.end_harness_instance("bg-job")
     turn_record = sessions_model.session_record("bg-job")
@@ -628,43 +642,6 @@ def test_a_server_exits_when_its_session_is_hard_killed(
     assert server.returncode == 0, server.stderr.read()
     assert read_record(page_dir / "service.json")["enabled"] is True
     assert not leases_model.lock_is_held(page_dir / "server.lock")
-
-
-def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
-    codex_claimed_page, spawn, codex_env
-):
-    """Dropping a reused server's real handshake withdraws no existing service."""
-    page = codex_claimed_page
-    before = server_model.running_server(page)
-    assert before is not None
-    caller, child = socket.socketpair()
-    task = spawn(
-        [
-            *LEAF_COMMAND,
-            "server",
-            "_serve",
-            str(page),
-            "--harness",
-            json.dumps({"name": "codex", "session": "codex-thread", "agent": "Codex"}),
-            "--handshake",
-            str(child.fileno()),
-        ],
-        env=codex_env | {"CODEX_THREAD_ID": "codex-thread"},
-        pass_fds=(child.fileno(),),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    child.close()
-    caller.settimeout(STATED_TIMEOUT)
-    try:
-        with caller.makefile("rb") as announced:
-            assert json.loads(announced.readline())["url"] == before["url"]
-    finally:
-        caller.close()
-    output, errors = task.communicate(timeout=STATED_TIMEOUT)
-    assert task.returncode == 0, f"{output}{errors}"
-    assert server_model.running_server(page) == before
 
 
 @pytest.mark.parametrize(
@@ -804,17 +781,18 @@ def test_stating_this_machine_takes_a_running_server_off_the_network(page_dir):
         hosting_model.cmd_stop(page_dir)
 
 
-def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
+def test_an_update_in_place_leaves_the_page_working_until_the_next_prompt_moves_it(
     page_dir, tmp_path
 ):
-    """Replacing a plugin directory in place (as Codex and Antigravity updates
-    do) restarts a `--host` (`bind="::"`) server onto the new copy at its
-    recorded URL, even when the server was started from that deleted directory and
-    a client holds a keep-alive connection open across the restart."""
+    """Codex, Pi and Antigravity replace the plugin directory a page's server runs from.
+    The server goes on taking comments, and the session's next prompt, run by the new
+    copy, carries them and restarts the server there at its recorded URL, for a `--host`
+    (`bind="::"`) server too and while a tab holds a connection open."""
     stamp_version(page_dir)
     session_env = harness_model.scrubbed_environment() | {
-        "CLAUDE_CODE_SESSION_ID": "in-place-swap",
-        "CLAUDE_PID": str(os.getpid()),
+        "PI_SESSION_ID": "in-place-swap",
+        "LEAF_PI_PID": str(os.getpid()),
+        "LEAF_PI_WATCH": "1",
     }
     plugin_dir = tmp_path / "plugins" / "leaf"
     install_payload(plugin_dir)
@@ -858,12 +836,36 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
         replacement.rename(plugin_dir)
         shutil.rmtree(previous)
 
+        origin = url.partition("/?t=")[0]
+        status, body = fetch(
+            f"{origin}/api/event",
+            data=json.dumps(
+                {"kind": "comment", "revision": 1, "text": "Sent after the update"}
+            ).encode(),
+            token=url.partition("/?t=")[2],
+        )
+        assert status == 200, body
+        assert server_model.running_server(page_dir) == before
+
+        prompted = subprocess.run(
+            [str(plugin_dir / "bin" / "leaf"), "hook", "--harness", "pi"],
+            input=json.dumps(
+                {"hook_event_name": "UserPromptSubmit", "session_id": "in-place-swap"}
+            ),
+            env=session_env,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert prompted.returncode == 0, prompted.stderr
+        assert "Sent after the update" in prompted.stdout
         after = wait_for(
             lambda: server_model.running_server(page_dir),
             lambda running: bool(
                 running and running["server_id"] != before["server_id"]
             ),
-            failure="in-place plugin update did not restart the page server",
+            failure="the next prompt did not move the page server to the new copy",
         )
         assert after["url"] == url
         state_url = parts._replace(path="/api/state").geturl()

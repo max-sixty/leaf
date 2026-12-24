@@ -18,7 +18,6 @@ from starlette.responses import Response
 from leaf.agents.llm import LLMError, generate
 from leaf.base.files import (
     missing_revision,
-    revision_num,
     stamped_version,
     version_name,
     version_num,
@@ -113,8 +112,12 @@ class RouteEndpoint(Protocol):
     def state_service(self) -> PageStateService: ...
     def page_state(self, view_revision: int | None = None) -> dict: ...
     def sent(self, state: dict) -> dict: ...
+    def first_answer(self) -> tuple[int, dict]: ...
     def serve_document(
-        self, artifact: RevisionArtifact, revision: int, version: int | None
+        self,
+        revision: int,
+        version: int | None,
+        answer: tuple[int, dict] | None = None,
     ) -> Response: ...
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str
@@ -177,15 +180,11 @@ def named_revision(
     headers: Mapping[str, str],
     source: PageSource,
 ) -> int | None:
-    """The revision the tab reads: the one it names, or the active one when it
-    names none. None before the page has a revision; ValueError for a malformed
-    revision or one the page lacks."""
+    """The revision the tab reads: the one it names, or the active one when it names
+    none, or one the page never had (`event_contracts.on_this_page`). None before the
+    page has a revision; ValueError for a malformed revision."""
     revision = requested_view_revision(query, headers)
-    if revision is None:
-        return source.active_revision()
-    if revision not in source.revision_names:
-        raise ValueError(f"unknown view revision r{revision}")
-    return revision
+    return revision if revision in source.revision_names else source.active_revision()
 
 
 def revision_layer(source: PageSource, revision: int | None) -> str:
@@ -290,26 +289,22 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         return _serve_page_file(endpoint)
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
-        events = endpoint.source.events()
-        mapping = version_revisions(events)
-        if version not in endpoint.source.stamped_versions(events):
+        mapping = version_revisions(endpoint.source.events())
+        if version not in mapping:
             return endpoint.json(
                 {"error": "not stamped yet; run `leaf page stamp` first"},
                 404,
             )
-        artifact = endpoint.source.artifact(mapping[version])
-        return endpoint.serve_document(artifact, mapping[version], version)
+        return endpoint.serve_document(mapping[version], version)
     if path.startswith("/revisions/"):
-        if re.fullmatch(rf"/revisions/{REVISION_NAME}\.html", path) is None:
+        found = re.fullmatch(rf"/revisions/({REVISION_NAME}\.html)", path)
+        if found is None:
             return endpoint.json({"error": "unknown revision resource"}, 404)
-        name = Path(path).name
-        revision = revision_num(name)
+        name, revision = found[1], int(found["revision"])
         if endpoint.source.revision_names.get(revision) != name:
             return endpoint.json({"error": "unknown revision"}, 404)
         return endpoint.serve_document(
-            endpoint.source.artifact(revision),
-            revision,
-            stamped_version(endpoint.source.events(), revision),
+            revision, stamped_version(endpoint.source.events(), revision)
         )
     if path == "/registry.json":
         revision = endpoint.source.active_revision()
@@ -368,10 +363,19 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if probe_source := serving_runtime().probes.get(path):
         return endpoint.content(200, "text/javascript; charset=utf-8", probe_source)
     if path == "/":
-        served_root = endpoint.source.served_document()
-        if served_root is None:
+        # The document is the revision its state names active, both from one reading, so
+        # the page draws once. A state that can't be read names none.
+        status, state = answer = endpoint.first_answer()
+        if status == 200:
+            active = state["active"]
+            revision, version = (
+                (active["revision"], active["version"]) if active else (None, None)
+            )
+        elif revision := endpoint.source.active_revision():
+            version = stamped_version(endpoint.source.events(), revision)
+        if revision is None:
             return endpoint.json({"error": missing_revision(endpoint.page_dir)}, 404)
-        return endpoint.serve_document(*served_root)
+        return endpoint.serve_document(revision, version, answer)
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/drafts":
@@ -454,7 +458,7 @@ def capture_gate(endpoint: RouteEndpoint) -> Response | None:
 
 
 def revision_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Refuse a request that names a revision the page lacks, before it writes anything.
+    """Refuse a request that names a malformed revision, before it writes anything.
     `view_revision` keeps the revision the tab reads (`named_revision`) for the handler,
     since an activation may move the active one before the handler runs."""
     try:

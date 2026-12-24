@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import NamedTuple, TextIO
 
 import click
+from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
@@ -53,11 +54,6 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     from leaf.log.observation_log import acting_on
 
     page_dir = page_path(dir_arg)
-    if page_dir.is_file():
-        raise click.ClickException(
-            f"{page_dir} is a file, and a page is a directory holding index.html;"
-            " `leaf page init <directory>` makes one to save this file in"
-        )
     refuse_stray_link(page_dir)
     if not initialized(page_dir):
         raise click.ClickException(
@@ -65,7 +61,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             " keeps its files"
             if page_dir.is_dir()
             else f"no page at {page_dir}; name the page's whole directory, which"
-            " `leaf page list` prints, or create one there with `leaf page init`"
+            " `leaf page list` prints, or make one with `leaf page init <directory>`"
         )
     acting_on(page_dir)
     if not renew:
@@ -114,7 +110,7 @@ def page_argument(*, renew: bool, required: bool = True):
 
 def body_options(subject: str):
     """Declare the options a command takes its body by, such as a reply's text or a
-    plan's JSON: `--text` inline, or `--file` naming a file, `-` for stdin. With
+    data source's JSON: `--text` inline, or `--file` naming a file, `-` for stdin. With
     neither, the body is what a pipe or heredoc gives stdin (`read_body`)."""
 
     def decorate(command):
@@ -216,32 +212,7 @@ class LeafGroup(click.Group):
     group_class = type
 
     def resolve_command(self, ctx, args):
-        try:
-            name, command, remaining = super().resolve_command(ctx, args)
-        except click.NoSuchCommand as error:
-            has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
-            # Some guesses leave out the group, such as `leaf media`. Most of the
-            # others are at a command that reads: `thread show`, `task list`,
-            # `server status`.
-            grouped = [
-                f"`{ctx.command_path} {name} {error.command_name}`"
-                for name in has
-                if isinstance(group := self.commands[name], click.Group)
-                and error.command_name in group.commands
-            ]
-            reads = (
-                "`leaf page state PAGE` reads a page's threads, tasks, data and server"
-                " with its URL, `leaf page state PAGE MESSAGE` one thread, and `leaf"
-                " page list` every page's URL"
-            )
-            raise click.NoSuchCommand(
-                error.command_name,
-                f"{error.message} There is {' and '.join(grouped)}."
-                if grouped
-                else f"{error.message} {reads}; `{ctx.command_path}` has"
-                f" {', '.join(has)}.",
-                ctx=ctx,
-            ) from error
+        name, command, remaining = super().resolve_command(ctx, args)
         # Click has resolved this path, including options before its subcommand.
         ctx.ensure_object(dict)["leaf_command"] = (
             f"{ctx.command_path} {name}".removeprefix(f"{ctx.find_root().info_name} ")
@@ -493,20 +464,20 @@ def codex() -> None:
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
 @click.option("--harness", required=True)
-@click.option("--handshake", type=int, required=True)
-def codex_run(codex_path: str, harness: str, handshake: int) -> None:
+@click.option("--starter", type=(int, int), required=True)
+def codex_run(codex_path: str, harness: str, starter: tuple[int, int]) -> None:
     """Run the detached adapter child."""
-    from leaf.base.detached import Handshake
+    from leaf.base.detached import answering
     from leaf.base.harness import harness_from_argument
     from leaf.base.leases import release_on_termination
     from leaf.commands.codex_run import run_adapter
 
     release_on_termination()
-    # Exiting inside the handshake tells a parent still waiting on it the status.
-    with Handshake(handshake) as answer:
+    # Exiting inside this tells a parent still waiting on it the status.
+    with answering(starter) as ready:
         task = harness_from_argument(harness)
         assert task is not None
-        sys.exit(run_adapter(task, codex_path, answer))
+        sys.exit(run_adapter(task, codex_path, ready))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")
@@ -817,7 +788,7 @@ def state(
 
     `active` names the live revision and its HTML `file`; `source` has the saved source's
     `digest`, and its `error` where it can't go live. `state` holds the widget actions in
-    force and `reports` the workers' reports. `on_lists`, `questions`, `tasks` and `plan`
+    force and `reports` the workers' reports. `on_lists`, `questions` and `tasks`
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
@@ -904,7 +875,7 @@ def export(
 
     Exports the latest stamped version, which lacks anything saved since, unless
     --version or --draft says otherwise. The file shows the page with the decisions
-    recorded on its widgets, and none of the conversation: no threads, tasks, plan or
+    recorded on its widgets, and none of the conversation: no threads, tasks or
     version notes. The host's browser draws it once and it holds no script, so its
     widgets don't respond, and every tab and card is shown, one after another. With
     --runtime they respond, and no browser is needed. Prints its `file`, `version` and
@@ -1084,37 +1055,28 @@ def delivery() -> None:
     Acknowledging one marks its updates Delivered for the user."""
 
 
-@delivery.command(
-    "read", short_help="Print a delivery, acknowledging it with the last part."
-)
+@delivery.command("read", short_help="Print a delivery, acknowledging it.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
-@click.option(
-    "--part",
-    type=click.IntRange(min=1),
-    default=1,
-    help="the part to print, of a large delivery",
-)
 @click.option(
     "--no-ack",
     is_flag=True,
     help="leave the delivery unacknowledged",
 )
-def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
-    """Print DELIVERY_ID and, with its last part, acknowledge it.
-
-    A large delivery prints in parts: run each part's `next` command. Where `ack` is
-    still `required`, as for a delivery `leaf wait` printed, `acknowledge` says what to
-    run."""
+def delivery_read(delivery_id: str, no_ack: bool) -> dict:
+    """Print DELIVERY_ID as its page now stands, and acknowledge it: each update with
+    the `answer` it still owes, if any, and its thread. `replaced` lists the updates that
+    no longer stand, since the user or a revision changed them. If your harness cuts a
+    long one short, `leaf page state PAGE MESSAGE` prints one thread."""
     from leaf.commands.delivery_ack import cmd_delivery_read
 
-    return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
+    return cmd_delivery_read(delivery_id, no_ack=no_ack)
 
 
 @delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> dict:
-    """Acknowledge DELIVERY_ID, once every part of it is in your context. Run it where a
-    delivery's `acknowledge` names it."""
+    """Acknowledge DELIVERY_ID, once it has reached you, even where your harness cut it
+    short. Run it where a delivery's `acknowledge` names it."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
     return cmd_delivery_ack(delivery_id)
@@ -1373,8 +1335,7 @@ LIFETIMES = {
 
 def serve_flags(*lifetimes: str):
     """The statements a serve takes: `--lifetime`, among `lifetimes`, `--host`,
-    and `--port`. `server start` hands them to the `server _serve` it spawns
-    (`hosting._starting_server`), so one spelling keeps them from drifting.
+    and `--port`.
     The values are the `lifetime` a started server prints
     (`hosting.server_reading`)."""
 
@@ -1440,7 +1401,7 @@ def start(
     claim = prepare_claim(harness, page_dir) if taking else None
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
-    started = start_page(
+    url = start_page(
         page_dir,
         host,
         lifetime == "persistent",
@@ -1448,7 +1409,7 @@ def start(
         alongside=alongside,
         claim=claim,
     )
-    result = started_server(page_dir, started.url, harness=harness)
+    result = started_server(page_dir, url, harness=harness)
     if claim is not None:
         result |= handoff_page(page_dir)
     return result
@@ -1463,17 +1424,15 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
 
     This blocks, so an agent serving a page to its user runs `leaf server start`. Except
     with --lifetime temporary, a page already served prints that server's URL and exits,
-    or replaces that server where --host, --port or --lifetime persistent differs.
+    or replaces that server where `leaf server start` would.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.leases import release_on_termination
     from leaf.base.service import prepare_claim
-    from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
+    from leaf.pages.hosting import cmd_serve_temporary, run_page
     from leaf.pages.vendoring import renew_for_serve
 
-    # As for `_serve`, except that a temporary server, which holds no lease,
-    # unwinds on every stop.
     release_on_termination()
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
@@ -1485,80 +1444,27 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     if lifetime == "temporary":
         cmd_serve_temporary(page_dir, host, port=port, write=write)
         return
-    cmd_serve(
-        page_dir,
-        host,
-        lifetime == "persistent",
-        port=port,
-        harness=harness,
-        acquire=True,
-        prepared_claim=claim,
-        write=write,
+    run_page(
+        page_dir, host, lifetime == "persistent", port=port, claim=claim, write=write
     )
 
 
 @server.command("_serve", cls=PrintsItself, hidden=True)
 # Renewing the layer here would restart the server this process is becoming.
 @page_argument(renew=False)
-@serve_flags("session", "persistent")
-@click.option("--revive", is_flag=True, hidden=True)
-@click.option("--acquire", is_flag=True, hidden=True)
-@click.option("--claim", hidden=True)
-@click.option("--harness", required=True, hidden=True)
-@click.option("--handshake", type=int, required=True, hidden=True)
-def _serve(
-    page_dir: Path,
-    host: str | None,
-    port: int | None,
-    lifetime: str,
-    revive: bool,
-    acquire: bool,
-    claim: str | None,
-    harness: str,
-    handshake: int,
-) -> None:
-    """Private child process spawned by server start and Watch revival."""
-    from leaf.base.detached import Handshake
-    from leaf.base.harness import harness_from_argument
+@click.argument("service")
+@click.option("--starter", type=(int, int), required=True)
+def _serve(page_dir: Path, service: str, starter: tuple[int, int]) -> None:
+    """The process a start spawns to serve the page (`hosting._spawn`)."""
+    from leaf.base.detached import answering
     from leaf.base.leases import release_on_termination
-    from leaf.pages.hosting import cmd_serve
+    from leaf.pages.hosting import PageServer
 
-    # Until the server commits its service, a SIGTERM or SIGHUP unwinds and
-    # retires what preparation holds. From then on a stop signal ends the process
-    # through `exit_serving` (`server_lifetime.exit_serving_on_signals`).
     release_on_termination()
-    with Handshake(handshake) as answer:
-        cmd_serve(
-            page_dir,
-            host,
-            lifetime == "persistent",
-            revive,
-            port=port,
-            harness=harness_from_argument(harness),
-            handshake=answer,
-            acquire=acquire,
-            prepared_claim=json.loads(claim) if claim is not None else None,
-        )
-
-
-@server.command("_follow", cls=PrintsItself, hidden=True)
-@page_argument(renew=False)
-@click.option("--server-id", required=True, hidden=True)
-@click.option("--handshake", type=int, required=True, hidden=True)
-def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
-    """Private child that restarts a page's server under this copy
-    (`vendoring.follow_copy`), started by the server through the launcher of the copy
-    that replaced its own (`server_lifetime.stop_when_service_ends`), or by a hook of
-    the session holding the page (`reconnect`). Loading `follow_copy` before
-    `announce()` ensures a half-deleted copy fails the handshake for the caller to
-    retry rather than announcing takeover and crashing on import."""
-    from leaf.base.detached import Handshake
-    from leaf.pages.vendoring import follow_copy
-
-    with Handshake(handshake) as answer:
-        if not answer.announce():
-            return
-        follow_copy(page_dir, server_id)
+    with answering(starter) as ready:
+        server = PageServer(page_dir, json.loads(service))
+        ready({"url": server.url})
+    server.run()
 
 
 @server.command(short_help="Stop a page's server.")
@@ -1605,6 +1511,11 @@ def wait(page_dir: Path | None) -> int:
     return cmd_wait(page_dir)
 
 
+def parent_option(help: str):
+    """`--parent`, the own task a command's new record is a step of (`records.goals`)."""
+    return click.option("--parent", "parent_task", metavar="ID", help=help)
+
+
 def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
     """What `thread reply --question` declares (`questions.question_ids`): `True`
     for a new question, from the flag alone, or the ids of questions to ask again."""
@@ -1618,31 +1529,42 @@ def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
     return True
 
 
-def _with_drawn_visuals(call):
-    """Run a thread write `call(drawn)` that may raise `UndrawnPart` when no render
-    reading or visual cache holds the target visual yet, draw the visuals once
-    outside the page lease, and retry `call(drawn)`."""
-    from leaf.agents.thread import Drawn, UndrawnPart
+_WHO_ACTS = (
+    ". Give the one that says who acts next: --question for the user, --task for you,"
+    " --done for nobody; --ephemeral answers nothing. An asking widget in the text,"
+    " such as <lf-options>, asks by itself"
+)
+# The options of `thread reply` that can't stand together: at most one slot of each line.
+_REPLY_ALTERNATIVES = (
+    (("--done", "--no-reply"), ("--task",), ("--question",), ("--ephemeral",)),
+    (("--resolve",), ("--task", "--question", "--ephemeral")),
+    (("--text", "--file"), ("--emoji",), ("--no-reply",)),
+    (("--running",), ("--later",), ("--on-hold",)),
+    (
+        ("--quote", "--element", "--part"),
+        ("--detach",),
+        ("--no-reply",),
+        ("--ephemeral",),
+    ),
+)
 
-    try:
-        return call(None)
-    except UndrawnPart as undrawn:
-        # No render check has read what the visual draws in this revision, so the
-        # page is drawn for it, outside the page's lease, since a browser takes a
-        # second or more.
-        from leaf.pages.render_check.drawn_anchor import drawn_visuals
 
-        drawn = Drawn(
-            undrawn.revision,
-            undrawn.digest,
-            drawn_visuals(
-                undrawn.page_dir,
-                undrawn.revision,
-                document=undrawn.document,
-                artifact=undrawn.artifact,
-            ),
-        )
-    return call(drawn)
+def _check_reply_options(given: set[str]) -> None:
+    """Refuse options that contradict each other in one `thread reply`."""
+    for slots in _REPLY_ALTERNATIVES:
+        met = [
+            hit
+            for slot in slots
+            if (hit := next((f for f in slot if f in given), None))
+        ]
+        if len(met) > 1:
+            raise click.UsageError(
+                f"{' and '.join(met)} cannot be used together"
+                + (_WHO_ACTS if "--done" in slots[0] else "")
+            )
+    for_task = given & {"--running", "--later", "--on-hold", "--gates"}
+    if for_task and "--task" not in given:
+        raise click.UsageError(f"{', '.join(sorted(for_task))} requires --task")
 
 
 @thread.command(
@@ -1669,6 +1591,7 @@ def _with_drawn_visuals(call):
     is_flag=True,
     help="put the message On Me until the user answers it",
 )
+@parent_option("with --question: the task of yours that needs the answer")
 def thread_create(
     page_dir: Path,
     quote: str,
@@ -1678,6 +1601,7 @@ def thread_create(
     body_file,
     title: str,
     question: bool,
+    parent_task: str | None,
 ) -> dict:
     """Open a thread on the words --quote gives or on --element, or, with neither, on the
     page as a whole. The printed record's `id` is the thread's.
@@ -1692,19 +1616,18 @@ def thread_create(
     from leaf.agents.thread import cmd_comment
     from leaf.pages.render_check.messages import message_check
 
-    body = read_body(text, body_file)
-    return _with_drawn_visuals(
-        lambda drawn: cmd_comment(
-            page_dir,
-            quote,
-            element,
-            part,
-            body,
-            title=title,
-            question=question,
-            drawn=drawn,
-            check=message_check,
-        )
+    if parent_task is not None and not question:
+        raise click.UsageError("--parent requires --question")
+    return cmd_comment(
+        page_dir,
+        quote,
+        element,
+        part,
+        read_body(text, body_file),
+        title=title,
+        question=question,
+        parent_task=parent_task,
+        check=message_check,
     )
 
 
@@ -1776,6 +1699,9 @@ def thread_create(
         "repeated for more. Write it after the arguments, or it takes the next one as ID"
     ),
 )
+@parent_option(
+    "with --task, or --question without an ID: the task of yours it is a step of"
+)
 @click.option("--quote", help="move the thread onto these exact words on the page")
 @click.option(
     "--element", metavar="ID", help="move it onto this element, or find --quote in it"
@@ -1791,11 +1717,14 @@ def thread_create(
 def thread_reply(
     destination: str,
     message: str | None,
-    done: bool,
-    no_reply: bool,
-    resolve: bool,
+    text: str | None,
+    body_file,
+    task: str | None,
+    later: bool,
+    on_hold: str | None,
+    gates: tuple[str, ...],
     **options,
-) -> dict | None:
+) -> dict:
     """Answer an update, or add a message to a thread.
 
     \b
@@ -1815,93 +1744,32 @@ def thread_reply(
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
-    from leaf.agents.delivery import ANSWER_REF
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
+    from leaf.records.tasks import ANSWER_REF, task_fields
+    from leaf.source.passages import collapse
 
-    text, body_file = options.pop("text"), options.pop("body_file")
-    running = options.pop("running")
-    later = options.pop("later")
-    on_hold = options.pop("on_hold")
-    gates = options.pop("gates")
-    if no_reply:
-        if text is not None or body_file is not None or options["emoji"] is not None:
-            raise click.UsageError(
-                "--no-reply posts no message; omit --text, --file and --emoji"
-            )
-        if (
-            any(options[flag] for flag in ("quote", "element", "part", "detach"))
-            or running is not None
-            or later
-            or on_hold is not None
-        ):
-            raise click.UsageError(
-                "--no-reply cannot move a thread or carry --running, --later or --on-hold"
-            )
-    task_modes = [
-        flag
-        for flag, given in (
-            ("--running", running is not None),
-            ("--later", later),
-            ("--on-hold", on_hold is not None),
-        )
-        if given
-    ]
-    if len(task_modes) > 1:
-        raise click.UsageError(f"{' and '.join(task_modes)} cannot be used together")
-    if (task_modes or gates) and options["task"] is None:
+    context = click.get_current_context()
+    given = {
+        option.opts[0]
+        for option in context.command.params
+        if option.name is not None
+        and context.get_parameter_source(option.name) is ParameterSource.COMMANDLINE
+    }
+    _check_reply_options(given)
+    if options["parent_task"] and task is None and options["question"] is not True:
         raise click.UsageError(
-            "--running, --later, --on-hold and --gates require --task"
+            "--parent requires --task, or --question without an ID, since a question"
+            " asked again keeps the task it was asked for"
         )
-    if running is not None:
-        options["running"] = running
-    if later:
-        options["task_state"] = "later"
-    elif on_hold is not None:
-        options["task_state"] = "on_hold"
-        options["waiting_on"] = on_hold
-    if gates:
-        options["gates"] = gates
-    if resolve and (
-        options["question"] or options["task"] is not None or options["ephemeral"]
-    ):
-        raise click.UsageError(
-            "--resolve cannot be combined with --question, --task, or --ephemeral"
-        )
-    if resolve:
-        options["resolve"] = True
-    if options["emoji"] is not None and (text is not None or body_file is not None):
-        raise click.UsageError("give the reply as --text, --file or --emoji, not two")
-    text = (
-        None
-        if (options["emoji"] is not None or no_reply)
-        else read_body(text, body_file)
-    )
-    # The agent places a thread a revision moved (`rewritten-anchor`).
-    options["choices_owed"] = True
-    declared = [
-        flag
-        for flag, given in (
-            # `--no-reply` is a `--done` with nothing to say, so the two agree.
-            ("--done", done and not no_reply),
-            ("--no-reply", no_reply),
-            ("--task", options["task"] is not None),
-            ("--question", bool(options["question"])),
-        )
-        if given
-    ]
-    if message is None or done or no_reply:
-        if len(declared) > 1:
-            raise click.UsageError(
-                f"{' and '.join(declared)} cannot be used together. Give the one that "
-                "says who acts next: --question for the user, --task for you, --done for "
-                "nobody. An asking widget in the text, such as <lf-options>, asks by itself"
-            )
-        if declared and options["ephemeral"]:
-            raise click.UsageError(
-                f"{declared[0]} declares what an answer leaves; progress answers nothing"
-            )
-    options |= {"done": done, "no_reply": no_reply}
+    if task is not None:
+        state = "later" if later else "on_hold" if on_hold is not None else None
+        options["task"] = {
+            "title": collapse(task),
+            **task_fields(state, on_hold, gates),
+        }
+    silent = given & {"--emoji", "--no-reply"}
+    said = None if silent else read_body(text, body_file)
     if message is not None:
         for argument, extra in ((destination, message), (message, destination)):
             if ANSWER_REF.fullmatch(argument):
@@ -1909,31 +1777,14 @@ def thread_reply(
                     f"{argument} is the whole address of an answer, so leave out {extra!r}"
                 )
         page_dir = resolve_dir(destination)
-        return _with_drawn_visuals(
-            lambda drawn: post_reply(
-                page_dir,
-                {"parent": message},
-                text,
-                validate_source=True,
-                drawn=drawn,
-                check=message_check,
-                **options,
-            )
+        return post_reply(
+            page_dir, {"parent": message}, said, check=message_check, **options
         )
-
-    if resolve and not (done or no_reply):
-        raise click.UsageError(
-            "--resolve with an answer reference requires --done or --no-reply"
-        )
-    if not declared and not options["ephemeral"]:
+    if not given & {"--done", "--no-reply", "--task", "--question", "--ephemeral"}:
         raise click.UsageError(
             "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question"
         )
-    return _with_drawn_visuals(
-        lambda drawn: post_answer(
-            destination, text, drawn=drawn, check=message_check, **options
-        )
-    )
+    return post_answer(destination, said, check=message_check, **options)
 
 
 @thread.command("edit", short_help="Edit a message's text, or its thread's title.")
@@ -1991,9 +1842,9 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
-@cli.group(short_help="Create tasks, update work status, and plan.")
+@cli.group(short_help="Create tasks and update work status.")
 def task() -> None:
-    """Create tasks, update the status of tasks on your list, and lay out your plan.
+    """Create tasks and update the status of tasks on your list.
 
     Your list, On <your name>, holds each update you owe an answer and each task you
     opened. What waits on the user is a question, never a task: ask it with `leaf thread
@@ -2034,6 +1885,7 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     multiple=True,
     help="keep widget ID's question off On Me until this task ends; repeat for more",
 )
+@parent_option("the task of yours this one is a step of")
 def task_create(
     page_dir: Path,
     subject: str,
@@ -2041,15 +1893,27 @@ def task_create(
     status: str,
     detail: str | None,
     gates: tuple[str, ...],
+    parent_task: str | None,
 ) -> dict:
     """Open a task of yours about SUBJECT: the id of a thread or an element, or `page` for
     the whole page. The printed `id` names it from then on.
 
-    A reply in its thread doesn't end it; `leaf task status` does."""
+    A reply in its thread doesn't end it; `leaf task status` does. For work in several
+    steps, open a task for the whole of it, then each step with its id as --parent, and
+    the questions it asks with --parent on `leaf thread`. The user sees them together
+    under its title, with how many are done. Ending it ends none of them."""
     from leaf.commands.tasks import cmd_create
 
     _task_text(status, detail, "--status ")
-    return cmd_create(page_dir, subject, title, status=status, text=detail, gates=gates)
+    return cmd_create(
+        page_dir,
+        subject,
+        title,
+        status=status,
+        text=detail,
+        gates=gates,
+        parent=parent_task,
+    )
 
 
 @task.command("show", short_help="Read one task, including its outcome.")
@@ -2133,32 +1997,3 @@ def task_status(
             f"--gates is only used with waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
-
-
-@task.command("plan", short_help="Write the plan for the page's work as one outline.")
-@page_argument(renew=True)
-@body_options("the JSON outline")
-def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
-    """Write the page's plan, an outline of its work, in place of the one there. It is a
-    JSON list of steps in order.
-
-    A step has a `depth`, 0 for a goal and one more for each level under it, and one of:
-
-    \b
-    title   a heading, done once the steps under it are
-    task    new work: opens a task of yours with this title, in `later`
-    item    the id of an open task or a question
-
-    \b
-    [{"depth": 0, "title": "Review the pull request"},
-     {"depth": 1, "task": "Check the snapshot diffs"},
-     {"depth": 1, "item": "<task id>"},
-     {"depth": 1, "item": "widget:<widget-id>"}]
-
-    The printed plan names each new task by its id. To change a plan, write it whole and
-    name the tasks it holds by `item`, since `task` opens another; `leaf page state` has it
-    as `plan`. A task left out stays open. `[]` clears the plan."""
-    from leaf.commands.tasks import cmd_plan
-
-    steps = json_body(text, body_file)
-    return cmd_plan(page_dir, steps)

@@ -10,6 +10,7 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -453,6 +454,34 @@ def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
     assert tree_place(user) == pytest.approx(place, abs=1)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_wide_player_stands_as_tall_while_its_code_loads(engine, request, serve):
+    """A player and a comparison hold their room until their code draws them, so nothing
+    under them moves as the page opens."""
+    record = recorded()
+    action = next(action for action in record["actions"] if "after" in action["phases"])
+    target = part(record, "phase", f"{action['id']}-after")
+    marks = [bookmark(f"Result {index}", target) for index in range(3)]
+    url = trace_page(
+        serve,
+        compared(trace("before", *marks), trace("after", *marks)) + trace("alone"),
+        recording=record,
+    )
+    page = request.getfixturevalue(engine).new_page(
+        viewport={"width": 1280, "height": 900}
+    )
+    players = page.locator("lf-trace-compare, #alone")
+    heights = "els => els.map((el) => el.getBoundingClientRect().height)"
+    with hold_routes(page, "**/widgets/lf-trace*.js") as modules:
+        page.goto(url, wait_until="commit")
+        holding(page, modules, 2, "the players' code")
+        expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(3)
+        before = players.evaluate_all(heights)
+    wait_until_ready(page)
+    expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(0)
+    assert players.evaluate_all(heights) == pytest.approx(before, abs=0.5)
+
+
 def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
     record = recorded()
     clicks = [action for action in record["actions"] if action["input"]]
@@ -569,7 +598,7 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
         "aria-current", "true"
     )
     expect(widget.locator(".lf-trace-tree .lf-trace-note")).to_have_text(
-        "No accessibility tree was saved at this point."
+        "Nothing saved here."
     )
     switch(widget, "Stream 1")
     expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")
@@ -583,6 +612,20 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
         min(record["actions"], key=lambda action: action["startTime"])["title"]
     )
     expect(widget.locator(".lf-trace-phase")).to_have_text("Start")
+
+
+HOLD_DECODE = """() => {
+  const decode = HTMLImageElement.prototype.decode;
+  HTMLImageElement.prototype.decode = function () {
+    if (!this.src.includes('/media/')) return decode.call(this);
+    const decoded = Promise.withResolvers();
+    window.finishDecode = () => {
+      HTMLImageElement.prototype.decode = decode;
+      decode.call(this).then(decoded.resolve, decoded.reject);
+    };
+    return decoded.promise;
+  };
+}"""
 
 
 @pytest.mark.parametrize("hides", ["once-drawn", "while-decoding"])
@@ -602,18 +645,7 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
     expect(widget).to_be_hidden()
     expect(picture).to_have_count(0)
     if hides == "while-decoding":
-        user.evaluate("""() => {
-          const decode = HTMLImageElement.prototype.decode;
-          HTMLImageElement.prototype.decode = function () {
-            if (!this.src.includes('/media/')) return decode.call(this);
-            const decoded = Promise.withResolvers();
-            window.finishDecode = () => {
-              HTMLImageElement.prototype.decode = decode;
-              decode.call(this).then(decoded.resolve, decoded.reject);
-            };
-            return decoded.promise;
-          };
-        }""")
+        user.evaluate(HOLD_DECODE)
         toggle.check()
         user.wait_for_function("Boolean(window.finishDecode)")
         toggle.uncheck()
@@ -634,6 +666,28 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
         expect(picture).to_have_attribute("data-lf-datum", capture)
     expect_fitted(widget)
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_decoding_picture_moves_nothing_under_it_on_a_phone(browser, serve):
+    url = trace_page(
+        serve,
+        '<input type="checkbox" id="show"><label for="show">Show recording</label>'
+        f'<div id="tab">{trace("journey")}</div><p id="after">Below</p>',
+        head="<style>#tab { display: none; } #show:checked ~ #tab { display: block; }"
+        "</style>",
+        recording=recorded(),
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    user = open_page(browser, url, context=context)
+    user.evaluate(HOLD_DECODE)
+    user.get_by_role("checkbox", name="Show recording", exact=True).check()
+    user.wait_for_function("Boolean(window.finishDecode)")
+    below = user.locator("#after")
+    top = below.evaluate("node => node.getBoundingClientRect().top + scrollY")
+    user.evaluate("window.finishDecode()")
+    expect(user.locator("#journey .lf-trace-picture")).to_be_visible()
+    wait_until_ready(user)
+    assert below.evaluate("node => node.getBoundingClientRect().top + scrollY") == top
 
 
 def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, serve):

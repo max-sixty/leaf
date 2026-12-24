@@ -556,12 +556,9 @@ html[data-lf-layout] {
   initial-value: 0px;
 }
 /* The same for a box sticking at its scroller's foot: what it stands over takes its
- * height and offset as `--lf-bottom`, and the runtime's reading of what is on screen
- * leaves that band out too (dom/geometry.js, `footerInset`). A long open thread's reply
- * row is one (chrome.css). No box restarts it. Nothing inside what a footer stands
- * over carries a footer of its own, and the slot's other reader, the landing margin of
- * every box in that thread's content (chrome.css), is read on a box that scrolls too:
- * a restart there would let a landing on that box stop under the reply row. */
+ * height as `--lf-bottom`, and the runtime's reading of what is on screen leaves that
+ * band out too (dom/geometry.js, `footerInset`). No box restarts it, since nothing
+ * inside what a footer stands over carries a footer of its own. */
 @property --lf-bottom {
   syntax: "<length>";
   inherits: true;

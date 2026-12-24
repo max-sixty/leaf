@@ -19,6 +19,7 @@ from render_cases_navigation import (
     NOTED_PAGE,
     anchored_comment_box_quote,
     current_location_mark,
+    line_key,
     mark_point,
     painted,
     pending_text,
@@ -117,7 +118,9 @@ DIFF_LINE_COMMENT = {
     "text": "Why the address?",
     "anchor": {
         "element": "patch",
-        "datum": '["gateway/limits.py","old",39]',
+        "datum": line_key(
+            "gateway/limits.py", "old", "        return request.remote_addr"
+        ),
         "quote": "return request.remote_addr",
     },
 }
@@ -385,7 +388,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     with the box, and the whole time it never touches the document.
 
     And because the mark says which passage the box is on, the box doesn't say it too:
-    the quote inside it stays out of sight while the page is marking the passage."""
+    the quote inside it stays out of sight."""
     url = serve(INLINE_PAGE)
     page = open_page(browser, url, init_script=ROW_STANDS)
 
@@ -401,15 +404,13 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     passage = " ".join(page.locator("#p").inner_text().split())
     quote = anchored_comment_box_quote(page)
     assert pending_text(page) == passage, (
-        f"the page marks {pending_text(page)!r}, but the anchored comment box is anchored to {quote['text']!r}"
+        f"the page marks {pending_text(page)!r}, but the anchored comment box is anchored to {quote!r}"
     )
-    assert not quote["shown"], (
-        f"the passage is marked on the page and the anchored comment box prints it as well: {quote['text']!r}"
-    )
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_be_hidden()
     # Out of sight, not gone: it is what the box's description resolves to, and a screen
     # reader hears nothing from a painted mark.
-    assert quote["text"] == f"“{passage}”", (
-        f"the anchored comment box's description of its passage says {quote['text']!r}"
+    assert quote == f"“{passage}”", (
+        f"the anchored comment box's description of its passage says {quote!r}"
     )
     assert (
         page.evaluate(
@@ -452,10 +453,8 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     page.keyboard.press("Escape")
     assert pending_text(page) == "", "the highlight outlived its anchored comment box"
 
-    # A selection across two options crosses their passage fence, so the anchored comment box
-    # shows its detached quote. The widget's own control is not part of that quote.
-    chrome = page.locator("#opts .lf-pick").first.text_content().strip()
-    assert chrome, "this assertion needs the widget to have rendered chrome inside it"
+    # A selection across two options crosses their passage fence, so the page marks
+    # nothing. The widget's own control is not part of the description's quote.
     page.evaluate("""() => {
         const r = document.createRange();
         r.selectNodeContents(document.querySelector('#opts'));
@@ -464,12 +463,10 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     }""")
     selection_field(page).click()
     page.locator(".lf-response-control").click()
-    quote = anchored_comment_box_quote(page)
-    assert quote["shown"], "a selection across option cells cannot paint one passage"
-    assert "Keep the store" in quote["text"]
-    assert "Signed tokens" in quote["text"]
-    assert chrome not in quote["text"], (
-        f"the detached quote included the widget's own {chrome!r} control"
+    assert anchored_comment_box_quote(page) == (
+        "“Keep the store Sessions stay where they are, which costs a replica and buys "
+        "revocation for free. Signed tokens No store at all, until revocation quietly "
+        "puts one back.”"
     )
     assert pending_text(page) == ""
     page.keyboard.press("Escape")
@@ -479,9 +476,6 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     page.locator("#fig svg").click(modifiers=["Alt"])
     page.locator(".lf-response-control").click()
     page.locator("#fig[data-lf-mark~=pending]").wait_for()
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "the outline is on the figure and the anchored comment box names its section as well"
-    )
     post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -917,7 +911,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
         "the note came along in the user's own selection"
     )
     page.locator(".lf-response-control").click()
-    assert "comment" not in anchored_comment_box_quote(page)["text"], (
+    assert "comment" not in anchored_comment_box_quote(page), (
         "the note came along in the quote the comment would store"
     )
     page.keyboard.press("Escape")

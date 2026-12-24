@@ -404,6 +404,61 @@ def filter_page(serve):
     return Built(live_url(serve(source)), serve.page_dir, source)
 
 
+PICK_PAGE = leaf_page(
+    "Pick",
+    '<h1 id="title">Pick</h1>'
+    + paragraphs(0, 30)
+    + '<lf-group id="design" label="Which design?"><h2 id="design-h">Which design?</h2>'
+    '<lf-options id="designs"><lf-option id="tidy"><strong>Tidy</strong>'
+    + paragraphs(0, 6, "tidy")
+    + '</lf-option><lf-option id="scale"><strong>Scale</strong></lf-option>'
+    "</lf-options></lf-group>"
+    + paragraphs(30, 12)
+    + '<div><label>Your reason <input id="reason"></label></div>'
+    + paragraphs(42, 18),
+)
+
+
+def pick_page(serve):
+    """A question between screens of paragraphs, its first option long enough
+    that the window's foot can cut it above the floating panel, and a text field
+    twelve paragraphs below it."""
+    return Built(live_url(serve(PICK_PAGE)), serve.page_dir, PICK_PAGE)
+
+
+def new_file(lines):
+    """A patch that adds a file of `lines` lines."""
+    return (
+        "diff --git a/new.py b/new.py\n--- /dev/null\n+++ b/new.py\n"
+        f"@@ -0,0 +1,{lines} @@\n" + "".join(f"+row {n}\n" for n in range(lines))
+    )
+
+
+def late_page(serve):
+    """A question two paragraphs below a short diff the page holds, whose drawing a
+    test can hold back."""
+    source = PICK_PAGE.replace(
+        '<p id="p-28">',
+        f'<lf-diff id="patch"><pre>{new_file(5)}</pre></lf-diff>\n<p id="p-28">',
+    )
+    return Built(live_url(serve(source)), serve.page_dir, source)
+
+
+def table_page(serve):
+    """A table that takes answers, its Done in view under it."""
+    rows = "".join(
+        f'<tr id="{name}" data-answer="Keep"><td>{name}</td></tr>'
+        for name in ("csv", "nav", "pdf")
+    )
+    source = PICK_PAGE.replace(
+        '<p id="p-28">',
+        '<lf-group id="stay" label="Which files stay?"><lf-table id="files" answers="Cut, Keep"><table><thead><tr><th>File</th></tr>'
+        f'</thead><tbody>{rows}</tbody></table></lf-table></lf-group><p id="p-28">',
+    )
+    url = live_url(serve(source, packages=("table",)))
+    return Built(url, serve.page_dir, source)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -417,6 +472,9 @@ PAGES = {
     "floating": floating_page,
     "deck": deck_page,
     "filter": filter_page,
+    "pick": pick_page,
+    "late": late_page,
+    "table": table_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -731,7 +789,7 @@ def put_map_pointer(page, built):
     expect(page.get_by_role("searchbox")).to_be_focused()
 
 
-GUTTER = '[data-lf-datum=\'["review.py","new",28]\']'
+GUTTER = "[data-lf-datum-label='review.py · new line 28']"
 COMMENT = "button.lf-diff-line-comment"
 
 
@@ -882,6 +940,41 @@ def put_pane(page, built):
     )
     scroll_settled(page, "#left-body")
     page.mouse.move(*ASIDE)
+
+
+def put_pick(page, built):
+    """The user picks an option the window's foot cuts, pressing what shows of it, and
+    leaves the pointer resting on it, a little way from the press."""
+    option = page.locator("#tidy")
+    height = option.bounding_box()["height"]
+    scroll_to(page, option, 900 - height / 2)
+    box = option.bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 20, box["y"] + height / 4)
+    page.mouse.move(box["x"] + box["width"] - 26, box["y"] + height / 4 + 4)
+    expect(option).to_have_attribute("selected", "")
+
+
+def put_done(page, built):
+    """The user presses a table's Done and leaves the pointer resting on it, a little
+    way from the press, where the press's own result left it."""
+    page.locator("#csv [role=radio]").first.click()
+    done = page.locator("#files .lf-table-done")
+    scroll_to(page, done, 600)
+    box = done.bounding_box()
+    page.mouse.click(box["x"] + 10, box["y"] + 10)
+    expect(done).to_have_attribute("aria-pressed", "true")
+    box = done.bounding_box()
+    page.mouse.move(box["x"] + 14, box["y"] + 12)
+
+
+def put_field(page, built):
+    """The user clicks into a text field of the page, moves the mouse out of the way of
+    its words, and types."""
+    field = page.locator("#reason")
+    scroll_to(page, field, 600)
+    field.click()
+    page.mouse.move(*ASIDE)
+    page.keyboard.type("Half a thought")
 
 
 def put_on_me_row(page, built):
@@ -1130,7 +1223,7 @@ def floating_places():
                 "floating",
                 put(thread, words=True),
                 Found(reply),
-                {"thread above": thread},
+                {"thread above": thread, "page above": None},
                 engines=BOTH_ENGINES if thread == "asked" else ("chromium",),
             )
             yield Place(
@@ -1388,6 +1481,34 @@ PLACES = [
         Found("lf-filter .lf-filter-menu-row", "Draft"),
         {"filter rows": "changes"},
         engines=BOTH_ENGINES,
+    ),
+    Place(
+        "pick",
+        "pick",
+        put_pick,
+        Found("#tidy"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "pick-under-diff",
+        "late",
+        put_pick,
+        Found("#tidy"),
+        {"drawn late above": "patch"},
+    ),
+    Place(
+        "table-done",
+        "table",
+        put_done,
+        Found(".lf-table-done"),
+        {"on screen above": None},
+    ),
+    Place(
+        "field",
+        "pick",
+        put_field,
+        Found("#reason"),
+        {"page above": None, "on screen above": None, "removal above": None},
     ),
     Place(
         "on-me-row",
@@ -1829,6 +1950,29 @@ def press_while_pending(page, built, target, place):
     expect(page.locator("lf-diff#patch")).to_contain_text("review.go")
 
 
+def land_undrawn(page, built):
+    """Land a revision that adds twenty lines to the page's diff, and hold the diff's
+    drawing of them."""
+    diff_holds.hold_diffs(page)
+    html = built.source.replace(new_file(5), new_file(25))
+    built.revision += 1
+    stamp_page(built.page_dir, html, f"Revision {built.revision}")
+    page.wait_for_function(
+        "revision => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
+        "?.content === String(revision)",
+        arg=built.revision,
+    )
+    diff_holds.holds.wait(page, 1)
+
+
+def longer_patch(page, built, target, place):
+    """The diff above the place draws a revision's twenty more lines after the revision
+    has landed."""
+    land_undrawn(page, built)
+    diff_holds.release_diffs(page)
+    expect(page.locator(f"#{target} .lf-diff-line")).to_have_count(25)
+
+
 def turn(page, label):
     """Press a depth with the pointer, as the reader does, and wait out its glide.
 
@@ -1953,6 +2097,7 @@ CHANGES = [
     Change("revision-above", "page above", revision_above_window, firefox=True),
     Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
     Change("revision-removes", "removal above", revision_removes, firefox=True),
+    Change("revision-draws-late", "drawn late above", longer_patch, firefox=True),
     Change("revision-in-pane", "pane above", revision_in_pane, firefox=True),
     Change("seat-thread", "seat above", new_thread),
     Change("map-thread", "map row above", new_thread),
@@ -2055,7 +2200,6 @@ def held(still, message):
 
 ENGINES = {"browser": "chromium", "firefox_browser": "firefox"}
 
-REVISION_LANDING = "the revision's landing moves the message clicked 96px up"
 ON_SCREEN = "the paragraph read moves 67.4px down under the paragraph the revision adds"
 REMOVES = "the paragraph read moves 67.4px up into the paragraph the revision takes out"
 DIFF_READING = (
@@ -2071,8 +2215,6 @@ GROWN_AFTER_GLIDE = (
 # pass, and its strict mark then fails until its entry goes.
 MOVES_ON_MAIN = {
     "diff-reading-deletions-chromium": DIFF_READING,
-    "message-revision-above-chromium": REVISION_LANDING,
-    "message-revision-above-firefox": REVISION_LANDING,
     "reading-page-revision-on-screen-chromium": ON_SCREEN,
     "reading-page-revision-on-screen-firefox": ON_SCREEN,
     "smooth-reply-above-firefox": (
@@ -2253,3 +2395,166 @@ def test_the_page_holds_still_under_the_user(
         f"a painted frame showed the place {painted:.1f}px off "
         + ("its scroll's path" if place.travel else "where it stood"),
     )
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_drawing_after_the_user_scrolls_leaves_them_where_they_scrolled(
+    request, serve, engine
+):
+    """A version lands, the user scrolls away from the option they picked, and then the
+    diff above it draws its longer patch. Their scroll stands."""
+    built = late_page(serve)
+    page = open_page(request.getfixturevalue(engine), built.url)
+    resized(page, 1440, 900)
+    put_pick(page, built)
+    settle(page)
+    land_undrawn(page, built)
+    page.mouse.wheel(0, -1200)
+    scroll_settled(page)
+    read = page.locator("#p-12")
+    expect(read).to_be_in_viewport()
+    stood = read.bounding_box()["y"]
+    diff_holds.release_diffs(page)
+    expect(page.locator("#patch .lf-diff-line")).to_have_count(25)
+    settle(page)
+    rendered(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrows(
+    request, serve, engine
+):
+    """A reload puts the user back in the field they typed in. Once the page has drawn,
+    that field is their place, so a window that narrows leaves it where it stands."""
+    page = open_page(request.getfixturevalue(engine), pick_page(serve).url)
+    resized(page, 1440, 900)
+    put_field(page, None)
+    page.reload()
+    reason = page.locator("#reason")
+    expect(reason).to_be_focused()
+    settle(page)
+    stood = reason.bounding_box()["y"]
+    resized(page, 700, 900)
+    settle(page)
+    assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+def drag_page_scrollbar(page, by):
+    """Scroll the page by about `by` pixels, dragging its scrollbar's thumb."""
+    x, y, travel = page.evaluate(
+        """by => {
+          const page = document.scrollingElement;
+          const scale = page.clientHeight / page.scrollHeight;
+          const middle = (page.scrollTop + page.clientHeight / 2) * scale;
+          return [(page.clientWidth + innerWidth) / 2, middle, by * scale];
+        }""",
+        by,
+    )
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + travel, steps=5)
+    page.mouse.up()
+
+
+@pytest.mark.parametrize(
+    "engine, scrolls_with",
+    [
+        *((engine, "wheel") for engine in ENGINES),
+        ("browser", "finger"),
+        ("scrollbar_browser", "scrollbar"),
+    ],
+)
+def test_a_field_the_user_scrolls_away_from_gives_the_place_to_the_words(
+    request, serve, engine, scrolls_with
+):
+    """The user types in a field and scrolls up with the wheel, a finger or the page's
+    scrollbar to reread, the field still in sight below. A version that adds words
+    between the two leaves what they read where it stands."""
+    built = pick_page(serve)
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context(has_touch=scrolls_with == "finger")
+    if scrolls_with == "scrollbar":
+        context.add_init_script(
+            """const bar = new CSSStyleSheet();
+            bar.replaceSync('::-webkit-scrollbar { width: 15px; }');
+            document.adoptedStyleSheets.push(bar);"""
+        )
+    page = open_page(browser, built.url, context=context)
+    resized(page, 1440, 900)
+    put_field(page, built)
+    if scrolls_with == "finger":
+        swipe(page, (720, 300), (720, 450))
+    elif scrolls_with == "scrollbar":
+        drag_page_scrollbar(page, -150)
+    else:
+        page.mouse.wheel(0, -150)
+    scroll_settled(page)
+    expect(page.locator("#reason")).to_be_in_viewport()
+    if scrolls_with != "finger":
+        page.mouse.move(ASIDE[0], ASIDE[1] + 5)
+    read = page.locator("#p-37")
+    stood = read.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-39">', ADDED.format(n=0) + '<p id="p-39">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("scrolls", [False, True], ids=["tapped", "tapped-scrolled"])
+def test_a_tapped_option_holds_still_until_a_finger_scrolls(browser, serve, scrolls):
+    """On a phone the option a finger tapped is the user's place as a version arrives,
+    until a finger scrolls: then the words they read are, with the option still in sight,
+    though the phone still draws the option as hovered."""
+    built = pick_page(serve)
+    context = browser.new_context(
+        viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, built.url, context=context)
+    option = page.locator("#tidy")
+    scroll_to(page, option, 500)
+    page.touchscreen.tap(195, 520)
+    expect(option).to_have_attribute("selected", "")
+    settle(page)
+    if scrolls:
+        swipe(page, (195, 400), (195, 340))
+        scroll_settled(page)
+        assert option.evaluate("option => option.matches(':hover')")
+    kept = page.locator("#p-28") if scrolls else option
+    stood = kept.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-29">', ADDED.format(n=0) + '<p id="p-29">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert kept.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_in_a_box_that_scrolls_holds_still_as_a_version_rewraps_the_box(
+    request, serve, engine
+):
+    """The user types in a field some way down a box that scrolls on its own. A version
+    that narrows the column rewraps the box's words, which carries the field out of the
+    box's sight; it comes back into sight where it stood in the window."""
+    boxed = (
+        '<div style="height: 300px; overflow: auto">'
+        + paragraphs(0, 4, "boxed")
+        + '<input id="boxed" aria-label="Boxed">'
+        + paragraphs(4, 20, "boxed")
+        + "</div>"
+    )
+    source = PICK_PAGE.replace('<p id="p-20">', boxed + '<p id="p-20">')
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1440, 900)
+    field = page.locator("#boxed")
+    scroll_to(page, field, 600)
+    field.click()
+    page.keyboard.type("Half a thought")
+    settle(page)
+    stood = field.bounding_box()["y"]
+    narrow = "<style>main p { max-width: 22rem }</style></head>"
+    stamp_page(serve.page_dir, source.replace("</head>", narrow), "Revision 2")
+    expect(page.locator("#p-20")).to_have_css("max-width", "352px")
+    settle(page)
+    assert field.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)

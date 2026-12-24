@@ -63,6 +63,7 @@ from math import inf
 
 from leaf.base import standing
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.log.action_words import own_words
 from leaf.log.events import (
     unanswered_agent_turn,
     updates_to_answer,
@@ -193,15 +194,18 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
     """The reading of which questions among `records` a thread anchored at a given
     anchor is about, as a function of the anchor.
 
-    An element is about the innermost question whose widget encloses it, answered or not;
-    failing one, about every question whose widget it encloses; failing those, about
-    every question whose prompt target (its group, `question_sources.widget_groups`)
-    is the innermost to enclose it. So a note on one question's option, or on a part
-    of a group holding one question, leaves its sibling in the group out, while one on
-    anything else in the group, such as the heading naming it where the group holds that
-    heading, or on a section holding the group, is about them all. A note on a name that
-    stands outside its group, as a workspace header's heading can, is about none of the
-    group's questions. `within` is the document's containment (`Passages.enclosing`).
+    An anchor is about the innermost question whose widget encloses its element,
+    answered or not; failing one, where it names the whole element, about every
+    question whose widget that element encloses; failing those, about every question
+    whose prompt target (its group, `question_sources.widget_groups`) is the innermost
+    to enclose it. So a note on one question's option, or on a part of a group holding
+    one question, leaves its sibling in the group out, while one on anything else in
+    the group, such as the heading naming it where the group holds that heading, or on
+    a section holding the group, is about them all. A note on a name that stands
+    outside its group, as a workspace header's heading can, is about none of the
+    group's questions, and neither is one on a section's own words, or on a row of a
+    widget that holds the group: those point at less than the element that holds the
+    question. `within` is the document's containment (`Passages.enclosing`).
 
     The records are indexed once by source, prompt target and each id enclosing
     their source, so a caller asking for every thread on the page reads each
@@ -220,11 +224,10 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
         element = anchor["element"]
         chain = within.get(element, ())
         item = next((items[i] for i in reversed(chain) if i in items), None)
+        if item is None and not anchor.keys() & {"quote", "datum", "part", "name"}:
+            item = enclosed.get(element)
         return list(
-            item
-            if item is not None
-            else enclosed.get(element)
-            or next((grouped[i] for i in reversed(chain) if i in grouped), [])
+            item or next((grouped[i] for i in reversed(chain) if i in grouped), [])
         )
 
     return about
@@ -343,9 +346,6 @@ class _QuestionReducer:
     def _entry(self, record):
         return self.registry[record["tag"]]
 
-    def _declaration(self, record):
-        return self._entry(record).get("awaits", {})
-
     def _local(self, record):
         return asks(record, self.registry)
 
@@ -412,6 +412,8 @@ class _QuestionReducer:
                 key=lambda event: event["seq"],
                 default=None,
             )
+            held = owned.get((unit, unit, value_verb))
+            words = own_words(held[0]) if held else []
             records.append(
                 {
                     "id": "widget:" + unit,
@@ -419,7 +421,11 @@ class _QuestionReducer:
                     "thread": None,
                     "message": None,
                     "prompt": dict(self.prompts[unit]),
-                    "answer": {"value": value, "event": event_reference(provenance)}
+                    "answer": {
+                        "value": value,
+                        "event": event_reference(provenance),
+                        **({"words": words} if words else {}),
+                    }
                     if has_content
                     else None,
                     "end": None,

@@ -290,7 +290,6 @@ import {
   FloatingPanel,
   FloatingPanelView,
   panelLeafView,
-  SEARCH_PROMPTS,
   SettleThreads,
 
   shownAnew,
@@ -344,6 +343,7 @@ import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
+  AskAgent,
   CommentOnItem,
   LandOnReply,
   NextUnread,
@@ -576,7 +576,6 @@ function panelCore({
       expanded,
       field: field.face(get),
       searchMode: search,
-      searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
       queryEdit: state.queryEdit,
       mode,
@@ -925,6 +924,7 @@ function panelCore({
           Effect.sync(() => field.sendPage(raw, lands)),
         ),
         SavePage.toLayer(() => Effect.sync(field.savePage)),
+        AskAgent.toLayer(({ words }) => Effect.sync(() => field.askAgent(words))),
         PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
       ),
       settleThreads: threads.settle,
@@ -1125,7 +1125,7 @@ export function createPanel(options              ) {
   // The page's box goes while a thread's view holds the field, and comes back as that
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
-  // last held (records/editor-sessions.js), as the comment surface keeps the comment's.
+  // last held (records/editor-sessions.js), as the comment surface keeps its last box's.
   // The entry module builds it on Effect UI's sync Scheduler, with the root's other
   // views (leaf.js, `views`).
   const features = {

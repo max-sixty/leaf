@@ -4,6 +4,7 @@ on page chooses cards again (records/thread/threads-in-panel.js; the rule is
 records/thread/destination.js's)."""
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -165,8 +166,7 @@ def test_open_in_panel_and_show_on_page_choose_where_threads_open(browser, serve
 def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser, serve):
     """On a window too narrow for cards every thread opens in the panel, whatever the
     user chose, and Show on page there goes to the passage and chooses nothing. A window
-    widening gives a thread back to its card under the cards choice, and leaves it in
-    the panel under the panel's."""
+    widening leaves a thread in the panel under the panel's choice."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     cards = page.locator(".lf-margin-preview")
@@ -204,8 +204,8 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
 ):
     """Resume writing a reply in a thread the panel holds only because the window is
     too narrow for its card goes on in the panel, where the thread stands, and leaves
-    the reason Leaf put it there: the window widening gives the thread back to its card,
-    the reply with it."""
+    the reason Leaf put it there: a window that widens once the user has left the panel
+    gives the thread back to its card, the reply with it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 600, 900)
@@ -219,6 +219,7 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(reply).to_be_focused()
+    focus.release_focus(page)
     resized(page, 1440, 900)
     card = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots["near"]}"]'

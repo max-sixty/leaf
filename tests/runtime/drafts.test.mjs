@@ -265,21 +265,34 @@ test("words this document is sending give way to another tab's", async () => {
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
 });
 
-// Only the send's answer says whether the log took the words, so the reload mustn't
-// start from them: a store that replaced this one would take them in as unsent.
-test("a page going away leaves its tab no copy of saved words it is sending", async () => {
+/** What the browser keeps of this page's drafts, each entry's record by its draft.
+ * @returns {Map<string, any>} */
+const keptInBrowser = () =>
+  new Map(
+    Object.keys(localStorage)
+      .filter((key) => key.includes("lf-unsent:"))
+      .map((key) => JSON.parse(localStorage.getItem(key) ?? "null"))
+      .map((entry) => [entry.ctx, entry.record]),
+  );
+
+// Only the log says whether it took the words, so a page going away leaves them, and a
+// store that replaced this one takes them in as unsent where it didn't.
+test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
   for (let turn = 0; draftsWaiting() && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftsWaiting(), 0);
+  assert.equal(keptInBrowser().has("reply:leaving"), false);
   void sendDraft(
     "reply:leaving",
     () => true,
     () => new Promise(() => {}),
   );
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get("reply:leaving")?.copy, null);
+  assert.equal(
+    keptInBrowser().get("reply:leaving")?.text,
+    "Words sent as the page went away.",
+  );
 });
 
 // Words no write is carrying go with the document, so leaving asks first; words the
@@ -820,9 +833,8 @@ test("a drafts reading during a queued edit does not bring back a parked general
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
 
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
-  assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
+  assert.equal(keptInBrowser().get(PAGE_DRAFT)?.settled, true);
+  assert.equal(keptInBrowser().get(parkedCtx)?.text, "Second keystroke");
 
   const release = held;
   held = null;

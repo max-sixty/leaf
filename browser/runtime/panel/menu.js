@@ -15,13 +15,17 @@ import { inlineText } from "../lib/inline.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
 
-import { pressesOf } from "./page-keys/touch-controls.js";
+import { referenceFinds } from "./page-keys/command-reference.js";
+import { commandsAt, onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
-import { CONNECTING, panelStatus } from "./page-status.js";
+import { panelStatus } from "./page-status.js";
+import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
 
@@ -35,12 +39,9 @@ export const errorsWaiting = (get          , said                     = null) =>
 export function createMenu() {
   // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
   // the row's end. A copy shortcut is one only where a copy can work
-  // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
-  // which the menu drops its copy shortcuts (`copyRefused`).
-  const listed = (entry         , get          ) =>
-    !entry.exit &&
-    !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!get(panelAtom).copyRefused && canCopy()));
+  // (transport/copy-control.js, `canCopy`).
+  const listed = (entry         ) =>
+    !entry.exit && !HELD_ELSEWHERE.includes(entry.key) && (!entry.copies || canCopy());
 
   // A page control as a row: a copy shortcut copies; any other control carries its
   // value, its keys and whether pressing it opens a view over the menu. Its keys are
@@ -63,6 +64,7 @@ export function createMenu() {
     return {
       key,
       label,
+      foundBy: entry.foundBy,
       value: entry.value,
       keys: advertisesKeys(get) ? steps : [],
       command,
@@ -76,7 +78,7 @@ export function createMenu() {
     readPageControls(get, { includeGroup: true }),
   );
   const inGroup = (group        , get          ) =>
-    get(controlsAtom).filter((entry) => entry.group === group && listed(entry, get));
+    get(controlsAtom).filter((entry) => entry.group === group && listed(entry));
   const groupRows = (get          )             =>
     GROUPS.filter(({ name }) => inGroup(name, get).length).map(({ name, label }) => ({
       key: `group:${name}`,
@@ -134,29 +136,35 @@ export function createMenu() {
   );
 
   // What the menu's search finds while the field holds words: rows of the menu and its
-  // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference.
+  // groups and versions by the words they are named by, threads as Threads' own search
+  // finds them, and the press that hands the words to the command reference or, where
+  // nothing holds them, the page's box.
   function found(words        , get          ) {
     const holds = (text        ) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
     const reached = get(controlsAtom).filter(
       (entry) =>
         !entry.exit &&
-        (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
+        (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
+    // The reference opens where the user stood before stepping into the panel
+    // (presses.ts, `FindCommands`), so the menu asks it with the commands listed there.
+    const heldAt = placeBefore()?.focus?.deref() ?? null;
     const rows             = [
       ...[
         ...errorRows(get),
         ...groupRows(get).map((row) => ({ ...row, value: "" })),
         ...reached.map((entry) => controlRow(entry, get)),
-        ...get(threadStateAtom).collection.threads.map((thread) => ({
+      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
+      ...get(threadStateAtom)
+        .collection.threads.filter((thread) => threadHolds(get, thread, words))
+        .map((thread) => ({
           key: `thread:${thread.key}`,
           label: threadName(thread),
           value: "Thread",
           press: PanelEvents.PressedThread({ key: thread.key }),
         })),
-      ].filter((row) => holds(inlineText(row.label))),
       ...get(versionsAtom)
         .rows.filter((entry) => holds(`${entry.name} ${entry.note ?? ""}`))
         .map((entry) => ({
@@ -173,11 +181,18 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        {
-          key: "find-commands",
-          label: `Search commands for “${words}”`,
-          press: PanelEvents.PressedFindCommands({ query: words }),
-        },
+        rows.length ||
+        referenceFinds(get(heldAt ? commandsAt(heldAt) : onThePage), words)
+          ? {
+              key: "find-commands",
+              label: `Search commands for “${words}”`,
+              press: PanelEvents.PressedFindCommands({ query: words }),
+            }
+          : {
+              key: "ask-agent",
+              label: `Ask ${get(agentAtom)} “${words}”`,
+              press: PanelEvents.PressedAskAgent({ words }),
+            },
       ],
     };
   }
@@ -194,7 +209,6 @@ export function createMenu() {
       status: {
         summary: summaryParts,
         explain: adds ? addsParts : [],
-        ready: panelStatus(get) !== CONNECTING,
       },
       empty: false,
       rows: seats.map(

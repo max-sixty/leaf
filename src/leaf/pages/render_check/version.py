@@ -217,11 +217,8 @@ def _render_page(
         stopped = Finding("browser-error", values={"error": str(e).splitlines()[0]})
         return ended([*errors, stopped])
     # Every reading below is of a page at rest, and the upgrade stamp above is
-    # one part of that. The first read runs beside upgrade, but its answer may still
-    # be pending when the stamp lands; a gate reading there sees the authored board,
-    # the unanswered question and the body the user has since rewritten — a page
-    # nobody is shown. The page's readiness against the reading taken above is the
-    # answer to that. The readings take in every document the page can show, so work
+    # one part of that. The page's readiness against the reading taken above is the
+    # rest. The readings take in every document the page can show, so work
     # it holds until the reader nears it starts first. The readings after this one,
     # the sweep's among them, wait for the page's counted rendering after each input
     # they make (`rendered`), so a page whose rendering never settles is read no

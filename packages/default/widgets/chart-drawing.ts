@@ -225,15 +225,9 @@ function drawPlot(
   // Plot writes a mark's `title` channel as each shape's <title>, the platform's
   // tooltip, which would stand beside the chart's own.
   for (const title of drawing.querySelectorAll("title")) title.remove();
-  // Comment anchors sit behind the reader’s ring, in the same viewport. The aim's stands
-  // round the point Leaf last asked for that Plot drew no box for (`partAt`).
+  // Comment anchors sit behind the reader’s ring, in the same viewport.
   const marks = document.createElementNS(SVG, "g");
   marks.setAttribute("class", "lf-chart-marks");
-  const aim = document.createElementNS(SVG, "circle");
-  aim.setAttribute("class", "lf-chart-aim");
-  aim.setAttribute("r", "7");
-  aim.setAttribute("display", "none");
-  marks.append(aim);
   const ring = document.createElementNS(SVG, "g");
   ring.setAttribute("class", "lf-chart-at");
   ring.setAttribute("display", "none");
@@ -264,13 +258,17 @@ function drawPlot(
     reach.append(copy);
   }
   drawing.append(reach);
+  // Plot leaves 20px over the plot, where a side axis's title at Leaf's size touches the
+  // axis's top number.
+  const { margin, marginTop = margin } = options;
+  const titled = drawing.querySelector('[data-lf-plot="y-axis label"]');
   return {
     built,
     svg: drawing,
     margins: settled.margins,
+    over: titled && marginTop === undefined ? 26 : 0,
     reading,
     marks,
-    aim,
     ring,
     dot,
     rule,
@@ -310,18 +308,18 @@ export class ChartDrawing {
     this.plotHeight = Math.max(1, height);
   }
 
-  /** Margins that hold the words this drawing cuts off, or null where wider ones hold no
-   * more. A drawing with wider margins may cut other words, since widening one side moves
-   * the frame toward the other. */
+  /** Margins that hold the words this drawing cuts off or crowds, or null where wider
+   * ones hold no more. A drawing with wider margins may cut other words, since widening
+   * one side moves the frame toward the other. */
   widerMargins(): Margins | null {
-    const { svg, margins } = this.nodes;
+    const { svg, margins, over } = this.nodes;
     if (!margins) return null;
     const { marginTop, marginRight, marginBottom, marginLeft } = margins;
     const width = svg.width.baseVal.value;
     const height = svg.height.baseVal.value;
     const edge = svg.getBoundingClientRect();
     const zoom = edge.width / width;
-    const short = { top: 0, right: 0, bottom: 0, left: 0 };
+    const short = { top: Math.max(0, over - marginTop), right: 0, bottom: 0, left: 0 };
     for (const text of svg.querySelectorAll("text")) {
       const box = text.getBoundingClientRect();
       const mark = text.closest("g[data-lf-plot]");
@@ -424,13 +422,7 @@ export class ChartDrawing {
   }
 
   partAt(point: Point) {
-    const shape = shapeOf(this.reading, point);
-    if (!shape) ringRound(this.nodes.aim, point);
-    return {
-      id: POINT + datumOf(point),
-      element: shape ?? this.nodes.aim,
-      label: pointWords(point),
-    };
+    return this.part(POINT + datumOf(point), () => point)!;
   }
 
   // The parts a reader picks from a list, each axis's box framing its tick labels as

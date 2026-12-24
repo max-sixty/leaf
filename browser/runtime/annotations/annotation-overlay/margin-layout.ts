@@ -68,13 +68,22 @@
 
    Visibility reads `shownParts`, not the target's raw client rect: a project may set
    `display: contents` while its rendered descendants remain usable, and a collapsed
-   target has no rendered part to offer. */
+   target has no rendered part to offer.
+
+   Everything the layout keeps between passes lives in the one the rail stands with its
+   lanes (margin-rail.js, `StandLanes`), whose going takes down every observer and
+   listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
+   no spot and nothing to flush. */
 import { createStateAtom } from "../../base/state-atom.js";
-import { THREAD_CARD } from "../../records/thread/outlets.js";
-import { Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import {
   clippedContents,
   clippedRect,
@@ -85,6 +94,7 @@ import {
   verticalScroller,
 } from "../../dom/geometry.js";
 import {
+  builtIn,
   closedOver,
   nativeLayerHolding,
   openRoot,
@@ -126,85 +136,67 @@ import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
-import {
-  SURFACES,
-  clearFolded,
-  pinSeating,
-  publishFolded,
-  seatEntry,
-  standsFolded,
-} from "./pin-seating.js";
-import {
-  ROOT_LANE,
-  arrangeLanesAndCarriers,
-  hasVerticalCarriers,
-  paintCarrier,
-  readCarriersAndRegions,
-  stoodAt,
-  targetBox,
-} from "./margin-carriers.js";
+import { standMount } from "../../readings/target-paint-geometry.js";
+import { SURFACES, passFolds, pinSeating, seatEntry } from "./pin-seating.js";
+import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
+import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
-import type { Anchor } from "../../dom/css-anchors.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { CompleteUnion } from "../../../types/contract.js";
 import type { Pin } from "./margin-placement.js";
-import type { Band, Fold } from "./pin-seating.js";
+import type { Band, Fold, Folds } from "./pin-seating.js";
 import type {
-  CarrierPaint,
-  CarrierStand,
-  HeaderLevel,
+  CarriedHiddenRead,
+  CarriedTargetRead,
   LaneHome,
-  Layer,
 } from "./margin-carriers.js";
 
+/** A row the rail drew, as its Mount hands it over (margin-rail.js, `RowMount`). */
+export type RailRow = {
+  readonly key: string;
+  readonly element: HTMLElement;
+  readonly marker: HTMLElement;
+  readonly more: HTMLElement;
+  readonly keyScope: string;
+};
+/** A registered row, which keeps the entry it last registered for and that entry's target
+ *  until it goes, after its entry may have left the inventory. */
+export type MarginRow = RailRow & {
+  readonly entry: Entry;
+  readonly target: Element | null;
+};
+type Named = {
+  point: Element | null;
+  passage: ResolvedTarget | null;
+};
+// `named` is what `options` answered as the row registered, which its next registration is
+// compared with.
+type Registration = { row: MarginRow; options: RowOptions; named: Named };
 type RowOptions = {
   anchor: () => Element | null;
   point: () => Element | null;
   passage: () => ResolvedTarget | null;
   order: number;
-  railOnly?: boolean;
+  railOnly: boolean;
   fold: Fold;
+  // Whether the row's own state holds it (`HOLDS_ROW`).
+  held: boolean;
 };
-type TargetRead = {
-  row: HTMLElement;
+type TargetRead = CarriedTargetRead & {
   options: RowOptions;
-  target: Element;
-  point: Element | null;
-  words: DOMRect[] | null;
-  passageNode: Text | null;
   block: { node: Element; box: Box } | null;
   shownWords: Box[];
-  preformatted: Box | null;
   anchor: Element;
-  scroller: Element;
-  lane: string | null;
   shown: boolean;
-  place: "pin" | "rail";
   box: DOMRect;
   subject: DOMRect;
   extent: Box | null;
   top: number | undefined;
-  carrier: Anchor | null;
-  cuts: HeaderLevel[];
-  cutKey: string;
-  carrierStand: CarrierStand | null;
-  carrierPaint: CarrierPaint | null;
-  home?: string;
-  container?: string;
-  axes?: "xy" | "y";
 };
 type ShownRead = TargetRead & { shown: true; extent: Box; top: number };
-type HiddenRead = {
-  row: HTMLElement;
-  options: RowOptions;
-  lane: string;
-  shown: false;
-  target?: never;
-  home?: string | undefined;
-  container?: string | null | undefined;
-};
+type HiddenRead = CarriedHiddenRead & { options: RowOptions; shown: false };
 type Read = CompleteUnion<TargetRead | HiddenRead>;
 type Move = { x: number; y: number };
 type Seating = {
@@ -245,7 +237,7 @@ type PassContext = {
   lane: { left: number; top: number };
   checked: Band;
   outsideWindow: (top: number, bottom: number) => boolean;
-  holding: ReturnType<typeof heldRows>;
+  holding: ReadonlySet<Element>;
   documentScrolls: boolean;
   main: Element;
   shell: number;
@@ -254,94 +246,22 @@ type PassContext = {
   ringRoom: number;
   railInner: number;
   bands: ClipCache;
+  folds: Folds;
 };
 
 const shownRead = (read: Read): read is ShownRead => read.shown;
 
-const rows = new Map<HTMLElement, RowOptions>();
-// Whether `rows` stands in the rows' declared order (`order`), which a row registered
-// new or at another place breaks and the next pass restores, once.
-let rowsInOrder = true;
-// A contents target's first shown part can leave while its declaration remains.
-// Withhold its row at the mutation checkpoint, before another frame can paint it.
-const anchors = new WeakMap<HTMLElement, Element>();
-function withhold(row: HTMLElement, on: boolean) {
-  row.classList.toggle("lf-withheld", on);
-}
-// The boxes whose size can move a row, which the layer's one observer (`layer.sizes`)
-// watches: each target's ancestors and their siblings, each lane's scroller, and,
-// while the margin holds a row, the body and the column. A resize several of them see
-// arrives in one callback and runs one pass; with an observer of their own, the body
-// and the column ran a second pass over the same layout. Only `subscribe` observes and
-// unobserves, from the one set each pass states, so a box that leaves one use while
-// another still needs it stays watched.
-let observedGeometry = new Set<Element>();
-let geometryObservation = 0;
-let wantedGeometry = new Set<Element>();
-
-function subscribe(layer: Layer) {
-  for (const node of observedGeometry)
-    if (!wantedGeometry.has(node)) layer.sizes.unobserve(node);
-  for (const node of wantedGeometry)
-    if (!observedGeometry.has(node)) layer.sizes.observe(node);
-  observedGeometry = wantedGeometry;
-}
-
-function watchGeometry(geometry: Set<Element>, layer: Layer) {
-  wantedGeometry = geometry;
-  if (geometryObservation) return;
-  if (
-    geometry.size === observedGeometry.size &&
-    [...geometry].every((node) => observedGeometry.has(node))
-  )
-    return;
-  // Observing a new ancestor during a resize delivery gives it an initial delivery
-  // below that cycle's depth, which the browser reports as an undelivered resize.
-  // Register before the next resize cycle; this pass already placed its new rows.
-  geometryObservation = nextRender(() => {
-    geometryObservation = 0;
-    subscribe(layer);
-  });
-}
-
 const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
-// The id of the thread card a margin row opens (records/thread/outlets.js).
-export { THREAD_CARD };
 // A row the user holds, which packing seats before every other (`packRow`): one under
-// the pointer, with focus in it, with its options open, or whose entry has the thread
-// card open, as that entry's disclosure relation says (margin-rail.js, `relation`). Opening options can move focus before the next layout pass;
-// the open face itself keeps its controls reachable. The card stands relative to its
-// row (margin-card.js), so a seated row whose target moves into it would
-// otherwise push the row down and the card the user is reading with it.
+// the pointer or with focus in it, which the browser says (`HOLDS_ROW`), and one whose
+// options a gesture expanded or that the thread card hangs from, which the row's own
+// state says (its `held`, margin-projection.js). Opening options can move focus before
+// the next layout pass; the open face itself keeps its controls reachable. The card
+// stands relative to its row (margin-card.js), so a seated row whose target moves into
+// it would otherwise push the row down and the card the user is reading with it.
 // `optionsOpen` includes ordinary inline peers; only a requested expansion holds a seat.
-// The selector names a held row or the part inside it that holds it (`heldRows`), so
-// one query over the layer finds them all without asking `:has()` of every row.
 const ROW = ".lf-margin-cluster";
-const HOLDS_ROW = ":is(:hover, :focus-within, [data-lf-options-expanded])";
-const HOLDS_PART = `[aria-controls="${THREAD_CARD}"][aria-expanded="true"]`;
-const HELD = `${ROW}${HOLDS_ROW}, ${ROW} ${HOLDS_PART}`;
-const heldRows = (layer: Layer) =>
-  new Set(
-    [...layer.projection.querySelectorAll(HELD)].map((part) => part.closest(ROW)),
-  );
-let pending = 0;
-// The rows the last pass held (`layoutMountedRows`), which `letGo` asks after.
-let heldAtPass: ReturnType<typeof heldRows> = new Set();
-
-// A row in the document's flow can keep its seating. A change that may move the page
-// makes older readings stale. Read those within a window's height of the viewport
-// afresh and carry the others with their subjects until the window approaches them.
-// A record's `moved` is set when it was carried this way, even if its offset was zero.
-// A face change drops its own record, and a carrier, pane or held row always reads
-// the page where it stands.
-const seatings = new Map<HTMLElement, Seating>();
-let pageMoved = 0;
-// Where the document can scroll before a carried seat needs a fresh reading.
-let readWindow = { top: -Infinity, bottom: Infinity };
-let layer: Layer | null = null;
-
-// The page's sideways scroll as the last pass placed rows.
-let laidOutScrollX = 0;
+const HOLDS_ROW = ":is(:hover, :focus-within)";
 
 // The margin follows `main` or, on a page without one, the body.
 export const marginColumn = () => layoutBox() || document.body;
@@ -414,37 +334,37 @@ export const flowOf = (scroller: Element, context: Node | null = null) => {
 // own (a pane or workspace body) pins its rows wherever it stands.
 const railBeside = (scroller: Element) => flowOf(scroller).flow === pageScroller;
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
-// as pins: the margin layer is mounted, the rail stands, and `target` flows in the
-// column it lies beside.
+// as pins: the rail stands, and `target` flows in the column it lies beside.
 export const railStandsBeside = (target: Node) =>
-  Boolean(layer) && railStands(marginColumn()) && railBeside(enclosingScroller(target));
+  railStands(marginColumn()) && railBeside(enclosingScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
-export const railEdge = () => proseRect(marginColumn()).right;
+const railEdge = () => proseRect(marginColumn()).right;
+// Where the margin right of `target` begins: that edge, or further out where `target`
+// stands in a block of the column wider than its prose.
+export const marginBeside = (target: Node) => {
+  const column = marginColumn();
+  let block = target instanceof Element ? target : renderedParent(target);
+  for (
+    let holder = renderedParent(block);
+    holder && holder !== column && !holder.matches("[data-lf-flow]");
+    holder = renderedParent(holder)
+  )
+    block = holder;
+  return Math.max(railEdge(), block?.getBoundingClientRect().right ?? 0);
+};
 // Prospective placement measures the same primitive a first contribution will draw.
 // The native cascade resolves the entry's aim floor and the row's focus clearance,
 // including package or author overrides. No existing entry, cached size, or parsed
 // token expression can supply that allocation on a page's first comment.
-const railMeasureRow = document.createElement("div");
-railMeasureRow.className = "lf-margin-cluster";
-railMeasureRow.dataset.lfPlace = "rail";
-railMeasureRow.inert = true;
-railMeasureRow.setAttribute("aria-hidden", "true");
-railMeasureRow.style.visibility = "hidden";
-const railMeasureEntry = offerActionElement(
-  document.createElement("button"),
-  "entry",
-  "lf-margin-entry",
-);
-railMeasureEntry.dataset.lfBehavior = "disclosure";
-railMeasureRow.append(railMeasureEntry);
-function restingRail(layer: Layer) {
+function restingRail(
+  root: HTMLElement,
+  nav: HTMLElement,
+  railRows: Iterable<HTMLElement>,
+) {
   // A live single-entry row is already the native primitive we need. Multi-entry
   // clusters allocate a different width, so they cannot stand in for a new row.
-  const liveRows = layer.projection.querySelectorAll<HTMLElement>(
-    '.lf-margin-cluster[data-lf-place="rail"]',
-  );
-  for (const row of liveRows) {
+  for (const row of railRows) {
     if (!row.checkVisibility()) continue;
     const parts = row.querySelectorAll<HTMLElement>(":scope > *");
     const children = [...parts].filter((child) => child.checkVisibility());
@@ -457,51 +377,31 @@ function restingRail(layer: Layer) {
   // the page targets observed below.
   // With no contributions the real projection is hidden. Its shallow clone keeps
   // the same styling ancestry while measuring outside that hidden subtree.
-  const projection = layer.projection.cloneNode(false);
+  const measureRow = document.createElement("div");
+  measureRow.className = "lf-margin-cluster";
+  measureRow.dataset.lfPlace = "rail";
+  measureRow.inert = true;
+  measureRow.setAttribute("aria-hidden", "true");
+  measureRow.style.visibility = "hidden";
+  const measureEntry = offerActionElement(
+    document.createElement("button"),
+    "entry",
+    "lf-margin-entry",
+  );
+  measureEntry.dataset.lfBehavior = "disclosure";
+  measureRow.append(measureEntry);
+  const projection = nav.cloneNode(false) as HTMLElement;
   projection.hidden = false;
   projection.inert = true;
   projection.setAttribute("aria-hidden", "true");
-  const lane = layer.root.cloneNode(false);
-  lane.append(railMeasureRow);
+  const lane = root.cloneNode(false);
+  lane.append(measureRow);
   projection.append(lane);
-  layer.projection.after(projection);
-  const entry = railMeasureEntry.offsetWidth;
-  const row = railMeasureRow.getBoundingClientRect().width;
+  nav.after(projection);
+  const entry = measureEntry.offsetWidth;
+  const row = measureRow.getBoundingClientRect().width;
   projection.remove();
   return { entry, row };
-}
-
-// Where across the page the margin row for a comment on `target` stands, at `point`
-// inside it if a pointing gesture named one (readings/pointed-place.js), or by the `passage` it
-// quotes (a range), each of which stands a row of its own: the row standing there
-// now where one is shown, else where a rail row would stand at rest, `--lf-rail-hang` off
-// `main`'s edge and one entry wide, and nothing where the rail does not stand beside
-// `target`, whose rows are pins placed as they come. comment-placement.js keeps this
-// row clear when the full preferred message width fits beyond it; otherwise the
-// message takes priority over marker clearance.
-export function marginSpot(
-  target: Element,
-  point: Element | null = null,
-  passage: Range | null = null,
-) {
-  for (const [row, options] of rows)
-    if (
-      options.anchor() === target &&
-      options.point() === point &&
-      samePassage(options.passage(), passage) &&
-      row.checkVisibility()
-    ) {
-      const { left, right } = row.getBoundingClientRect();
-      return { left, right };
-    }
-  if (!layer || !railStandsBeside(point ?? (passage ? rangeContext(passage) : target)))
-    return null;
-  const hang =
-    parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-hang"),
-    ) || 0;
-  const left = railEdge() + hang;
-  return { left, right: left + restingRail(layer).row };
 }
 
 // The boxes of the words a row's comments quote, where it stands by a passage rather
@@ -583,252 +483,15 @@ function samePassage(passage: ResolvedTarget | null, words: Range | null) {
     range.endOffset === words.endOffset
   );
 }
-
-export function syncMarginContentLayout(changed: boolean) {
-  if (changed) scheduleMarginLayout();
-}
-
-// The layer's root lane, where rows whose targets scroll with the document stand, and one
-// lane per bounded reading region or plain vertical scroll box, keyed by the box that
-// scrolls it. It stands until what this returns takes it down. The listeners a root
-// hears its changes by (`hearTargetChanges`) are the document's, once.
-export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
-  const mounted: Layer = {
-    root,
-    projection,
-    lanes: new Map(),
-    sizes: sizeObserver(layoutMovedPage),
-  };
-  layer = mounted;
-  seatings.clear();
-  // Rows the rail registered as it drew them, before the layer stood, start the body's
-  // and the column's watch with the page's first paint, as the first row's registration
-  // would (`registerMarginRow`).
-  if (rows.size) watchFirstGeometry(mounted);
-  // A window resize can change the posture, target positions and bounds of every row.
-  const resized = () => {
-    seatings.clear();
-    pushes.clear();
-    scheduleMarginLayout();
-  };
-  window.addEventListener("resize", resized);
-  faces.observe(projection, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    characterData: true,
-  });
-  const stopFollowing = onCurrentLocation((node) => {
-    const row = node && closestAcross(node, ROW);
-    if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
-  });
-  hearTargetChanges(document);
-  const stopScrolls = watchScrolls((source) => {
-    if (!source) return;
-    if (source === pageScroller) {
-      if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
-    } else if (!inChrome(source)) pageMoved = pass;
-  });
-  const stopScrollEnds = watchScrollEnds((box) => {
-    if (inChrome(box)) return;
-    if (box === pageScroller) {
-      if (scrollX !== laidOutScrollX && hasVerticalCarriers()) scheduleMarginLayout();
-      return;
-    }
-    // A vertical scroller with a lane of its own carries and clips its rows in CSS.
-    // Re-lay out only when anchors misplace on scroll (scaled slides in Firefox) or
-    // when a non-lane scroller (horizontal scroll box, or scroller inside a target)
-    // scrolled a row's subject.
-    if (layer?.lanes.has(box) ? scrollMisplacesAnchors(box) : hasRowIn(box))
-      scheduleMarginLayout();
-  });
-  return () => {
-    window.removeEventListener("resize", resized);
-    faces.disconnect();
-    stopFollowing();
-    stopScrolls();
-    stopScrollEnds();
-    mounted.sizes.disconnect();
-    // A layer mounted later observes the geometry its own passes want afresh.
-    cancelRender(geometryObservation);
-    geometryObservation = 0;
-    observedGeometry = new Set();
-    wantedGeometry = new Set();
-    if (layer === mounted) layer = null;
-  };
-}
-
-// A row's face redrawn. The rail draws a row whenever what it shows changes, and a
-// seat reads a face only through its size and the controls it holds, so controls put in or
-// taken out bring a pass, and a changed attribute or text brings one only where the face
-// no longer measures the size the last pass seated it at (`seatedFaces`). Either is a
-// change to that row alone, which drops its record (`seatings`). A face can be redrawn
-// and laid out in one task, as a contribution's hand-off lays out a row its draw just
-// made before it places focus there (margin-projection.js, `place`), before
-// these records are delivered, so a pass first hears the ones still waiting
-// (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
-// end, so they bring no pass of their own.
-const seatedFaces = new WeakMap<Element, { width: number; height: number }>();
-const restyled = new Set<HTMLElement>();
-let faceCheck = 0;
-function heardFaces(records: MutationRecord[]) {
-  for (const record of records) {
-    let row: Node | null = record.target;
-    while (row && !(row instanceof HTMLElement && rows.has(row))) row = row.parentNode;
-    if (!(row instanceof HTMLElement)) continue;
-    const controls = [...record.addedNodes, ...record.removedNodes].some(
-      (node) => node instanceof Element,
-    );
-    if (controls) {
-      seatings.delete(row);
-      scheduleRowLayout();
-    } else restyled.add(row);
-  }
-  if (!restyled.size || faceCheck) return;
-  faceCheck = nextRender(() => {
-    faceCheck = 0;
-    if (resizedFaces()) layoutMarginRows();
-  });
-}
-const faces = new MutationObserver(heardFaces);
-// Whether a restyled face measures another size than its row was seated at, or belongs
-// to a row the last pass held that is held no longer, dropping the record of each.
-function resizedFaces() {
-  let resized = false;
-  for (const row of restyled) {
-    if (!rows.has(row)) continue;
-    const face = seatedFaces.get(row);
-    if (face && !letGo(row)) {
-      const { width, height } = row.getBoundingClientRect();
-      if (width === face.width && height === face.height) continue;
-    }
-    seatings.delete(row);
-    resized = true;
-  }
-  restyled.clear();
-  return resized;
-}
-// Whether a row the last pass held, as an open card or options hold one, is held no
-// longer. A held row keeps no record and stands where it stood, as a row since gone
-// pushed it, so a pass seats it afresh beside its target. The attribute that lets it go
-// changes the row's own face but no size, so `resizedFaces` asks it of that row, in the
-// rendering of the gesture that let it go, rather than leaving the row at its old seat
-// until some later change takes it there with no input. Another row's change asks it of
-// no held row, so it moves no row the user isn't acting on.
-const letGo = (row: HTMLElement) =>
-  heldAtPass.has(row) && !row.matches(HOLDS_ROW) && !row.querySelector(HOLDS_PART);
-// Takes in the face records a pass would otherwise drop with its own (`heardFaces`).
-function takeFaceRecords() {
-  heardFaces(faces.takeRecords());
-  resizedFaces();
-}
-
-// What changed in the page, on the document or a shadow tree holding a target. A change on
-// Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
-// attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
-// box's style is heard as any other restyle. The head is watched as the body's sibling,
-// so a stylesheet put in or taken out there is heard. After load the runtime changes
-// only what draws no box there, such as the tab's title as On Me fills and empties
-// (document-root.js), a text change no element's geometry follows, so a change in the
-// head that moves only Leaf's own nodes (`LEAF_SURFACE`) or a title's words is not
-// heard. Nor is one in `body` that moves only Leaf's own nodes, the chrome and the
-// probes that measure there (dom/element-frame.js, dom/css-anchors.js), which take no
-// room in the page. As with a change on Leaf's surfaces, a page's CSS that matches such a
-// node could move a target unheard.
-function heardPage(records: MutationRecord[]) {
-  if (!records.length) return false;
-  const onlyLeafBesidePage = (record: MutationRecord) =>
-    (record.target === document.head || record.target === document.body) &&
-    movesOnlyLeaf(record);
-  const page = records.filter(
-    (record) => !onSurface(record.target) && !onlyLeafBesidePage(record),
+function samePassages(a: ResolvedTarget | null, b: ResolvedTarget | null) {
+  const [one, other] = [targetSegments(a), targetSegments(b)];
+  return (
+    one.length === other.length &&
+    one.every(
+      ({ node, start, end }, i) =>
+        other[i]?.node === node && other[i].start === start && other[i].end === end,
+    )
   );
-  // An attribute written inside a closed box, which draws nothing it holds (a closed
-  // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a closed
-  // disclosure), moves no target: the box keeps its size whatever it holds, and a row
-  // whose target stands there is withheld until the box draws. Opening the box is a write on the box
-  // itself, which is heard. A document a closed tab holds, drawn once the page has
-  // presented, writes only such attributes. A page's CSS can still reach out of the box
-  // for such a write, as `:has()` can, and move a target unheard where no watched box
-  // resizes. An `auto` box skips only while off screen, and a child it draws no box for
-  // may be one just hidden, so a write in one is heard.
-  const closedIn = (element: Element) => {
-    const box = skipper(element);
-    return box !== null && getComputedStyle(box).contentVisibility !== "auto";
-  };
-  const movedPage = page.some(
-    (record) =>
-      (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-      covered.has(record.target.getRootNode()) ||
-      (record.type === "attributes" && !closedIn(record.target as Element)),
-  );
-  // Each row climbs once from its target and its anchor, rather than asking of every
-  // moved node whether it holds them: a first paint moves a node per widget.
-  const moved = new Set<Node>(
-    page
-      .flatMap((record) => [...record.removedNodes, ...record.addedNodes])
-      .filter((node) => node instanceof Element),
-  );
-  if (!moved.size) return movedPage;
-  const movedWith = (node: Node | null | undefined) => {
-    for (let at = node; at; at = composedParentNode(at)) if (moved.has(at)) return true;
-    return false;
-  };
-  for (const [row, options] of rows) {
-    const target = options.anchor();
-    const anchor = anchors.get(row);
-    if (!movedWith(target) && !movedWith(anchor)) continue;
-    if (!target?.isConnected || (anchor && !anchor.isConnected)) withhold(row, true);
-    scheduleMarginLayout();
-  }
-  return movedPage;
-}
-const pageChanges = new MutationObserver((records) => {
-  if (!heardPage(records)) return;
-  pageMoved = pass;
-  afterScript(flushMarginLayout);
-});
-// The shadow trees of the standing rows' own targets, which `coverIn` reads within,
-// stated by each pass as it states the boxes it watches.
-let covered = new Set<Node>();
-
-// Neither scroll events nor mutation records leave their shadow tree, so a target
-// inside one is heard on each tree holding it as well as on the document.
-const heard = new WeakSet<Document | ShadowRoot>();
-function hearTargetChanges(root: Document | ShadowRoot) {
-  if (heard.has(root)) return;
-  heard.add(root);
-  root.addEventListener(LAYOUT, scheduleMarginLayout);
-  root.addEventListener("slotchange", scheduleMarginLayout);
-  // Resize delivery follows layout. A target or its anchored part removed by a widget
-  // would therefore paint the row's fallback before the next layout pass withheld it.
-  // Child-list changes in the measured layout can move a target without resizing it,
-  // including when native scroll anchoring preserves its viewport position.
-  // Hear those changes and target moves at their mutation checkpoint, before paint;
-  // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`). A
-  // widget that draws its `part` again takes away the part that names a row's anchor in
-  // its tree (dom/css-anchors.js, `namePart`), and the pass that hears it names it again.
-  pageChanges.observe(root, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["style", "class", "hidden", "open", "part"],
-  });
-  if (root instanceof ShadowRoot) hearScrollsIn(root);
-  // A transition or animation can show a target to the reader, or take it away, with
-  // no resize and no mutation after the one that started it, which was read at the old
-  // value: a reveal.js fragment, whose `visibility` turns visible only after the
-  // transition's first frame, or a slide moved out of the box that clips it. So the rows
-  // under a box whose transition or animation ends are laid out again, and,
-  // as the motion may have carried words or controls past a pin beside it whose record
-  // read them where they started, earlier readings are stale (`seatings`).
-  const settled = ({ target }: Event) => {
-    if (!(target instanceof Element) || inChrome(target)) return;
-    pageMoved = pass;
-    if (hasRowIn(target)) scheduleMarginLayout();
-  };
-  root.addEventListener("transitionend", settled);
-  root.addEventListener("animationend", settled);
 }
 
 // How far right the figure a target belongs to reaches: the furthest of its own box and
@@ -867,53 +530,6 @@ function reach(
   return right;
 }
 
-// Whether the row holding `node` is withheld because its target is hidden or clipped
-// outside its scroller's lane. The row is not gone, so what hangs from it, its card or
-// its keyboard stop, waits for it to come back.
-export function standsWithheld(node: Element, clips: ClipCache = new Map()) {
-  const row = node.closest<HTMLElement>(ROW);
-  if (!row) return false;
-  if (row.classList.contains("lf-withheld")) return true;
-  if (!layer) return false;
-  const lane = stoodAt(row)?.lane ?? ROOT_LANE;
-  if (lane === ROOT_LANE) return false;
-  for (const [scroller, owned] of layer.lanes) {
-    if (owned !== lane) continue;
-    const band = shownBand(scroller);
-    const clip = band && clippedRect(band, scroller, clips, pageScroller);
-    if (!clip) return true;
-    const box = row.getBoundingClientRect();
-    return (
-      box.top < clip.top - 1 ||
-      box.top >= clip.bottom ||
-      (row.dataset.lfPlace === "pin" &&
-        (box.right <= clip.left || box.right > clip.right + 1))
-    );
-  }
-  return false;
-}
-
-// Whether any registered row's subject sits inside `box`.
-function hasRowIn(box: Element) {
-  for (const options of rows.values()) {
-    const from = (options.point() ? null : wordsStart(options)) ?? options.anchor();
-    if (from?.isConnected && renderedUnder(from, box)) return true;
-  }
-  return false;
-}
-
-// A pass for a change that may have moved the page.
-function scheduleMarginLayout() {
-  pageMoved = pass;
-  scheduleRowLayout();
-}
-// A pass for a change to the rows alone, which leaves `pageMoved` where it stood. The
-// pass still reads the page's geometry (`createPassContext`) and seats every row, each
-// from what `keptSeating` keeps of it.
-function scheduleRowLayout() {
-  if (pending) return;
-  pending = nextRender(layoutMarginRows);
-}
 // Whether a row stands where the page doesn't show its target until the target is drawn
 // (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
@@ -927,115 +543,6 @@ function scheduleRowLayout() {
 // closed withholds its rows open or shut, so its toggling moves none; one the page draws
 // in flow while closed, as a rail, is read again at the next pass after it opens.
 const aside = (node: Node) => Boolean(closedOver(node) || nativeLayerHolding(node));
-const unshown = (target: Element, options?: RowOptions) => {
-  if (skippedUntilDrawn(target) || aside(target)) return true;
-  const subject = options && (options.point() ?? wordsStart(options));
-  return Boolean(subject && aside(subject));
-};
-
-// Whether `target` stands in content the browser skips (`skipped`), whose row is
-// withheld until a pass after it is drawn. Revealing a panel or opening a disclosure
-// resizes what holds it, which brings that pass. A box that skips what it holds while
-// it is out of view (`content-visibility: auto`), as a run of a long text document's
-// lines, keeps its size as it draws them (browser/browser-support.md, "A skipped
-// `content-visibility: auto` box keeps its drawn height"), and a scroll that brings it
-// into view is read before it draws, so the box is heard saying it drew. A withheld row
-// keeps no record (`seatings`), so a pass for the rows reads it again.
-function skippedUntilDrawn(target: Element) {
-  const skipping = skipper(target);
-  skipping?.addEventListener("contentvisibilityautostatechange", drawnAgain);
-  return Boolean(skipping);
-}
-function drawnAgain(event: Event) {
-  if ((event as ContentVisibilityAutoStateChangeEvent).skipped) return;
-  event.currentTarget?.removeEventListener(
-    "contentvisibilityautostatechange",
-    drawnAgain,
-  );
-  scheduleRowLayout();
-}
-
-// Each row states its target (`anchor`), the row inside it it stands level with, if any
-// (`point`, readings/pointed-place.js), and its place among the others in the layer
-// (`order`), which orders its lane's children and settles which of two rows asking for
-// one seat takes it. The rail registers a row again each time what it registers may have changed
-// (margin-projection.js, `registration`), so a pass is asked
-// for only where a row is new or names another target, point, passage or place in the
-// order, and it reads again only a row that is new or names another target, point or
-// passage.
-export function registerMarginRow(row: HTMLElement, options: RowOptions) {
-  const named = {
-    target: options.anchor(),
-    point: options.point(),
-    passage: options.passage(),
-    order: options.order,
-    railOnly: Boolean(options.railOnly),
-  };
-  const was = registered.get(row);
-  if (was?.order !== named.order) rowsInOrder = false;
-  rows.set(row, options);
-  // The first row starts the body's and the column's watch, so their first deliveries
-  // come with the page's first paint: started by a later pass, they land while the page
-  // settles, and the pass they run resizes boxes the loop has already delivered (a
-  // ResizeObserver loop error). The pass keeps the column watched as it changes, so the
-  // rows after the first read no column: a column read restyles the page, and a first
-  // paint registers every row.
-  if (layer) watchFirstGeometry(layer);
-  registered.set(row, named);
-  if (
-    was &&
-    was.target === named.target &&
-    was.point === named.point &&
-    was.railOnly === named.railOnly &&
-    samePassages(was.passage, named.passage)
-  ) {
-    // A new place in the order moves the row among its lane's children, not its seat.
-    if (was.order !== named.order) scheduleRowLayout();
-    return;
-  }
-  seatings.delete(row);
-  scheduleRowLayout();
-}
-function watchFirstGeometry(layer: Layer) {
-  if (observedGeometry.size || geometryObservation) return;
-  wantedGeometry = new Set([document.body, marginColumn()]);
-  subscribe(layer);
-}
-// What each row named when it was last registered (`registerMarginRow`).
-const registered = new WeakMap<
-  HTMLElement,
-  {
-    target: Element | null;
-    point: Element | null;
-    passage: ResolvedTarget | null;
-    order: number | undefined;
-    railOnly: boolean;
-  }
->();
-// Whether two resolved passages are the same words.
-function samePassages(a: ResolvedTarget | null, b: ResolvedTarget | null) {
-  const [one, other] = [targetSegments(a), targetSegments(b)];
-  return (
-    one.length === other.length &&
-    one.every(
-      ({ node, start, end }, i) =>
-        other[i]?.node === node && other[i].start === start && other[i].end === end,
-    )
-  );
-}
-
-export function unregisterMarginRow(row: HTMLElement) {
-  // The projection discards this host. Clear retained references without
-  // repainting a face that will leave the document in the same turn.
-  rows.delete(row);
-  registered.delete(row);
-  restyled.delete(row);
-  seatings.delete(row);
-  anchors.delete(row);
-  pushes.delete(row);
-  clearFolded(row);
-  scheduleRowLayout();
-}
 
 // A style property written, or removed for null. The platform makes no write of a
 // value the property already holds (lib/keeps.js).
@@ -1044,548 +551,1209 @@ function setStyle(row: Element, property: string, value: string | null) {
   else inlineStyle(row).setProperty(property, value);
 }
 
-const pushes = new Map<HTMLElement, number>();
-// The layout pass each row came at (`arrivals`). One shared order seats held rows
-// first, then earlier arrivals, across both postures. Each row takes the room left
-// by final rectangles already seated: news moves nothing already seated.
-let pass = 0;
-let came = new Map<Node, number>();
-
-export function layoutMarginRows() {
-  // Face changes this pass would otherwise take back with its own writes.
-  takeFaceRecords();
-  cancelRender(pending);
-  pending = 0;
-  const mounted = layer;
-  if (!mounted) return;
-  layoutMountedRows(mounted);
-  // The pass's own writes to its rows, which need no pass of their own.
-  faces.takeRecords();
-}
-
-// A reading hold needs the folded page's scroll range in the fold's own task.
-// Read any changes the observer has yet to deliver and replace the old row seats
-// before they can extend the range the hold scrolls in.
-export function flushMarginLayout() {
-  if (heardPage(pageChanges.takeRecords())) pageMoved = pass;
-  if (pending || (rows.size && pageMoved === pass)) layoutMarginRows();
-}
-// The pass for a change the page's observers heard, which may have moved the page.
-function layoutMovedPage() {
-  pageMoved = pass;
-  layoutMarginRows();
-}
-
-// Reads the page-wide geometry and held-row set shared across one layout pass.
-function createPassContext(layer: Layer): PassContext {
-  const { scrollX: windowX, scrollY: windowY } = window;
-  const lane = layer.root.getBoundingClientRect();
-  const height = innerHeight;
-  const checked = { top: -Infinity, bottom: Infinity };
-  // Leave a screenful of room either side of the viewport. The nearest stale
-  // bounds tell a scroll whether it needs a pass without looking through the rows.
-  const outsideWindow = (top: number, bottom: number) => {
-    if (bottom <= -height)
-      checked.top = Math.max(checked.top, windowY + bottom + height);
-    else if (top >= 2 * height)
-      checked.bottom = Math.min(checked.bottom, windowY + top - 2 * height);
-    else return false;
-    return true;
-  };
-  // A row the user holds is read afresh, so it is seated from where it stands.
-  const holding = heldRows(layer);
-  heldAtPass = holding;
-  const main = marginColumn();
-  // A full-height workspace (`--lf-full-height: 1` on `main`) fills the viewport without
-  // scrolling the document, so its pins stay inside the viewport rather than causing
-  // document overflow below a workspace footer.
-  const documentScrolls =
-    !/^(hidden|clip)$/.test(getComputedStyle(pageScroller).overflowY) &&
-    !/^(hidden|clip)$/.test(getComputedStyle(document.body).overflowY) &&
-    getComputedStyle(main).getPropertyValue("--lf-full-height").trim() !== "1";
-  const columnRect = proseRect(main);
-  const shell = shellRight();
-  const stands = railStands(main);
-  const rootStyle = getComputedStyle(document.documentElement);
-  const hang = parseFloat(rootStyle.getPropertyValue("--lf-rail-hang")) || 0;
-  const pinInset = parseFloat(rootStyle.getPropertyValue("--lf-pin-inset")) || 0;
-  const ringRoom = parseFloat(rootStyle.getPropertyValue("--lf-focus-ring-room")) || 0;
-  const railInner = columnRect.right + hang;
-  return {
-    windowX,
-    windowY,
-    lane,
-    checked,
-    outsideWindow,
-    holding,
-    documentScrolls,
-    main,
-    shell,
-    stands,
-    pinInset,
-    ringRoom,
-    railInner,
-    bands: new Map(),
-  };
-}
-
-// Returns a row's retained seating record if it is still valid for this pass or can be
-// carried outside the viewport, or null when the row must be read afresh.
-function keptSeating(row: HTMLElement, options: RowOptions, context: PassContext) {
-  const { holding, windowX, windowY, outsideWindow } = context;
-  const seating = holding.has(row) ? null : seatings.get(row);
-  if (!seating || seating.pass > pageMoved) return seating;
-  const { read, frame } = seating;
-  const subject = read.point ?? read.anchor;
-  if (!subject.isConnected || !subject.checkVisibility({ contentVisibilityAuto: true }))
-    return null;
-  const now = read.passageNode
-    ? quotedBoxes(options)[0]
-    : subject.getBoundingClientRect();
-  if (!now) return null;
-  const y = now.top + windowY - (read.subject.top + frame.y);
-  const bandShift = frame.y + y - windowY;
-  if (
-    !outsideWindow(
-      Math.min(now.top, seating.band.top + bandShift, seating.seatTop + bandShift),
-      Math.max(
-        now.bottom,
-        seating.band.bottom + bandShift,
-        seating.seatBottom + bandShift,
-      ),
-    )
-  )
-    return null;
-  const x =
-    read.place === "pin" ? now.left + windowX - (read.subject.left + frame.x) : 0;
-  seating.moved = { x, y };
-  return seating;
-}
-
-// Phase 1: Every read before any write — measures each target, decides posture and
-// visibility, updates arrivals, and collects geometry and shadow-tree observers.
-function readRows(layer: Layer, context: PassContext) {
-  const { main, stands, railInner, bands } = context;
-  const keeping = new Map<HTMLElement, Seating>();
-  const present: { row: Node; at: Node | null }[] = [];
-  // The half that decides rail or pin is a rail marker's: a pin's entries are smaller.
-  // Read once a row could stand in the rail, since every other row pins whatever the
-  // size, and with no rail entry live the reading inserts and removes a measuring
-  // clone, which restyles the whole document (`restingRail`).
-  let railEntry: number | undefined;
-  const railEntrySize = () => {
-    const nativeEntry = layer.projection.querySelector<HTMLElement>(
-      '.lf-margin-cluster:not([data-lf-place="pin"]) .lf-margin-entry:not([hidden])',
-    );
-    return (railEntry ??= nativeEntry?.offsetWidth || restingRail(layer).entry);
-  };
-  const reaches = new Map<Element, { right: number; clip: number | null }>();
-  const reads: Read[] = [];
-  // A row kept from its record stays watched as the pass that read it watched it, and a
-  // row gone stays watched until a pass reads every row, at the cost of a pass should one
-  // of its boxes resize meanwhile.
-  const geometry = new Set(
-    seatings.size ? [...wantedGeometry].filter((node) => node.isConnected) : [],
-  );
-  const crossed = new Set(
-    seatings.size ? [...covered].filter((node) => node.isConnected) : [],
-  );
-  const parents = new Set<ParentNode>();
-  // What a picture draws (a tag declaring `visual`) is the picture's to report as it
-  // moves (lib/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
-  // size delivery (lf-chart.js), where a box the layer watched leaving the page is a
-  // ResizeObserver loop error. So a row standing by a part of a picture has the
-  // picture's box watched, and those around it, never a box the picture draws.
-  function observeGeometry(target: Element) {
-    let boxes: Element[] = [];
-    let around: ParentNode[] = [];
-    let at: Element | null = target;
-    for (; at && at !== pageScroller; at = renderedParent(at)) {
-      if (at instanceof Element) {
-        if (registry[at.localName]?.visual) {
-          boxes = [];
-          around = [];
-        }
-        boxes.push(at);
-        // Scroll and slot changes stay in their shadow tree. A slotted target's
-        // own root is the document; the rendered walk reaches the roots that
-        // actually move and clip it, and re-arms them after a slot or parent move.
-        const root = at.getRootNode();
-        if (root instanceof ShadowRoot) hearTargetChanges(root);
-      }
-      if (at.parentNode) around.push(at.parentNode);
-    }
-    // The walk that keeps a pin off what it covers crosses the target's own shadow tree
-    // (`coverIn`), so any change there places the pins again (`heardPage`).
-    const own = openRoot(target);
-    if (own) {
-      crossed.add(own);
-      hearTargetChanges(own);
-    }
-    for (const box of boxes) geometry.add(box);
-    for (const parent of around) {
-      if (parents.has(parent)) continue;
-      parents.add(parent);
-      for (const sibling of parent.children)
-        if (!inChrome(sibling)) geometry.add(sibling);
-    }
-  }
-  // The rows in their place in the order, which decides between rows that ask for one
-  // seat, whatever order they registered in.
-  if (!rowsInOrder) {
-    const ordered = [...rows].sort(([, a], [, b]) => a.order - b.order);
-    rows.clear();
-    for (const [row, options] of ordered) rows.set(row, options);
-    rowsInOrder = true;
-  }
-  for (const [row, options] of rows) {
-    const seating = keptSeating(row, options, context);
-    if (seating) {
-      const { read } = seating;
-      read.options = options;
-      keeping.set(row, seating);
-      present.push({ row, at: read.point ?? read.passageNode ?? read.target });
-      reads.push(read);
-      continue;
-    }
-    const target = options.anchor();
-    if (!target?.isConnected) {
-      present.push({ row, at: null });
-      reads.push({ row, options, lane: ROOT_LANE, shown: false });
-      continue;
-    }
-    // A target inside skipped content or a closed box (a closed disclosure, an unchosen
-    // tab, or a hidden deck card) has nowhere to stand, and every reading below would
-    // force skipped content's style and layout to say so. Withheld like a target that has
-    // scrolled away, it is anchored by the pass that runs once it is drawn or opened
-    // (`unshown`), and keeps the lane it stands in meanwhile.
-    if (unshown(target, options)) {
-      present.push({ row, at: null });
-      const at = stoodAt(row);
-      reads.push({
-        row,
-        options,
-        lane: at?.lane ?? ROOT_LANE,
-        container: at?.container,
-        home: at?.home,
-        shown: false,
-      });
-      continue;
-    }
-    const anchor = targetBox(target);
-    anchors.set(row, anchor);
-    // Level with the row a gesture pointed into, where the row's comment has one
-    // (readings/pointed-place.js), or with the first line of the passage its comments quote;
-    // otherwise level with the target's top.
-    const point = options.point();
-    const words = quotedBoxes(options);
-    const passageNode = words.length ? wordsStart(options) : null;
-    observeGeometry(point ?? target);
-    const at = point ?? passageNode ?? target;
-    present.push({
-      row,
-      at,
-    });
-    const region = enclosingScroller(at);
-    const scroller =
-      (renderedUnder(target, region) && verticalScroller(target, bands, region)) ||
-      region;
-    const rootLane = scroller === pageScroller;
-    const box = anchor.getBoundingClientRect();
-    const whole = shownExtent(target);
-    // A passage's row is about its words, so it stands within what shows of them and
-    // is withheld once they are scrolled away, though the rest of the target shows.
-    const shownWords = passageNode
-      ? wordsShown(words, passageNode, bands, scroller)
-      : [];
-    const extent =
-      whole &&
-      (passageNode ? union(shownWords) : clippedRect(whole, target, bands, scroller));
-    const preformatted = preformattedBlock(
-      passageNode ? renderedParent(passageNode) : point ? null : target,
-      bands,
-      scroller,
-    );
-    const blockNode = passageNode && !preformatted && passageBlock(passageNode, target);
-    const blockWhole = blockNode && shownExtent(blockNode);
-    const blockBox = blockWhole && clippedRect(blockWhole, blockNode, bands, scroller);
-    const block = blockNode && blockBox ? { node: blockNode, box: blockBox } : null;
-    const line = point?.getBoundingClientRect() ?? words[0];
-    const top =
-      extent && line ? clamp(line.top, extent.top, extent.bottom) : extent?.top;
-    const besideRail = railBeside(region);
-    const size = stands && besideRail ? railEntrySize() : 0;
-    const place = rowPlacement({
-      railStands: stands,
-      besideRail,
-      blockRight: reach(anchor, box, main, reaches),
-      railInner,
-      half: size / 2,
-    });
-    if (place === "pin" && options.railOnly) {
-      const at = stoodAt(row);
-      reads.push({
-        row,
-        options,
-        lane: at?.lane ?? ROOT_LANE,
-        container: at?.container,
-        home: at?.home,
-        shown: false,
-      });
-      continue;
-    }
-    const shown = Boolean(extent && visibleTargetParts(target).length);
-    reads.push({
-      row,
-      options,
-      target,
-      point,
-      words: words.length ? words : null,
-      shownWords,
-      passageNode,
-      block,
-      preformatted: preformatted || null,
-      anchor,
-      scroller,
-      lane: rootLane ? ROOT_LANE : null,
-      shown,
-      place,
-      box,
-      subject: line ?? box,
-      extent,
-      top,
-      carrier: null,
-      cuts: [],
-      cutKey: "",
-      carrierStand: null,
-      carrierPaint: null,
-    });
-  }
-  came = arrivals(came, present, pass);
-  return { reads, keeping, geometry, crossed };
-}
-
-// Phase 2: Posture determines row size. Write every posture before measuring those sizes;
-// every coordinate is then written together after packing.
-function writePostures(
-  reads: readonly Read[],
-  keeping: ReadonlyMap<HTMLElement, Seating>,
-) {
-  for (const { row, target, shown, place } of reads) {
-    if (keeping.has(row)) continue;
-    withhold(row, !shown);
-    if (!target) continue;
-    if (row.dataset.lfPlace !== place) {
-      // A push in one posture says nothing of where the row stands in the other.
-      pushes.delete(row);
-      row.dataset.lfPlace = place;
-    }
-  }
-}
-
-// Phase 3: Packing reads every row's size, prepares pin obstacles and solves every row's
-// final seat in one shared held-and-arrival order.
-function solveSeating(
-  reads: readonly Read[],
-  keeping: ReadonlyMap<HTMLElement, Seating>,
-  context: PassContext,
-) {
-  const {
-    windowX,
-    windowY,
-    holding,
-    bands,
-    shell,
-    pinInset,
-    ringRoom,
-    railInner,
-    documentScrolls,
-  } = context;
-  // Position comes directly from the target reading, independently of the row's previous
-  // spot. A kept row stands as its record read it, where the scroll since has carried it.
-  const placed: PlacedRow[] = reads.filter(shownRead).map((read) => {
-    const seating = keeping.get(read.row);
-    if (seating) {
-      const dx = seating.frame.x - windowX + (seating.moved?.x ?? 0);
-      const dy = seating.frame.y - windowY + (seating.moved?.y ?? 0);
-      return {
-        key: read.row,
-        rect: shifted(seating.home, dx, dy),
-        held: false,
-        came: came.get(read.row),
-        pushed: pushes.get(read.row),
-        read,
-        kept: seating,
-        dx,
-        dy,
-      };
-    }
-    const box = read.row.getBoundingClientRect();
-    seatedFaces.set(read.row, { width: box.width, height: box.height });
-    const { width, height } = box;
-    // Keep a seat the user is holding. Focus moving into a carried row could hold
-    // its stale seat before the pass has checked it.
-    const held =
-      pushes.has(read.row) && holding.has(read.row) && !seatings.get(read.row)?.moved;
-    return {
-      key: read.row,
-      rect: {
-        left: read.place === "pin" ? read.extent.right - pinInset - width : railInner,
-        right: read.place === "pin" ? read.extent.right - pinInset : railInner + width,
-        top: read.top,
-        bottom: read.top + height,
-      },
-      held,
-      ...(read.place === "pin" && held ? { holding: box } : {}),
-      came: came.get(read.row),
-      pushed: pushes.get(read.row),
-      read,
-    };
-  });
-  pinSeating(placed, { bands, shell, pinInset, ringRoom, documentScrolls });
-  // A record no row of this pass seats is dropped with its row's seat.
-  const taken = new Set(placed.map(({ key }) => key));
-  for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
-  const occupied = new Footprints();
-  // One held-and-arrival order owns both postures. A posture solver produces its final
-  // rectangle once; later rows avoid it rather than translating an earlier clear seat.
-  for (const entry of inSeatingOrder(placed)) {
-    const { kept: seating, dx = 0, dy = 0 } = entry;
-    if (seating) {
-      // Seated from its record, the scroll and its subject's move since carrying what it
-      // read.
-      const scroll = { x: seating.frame.x - windowX, y: seating.frame.y - windowY };
-      const pin =
-        seating.pin &&
-        (dx || dy
-          ? shiftedPin(seating.pin, scroll, seating.moved ?? undefined)
-          : seating.pin);
-      entry.pin = pin && { ...pin, folded: standsFolded(entry.key) };
-      entry.fold = seating.fold;
-    }
-    entry.home = entry.rect;
-    occupied.add(seatEntry(entry, occupied, shell));
-  }
-  return { placed, taken };
-}
-
-// Phase 4: Evaluates pin visibility after seating, records state for future passes,
-// writes carrier and row coordinates together, and notifies listeners.
-function writeLayout(
-  placed: readonly PlacedRow[],
-  taken: ReadonlySet<HTMLElement>,
-  context: PassContext,
-) {
-  const { windowX, windowY, lane, checked, outsideWindow, holding, documentScrolls } =
-    context;
-  // A push says where a seated row stands, so a row that no longer stands has none.
-  for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);
-  // What the next pass may seat this row from without reading it (`seatings`), where the
-  // row is one that keeps a record: a record read afresh this pass, or the one it kept.
-  const recordSeating = (entry: PlacedRow, seatTop: number, seatBottom: number) => {
-    const { key: row, read } = entry;
-    const keeps =
-      documentScrolls &&
-      !holding.has(row) &&
-      read.scroller === pageScroller &&
-      !read.carrier &&
-      !read.cuts.length;
-    if (!keeps) seatings.delete(row);
-    else if (!entry.kept)
-      seatings.set(row, {
-        frame: { x: windowX, y: windowY },
-        read,
-        home: entry.home ?? entry.rect,
-        seatTop,
-        seatBottom,
-        pin: entry.pin ?? null,
-        fold: entry.fold ?? null,
-        band: entry.band!,
-        pass,
-        moved: null,
-      });
-  };
-  const seated = placed.map((entry) => {
-    const { key: row, rect, read, visualLeft, step = 0, push = 0 } = entry;
-    const top = rect.top + push;
-    return {
-      entry,
-      row,
-      rect,
-      read,
-      push,
-      left: (visualLeft ?? rect.left) + step,
-      top,
-    };
-  });
-  for (const { entry, row, rect, read, push, left, top } of seated) {
-    const { kept, dy = 0 } = entry;
-    if (kept?.moved) {
-      // The pass this asks for reads the row afresh, since it finds the row's record
-      // standing by the window (`keptSeating`). So each pass it asks for carries fewer
-      // rows, and the asking ends.
-      kept.seatTop = top - dy;
-      kept.seatBottom = rect.bottom + push - dy;
-      if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
-    }
-    pushes.set(row, push);
-    recordSeating(entry, top, rect.bottom + push);
-    if (read.carrierPaint) {
-      paintCarrier(read.carrierPaint);
-      setStyle(row, "margin-left", layoutPx(left));
-      setStyle(row, "margin-top", layoutPx(top));
-      continue;
-    }
-    setStyle(row, "margin-left", layoutPx(left - lane.left));
-    setStyle(row, "margin-top", layoutPx(top - lane.top));
-  }
-
-  readWindow = checked;
-  publishFolded();
-}
-
-// A pass prepares fresh seats only where a row has no usable record (`seatings`).
-// It still walks and packs every row, including rows carried from their records, and
-// checks each seat for writes. That work grows with the page: after a page move, a
-// wheel step that reaches a stale seat runs a pass over every row.
-function layoutMountedRows(layer: Layer) {
-  pass += 1;
-  laidOutScrollX = scrollX;
-  const context = createPassContext(layer);
-  const { reads, keeping, geometry, crossed } = readRows(layer, context);
-  writePostures(reads, keeping);
-  const { placed, taken } = solveSeating(reads, keeping, context);
-  const regions = readCarriersAndRegions(reads, keeping, {
-    bands: context.bands,
-    shell: context.shell,
-    stands: context.stands,
-  });
-  const homes = arrangeLanesAndCarriers(layer, reads, regions);
-  if (rows.size) geometry.add(document.body).add(context.main);
-  for (const scroller of layer.lanes.keys()) geometry.add(scroller);
-  watchGeometry(geometry, layer);
-  covered = crossed;
-  writeLayout(placed, taken, context);
-  publishHomes(homes);
-}
-
 // Where each row stands, as the last pass placed it (margin-carriers.js, `LaneHome`),
 // which the rail draws (margin-rail.js). A pass whose homes stand as the last one's were
-// is laid out once it ends; one that moves a row is laid out once the rail has drawn it
-// where it now stands (`homesDrawn`), so what reads a row's box after a pass finds it in
-// its home. Homes compare by value (`Equal.equals`), their rows by identity.
-const homesState = createStateAtom<readonly LaneHome[]>([], { equals: Equal.equals });
-export const marginHomesAtom = homesState.atom;
-let homesAwaited = false;
-function publishHomes(homes: readonly LaneHome[]) {
-  if (homesState.set(homes)) homesAwaited = true;
-  else if (!homesAwaited) laidOut();
-}
-export function homesDrawn() {
-  if (!homesAwaited) return;
-  homesAwaited = false;
-  laidOut();
-}
+// is laid out once it ends; one that moves a row is laid out once the rail reports,
+// from its lanes' own Mount as the draw that moved them commits, the homes it drew
+// (margin-rail.js, `StandLanes`; `homesDrawn`), so what reads a row's box after a pass,
+// a card's placement or a key's badge, finds it in its home. The rail draws the homes in
+// the root's next flush, which Effect UI schedules rather than runs inside the write
+// (`Kernel.wake`), so only the rail can say it has. Homes compare by value
+// (`Equal.equals`), their rows by key.
+const noHomes: readonly LaneHome[] = [];
+export const marginHomesAtom = Atom.make((get) => {
+  const layout = get(marginLayout);
+  return layout ? get(layout.homes) : noHomes;
+});
+const noFolds: ReadonlySet<Element> = new Set();
+/** The rows the last pass stood folded. */
+export const foldedRowsAtom = Atom.make((get) => {
+  const layout = get(marginLayout);
+  return layout ? get(layout.folded) : noFolds;
+});
 /** The event with which the margin says it has laid out its rows. */
 export const MARGIN_LAYOUT = "lf-margin-layout" satisfies keyof DocumentEventMap;
 const laidOut = () => document.dispatchEvent(new CustomEvent(MARGIN_LAYOUT));
+
+export type MarginLayout = ReturnType<typeof standLayout>;
+const supplied = createStateAtom<MarginLayout | null>(null);
+/** The margin's layout while the rail stands it. */
+export const marginLayout = supplied.atom;
+export const marginLayoutNow = () => supplied.peek();
+
+/** Stands the margin's layout in the rail's toolbar (`root`) and nav (`projection`) until
+ *  the scope closes. `rowsChanged` runs at most once a frame, whenever the rail's rows
+ *  change, move or come near the window, and in the frame after the last of those. */
+export const supplyMarginLayout = (
+  root: HTMLElement,
+  projection: HTMLElement,
+  rowsChanged: (layout: MarginLayout) => void,
+) =>
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    return yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const layout = standLayout(root, projection, signal, rowsChanged);
+        supplied.set(layout);
+        return layout;
+      }),
+      (layout) =>
+        Effect.sync(() => {
+          if (marginLayoutNow() === layout) supplied.set(null);
+          layout.close();
+        }),
+    );
+  });
+/** Where across the page the margin row for a comment on `target` stands, at `point`
+ *  inside it if a pointing gesture named one (readings/pointed-place.js), or by the
+ *  `passage` it quotes (a range), each of which stands a row of its own: the row standing
+ *  there now where one is shown, else where a rail row would stand at rest,
+ *  `--lf-rail-hang` off `main`'s edge and one entry wide, and nothing where the rail does
+ *  not stand beside `target`, whose rows are pins placed as they come.
+ *  comment-placement.js keeps this row clear when the full preferred message width fits
+ *  beyond it; otherwise the message takes priority over marker clearance. */
+export const marginSpot = (
+  target: Element,
+  point: Element | null = null,
+  passage: Range | null = null,
+) => marginLayoutNow()?.spot(target, point, passage) ?? null;
+/** A frame or carrier box the rail draws, standing as its key's: the style the layout's
+ *  last pass measured for that key (margin-carriers.js, `createCarriers`). */
+export const StandHome = standMount("MarginRail.home", (key, node) =>
+  marginLayoutNow()?.standHome(key, node),
+);
+
+function standLayout(
+  root: HTMLElement,
+  projection: HTMLElement,
+  signal: AbortSignal,
+  onRowsChanged: (layout: MarginLayout) => void,
+) {
+  const carriers = createCarriers();
+  const sizes = sizeObserver(layoutMovedPage);
+
+  // The rows standing, by key; and each element's last registration, by which a node in a
+  // row the rail has let go still finds its row (`rowOf`), so that the thread a released
+  // marker stood for carries the user standing on it (margin-projection.js,
+  // `entryThread`).
+  const rows = new Map<string, Registration>();
+  const drawn = new WeakMap<Element, Registration>();
+  // The markers within a window's height of the window, which an IntersectionObserver
+  // adds and removes as a scroll or a layout carries them across that band's edge, so a
+  // reading of the rows in view measures these, and a scroll costs what the window
+  // shows rather than every row the margin holds (margin-roving.js, `visibleRows`). The
+  // observer reports after the frame that moved a row, so a band no wider than the
+  // window left a row a scroll brought into view out of that frame's reading, and the
+  // rail's stop stood below it for a frame or two; with a window's height either side,
+  // the frame that draws a scroll of up to a window already holds every row it shows.
+  // The observer's root is this document's window, which `seenRect` cuts by, rather than
+  // the top window a framed page stands in.
+  const near = new Set<HTMLElement>();
+  const watchNear = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const marker = target as HTMLElement;
+        if (isIntersecting) near.add(marker);
+        else near.delete(marker);
+      }
+      rowsChanged();
+    },
+    { root: document, rootMargin: "100% 0px" },
+  );
+  let wayIn = 0;
+  function rowsChanged() {
+    const read = () => {
+      if (!signal.aborted) onRowsChanged(self);
+    };
+    cancelRender(wayIn);
+    wayIn = nextRender(() => {
+      // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
+      // can still measure where it stood before.
+      wayIn = nextFrame(() => {
+        wayIn = 0;
+        read();
+      });
+      read();
+    });
+  }
+  // An element's registration while its row stands.
+  const live = (element: Node | null) => {
+    const registration =
+      element instanceof HTMLElement ? drawn.get(element) : undefined;
+    return registration && rows.get(registration.row.key) === registration
+      ? registration
+      : undefined;
+  };
+  const homesState = createStateAtom<readonly LaneHome[]>(noHomes, {
+    equals: Equal.equals,
+  });
+  const foldsState = createStateAtom<ReadonlySet<Element>>(noFolds);
+  const foldsNow = () => passFolds(foldsState.peek());
+  // As the last pass left them.
+  const postures = new Map<HTMLElement, "pin" | "rail">();
+  const withheld = new Set<HTMLElement>();
+  function withhold(row: HTMLElement, on: boolean) {
+    if (on) withheld.add(row);
+    else withheld.delete(row);
+    row.classList.toggle("lf-withheld", on);
+  }
+  function* railRows() {
+    for (const [row, place] of postures) if (place === "rail") yield row;
+  }
+  // A contents target's first shown part can leave while its declaration remains.
+  // Withhold its row at the mutation checkpoint, before another frame can paint it.
+  const anchors = new WeakMap<HTMLElement, Element>();
+  // The boxes whose size can move a row, which one observer (`sizes`) watches: each
+  // target's ancestors and their siblings, each lane's scroller, and, while the margin
+  // holds a row, the body and the column. A resize several of them see arrives in one
+  // callback and runs one pass; with an observer of their own, the body and the column
+  // ran a second pass over the same layout. Only `subscribe` observes and unobserves,
+  // from the one set each pass states, so a box that leaves one use while another still
+  // needs it stays watched.
+  let observedGeometry = new Set<Element>();
+  let geometryObservation = 0;
+  let wantedGeometry = new Set<Element>();
+
+  function subscribe() {
+    for (const node of observedGeometry)
+      if (!wantedGeometry.has(node)) sizes.unobserve(node);
+    for (const node of wantedGeometry)
+      if (!observedGeometry.has(node)) sizes.observe(node);
+    observedGeometry = wantedGeometry;
+  }
+
+  function watchGeometry(geometry: Set<Element>) {
+    wantedGeometry = geometry;
+    if (geometryObservation) return;
+    if (
+      geometry.size === observedGeometry.size &&
+      [...geometry].every((node) => observedGeometry.has(node))
+    )
+      return;
+    // Observing a new ancestor during a resize delivery gives it an initial delivery
+    // below that cycle's depth, which the browser reports as an undelivered resize.
+    // Register before the next resize cycle; this pass already placed its new rows.
+    geometryObservation = nextRender(() => {
+      geometryObservation = 0;
+      subscribe();
+    });
+  }
+
+  let pending = 0;
+  // The rows the last pass held (`layoutMountedRows`), which `letGo` asks after.
+  let heldAtPass: ReadonlySet<Element> = new Set();
+  // The rows the user holds (`HOLDS_ROW`): one query over the layer for what the
+  // browser says, without asking `:has()` of every row, and each row's own state.
+  function heldRows() {
+    const held = new Set<Element>(projection.querySelectorAll(`${ROW}${HOLDS_ROW}`));
+    for (const { row, options } of rows.values())
+      if (options.held) held.add(row.element);
+    return held;
+  }
+
+  // A row in the document's flow can keep its seating. A change that may move the page
+  // makes older readings stale. Read those within a window's height of the viewport
+  // afresh and carry the others with their subjects until the window approaches them.
+  // A record's `moved` is set when it was carried this way, even if its offset was zero.
+  // A face change drops its own record, and a carrier, pane or held row always reads
+  // the page where it stands.
+  const seatings = new Map<HTMLElement, Seating>();
+  let pageMoved = 0;
+  // Where the document can scroll before a carried seat needs a fresh reading.
+  let readWindow = { top: -Infinity, bottom: Infinity };
+
+  // The page's sideways scroll as the last pass placed rows.
+  let laidOutScrollX = 0;
+
+  function spot(target: Element, point: Element | null, passage: Range | null) {
+    for (const {
+      row: { element: row },
+      options,
+    } of rows.values())
+      if (
+        options.anchor() === target &&
+        options.point() === point &&
+        samePassage(options.passage(), passage) &&
+        row.checkVisibility()
+      ) {
+        const { left, right } = row.getBoundingClientRect();
+        return { left, right };
+      }
+    if (!railStandsBeside(point ?? (passage ? rangeContext(passage) : target)))
+      return null;
+    const hang =
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-hang"),
+      ) || 0;
+    const left = railEdge() + hang;
+    return { left, right: left + restingRail(root, projection, railRows()).row };
+  }
+
+  // A row's face redrawn. The rail draws a row whenever what it shows changes, and a
+  // seat reads a face only through its size and the controls it holds, so controls put
+  // in or taken out bring a pass, and a changed attribute or text brings one only where
+  // the face no longer measures the size the last pass seated it at (`seatedFaces`).
+  // Either is a change to that row alone, which drops its record (`seatings`). A face
+  // can be redrawn and laid out in one task, as a contribution's hand-off lays out a row
+  // its draw just made before it places focus there (margin-projection.js, `place`),
+  // before these records are delivered, so a pass first hears the ones still waiting
+  // (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
+  // end, so they bring no pass of their own.
+  const seatedFaces = new WeakMap<Element, { width: number; height: number }>();
+  const restyled = new Set<HTMLElement>();
+  let faceCheck = 0;
+  function heardFaces(records: MutationRecord[]) {
+    for (const record of records) {
+      let row: Node | null = record.target;
+      while (row && !live(row)) row = row.parentNode;
+      if (!(row instanceof HTMLElement)) continue;
+      const controls = [...record.addedNodes, ...record.removedNodes].some(
+        (node) => node instanceof Element,
+      );
+      if (controls) {
+        seatings.delete(row);
+        scheduleRowLayout();
+      } else checkFace(row);
+    }
+  }
+  function checkFace(row: HTMLElement) {
+    restyled.add(row);
+    if (faceCheck) return;
+    faceCheck = nextRender(() => {
+      faceCheck = 0;
+      if (!signal.aborted && resizedFaces()) layoutMarginRows();
+    });
+  }
+  const faces = new MutationObserver(heardFaces);
+  // Whether a restyled face measures another size than its row was seated at, or
+  // belongs to a row the last pass held that is held no longer, dropping the record of
+  // each.
+  function resizedFaces() {
+    let resized = false;
+    for (const row of restyled) {
+      if (!live(row)) continue;
+      const face = seatedFaces.get(row);
+      if (face && !letGo(row)) {
+        const { width, height } = row.getBoundingClientRect();
+        if (width === face.width && height === face.height) continue;
+      }
+      seatings.delete(row);
+      resized = true;
+    }
+    restyled.clear();
+    return resized;
+  }
+  // Whether a row the last pass held, as the pointer or focus holds one, is held no
+  // longer. A held row keeps no record and stands where it stood, as a row since gone
+  // pushed it, so a pass seats it afresh beside its target. Where what lets it go changes
+  // the row's own face but no size, or is the row's own state (`register`),
+  // `resizedFaces` asks it of that row, in the rendering of the gesture that let it go,
+  // rather than leaving the row at its old seat until some later change takes it there
+  // with no input. Another row's change asks it of no held row, so it moves no row the
+  // user isn't acting on.
+  const letGo = (row: HTMLElement) =>
+    heldAtPass.has(row) && !row.matches(HOLDS_ROW) && !live(row)?.options.held;
+  // Takes in the face records a pass would otherwise drop with its own (`heardFaces`).
+  function takeFaceRecords() {
+    heardFaces(faces.takeRecords());
+    resizedFaces();
+  }
+
+  // What changed in the page, on the document or a shadow tree holding a target. A
+  // change on Leaf's own surfaces moves no seat. The marks the runtime draws on page
+  // boxes stand in attributes this does not hear (base/page-paint.js); an anchor name it
+  // writes inline into a box's style is heard as any other restyle. The head is watched
+  // as the body's sibling, so a stylesheet put in or taken out there is heard. After
+  // load the runtime changes only what draws no box there, such as the tab's title as On
+  // Me fills and empties (document-root.js), a text change no element's geometry
+  // follows, so a change in the head that moves only Leaf's own nodes (`LEAF_SURFACE`) or
+  // a title's words is not heard. Nor is one in `body` that moves only Leaf's own nodes,
+  // the chrome and the probes that measure there (dom/element-frame.js,
+  // dom/css-anchors.js), which take no room in the page. As with a change on Leaf's
+  // surfaces, a page's CSS that matches such a node could move a target unheard.
+  function heardPage(records: MutationRecord[]) {
+    if (!records.length) return false;
+    const onlyLeafBesidePage = (record: MutationRecord) =>
+      (record.target === document.head || record.target === document.body) &&
+      movesOnlyLeaf(record);
+    const page = records.filter(
+      (record) => !onSurface(record.target) && !onlyLeafBesidePage(record),
+    );
+    // An attribute written inside a closed box, which draws nothing it holds (a closed
+    // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a
+    // closed disclosure), moves no target: the box keeps its size whatever it holds, and
+    // a row whose target stands there is withheld until the box draws. Opening the box is
+    // a write on the box itself, which is heard. A document a closed tab holds, drawn
+    // once the page has presented, writes only such attributes. A page's CSS can still
+    // reach out of the box for such a write, as `:has()` can, and move a target unheard
+    // where no watched box resizes. An `auto` box skips only while off screen, and a
+    // child it draws no box for may be one just hidden, so a write in one is heard.
+    const closedIn = (element: Element) => {
+      const box = skipper(element);
+      return box !== null && getComputedStyle(box).contentVisibility !== "auto";
+    };
+    const movedPage = page.some(
+      (record) =>
+        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
+        covered.has(record.target.getRootNode()) ||
+        (record.type === "attributes" && !closedIn(record.target as Element)),
+    );
+    // Each row climbs once from its target and its anchor, rather than asking of every
+    // moved node whether it holds them: a first paint moves a node per widget.
+    const moved = new Set<Node>(
+      page
+        .flatMap((record) => [...record.removedNodes, ...record.addedNodes])
+        .filter((node) => node instanceof Element),
+    );
+    if (!moved.size) return movedPage;
+    const movedWith = (node: Node | null | undefined) => {
+      for (let at = node; at; at = composedParentNode(at))
+        if (moved.has(at)) return true;
+      return false;
+    };
+    for (const {
+      row: { element: row },
+      options,
+    } of rows.values()) {
+      const target = options.anchor();
+      const anchor = anchors.get(row);
+      if (!movedWith(target) && !movedWith(anchor)) continue;
+      if (!target?.isConnected || (anchor && !anchor.isConnected)) withhold(row, true);
+      scheduleMarginLayout();
+    }
+    return movedPage;
+  }
+  const pageChanges = new MutationObserver((records) => {
+    if (!heardPage(records)) return;
+    pageMoved = pass;
+    afterScript(flush);
+  });
+  // The shadow trees of the standing rows' own targets, which `coverIn` reads within,
+  // stated by each pass as it states the boxes it watches.
+  let covered = new Set<Node>();
+
+  // Neither scroll events nor mutation records leave their shadow tree, so a target
+  // inside one is heard on each tree holding it as well as on the document.
+  const heard = new WeakSet<Document | ShadowRoot>();
+  function hearTargetChanges(root: Document | ShadowRoot) {
+    if (heard.has(root)) return;
+    heard.add(root);
+    root.addEventListener(LAYOUT, scheduleMarginLayout, { signal });
+    root.addEventListener("slotchange", scheduleMarginLayout, { signal });
+    // Resize delivery follows layout. A target or its anchored part removed by a widget
+    // would therefore paint the row's fallback before the next layout pass withheld it.
+    // Child-list changes in the measured layout can move a target without resizing it,
+    // including when native scroll anchoring preserves its viewport position.
+    // Hear those changes and target moves at their mutation checkpoint, before paint;
+    // a remove-and-reinsert in one batch is a move, not a departure (`heardPage`). A
+    // widget that draws its `part` again takes away the part that names a row's anchor
+    // in its tree (dom/css-anchors.js, `namePart`), and the pass that hears it names it
+    // again.
+    pageChanges.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class", "hidden", "open", "part"],
+    });
+    if (root instanceof ShadowRoot) hearScrollsIn(root);
+    // A transition or animation can show a target to the reader, or take it away, with
+    // no resize and no mutation after the one that started it, which was read at the
+    // old value: a reveal.js fragment, whose `visibility` turns visible only after the
+    // transition's first frame, or a slide moved out of the box that clips it. So the
+    // rows under a box whose transition or animation ends are laid out again, and, as
+    // the motion may have carried words or controls past a pin beside it whose record
+    // read them where they started, earlier readings are stale (`seatings`).
+    const settled = ({ target }: Event) => {
+      if (!(target instanceof Element) || inChrome(target)) return;
+      pageMoved = pass;
+      if (hasRowIn(target)) scheduleMarginLayout();
+    };
+    root.addEventListener("transitionend", settled, { signal });
+    root.addEventListener("animationend", settled, { signal });
+  }
+
+  // Whether the row holding `node` is withheld because its target is hidden or clipped
+  // outside its scroller's lane. The row is not gone, so what hangs from it, its card or
+  // its keyboard stop, waits for it to come back.
+  function standsWithheld(node: Element, clips: ClipCache = new Map()) {
+    const row = node.closest<HTMLElement>(ROW);
+    if (!row) return false;
+    if (withheld.has(row)) return true;
+    const lane = carriers.stoodAt(row)?.lane ?? ROOT_LANE;
+    if (lane === ROOT_LANE) return false;
+    for (const [scroller, owned] of carriers.lanes) {
+      if (owned !== lane) continue;
+      const band = shownBand(scroller);
+      const clip = band && clippedRect(band, scroller, clips, pageScroller);
+      if (!clip) return true;
+      const box = row.getBoundingClientRect();
+      return (
+        box.top < clip.top - 1 ||
+        box.top >= clip.bottom ||
+        (postures.get(row) === "pin" &&
+          (box.right <= clip.left || box.right > clip.right + 1))
+      );
+    }
+    return false;
+  }
+
+  // Whether any registered row's subject sits inside `box`.
+  function hasRowIn(box: Element) {
+    for (const { options } of rows.values()) {
+      const from = (options.point() ? null : wordsStart(options)) ?? options.anchor();
+      if (from?.isConnected && renderedUnder(from, box)) return true;
+    }
+    return false;
+  }
+
+  // A pass for a change that may have moved the page.
+  function scheduleMarginLayout() {
+    pageMoved = pass;
+    scheduleRowLayout();
+  }
+  // A pass for a change to the rows alone, which leaves `pageMoved` where it stood. The
+  // pass still reads the page's geometry (`createPassContext`) and seats every row, each
+  // from what `keptSeating` keeps of it.
+  function scheduleRowLayout() {
+    if (pending) return;
+    pending = nextRender(layoutMarginRows);
+  }
+  // Whether a row stands where the page doesn't show its target (`aside`), or where it
+  // won't until the target is drawn (`skippedUntilDrawn`).
+  const unshown = (target: Element, options?: RowOptions) => {
+    if (skippedUntilDrawn(target) || aside(target)) return true;
+    const subject = options && (options.point() ?? wordsStart(options));
+    return Boolean(subject && aside(subject));
+  };
+
+  // Whether `target` stands in content the browser skips (`skipped`), whose row is
+  // withheld until a pass after it is drawn. Revealing a panel or opening a disclosure
+  // resizes what holds it, which brings that pass. A box that skips what it holds while
+  // it is out of view (`content-visibility: auto`), as a run of a long text document's
+  // lines, keeps its size as it draws them (browser/browser-support.md, "A skipped
+  // `content-visibility: auto` box keeps its drawn height"), and a scroll that brings it
+  // into view is read before it draws, so the box is heard saying it drew. A withheld
+  // row keeps no record (`seatings`), so a pass for the rows reads it again.
+  function skippedUntilDrawn(target: Element) {
+    const skipping = skipper(target);
+    skipping?.addEventListener("contentvisibilityautostatechange", drawnAgain, {
+      signal,
+    });
+    return Boolean(skipping);
+  }
+  function drawnAgain(event: Event) {
+    if ((event as ContentVisibilityAutoStateChangeEvent).skipped) return;
+    event.currentTarget?.removeEventListener(
+      "contentvisibilityautostatechange",
+      drawnAgain,
+    );
+    scheduleRowLayout();
+  }
+
+  // Each row states its target (`anchor`), the row inside it it stands level with, if
+  // any (`point`, readings/pointed-place.js), and its place among the others in the layer
+  // (`order`), which orders its lane's children and settles which of two rows asking for
+  // one seat takes it. The rail registers a row again each time what it registers may
+  // have changed (margin-projection.js, `registration`), so a pass is asked for only
+  // where a row is new, names another target, point, passage or place in the order, or
+  // is let go (`letGo`), and it reads again only a row that is new, names another target,
+  // point or passage, or was held.
+  function register(record: MarginRow, options: RowOptions) {
+    const row = record.element;
+    const named = {
+      point: options.point(),
+      passage: options.passage(),
+    };
+    const before = live(row);
+    watchNear.observe(record.marker);
+    rowsChanged();
+    const registration = { row: record, options, named };
+    rows.set(record.key, registration);
+    drawn.set(row, registration);
+    // The first row starts the body's and the column's watch, so their first deliveries
+    // come with the page's first paint: started by a later pass, they land while the
+    // page settles, and the pass they run resizes boxes the loop has already delivered
+    // (a ResizeObserver loop error). The pass keeps the column watched as it changes, so
+    // the rows after the first read no column: a column read restyles the page, and a
+    // first paint registers every row.
+    watchFirstGeometry();
+    if (
+      before &&
+      before.row.target === record.target &&
+      before.named.point === named.point &&
+      before.options.railOnly === options.railOnly &&
+      samePassages(before.named.passage, named.passage)
+    ) {
+      // A new place in the order moves the row among its lane's children, not its seat.
+      if (before.options.order !== options.order) scheduleRowLayout();
+      // Closing a card or options can hand focus back to the row, which then still holds
+      // its seat, so whether it was let go is asked once the gesture is over.
+      if (before.options.held && !options.held) checkFace(row);
+      return;
+    }
+    seatings.delete(row);
+    scheduleRowLayout();
+  }
+  function watchFirstGeometry() {
+    if (observedGeometry.size || geometryObservation) return;
+    wantedGeometry = new Set([document.body, marginColumn()]);
+    subscribe();
+  }
+
+  function unregister(row: HTMLElement) {
+    // The projection discards this host. Clear retained references without
+    // repainting a face that will leave the document in the same turn.
+    const registration = drawn.get(row);
+    if (registration) {
+      if (rows.get(registration.row.key) === registration)
+        rows.delete(registration.row.key);
+      watchNear.unobserve(registration.row.marker);
+      near.delete(registration.row.marker);
+    }
+    rowsChanged();
+    restyled.delete(row);
+    seatings.delete(row);
+    anchors.delete(row);
+    pushes.delete(row);
+    postures.delete(row);
+    withheld.delete(row);
+    const folds = foldsNow();
+    folds.stand(row, false);
+    foldsState.set(folds.publish());
+    scheduleRowLayout();
+  }
+
+  const pushes = new Map<HTMLElement, number>();
+  // The layout pass each row came at (`arrivals`). One shared order seats held rows
+  // first, then earlier arrivals, across both postures. Each row takes the room left
+  // by final rectangles already seated: news moves nothing already seated.
+  let pass = 0;
+  let came = new Map<Node, number>();
+
+  function layoutMarginRows() {
+    if (signal.aborted) return;
+    // Face changes this pass would otherwise take back with its own writes.
+    takeFaceRecords();
+    cancelRender(pending);
+    pending = 0;
+    layoutMountedRows();
+    // The pass's own writes to its rows, which need no pass of their own.
+    faces.takeRecords();
+  }
+
+  function flush() {
+    if (heardPage(pageChanges.takeRecords())) pageMoved = pass;
+    if (pending || (rows.size && pageMoved === pass)) layoutMarginRows();
+  }
+  // The pass for a change the page's observers heard, which may have moved the page.
+  function layoutMovedPage() {
+    pageMoved = pass;
+    layoutMarginRows();
+  }
+
+  // Reads the page-wide geometry and held-row set shared across one layout pass.
+  function createPassContext(): PassContext {
+    const { scrollX: windowX, scrollY: windowY } = window;
+    const lane = root.getBoundingClientRect();
+    const height = innerHeight;
+    const checked = { top: -Infinity, bottom: Infinity };
+    // Leave a screenful of room either side of the viewport. The nearest stale
+    // bounds tell a scroll whether it needs a pass without looking through the rows.
+    const outsideWindow = (top: number, bottom: number) => {
+      if (bottom <= -height)
+        checked.top = Math.max(checked.top, windowY + bottom + height);
+      else if (top >= 2 * height)
+        checked.bottom = Math.min(checked.bottom, windowY + top - 2 * height);
+      else return false;
+      return true;
+    };
+    // A row the user holds is read afresh, so it is seated from where it stands.
+    const holding = heldRows();
+    heldAtPass = holding;
+    const main = marginColumn();
+    // A full-height workspace (`--lf-full-height: 1` on `main`) fills the viewport
+    // without scrolling the document, so its pins stay inside the viewport rather than
+    // causing document overflow below a workspace footer.
+    const documentScrolls =
+      !/^(hidden|clip)$/.test(getComputedStyle(pageScroller).overflowY) &&
+      !/^(hidden|clip)$/.test(getComputedStyle(document.body).overflowY) &&
+      getComputedStyle(main).getPropertyValue("--lf-full-height").trim() !== "1";
+    const columnRect = proseRect(main);
+    const shell = shellRight();
+    const stands = railStands(main);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const hang = parseFloat(rootStyle.getPropertyValue("--lf-rail-hang")) || 0;
+    const pinInset = parseFloat(rootStyle.getPropertyValue("--lf-pin-inset")) || 0;
+    const ringRoom =
+      parseFloat(rootStyle.getPropertyValue("--lf-focus-ring-room")) || 0;
+    const railInner = columnRect.right + hang;
+    return {
+      windowX,
+      windowY,
+      lane,
+      checked,
+      outsideWindow,
+      holding,
+      documentScrolls,
+      main,
+      shell,
+      stands,
+      pinInset,
+      ringRoom,
+      railInner,
+      bands: new Map(),
+      folds: foldsNow(),
+    };
+  }
+
+  // Returns a row's retained seating record if it is still valid for this pass or can
+  // be carried outside the viewport, or null when the row must be read afresh.
+  function keptSeating(row: HTMLElement, options: RowOptions, context: PassContext) {
+    const { holding, windowX, windowY, outsideWindow } = context;
+    const seating = holding.has(row) ? null : seatings.get(row);
+    if (!seating || seating.pass > pageMoved) return seating;
+    const { read, frame } = seating;
+    const subject = read.point ?? read.anchor;
+    if (
+      !subject.isConnected ||
+      !subject.checkVisibility({ contentVisibilityAuto: true })
+    )
+      return null;
+    const now = read.passageNode
+      ? quotedBoxes(options)[0]
+      : subject.getBoundingClientRect();
+    if (!now) return null;
+    const y = now.top + windowY - (read.subject.top + frame.y);
+    const bandShift = frame.y + y - windowY;
+    if (
+      !outsideWindow(
+        Math.min(now.top, seating.band.top + bandShift, seating.seatTop + bandShift),
+        Math.max(
+          now.bottom,
+          seating.band.bottom + bandShift,
+          seating.seatBottom + bandShift,
+        ),
+      )
+    )
+      return null;
+    const x =
+      read.place === "pin" ? now.left + windowX - (read.subject.left + frame.x) : 0;
+    seating.moved = { x, y };
+    return seating;
+  }
+
+  // Phase 1: Every read before any write — measures each target, decides posture and
+  // visibility, updates arrivals, and collects geometry and shadow-tree observers.
+  function readRows(context: PassContext) {
+    const { main, stands, railInner, bands } = context;
+    const keeping = new Map<HTMLElement, Seating>();
+    const present: { row: Node; at: Node | null }[] = [];
+    // The half that decides rail or pin is a rail marker's: a pin's entries are smaller.
+    // Read once a row could stand in the rail, since every other row pins whatever the
+    // size, and with no rail entry live the reading inserts and removes a measuring
+    // clone, which restyles the whole document (`restingRail`).
+    let railEntry: number | undefined;
+    const railEntrySize = () => {
+      if (railEntry !== undefined) return railEntry;
+      let nativeEntry: HTMLElement | null = null;
+      for (const {
+        row: { element: row },
+      } of rows.values()) {
+        if (postures.get(row) === "pin" || withheld.has(row)) continue;
+        nativeEntry = row.querySelector<HTMLElement>(".lf-margin-entry:not([hidden])");
+        if (nativeEntry) break;
+      }
+      return (railEntry =
+        nativeEntry?.offsetWidth || restingRail(root, projection, railRows()).entry);
+    };
+    const reaches = new Map<Element, { right: number; clip: number | null }>();
+    const reads: Read[] = [];
+    // A row kept from its record stays watched as the pass that read it watched it, and
+    // a row gone stays watched until a pass reads every row, at the cost of a pass should
+    // one of its boxes resize meanwhile.
+    const geometry = new Set(
+      seatings.size ? [...wantedGeometry].filter((node) => node.isConnected) : [],
+    );
+    const crossed = new Set(
+      seatings.size ? [...covered].filter((node) => node.isConnected) : [],
+    );
+    const parents = new Set<ParentNode>();
+    // What a picture draws (a tag declaring `visual`) is the picture's to report as it
+    // moves (lib/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
+    // size delivery (lf-chart.js), where a box the layer watched leaving the page is a
+    // ResizeObserver loop error. So a row standing by a part of a picture has the
+    // picture's box watched, and those around it, never a box the picture draws.
+    function observeGeometry(target: Element) {
+      let boxes: Element[] = [];
+      let around: ParentNode[] = [];
+      let at: Element | null = target;
+      for (; at && at !== pageScroller; at = renderedParent(at)) {
+        if (at instanceof Element) {
+          if (registry[at.localName]?.visual) {
+            boxes = [];
+            around = [];
+          }
+          boxes.push(at);
+          // Scroll and slot changes stay in their shadow tree. A slotted target's
+          // own root is the document; the rendered walk reaches the roots that
+          // actually move and clip it, and re-arms them after a slot or parent move.
+          const root = at.getRootNode();
+          if (root instanceof ShadowRoot) hearTargetChanges(root);
+        }
+        if (at.parentNode) around.push(at.parentNode);
+      }
+      // The walk that keeps a pin off what it covers crosses the target's own shadow
+      // tree (`coverIn`), so any change there places the pins again (`heardPage`).
+      const own = openRoot(target);
+      if (own) {
+        crossed.add(own);
+        hearTargetChanges(own);
+      }
+      for (const box of boxes) geometry.add(box);
+      for (const parent of around) {
+        if (parents.has(parent)) continue;
+        parents.add(parent);
+        for (const sibling of builtIn(parent, "children"))
+          if (!inChrome(sibling)) geometry.add(sibling);
+      }
+    }
+    // The rows in their place in the order, which decides between rows that ask for one
+    // seat, whatever order they registered in.
+    const ordered = [...rows.values()].sort(
+      (a, b) => a.options.order - b.options.order,
+    );
+    for (const {
+      row: { element: row, key },
+      options,
+    } of ordered) {
+      const seating = keptSeating(row, options, context);
+      if (seating) {
+        const { read } = seating;
+        read.options = options;
+        keeping.set(row, seating);
+        present.push({ row, at: read.point ?? read.passageNode ?? read.target });
+        reads.push(read);
+        continue;
+      }
+      const hide = (at: ReturnType<typeof carriers.stoodAt>) =>
+        reads.push({
+          row,
+          key,
+          options,
+          lane: at?.lane ?? ROOT_LANE,
+          container: at?.container,
+          home: at?.home,
+          shown: false,
+        });
+      const target = options.anchor();
+      if (!target?.isConnected) {
+        present.push({ row, at: null });
+        hide(null);
+        continue;
+      }
+      // A target inside skipped content or a closed box (a closed disclosure, an
+      // unchosen tab, or a hidden deck card) has nowhere to stand, and every reading
+      // below would force skipped content's style and layout to say so. Withheld like a
+      // target that has scrolled away, it is anchored by the pass that runs once it is
+      // drawn or opened (`unshown`), and keeps the lane it stands in meanwhile.
+      if (unshown(target, options)) {
+        present.push({ row, at: null });
+        hide(carriers.stoodAt(row));
+        continue;
+      }
+      const anchor = targetBox(target);
+      anchors.set(row, anchor);
+      // Level with the row a gesture pointed into, where the row's comment has one
+      // (readings/pointed-place.js), or with the first line of the passage its comments
+      // quote; otherwise level with the target's top.
+      const point = options.point();
+      const words = quotedBoxes(options);
+      const passageNode = words.length ? wordsStart(options) : null;
+      observeGeometry(point ?? target);
+      const at = point ?? passageNode ?? target;
+      present.push({
+        row,
+        at,
+      });
+      const region = enclosingScroller(at);
+      const scroller =
+        (renderedUnder(target, region) && verticalScroller(target, bands, region)) ||
+        region;
+      const rootLane = scroller === pageScroller;
+      const box = anchor.getBoundingClientRect();
+      const whole = shownExtent(target);
+      // A passage's row is about its words, so it stands within what shows of them and
+      // is withheld once they are scrolled away, though the rest of the target shows.
+      const shownWords = passageNode
+        ? wordsShown(words, passageNode, bands, scroller)
+        : [];
+      const extent =
+        whole &&
+        (passageNode ? union(shownWords) : clippedRect(whole, target, bands, scroller));
+      const preformatted = preformattedBlock(
+        passageNode ? renderedParent(passageNode) : point ? null : target,
+        bands,
+        scroller,
+      );
+      const blockNode =
+        passageNode && !preformatted && passageBlock(passageNode, target);
+      const blockWhole = blockNode && shownExtent(blockNode);
+      const blockBox =
+        blockWhole && clippedRect(blockWhole, blockNode, bands, scroller);
+      const block = blockNode && blockBox ? { node: blockNode, box: blockBox } : null;
+      const line = point?.getBoundingClientRect() ?? words[0];
+      const top =
+        extent && line ? clamp(line.top, extent.top, extent.bottom) : extent?.top;
+      const besideRail = railBeside(region);
+      const size = stands && besideRail ? railEntrySize() : 0;
+      const place = rowPlacement({
+        railStands: stands,
+        besideRail,
+        blockRight: reach(anchor, box, main, reaches),
+        railInner,
+        half: size / 2,
+      });
+      if (place === "pin" && options.railOnly) {
+        hide(carriers.stoodAt(row));
+        continue;
+      }
+      const shown = Boolean(extent && visibleTargetParts(target).length);
+      reads.push({
+        row,
+        key,
+        options,
+        target,
+        point,
+        words: words.length ? words : null,
+        shownWords,
+        passageNode,
+        block,
+        preformatted: preformatted || null,
+        anchor,
+        scroller,
+        lane: rootLane ? ROOT_LANE : null,
+        shown,
+        place,
+        box,
+        subject: line ?? box,
+        extent,
+        top,
+        carrier: null,
+        cuts: [],
+        cutKey: "",
+        carrierStand: null,
+        carrierPaint: null,
+      });
+    }
+    came = arrivals(came, present, pass);
+    return { reads, keeping, geometry, crossed };
+  }
+
+  // Phase 2: Posture determines row size. Write every posture before measuring those
+  // sizes; every coordinate is then written together after packing.
+  function writePostures(
+    reads: readonly Read[],
+    keeping: ReadonlyMap<HTMLElement, Seating>,
+  ) {
+    for (const { row, target, shown, place } of reads) {
+      if (keeping.has(row)) continue;
+      withhold(row, !shown);
+      if (!target) continue;
+      if (postures.get(row) !== place) {
+        // A push in one posture says nothing of where the row stands in the other.
+        pushes.delete(row);
+        postures.set(row, place);
+        row.dataset.lfPlace = place;
+      }
+    }
+  }
+
+  // Phase 3: Packing reads every row's size, prepares pin obstacles and solves every
+  // row's final seat in one shared held-and-arrival order.
+  function solveSeating(
+    reads: readonly Read[],
+    keeping: ReadonlyMap<HTMLElement, Seating>,
+    context: PassContext,
+  ) {
+    const {
+      windowX,
+      windowY,
+      holding,
+      bands,
+      shell,
+      pinInset,
+      ringRoom,
+      railInner,
+      documentScrolls,
+      folds,
+    } = context;
+    // Position comes directly from the target reading, independently of the row's
+    // previous spot. A kept row stands as its record read it, where the scroll since has
+    // carried it.
+    const placed: PlacedRow[] = reads.filter(shownRead).map((read) => {
+      const seating = keeping.get(read.row);
+      if (seating) {
+        const dx = seating.frame.x - windowX + (seating.moved?.x ?? 0);
+        const dy = seating.frame.y - windowY + (seating.moved?.y ?? 0);
+        return {
+          key: read.row,
+          rect: shifted(seating.home, dx, dy),
+          held: false,
+          came: came.get(read.row),
+          pushed: pushes.get(read.row),
+          read,
+          kept: seating,
+          dx,
+          dy,
+        };
+      }
+      const box = read.row.getBoundingClientRect();
+      seatedFaces.set(read.row, { width: box.width, height: box.height });
+      const { width, height } = box;
+      // Keep a seat the user is holding. Focus moving into a carried row could hold
+      // its stale seat before the pass has checked it.
+      const held =
+        pushes.has(read.row) && holding.has(read.row) && !seatings.get(read.row)?.moved;
+      return {
+        key: read.row,
+        rect: {
+          left: read.place === "pin" ? read.extent.right - pinInset - width : railInner,
+          right:
+            read.place === "pin" ? read.extent.right - pinInset : railInner + width,
+          top: read.top,
+          bottom: read.top + height,
+        },
+        held,
+        ...(read.place === "pin" && held ? { holding: box } : {}),
+        came: came.get(read.row),
+        pushed: pushes.get(read.row),
+        read,
+      };
+    });
+    pinSeating(placed, { bands, shell, pinInset, ringRoom, documentScrolls, folds });
+    // A record no row of this pass seats is dropped with its row's seat.
+    const taken = new Set(placed.map(({ key }) => key));
+    for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
+    const occupied = new Footprints();
+    // One held-and-arrival order owns both postures. A posture solver produces its final
+    // rectangle once; later rows avoid it rather than translating an earlier clear seat.
+    for (const entry of inSeatingOrder(placed)) {
+      const { kept: seating, dx = 0, dy = 0 } = entry;
+      if (seating) {
+        // Seated from its record, the scroll and its subject's move since carrying what
+        // it read.
+        const scroll = { x: seating.frame.x - windowX, y: seating.frame.y - windowY };
+        const pin =
+          seating.pin &&
+          (dx || dy
+            ? shiftedPin(seating.pin, scroll, seating.moved ?? undefined)
+            : seating.pin);
+        entry.pin = pin && { ...pin, folded: folds.stands(entry.key) };
+        entry.fold = seating.fold;
+      }
+      entry.home = entry.rect;
+      occupied.add(seatEntry(entry, occupied, shell, folds));
+    }
+    return { placed, taken };
+  }
+
+  // Phase 4: Evaluates pin visibility after seating, records state for future passes,
+  // writes carrier and row coordinates together, and notifies listeners.
+  function writeLayout(
+    placed: readonly PlacedRow[],
+    taken: ReadonlySet<HTMLElement>,
+    context: PassContext,
+  ) {
+    const { windowX, windowY, lane, checked, outsideWindow, holding, documentScrolls } =
+      context;
+    // A push says where a seated row stands, so a row that no longer stands has none.
+    for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);
+    // What the next pass may seat this row from without reading it (`seatings`), where
+    // the row is one that keeps a record: a record read afresh this pass, or the one it
+    // kept.
+    const recordSeating = (entry: PlacedRow, seatTop: number, seatBottom: number) => {
+      const { key: row, read } = entry;
+      const keeps =
+        documentScrolls &&
+        !holding.has(row) &&
+        read.scroller === pageScroller &&
+        !read.carrier &&
+        !read.cuts.length;
+      if (!keeps) seatings.delete(row);
+      else if (!entry.kept)
+        seatings.set(row, {
+          frame: { x: windowX, y: windowY },
+          read,
+          home: entry.home ?? entry.rect,
+          seatTop,
+          seatBottom,
+          pin: entry.pin ?? null,
+          fold: entry.fold ?? null,
+          band: entry.band!,
+          pass,
+          moved: null,
+        });
+    };
+    const seated = placed.map((entry) => {
+      const { key: row, rect, read, visualLeft, step = 0, push = 0 } = entry;
+      const top = rect.top + push;
+      return {
+        entry,
+        row,
+        rect,
+        read,
+        push,
+        left: (visualLeft ?? rect.left) + step,
+        top,
+      };
+    });
+    for (const { entry, row, rect, read, push, left, top } of seated) {
+      const { kept, dy = 0 } = entry;
+      if (kept?.moved) {
+        // The pass this asks for reads the row afresh, since it finds the row's record
+        // standing by the window (`keptSeating`). So each pass it asks for carries fewer
+        // rows, and the asking ends.
+        kept.seatTop = top - dy;
+        kept.seatBottom = rect.bottom + push - dy;
+        if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
+      }
+      pushes.set(row, push);
+      recordSeating(entry, top, rect.bottom + push);
+      if (read.carrierPaint) {
+        carriers.paintCarrier(read.carrierPaint);
+        setStyle(row, "margin-left", layoutPx(left));
+        setStyle(row, "margin-top", layoutPx(top));
+        continue;
+      }
+      setStyle(row, "margin-left", layoutPx(left - lane.left));
+      setStyle(row, "margin-top", layoutPx(top - lane.top));
+    }
+
+    readWindow = checked;
+    foldsState.set(context.folds.publish());
+  }
+
+  // A pass prepares fresh seats only where a row has no usable record (`seatings`).
+  // It still walks and packs every row, including rows carried from their records, and
+  // checks each seat for writes. That work grows with the page: after a page move, a
+  // wheel step that reaches a stale seat runs a pass over every row.
+  function layoutMountedRows() {
+    pass += 1;
+    laidOutScrollX = scrollX;
+    const context = createPassContext();
+    const { reads, keeping, geometry, crossed } = readRows(context);
+    writePostures(reads, keeping);
+    const { placed, taken } = solveSeating(reads, keeping, context);
+    const regions = carriers.readCarriersAndRegions(reads, keeping, {
+      bands: context.bands,
+      shell: context.shell,
+      stands: context.stands,
+    });
+    const homes = carriers.arrangeLanesAndCarriers(reads, regions);
+    if (rows.size) geometry.add(document.body).add(context.main);
+    for (const scroller of carriers.lanes.keys()) geometry.add(scroller);
+    watchGeometry(geometry);
+    covered = crossed;
+    writeLayout(placed, taken, context);
+    publishHomes(homes);
+  }
+
+  // The homes the rail last reported it drew. It draws again only for homes that differ
+  // from those by value, so a pass whose homes it already shows ends here, and any other
+  // ends with its report.
+  let inRail: readonly LaneHome[] = noHomes;
+  function publishHomes(homes: readonly LaneHome[]) {
+    homesState.set(homes);
+    if (Equal.equals(homes, inRail)) ended();
+  }
+  function homesDrawn(homes: readonly LaneHome[]) {
+    if (homes === inRail) return;
+    inRail = homes;
+    ended();
+  }
+  function ended() {
+    laidOut();
+    rowsChanged();
+  }
+
+  // A window resize can change the posture, target positions and bounds of every row.
+  window.addEventListener(
+    "resize",
+    () => {
+      seatings.clear();
+      pushes.clear();
+      scheduleMarginLayout();
+    },
+    { signal },
+  );
+  faces.observe(projection, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    characterData: true,
+  });
+  const stopFollowing = onCurrentLocation((node) => {
+    const row = node && closestAcross(node, ROW);
+    if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
+  });
+  hearTargetChanges(document);
+  const stopScrolls = watchScrolls((source) => {
+    if (!source) return;
+    if (source === pageScroller) {
+      if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
+    } else if (!inChrome(source)) pageMoved = pass;
+  });
+  const stopScrollEnds = watchScrollEnds((box) => {
+    if (inChrome(box)) return;
+    if (box === pageScroller) {
+      if (scrollX !== laidOutScrollX && carriers.hasVerticalCarriers())
+        scheduleMarginLayout();
+      return;
+    }
+    // A vertical scroller with a lane of its own carries and clips its rows in CSS.
+    // Re-lay out only when anchors misplace on scroll (scaled slides in Firefox) or
+    // when a non-lane scroller (horizontal scroll box, or scroller inside a target)
+    // scrolled a row's subject.
+    if (carriers.lanes.has(box) ? scrollMisplacesAnchors(box) : hasRowIn(box))
+      scheduleMarginLayout();
+  });
+
+  const self = {
+    register,
+    unregister,
+    near: near as ReadonlySet<HTMLElement>,
+    rowsChanged,
+    row: (key: string) => rows.get(key)?.row,
+    rowOf: (node: Node | null) => drawn.get(closestAcross(node, ROW)!)?.row ?? null,
+    // The rail's nav, where the walk tells the rail's own focus from the page's.
+    nav: projection,
+    homes: homesState.atom,
+    folded: foldsState.atom,
+    // A reading hold needs the folded page's scroll range in the fold's own task, so
+    // this reads any changes the observer has yet to deliver and replaces the old row
+    // seats before they can extend the range the hold scrolls in.
+    flush,
+    homesDrawn,
+    standsWithheld,
+    // The posture the last pass stood a row in, or none while it has yet to stand.
+    posture: (row: Element | null) =>
+      row instanceof HTMLElement ? postures.get(row) : undefined,
+    spot,
+    standHome: carriers.standHome,
+    // Its listeners go with the scope's `signal`, which its passes and the frames left
+    // pending check too.
+    close() {
+      faces.disconnect();
+      pageChanges.disconnect();
+      sizes.disconnect();
+      watchNear.disconnect();
+      stopFollowing();
+      stopScrolls();
+      stopScrollEnds();
+      cancelRender(geometryObservation);
+      homesState.dispose();
+      foldsState.dispose();
+    },
+  };
+  return self;
+}

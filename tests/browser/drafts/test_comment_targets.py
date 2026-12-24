@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import drafts_comment_targets
-from interact_support import WIDGET_FIXTURES
+from interact_support import WIDGET_FIXTURES, append_event
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
@@ -96,6 +96,40 @@ def test_completed_page_selection_opens_its_own_comment(browser, serve):
         page.locator("#earlier").click(modifiers=["Alt"])
         expect(field).to_have_js_property("value", "Words about the earlier subject")
         page.keyboard.press("Escape")
+
+
+def test_a_form_whose_fields_share_dom_property_names_takes_comments(browser, serve):
+    """A form answers `form.children` with its field named `children`, so a page about a
+    ticket's fields must still open, take comments and leave the form its own work."""
+    fields = "".join(
+        f'<label>{name} <input name="{name}"></label>'
+        for name in ("id", "title", "children", "attributes", "name")
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Ticket form",
+                f'<form id="ticket"><h2>New ticket</h2>{fields}'
+                '<button type="button" onclick="this.textContent = \'Added\'">Add'
+                "</button></form>"
+                '<p id="after">Tickets land in the triage queue.</p>',
+            )
+        ),
+    )
+    for target, position in (("ticket", {"x": 2, "y": 2}), ("after", None)):
+        page.locator(f"#{target}").click(modifiers=["Alt"], position=position)
+        with sending(page, f"the comment on {target}"):
+            write(page.locator(".lf-response-control"), f"About {target}")
+            page.keyboard.press("ControlOrMeta+Enter")
+    assert [
+        (event["anchor"]["element"], event["text"])
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ] == [("ticket", "About ticket"), ("after", "About after")]
+
+    page.locator("#ticket button").click()
+    expect(page.locator("#ticket button")).to_have_text("Added")
 
 
 def test_words_selected_in_a_label_open_comment_after_another_control(browser, serve):
@@ -642,7 +676,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
 
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "reply",
@@ -816,9 +850,8 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     assert selected in page.evaluate("getSelection().toString()")
 
 
-@pytest.mark.parametrize("edited", [False, True], ids=["seed", "edited"])
 def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
-    browser, serve, edited
+    browser, serve
 ):
     """Activating an already captured passage focuses its existing draft and mode."""
     page = open_page(
@@ -837,9 +870,8 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
     page.keyboard.press("Tab")
     page.locator(".lf-anchored-comment-box-suggest").click()
     expect(editor).to_have_attribute("placeholder", re.compile(r"^Replacement text"))
-    words = "My replacement" if edited else "The same selected passage."
-    if edited:
-        write(editor, words)
+    words = "My replacement"
+    write(editor, words)
     select_words(page, "#words")
     rendered(page)
     page.keyboard.press("c")

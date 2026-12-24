@@ -62,6 +62,9 @@ so that a Leaf which would misread it doesn't try.
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
   protocol moves no `since` but `layer.json`'s, which is the protocol.
+- **A page's listing** (`agents/page_listings.py`), which every Leaf writes to the same
+  file. No number moves, because a reader takes the fields it can and shows a default for
+  each other one.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. Neither number moves, because no older reader
   meets it. Public package APIs don't move one either while Leaf is in alpha, even where
@@ -83,19 +86,21 @@ checks it before reading anything else in the record (`registry.storage.layer_re
 - **Higher than this Leaf's**: servers, admission and every command that reads the layer
   refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
 - **Lower**: the session holding the page renews it, or whichever acts first where no
-  live session holds it, at the first command that writes to the page, the first hook
-  that reads the session's pages, or a restart of the page's server under the session's
-  new copy of Leaf (`vendoring.renew_layer`). A read-only command neither renews the
-  page nor touches its server, and if it needs the layer it refuses the page and names
-  `page init` as the repair.
+  live session holds it, at the first command that writes to the page or the first hook
+  that reads the session's pages (`vendoring.renew_layer`). A read-only command neither
+  renews the page nor touches its server, and if it needs the layer it refuses the page
+  and names `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
-otherwise skip that event. The session's hooks and watch then skip the page, and the
-prompt hook names it to the agent, which moves the page's work to a new directory.
-Besides `format`, `packages` is the only field a Leaf reads from a layer record at
-another protocol, so both keep their names and meanings through any change to that
-record.
+otherwise skip that event, and a page that lacks the files of a revision its log names.
+It decides both with the page still served, so the user's tab keeps the server it has,
+and what they send there lands in the log. The session's hooks and watch then skip the
+page, and the prompt hook names it to the agent, which moves the directory aside and
+makes the page again in its place, on its port, so the user's tab, unsent words and
+links carry over. Besides `format`, `packages` is the only field a Leaf reads from a
+layer record at another protocol, so both keep their names and meanings through any
+change to that record.
 
 `session-lifetime.md`, "Which Leaf runs a session", says what a Leaf may do to a page
 held by a session that runs a different one.
@@ -109,8 +114,9 @@ on the record:
 
 - **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
   and a page's service. A file of another shape counts as a record in force, whatever it
-  says, so a Leaf refuses to act against it and names the repair. What ends the record
-  ends it at every shape: the session's end, `server stop`, or taking over the page.
+  says, so a Leaf refuses to act against a claim or lifecycle and names the repair. What
+  ends the record ends it at every shape: the session's end, taking over the page, or,
+  for a service, a stop or a start, which serves the page at a new address.
 - **Grants** of local files and authenticated reads (`file_bindings.py`,
   `http_connections.py`). Withdrawing one removes the page's grants of that kind at
   every other shape, since this Leaf can't read which of them hold it.

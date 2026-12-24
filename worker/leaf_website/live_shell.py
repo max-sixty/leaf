@@ -10,19 +10,19 @@ participate in publishing. Content-addressed media is written
 at the page root, where every document, message, and card addresses it.
 """
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     list_revisions,
-    revision_path,
-    stamped_versions,
+    revision_name,
     version_name,
     version_revisions,
 )
 from leaf.base.schema import MEDIA_DIR, SERVED_PATH
-from leaf.log.event_log import read_events
 from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import (
     DeliveryAddress,
@@ -37,6 +37,7 @@ def write_live_shell(
     page_dir: Path,
     destination: Path,
     *,
+    readings: Mapping[int, Mapping],
     page_root: str = "",
     server_id: str = "published",
     release_id: str | None = None,
@@ -50,6 +51,12 @@ def write_live_shell(
     assets, as the Worker's `stampDelivery` does, since the runtime's startup and
     layer probes read the delivery identity from those headers alone. `head` is the
     host's own metadata in each document (`Delivery.head`).
+
+    Each revision's documents carry its reading in `readings` as the tab's first state
+    answer (`Delivery.answer`), with no headers: whatever serves the tree gives the
+    answer as it gives that revision's state, stamping its delivery dates and the
+    headers it puts on a state answer, as the Worker does (`deliverDocumentAnswer` in
+    `worker/src/storage.ts`).
     """
     events = read_events(page_dir)
     active = latest_revision(page_dir)
@@ -68,7 +75,7 @@ def write_live_shell(
     documents = {}
     for revision in list_revisions(page_dir):
         artifact = executing(read_artifact(page_dir, revision))
-        relative_root = Path("revisions") / revision_path(page_dir, revision).stem
+        relative_root = Path("revisions") / revision_name(page_dir, revision)
         root = asset_root if asset_root is not None else page_root
         revision_root = root.rstrip("/") + "/" + relative_root.as_posix()
         version = reverse_versions.get(revision)
@@ -87,7 +94,11 @@ def write_live_shell(
             executable=artifact.executable,
             resources=artifact.resources,
             registry=artifact.registry,
-            delivery=replace(delivery, head=head),
+            delivery=replace(
+                delivery,
+                head=head,
+                answer={"status": 200, "headers": {}, "body": readings[revision]},
+            ),
         ).encode()
         address = DeliveryAddress(page_root, revision_root)
         for logical in sorted(
@@ -98,11 +109,11 @@ def write_live_shell(
             write(relative_root / logical.lstrip("/"), resource.data)
 
     write(Path("index.html"), documents[active])
-    for version in stamped_versions(page_dir, events):
-        write(Path("versions") / version_name(version), documents[versions[version]])
+    for version, revision in versions.items():
+        write(Path("versions") / version_name(version), documents[revision])
     for revision in list_revisions(page_dir):
         write(
-            Path("revisions") / revision_path(page_dir, revision).name,
+            Path("revisions") / f"{revision_name(page_dir, revision)}.html",
             documents[revision],
         )
 

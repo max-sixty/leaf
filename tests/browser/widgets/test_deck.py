@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.example_data import named_source
 
@@ -428,34 +428,9 @@ def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve
     open_card(watching, "beta-ask")
 
 
-# Every text the end frame's answer column has held, each replaced one included, so a
-# word that stood for one draw is caught even where the next draw replaced it before
-# the observer ran.
-RECAP_SAID = """() => {
-  const said = (window.recapSaid = []);
-  const end = document.querySelector("lf-deck .lf-deck-end");
-  const column = () => end.querySelectorAll(".lf-deck-recap > li > span");
-  new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === "characterData") said.push(record.oldValue);
-      for (const node of record.removedNodes) said.push(node.textContent);
-    }
-    for (const span of column()) said.push(span.textContent);
-  }).observe(end, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    characterDataOldValue: true,
-  });
-}"""
-
-
-def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_draw(
-    browser, serve
-):
-    """An answer another window gives by adding an option of its own reads in the end
-    frame by that option's words, never as a bare Answered while the option reaches
-    this window."""
+def test_an_answer_in_words_from_another_window_reads_in_the_recap(browser, serve):
+    """What the user answers in their own words in another window reads in the end frame
+    by those words."""
     url = live_url(
         serve(
             leaf_page(
@@ -471,32 +446,17 @@ def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_dra
     forward(watching, "Summary")
     said = watching.locator("lf-deck .lf-deck-recap > li > span")
     expect(said).to_have_text("Waiting on me")
-    watching.evaluate(RECAP_SAID)
-    # This window reads the option and the pick of it in one reading, as it does
-    # whenever both are in the log by the time it asks.
-    held = []
-    watching.route("**/api/state*", lambda route: held.append(route))
 
     answering = open_page(browser, url)
     field = text_field(
-        answering.locator("#store-choice .lf-another"),
-        name="Another option",
+        answering.locator("#store-choice .lf-options-write"),
+        name="Something else",
         exact=True,
     )
     write(field, "Keep it a month")
-    with sending(answering, "the added option"):
+    with sending(answering, "the answer"):
         field.press("Enter")
-    assert [
-        event["verb"]
-        for event in events_model.read_events(serve.page_dir)
-        if event.get("widget") == "store-choice"
-    ] == ["add", "choose"]
-    holding(watching, held, 1, "this window's read of the answer")
-    watching.unroute("**/api/state*")
-    for route in held:
-        route.continue_()
     expect(said).to_have_text("Keep it a month")
-    assert "Answered" not in watching.evaluate("() => window.recapSaid")
 
 
 def test_an_answer_read_back_late_moves_the_card_and_not_the_page(browser, serve):
@@ -964,6 +924,47 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
     expect(card_c).not_to_have_attribute("inert", "")
     page.wait_for_function(LANDED)
     open_card(page, "notes-ask")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_the_link_of_a_title_that_slides_in_under_the_pointer_stands_before_it(
+    request, serve, engine
+):
+    """The user goes to the next card with the pointer where its title arrives. The
+    title's link shows while the card still slides, and stands in the gutter before the
+    title once it has landed."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(DECK_PAGE)))
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator("#store-ask-h").click()
+    page.evaluate(
+        """() => {
+      const deck = document.querySelector('lf-deck');
+      deck.addEventListener('transitionrun', ({ target }) => {
+        if (target.parentElement !== deck) return;
+        for (const slide of target.getAnimations()) {
+          slide.pause();
+          slide.currentTime = slide.effect.getTiming().duration * 0.5;
+        }
+      });
+    }"""
+    )
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function(FLYING)
+    title = page.locator("#beta-ask-h")
+    box = title.bounding_box()
+    page.mouse.move(max(box["x"], 0) + 20, box["y"] + box["height"] / 2)
+    link = page.locator(".lf-chrome .lf-heading-link")
+    expect(link).to_have_count(1)
+    rendered(page)
+    page.evaluate(FINISH_DECK_TRANSITIONS)
+    page.wait_for_function(LANDED)
+    box = title.bounding_box()
+    page.mouse.move(box["x"] + 24, box["y"] + box["height"] / 2)
+    rendered(page)
+    stands = link.bounding_box()
+    assert stands["x"] + stands["width"] <= box["x"] + 1, (stands, box)
+    middle = stands["y"] + stands["height"] / 2
+    assert middle == pytest.approx(box["y"] + box["height"] / 2, abs=3), (stands, box)
 
 
 def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):

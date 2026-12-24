@@ -3,44 +3,44 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4871
-      handling_bytes: 3369
+      total_bytes: 4705
+      handling_bytes: 3313
       threads_bytes: 454
-      events_bytes: 520
+      events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5619
-      handling_bytes: 3488
+      total_bytes: 5453
+      handling_bytes: 3432
       threads_bytes: 1033
-      events_bytes: 489
+      events_bytes: 486
     resolve_only:
-      total_bytes: 1725
+      total_bytes: 1617
       handling_bytes: 489
       threads_bytes: 456
       events_bytes: 287
     action_page_question:
-      total_bytes: 1536
+      total_bytes: 1428
       handling_bytes: 357
       threads_bytes: 2
       events_bytes: 666
-  delivery_clauses_distinct_count: 34
-  delivery_clauses_distinct_total_chars: 14087
+  delivery_clauses_distinct_count: 35
+  delivery_clauses_distinct_total_chars: 14335
   typical_event_clause_chars:
-    comment_untitled: 3314
-    reply_titled: 3422
-    reaction_on_reply: 4025
-    action_page_question: 1461
-    action_in_thread: 3473
+    comment_untitled: 3258
+    reply_titled: 3366
+    reaction_on_reply: 3969
+    action_page_question: 1487
+    action_in_thread: 3417
     resolve: 476
-    edit_rewrite: 3719
+    edit_rewrite: 3663
   delivery_framing_chars:
     inline_opening: 79
-    pointer_context_one: 235
-    pointer_context_many: 236
+    pointer_context_one: 205
+    pointer_context_many: 206
     pointer_xml: 76
-    pointer_acknowledgement: 194
-    wait_ack_claude: 274
-    wait_ack_codex: 291
-    wait_ack_bare: 281
+    wait_ack_claude: 156
+    wait_ack_codex: 173
+    wait_ack_bare: 163
+    cut_short: 154
   lifecycle_notices_chars:
     session_start_compact: 240
     session_start_compact_with_instructions: 419
@@ -59,10 +59,10 @@ budget_summary:
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
-    owed_update: 88
+    owed_update: 96
     due_promise: 324
     running_list: 126
-    running_check: 378
+    running_check: 386
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -72,14 +72,14 @@ budget_summary:
     unpicked_embedded: 104
   wakes_chars:
     wake_input: 93
-    wake_owed_update: 177
+    wake_owed_update: 293
     wake_due_task: 324
-    wake_running_check: 378
+    wake_running_check: 386
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2287
-    turn_end_check_static_without_page_text: 7734
+    turn_end_check_static_without_page_text: 7670
 
 delivery_clauses_index:
   c01:
@@ -136,7 +136,7 @@ delivery_clauses_index:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
   c10:
-    chars: 724
+    chars: 680
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
@@ -202,76 +202,82 @@ delivery_clauses_index:
     chars: 152
     applies_to: [handling.action]
     when:
-      - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+      - {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
     opening: If you need clarification, ask in a thread on the
   c22:
+    chars: 322
+    applies_to: [handling.action]
+    when:
+      - {"required": ["meaning", "detail"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "page"}}}, "detail": {"required": ["values", "changed"]}}}
+    opening: If you need clarification, ask in a thread on the
+  c23:
     chars: 38
     applies_to: [handling.action]
     when:
       - {"not": {"anyOf": [{"required": ["answer"]}, {"required": ["command"]}]}}
     opening: This action owes no answer of its own.
-  c23:
+  c24:
     chars: 328
     applies_to: [handling.action]
     when:
       - {"required": ["command"], "not": {"anyOf": [{"required": ["answer"]}, {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}]}}
     opening: The user pressed a button, such as Done with rows left,
-  c24:
+  c25:
     chars: 366
     applies_to: [handling.action]
     when:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked in a thread about
-  c25:
+  c26:
     chars: 275
     applies_to: [handling.undo]
     when: [always]
     opening: 'The user withdrew the event `undoes` names: don''t answer'
-  c26:
+  c27:
     chars: 272
     applies_to: [handling.report]
     when: [always]
     opening: A worker reported provisional state for a page widget,
-  c27:
+  c28:
     chars: 131
     applies_to: [handling.error]
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
-  c28:
+  c29:
     chars: 266
     applies_to: [handling.render]
     when: [always]
     opening: Leaf's render check read the revision you handed over,
-  c29:
-    chars: 2760
+  c30:
+    chars: 2704
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
-  c30:
+  c31:
     chars: 461
     applies_to: [answering.reply]
     when:
       - {"required": ["discussed"]}
     opening: The user's decisions in `discussed` are what their
-  c31:
+  c32:
     chars: 554
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points
-  c32:
+  c33:
     chars: 118
     applies_to: [answering.reply]
     when:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
-  c33:
+  c34:
     chars: 546
     applies_to: [answering.reply, answering.status]
     when:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
-  c34:
-    chars: 1188
+  c35:
+    chars: 1214
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The
@@ -280,13 +286,13 @@ delivery_framing:
   inline_opening: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   pointer_context_one: |-
-    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
+    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
   pointer_context_many: |-
-    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
+    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
@@ -295,25 +301,20 @@ delivery_framing:
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
-  pointer_acknowledgement: >-
-    After every part of this delivery is in context, acknowledge it with `leaf delivery
-    ack 1111111122222222` before handling its input. If any output is missing, reread
-    that part before confirming.
   wait_ack_claude: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait` as the next background task.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, start `leaf wait` as the next background task.
   wait_ack_codex: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, run `leaf
-    wait` in unified exec and poll it with `write_stdin`.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, run `leaf wait` in unified exec and poll it with
+    `write_stdin`.
   wait_ack_bare: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait <page>` as the next background task.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, start `leaf wait <page>` as the next background
+    task.
+  cut_short: >-
+    If your harness cut this output short, `leaf page state <page>` lists the answers
+    you owe, and `leaf page state <page> <message>` prints one thread whole.
 
 lifecycle_notices:
   session_start_compact: >-
@@ -401,7 +402,7 @@ remedies:
     `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>`
     reads a thread's history.
   owed_update: >-
-    <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
+    <page>: 1 acknowledged user update with no answer (`leaf thread reply /pages/plan:c1:5f2c9ab1`).
   due_promise: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
@@ -416,7 +417,7 @@ remedies:
     diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
     a command or a wait on CI, say what with `leaf task status <page> <id> running
     --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    <delivery>:0:u1`. Leaf asks this once while each stays running.
+    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -446,9 +447,10 @@ wakes:
     <page> has new input, which arrives with this message. The user wrote “Add the
     camera first.”
   wake_owed_update: >-
-    <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
-    and Leaf sees no work of yours going on for it. The user wrote “Add the camera
-    first.”
+    <page>: your turn left 1 user update with no answer (`leaf thread reply /pages/plan:c1:5f2c9ab1`),
+    and Leaf sees no work of yours going on for it. What you say in the terminal
+    doesn't reach the page, so if you want the user's word first, ask on the page.
+    The user wrote “Add the camera first.”
   wake_due_task: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
@@ -460,7 +462,7 @@ wakes:
     diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
     a command or a wait on CI, say what with `leaf task status <page> <id> running
     --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    <delivery>:0:u1`. Leaf asks this once while each stays running.
+    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-
@@ -549,13 +551,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5973
+    turn_end_check_md: 5909
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
     writer_system: 6987
-    total_static_chars: 7734
+    total_static_chars: 7670
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

@@ -19,11 +19,6 @@ lf-playground {
     visibility: hidden;
   }
 }
-/* A page that draws its own pressed face for an answer keeps it. */
-:where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible) {
-  outline: 2px solid var(--lf-ok);
-  outline-offset: var(--lf-focus-ring-gap);
-}
 
 :where(lf-playground[controls] lf-playground-output) {
   background-color: var(--lf-card);
@@ -31,22 +26,16 @@ lf-playground {
   font: var(--lf-font-widget);
 }
 
-/* The words the agent gets, under a line that says whether it has them. The box is there
- * before the choice is sent, so sending colours it and moves nothing. */
-:where(lf-playground-output[data-lf-playground-lead]) {
+/* The words the agent gets. The box is there before the choice is sent, so sending colours
+ * it and moves nothing. */
+:where(lf-playground-output[data-lf-playground-says]) {
   box-sizing: border-box;
   --lf-block-frame: 1;
   padding: 0.5em 0.75em;
   border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
   border-radius: var(--lf-r);
 
-  &::before {
-    content: attr(data-lf-playground-lead);
-    display: block;
-    font: var(--lf-font-small);
-    opacity: 0.75;
-  }
-  :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
+  :where(lf-playground[data-lf-playground-chosen]) & {
     border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
     background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
   }
@@ -61,13 +50,6 @@ lf-playground {
     text-decoration: line-through;
     opacity: 0.75;
   }
-}
-/* In Leaf's layout the words scroll under that line, so its ground is solid. */
-:where(
-  lf-playground[controls][data-lf-playground-chosen]:not([data-lf-playground-edited])
-    lf-playground-output
-) {
-  background: color-mix(in srgb, var(--lf-ok) 14%, var(--lf-card));
 }
 /* A text box grows with its words, so a condition is sent and read whole. `rows` is the
  * least it shows and `cols` how wide it is, as the browser would have them. No rule can
@@ -88,96 +70,21 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* Where the choice stands, on a line of its own after the playground's child that holds the
- * form, so it covers nothing and moves none of the buttons. */
-.lf-playground-note {
-  display: block;
-  box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  grid-column: 1 / -1;
-  margin-block-start: 6px;
-
-  & > .lf-chrome {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.6em;
-    box-sizing: border-box;
-    inline-size: fit-content;
-    max-inline-size: 100%;
-    block-size: 100%;
-    padding: 1px 8px;
-    border: 1px solid var(--lf-accent);
-    border-radius: var(--lf-r);
-    background: var(--lf-card);
-    color: var(--lf-ink);
-    font: var(--lf-font-small);
-
-    & > span {
-      min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-  /* The sentence's own line says it, so Undo stands alone, except in a row that says it
-   * for the sentence. */
-  &[data-lf-playground-note="said"] > .lf-chrome > span {
-    display: var(--lf-playground-row-says, none);
-  }
-  &[data-lf-playground-note="said"]:not(:has(button)) {
-    display: var(--lf-playground-row-says, none);
+@container style(--lf-radio-group: 1) {
+  fieldset
+    > label:has(
+      > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
+    ) {
+    z-index: 1;
+    outline: 2px dotted var(--lf-accent);
   }
 }
-/* A form sent whole has nothing for its button to do, so the note stands in the button's
- * box, which holds its place in the page's layout and the room for the note. */
-lf-playground {
-  anchor-scope: --lf-playground-sent;
-}
-/* Named from the start: Leaf's margin adds its own name to those the button has when it
- * first stands against it. */
-[data-lf-playground-submit]:not([aria-pressed]) {
-  anchor-name: --lf-playground-sent;
-}
-[data-lf-playground-submit="chosen"]:not([aria-pressed]) {
-  visibility: hidden;
-}
-[data-lf-playground-submit]:is(
-    [data-lf-playground-submit="chosen"],
-    [data-lf-playground-submit="edited"]
-  ):not([aria-pressed]) {
-  min-inline-size: var(--lf-playground-note-width);
-}
-:not(.lf-playground-sends) > .lf-playground-note[data-lf-playground-placed] {
-  position: absolute;
-  position-anchor: --lf-playground-sent;
-  /* The browser hides a box whose anchor is hidden. */
-  position-visibility: always;
-  inset: anchor(top) auto auto anchor(left);
-  /* Over the page's own bar, such as one that sticks, where the button stands in one. */
-  z-index: 5;
-  inline-size: max-content;
-  max-inline-size: none;
-  block-size: anchor-size(height);
-  margin: 0;
-
-  & > .lf-chrome {
-    padding-inline: 0;
-    border-color: transparent;
-    background: none;
-  }
-}
-.lf-playground-undo {
-  flex: none;
-  white-space: nowrap;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0 0 -6px auto;
-    inline-size: 5em;
-  }
+/* The button whose answer stands wears Done's pressed face, over the page's own, which would
+ * leave nothing to say that the form was sent. */
+[data-lf-playground-submit][aria-pressed="true"] {
+  border-color: var(--lf-ok) !important;
+  background: var(--lf-ok-wash) !important;
+  color: var(--lf-ink) !important;
 }
 
 lf-playground-preset {
@@ -440,7 +347,7 @@ lf-playground[controls] {
     border-block-start: 1px solid var(--lf-border);
     background: var(--lf-ground);
   }
-  :where(lf-playground-output[data-lf-playground-lead]) {
+  :where(lf-playground-output[data-lf-playground-says]) {
     flex: 999 1 22rem;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -451,58 +358,9 @@ lf-playground[controls] {
     flex-wrap: wrap;
     gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     min-inline-size: 0;
-    --lf-playground-note-width: 0px;
   }
   :where(footer > .lf-playground-sends) {
     flex: 1 1 auto;
-  }
-  /* A line break before the note, which so moves no button as it comes. */
-  :where(.lf-playground-sends)::before {
-    content: "";
-    order: 1;
-    flex: 1 0 100%;
-  }
-  .lf-playground-sends > .lf-playground-note {
-    order: 2;
-    /* As wide as the buttons make the row, which so stays put as the words change. */
-    inline-size: 0;
-    min-inline-size: 100%;
-    block-size: calc(1lh + 4px);
-    margin-block-start: calc(-1 * var(--lf-sp-2));
-    margin-block-end: 0;
-    font: var(--lf-font-small);
-
-    &[data-lf-playground-note="none"] {
-      visibility: hidden;
-    }
-    &[data-lf-playground-note="said"]:not(:has(button)) {
-      display: block;
-      visibility: var(--lf-playground-row-shows, hidden);
-    }
-    /* The line says where the choice stands, so Undo alone takes the button's place, and
-     * neither the button nor the reset beside it moves. */
-    &[data-lf-playground-placed] {
-      & > .lf-chrome {
-        position: static;
-      }
-      &[data-lf-playground-note="said"] > .lf-chrome {
-        visibility: var(--lf-playground-row-shows, hidden);
-      }
-      & .lf-playground-rest {
-        display: flex;
-        align-items: center;
-        position: absolute;
-        position-anchor: --lf-playground-sent;
-        position-visibility: always;
-        inset: anchor(top) auto auto anchor(left);
-        block-size: anchor-size(height);
-        visibility: visible;
-      }
-      & .lf-playground-undo::after {
-        inset: 0;
-        inline-size: auto;
-      }
-    }
   }
   :where(.lf-playground-part) {
     display: contents;
@@ -522,11 +380,7 @@ lf-playground[controls] {
   }
   /* The one press that sends is filled while there is something to send. */
   :where(
-    [data-lf-playground-submit]:not(
-      [data-lf-playground-submit="chosen"],
-      [aria-pressed],
-      [aria-disabled]
-    )
+    [data-lf-playground-submit]:not([name], [aria-pressed="true"], [aria-disabled])
   ) {
     border-color: var(--lf-accent);
     background-color: var(--lf-accent);
@@ -535,19 +389,10 @@ lf-playground[controls] {
   /* A long sentence leaves the settings their room, and scrolls to the words that one
    * just changed (`showIn`, lf-playground.ts). */
   @media screen {
-    :where(lf-playground-output[data-lf-playground-lead]) {
+    :where(lf-playground-output[data-lf-playground-says]) {
       max-block-size: calc(4lh + 1em);
       overflow-y: auto;
       --lf-holds-height: 1;
-    }
-    /* Whether the agent has it stays in view as the sentence scrolls under it. */
-    :where(lf-playground-output[data-lf-playground-lead])::before {
-      position: sticky;
-      inset-block-start: -0.75em;
-      margin-block-start: -0.75em;
-      padding-block: 0.75em 0.25em;
-      background: inherit;
-      opacity: 1;
     }
   }
 }
@@ -561,7 +406,7 @@ lf-playground[controls] {
       inline-size: 100%;
     }
     @media screen {
-      :where(lf-playground-output[data-lf-playground-lead]) {
+      :where(lf-playground-output[data-lf-playground-says]) {
         max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
       }
     }
@@ -600,15 +445,16 @@ lf-playground[controls] {
       }
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
+        --lf-bottom: var(--lf-playground-controls-height, 0px);
 
         &,
         & * {
-          scroll-margin-block-end: var(--lf-playground-deck);
+          scroll-margin-block-end: var(--lf-bottom);
         }
       }
     }
-    /* The buttons that send stay in reach on a strip of the deck, with the line that says
-     * where the choice stands. The sentence scrolls with the settings. */
+    /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with
+     * the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
       :where(footer) {
         display: contents;
@@ -624,19 +470,12 @@ lf-playground[controls] {
         padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
         border-block-start: 1px solid var(--lf-border);
-        --lf-playground-row-says: block;
-        --lf-playground-row-shows: visible;
       }
       /* Answers of many words stand two to a line, so the strip shows them all. */
-      :where(.lf-playground-sends > [aria-pressed]) {
+      :where(.lf-playground-sends > [name]) {
         max-inline-size: calc(50% - var(--lf-sp-2) / 2);
       }
-      /* The sentence scrolls away from the button just pressed, so the strip says where the
-       * choice stands, and the sentence doesn't. */
-      :where(lf-playground-output[data-lf-playground-lead])::before {
-        display: none;
-      }
-      :where(lf-playground-output[data-lf-playground-lead]) {
+      :where(lf-playground-output[data-lf-playground-says]) {
         flex-basis: 100%;
         max-block-size: none;
       }

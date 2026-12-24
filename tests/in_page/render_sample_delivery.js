@@ -44,7 +44,9 @@ export function checkpoint(checkpoint        )       {
 }
 
 let request                            = null;
-let answered = false;
+// Every id the sample has posted: it may answer in the task that brings the request,
+// before this module's listener reads the request's id.
+const posted = new Set                    ();
 
 /** Watch the sample's private port, which its bootstrap connected, for the host's next
  *  request to show a thread and the sample's answer to it, for `threadRequestIs`. */
@@ -54,7 +56,7 @@ export function watchThreadRequest()       {
   )?.lfDocumentPort;
   if (!port) throw new Error("the document holds no sample port");
   request = null;
-  answered = false;
+  posted.clear();
   port.addEventListener("message", ({ data }                             ) => {
     if (data.method === "thread") request = data.id;
   });
@@ -64,14 +66,16 @@ export function watchThreadRequest()       {
     ...args
   ) {
     Reflect.apply(post, this, args);
-    if (request !== null && args[0].id === request) answered = true;
+    posted.add(args[0].id);
   }                              ;
 }
 
 /** Whether the request `watchThreadRequest` watches for has been `received`, or the
  *  sample has `answered` it. */
 export function threadRequestIs(state                         )          {
-  return state === "received" ? request !== null : answered;
+  return state === "received"
+    ? request !== null
+    : request !== null && posted.has(request);
 }
 
 /** Post a comment of `text` sent as attempt `attempt` straight to the sample's server. */

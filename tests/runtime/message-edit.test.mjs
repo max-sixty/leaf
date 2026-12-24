@@ -7,9 +7,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
-import { getService } from "/runtime/base/document-context.js";
-import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import { Effect, Exit, Html, Schema, Scope, UiAtom } from "/vendor/effect-ui.js";
+import { SESSION } from "/runtime/records/editor-sessions.js";
+import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { fieldRoot, type } from "./comment-fields.mjs";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -29,6 +28,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { handKey } from "/runtime/base/field-keys.js";
+import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -39,8 +39,6 @@ const control = {
   expanded: null,
   rtl: false,
 };
-
-applicationState.setPhase("ready");
 
 // A reading whose undo list holds `attempts`, newest first, each the user's to take
 // back, as another tab's gestures reach this one. Each gesture keeps the place in the
@@ -285,35 +283,25 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
   clearDraft(rewriteContext("first"));
 });
 
-test("an unchanged rewrite survives surface release while focused and closes when unfocused", async () => {
+test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
   const id = "held-unchanged";
   editing.openRewrite(id, "surface-a", "thread-1");
-  // The rewrite's box presents its editing session, as its field's Mount does
-  // (records/comment-field.js, `AttachEditor`), in an editor this world moves focus into.
+  // The rewrite's box names its editing session, as its Save and Discard do.
   const input = document.createElement("textarea");
+  input.setAttribute(SESSION, rewriteContext(id));
   document.body.append(input);
-  const standing = Scope.makeUnsafe();
-  Effect.runSync(
-    getService(EditorSessions)
-      .attach(rewriteContext(id), {
-        field: input,
-        draft: rewriteContext(id),
-        land: () => {},
-      })
-      .pipe(Scope.provide(standing)),
-  );
   try {
     input.focus();
     editing.releaseRewrite(id, "surface-a");
     assert.equal(editing.claimReleasedRewrite(id, "surface-b"), true);
 
-    document.body.focus();
-    // The box hears the user leave it once the blur has settled (editor-sessions.js).
-    await Promise.resolve();
+    const elsewhere = document.createElement("button");
+    input.after(elsewhere);
+    elsewhere.focus();
     editing.releaseRewrite(id, "surface-b");
+    elsewhere.remove();
     assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
   } finally {
-    Effect.runSync(Scope.close(standing, Exit.void));
     input.remove();
     editing.closeRewrite(id, { discard: true });
   }

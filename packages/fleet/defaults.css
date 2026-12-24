@@ -404,6 +404,17 @@ lf-fleet {
     mask-image: var(--lf-fleet-sub-mask, none);
   }
 
+  /* Under a title with no mark before it, the second line starts where the title does. */
+  .lf-fleet-row-sub[data-lf-unmarked] {
+    padding-inline-start: 0;
+  }
+
+  /* A session without a page has no standing to mark, and its lines start where other
+   * rows' titles do, after their mark. */
+  .lf-fleet-unpaged {
+    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+  }
+
   .lf-fleet-sub-text {
     flex: 1 1 0;
     min-inline-size: 0;
@@ -432,52 +443,29 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* A session without a page stands as a row does: its name where a row's title
-   * stands, and under it where it works, beside its Ask for a page where a row's age
-   * stands, read as part of that line. Where it works tells sessions apart, so it
-   * wraps rather than clipping. */
-  .lf-fleet-session {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-inline-size: 0;
-    margin-inline: var(--lf-sp-2);
-    padding: 6px var(--lf-sp-2) 6px calc(var(--lf-sp-2) + 11px);
+  /* The pages of a session holding several stand under its own row, indented on a line
+   * that joins them to it, as a tree's branches do. The line spans the gap above each
+   * row, so it runs unbroken. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] {
+    margin-inline-start: calc(var(--lf-sp-2) + 14px + var(--lf-sp-1));
   }
 
-  .lf-fleet-session-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font: var(--lf-font-compact);
-    color: var(--lf-ink);
+  .lf-fleet-row-shell[data-lf-row="beneath"]::before {
+    content: "";
+    position: absolute;
+    inset-block: -1px 0;
+    inset-inline-start: calc(-1px - var(--lf-sp-1));
+    border-inline-start: 1px solid var(--lf-rule);
   }
 
-  .lf-fleet-session-sub {
-    display: flex;
-    align-items: baseline;
-    gap: var(--lf-sp-2);
-    min-inline-size: 0;
-    font: var(--lf-font-small);
+  /* A page's one line stands in the middle of a row a touch target makes taller. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
+    padding-block: 4px;
+    justify-content: center;
   }
 
-  .lf-fleet-session-where {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    color: var(--lf-muted);
-  }
-
-  /* As tall a target as Leaf's aim floor, overhanging its line as a word press's
-   * padding would grow it. */
-  .lf-fleet-ask-btn {
-    --lf-fleet-ask-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
-    flex: none;
-    padding: var(--lf-fleet-ask-reach) 0;
-    margin: calc(-1 * var(--lf-fleet-ask-reach)) 0;
-  }
-
-  /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */
+  /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear; on a
+   * page's one line beneath its session, it stands at the line's end. */
   .lf-fleet-more-slot {
     position: absolute;
     inset-block-end: 2px;
@@ -492,6 +480,10 @@ lf-fleet {
 
   .lf-fleet-row-shell[data-lf-has-unpark="1"] .lf-fleet-more-slot {
     inset-inline-end: 4.5rem;
+  }
+
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-more-slot {
+    inset-block: 0;
   }
 
   .lf-fleet-more-btn {
@@ -517,6 +509,12 @@ lf-fleet {
         var(--lf-ink) calc(100% - 2rem),
         transparent calc(100% - 1.25rem)
       );
+      --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
+    /* A page's one line keeps its counts clear of the ··· that stands at its end. */
+    .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
+      padding-inline-end: var(--lf-fleet-line-clear, var(--lf-sp-2));
     }
 
     @media (hover: hover) {
@@ -527,6 +525,7 @@ lf-fleet {
           var(--lf-ink) calc(100% - 2rem),
           transparent calc(100% - 1.25rem)
         );
+        --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
       }
 
       .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -707,13 +706,6 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-stage-empty-body {
-    margin: 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    max-inline-size: 28rem;
-  }
-
   .lf-fleet-popover {
     position: fixed;
     position-anchor: --lf-fleet-popover-anchor;
@@ -779,9 +771,6 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     padding: 2px var(--lf-sp-1);
     font: var(--lf-font-fine);
     color: var(--lf-muted);

@@ -3,6 +3,7 @@ where it stands and who acts next, the order surfaces show them in, and
 the record a thread's `leading` names from them."""
 
 import json
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -135,11 +136,12 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_a_stop_answe
         page_dir,
         {"kind": "comment", "id": "failed-input", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
 
     state = page_state(page_dir)
@@ -184,11 +186,12 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
     resolve = {"kind": "resolve", "author": "user", "thread": source["id"]}
     if resolved_first:
         append_carried_log_record(page_dir, resolve)
-    thread_model.post_reply(
+    thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     if not resolved_first:
         append_carried_log_record(page_dir, resolve)
@@ -212,11 +215,12 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
         page_dir,
         {"kind": "comment", "id": "failed-first", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": first["id"], "responds": first["id"]},
+        first["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     resent = append_carried_log_record(
         page_dir,
@@ -1235,11 +1239,10 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         thread_model.fail_answer(
             claimed,
             event["id"],
-            "delivery_unconfirmed",
+            "turn_failed",
             "Send it again if I still need an answer.",
-            attempt=f"unconfirmed-{event['id']}",
+            attempt=f"turn-failed-{event['id']}",
             identity={"session": "s1"},
-            claimed_session="s1",
         )
     failed = state_json(claimed)
     assert owed(failed) == []
@@ -1389,7 +1392,6 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
     the log's history rows (`log_history`), cannot be named as a reply parent, and
     refuses an already-answered reference with `no-reply-nothing-owed`."""
-    from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1434,18 +1436,9 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     # row.
     from leaf.log.events import build_threads
     from leaf.log.thread_context import thread_names
-    from leaf.serving.served_state.context import read_page
 
     events = events_model.read_events(page_dir)
-    ctx = read_page(page_dir, events)
-    reading = ctx.revision(1)
-    rows = log_history(
-        events,
-        build_threads(events, {}),
-        ActionWords(events, reading.registry, ctx.revision),
-        thread_names(events),
-        {},
-    )
+    rows = log_history(events, build_threads(events, {}), thread_names(events), {})
     assert settled["id"] not in {row["id"] for row in rows}
 
     # Undoing the root after `--no-reply` removes the thread completely (no ghost).
@@ -1524,7 +1517,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         page_dir,
         {"parent": t3["id"], "responds": t3["id"]},
         "On it.",
-        task="Rebuild the banner",
+        task={"title": "Rebuild the banner"},
     )
     assert todo_reply is not None
     append_carried_log_record(
@@ -1595,13 +1588,15 @@ def test_a_pick_the_server_admits_folds_the_log_once(
     stamp_version(page_dir)
     folds = []
     fold = work_reading_model.WorkReading.__init__
-    monkeypatch.setattr(
-        work_reading_model.WorkReading,
-        "__init__",
-        lambda reading, *args, **kwargs: (
-            folds.append(len(args[0])) or fold(reading, *args, **kwargs)
-        ),
-    )
+    here = threading.get_ident()
+
+    def counted(reading, *args, **kwargs):
+        # An earlier test's server can still be folding its own page in its thread.
+        if threading.get_ident() == here:
+            folds.append(len(args[0]))
+        fold(reading, *args, **kwargs)
+
+    monkeypatch.setattr(work_reading_model.WorkReading, "__init__", counted)
     with fresh_process():
         server = PageStateService(page_dir)
         server.page_state()
@@ -1654,7 +1649,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [own_task, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [own_task, {**own_task, "parent_task": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
     assert work.durable.log.open_own_tasks == []

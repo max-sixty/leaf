@@ -10,10 +10,10 @@
  * "Changes since vN": blocks whose text isn't present in the base version are marked,
  * each with a bar beside it, and a gap where blocks were taken out with a short one
  * (margin-bars.js), so re-reading a revision is cheap. A block is an element that holds
- * words itself, whatever its tag (`blockOf`), and a widget that renders its own body is
- * opaque to it. The base is any version older than the one being read, offered by its own row
- * in the picker's menu, where the note saying what changed in words sits beside the
- * press that marks it on the page.
+ * words itself, whatever its tag (`blockOf`), or that the page draws from its source,
+ * which answers for that source (`diffOpaqueSel`). The base is any version older than
+ * the one being read, offered by its own row in the picker's menu, where the note saying
+ * what changed in words sits beside the press that marks it on the page.
  *
  * Both sides are sources: the base version's and this revision's, each painted with
  * the widget state it shows (`paintedSource`). What a module wrote into the page is in
@@ -34,11 +34,11 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
-import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
-import { dataBody } from "../lib/data-body.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { renderMarkdown } from "../lib/markdown.js";
+import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 
+import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import {
@@ -49,16 +49,15 @@ import {
   textNodesUnder,
 } from "../readings/passages.js";
 
+import { buildPageSource } from "../records/leaf-root.js";
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { readAtom,               } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
-import { declaredElements } from "../state/registry.js";
 import { foldWidgetStates, questionValue } from "../state/projection/model.js";
 import {
   bodyIsData,
-  inputBinding,
+  elementDeclarations,
   registry,
   sameRecord,
   tagsDeclaring,
@@ -66,7 +65,6 @@ import {
 } from "../state/registry.js";
 
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { widgetMetaAtom } from "../state/widget-output.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 
@@ -113,26 +111,44 @@ export const revisionBase = ({ revision, version, url, visit }              ) =>
 
 
 
-// Opaque: a widget whose upgrade renders its data body or its bound data, so the text on
-// screen is the module's and can't compare; and one whose slots a decision retires,
-// which holds two versions of one passage and is already its own mark. Plus svg, drawn
-// by either. A widget that keeps its authored words (`verbatim`) compares them, whatever
-// data it takes in besides.
+// A widget whose slots a decision retires holds two versions of one passage and is
+// already its own mark, so it compares by its name alone.
+const ownMarks = () =>
+  Object.entries          (registry.$decisions)
+    .filter(([, { retires }]) => Object.keys(retires).length)
+    .map(([owner]) => owner);
+
+// Opaque: what the page draws from its source rather than from words in it. A drawing, a
+// control or measure, a widget that holds nothing, and one whose upgrade renders its data
+// body or its bound data, so the text on screen is the module's and can't compare. Its
+// authored markup compares instead (`sourceKey`). A widget that keeps its authored words
+// (`verbatim`) compares them, whatever data it takes in besides.
 const diffOpaqueSel = () =>
   [
-    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && bodyIsData(e)),
-    // External data is absent from both authored documents. Its seat is opaque, and
-    // the authored binding and immutable selector below are the comparison key.
-    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && e.inputs),
-    ...Object.entries          (registry.$decisions)
-      .filter(([, { retires }]) => Object.keys(retires).length)
-      .map(([owner]) => owner),
-    "svg",
+    ...tagsDeclaring(
+      (e, tag) => upgrades(tag) && !e.verbatim && (bodyIsData(e) || e.inputs),
+    ),
+    // A widget that holds nothing, or the one that draws it.
+    ...elementDeclarations()
+      .filter(([, { content }]) => content === "empty")
+      .map(([tag, { owners }]) =>
+        owners && !upgrades(tag) ? `:is(${owners}):has(> ${tag})` : tag,
+      ),
+    ...ownMarks(),
+    "input:not([type=hidden]), meter, progress, picture",
+    // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
+    `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
   ].join(",");
+
+// What the author wrote for an opaque element, however it is spaced, since a formatter
+// respaces a chart's code or a drawing's markup more often than a space alone changes what
+// a reader sees, and whichever revision's address its files are served at.
+const sourceKey = (element         ) =>
+  element.outerHTML.replace(/\s+/g, "").replace(/\/revisions\/\w+(?=\/)/g, "");
 
 // A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.
-// The child has its own identity and binding key in diffBlocks below.
+// The child has a key of its own in diffBlocks below.
 const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
   textNodesUnder(root, "wrote", (child) =>
     child.matches(`script, style, noscript, ${opaque}`),
@@ -159,7 +175,7 @@ const ownWords = (block         , opaque         ) =>
 
 // The blocks of a painted source (`paintedSource`), each keyed by its own authored text
 // (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
-function diffBlocks(root         , get          )                      {
+function diffBlocks(root         )                      {
   const keys = new Map                 ();
   const opaque = diffOpaqueSel();
   // Comparing a Markdown body's source also detects changed emphasis.
@@ -182,19 +198,12 @@ function diffBlocks(root         , get          )                      {
     const key = quoteFrom(segments);
     if (key) keys.set(block, key);
   }
-  // Opaque widgets key by identity, not body, since the user reads their module's
-  // rendering rather than those words — but a widget the base didn't have still marks.
-  for (const w of root.querySelectorAll(opaque)) {
-    // parentElement, not w itself: an svg inside a widget stays its widget's.
-    if (w.parentElement?.closest(opaque)) continue;
-    // A data binding, the place its module selects included (`inputBinding`), is
-    // authored semantics even though the body it fills is opaque to comparison.
-    const attrs = Object.fromEntries([...w.attributes].map((a) => [a.name, a.value]));
-    const meta = get(widgetMetaAtom(w.localName));
-    const binding = Object.entries                  (
-      registry[w.localName]?.inputs ?? {},
-    ).map(([input, declaration]) => inputBinding(declaration, input, attrs, meta));
-    keys.set(w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`);
+  const own = ownMarks();
+  for (const el of root.querySelectorAll(opaque)) {
+    // An svg inside a widget is its widget's, and an image in Markdown its body's.
+    if (el.parentElement?.closest(`${opaque}, .lf-markdown-body`)) continue;
+    const tag = el.localName;
+    keys.set(el, ` ${own.includes(tag) ? `${tag}#${el.id}` : sourceKey(el)}`);
   }
   // In document order, which the comparison's ordered diff lines up.
   return [...keys].sort(([a], [b]) =>
@@ -272,40 +281,9 @@ function paintBodies(
     }
 }
 
-// A child an action in force created (`creates`) stood on the page that revision
-// showed, so its painted source holds it too, as passages.py adds it to the file's
-// reading: at its owner's end, marked `data-lf-added`, its words the user's inline
-// Markdown. Without it, an option the user added before the base reads as changed since.
-function placeCreated(
-  doc          ,
-  widgets                                                            ,
-) {
-  for (const [id, { state, specs }] of widgets)
-    for (const [verb, value] of Object.entries(state)) {
-      const creates = specs.get(verb)?.creates;
-      if (!creates || !("units" in value)) continue;
-      const owner = doc.getElementById(id);
-      if (!owner) continue;
-      const { child, words } = creates;
-      for (const [unit, { detail }] of Object.entries(value.units)) {
-        if (doc.getElementById(unit)) continue;
-        const created = doc.createElement(child);
-        created.id = unit;
-        created.toggleAttribute("data-lf-added", true);
-        const text = detail[words];
-        if (typeof text !== "string")
-          throw new Error("A created child requires its declared words");
-        created.append(doc.importNode(inlineMarkdownFragment(text, pageLinks), true));
-        owner.append(created);
-      }
-    }
-}
-
 // A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its Markdown formatted, its body records painted and the
-// children its actions created placed. `sourceOf` maps each copied element to the
-// source element it copies, read before formatting replaces a Markdown body's <pre>;
-// what the painting made has none.
+// document of its own, its body records painted. `sourceOf` maps each copied element to
+// the source element it copies; what the painting made has none.
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MATH_NS = "http://www.w3.org/1998/Math/MathML";
 
@@ -362,43 +340,18 @@ function liveElementsBySource(
 // (records/page-markdown.js, `markdownSource`), and its words as the key the comparison reads (`diffBlocks`).
 function paintBody(body         , words        ) {
   body.setAttribute("data-lf-source-words", words);
-  body.innerHTML = renderMarkdown(words, pageLinks, false);
-}
-
-// Each element of a served copy declaring its data body Markdown (`content: markdown`)
-// stands its words' rendering in place of its `<pre>`, as the page's tree draws it
-// (`markdownBody` in records/leaf-root.js).
-function formatDeclaredMarkdown(doc          , root         ) {
-  for (const element of declaredElements(
-    root,
-    (entry) => entry.content === "markdown",
-  )) {
-    const pre = element.querySelector(":scope > pre");
-    if (!pre) continue;
-    const body = doc.createElement("div");
-    body.className = "lf-markdown-body";
-    paintBody(body, dataBody(element));
-    pre.replaceWith(body);
-  }
+  body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
 export function paintedSource(
-  source                                 ,
+  source                       ,
   widgets                                                            ,
 ) {
   const doc = document.implementation.createHTMLDocument("");
   const sourceOf = new WeakMap                        ();
-  let root             ;
-  if (Array.isArray(source)) {
-    root = doc.body;
-    materializeNodes(doc, source, root, sourceOf);
-  } else {
-    root = doc.importNode(source           , true)               ;
-    doc.body.replaceWith(root);
-  }
-  formatDeclaredMarkdown(doc, root);
+  const root = doc.body;
+  materializeNodes(doc, source, root, sourceOf);
   paintBodies(doc, widgets);
-  placeCreated(doc, widgets);
   return { doc, root, sourceOf };
 }
 
@@ -412,7 +365,8 @@ function standingFor(
     const original = current.sourceOf.get(at);
     const paired = original && liveBySource.get(original);
     if (paired?.isConnected) return paired;
-    const named = at.id ? elementById(at.id, pageDocument()) : null;
+    const id = builtIn(at, "id");
+    const named = id ? elementById(id, pageDocument()) : null;
     if (named?.isConnected) return named;
   }
   return null;
@@ -469,11 +423,10 @@ export function changedSince(
   base                                  ,
   current                                  ,
   liveBySource                                      = liveElementsBySource(),
-  get           = readAtom,
 ) {
-  const baseBlocks = diffBlocks(base.root, get);
+  const baseBlocks = diffBlocks(base.root);
   const before = baseBlocks.map(([, key]) => key);
-  const after = diffBlocks(current.root, get);
+  const after = diffBlocks(current.root);
   const parts =
     diffArrays(
       before,
@@ -499,7 +452,8 @@ export function changedSince(
   const emptied = (taken         , beside          ) => {
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
-      const same = at.id ? current.doc.getElementById(at.id) : null;
+      const id = builtIn(at, "id");
+      const same = id ? current.doc.getElementById(id) : null;
       const live = same && standingFor(same, current, liveBySource);
       if (live && !beside.some((each) => live.contains(each.live))) return live;
     }
@@ -639,8 +593,10 @@ export function ownRange(block         )               {
 // An element's part in a key: its id where it has one, so the element a revision draws
 // anew in its place takes the same key, else the element itself.
 const elementIds = objectIds();
-export const elementKey = (element         ) =>
-  element.id ? `#${element.id}` : `@${elementIds(element)}`;
+export const elementKey = (element         ) => {
+  const id = builtIn(element, "id");
+  return id ? `#${id}` : `@${elementIds(element)}`;
+};
 /** A change's key: where it stands, and for a gap which side of that element, or in it.
  *  The comparison read again for a revision finds the same change by it. */
 export const changeKey = ({ at, gap }                            ) =>
@@ -738,7 +694,9 @@ function changeRuns(
     place(gapAfter.get(node), "after");
   }
   return runs.map((each) => {
-    const ids = new Set(each.blocks.map((block) => block.id).filter(Boolean));
+    const ids = new Set(
+      each.blocks.map((block) => builtIn(block, "id")).filter(Boolean),
+    );
     return Object.freeze({
       ...each,
       blocks: Object.freeze(each.blocks),
@@ -758,12 +716,11 @@ export function diffWith(
   currentVersion               ,
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
-  // its authored values, staged before its Markdown was formatted, under the
-  // projection the server read for it. A report in force at the base painted there
-  // just as an action did, so what the user saw includes it. The server reads each
-  // event under the declaration it was admitted with, and the base's authored values
-  // are decoded under this document's; an entry whose verb was declared otherwise
-  // then has no value here to compare, so the fold leaves it out.
+  // its authored values under the projection the server read for it. A report in force
+  // at the base painted there just as an action did, so what the user saw includes it.
+  // The server reads each event under the declaration it was admitted with, and the
+  // base's authored values are decoded under this document's; an entry whose verb was
+  // declared otherwise then has no value here to compare, so the fold leaves it out.
   const baseProjection = projectDocument(baseDocument.projection);
   const declaredAlike = ({ e, spec }                 ) => {
     const current = baseAuthored.get(e.widget)?.specs.get(e.verb);
@@ -777,7 +734,7 @@ export function diffWith(
   });
   const marked = new Set         ();
   const mark = (target         ) => marked.add(target);
-  const base = paintedSource(pageDocument(doc), baseWidgets);
+  const base = paintedSource(buildPageSource(pageDocument(doc)), baseWidgets);
   const current = paintedSource(currentVersion, readApplication().effective.widgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
@@ -852,10 +809,11 @@ export function diffWith(
   const paired = new Map                        ();
   const words                                = new Map();
   for (const block of marked) {
-    const pair = block.id ? base.doc.getElementById(block.id) : null;
+    const id = builtIn(block, "id");
+    const pair = id ? base.doc.getElementById(id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
     if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
-    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
+    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(id));
     words.set(block, {
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
@@ -865,7 +823,7 @@ export function diffWith(
   const takenOut = (blocks           ) =>
     blocks.map((block) =>
       Object.freeze({
-        id: block.id,
+        id: builtIn(block, "id"),
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),
@@ -905,8 +863,6 @@ export function loadBase(
       if (throughSeq === null) return yield* noReading();
       ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
     }
-    // Typed authored state reads the source, which formatting leaves alone: it formats
-    // a copy (`paintedSource`).
     const baseAuthored = stageAuthoredStates(doc);
     return { doc, baseDocument, baseAuthored };
   });

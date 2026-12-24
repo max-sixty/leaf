@@ -29,7 +29,7 @@ adapter that read the session acts only while the record still stands as it read
 Lock order is page then
 session. Session transitions never acquire page locks; only short state
 publications and the commit's `claim_is_active` check
-(`transaction.PageTransaction.publishing_claim`) run under the session lock.
+(`transaction.PageTransaction.publish`) run under the session lock.
 """
 
 from __future__ import annotations
@@ -545,6 +545,17 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         return write_session(next_record)
 
 
+def carry_on_session(over: dict, session_id: str, owner: dict) -> None:
+    """Begin the session `session_id`, under `owner` and with no turn open, for the
+    conversation of `over`'s lifecycle, which was moved there. A record it has stands."""
+    with flocked(session_lock_path(session_id)):
+        if session_record(session_id) is None:
+            begun = new_session(session_id, owner)
+            write_session(
+                {**begun, "provider": over["provider"], "turn_closed": now_iso()}
+            )
+
+
 def take_up_session(over: dict, owner: dict) -> None:
     """Take up again, under `owner`, the generation of `over`, a lifecycle whose
     session has ended, unless the record has moved since it was read, as where the
@@ -829,14 +840,17 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
-    resume or receive queued input, and the App Server an embedded host such as
-    leaf.page's container drives unloads an idle thread the host resumes for its
-    next input. A Claude Code background job's daemon retires the job's worker
-    between sittings and resumes the job on its next prompt, and the Claude
-    desktop app stops a session's process to update and resumes it when the user
-    opens the session. Each owner but a pid outlives such an instance, so its
+    resume or receive queued input. A Claude Code background job's daemon retires the
+    job's worker between sittings and resumes the job on its next prompt, and the
+    Claude desktop app stops a session's process to update and resumes it when the
+    user opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    An embedded host, such as leaf.page's container, closes its own turns, so an
+    instance's end changes nothing there. App Server ends the idle thread's instance
+    about when the host resumes the thread for its next input, and that end can reach
+    here after the next turn has opened.
 
     `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
     reaches here later: where the session has had a turn since, the user has resumed it,
@@ -846,6 +860,8 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and "app_server" in record["owner"]:
+            return
         if record and ended_at is not None and _opened_since(record, ended_at):
             return
         if record and record["owner"] and "pid" not in record["owner"]:

@@ -16,7 +16,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    patch_value,
+    line_key,
 )
 from render_harness import (
     PREVIEW,
@@ -100,9 +100,9 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
     """A widget's own text box draws on an export, which has no page controls.
 
-    A choosable group builds its addition field offline too, with its placeholder, its
-    disabled Add and its empty-field flag; focus alone adds the send key to the
-    placeholder, and typing takes the flag off."""
+    A choosable group builds its field offline too, with its placeholder, its disabled
+    Send and its empty-field flag; focus alone adds the send key to the placeholder, and
+    typing takes the flag off."""
     serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(
@@ -117,17 +117,17 @@ def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tm
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    form = page.locator("#jobs .lf-another")
-    field = form.locator("leaf-text")
-    add = form.locator(".lf-compose-submit")
-    expect(field).to_have_attribute("placeholder", "Add another option…")
-    expect(add).to_have_attribute("aria-disabled", "true")
-    expect(add).to_have_attribute("data-lf-empty", "")
-    expect(add).to_be_hidden()
+    cell = page.locator("#jobs .lf-options-write")
+    field = cell.locator("leaf-text")
+    send = cell.locator(".lf-compose-submit")
+    expect(field).to_have_attribute("placeholder", "Something else…")
+    expect(send).to_have_attribute("aria-disabled", "true")
+    expect(send).to_have_attribute("data-lf-empty", "")
+    expect(send).to_be_hidden()
     field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
+    expect(field).to_have_attribute("placeholder", re.compile("^Something else… ⏎"))
     write(field, "Portrait sketch")
-    expect(add).not_to_have_attribute("data-lf-empty", "")
+    expect(send).not_to_have_attribute("data-lf-empty", "")
 
 
 def test_exported_workspace_tabs_open_new_evidence_below_the_pinned_strip(
@@ -431,7 +431,8 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
 <button>Send my answer</button></form>
 <lf-playground-output>Book it.</lf-playground-output>
 </lf-playground></lf-group>
-<form id="food"><label>Diet <input name="method"></label>
+<form id="food"><input type="hidden" name="year" value="2027">
+<label>Diet <input name="method"></label>
 <label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
 <form id="find"><label>Find <input name="find"></label></form>
 <form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>
@@ -556,8 +557,10 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
     for _ in range(16):
         page.keyboard.press("Tab")
         focus = page.locator(":focus").last
-        # The reason moves with a transition of the control's.
-        page.evaluate("Promise.all(document.getAnimations().map((a) => a.finished))")
+        # The reason moves with a transition of the control's. Its `finished` never
+        # resolves here in Firefox, which runs no promise callback with scripts off.
+        while page.evaluate("document.getAnimations().length"):
+            pass
         said += says_why(page, focus)
         if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
             page.keyboard.press("Space")
@@ -896,7 +899,7 @@ const sought = new Promise((resolve) => {
   }, true);
 });
 const start = () => {
-  const time = document.querySelector("#study input[name=time]");
+  const time = document.querySelector("#study input[type=range]");
   if (!time || document.querySelector("#study video").readyState < 2)
     return requestAnimationFrame(start);
   time.value = 5000;
@@ -1096,7 +1099,7 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
     for name in ("app.py", "lib.py"):
         page.locator("lf-diff summary", has_text=name).click()
         expect(
-            page.locator(f'lf-diff [data-lf-datum=\'["{name}","new",1]\']')
+            page.locator(f"lf-diff [data-lf-datum-label='{name} · new line 1']")
         ).to_contain_text(f"{name} new")
     expect(page.locator("#sample-code code")).to_have_attribute(
         "data-lf-syntax", "python"
@@ -1500,11 +1503,8 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
             f"![Review evidence]({image_url})",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -1720,7 +1720,7 @@ def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     ).to_be_visible()
     expect(page.locator("lf-diff button[aria-label^='Comment on']")).to_have_count(0)
 

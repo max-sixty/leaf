@@ -108,8 +108,7 @@ export const BoardCardShare = Component.sharedKey({
   reports: CardChoiceReport,
 });
 
-// The two ways to grab the card, as the grip's description and under its name in its
-// tooltip. A press on a button says no key of its own there, so the words name it.
+// The two ways to grab the card, as the grip's description.
 const GRAB = "Drag to move, or press Enter";
 
 // The card's own `<lf-card>`, and its grip.
@@ -290,7 +289,6 @@ export const Card = Html.component({
                 {
                   action: "move",
                   key: "grip",
-                  detail: face.movable ? [GRAB] : [],
                   // Held, the card is moving, so the grip raises no tooltip over it
                   // until it drops, and Escape reaches the grab rather than a tooltip
                   // first.

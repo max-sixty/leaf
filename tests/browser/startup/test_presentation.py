@@ -12,6 +12,8 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     PANEL,
     hide_and_show,
     hold_routes,
@@ -27,7 +29,6 @@ from render_harness import (
     watched,
 )
 
-from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
 from leaf.serving import reader as reader_model
 from leaf.source.render_probes import wait_until_ready
@@ -39,24 +40,24 @@ pytestmark = pytest.mark.shifts_unsurveyed
 @pytest.mark.parametrize(
     ("width", "has_touch"), [(390, True), (740, True), (800, False), (1724, False)]
 )
-def test_the_document_is_readable_before_runtime_at_its_authored_position(
+def test_the_document_is_readable_before_it_presents_at_its_authored_position(
     browser, serve, width, has_touch
 ):
-    """The page is readable from the first paint, before the runtime loads, and
-    mounting the runtime moves none of its authored layout."""
+    """The page is readable from the root's first draw, before its widgets' modules
+    arrive, and presenting it moves none of its authored layout."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, has_touch=has_touch
     )
     page = context.new_page()
     watched(page)
-    with hold_routes(page, "**/api/state*") as boot:
-        with page.expect_request("**/api/state*"):
-            page.goto(
-                serve(leaf_page("Startup", "<h1>Startup</h1>")), wait_until="commit"
-            )
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
+        page.goto(
+            serve(leaf_page("Startup", "<h1>Startup</h1>" + HELD_WIDGET)),
+            wait_until="commit",
+        )
+        holding(page, module, 1, "the widget's module")
         expect(page.locator("h1")).to_be_visible()
         initial = page.locator("body > main").bounding_box()
-        assert boot, "the positive control did not hold the initial state read"
     wait_until_ready(page)
     presented = page.locator("body > main").bounding_box()
     assert {key: presented[key] for key in ("x", "y", "width")} == pytest.approx(
@@ -78,7 +79,7 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     else:
         control = '<button id="open" commandfor="early" command="show-modal">Open dialog</button>'
         surface = '<dialog id="early"><button commandfor="early" command="close">Close surface</button></dialog>'
-    source = leaf_page("Early native surface", control + surface)
+    source = leaf_page("Early native surface", control + surface + HELD_WIDGET)
     source = source.replace(
         "</head>",
         "<style>#early {position:fixed; inset:0; margin:0; width:100vw; height:100vh; max-width:none; max-height:none; background:rgb(200 20 20); border:0}</style></head>",
@@ -86,15 +87,12 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     watched(page)
-    with hold_routes(page):
-        held, release = _hold_startup(page, "state")
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
         page.goto(serve(source), wait_until="commit")
-        holding(page, held, 1, "the initial state read")
+        holding(page, module, 1, "the widget's module")
         page.locator("#open").wait_for(state="visible")
         page.locator("#open").click()
         expect(page.locator("#early")).to_be_visible()
-        release()
-        held.clear()
     wait_until_ready(page)
     assert startup_presentation.stands_over_panel(page.locator("#early"))
     # Its authored control stays reachable after runtime activation.
@@ -228,8 +226,8 @@ def test_a_workspace_keeps_a_chosen_row(browser, serve):
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):
     """A data renderer runs after the initial page dressing, and a link it draws wears
-    the mark after a link that leaves the page while its href leaves it, as the page's
-    own links do. The target and rel the renderer wrote stand as written."""
+    the mark after a link that leaves the page while its href leaves it, as a themed
+    page's own links do. The target and rel the renderer wrote stand as written."""
     url = data_projection_page(serve)
     # The page's own module for the family, which takes the package's place.
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
@@ -277,6 +275,39 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     expect(page.locator("#dyn-img-external")).not_to_have_attribute(
         "data-lf-external", ""
     )
+
+
+def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
+    """A link that leaves the page shows only what its author wrote where the page takes
+    no theme, and the mark after its words where a theme draws it, in prose as in the
+    box a widget draws round its author's words. A link holding only a picture takes none
+    on either, and one in a draft, which Leaf draws, takes the mark on both."""
+    source = leaf_page(
+        "outside",
+        '<h1>Outside</h1><p>Read <a id="words" href="https://example.com/">the '
+        'guide</a> <a id="picture" href="https://example.com/"><svg width="16" '
+        'height="16"></svg></a></p>'
+        '<lf-draft id="draft"><pre>Read [the guide](https://example.com/)</pre></lf-draft>',
+    )
+    for packages, reading, content in (
+        ((), False, "none"),
+        (("ui",), False, '""'),
+        ((), True, '""'),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=reading))
+        words = page.locator("#words")
+        expect(words).to_have_attribute("target", "_blank")
+        expect(words).to_have_css("content", content, pseudo="after")
+        page.evaluate("""() => {
+          const drawn = document.createElement('div');
+          drawn.dataset.lfGen = '';
+          drawn.innerHTML = '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
+          document.querySelector('main').append(drawn);
+        }""")
+        expect(page.locator("#held")).to_have_attribute("data-lf-external", "")
+        expect(page.locator("#held")).to_have_css("content", content, pseudo="after")
+        expect(page.locator("#draft a")).to_have_css("content", '""', pseudo="after")
+        expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
 
 
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])
@@ -387,9 +418,11 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
 
 
-def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
+def test_settled_and_shadow_links_wear_the_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
-    async work finishes after the first dress, and declared shadow words live beyond it."""
+    async work finishes after the first dress, and declared shadow words live beyond it.
+    A link a widget draws in its shadow tree, or marks as
+    generated, wears the mark on a page with no theme."""
     entry = {
         "description": "A project-supplied link.",
         "attributes": {
@@ -423,6 +456,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
                 "lf-settled-link.js": (WIDGET_FIXTURES / "settled-link.js").read_text(),
                 "lf-shadow-link.js": (WIDGET_FIXTURES / "shadow-link.js").read_text(),
             },
+            reading=False,
         )
     )
 
@@ -436,6 +470,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
     ):
         expect(link).to_have_accessible_name(name)
         expect(link).to_have_attribute("data-lf-external", "")
+        expect(link).to_have_css("content", '""', pseudo="after")
     # The mark reaches the shadow stage, where it is drawn the em wide its gap and icon
     # take, and at every width that holds the link's last word and the mark, it stays
     # on that word's line.

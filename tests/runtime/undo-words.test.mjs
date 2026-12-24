@@ -1,5 +1,5 @@
 /* What Undo says it took back for a widget's action: what the server reads the action
-   as having done in its own document (`ActionWords.action`), worded with the widget's
+   as having done in its own document (`action_words.action`), worded with the widget's
    name on this page (records/undo.js, `actionWords`). */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,6 +9,7 @@ import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import "./first-answer.mjs";
 
 const set = {
   kind: "action",
@@ -45,7 +46,6 @@ const reading = (event, action) =>
 
 document.body.innerHTML =
   '<div id="detail" aria-label="Detail"></div><div id="route" aria-label="Which route?"></div>';
-applicationState.setPhase("ready");
 applicationState.identify(1);
 const { withdraw } = createUndo({
   post: () => Promise.resolve({}),

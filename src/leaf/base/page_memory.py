@@ -12,11 +12,11 @@ dropped, but for the activation answer the last rule names:
   beside the layer's vocabulary and made again once another replaces it
   (`revision_artifact._Revisions`). A reading of the log, which only grows, is kept
   beside the place in the log it read to, and reads on from there
-  (`event_log.read_events`). The newest fold of the log beside a stored revision is
+  (`event_reader.read_events`). The newest fold of the log beside a stored revision is
   kept beside that revision, its vocabulary and the place in the log it read to,
   and made again once any of them moves (`work_reading.page_work`).
 - A reading keyed by a name that never changes meaning is kept as it was made: a
-  revision's marker names one bundle for good (`revision_artifact.read_artifact`).
+  revision's name carries the digest of what it holds (`revision_artifact.read_artifact`).
 - A fact no file carries, such as whether another page's server is still running, is
   observed again once a time bound passes (`presence.PRESENCE_CACHE_S`).
 - The readings the page's server last sent are kept as the baselines a later answer is
@@ -28,9 +28,8 @@ dropped, but for the activation answer the last rule names:
   saved again. Checking it again whenever the log moved would cost every update a
   whole check of the source.
 
-A memory also holds what lasts as long as the process keeps the page: the page's
-change subscription (`file_changes.page_changes`) and the mark of a page Leaf deletes
-(`revision_artifact.Disposable`).
+A memory also holds the page's change subscription (`file_changes.page_changes`),
+which lasts as long as the process keeps the page.
 
 A process keeps the memories of the eight pages it read most recently (`PageMemories`),
 and any memory something else still references (`memory_of`): a sample holds its own

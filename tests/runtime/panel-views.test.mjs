@@ -10,7 +10,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
-import { MenuStatus, menuView } from "/runtime/panel/menu-view.js";
+import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import { HoldCardSeat, onListView, WalkedCard } from "/runtime/panel/on-list-view.js";
@@ -81,6 +81,7 @@ test("The menu's head observes the agent's status words", () =>
         },
       }),
     );
+    s.expectMount(HoldMenuLines());
   }));
 
 test("MenuView renders seated controls, copy row, and groups", () =>
@@ -132,12 +133,12 @@ test("MenuView renders seated controls, copy row, and groups", () =>
 
 test("MenuView says where its search matches nothing", () =>
   scene(MenuView, menuOf([menuRule, findCommands("zzz")], { empty: true }), (s) => {
-    s.expect(Locator.text("No row, thread or version matches.")).toExist();
+    s.expect(Locator.text("Nothing matches.")).toExist();
     s.click(HtmlLocator.role("button", { name: "Search commands for “zzz”" }));
     s.emitted({ _tag: "PressedFindCommands", query: "zzz" });
   }));
 
-test("The menu's head keeps the lines its first real status took while it stands, and a head drawn anew measures again", async (t) => {
+test("The menu's head keeps the lines its first status took while it stands, and a head drawn anew measures again", async (t) => {
   const box = document.createElement("div");
   document.body.append(box);
   const events = [];
@@ -162,18 +163,16 @@ test("The menu's head keeps the lines its first real status took while it stands
     ["summary", "explain"].map((name) =>
       box.querySelector(`.lf-fp-${name}`)?.style.getPropertyValue("--lines"),
     );
-  const menu = ({ ready = true, summary = "Ready" } = {}) => ({
+  const menu = (summary = "Ready") => ({
     status: {
       summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
-      ready,
     },
     rows: [],
     empty: false,
   });
 
-  // Connecting… is not yet a status, so the head holds nothing.
-  const props = createStateAtom(menu({ ready: false, summary: "Connecting…" }));
+  const props = createStateAtom(menu());
   const view = mountChrome(MenuView, box, props.atom, {
     onEmit: (event) => events.push(event),
   });
@@ -182,12 +181,8 @@ test("The menu's head keeps the lines its first real status took while it stands
     props.dispose();
     box.remove();
   });
-  const head = box.querySelector(".lf-fp-menu > .lf-fp-state");
-  assert.equal(head?.hasAttribute("data-lf-held-lines"), false);
-  assert.deepEqual(lines(), ["", ""]);
 
-  // The first real status sets the lines each part keeps.
-  props.set(menu());
+  // The status the head is drawn with sets the lines each part keeps.
   await view.committed();
   await view.committed();
   assert.equal(
@@ -198,7 +193,7 @@ test("The menu's head keeps the lines its first real status took while it stands
 
   // A longer status re-wraps inside them.
   heights.summary = 60;
-  props.set(menu({ summary: "A much longer later status line" }));
+  props.set(menu("A much longer later status line"));
   await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["2", "1"]);
@@ -212,7 +207,7 @@ test("The menu's head keeps the lines its first real status took while it stands
   });
   await view.committed();
   assert.equal(box.querySelector(".lf-fp-state"), null);
-  props.set(menu({ summary: "A much longer later status line" }));
+  props.set(menu("A much longer later status line"));
   await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["3", "1"]);
@@ -263,7 +258,6 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
         heading: { pending: true, name: "First words", titled: false },
       }),
     ],
-    openCount: 2,
     resolved: [],
     hasResolved: true,
     resolvedCount: 1,
@@ -326,11 +320,10 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
   });
 });
 
-test("ThreadsList shows empty, no-match, loading, and offline states", () => {
+test("ThreadsList shows empty, no-match, and offline states", () => {
   const empty = {
     drafts: [],
     open: [],
-    openCount: 0,
     resolved: [],
     hasResolved: false,
     resolvedCount: 0,
@@ -340,21 +333,14 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
     callbacks: null,
   };
   scene(ThreadsList, empty, (s) => {
-    s.expect(
-      Locator.text("No open threads. Comment on the page to start one."),
-    ).toExist();
+    s.expect(Locator.text("No open threads.")).toExist();
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();
   });
-  scene(ThreadsList, { ...empty, phase: "loading" }, (s) => {
-    s.expect(Locator.text("Loading current threads…")).toExist();
-    s.expect(
-      Locator.text("No open threads. Comment on the page to start one."),
-    ).toHaveCount(0);
-  });
   scene(ThreadsList, { ...empty, phase: "offline" }, (s) => {
     s.expect(Locator.text(`${THREADS_OFFLINE}.`)).toExist();
+    s.expect(Locator.text("No open threads.")).toHaveCount(0);
   });
 });
 
@@ -524,7 +510,6 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           items: [
             {
               key: "goal:0",
-              item: false,
               title: "Ship migration",
               done: 1,
               total: 2,
@@ -620,7 +605,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Working on 2, the longest for ")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
-      s.expect(Locator.text("Plan: 3 of 5 steps done.")).toExist();
+      s.expect(Locator.text("Plan: 3 of 5.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();

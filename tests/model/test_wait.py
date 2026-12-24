@@ -7,9 +7,7 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import threading
-import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -56,7 +54,6 @@ from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
@@ -95,6 +92,11 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
                 "scope": "page",
                 "unit": "x",
                 "depends": ["b", "x", "y"],
+                "state": {
+                    "origin": "lf-board",
+                    "record": {"kind": "position"},
+                    "creates": None,
+                },
             },
         },
     )
@@ -185,10 +187,10 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert acknowledged_through(page_dir) == 0
 
     reread = CliRunner().invoke(
-        cli_model.cli, ["delivery", "read", first_payload["id"]]
+        cli_model.cli, ["delivery", "read", first_payload["id"], "--no-ack"]
     )
     assert reread.exit_code == 0, reread.output
-    assert json.loads(reread.output) == first_payload
+    assert json.loads(reread.output)["batches"] == first_payload["batches"]
     invalid = CliRunner().invoke(cli_model.cli, ["delivery", "read", "../status"])
     assert invalid.exit_code != 0
     assert "invalid delivery id" in invalid.output
@@ -203,9 +205,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    stored = delivery_model.read_delivery(first_payload["id"])
-    assert "ack" not in stored
-    assert delivery_model.reader_envelope(stored) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 
@@ -221,7 +220,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert grown_header["page"] == header["page"]
     assert grown_header["threads"][0] == header["threads"][0]
     assert [thread["id"] for thread in grown_header["threads"]] == ["c1", "c2"]
-    assert grown_header["through_seq"] == 2
     assert [event["seq"] for event in grown_events] == [1, 2]
 
     progress = CliRunner().invoke(
@@ -297,7 +295,7 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
     def unexpected_start(*_args, **_kwargs):
         pytest.fail("a disabled service was revived")
 
-    monkeypatch.setattr(hosting_model, "start_server", unexpected_start)
+    monkeypatch.setattr(hosting_model, "revive", unexpected_start)
     assert hosting_model.cmd_stop(page_dir) is False
 
     def unexpected_delivery(reading):
@@ -338,14 +336,14 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
     )
 
     def refused_start(*_args, **_kwargs):
-        raise StartRefused("the port is taken")
+        raise Refused("the port is taken")
 
     def start_that_dies(*_args, **_kwargs):
-        return hosting_model.PageStart("http://127.0.0.1:1/", None, page_dir, True)
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(
         hosting_model,
-        "start_server",
+        "revive",
         refused_start if revival == "refused" else start_that_dies,
     )
 
@@ -359,9 +357,8 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
         if revival == "died again":
             assert passed.outcome is None
             # Past the recheck interval, as the next pass five seconds on would be.
-            watch._revival = {
-                k: session_model.PageRevival(v.phase, 0.0)
-                for k, v in watch._revival.items()
+            watch._servers = {
+                page: (0.0, stands) for page, (_, stands) in watch._servers.items()
             }
             passed = session_model.read_watch_pass(watch, page_dir, unexpected_delivery)
     finally:
@@ -397,9 +394,9 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
     )
 
     def refused_start(*_args, **_kwargs):
-        raise StartRefused("the port is taken")
+        raise Refused("the port is taken")
 
-    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    monkeypatch.setattr(hosting_model, "revive", refused_start)
 
     assert (
         hooks_model.cmd_watch(
@@ -486,14 +483,14 @@ def test_a_delayed_revival_cannot_cross_an_explicit_stop(page_dir, monkeypatch):
     )
     working(page_dir, "watching for a reply")
     entered, release = threading.Event(), threading.Event()
-    real_start = hosting_model.start_server
+    real_start = hosting_model.revive
 
     def delayed_start(*args, **kwargs):
         entered.set()
         assert release.wait(STATED_TIMEOUT)
         return real_start(*args, **kwargs)
 
-    monkeypatch.setattr(hosting_model, "start_server", delayed_start)
+    monkeypatch.setattr(hosting_model, "revive", delayed_start)
     readings, errors = [], []
     watch = session_model.Watch(None, pages=(page_dir,))
     assert watch.acquire()
@@ -845,68 +842,6 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     assert hooks_model.cmd_watch("claude-code", stop) is None
 
 
-# The hook subprocess runs this tree's modules from Pi's clone. Model Pi's clean
-# at the first wait for news, after the watch has read the page it will record on.
-_PI_WATCH = """
-import sys
-from pathlib import Path
-
-from leaf.__main__ import main
-from leaf.base import state
-from leaf.commands import session
-
-state.PLUGIN_ROOT = Path(sys.argv[1])
-state.LOADED_COPY_FDS = state.copy_descriptors(state.PLUGIN_ROOT)
-session.Watch.await_news = lambda self, mark: (state.PLUGIN_ROOT / ".venv").rmdir()
-sys.argv = ["leaf", "hook", "--harness", "pi", "--watch"]
-main()
-"""
-
-
-def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
-    page_dir, monkeypatch, sessionless, tmp_path
-):
-    """Pi updates its clone of Leaf in place and then removes the clone's
-    environment. The watch between turns that the old copy started reads no page
-    after that: it lets its lease go and, in the process Pi's extension started and
-    reads, runs the watch of the copy now at its path, with the payload it started
-    with, so the extension's handle on it holds."""
-    root = tmp_path.joinpath(".pi", "agent", "git", "github.com", "max-sixty", "leaf")
-    for directory in (".git", ".venv", "bin"):
-        (root / directory).mkdir(parents=True)
-    (root / "bin" / "leaf").write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\n"
-        "print(json.dumps({'argv': sys.argv[1:], 'payload': json.load(sys.stdin)}))\n"
-    )
-    (root / "bin" / "leaf").chmod(0o755)
-    monkeypatch.setenv("PI_SESSION_ID", "pi-s1")
-    monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
-    monkeypatch.setenv("LEAF_PI_WATCH", "1")
-    claim_page(page_dir)
-    serving(page_dir, 1)
-    sessions_model.prompt_turn("pi-s1")
-    interrupt = {
-        "hook_event_name": "Interrupt",
-        "session_id": "pi-s1",
-        "ended_at": time.time(),
-    }
-    watch = subprocess.run(
-        [sys.executable, "-c", _PI_WATCH, str(root)],
-        input=json.dumps(interrupt),
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=True,
-    )
-    assert json.loads(watch.stdout) == {
-        "argv": ["hook", "--harness", "pi", "--watch"],
-        "payload": interrupt,
-    }
-    [ended] = read_observations(page_dir, types=("watch",))
-    assert ended["ended"] == "copy-replaced"
-
-
 @pytest.mark.parametrize("ending", ["Stop", "Escape"])
 def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     claimed, monkeypatch, ending
@@ -1202,18 +1137,12 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
             "text": "already answered",
         },
     )
-    thread_model.post_reply(
-        claimed,
-        {"parent": source["id"], "responds": source["id"]},
-        "done",
-        failure="turn_failed" if failure else None,
-    )
-    if failure == "recovered":
-        thread_model.post_reply(
-            claimed,
-            {"parent": source["id"], "responds": source["id"]},
-            "recovered answer",
+    if failure:
+        thread_model.fail_answer(
+            claimed, source["id"], "turn_failed", "done", attempt="the-failed-attempt"
         )
+    if failure != "turn_failed":
+        thread_model.post_reply(claimed, {"responds": source["id"]}, "answer")
     assert bool(
         thread_model.successful_replies(events_model.read_events(claimed), source["id"])
     ) is (failure != "turn_failed")

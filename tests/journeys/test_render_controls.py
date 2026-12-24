@@ -1850,6 +1850,17 @@ def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
     wait_until_ready(page)
 
 
+def sample_log(page, child):
+    """What the log of the sample shown in `child` holds beside the event that put its
+    one revision live and what the user has read."""
+    log = page.request.get(
+        child.locator("body").evaluate(
+            "() => new URL('api/events', document.baseURI).href"
+        )
+    ).json()
+    return [event for event in log if event["kind"] not in ("activation", "read")]
+
+
 def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
@@ -1891,35 +1902,21 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         expect(
             frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
         ).to_be_visible()
-    first_log = first.locator("body").evaluate(
-        "new URL('api/events', document.baseURI).href"
-    )
     first.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     wait_for(
-        lambda: [e["kind"] for e in page.request.get(first_log).json()],
+        lambda: [event["kind"] for event in sample_log(page, first)],
         lambda kinds: "resolve" in kinds,
         failure="the first sample's Resolve never reached its own log",
     )
-    other_events = page.request.get(
-        other.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in other_events if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    assert [event["kind"] for event in sample_log(page, other)] == ["comment", "reply"]
     assert events_model.read_events(serve.page_dir) == parent_before
     page.locator("#first-history").get_by_role(
         "button", name="Reset", exact=True
     ).click()
     expect(page.locator("#arrivals")).to_have_text("3")
     expect(first.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
-    log = page.request.get(
-        first.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in log if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    log = sample_log(page, first)
+    assert [event["kind"] for event in log] == ["comment", "reply"]
     assert log[1]["parent"] == "question"
     assert events_model.read_events(serve.page_dir) == parent_before
 
@@ -2035,12 +2032,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     state = state_response.json()
     assert [event["kind"] for event in state["events"]] == ["action", "comment"]
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
-    assert (
-        page.request.get(
-            other.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, other) == []
     assert events_model.read_events(serve.page_dir) == parent_before
 
     write(page_comment(child), "Discard this unsent practice draft on reset.")
@@ -2315,23 +2307,6 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     render_controls.samples_destroyed(page, [failing])
 
 
-def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
-    """A child waiting for state releases its load slot for the next sample."""
-    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    held = []
-    page.route(
-        re.compile(r"/api/samples/[^/]+/api/state$"),
-        lambda route: held.append(route),
-    )
-    hosts = render_controls.mount_sample_frames(page, 4)
-    holding(page, held, 4, "four sample state reads")
-    for route in held:
-        route.continue_()
-    render_controls.samples_ready(page, hosts)
-    render_controls.destroy_samples(page, hosts)
-    render_controls.samples_destroyed(page, hosts)
-
-
 def test_live_samples_release_pending_allocations(browser, serve):
     """Destroying a sample releases it at every startup phase, and a destroyed queued
     sample takes no slot a surviving one needs."""
@@ -2600,12 +2575,7 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     )
     round_trip(child)
     expect(choice).to_have_attribute("aria-checked", "false")
-    assert (
-        page.request.get(
-            child.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, child) == []
     page.unroute(event_url)
 
     open_threads(child)

@@ -10,9 +10,8 @@
  * keeps the frame and disables its private port; an ordinary reload reconnects.
  * An opaque parent cannot classify a later document which has no Leaf bootstrap.
  * Departed ports cannot settle the replacement's calls.
- * `ready` is the usable, upgraded interface of the sample's next document,
- * independent of its authoritative saved-state reading. When the child
- * document departs, through an authored navigation or a reload, `ready` becomes one
+ * `ready` is the usable, upgraded interface of the sample's next document. When the
+ * child document departs, through an authored navigation or a reload, `ready` becomes one
  * promise for the document a reload upgrades next, which announces itself with
  * `loading`. A call made meanwhile waits on it, and whatever the owner applied to the
  * departed document it applies again once it resolves. Nothing follows an external

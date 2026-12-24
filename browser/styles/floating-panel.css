@@ -734,8 +734,8 @@
      (panel/field.ts), so no face stands over another reading's words for a frame, as the
      notice's weight would over the status, carrying it sideways.
 
-     Once the caret is in, the field's word stands dim with the key that sends them and
-     the key for a new line, as in every box that holds lines (response.css).
+     Once the caret is in, the field's word stands dim with the key that sends them,
+     as in every box (response.css).
 
      Every reading keeps its words, the words selected on the page included, and ends
      in the press the moment offers, else in Comment, or an open thread's Reply, and
@@ -760,11 +760,6 @@
     > .lf-compose-placeholder-enters:empty
     + kbd {
     margin-inline-start: auto;
-  }
-  .lf-fp-field
-    leaf-text:not([data-lf-says="destination"])
-    .lf-compose-placeholder-line {
-    display: none;
   }
   /* An offer's key shows only while c goes to it (annotations/composing/comment-destination.js,
      `commentDestination`), so where keys are shown its room stands without it and the

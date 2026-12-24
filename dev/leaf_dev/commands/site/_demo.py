@@ -20,14 +20,15 @@ from PIL import Image
 from playwright.sync_api import Browser, Page
 
 from leaf.agents import thread_titles
-from leaf.agents.delivery import freeze_delivery, receive_held
+from leaf.agents.delivery import receive_held, record_delivery
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
+from leaf.base.service import prepare_claim
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.log.observation_log import read_observations
-from leaf.pages.hosting import claim_and_start, cmd_stop
+from leaf.pages.hosting import cmd_stop, start_page
 from leaf.pages.render_check.scheme import rendered_revision
 from leaf.pages.vendoring import cmd_init
 from leaf.records.stamping import (
@@ -115,7 +116,7 @@ class DemoWaiter:
         if not stdout.strip():
             payload = {}
         elif hooked:
-            payload = freeze_delivery(
+            payload = record_delivery(
                 [plan.batch for plan in read_plans(harness.session)[0] if plan.batch]
             )
             record = session_record(harness.session)
@@ -322,7 +323,6 @@ def record(
         {"responds": comment_id},
         DEMO_REPLY,
         quote=DEMO_REVISED,
-        validate_source=True,
     )
     waiter.rearm()
     page.get_by_text(DEMO_REPLY, exact=True).first.wait_for(state="visible")
@@ -388,9 +388,9 @@ def capture_demo() -> dict[str, bytes]:
             DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
         )
         cmd_stamp(page_dir, "Plan for account deletion")
-        with claim_and_start(page_dir) as started:
-            pass
-        url = started.url
+        harness = session_harness()
+        assert harness is not None  # `demo_session` names one
+        url = start_page(page_dir, claim=prepare_claim(harness, page_dir))
         waiter = DemoWaiter(page_dir)
         try:
             with (

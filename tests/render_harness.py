@@ -37,9 +37,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
@@ -47,7 +48,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -72,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -91,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -234,7 +234,6 @@ def wait_for_revision(page, revision: int) -> None:
         "?.content === String(revision)",
         arg=revision,
     )
-    # Navigation installs the marker before the fresh runtime reads authoritative state.
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
@@ -255,6 +254,33 @@ document.addEventListener('keydown', (event) => {
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
+
+
+# A widget whose module the page's presentation waits for. A page that holds it stands
+# drawn from the state answer its document carries, but not yet presented, for as long
+# as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
+# interval in which the page starts.
+HELD_WIDGET = (
+    '<section id="held-queue"><p>Queued.</p></section>'
+    '<lf-tally id="held-tally" for="held-queue"></lf-tally>'
+)
+HELD_WIDGET_MODULE = "**/widgets/lf-tally.js"
+
+# The state answer a served document carries for the page's first draw
+# (`PageEndpoint.serve_document`): the element's opening tag, its JSON, and its end.
+_FIRST_ANSWER = re.compile(
+    r"(<script[^>]*data-lf-first-answer[^>]*>)(.*?)(</script>)", re.S
+)
+
+
+def carrying(document: str, answer: Callable[[str], str]) -> str:
+    """`document` with the first state answer it carries rewritten by `answer`, from
+    the JSON the element holds to the text it holds instead."""
+    carried = _FIRST_ANSWER.search(document)
+    assert carried, "the document carries no state answer"
+    return (
+        document[: carried.start(2)] + answer(carried[2]) + document[carried.end(2) :]
+    )
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -709,7 +735,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={token}"
+        return urljoin(server.url, f"versions/v{version}.html?t={token}")
 
     serving = cast(Serving, go)
     servers = []
@@ -796,6 +822,13 @@ def _until(page, fact, wanted):
             )
         except PlaywrightTimeout:
             continue
+
+
+def past_a_double_press(page):
+    """Until two presses are apart enough to count as two."""
+    page.wait_for_function(
+        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
+    )
 
 
 def round_trip(page):
@@ -957,6 +990,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -967,7 +1001,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -990,6 +1024,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -1227,10 +1264,10 @@ def nudge(page_dir):
 
     The page asks for state when its freshness reading says the page has moved, and the
     reading names file stamps. A test that wants the page's next read — to park it, or to
-    watch it refused — doesn't wait for the poll's timer; it moves the revisions
-    directory stamp, which the state fingerprint reads without changing page content.
+    watch it refused — doesn't wait for the poll's timer; it moves the log's stamp,
+    which the state fingerprint reads without changing page content.
     """
-    os.utime(page_dir / "revisions")
+    os.utime(page_dir / "events.jsonl")
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
@@ -1283,6 +1320,13 @@ def refuse(route):
     which the test lifts; the page retries a refused state read as long as the route
     stands."""
     route.abort("aborted")
+
+
+def next_control(engine):
+    """The key that moves focus to the next control. Safari on a Mac passes over links
+    and buttons on Tab, and reaches them with Option-Tab."""
+    mac_safari = engine == "webkit_browser" and sys.platform == "darwin"
+    return "Alt+Tab" if mac_safari else "Tab"
 
 
 # The page going hidden or shown, as when the user switches tabs, which no page of a
@@ -1358,30 +1402,20 @@ def fetch_whole_state(route, **fetch):
 # to arrive later, against drafts the test has moved in the meantime. Registered
 # through `primed`, the route is on the page before it navigates and no read is ever
 # unrouted. Freshness is not a state read and is not refused; failed state reads retry
-# on the two-second clock for as long as the route stands. A drafts read needs none let
-# through, since a served document arrives with its drafts.
-#
-# The first state read is let through because `open_page` waits for the page's readiness facts,
-# including `data-lf-applied`, which rides on it — and that same wait is what leaves
-# nothing outstanding when the page is handed over. Where the tab has to hear the log
-# again, the test lifts the refusal itself.
+# on the two-second clock for as long as the route stands. Neither read needs any let
+# through, since a served document arrives with its first state answer and its drafts.
+# Where the tab has to hear the log again, the test lifts the refusal itself.
 class CutOff:
     """A page's state and drafts reads, stopped from outside it until the test says it
     can hear again."""
 
-    def __init__(self, lets_through=0):
-        self._lets_through = lets_through
+    def __init__(self):
         self._live = False
 
     def hold(self, page):
-        seen = itertools.count()
         page.route(
             "**/api/state*",
-            lambda route: (
-                route.continue_()
-                if self._live or next(seen) < self._lets_through
-                else refuse(route)
-            ),
+            lambda route: route.continue_() if self._live else refuse(route),
         )
         page.route(
             "**/api/drafts",
@@ -1392,14 +1426,14 @@ class CutOff:
     def restore(self):
         self._live = True
 
-    # Preserve the initial-read count when cutting the page off again.
     def cut(self):
         self._live = False
 
 
 def held_stale(context):
-    """A context whose next page is refused every state read after the one that stamps it."""
-    cut = CutOff(lets_through=1)
+    """A context whose next page is refused every state read: the answer its document
+    carries is the last reading it hears."""
+    cut = CutOff()
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
@@ -2231,6 +2265,19 @@ def confirming_resize_notices(page, attempt, again=None):
         errors.append(confirming_notices[0].but(values={"confirmation": "recurred"}))
 
 
+def expect_key_faces(badges, *keys):
+    """Each of `badges`, a widget's own (`keys.badge`), shows its key in `keys`, and none
+    where that is empty. CSS draws the key, so it is no text of the page's."""
+    expect(badges).to_have_count(len(keys))
+    for at, key in enumerate(keys):
+        if key:
+            expect(badges.nth(at)).to_have_attribute("data-lf-key-face", key)
+        else:
+            expect(badges.nth(at)).not_to_have_attribute(
+                "data-lf-key-face", re.compile("")
+            )
+
+
 def active_digit_bindings(page):
     """The digits that run a command where the user is, as `1–3` for a run of them: a
     question's answers, which work wherever the user is in it."""
@@ -2747,6 +2794,11 @@ def over_plain_http(browser, local_url):
     return context, local_url.replace("127.0.0.1", host)
 
 
+def page_path(url):
+    """The path of `url` below the root its page is served under (`server.page_root`)."""
+    return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
+
+
 def opened_tab(page, destination, press):
     """Press once and return a controlled tab after the browser opens `destination`.
 
@@ -3205,11 +3257,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.
@@ -3345,13 +3393,7 @@ def caret_truthful_probe(page, draft):
         and after["prevWidth"] is not None
         else 0.0
     )
-    # `gapAround` parts text typed on a blank line into its own block by inserting a
-    # newline at the caret; when the caret stood past spaces on a whitespace-only line,
-    # the new block starts at column 0 rather than past those spaces.
-    settled_from_spaces = not plain_insert and before["blankLine"] and before["col"] > 0
-    if not settled_from_spaces and (
-        in_caret_band or before["blankLine"] or before["roomRight"] > 30
-    ):
+    if in_caret_band or before["blankLine"] or before["roomRight"] > 30:
         if abs(after["rect"]["left"] - (before["left"] + kern_delta)) > 1.5:
             return (
                 f"caret lied horizontally: caret left={before['left']:.1f}px "

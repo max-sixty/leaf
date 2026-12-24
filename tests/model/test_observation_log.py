@@ -9,6 +9,7 @@ import sys
 import time
 from types import SimpleNamespace
 
+import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import record_claim, wait_for
@@ -246,6 +247,21 @@ def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
     }
 
 
+def test_a_command_never_lists_the_machines_processes(page_dir, monkeypatch):
+    """Listing them slows as the machine fills, so a command that did would slow
+    every other `leaf` command with it."""
+
+    def listed(*_args, **_kwargs):
+        raise AssertionError("a command listed the machine's processes")
+
+    monkeypatch.setattr(psutil, "pids", listed)
+    monkeypatch.setattr(psutil, "process_iter", listed)
+    result = CliRunner().invoke(cli, ["page", "state", str(page_dir)])
+    assert result.exit_code == 0, result.output
+    [record] = read_observations(page_dir, types=("leaf_command",))
+    assert record["command"] == "page state"
+
+
 def test_a_record_keeps_only_what_the_batch_schema_lists():
     """A field nobody listed stays out, at any depth, and a listed one holds only as
     much of its value as its declared shape."""
@@ -408,9 +424,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=sys.argv[2])
-from leaf.pages.hosting import cmd_serve
+from leaf.pages.hosting import run_page
 
-cmd_serve(Path(sys.argv[1]), persistent=True, harness=None)
+run_page(Path(sys.argv[1]), None, True, port=None, claim=None)
 """
     server = spawn(
         [sys.executable, "-c", serve, str(page_dir), str(tmp_path)],

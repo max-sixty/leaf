@@ -16,11 +16,9 @@ from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
-    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
-    command_notes,
     fresh_imports,
     leaf_main,
     record_claim,
@@ -96,43 +94,6 @@ def test_native_windows_is_told_that_leaf_cannot_run_there():
     )
     assert (refused.returncode, refused.stdout) == (1, ""), refused.stderr
     assert "native Windows can't run it" in refused.stderr
-
-
-def test_commands_repair_an_environment_an_update_left_without_its_config(
-    tmp_path, spawn
-):
-    """An update that replaces a copy in place while a `uv run` starts can leave the
-    new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses from then
-    on. A session's hooks, server and agent run `leaf` at once, so each of several
-    launchers that meet that directory together repairs it and runs its command."""
-    root = tmp_path / "plugins" / "leaf"
-    launcher = root / "bin" / "leaf"
-    launcher.parent.mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
-    (root / "pyproject.toml").write_text(
-        '[project]\nname = "stub"\nversion = "0"\nrequires-python = ">=3.12"\n'
-    )
-    main = root / "src" / "leaf" / "__main__.py"
-    main.parent.mkdir(parents=True)
-    main.write_text("print('ran')\n")
-    (root / ".venv" / "lib" / "python3" / "site-packages").mkdir(parents=True)
-    script = root / ".venv" / "bin" / "leaf"
-    script.parent.mkdir()
-    script.write_text("#!/bin/sh\n")
-    script.chmod(0o755)
-    commands = [
-        spawn(
-            [launcher],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            env={**os.environ, "PYTHONPATH": str(root / "src")},
-        )
-        for _ in range(4)
-    ]
-    answers = [command.communicate(timeout=STATED_TIMEOUT)[0] for command in commands]
-    assert answers == ["ran\n"] * len(commands)
 
 
 def _registrations(harness):
@@ -317,23 +278,14 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (gone.returncode, gone.stdout, gone.stderr) == (0, "", "")
 
 
-def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
+def test_the_message_that_wakes_a_session_says_where_nothing_hands_it_its_input(
     page_dir, monkeypatch
 ):
-    """Where Leaf's hooks module isn't running in the session, only a `leaf wait` the
-    agent runs brings it a comment, so taking a page says so, and so does the message
-    that wakes it for one. The page tells the user that comments don't reach the agent,
-    until the agent waits for them, and still does after a compaction. Where the module delivers, none of them does."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-silent")
+    """Where Leaf's hooks module isn't running in the session, only `leaf wait` brings it
+    a comment, so the message that wakes it for one names that command, after a compaction
+    too. Where the module delivers, the message says that the comment comes with it."""
+    record_claim(page_dir, id="cc-silent")
     monkeypatch.delenv("LEAF_DELIVERS")
-
-    def noted():
-        return [note.code for note in command_notes("page", "claim", str(page_dir))]
-
-    assert noted() == ["hooks-silent"]
-    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
-    assert noted() == []
-    serving(page_dir, 1)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -342,7 +294,6 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
         with transaction_model.PageTransaction(page_dir) as page:
             return wake_model.input_line(page, [asked])
 
-    assert activity_reading(page_dir)["intervention"] == "relay"
     assert f"`leaf wait {page_dir}` hands you" in woken_with()
     # A compaction's command hook runs without the module, and hands over nothing.
     compacted = {
@@ -350,12 +301,10 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
         "source": "compact",
         "session_id": "cc-silent",
     }
-    monkeypatch.delenv("LEAF_DELIVERS")
     hooks_model.cmd_hook("claude-code", compacted)
-    assert activity_reading(page_dir)["intervention"] == "relay"
+    assert f"`leaf wait {page_dir}` hands you" in woken_with()
     monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
     hooks_model.cmd_hook("claude-code", compacted)
-    assert activity_reading(page_dir)["intervention"] is None
     assert "arrives with this message" in woken_with()
 
 
@@ -394,6 +343,37 @@ def test_a_resume_takes_the_session_up_without_holding_its_first_reply(claimed):
     )
     assert (ran.returncode, ran.stdout) == (0, ""), ran.stderr
     assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+
+@pytest.mark.parametrize("job", [None, "copied", "moved"])
+def test_a_fork_launches_leaf_only_where_a_conversation_was_moved(tmp_path, job):
+    """Claude Code holds every fork's first reply until this hook returns, and its job's
+    record names the session a conversation was moved from only until then. So the hook
+    isn't in the background, and leaves before Leaf launches where the record names
+    none."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\necho ran\n")
+    launcher.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_JOB_DIR"}
+    if job is not None:
+        moved = {"movedFromSessionId": "s1"} if job == "moved" else {}
+        (tmp_path / "state.json").write_text(
+            json.dumps({"sessionId": "s2", **moved}, indent=2)
+        )
+        env["CLAUDE_JOB_DIR"] = str(tmp_path)
+    hook = _start_hook("fork")
+    assert not hook.get("async")
+    ran = subprocess.run(
+        ["sh", "-c", hook["command"]],
+        input="{}",
+        env=env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (0, "ran\n" if job == "moved" else "")
 
 
 def test_a_compaction_tells_the_agent_what_to_reread(claimed):

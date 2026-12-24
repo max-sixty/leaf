@@ -1511,7 +1511,7 @@ def test_a_card_at_its_end_follows_its_last_turn_as_it_grows(browser, serve):
     holding(page, held, 1, "the answer's picture")
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
-    picture = transcript.locator('img[src="/media/051bee487bfb5d13.png"]')
+    picture = transcript.locator('img[src$="/media/051bee487bfb5d13.png"]')
     before = picture.evaluate("image => image.getBoundingClientRect().height")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     held[0].fulfill(body=pixels, content_type="image/png")
@@ -3335,7 +3335,7 @@ def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, s
     # loads.
     page.evaluate(
         """picture => {
-          const image = document.querySelector(`.lf-margin-preview img[src="${picture}"]`);
+          const image = document.querySelector(`.lf-margin-preview img[src$="${picture}"]`);
           const loaded = new Promise(resolve =>
             image.addEventListener('load', resolve, {once: true}));
           const own = Response.prototype.text;
@@ -3495,9 +3495,10 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
             leaf_page(
                 "Above card reply",
                 '<div style="height: 1000px"></div>'
-                '<section id="low"><h2>Near the foot</h2>'
+                '<section id="low" style="scroll-margin-bottom: 90px">'
+                "<h2>Near the foot</h2>"
                 "<p>A card on this block stands above it so it stays in view.</p>"
-                "</section>",
+                '</section><div style="height: 300px"></div>',
             ),
         ),
     )

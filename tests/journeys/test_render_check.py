@@ -1,6 +1,5 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
-import itertools
 import json
 from urllib.parse import urlsplit
 
@@ -1308,29 +1307,6 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
         assert held & arranged == {case["key"]}, finding
 
 
-def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
-    """An upgraded page whose first state answer is held has replayed nothing, so the
-    wait fails there by the runtime's own stage rather than timing out unexplained,
-    and passes once the answer lands."""
-    page = browser.new_page()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    render_probes_model.wait_for_probe(page, "upgraded")
-
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
-        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
-    assert unready.value.stage == "log"
-    assert str(unready.value) == (
-        f"the runtime never finished replaying the log: no progress in {EXPECTED_STALL_MS}ms"
-    )
-
-    for route in held:
-        route.continue_()
-    page.unroute("**/api/state*")
-    wait_until_ready(page)
-
-
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     browser, serve, live_page, static_site, tmp_path
 ):
@@ -1480,23 +1456,11 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     for — which is the whole difference from reading `getAnimations` once the page is
     up, a race this machine wins and a loaded one does not.
 
-    Held against a first visit rather than against a list of what may move. The page
-    plays one animation of its own while it arrives — the waiting surface's — and a
-    list would have had to name it, which is naming the page's furniture, the closed
-    list this project keeps not writing. A return may move less than a first visit; it
-    may not move more.
-
-    That only works if every load here arrives the same way, and left to itself none
-    of them does: the waiting surface is what the page shows when the first poll has
-    not answered yet, so on a load quick enough to present without painting a frame it
-    never runs at all. Comparing two loads then compares two guesses about how busy
-    the machine was — the first visit can come up too quickly to show it while the
-    return does not, and the return would then read as having moved a surface neither
-    of them owns.
-    So the poll is held on every load and let go once the surface is up, which is this
-    suite's answer to a race wherever it finds one, and the reading it waits for is the
-    page's own. The window that opens is also the one this test is about: it is where a
-    restore is put back, and waiting in it is strictly more than catching it.
+    Held against a first visit rather than against a list of what may move, since a
+    list would have to name the page's own furniture, the closed list this project
+    keeps not writing. A return may move less than a first visit; it may not move
+    more. Every load here arrives the same way, drawing from the state answer its
+    document carries.
 
     What the user left open is the restore case the runtime declares, all of them
     in turn, so another remembered surface is covered the day it starts remembering.
@@ -1528,29 +1492,9 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
         return found
 
     def arrive():
-        """One load, waiting in the arrival rather than catching it as it goes past."""
-        held = []
-        polls = itertools.count()
-        page.route(
-            "**/api/state*",
-            lambda route: held.append(route) if next(polls) == 0 else route.continue_(),
-        )
+        """One load, through to the page's readiness."""
         page.goto(url, wait_until="load")
-        render_probes_model.wait_for_probe(page, "upgraded")
-        # The page's own statement that it is waiting: the surface it shows while the
-        # log is outstanding has finished its dwell and is painting. Waiting for it is
-        # what makes every load here the same load, so what a return moves can be held
-        # against what a first visit moves without either answer depending on how busy
-        # the machine was.
-        page.wait_for_function(
-            "() => Number(getComputedStyle(document.body, '::after').opacity) > 0"
-        )
-        assert held, "the first poll went through, so no arrival was stood in"
-        held.pop(0).continue_()
         wait_until_ready(page)
-        # This arrival is complete and the next call navigates away, so no later wait
-        # depends on a poll this unroute might strand.
-        page.unroute("**/api/state*")
         return moved()
 
     cases = [case["name"] for case in restore_cases.declared(page)]

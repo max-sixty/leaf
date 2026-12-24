@@ -12,28 +12,15 @@ on the user in the terminal (`codex_dialog.py`). It holds the task's
 wait lease and a lease of its own, since a generic wait lease cannot prove its output
 can enter a later Codex turn.
 
-An adapter outlives the hooks that start it, and Codex replaces its one copy in
-place (`session-lifetime.md`, "Which Leaf runs a session"), deleting the old one,
-environment included, so an adapter left running would load each module it imports
-later from the new copy, beside the old modules it already holds. So the adapter
-asks each pass whether another copy stands at its path
-(`loaded_copy.LoadedCopy.replaced`), as a page server does
-(`server_lifetime.stop_when_service_ends`), and once one does, hands its task to an
-adapter from that copy (`_hand_over`). An update that moves the page protocol
-leaves the task's pages at the old one, which the restart of each page's server
-renews (`vendoring.follow_copy`), and the successor delivers their input once it
-does.
-
-Restarting the adapter from the task's prompt hook would leave it on its deleted
-copy until the task's next prompt, which can come hours later. Replacing the process
-with `exec` through the new copy's launcher would leave nothing to try again when the
-new adapter fails to start,
-and would carry the start lock across the exec only if the new adapter knew to
-release it.
+An adapter runs the copy of Leaf it loaded (`loaded_copy.load_copy`) until a prompt
+under another copy starts that copy's adapter (`codex_adapter.preparing_adapter`). The
+new one takes the task's watch, and offers nothing until this one, which ends once its
+current pass has, lets its adapter lease go. The prompt doesn't wait for that.
 """
 
 import sys
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
 
 from leaf.agents.codex import needs_turn
@@ -42,61 +29,51 @@ from leaf.agents.codex_adapter import (
     adapter_log_path,
     adapter_start_lock_path,
     check_queue_command,
-    start_adapter,
 )
 from leaf.agents.codex_dialog import CodexDialog
-from leaf.base.detached import Handshake, retry_delay
+from leaf.base.detached import retry_delay
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import (
-    adapter_is_live,
-    adapter_lease_path,
-    release_lease,
-    take_lease,
-    wait_is_live,
-)
-from leaf.base.loaded_copy import LoadedCopy
-from leaf.base.refusals import Refused
+from leaf.base.leases import release_lease, take_adapter_lease
+from leaf.base.loaded_copy import load_copy
 from leaf.base.sessions import note_dialog, session_record, turn_open
-from leaf.base.state import flocked, launcher
+from leaf.base.state import flocked
 from leaf.commands.session import Watch
 from leaf.records.transaction import held_pages
+from leaf.source.layer import payload_provenance
 
 
 def run_adapter(
-    harness: Harness, codex_path: str, handshake: Handshake | None = None
+    harness: Harness, codex_path: str, ready: Callable[[dict], None] | None = None
 ) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
-    copy stands at this one's path (`LoadedCopy.replaced`), in which case the adapter
-    first starts its successor from that copy.
+    watch takes it, as the adapter of another copy of Leaf does.
 
-    A detached adapter announces its readiness through `handshake` once it holds
-    its leases and its queue command answers, and exits if `leaf page claim` left
-    without committing that start."""
+    A detached adapter calls `ready` once it holds the watch and its queue command
+    answers (`detached.answering`)."""
     with ExitStack() as resources:
-        copy = LoadedCopy()
-        lease = take_lease(adapter_lease_path(harness.session))
-        if lease is None:
-            raise Refused("a Codex delivery adapter is already active")
-        resources.callback(release_lease, lease)
+        # Read before the load, whose check then covers it.
+        running = payload_provenance(include_path=True)
+        load_copy()
+        check_queue_command(codex_path)
         watch = Watch(harness)
-        if not watch.acquire():
-            raise Refused(
-                "another `leaf wait` is already active; stop it before starting delivery"
-            )
+        watch.acquire(supersede=True)
         resources.callback(watch.release)
+        lease = take_adapter_lease(harness.session, running)
         dialog = CodexDialog(harness.session)
         resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
-        check_queue_command(codex_path)
-        if handshake is not None and not handshake.announce():
-            return 1
+        if ready is not None:
+            ready({})
+        while lease is None:
+            if not watch.holds():
+                return 0
+            time.sleep(0.05)
+            lease = take_adapter_lease(harness.session, running)
+        resources.callback(release_lease, lease)
         offers = Offers(codex_path, harness)
         failures = 0
-        while True:
-            # What the last offer left unsettled is known to this process alone.
-            if offers.handed is None and copy.replaced():
-                return _hand_over(harness, codex_path, resources)
+        while watch.holds():
             mark = watch.mark()
             try:
                 with flocked(start_lock):
@@ -128,9 +105,10 @@ def run_adapter(
                 dialog.close()
                 note_dialog(harness.session, False)
             if not offered:
-                # A second a pass, as well as each time a page moves: a turn's end and
-                # an unsettled start answer to Codex, not to the page's files.
+                # A second a pass, as well as each time a page moves: a turn's end
+                # answers to Codex, not to the page's files.
                 watch.await_news(mark, timeout=1)
+        return 0
 
 
 def adapter_pass(watch: Watch, offers: Offers) -> bool:
@@ -145,34 +123,3 @@ def adapter_pass(watch: Watch, offers: Offers) -> bool:
         ):
             waits = True
     return offers.step(waits)
-
-
-def _hand_over(harness: Harness, codex_path: str, resources: ExitStack) -> int:
-    """Hand this adapter's task to an adapter from the copy now at this one's path,
-    and return once one holds the task, a `leaf wait` does, or the task owns no
-    page.
-
-    Under the start lock, this adapter lets `resources`, its leases, go before the
-    successor takes them, so a claim meanwhile waits and then joins the successor.
-    The successor starts through that copy's launcher, since this process's
-    environment may have gone with its own copy. One that refuses or can't start is
-    tried again on the retry ladder, with nothing held meanwhile."""
-    start_lock = adapter_start_lock_path(harness.session)
-    failures = 0
-    while held_pages(harness.session):
-        with flocked(start_lock):
-            resources.close()
-            if adapter_is_live(harness.session) or wait_is_live(None, harness.session):
-                return 0
-            try:
-                start_adapter(harness, codex_path, launcher().resolve())
-                return 0
-            except (Refused, OSError) as error:
-                failures += 1
-                print(
-                    f"Codex delivery handover retry: {error}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-        time.sleep(retry_delay(failures))
-    return 0

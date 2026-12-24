@@ -21,14 +21,15 @@ the drafts a Leaf of another version left in the page directory
 from dataclasses import replace
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.files import list_revisions
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.schema import DRAFTS_FILE
-from leaf.log.event_log import read_events
 from leaf.log.thread_context import active_threads
 from leaf.records.authored_checks.source import (
     check_source,
+    covered_rewrites,
     dropped_quotes,
     moved_threads,
     source_advice,
@@ -120,13 +121,15 @@ def _check_page(page_dir: Path, render: bool, screens: bool, run):
         # The candidate shows as putting it live would leave the page: with the
         # record of what it replaces, such as the ranks it translates moves to.
         activation = prospective_activation(page_dir, events, result)
+        log = [*events, activation] if activation else events
+        found.extend(covered_rewrites(page_dir, log, active - 1, result))
         snapshot = capture_page_snapshot(
             page_dir,
             result.document,
             result.revision.candidate,
             url="/",
             artifact=result.artifact,
-            log=[*events, activation] if activation else events,
+            log=log,
         )
 
     from leaf.pages.render_check.command import browser_check

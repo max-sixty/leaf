@@ -16,7 +16,7 @@ from render_cases_interaction import (
     open_seat_box,
     panel_comment,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     PASTE_PNG,
     ROW_STANDS,
@@ -200,6 +200,21 @@ def paste_image(field, pixels, *, count=1):
     expect(field).not_to_have_attribute("aria-busy", "true")
 
 
+def paste_from_clipboard(page, pixels):
+    """Paste the PNG `pixels` as the user does, from the clipboard with the keyboard."""
+    allow_clipboard(page.context)
+    page.evaluate(
+        """async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      await navigator.clipboard.write([
+        new ClipboardItem({"image/png": new Blob([bytes], {type: "image/png"})}),
+      ]);
+    }""",
+        base64.b64encode(pixels).decode(),
+    )
+    page.keyboard.press("ControlOrMeta+v")
+
+
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
@@ -233,11 +248,8 @@ def long_diff_thread(serve, lead=""):
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -421,6 +433,8 @@ SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
+# The same file once a fix rewrites its new line, which takes that line's thread off it.
+SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"')
 
 
 THIRTY_LINES = "\n".join(f"Pasted line {n}" for n in range(30))
@@ -556,7 +570,7 @@ def pressed_send_surface(browser, serve, surface):
         page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
         page = open_page(browser, url)
         line = page.locator(
-            'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+            "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"
         )
         line.hover()
         page.get_by_role(

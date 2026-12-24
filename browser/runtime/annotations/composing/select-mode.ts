@@ -5,11 +5,7 @@
  * as the search's reading (`PageSearch`, in the shape state/page-search.js gives it). */
 import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import {
-  bindingEnabledFor,
-  quickShortcutsAtom,
-  spell,
-} from "../../dom/keyboard/bindings.js";
+import { spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -95,7 +91,7 @@ import {
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { scrollToPassage } from "../../features/anchor-travel.js";
+import { AnchorTravel } from "../../features/anchor-travel.js";
 import { pageTargets } from "../design-mode.js";
 import { commentOnTarget } from "./box-acts.js";
 import { raiseSelection } from "./page-selection.js";
@@ -454,7 +450,6 @@ const searchWalk = (get: AtomRead, direction: "next" | "previous"): KeyRow => ({
 const repeatRow = (direction: "next" | "previous"): KeyRow => ({
   command: `page.search.${direction}`,
   title: `${direction} match`,
-  description: `Go to the ${direction} match for the last page search`,
   keys: [direction === "next" ? "n" : "Shift+n"],
   repeat: true,
   travels: true,
@@ -473,9 +468,6 @@ const pickerScopes = Atom.make((get): readonly KeyScope[] => {
   // selecting words picks neither. They set aside a row at the menu's top level for
   // Annotations. It is named Select mode beside Draw and Design mode, as the user chose
   // over Comment on an element.
-  const typesHints = HINT_KEYS.some((key) =>
-    bindingEnabledFor(key, get(quickShortcutsAtom)),
-  );
   const page: KeyScope = {
     scope: "page",
     stands: "page",
@@ -484,9 +476,7 @@ const pickerScopes = Atom.make((get): readonly KeyScope[] => {
       {
         command: "select.mode.open",
         title: "select mode",
-        description: typesHints
-          ? "Choose an element by pressing it or typing its hint, then comment"
-          : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
+        description: "Comment on an element",
         keys: ["s"],
         touch: { words: "Select mode", group: "annotate" },
         does: runsIf(choosable),
@@ -792,7 +782,7 @@ function paintSelectMode(on: boolean, mode: "hints" | "search") {
     hints.arm((found) =>
       getService(Notifications).announce(
         (get) =>
-          `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
+          `${found.length ? `Select mode, ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
       ),
     );
   } else hints.disarm();
@@ -821,9 +811,7 @@ function setPageSearch(on: boolean) {
     // Search may have travelled to a match, so the map the user comes back to is read
     // again rather than being the one search covered.
     hints.invalidate();
-    getService(Notifications).announce(
-      (get) => `Choose a target — press an element. ${choosingKeys(get)}`,
-    );
+    getService(Notifications).announce((get) => `Select mode. ${choosingKeys(get)}`);
   }
 }
 
@@ -1060,7 +1048,7 @@ function refreshMatchWalk() {
 }
 
 // A match out of sight is brought into it where its words start (features/anchor-travel.js,
-// `scrollToPassage`), which opens the boxes closed over it. A popover a step opened,
+// `showMatch`), which opens the boxes closed over it. A popover a step opened,
 // such as a side list's drawer, closes again as a later step goes elsewhere or the
 // search ends without choosing a match: it stands over the page's words, where a
 // disclosure left open only lengthens the page. A chosen match keeps its popover open
@@ -1100,9 +1088,9 @@ function showMatch() {
     const opened = layersOver(start).findLast((layer) => !before.has(layer));
     if (opened) openedPopover = opened;
   };
-  const exposed = scrollToPassage(segments);
+  const exposed = getService(AnchorTravel).showMatch(segments);
   record();
-  void exposed?.then(record, () => {});
+  void exposed.then(record, () => {});
 }
 
 function moveMatch(direction: Step) {

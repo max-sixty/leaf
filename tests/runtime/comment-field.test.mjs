@@ -24,7 +24,6 @@ const { coveredBox, holdsDraft, publishInputHint, writesIn } =
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
-const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
@@ -684,7 +683,6 @@ test("external field-end presses draw as their owner offers them and hide key ca
 test("a press of Send made while a picture uploads sends the draft once, the picture with it, as the picture lands, unless the draft changes, the box is put away or the upload fails", async (t) => {
   const answer = globalThis.fetch;
   t.after(() => (globalThis.fetch = answer));
-  getService(ServerClient).revealLayer();
   const words = "See the gap";
   const picture = writeAttachedMedia(words, ["/media/gap.png"]);
   const pressed = async (t, name, props = {}) => {

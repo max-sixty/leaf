@@ -43,6 +43,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { readAtom } from "../base/state-atom.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -57,7 +58,12 @@ import {            Component, Effect,            Mount } from "/vendor/effect-u
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { capitalizeInline, drawInline, inlineText } from "../lib/inline.js";
+import {
+  capitalizeInline,
+  drawInline,
+
+  inlineText,
+} from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -75,7 +81,7 @@ import {
 // the item as from the thread asking it (state/work/source.ts, `questionScope`).
 const askedHere = ({ questionId }                               ) =>
   questionId === null ? undefined : questionScope(questionId);
-/** A step of the agent's plan, with the steps under it. */
+/** A step of the agent's plan as it is drawn, with the steps under it. */
 
 
 
@@ -105,7 +111,7 @@ const askedHere = ({ questionId }                               ) =>
 
 const planStepView =      (
   h                           ,
-  step          ,
+  step               ,
 )                                  =>
   h.li
     .key(step.key)
@@ -117,14 +123,14 @@ const planStepView =      (
         .attr("role", "img")
         .attr("aria-label", step.word)
         .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
-      h.span.class("lf-fp-plan-title").children(step.title),
+      h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
       step.onUser
         ? actionPress(
             h,
             "inline",
             "lf-fp-plan-tag",
             undefined,
-            { key: `plan:${step.title}` },
+            { key: `plan:${step.key}` },
             (press) =>
               press
                 .on("click", PanelEvents.TurnedTab({ tab: "user" }))
@@ -132,7 +138,7 @@ const planStepView =      (
           )
         : step.runningAge
           ? PanelAge(h, step.runningAge, {
-              key: `plan:${step.title}`,
+              key: `plan:${step.key}`,
               face: "lf-fp-plan-time",
             })
           : null,
@@ -151,31 +157,20 @@ const planStepView =      (
     );
 
 const planCardView =      (h                           , goal          ) =>
-  goal.item
-    ? h.section
-        .key(goal.key)
-        .class("lf-fp-plan")
+  h.section
+    .key(goal.key)
+    .class("lf-fp-plan")
+    .children(
+      h.h3
+        .class("lf-fp-plan-goal")
         .children(
-          h.ol
-            .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step))),
-        )
-    : h.section
-        .key(goal.key)
-        .class("lf-fp-plan")
-        .children(
-          h.h3
-            .class("lf-fp-plan-goal")
-            .children(
-              h.span.children(goal.title),
-              h.span
-                .class("lf-fp-plan-count")
-                .children(`${goal.done} of ${goal.total}`),
-            ),
-          h.ol
-            .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step))),
-        );
+          h.span.children(drawInline(h, goal.title)),
+          h.span.class("lf-fp-plan-count").children(`${goal.done} of ${goal.total}`),
+        ),
+      h.ol
+        .class("lf-fp-plan-steps")
+        .children(goal.steps.map((step) => planStepView(h, step))),
+    );
 
 const latestView =      (h             , result                               ) =>
   h.div
@@ -185,7 +180,6 @@ const latestView =      (h             , result                               ) 
       h.div
         .class("lf-fp-result-head")
         .children(
-          "Latest result · ",
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
@@ -211,9 +205,7 @@ const workSummaryView =      (h             , summary             ) => {
       ]
     : voicedNodes(
         h,
-        leafSays(
-          summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
-        ),
+        leafSays(summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do."),
       );
   return h.div
     .class("lf-fp-work-summary")
@@ -228,9 +220,7 @@ const workSummaryView =      (h             , summary             ) => {
         ? h.p.children(
             voicedNodes(
               h,
-              leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
-              ),
+              leafSays(`Plan: ${summary.progress.done} of ${summary.progress.total}.`),
             ),
           )
         : null,
@@ -386,7 +376,7 @@ export const HoldCardSeat = Mount.make(
 // reading keeps still (`holdUserPlace`).
 let walkedCard                 = null;
 const hidesStop = (node         ) =>
-  node === focused(readAtom) && !seenRect(node, new Map());
+  node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
 standsAt("*", (node) => (walkedCard && hidesStop(node) ? walkedCard : null));
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",
@@ -638,7 +628,7 @@ export const onListView =      (
   commands                     ,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { loading, empty, groups, latest } = props;
+  const { empty, groups, latest } = props;
   const parts               = commands && { commands, drawn: new Map() };
   const rows = BandedGroups(
     h,
@@ -655,7 +645,6 @@ export const onListView =      (
   return h.div
     .key("on-list")
     .class("lf-fp-on")
-    .attr("aria-busy", loading ? "true" : undefined)
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

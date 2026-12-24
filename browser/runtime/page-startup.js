@@ -1,28 +1,18 @@
 /* Compiled from page-startup.ts by build/typescript.mjs; edit that file. */ /* The page's startup, which the document's root starts once it has drawn the page and
    let go of what the body held as parsed (document-root.js, `mountDocument`): the
-   document's arrival, the state feed's start, the page's upgrade, the page's first
-   presentation and the arrival's landing. It runs once, in the root's scope, in that
-   order.
+   document's arrival, the page's upgrade, the page's first presentation and the
+   arrival's landing. It runs once, in the root's scope, in that order. The page's first
+   state answer, which its document carries, was applied before the root drew
+   (host/state-feed.js, `documentRead`), so every widget's first draw shows the user's
+   recorded answers.
 
    - The arrival is read before widgets add display fragments or startup moves focus
      (records/document-arrival.js), and installed with the history and the thread the URL
      names (records/history.js, records/thread/address.js, features/version-continuity.js).
-   - The state feed starts before the page's scripts run, with the first read boot began
-     (host/state-feed.js), and adopts the first answer as soon as it lands. A widget
-     whose module arrives after the answer then draws the user's recorded answer first,
-     rather than the author's starting values and then the user's. Applying an answer
-     needs nothing the upgrade draws: the authored states it folds onto were captured
-     before the root drew (records/widget-loader.js, `prepareDocument`).
    - The upgrade: the page's scripts run over the page Leaf drew (records/leaf-root.js,
      `runHeadScripts`), the values a reload carried go onto the controls they drew, and
      the page counts as upgraded once what that drew stands (`data-lf-upgraded`).
-   - The first presentation waits for the page's first answer: the application's phase
-     has left `waiting`, with a reading adopted or an answer that brought none (offline,
-     refused, faulted), and no application still runs (`stateApplying`, which
-     `StateApplication` sets before adoption publishes). Then it waits for whole-app
-     presentation. An answer with no state presents, since the authored page under an
-     unreachable server is a page, and saying so is the page status's job. A page whose
-     first read fails waits on and presents on a later answer; a page declared failed
+   - The first presentation waits for whole-app presentation. A page declared failed
      (`lf-startup-failed`) is its readable fallback (prepaint.js) and never presents.
    - Once presented, the arrival lands: on the URL's fragment, the thread it names and
      the entry's record, then the "Page updated" notice where the page shows a revision
@@ -32,14 +22,14 @@
    alone: nothing here runs again.
 
    It waits on nothing that waits on it. The root has drawn before it starts; whole-app
-   presentation counts the regions their own draws, modules and data hold; the feed's
-   answers wait on the network and their own application; and the arrivals it waits on
-   once presented include work `afterPresentation` holds, which the stamp has released.
-   A fault before the stamp is the startup's, which leaves the page its readable
-   fallback; one after it is the landing's, reported as presentation's own. */
+   presentation counts the regions their own draws, modules and data hold; and the
+   arrivals it waits on once presented include work `afterPresentation` holds, which
+   the stamp has released. A fault before the stamp is the startup's, which leaves the
+   page its readable fallback; one after it is the landing's, reported as presentation's
+   own. */
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { restoreDesignMode } from "./annotations/design-mode.js";
-import { Atom, AtomRegistry, Cause, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Cause, Effect, Layer } from "/vendor/effect-ui.js";
 
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -52,7 +42,6 @@ import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
-import { StateFeed,                   } from "./host/state-feed.js";
 import { readNavigationKind } from "./records/document-arrival.js";
 import { arrive, beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
@@ -77,15 +66,10 @@ import {
   markStartupFailed,
   whenArrived,
 } from "./readings/presentation.js";
-import { offlineInteractive, runtime, runtimeAtoms } from "./state/context.js";
-import { stateApplying, whenApplicationPresented } from "./state/semantic-state.js";
+import { offlineInteractive, runtime } from "./state/context.js";
+import { whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient,                          } from "./transport/server-client.js";
-
-
-
-
-
 
 
 
@@ -120,12 +104,6 @@ export function reportStartupFailure(
   });
 }
 
-// Whether the page still waits for an answer to present: its phase is `waiting`, or an
-// application is running.
-const awaitingAnswer = Atom.make(
-  (get) => get(runtimeAtoms.phase) === "waiting" || get(stateApplying.atom),
-);
-
 // The frame after the one a step runs in.
 const frameAfter = Effect.callback      ((resume) => {
   const frame = nextFrame(() => resume(Effect.void));
@@ -140,18 +118,11 @@ const reporting = (report                          ) =>
   );
 
 /** The page's startup, which the document's root builds once it has drawn the page. */
-export const pageStartup = ({
-  app,
-  scripts,
-  initialStateRead,
-  bootIntent,
-  layoutRead,
-}                    ) =>
+export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClient = yield* ServerClient;
-      const feed = yield* StateFeed;
       const notifications = yield* Notifications;
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
@@ -262,8 +233,6 @@ export const pageStartup = ({
         // Any sticky page header is measured before widget modules fetch, so workspace
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
-        serverClient.revealLayer();
-        feed.startFeed(initialStateRead);
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
         yield* Effect.promise(() => runHeadScripts(scripts));
@@ -275,7 +244,7 @@ export const pageStartup = ({
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
-        openDocumentLayout(layoutRead ? { onRead: layoutRead } : {});
+        openDocumentLayout();
         announcePageInterface();
         landFragment();
         // Anchoring opened as the page's scripts ran, and placement placed every anchor
@@ -296,11 +265,6 @@ export const pageStartup = ({
         arriving,
       }                              ) =>
         Effect.gen(function* () {
-          // Saved state gates state-dependent interaction, not the commenting interface:
-          // the page presents its first answer, whatever it brought, once drawn.
-          yield* Stream.runForEachWhile(Atom.toStream(awaitingAnswer), (waiting) =>
-            Effect.succeed(waiting),
-          );
           yield* Effect.promise(() => whenApplicationPresented());
           if (startupFailed) return;
           markPagePresented();

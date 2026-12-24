@@ -32,12 +32,13 @@
    widget's data changing (records/projection/data.js); a travel that has a widget draw
    the part a thread is on (features/anchor-travel.js); and authored content saying its
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
-   anchor names. And placement hears each change the walk tells (`hear`), and places
-   again at once the threads that change touched: those filed under a quote the change
-   can have moved (readings/quote-search.js, `moved`), and those naming a section whose
-   id came or went. A reader only reads it. One in the task that made a change drains the
-   walk first (`drainReading`), which tells placement the change before the drain
-   returns, so it reads placement after the change.
+   anchor names, once for all that say so in a task, as the task ends. And placement
+   hears each change the walk tells (`hear`), and places again at once the threads that
+   change touched: those filed under a quote the change can have moved
+   (readings/quote-search.js, `moved`), and those naming a section whose id came or
+   went. A reader only reads it. One in the task that made a change drains the walk
+   first (`drainReading`), which tells placement the change before the drain returns, so
+   it reads placement after the change.
 
    A reading that follows one thread, saved draft or the comment box's anchor through
    `get` reads it again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`),
@@ -502,7 +503,7 @@ export class AnchorPlacement extends Context.Service
           ),
         ).pipe(Effect.forkScoped({ startImmediately: true }));
         const layoutChanged = (event       ) => {
-          if (asksToPlaceAgain(event)) placement.placeAgain();
+          if (asksToPlaceAgain(event)) afterScript(placement.placeAgain);
         };
         yield* Effect.acquireRelease(
           Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),

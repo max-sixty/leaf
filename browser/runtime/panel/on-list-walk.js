@@ -5,9 +5,9 @@
    On Me groups its items one of three ways, which the user picks at the view's foot
    and the browser keeps for every page (state/storage.js, `preference`): By place, under what
    names the part of the page each stands in (records/thread/placement.js, `partOver`); By kind,
-   under a word for what each is (`onListStop`); and By <agent>, under the goals of the
-   agent's plan whose steps name them, those no goal names last. Until the user picks, a
-   plan that gives the user a step groups By <agent>, else By place. The walk steps
+   under a word for what each is (`onListStop`); and By <agent>, under the agent's goals
+   they opened under, those in no goal last. Until the user picks, an open goal that gives
+   the user a step groups By <agent>, else By place. The walk steps
    through the groups' items in the list's one order (`groupsOf`), so successive
    presses reach successive rows. The user chose these groupings over Leaf
    ordering by what the plan waits on, an agent's note with picks, and a priority on
@@ -84,7 +84,7 @@
    expected to change a lot. Change them freely.
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { savedReadingSettled,           } from "../dom/keyboard/bindings.js";
+import {           } from "../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -137,6 +137,7 @@ import {
   onListsAtom,
 
 
+
 } from "../state/on-list-api.js";
 import { asksQuestion, emptyOnList, itemNoun } from "../state/on-lists.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
@@ -144,7 +145,11 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 
 import { preference } from "../state/storage.js";
-import { questionPlaceNames,                         } from "../state/work/source.js";
+import {
+  isTask,
+  questionPlaceNames,
+
+} from "../state/work/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   beginWalk,
@@ -172,7 +177,6 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 
 
-
 // A walk's stops, each one's pip, and the records its question stops stand for and
 // their place names.
 
@@ -183,6 +187,9 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 
 
+// The records each card On Me draws carries beside its own, by their ids.
+
+const NO_CARDS           = new Map();
 
 const regionId = objectIds();
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
@@ -283,15 +290,14 @@ export function layOutAgentList(name        ) {
 }
 export const groupingLabel = (grouping          , agent        ) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
-// The ids of the items a plan step names, its own and its steps', in the plan's order;
-// and whether a step, or one under it, names a question asked of the user, answered or
-// not.
+// The ids of a plan step's record and of those under it, in the plan's order; and
+// whether any of them is a question asked of the user, answered or not.
 const namedIn = (step          )           => [
-  ...(step.item ? [step.item.id] : []),
+  step.record.id,
   ...step.steps.flatMap(namedIn),
 ];
 const givesUser = (step          )          =>
-  step.item?.kind === "question" || step.steps.some(givesUser);
+  !isTask(step.record) || step.steps.some(givesUser);
 
 // The whole page's list, which a tally's Next On Me, walking one region, is not. The
 // same shape as the thread walk: it moves the user from item to item rather than down
@@ -299,7 +305,7 @@ const givesUser = (step          )          =>
 // through the panel leaves the panel a level of its own on the way out, whether this
 // walk opened it or the user already had it.
 const OnListWalkScope = UiAtom.share(
-  Atom.make((get)           => ({
+  Atom.make(()           => ({
     scope: "page",
     stands: "page",
     title: null,
@@ -307,7 +313,7 @@ const OnListWalkScope = UiAtom.share(
       command,
       title,
       keys: [key],
-      does: savedReadingSettled(get) ? "runs" : "pending",
+      does: "runs",
       repeat: true,
       travels: true,
     })),
@@ -423,11 +429,11 @@ export function createOnListWalk({
     seatOf                            ,
   ) => byRenderedOrder(items, (item) => seatOf(item).place);
 
-  // How On Me groups now: the user's choice, else By <agent> where the plan gives the
-  // user a step, which stays so as the user answers it, else By place.
+  // How On Me groups now: the user's choice, else By <agent> where an open goal gives
+  // the user a step, which stays so as the user answers it, else By place.
   const groupingWith = (get          ) =>
     get(chosenGrouping) ??
-    ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
+    (get(planAtom).some((goal) => goal.open && givesUser(goal)) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
   const placeWith = (get          , item            )         => {
     const { heading } = seatsWith(get)(item);
@@ -450,24 +456,25 @@ export function createOnListWalk({
   // a goal, else in page order. Items arrived at in one place, such as a question in a
   // thread and an update to send again there, are one stop of the walk, so they stand
   // together in the first of their groups. A list leaves out of that order what it
-  // draws on another item's card (`carried`, record ids), so a question a decision's
-  // card carries, standing on a row of its own once the decision is answered, moves no
-  // group while the card holds it.
+  // draws on another item's card (`carrying`, the record ids each card carries), so a
+  // question a decision's card carries, standing on a row of its own once the decision is
+  // answered, moves no group while the card holds it.
   // The view reads its seats through `get` (`seatsWith`), as the walk's stops do.
   const onMeGroupsWith = (
     get          ,
     items                       ,
     by          ,
-    carried             ,
-  ) => groupsOf(get, seatsWith(get), items, by, carried);
+    carrying          ,
+  ) => groupsOf(get, seatsWith(get), items, by, carrying);
   function groupsOf(
     get          ,
     seatOf                            ,
     items                       ,
     by          ,
-    carried             ,
+    carrying          ,
   ) {
     const heldItems = heldOnMe(get(onListsAtom));
+    const carried = new Set([...carrying.values()].flat());
     const keyed = new Map(
       [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
@@ -490,15 +497,24 @@ export function createOnListWalk({
       groups.set(key, created);
       return created;
     }
-    const goals = by === "plan" ? (get(planAtom)?.steps ?? []) : [];
-    const planGroups = goals.map((goal, at) =>
-      group(`goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
+    const planGroups = (by === "plan" ? get(planAtom) : []).map((goal) =>
+      group(`goal:${goal.record.id}`, onListTitleWith(get, goal.record), namedIn(goal)),
     );
-    const unplanned =
-      by === "plan" ? group(`goal:${goals.length}`, "Not in the plan") : null;
+    const unplanned = by === "plan" ? group("goal:", "Not in the plan") : null;
+    // A row stands under the goal of any question its card carries, as a page's question
+    // carries the one a thread about it asks.
+    const idsOf = ({ id, also }            ) => [
+      id,
+      ...also,
+      ...(carrying.get(id) ?? []),
+    ];
     const groupOf = (item            ) => {
       if (unplanned)
-        return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
+        return (
+          planGroups.find(({ named }) =>
+            idsOf(item).some((id) => named?.includes(id)),
+          ) ?? unplanned
+        );
       if (by === "kind") {
         const noun = seatOf(item).stop.noun;
         return group(`kind:${noun}`, noun);
@@ -548,7 +564,10 @@ export function createOnListWalk({
       const named = seat.named;
       const rank = named
         ? Math.min(
-            ...stop.items.map((item) => named.indexOf(item.id)).filter((at) => at >= 0),
+            ...stop.items
+              .flatMap(idsOf)
+              .map((id) => named.indexOf(id))
+              .filter((at) => at >= 0),
           )
         : stop.at;
       seat.held.push({ rank, items: listed });
@@ -608,7 +627,7 @@ export function createOnListWalk({
         seatsWith(get),
         get(onListsAtom).on_user,
         groupingWith(get),
-        new Set(),
+        NO_CARDS,
       ).flatMap((group) => group.items),
     ),
   ).pipe(Atom.keepAlive);

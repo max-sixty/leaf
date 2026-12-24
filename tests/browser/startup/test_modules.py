@@ -2,7 +2,6 @@
 and placement, and startup that proceeds while the registry waits."""
 
 import re
-from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
@@ -22,6 +21,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_view,
     refuse,
     round_trip,
@@ -44,9 +44,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_startup_continues_while_the_registry_fetch_is_held(browser, serve):
-    """The first state read runs ahead of widget startup but is applied only after
-    the authored tree mounts, which waits for the registry to say which tags are
-    widgets. Once prepared, general and anchored comments both reach the page.
+    """The authored tree mounts, with the state answer its document carries, only
+    once the registry says which tags are widgets. Once prepared, general and anchored
+    comments both reach the page.
     """
     gate_registry = """
       const nativeFetch = window.fetch.bind(window);
@@ -59,9 +59,7 @@ def test_startup_continues_while_the_registry_fetch_is_held(browser, serve):
           window.lfRegistryBlocked = true;
           return window.lfRegistryGate.then(() => nativeFetch(...args));
         }
-        const response = await nativeFetch(...args);
-        if (path === '/api/state') window.lfInitialStateReceived = true;
-        return response;
+        return nativeFetch(...args);
       };
     """
     html = JOURNEY_V1.replace(
@@ -78,7 +76,6 @@ Two classic models.</pre></lf-code>
         serve(html, anchored=[("intro", SENTENCE)]), wait_until="domcontentloaded"
     )
     page.wait_for_function("() => window.lfRegistryBlocked === true")
-    page.wait_for_function("() => window.lfInitialStateReceived === true")
     expect(page.locator("body")).not_to_have_attribute(
         "data-lf-applied", re.compile(".")
     )
@@ -136,7 +133,7 @@ def _asked(context):
     paths = []
 
     def record(request):
-        path = urlparse(request.url).path
+        path = page_path(request.url)
         paths.append(re.sub(r"^/revisions/[0-9a-f]+|^/[0-9a-f]+", "", path))
 
     context.on("request", record)
@@ -291,6 +288,12 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
         page.keyboard.press("Shift+Enter")
         expect(field).to_have_js_property("value", "Typed ear and\nly")
         expect(field).to_have_js_property("selectionStart", len("Typed ear and\n"))
+        # A key that only moves the selection fires no input, yet the field reports it.
+        page.keyboard.press("Shift+ArrowRight")
+        expect(field).to_have_js_property("selectionEnd", len("Typed ear and\nl"))
+        expect(field).to_have_js_property("selectionDirection", "forward")
+        page.keyboard.press("Shift+ArrowLeft")
+        expect(field).to_have_js_property("selectionDirection", "none")
 
         _release(page, held, context)
         expect(field).to_be_focused()

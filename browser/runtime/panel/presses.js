@@ -38,7 +38,6 @@ import {
   openThreadsSearch,
   panelNow,
   panelShows,
-  refuseCopy,
   setOpenItem,
   setQuery,
   toggleExpand,
@@ -147,14 +146,11 @@ export const PressControl = Command.make(
   runs(({ key, binding }) => {
     if (key === "versions") return openPanel({ view: "versions" });
     const entry = pageControls().find((candidate) => candidate.key === key);
-    // Folding puts the panel away itself. Put away first, a panel that rests folded under
-    // the menu would stand folded already, and the command would unfold it.
-    if (key === `command:${FOLD}`) return entry?.press?.(null);
     if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
   }),
 );
 // A copy row copied, which puts the panel away; or the clipboard refused it, after which
-// the menu drops its copy rows and About this page offers the words to copy by hand.
+// About this page offers the words to copy by hand.
 export const CopyDone = Command.make(
   "FloatingPanel.copied",
   {},
@@ -164,7 +160,6 @@ export const RefuseCopy = Command.make(
   "FloatingPanel.copyRefused",
   {},
   runs(() => {
-    refuseCopy();
     putAwayThen(() => {
       const inspection = pageControls().find((entry) => entry.key === "inspection");
       if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
@@ -185,6 +180,9 @@ export const FindCommands = Command.make(
     ),
   ),
 );
+export class AskAgent extends Command.Service          ()("FloatingPanel.askAgent", {
+  args: { words: Schema.String },
+}) {}
 // A version's row and its digit show it pinned; `l` opens the live latest revision
 // from an older one, as Open latest does; Compare and `v` compare with it.
 export const ShowVersion = Command.make(

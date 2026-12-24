@@ -13,7 +13,6 @@ import {
   AgentName,
   PlaygroundMessage as Message,
   Playground,
-  Show,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -418,7 +417,7 @@ test("a choice records what the form sends: its enabled fields, the button press
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a button keeps its words, an answer reads pressed, and a note says where the choice stands", () => {
+test("a button keeps its words and reads pressed while its choice is in force", () => {
   const start = (values, buttons) => {
     const s = HtmlScene.start(
       Playground,
@@ -434,38 +433,24 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
   };
   const answers = `<button name="plan" value="solo">Solo</button>
     <button name="plan" value="team">Team</button>`;
-  for (const [seats, stands, undo] of [
-    ["3", "✓ Sent to Claude", "Undo"],
-    ["9", "Changed since you sent it to Claude", ""],
+  for (const [seats, standing, pressed, title] of [
+    ["3", "chosen", "true", "Sent to Claude"],
+    ["9", "edited", "false", "Changed since you sent it to Claude"],
   ])
     for (const [values, buttons, words] of [
       [{ plan: "team" }, answers, "Team"],
       [{}, "<button>Use it</button>", "Use it"],
     ]) {
       const s = start({ seats, ...values }, buttons);
-      const standing = Locator.attr(
-        "data-lf-playground-submit",
-        seats === "3" ? "chosen" : "edited",
-      );
-      s.expect(standing).toHaveText(words);
-      if (values.plan) {
-        s.expect(standing).toHaveAttribute("aria-pressed", "true");
+      const button = Locator.attr("data-lf-playground-submit", standing);
+      s.expect(button).toHaveText(words);
+      s.expect(button).toHaveAttribute("aria-pressed", pressed);
+      s.expect(button).toHaveAttribute("title", title);
+      if (values.plan)
         s.expect(Locator.attr("value", "solo")).toHaveAttribute(
           "aria-pressed",
           "false",
         );
-      }
-      s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
-      s.mounted(
-        Show,
-        Message.ReadPage({
-          shut: [],
-          startsEmpty: true,
-          showsOutput: false,
-          labels: [],
-        }),
-      );
-      s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);
     }
 });
 
@@ -681,7 +666,7 @@ test("a field sent as the page had it stays the author's as the user changes ano
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "loud" });
   }));
 
-test("a form that sends nothing refreshes untouched field defaults and drops removed select options on revision", () =>
+test("a form with no submit button refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
     const fields = (title, tone, note) =>
       parseChildren(`
@@ -729,7 +714,7 @@ test("a form that sends nothing refreshes untouched field defaults and drops rem
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("an explorer keeps what the user set, records none of it, and lets go of what they put back or reset", () =>
+test("an explorer records what the user set and lets go of what they put back or reset", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(
       Playground,
@@ -740,51 +725,51 @@ test("an explorer keeps what the user set, records none of it, and lets go of wh
         ),
       ),
     );
-    // What the tab keeps once the gesture that `message` starts has ended.
-    let unsent;
-    const keptAfter = (message) => {
-      for (const each of [message, Message.ReadTune(), Message.Ended()]) {
-        s.send(each);
-        for (const { command } of s.pending)
-          if (command.name === "leaf/Kept.set") unsent = command.args.value;
-        settleKept(s);
-        s.props((current) => ({ ...current, kept: { unsent } }));
-      }
-      return unsent;
+    // What the log holds once the gesture that `message` starts has ended.
+    const recordedAfter = (message) => {
+      s.send(message);
+      settleKept(s);
+      if (!names(s).includes("leaf/RecordAction")) s.send(Message.Ended());
+      const tune = command(s, "leaf/RecordAction");
+      assert.equal(tune.args.verb, "tune");
+      const { values } = tune.args.detail;
+      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
+      settle(s);
+      s.send(Message.ReadTune());
+      settle(s);
+      assert.deepEqual(s.model.retained, {});
+      return values;
     };
-    assert.deepEqual(keptAfter(edited({ title: "Ridge note" })), {
+    assert.deepEqual(recordedAfter(edited({ title: "Ridge note" })), {
       title: "Ridge note",
     });
-    assert.deepEqual(keptAfter(Message.PressedPreset({ settings: { tone: "loud" } })), {
-      title: "Ridge note",
-      tone: "loud",
-    });
-    assert.deepEqual(keptAfter(edited({ title: "Field note" })), { tone: "loud" });
-    assert.equal(keptAfter(Message.WasReset({ names: ["title", "tone"] })), undefined);
+    assert.deepEqual(
+      recordedAfter(Message.PressedPreset({ settings: { tone: "loud" } })),
+      { title: "Ridge note", tone: "loud" },
+    );
+    assert.deepEqual(recordedAfter(edited({ title: "Field note" })), { tone: "loud" });
+    assert.deepEqual(recordedAfter(Message.WasReset({ names: ["title", "tone"] })), {});
     assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
-    assert.ok(!names(s).includes("leaf/RecordAction"));
-    settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-for (const button of ["", "<button>Use it</button>"])
-  test(`kept edits return to the fields that still take them ${button ? "in a form that is sent" : "in an explorer"}`, () =>
-    Effect.gen(function* () {
-      const s = yield* Story.make(Playground, {
-        ...props(
-          verbs(),
-          parseChildren(`
-            <form>
-              <input name="title" value="Revised note">
-              <select name="tone"><option>calm</option><option>quiet</option></select>
-              <input name="size" value="8">${button}
-            </form>`),
-        ),
-        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
-      });
-      assert.deepEqual(s.model.values, {
-        title: "Ridge note",
-        tone: "calm",
-        size: "8",
-      });
-      settle(s);
-    }).pipe(Effect.scoped, Effect.runSync));
+test("kept edits return to the fields that still take them", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(
+        verbs(),
+        parseChildren(`
+          <form>
+            <input name="title" value="Revised note">
+            <select name="tone"><option>calm</option><option>quiet</option></select>
+            <input name="size" value="8">
+          </form>`),
+      ),
+      kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+    });
+    assert.deepEqual(s.model.values, {
+      title: "Ridge note",
+      tone: "calm",
+      size: "8",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

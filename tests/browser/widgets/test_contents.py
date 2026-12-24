@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     clocked,
+    holding,
     leaf_page,
     open_page,
     preview_parts,
@@ -20,6 +21,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.docs import product_sources
 
 pytestmark = pytest.mark.shifts_unsurveyed
 ENGINES = pytest.mark.parametrize(
@@ -94,7 +96,7 @@ def revise(serve, page, source):
 
 def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     """A press goes to a section, opening the disclosure around it, by its address or
-    without one, the headings gain no id, and the list's words are no part of what the
+    without one, Back returns from either, the headings gain no id, and the list's words are no part of what the
     page says. Its rows stand under the toggle's words, with no line down their side. A
     finger's row is 44px tall."""
     source = contents(
@@ -121,6 +123,7 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
         getComputedStyle(nav.querySelector('.lf-toc-rows'), '::before').content];
     }""")
     assert abs(row - words) < 1 and rule == "none"
+    address = page.url
     nav.get_by_role("link", name="Move the readers").click()
     expect(page.locator("main > details")).to_have_attribute("open", "")
     scroll_settled(page)
@@ -129,6 +132,9 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     expect(heading).to_be_focused()
     assert heading.get_attribute("id") is None
     assert widgets_contents.spoken(page.locator("main")).count("Prepare") == 1
+    page.go_back()
+    expect(page).to_have_url(address)
+    expect(page.get_by_role("heading", name="Plan")).to_be_in_viewport()
 
     touch = browser.new_context(viewport={"width": 1400, "height": 900}, has_touch=True)
     page = open_page(browser, url, context=touch)
@@ -137,6 +143,24 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     assert all(row["bottom"] - row["top"] >= 43.9 for row in rows(page))
     page.locator("#contents").get_by_role("link", name="Prepare").tap()
     expect(page).to_have_url(re.compile(r"#prepare$"))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [path for path in product_sources() if "<lf-toc" in path.read_text()],
+    ids=lambda path: path.stem,
+)
+def test_every_row_on_a_docs_page_links_to_a_part_of_it(browser, serve, document):
+    page = open_page(browser, serve(document))
+    rendered(page)
+    contents = page.locator("lf-toc").evaluate_all("""tocs => tocs.map(toc =>
+      [...toc.querySelectorAll('li > a')].map(link => {
+        const href = link.getAttribute('href');
+        const part = href.startsWith('#') && document.getElementById(href.slice(1));
+        return {label: link.textContent.trim(), linked: Boolean(part)};
+      }))""")
+    assert contents and all(contents)
+    assert [row["label"] for toc in contents for row in toc if not row["linked"]] == []
 
 
 def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):
@@ -528,6 +552,33 @@ def test_the_map_draws_the_page_to_scale(request, serve, engine):
     page.wait_for_function("() => scrollY >= 290")
 
 
+def test_a_widget_reaching_round_a_wide_block_leaves_the_map_its_presses(
+    browser, serve
+):
+    """A widget's box grows across the gutter round a block in it that takes the whole
+    width. Beside the rest of what it holds that room is empty, so the map standing
+    there still answers the pointer."""
+    source = contents(
+        "reach",
+        f'<h1>Plan</h1><lf-group id="plan">{sections("One", "Two")}'
+        '<div data-width="available"><button id="wide" type="button">Wide</button></div>'
+        f"{sections('Three')}</lf-group>",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1400, 900)
+    group = page.locator("#plan")
+    expect(group).to_have_attribute("data-lf-reach", "available")
+    scrolled(page, 420)
+    map_box = page.locator("#contents .lf-toc-rows").bounding_box()
+    assert group.bounding_box()["x"] < map_box["x"]
+    reveal(page)
+    page.locator("#contents").get_by_role("link", name="Three").click()
+    expect(page).to_have_url(re.compile(r"#three$"))
+    scrolled(page, page.evaluate("scrollY") - 200)
+    page.locator("#wide").click()
+    expect(page.locator("#wide")).to_be_focused()
+
+
 def test_a_label_goes_to_its_section_and_back_returns(browser, serve):
     """A press on a revealed label is a link's, landing once with the title clear of the
     window's edge, and Back and Forward are the browser's. Two titles at one place make
@@ -717,7 +768,7 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
 
 def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     """The page's first frame maps the sections where the recorded edits put them, not
-    where the authored markup does."""
+    where the authored markup does. The draft's module, held here, draws those edits."""
     source = contents(
         "replayed",
         '<h1>Plan</h1><h2 id="prepare">Prepare</h2>'
@@ -742,16 +793,18 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
         "Math.round(document.querySelectorAll('#contents .lf-toc-marker')[2]"
         ".getBoundingClientRect().top)"
     )
+    # Read as the frame the page presents in is laid out, after the map's own observer.
     page.add_init_script(
         f"""new MutationObserver((_, observer) => {{
           if (document.body?.dataset.lfPresented !== '1') return;
-          window.presented = {verify};
           observer.disconnect();
+          new ResizeObserver(() => window.presented ??= {verify}).observe(document.body);
         }}).observe(document, {{subtree: true, attributes: true}});"""
     )
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route("**/widgets/lf-draft.js", lambda route: held.append(route))
     page.goto(url)
+    holding(page, held, 1, "the draft's module")
     page.wait_for_function(
         "() => document.querySelectorAll('#contents li')[2]?.style"
         ".getPropertyValue('--lf-toc-at')"
@@ -759,6 +812,7 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     authored = page.evaluate(verify)
     held.pop(0).continue_()
     wait_until_ready(page)
+    page.wait_for_function("() => window.presented !== undefined")
     assert authored != page.evaluate(verify) == page.evaluate("presented")
 
 

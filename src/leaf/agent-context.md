@@ -17,8 +17,7 @@ one. Each line says when, what the text is, and which function or file holds the
   same way, and a reminder to renew a status line (`hook_transport.status_reminders`).
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent_queue.tell`), and Leaf what its forks wrote, changed or found
-  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`) and why it held back a
-  page's renewal (`vendoring.follow_copy`).
+  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`hook_transport.remedies`), with new input where no
   watch follows the turn.
@@ -31,9 +30,9 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A wake between turns**, from a watch or a nudge: one line for new input
   (`wake.input_line`) or for what the last turn left owed (`wake.left_line`), each
   quoting the user whole (`delivery.quoted_input`), or a queued line as it stands.
-- **A turn on Codex**: the whole delivery as a `leaf_delivery` tool output, from the
-  desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
-  through `codex queue` (`delivery.delivery_pointer_xml`).
+- **A turn on Codex**: a pointer through `codex queue` (`delivery.delivery_pointer_xml`),
+  or, from the website's host, the whole delivery as a `leaf_delivery` tool output
+  (`codex.app_server_turn_start_params`).
 - **A new conversation on leaf.page**: where the agent is, what its work covers and how
   to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
   select a package that restates the clauses beside each input to match
@@ -58,7 +57,7 @@ and adds nothing to the conversation.
 
 ### Commands and files the agent reads
 
-- **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.delivery_reading`).
+- **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.presented`).
 - **Any other command's result**, the largest being `leaf page state`
   (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
   `leaf page events` and `leaf page observations`.
@@ -77,13 +76,12 @@ and adds nothing to the conversation.
 
 A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, which Pi leaves
 unset, or when its time is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a
-delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery past
-`delivery.READ_BYTES` is read in parts. The turn-end check gets
-`turn_end_check.PAGE_TEXT_CHARS` characters of each page.
+delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a
+widget. The turn-end check gets `turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
-or beside a pointer, a delivery that starts a turn on Codex, a thread in a fork's
-prompt, the user's `instructions` or a whole page's state.
+or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a
+thread in a fork's prompt, the user's `instructions` or a whole page's state.
 
 ## Budget and wording review
 

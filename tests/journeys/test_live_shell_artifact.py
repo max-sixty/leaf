@@ -11,7 +11,7 @@ from interact_support import append_carried_log_record as append_event
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
 from leaf.source.revision_artifact import resource_type
@@ -65,13 +65,18 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
     )
     destination = tmp_path / "public"
     with TemporaryPageServer(page_dir) as server, browser.new_context() as context:
+        assert context.request.get(server.url).ok
+        assert activation.revision is not None
+        # The published document carries the reading the live server gives.
+        reading = context.request.get(f"{server.origin}/api/state").json()
         write_live_shell(
             page_dir,
             destination,
+            readings={activation.revision: reading},
             server_id=server.httpd.server_id,
         )
         assert activation.revision is not None
-        root = "/revisions/" + revision_path(page_dir, activation.revision).stem
+        root = "/revisions/" + revision_name(page_dir, activation.revision)
         if bundled:
             bundler = Path(__file__).parents[2] / "worker" / "bundle-runtime.mjs"
             subprocess.run(
@@ -90,7 +95,6 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
             )
         # The API stays live, while the static host is only allowed to read the
         # materialized public tree. It cannot silently use the server's asset route.
-        assert context.request.get(server.url).ok
         (authored / "nested" / "value.js").write_text('export const value = "Later";')
         loaded = []
 

@@ -473,9 +473,6 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(note).to_have_value("c ? 1 T")
     settings()
     expect(setting).to_be_checked()
-    expect(setting).to_have_accessible_description(
-        "Use letters, numbers and symbols for Leaf actions."
-    )
     # The preference itself is reachable by Tab and native Space.
     page.get_by_role("combobox", name="Search commands").press("Shift+Tab")
     expect(setting).to_be_focused()
@@ -712,7 +709,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     media_thread.locator(".lf-message-media").click()
     viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
@@ -1658,8 +1655,8 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.wait_for_function(shown)
     # A click from the card's thread into its Reply, cut off at the window's top, leaves
     # the page and the box under the pointer still: the pointer found the box where it
-    # is. The first word typed there brings the card back, as a browser brings a field
-    # back for its caret. The box goes past the pixel of slack, as above.
+    # is. Words typed there leave it still too while the user sees the caret, as a
+    # browser leaves a field. The box goes past the pixel of slack, as above.
     page.keyboard.press("Escape")
     expect(card.locator(".lf-page-thread")).to_be_focused()
     reply.evaluate(
@@ -1683,10 +1680,9 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     assert page.evaluate("() => document.scrollingElement.scrollTop") == held
     assert reply.bounding_box()["y"] == pytest.approx(pressed["y"], abs=0.5)
     page.keyboard.type("S")
-    page.wait_for_function(
-        "() => document.querySelector('.lf-margin-preview leaf-text')"
-        ".getBoundingClientRect().top >= 0"
-    )
+    expect(reply).to_have_js_property("value", "S")
+    rendered(page)
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == held
 
 
 def test_an_addressed_link_leaves_the_user_at_its_destination(
@@ -1772,7 +1768,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     expect(external).to_have_accessible_name("other leaf documentation")
     expect(external).to_have_accessible_description("curated source")
     # The mark stands inside the link, so the paragraph ends where it was written: an
-    # empty inline box whose padding the icon fills (surfaces.css).
+    # empty inline box whose padding the icon fills (code-face.css).
     expect(page.locator("#external ~ *")).to_have_count(0)
     expect(external).to_have_attribute("data-lf-external", "")
     mark = external.evaluate("""link => {

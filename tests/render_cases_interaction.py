@@ -1052,14 +1052,13 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 ANSWERED = {"answered": True}
 OPEN = {"answered": False}
 ACTIONS_IN_FORCE = [
-    ("ab-pick", "choose", {"value": ["ab-stage"]}, ANSWERED),
-    ("ab-pick", "answer", {}, ANSWERED),
     (
         "ab-pick",
-        "add",
-        {"option": "ab-rewrite", "text": "Rewrite the callers first"},
+        "choose",
+        {"value": ["ab-stage"], "words": ["Rewrite the callers first"]},
         ANSWERED,
     ),
+    ("ab-pick", "answer", {}, ANSWERED),
     ("ab-work", "move", {"unit": "ab-importer", "value": "ab-done", "rank": "0i"}, {}),
     ("ab-work", "move", {"unit": "ab-notes", "value": "ab-done", "rank": "09"}, {}),
     ("ab-email", "edit", {"value": "The words as the user rewrote them."}, ANSWERED),
@@ -1105,6 +1104,17 @@ ACTIONS_IN_FORCE = [
             "asked": "2026-06-01T09:05:00Z",
             "page_key": "aviary-baffles",
             "title": "Fit the baffles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "close",
+        {
+            "request": "ab-close",
+            "asked": "2026-06-01T09:07:00Z",
+            "page_key": "aviary-poles",
+            "title": "Mount the poles",
         },
         {},
     ),

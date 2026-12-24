@@ -6,6 +6,7 @@ the address and URL a page is reached at, and whether its server runs
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import os
 import re
@@ -25,6 +26,7 @@ from leaf.base.state import (
     flocked,
     hold_mode,
     object_schema,
+    page_key,
     state_home,
 )
 
@@ -65,12 +67,14 @@ SERVICE: Record[ServiceRecord] = Record(
                     {"type": "object"},
                 ),
                 "server_id": described(
-                    "The serving incarnation the server lease names.", STRING
+                    "The server that has the page, or empty where none does. A "
+                    "server ends once this no longer names it.",
+                    STRING,
                 ),
             },
         ),
     ),
-    since=14,
+    since=15,
 )
 ACCESS: Record[AccessRecord] = Record(
     "access",
@@ -97,14 +101,12 @@ def write_service(page_dir: Path, service: ServiceRecord) -> None:
 def running_server(page_dir: Path) -> RunningService | None:
     """The desired service, while its exact serving incarnation holds the lease.
 
-    A preparation clears old lease metadata before taking an exclusive lock, then
-    names its privately bound HTTP server. Only a matching committed service can
-    appear live, so a retained desired record cannot lend its identity to revival.
-    """
+    A server names itself in the lease before the record names it, so a held lock and a
+    matching record are one server's (`hosting.PageServer`)."""
     if not lock_is_held(page_dir / SERVER_LOCK):
         return None
     service = read_service(page_dir)
-    if not service or not service["enabled"]:
+    if not service or not service["enabled"] or not service["server_id"]:
         return None
     try:
         held_incarnation = (page_dir / SERVER_LOCK).read_bytes()
@@ -114,7 +116,7 @@ def running_server(page_dir: Path) -> RunningService | None:
         return None
     return {
         **service,
-        "url": page_url(service["host"], service["port"], host_key()),
+        "url": page_url(page_dir, service["host"], service["port"], host_key()),
     }
 
 
@@ -123,23 +125,6 @@ def preview_metadata(page_dir: Path) -> dict | None:
     `leaf-dev preview` wrote it, or None for a page that is not a preview.
     The script writes only what the chrome shows."""
     return PREVIEW.read(page_dir / PREVIEW_FILE)
-
-
-def served_lifetime(page_dir: Path) -> str:
-    """What ends this server, said at the moment it starts: `session` or
-    `persistent`.
-
-    The two lifetimes are indistinguishable from the terminal — same command,
-    same URL — and the difference only shows up hours later, when one process is
-    gone and the other isn't. So the serve states which it is beside the URL
-    rather than leaving it to be discovered, and names the command where that is
-    the only way out (`hosting.server_reading`).
-
-    Read from service.json, the one place a lifetime is written down. The record
-    lands before the URL is printed and survives an explicit stop, so a restart
-    restores the same lifetime as well as the same URL."""
-    service = read_service(page_dir)
-    return service["lifetime"] if service else "session"
 
 
 def is_loopback(host: str) -> bool:
@@ -189,8 +174,8 @@ def page_access(
     SSH_CONNECTION: the user named the route their browser takes, which the
     session's route may not be.
 
-    Recorded once and kept. `start_server` restarts a dead server by re-running
-    `server run` bare, and a fresh address there would leave the user's open page
+    Recorded once and kept. A dead server comes back at this record
+    (`hosting.revive`), and a fresh address there would leave the user's open page
     polling a URL that no longer answers — which is why a stated host or port is
     recorded here rather than passed per run. For the same reason a record outranks
     the `host` setting: a page first served elsewhere, or before the user set it,
@@ -234,7 +219,8 @@ def host_key() -> str:
     `server run` and kept in the state home. It rides in the URL Claude hands
     over, `authorized` puts it in a cookie on arrival, and the runtime's bootstrap
     takes it back out of the address bar, so the link a user copies from the tab
-    is the bare address and reaches only a browser already holding the cookie.
+    is the page's own address (`page_root`) and opens only in a browser already
+    holding the cookie.
 
     The key exists because serving anywhere but loopback puts an unauthenticated
     writer on whatever network reached us, and `POST /api/event` appends to a log
@@ -244,9 +230,10 @@ def host_key() -> str:
     goes to the same user — the one person the agent is working with. A page
     has nothing to keep from another page's user, which is what lets the
     list of other pages (`serving/news.py`, `pages`) link them with that key. The cookie name derives from the key
-    (`http_security.key_cookie_name`), so a keyed arrival authorizes bare links to
-    other same-key listeners on the host. Temporary previews with different keys
-    get different cookie names and cannot overwrite one another's authorization.
+    (`http_security.key_cookie_name`), so a keyed arrival authorizes keyless links to
+    the own address of any other same-key page on the host. Temporary previews with
+    different keys get different cookie names and cannot overwrite one another's
+    authorization.
 
     The cost is that handing out any page's URL hands out every page on the
     machine, present and future. Leaf has one user; giving it a second
@@ -265,11 +252,10 @@ def host_key() -> str:
     on a name other servers don't share (--host).
 
     The cookie outlives the browser session (`KEY_COOKIE_MAX_AGE`), because the
-    address bar no longer holds the key: a restored tab or a bookmarked bare
-    address after a restart would otherwise be refused. Each handover link and
-    bare `GET /` document load renews it, so the added cost is that same-host
-    servers keep receiving the key for that long after the last visit, rather
-    than until the browser quits.
+    address bar no longer holds the key: a restored tab or a bookmark would
+    otherwise be refused after a restart. Each handover link and each load of the
+    page renews it, so the added cost is that same-host servers keep receiving the
+    key for that long after the last visit, rather than until the browser quits.
 
     Minted under a lock, so two first serves racing on a fresh machine agree on
     whichever won. Each keeping its own would refuse the tabs that arrived with only
@@ -293,6 +279,20 @@ def page_origin(host: str, port: int) -> str:
     return f"http://{host}:{port}"
 
 
-def page_url(host: str, port: int, token: str) -> str:
-    """The handover URL."""
-    return f"{page_origin(host, port)}/?t={token}"
+def page_root(page_dir: Path, token: str) -> str:
+    """The path a page is served under: an address of its own, which stays the same
+    as long as the page's directory and the key do, and which only the key's holder can
+    work out. A tab whose link carries the key takes this address (`bootstrap.js`).
+
+    A browser sends the key's cookie with a tab another site sends here, so the cookie
+    can't tell the user opening the page from another site opening it under their
+    hands. The address can (`http_security.check_key_authorization`), since no other
+    site knows it. It is no key: it opens one page, in a browser that holds the
+    cookie."""
+    tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
+    return f"/{tag[:16]}"
+
+
+def page_url(page_dir: Path, host: str, port: int, token: str) -> str:
+    """The handover URL: the page's own address, carrying the key."""
+    return f"{page_origin(host, port)}{page_root(page_dir, token)}/?t={token}"

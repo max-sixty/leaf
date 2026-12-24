@@ -1,7 +1,7 @@
 /* lf-table: the author's table with a column of marks for each answer a row can take.
  *
- * The author's cells keep the theme's own face; this sheet gives the generated ones the
- * same, draws the marks, holds the header in view while a long table passes, and stacks
+ * The author's cells keep the theme's own face, or where the page has no theme the plain
+ * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
  * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
@@ -49,9 +49,10 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
-/* The room over the names holds each answer's key. */
+/* The room over the names holds each answer's key, whatever padding the page gives its
+ * cells. */
 lf-table > table > thead > tr > th {
-  padding-block-start: 20px;
+  padding-block-start: 20px !important;
 }
 :where(th.lf-table-answer) {
   position: relative;

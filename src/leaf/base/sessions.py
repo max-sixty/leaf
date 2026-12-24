@@ -29,7 +29,7 @@ adapter that read the session acts only while the record still stands as it read
 Lock order is page then
 session. Session transitions never acquire page locks; only short state
 publications and the commit's `claim_is_active` check
-(`transaction.PageTransaction.publishing_claim`) run under the session lock.
+(`transaction.PageTransaction.publish`) run under the session lock.
 """
 
 from __future__ import annotations

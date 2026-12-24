@@ -19,6 +19,7 @@ from interact_support import (
     declare_work,
     delivered,
     end_work,
+    fixture_service,
     harness_says,
     heard_next,
     inlined,
@@ -918,15 +919,11 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     """Session `leaf server start` folds in page handoff without clearing active
     starts; `--lifetime persistent` neither claims the page nor notes unanswered
     updates."""
+    fixture_service(claimed, 1, server_id="")
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent, **_options: hosting_model.PageStart(
-            "http://127.0.0.1:1/",
-            service_model.page_claim(directory),
-            directory,
-            True,
-        ),
+        lambda directory, host, persistent, **_options: "http://127.0.0.1:1/",
     )
     runner = CliRunner()
     own_task = json.loads(

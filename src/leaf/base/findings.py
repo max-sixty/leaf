@@ -2148,13 +2148,9 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    "server-stays-stopped": lambda at, v: (
-        f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
-        " it again."
-    ),
-    "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays down;"
-        f" `leaf server start {v['page']}` serves it for this one."
+    "server-stays-down": lambda at, v: (
+        f"{v['page']}'s server stays down; `leaf server start {v['page']}` serves it"
+        " again."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
     # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.

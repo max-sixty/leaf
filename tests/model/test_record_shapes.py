@@ -23,7 +23,6 @@ from interact_support import (
 from model_folds import leaf_page
 
 from leaf.base import claims as claims_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
@@ -42,6 +41,7 @@ from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.drafts import DRAFTS, no_drafts
+from leaf.serving.http import page_endpoint
 from leaf.source.file_bindings import BINDINGS, bind_file, bound_paths, unbind_file
 
 
@@ -161,8 +161,8 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     started = []
     monkeypatch.setattr(
         hosting_model,
-        "start_server",
-        lambda page_dir, **_: started.append(
+        "revive",
+        lambda page_dir, *_, **_options: started.append(
             event_contracts_model.write_refusal(page_dir)
         ),
     )
@@ -299,33 +299,6 @@ def test_a_wait_for_no_session_takes_no_input_from_a_page_held_at_another_shape(
     assert f"leaf server start {page_dir}` in an agent session" in printed.err
 
 
-def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
-    page_dir, monkeypatch
-):
-    """A takeover that fails after publishing, as a Codex start whose offer fails
-    does, puts back the claim of another shape it removed, so the session holding
-    the page under another Leaf keeps it."""
-    payload = claims_model.claim_path(page_dir)
-    other = another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
-    held = other.read_bytes()
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-
-    harness = harness_model.session_harness()
-    assert harness is not None
-    with (
-        leases_model.serving_locked(page_dir),
-        transaction_model.PageTransaction(page_dir) as page,
-    ):
-        transition = page.take_claim(harness)
-    assert not other.exists()
-    transaction_model.restore_page_claim(page_dir, transition)
-
-    assert other.read_bytes() == held
-    assert service_model.page_claim(page_dir) is None
-    assert service_model.held_elsewhere(page_dir, None)
-
-
 @pytest.mark.parametrize("command", ["start", "run"])
 def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
     page_dir, monkeypatch, command
@@ -344,13 +317,12 @@ def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     def serve(directory, *_args, **_kwargs):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", serve)
-    monkeypatch.setattr(hosting_model, "cmd_serve", serve)
+    monkeypatch.setattr(hosting_model, "run_page", serve)
     runner = CliRunner()
 
     refused = runner.invoke(cli, ["server", command, str(page_dir)])
@@ -409,10 +381,9 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     runner = CliRunner()
 
     def checked_start(directory, host, persistent, **_options):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", checked_start)
 
@@ -452,10 +423,9 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     def checked_start(directory, host, persistent, **_options):
-        hosting_model.check_servable(directory)
-        return hosting_model.PageStart(
-            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
-        )
+        page_endpoint(directory, server_model.host_key())
+        fixture_service(directory, 1, server_id="")
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(hosting_model, "start_page", checked_start)
 

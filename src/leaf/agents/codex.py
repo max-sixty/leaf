@@ -246,7 +246,7 @@ def delivery_owed_updates(payload: dict) -> list[dict]:
 def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery:
     """Claim PAGE and record the input an embedded task's turn starts with, in log order,
     under the page's serving lock, as every claim is
-    (`PageTransaction.publishing_claim`). The host starts a turn only on a thread that
+    (`PageTransaction.publish`). The host starts a turn only on a thread that
     runs none, so this includes what a hook handed an earlier turn that never read it.
     Input asks for an answer only while one is still owed."""
     transition = None

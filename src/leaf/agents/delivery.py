@@ -205,7 +205,7 @@ def retire_gone_deliveries() -> None:
     """Remove deliveries of this shape whose pages are all gone.
 
     Deliveries are read one id at a time, so the only enumeration of them is here.
-    Each page server runs it once as it starts (`hosting.cmd_serve`), away from
+    Each page server runs it once as it starts (`hosting.PageServer.run`), away from
     any delivery an agent or a hook waits on: the read grows with every delivery
     the machine has kept."""
     for path in DELIVERY.glob(state_home() / "deliveries"):

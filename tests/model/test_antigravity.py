@@ -18,6 +18,7 @@ import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    fixture_service,
     record_claim,
     serving,
     wait_for,
@@ -1188,6 +1189,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
+    fixture_service(page_dir, 4321)
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()
     antigravity_model.ANTIGRAVITY_APP.write(

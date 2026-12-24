@@ -280,9 +280,26 @@ LONG_ANSWER = "\n\n".join(
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 @pytest.mark.parametrize("sends", ["by key", "by press"])
-@pytest.mark.parametrize("head", ["in sight", "out of sight"])
+@pytest.mark.parametrize(
+    "engine, head",
+    [
+        ("browser", "in sight"),
+        ("browser", "out of sight"),
+        ("firefox_browser", "in sight"),
+        ("firefox_browser", "out of sight"),
+        ("webkit_browser", "in sight"),
+        pytest.param(
+            "webkit_browser",
+            "out of sight",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="WebKit anchors on the line below a sticky box"
+                " (browser/browser-support.md)",
+            ),
+        ),
+    ],
+)
 def test_an_answer_moves_only_what_follows_it_once_the_user_has_sent(
     request, serve, engine, sends, head
 ):

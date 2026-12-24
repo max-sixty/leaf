@@ -121,7 +121,7 @@ function displaced(
   return result;
 }
 
-test("a status kind change is announced in the status's own words", async ({
+test("a status that lasts is announced in its one line", async ({
   isolatedSession,
   page,
   serve,
@@ -154,25 +154,41 @@ test("a status kind change is announced in the status's own words", async ({
     `the status announced its first reading: ${JSON.stringify(opening)}`,
   ).toBe("");
 
+  await live.evaluate((region) => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    new MutationObserver(() => heard.push(region.textContent)).observe(region, {
+      childList: true,
+    });
+  });
+
   await page.route("**/api/**", refuse);
   try {
     // A healthy page never asks without news, so give it one: the read that follows
     // is the one the route refuses.
     nudge(served.pageDir);
-    await expect(live).toContainText("Page offline");
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).toBeVisible();
+    // A state that goes again at once, as most do on the way from a comment to its
+    // answer, is not heard.
+    await page.unroute("**/api/**");
+    nudge(served.pageDir);
+    await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
+    await page.route("**/api/**", refuse);
+    nudge(served.pageDir);
+    await expect(live).toHaveText(/^Page offline — ask .+ for it$/);
+    expect(await page.evaluate("heard.length")).toBe(1);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 401, body: "{}" }),
     );
-    await expect(live).toContainText("This tab lost access");
+    await expect(live).toHaveText("This tab lost access — open its link in a new tab");
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "error");
 
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 500, json: { error: "projection failed" } }),
     );
-    await expect(live).toContainText("Hit a problem: projection failed");
+    await expect(live).toHaveText("Hit a problem — trying again");
 
     // The refused and failed reads recur on the page's clock until it closes.
     await page.close();

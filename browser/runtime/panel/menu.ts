@@ -39,12 +39,9 @@ export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
 export function createMenu() {
   // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
   // the row's end. A copy shortcut is one only where a copy can work
-  // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
-  // which the menu drops its copy shortcuts (`copyRefused`).
-  const listed = (entry: Control, get: AtomRead) =>
-    !entry.exit &&
-    !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!get(panelAtom).copyRefused && canCopy()));
+  // (transport/copy-control.js, `canCopy`).
+  const listed = (entry: Control) =>
+    !entry.exit && !HELD_ELSEWHERE.includes(entry.key) && (!entry.copies || canCopy());
 
   // A page control as a row: a copy shortcut copies; any other control carries its
   // value, its keys and whether pressing it opens a view over the menu. Its keys are
@@ -81,7 +78,7 @@ export function createMenu() {
     readPageControls(get, { includeGroup: true }),
   );
   const inGroup = (group: string, get: AtomRead) =>
-    get(controlsAtom).filter((entry) => entry.group === group && listed(entry, get));
+    get(controlsAtom).filter((entry) => entry.group === group && listed(entry));
   const groupRows = (get: AtomRead): MenuItem[] =>
     GROUPS.filter(({ name }) => inGroup(name, get).length).map(({ name, label }) => ({
       key: `group:${name}`,
@@ -148,7 +145,7 @@ export function createMenu() {
     const reached = get(controlsAtom).filter(
       (entry) =>
         !entry.exit &&
-        (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
+        (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
     // The reference opens where the user stood before stepping into the panel

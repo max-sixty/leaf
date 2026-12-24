@@ -470,7 +470,6 @@
     overscroll-behavior-x: auto;
     --lf-more-fade-start: 0px;
     container-type: inline-size;
-    container-type: inline-size scroll-state;
     font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line);

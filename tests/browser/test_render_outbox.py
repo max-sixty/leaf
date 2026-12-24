@@ -2473,9 +2473,6 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
         "the restored box came back on top of its own mark, and with the mark hidden "
         "nothing on screen says what the draft is about"
     )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "the mark is showing and the anchored comment box prints the passage as well"
-    )
 
 
 def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
@@ -3014,9 +3011,6 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
         "half-written when the version turned over",
     )
     passage = " ".join(page.locator("#p").inner_text().split())
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "the passage is right here, and marked"
-    )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
     # draft is mid-composition — and offers the new version in the Leaf menu, which
@@ -3053,4 +3047,4 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     # The words come back; the user's keyboard does not go with them.
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     quote = anchored_comment_box_quote(page)
-    assert quote["text"] == f"“{passage}”", f"the quote says {quote['text']!r}"
+    assert quote == f"“{passage}”", f"the quote says {quote!r}"

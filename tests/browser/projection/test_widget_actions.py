@@ -593,7 +593,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     page.wait_for_selector(".lf-response-control", state="visible")
     page.locator(".lf-response-control").click()
     page.wait_for_selector(".lf-anchored-comment-box-draft", state="visible")
-    quoted = anchored_comment_box_quote(page)["text"]
+    quoted = anchored_comment_box_quote(page)
     assert quoted.strip("“”") == "Refill a feeder when its camera shows it half-empty."
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),

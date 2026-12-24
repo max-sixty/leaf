@@ -59,6 +59,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -1849,6 +1850,93 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     box = field.bounding_box()
     assert box["y"] >= 0, box
     assert box["y"] + box["height"] <= 367, box
+
+
+@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
+def test_a_keyboard_leaves_the_line_a_link_opened_in_view(
+    iphone, serve, tmp_path, keyboard
+):
+    """A link to a line of a file puts the caret there, which opens the keyboard. The box
+    reaches above the keyboard, so the browser sees nothing to reveal; the caret's line
+    still ends up clear of the keyboard and of the panel."""
+    file = tmp_path / "notes.txt"
+    file.write_text("\n".join(f"Line {n}" for n in range(1, 41)))
+    url = serve(
+        leaf_page(
+            "Notes",
+            "<h1>Notes</h1><p><a id='jump' href='#notes-file:notes:40'>line 40</a></p>"
+            "<lf-file-editor id='notes-file' source='notes'></lf-file-editor>"
+            "<div style='height: 1000px'></div>",
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(
+        None, live_url(url), context=iphone, init_script=OVERLAID_KEYBOARD
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    editor = page.get_by_role("textbox", name="File contents", exact=True)
+    expect(editor).to_have_attribute("aria-readonly", "false")
+    page.locator("#jump").tap()
+    expect(editor).to_be_focused()
+    line = editor.locator(".cm-activeLine")
+    expect(line).to_have_text("Line 40")
+    rendered(page)
+    before = line.bounding_box()
+    assert before["y"] + before["height"] > 367, before
+    if keyboard == "shortens the window":
+        page.set_viewport_size({"width": 402, "height": 367})
+    else:
+        page.evaluate("window.__cover(347)")
+    page.wait_for_function(
+        """(line) => {
+          const { left, top, bottom } = line.getBoundingClientRect();
+          return bottom <= 367 && line.contains(
+            document.elementFromPoint(left + 20, (top + bottom) / 2));
+        }""",
+        arg=line.element_handle(),
+    )
+
+
+def test_turning_a_phone_on_its_side_leaves_a_drafts_caret_in_view(iphone, serve):
+    """The keyboard leaves less room above it on a phone turned on its side, which can
+    cover the line being written in a draft that reaches past both."""
+    words = "Paragraph {} of the letter runs on for long enough to wrap on a phone."
+    draft = "\n\n".join(words.format(n) for n in range(1, 13))
+    page = open_page(
+        None,
+        live_url(
+            serve(
+                leaf_page(
+                    "Letter",
+                    f"<h1>Letter</h1><lf-draft id='letter'><pre>{draft}</pre></lf-draft>"
+                    "<div style='height: 600px'></div>",
+                )
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("lf-draft").get_by_role("button", name="Edit").tap()
+    field = page.locator("lf-draft leaf-text")
+    expect(field).to_be_focused()
+    page.mouse.click(120, 340)
+    page.evaluate("window.__cover(330)")
+    page.keyboard.insert_text("Hello")
+    page.evaluate("window.__cover(0)")
+    page.set_viewport_size({"width": 744, "height": 402})
+    rendered(page)
+    assert field.evaluate("(node) => node.caretBox.bottom") > 172
+    page.evaluate("window.__cover(230)")
+    page.wait_for_function(
+        """(node) => {
+          const { left, top, bottom } = node.caretBox;
+          return bottom <= 172 && node.contains(
+            document.elementFromPoint(left, (top + bottom) / 2));
+        }""",
+        arg=field.element_handle(),
+    )
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])

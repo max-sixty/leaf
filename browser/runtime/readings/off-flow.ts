@@ -58,6 +58,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { seenRect } from "../dom/geometry.js";
+import { userCaret } from "../dom/native-selection.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
@@ -177,9 +178,19 @@ export function bringBackSurfaceOf(node: Element, withSubject = false) {
     if (under(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
+// The caret in `box`, a text box in the page's flow, or null where the browser keeps it
+// to itself, as in a native field.
+function caretIn(box: Element) {
+  if (box.matches("leaf-text"))
+    return (box as HTMLElementTagNameMap["leaf-text"]).caret;
+  const caret = userCaret();
+  return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
+}
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window or covered by the floating panel. */
+ *  the window or covered by the floating panel. A box in the page's flow can reach past
+ *  the keyboard, as a file or a draft does, so there it is the caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -197,16 +208,20 @@ export const revealOnShrink = Layer.effectDiscard(
           if (lastHeight >= was) return;
           const active = focused(read);
           if (!active || !typesText(active)) return;
+          const floating = offFlow(active);
           // A box beside its words stands where it stood before the shrink until a later
-          // frame places it again, so a text box outside the window the shrink started
-          // from is one the shrink didn't cover.
-          const { top, bottom } = active.getBoundingClientRect();
+          // frame places it again, so a text box, or a caret, outside the window the
+          // shrink started from is one the shrink didn't cover.
+          const stood = floating ? active : caretIn(active);
+          if (!stood) return;
+          const { top, bottom } = stood.getBoundingClientRect();
           if (bottom <= 0 || top >= was) return;
           cancelRender(frame);
           frame = nextRender(() => {
             frame = 0;
-            if (focused(read) === active && active.isConnected)
-              bringBackSurfaceOf(active, coarsePointer.matches);
+            if (focused(read) !== active || !active.isConnected) return;
+            if (floating) bringBackSurfaceOf(active, coarsePointer.matches);
+            else landTarget(caretIn(active), { block: "nearest", sideways: false });
           });
         },
         { passive: true, signal },

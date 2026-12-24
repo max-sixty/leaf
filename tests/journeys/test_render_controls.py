@@ -421,8 +421,8 @@ RING_CASES = (
         ("ArrowRight", "ArrowLeft"),
         {"ship-review": ((".lf-react-strip .lf-react-palette .lf-react", FLOOR_RING),)},
     ),
-    # On Me opens on its view; the walk's first step lands on a card.
-    ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
+    # Questions opens on its view; the walk's first step lands on a card.
+    ("Questions", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
     # The Leaf menu, opened by its press into its search; ↓ lands on a row.
     ("the Leaf menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
@@ -514,7 +514,7 @@ RING_SCOPE_SURFACE = {
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft",
-    "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
+    "Questions": '.lf-floating-panel[data-lf-open="work-list"]',
     "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
@@ -524,8 +524,8 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    # The Leaf icon opens the On view on Threads, whose tabs turn it.
-    "On Me": (
+    # The Leaf icon opens the tabbed view on Threads, whose tabs turn it.
+    "Questions": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
     ),
@@ -687,12 +687,12 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The Leaf menu, On Me's chooser, the preview's facts in About, and Versions
+    # The Leaf menu, Questions' chooser, the preview's facts in About, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
-    page.locator(".lf-fp-filters button", has_text="On Me").click()
-    panel_settled(page, view="on-list")
+    page.locator(".lf-fp-filters button", has_text="Questions").click()
+    panel_settled(page, view="work-list")
     yield
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
@@ -1138,13 +1138,13 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     sweep("focused in the page comment")
     page.keyboard.press("Escape")
 
-    # On Me, the panel's On-list view. Waited out rather than pressed past: the close is
-    # animated, so the next surface would otherwise be read with this one still leaving
-    # behind it.
+    # Questions, the panel's Work-list view. Waited out rather than pressed past: the
+    # close is animated, so the next surface would otherwise be read with this one still
+    # leaving behind it.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    sweep("focused in On Me")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    sweep("focused in Questions")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 

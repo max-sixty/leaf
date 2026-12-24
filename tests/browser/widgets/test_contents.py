@@ -817,10 +817,10 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
 
 
 def test_a_section_s_marker_says_what_waits_in_it(browser, serve):
-    """A thread waiting on the user rings its section's marker in On Me's colour with a
-    halo, one that isn't rings it in the thread's with none, a quoted passage counting in
-    the subsection that holds it. Answering one turns its mark into the other. Its link's
-    preview counts them."""
+    """A thread waiting on the user rings its section's marker in Questions' colour with
+    a halo, one that isn't rings it in the thread's with none, a quoted passage counting
+    in the subsection that holds it. Answering one turns its mark into the other. Its
+    link's preview counts them."""
     quote = "The canary runs for twenty minutes."
     source = contents(
         "marks",
@@ -857,7 +857,7 @@ def test_a_section_s_marker_says_what_waits_in_it(browser, serve):
         "Canary": (True, me, 5),
         "Notes": (False, thread, 7),
     }
-    assert preview_parts(link, route="focus") == ["1 waiting on me · 1 thread"]
+    assert preview_parts(link, route="focus") == ["1 question · 1 thread"]
     page.keyboard.press("Escape")
     append_command(
         serve.page_dir,

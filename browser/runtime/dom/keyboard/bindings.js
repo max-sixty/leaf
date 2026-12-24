@@ -181,7 +181,7 @@ export const ariaKeys = (bindings                   ) =>
 //
 // A letter matches either case with Shift asked for separately, because caps lock
 // writes an uppercase key out of an unshifted press and reads an unshifted one out of a
-// shifted press. Read off the glyph, `M` would match the shifted On Me walk from a
+// shifted press. Read off the glyph, `Q` would match the shifted Questions walk from a
 // bare letter under caps lock, and could no longer be reached with the Shift the chip
 // names. Asking for the modifier is what makes the chip true in both directions.
 //

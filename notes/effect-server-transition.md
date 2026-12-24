@@ -7,9 +7,10 @@ no cross-language RPC bridge, and moving the Playwright test suite to TypeScript
 ([#10097](https://github.com/max-sixty/leaf/issues/10097)) alongside the owners it
 tests.
 
-This note holds the goal, the rules taken from the Effect UI transition, the Effect v4
-and platform contracts, the dependency-ordered stages, open maintainer decisions, and
-how the work runs. A landing removes finished items from this file.
+This note holds the goal, the core principles governing the migration, the Effect v4
+and platform contracts, the aberrations and convoluted APIs found along the way, the
+dependency-ordered stages, open maintainer decisions, and how the work runs. A landing
+removes finished items from this file.
 
 ## Goal
 
@@ -28,12 +29,33 @@ Python-to-TypeScript test bridge.
   Python processes share `events.jsonl`, `revisions/`, `@<since>` records, and kernel
   `flock(2)` locks directly on disk without an RPC layer.
 
-## Rules from the Effect UI transition
+## Core principles
 
-Repeated course corrections during the Effect UI transition
-(`notes/effect-ui-transition.md`) showed where migrations drift when attached to
-arbitrary constraints. Six rules govern this migration:
+Every stage is governed by `skills/leaf/SOUL.md` and root `AGENTS.md`, plus the
+lessons from the Effect UI transition (`notes/effect-ui-transition.md`):
 
+- **Keep Leaf's code plain and plastic (`SOUL.md`, `AGENTS.md`).** Protect user
+  guarantees and active on-disk/CLI/HTTP contracts, never Python's internal shapes.
+  When keeping an exact edge case or quirk costs disproportionate machinery, question
+  the requirement first ("a tenth of what the requirement asks is worth half the
+  code").
+- **Simplicity and canonical homes.** Give each capability one owner and one API. Use
+  Effect 4.2.1's own primitives (`FileSystem`, `Path`, `Stream`, `Schema`, `Equal`,
+  `Scope`, `McpServer`, `ChildProcessSpawner`, `HttpApi`, `Cli`) directly rather than
+  wrapping `node:*` in a facade or writing Effect-per-method shells. Enforce only
+  acyclicity on `server/`, colocate `static readonly layer` on `Context.Service`
+  classes, keep pure transforms as plain functions, and never land speculative modules
+  ahead of their first live consumer.
+- **Do not port Python bugs, aberrations, or convoluted APIs robotically.** Before
+  reproducing a surprising edge case, workaround, or awkward API from `src/leaf/`,
+  check whether it protects a real user or protocol guarantee or is an accidental
+  artifact of Python, Click, `psutil`, `jsonschema`, or accumulated patches:
+  - **Fix it directly** when it is an internal API, a bug, or a Python workaround whose
+    simplification breaks no active coexistence contract or user workflow, and note the
+    behavior change in the commit message (`AGENTS.md`, "Stage").
+  - **Record it under "Aberrations and APIs to fix" below** when fixing it must wait
+    for cutover (Python/Bun coexistence) or needs a maintainer decision (`AGENTS.md`,
+    "The maintainer decides").
 - **Measure removed owners, not synthetic counts.** Judge each landing by which Python
   command, dependency, or adaptation disappears and by Effect's guides
   (`node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/`), not by a custom
@@ -44,12 +66,6 @@ arbitrary constraints. Six rules govern this migration:
   owner decides each transition.
 - **Rebuild whole owners rather than wrapping old ones.** Never wrap Python behind RPC
   or wrap imperative TypeScript classes in thin service shells.
-- **Do not add rigid layer lints or Effect-per-method wrappers.** Enforce only
-  acyclicity on `server/`. Colocate `static readonly layer` on each `Context.Service`
-  class per Effect's guide (separating a bare tag only where platform implementations
-  diverge or a cycle requires inversion), and keep pure transforms as plain functions.
-- **Settle shared contracts before parallel fan-out.** Land shared data types, error
-  shapes, and service interfaces before dispatching concurrent builders for a stage.
 - **Keep only the compatibility active cutover requires, and keep this note short.**
   Preserve fixed record `since` and on-disk protocol while Python and Bun coexist; drop
   Python-runtime artifacts rather than recreating them.
@@ -126,12 +142,13 @@ verified 4.2.1 platform details are listed here.
   `claude_code.ClaudeCodeHarness.watches_between_turns`). Verify macOS
   (`libproc` + `sysctl(KERN_PROCARGS2)` or an existing binding) inside the Seatbelt
   sandbox alongside Linux `/proc`.
-- **File watching:** Start from Effect's `FileSystem.watch` (and `WatchBackend` if
-  needed) before building a custom observer. On macOS, `fs.watch(dir)` hears in-place
-  file appends when watch streams are available, but Bun silently drops directory
-  events when macOS `fseventsd` exhausts its client cap. Stage 1 must detect watch
-  exhaustion (and Linux directory replacement) behind a scoped `FileSystem.WatchBackend`
-  using the same `page_inputs` the reader consumes.
+- **File watching:** Use Effect's `FileSystem.watch` directly (merging with
+  `Stream.tick("1 second")` where a bounded fallback handles Linux rename-over-file and
+  macOS `fseventsd` silent drops). Never wrap `node:fs` in an Effect-per-method
+  `PosixFs` facade: use Effect's `FileSystem`, `Path`, `Stream`, and `Equal` directly
+  outside `server/platform/`, keeping `server/platform/` strictly to the narrow
+  syscalls and Bun quirks Effect does not expose. Introduce a richer page-input watch
+  layer only when a live consumer (such as Stage 3 serving) needs it.
 - **Schemas and validation:**
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`; never drop unrecognized event kinds or fields when reading
@@ -147,12 +164,12 @@ verified 4.2.1 platform details are listed here.
     with `additionalProperties: true`). Emit the normalized schema `protocol.mjs`
     expects without bumping `since`, re-seeding `protocol-baseline.json` once if only
     schema spelling changes.
-  - Dynamic Draft 2020-12 validator selection stays open until Stage 2: Gate 0 trials
-    found an upstream `unevaluatedProperties` bug in `ajv@8.20.0` under
-    `dependentSchemas`/`anyOf`, while `@cfworker/json-schema@4.1.9` missed recursive
-    `$dynamicRef` evaluation and meta-schema checks (`{ title: 42 }`) and dropped
-    `format: "email"`. Re-evaluate against the full Leaf corpus before Stage 2 selects
-    one.
+  - Dynamic Draft 2020-12 validator: `@cfworker/json-schema@4.2.0` (MIT, 0 deps, ~33 KB
+    minified with the official Draft 2020-12 meta-schema, pure-JS sync, no `eval`)
+    resolved all three Gate 0 blockers (`$dynamicRef`/`$dynamicAnchor`, full Draft
+    2020-12 meta-schema validation, and enforced formats) and passed all 143 real Leaf
+    schemas across 22 registries, `kernel-registry.json`, and `state.schema.json` with
+    0 false rejections. Lands with its first Stage 2 live consumer.
 - **Parsers and packaging:** Bundling `lightningcss` and `oxc-parser` with `bun build`
   leaves native binary lookups that fail outside the repo, and `lightningcss` does not
   expose source line/column locations required by `css_lint.py`. Stage 2 will use
@@ -197,6 +214,93 @@ verified 4.2.1 platform details are listed here.
   `AGENTS.md` ("Responsiveness"), introducing a Worker only if concurrent requests
   actually stall.
 
+## Aberrations and APIs to fix
+
+Track Python quirks, bugs, and overly convoluted internal APIs encountered during the
+migration so we simplify or fix them instead of carrying them into TypeScript.
+
+### Fixed directly in TypeScript
+
+- **`FileChanges` condition-variable observer (`src/leaf/log/file_changes.py`):**
+  Replaced in `leaf page events --follow` with `FileSystem.watch(logPath)` merged with
+  `Stream.tick("1 second")` and `Stream.mapAccumEffect` (~38 lines), keeping ~2 ms
+  append latency on macOS even when `fseventsd` directory streams are exhausted.
+- **`mcp_tool.py` grandchild pipe hang and stdin backpressure deadlock:** Fixed in
+  `server/agents/mcp.ts` by jointly bounding child exit and stdout/stderr drains under
+  the Codex deadline via Effect `ChildProcessSpawner`, so background grandchildren
+  holding stdout open cannot outlive the tool timeout.
+- **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
+  scoped caching only when a live serving consumer measures a need.
+- **`observation_log.py` error handling and filter bugs:** Fixed in
+  `server/records/observations.ts` and `server/commands/page-observations.ts`:
+  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`/`SIGINT`/`SIGTERM`,
+  reject `24:00:00` and empty `--since ""` instead of accepting or ignoring them, and
+  skip malformed JSON rows rather than crashing mid-stream.
+- **`page list` / harness discovery quirks (`claims.py`, `sessions.py`, `harnesses/`):**
+  Fixed in `server/storage/state-home.ts`, `server/storage/records.ts`,
+  `server/agents/{sessions,harnesses,claims}.ts`, and `server/commands/page-list.ts`:
+  bounded Antigravity HTTP response body reads under timeout, recovered from
+  unreadable `claims/` directories (`PermissionDenied`), stripped unused legacy
+  fields via minimal Effect `Schema.Struct` decoders, and cached per-process harness
+  lookups via `Effect.cached` / `Cache.make` instead of repeating subprocess/SQLite
+  probes per page.
+
+### Marked to fix at cutover or later stages
+
+- **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks and `oneOf`
+  tie-breaks:** Python's `FormatChecker()` accidentally registered `idn-email` and
+  `idn-hostname` only because `httpx` pulled `idna`, fell back to Draft 3 naive `time`,
+  checked `email` as `"@" in s`, and reported `/kind` `const` on 2-branch discriminated
+  `oneOf` mismatches. Replace in Stage 2 with `@cfworker/json-schema@4.2.0`, an
+  explicit 9-format `LEAF_FORMATS` allowlist (RFC 3339 `time`, real `email`, strict
+  `date-time`, WHATWG `uri`, Unicode `regex`), and type-matched `oneOf`/`anyOf` error
+  descent.
+- **`tests/in_page/*.py` (142 generated Python caller stubs) and monolithic browser
+  fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
+  a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
+  `tests/in_page/*.ts`.
+- **Loopback proxy bypass on Bun 1.3.5 (`HTTP_PROXY` without `NO_PROXY`):** Bun 1.3.5
+  ignores per-request `proxy: ""`, letting local Antigravity RPC tokens reach
+  `HTTP_PROXY`. Set `NO_PROXY=127.0.0.1` in `bin/leaf` before cutting over commands
+  that talk to local services.
+- **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
+  onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
+  Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
+  Bun's file watch for its 100 ms cross-process append SLA.
+- **Detached starter exit-0 hang on Bun 1.4.5:** `server/platform/run-main.ts` calls
+  `process.exit` only on non-zero exit codes, leaving open inherited pipe descriptors
+  to hold a timed-out starter alive until the child exits. Exiting `0` explicitly
+  after scope teardown fixes this on Effect's own `ChildProcessSpawner` without a
+  `node:child_process` escape hatch.
+- **`FileLockError` schema validation on undefined `errno`:** `FileLockError` in
+  `server/platform/file-lock.ts` uses `Schema.optional(Schema.Int)` while passing
+  explicit `errno: undefined` for non-OS errors; switch to `Schema.optionalKey` or
+  omit `errno` when undefined.
+
+- **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
+  stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
+  caller relies on exit `2` for bare command groups, or drop Click's exit-2 quirk and
+  keep exit `0` + help.
+- **Integers `> 2^53` in `page events` JSON lines:** JS `JSON.parse`/`JSON.stringify`
+  rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
+  Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
+  `page events` instead of round-tripping through `JSON.parse`.
+- **Persisted `Record` JSON Schema spelling (`build/browser/protocol-baseline.json`):**
+  Python's hand-rolled `object_schema` dicts differ in spelling from Effect
+  `Schema.toJsonSchemaDocument`. Re-seed `protocol-baseline.json` once per record when
+  TypeScript takes ownership instead of carrying a permanent 130-line schema
+  normalizer.
+- **`bridge.py` custom binary framing (`struct.Struct(">cI")` + heartbeat threads):**
+  Since `KEY` hashes the bridge file itself, replace the custom wire framing with a
+  simpler Effect stream protocol in Stage 1E rather than porting `>cI` verbatim.
+- **`state.schema.json` vs generated TS types:** Unify into one Effect `Schema` in
+  Stage 3 once its Python consumers (`tests/interact_support.py`, `dev/leaf_dev/docs.py`)
+  move.
+- **Multi-record session/claim/service locking complexity (`sessions.py`, `claims.py`,
+  `service.py`):** While porting Stage 1D–Stage 3, flag any record split or lock dance
+  that exists only because of Python's threading/process layout and simplify once
+  Python no longer shares those records.
+
 ## Staged plan
 
 Before cutting any owner over, reconcile intervening commits to its `src/leaf/`
@@ -218,45 +322,46 @@ foundation exception, already proved on macOS and Linux CI and consumed directly
 Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, or the
 real browser runtime and was kept off `main`.
 
-1. **First live command (`leaf page events [--follow] [--after SEQ]`):** Build and test
-   this single live consumer first to settle every shared Stage 1 contract before
-   parallelizing the remaining streams:
-   - `PageTransaction`: one owner of the `events.jsonl` `FileLock`, inode check,
-     ordered lock hierarchy (serving → page → log → session → claims), durable append
-     and `fsync`, truncation rollback on failed write, and attempt idempotency.
-   - Event reading derived from `browser/runtime/kernel-registry.json` without dropping
-     unrecognized fields or kinds.
-   - Unified refusal schema (`{ error, findings }`) with HTTP status/finality, CLI
-     exit code, and MCP `isError` rendering.
-   - `RecordStore` and shared persisted record schemas (`SESSION`, `SESSION_RUNTIME`,
-     `CLAIM`): typed `@<since>` constructor, atomic `replaceBytes` + `fsyncParents`,
-     permissions, missing/corrupt reads, and baseline export.
-   - `kernel` facts, `page_inputs`, and a scoped watch backend covering macOS
-     `fseventsd` limit detection and Linux directory replacement.
-2. **Parallel Stage 1 streams (after the contracts above land):** Atomic durable
-   storage, leases, sessions, claims, harnesses (handling cross-user ancestry),
-   `ObservationLog` (with `interaction-batch.schema.json`), `leaf mcp` (via
-   `McpServer.addTool` with joint exit/drain deadline), and sandbox bridge
-   (reconsidering raw byte framing since `KEY` hashes the bridge file).
-3. **Distribution and first `bin/leaf` cutover:** Once the maintainer picks the
-   distribution model from the real installed payload trial (covering FFI, lazy
-   Playwright launch, detached parent exit, `dev/leaf_dev/arms.py`,
-   `.github/workflows/publish-site.yaml`, and `bin/leaf` launcher checks), switch
-   `leaf page events`, `leaf page observations`, and `leaf mcp` in `bin/leaf` and port
-   their `tests/model/` and `tests/process/` coverage into the CI-run `pnpm run
-   test:server` suite.
+1. **Landed live commands (`leaf page events`, `leaf mcp`, `leaf page observations`,
+   `leaf page list`):**
+   - `leaf page events` and `leaf mcp` (landed): `FileSystem.watch` +
+     `Stream.tick("1 second")` + `Stream.mapAccumEffect` over `FileSystem.File`-backed
+     `readTail`, and `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
+     deadline.
+   - `leaf page observations` and `leaf page list`: `StateHome` `Context.Service`,
+     `@<since>` typed `Record` readers, `HarnessReaders` (`Effect.cached` +
+     `Cache.make`), sessions/claims readers, and `ObservationLog` archive/gzip tailing.
+2. **Remaining Stage 1 streams (each lands with its first live consumer):**
+   - Session write commands (`leaf session set`, `leaf session list`,
+     `leaf session-end`, `leaf --root`).
+   - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file;
+     lands when hooks and sandbox dispatch cut over).
+   - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
+     idempotency land with Stage 2 admission when a live writer consumes them.
+3. **Distribution (Option A2) and first `bin/leaf` cutover:**
+   - **Settled (Option A2, planned for the cutover stream):** Leaf's server will run
+     from committed `server/*.ts` on host `bun >= 1.4.5` via
+     `bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"`.
+     Third-party code will ship as one generated, tree-shaken `server/vendor/effect.js`
+     (holding only symbols `server/` imports, ~0.92 MB raw / ~0.29 MB gz, ~64 MB
+     `leaf mcp` RSS on Bun 1.4.5) plus generated `server/vendor/tsconfig.json` and
+     `server/vendor/effect.LICENSES.txt`, to be built and verified by `build:browser` /
+     `check:browser` and `dependency-bundles.mjs`. No first-party bundle will be
+     committed.
+   - Before switching Stage 1 commands in `bin/leaf` (checking `uv` and `bun >= 1.4.5`
+     together, searching `$HOME/.bun/bin`, setting `NO_PROXY=127.0.0.1`, dispatching
+     before `SANDBOX_RUNTIME`), verify the bare `leaf page` exit code (`0` vs `2`) and
+     `> 2^53` integer JSON precision checks, and port their `tests/model/` and
+     `tests/process/` coverage into the CI-run `pnpm run test:server` suite.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
-- **Settle first:** Dynamic Draft 2020-12 validator parity on the real Leaf corpus,
-  `SourceDocument` (`parse5` node shape and offsets), `LayerComposition`, and event
-  admission `meaning` / `facts` contract. (For `#10097`, the already-installed
-  `playwright@1.66.0` directly ships `playwright/test` on Node 22+ with zero new
-  dependencies, worker-scoped browsers, projects, traces, `--only-changed`,
-  `--repeat-each`, `--shard`, and `--fail-on-flaky-tests`; start the real browser test
-  migration with `tests/browser/drafts/test_keys.py`, which exercises real authoring,
-  keyboard/pointer interactions, `events.jsonl` persistence, Chromium + Firefox parity,
-  and four `tests/in_page/*.ts` modules with zero Python internals.)
+- **Settle first:** `SourceDocument` (`parse5` node shape and offsets),
+  `LayerComposition`, and event admission `meaning` / `facts` contract. (Dynamic Draft
+  2020-12 validation is settled on `@cfworker/json-schema@4.2.0` across the 143-schema
+  corpus; for `#10097`, the already-installed `playwright@1.66.0` ships
+  `playwright/test` on Node 22+ with zero new dependencies, starting with
+  `tests/browser/drafts/test_keys.py`.)
 - **Scope:** Pure-JS HTML/CSS/JS/Markdown/URL/passage readers, layer composition and
   provenance (with `archived.txt` and `.gitattributes`), revision capture, file
   bindings, runtime bundling (reconciling `build/runtime-bundle.mjs` and `#11020`),
@@ -312,18 +417,22 @@ real browser runtime and was kept off `main`.
 
 ## Waiting on maintainer
 
-- **Distribution and host runtime (re-verify on Stage 1's actual installed payload):**
-  Choose between (A) a bundled pure-JS entrypoint run by host `bun --no-install` vs (B)
-  per-platform compiled binaries via `bun build --compile` once Stage 1 tests the real
-  installed command payload (including FFI, lazy Playwright launch, and detached parent
-  exit on the pinned Bun version).
-- **Scope of `dev/leaf_dev/` migration:** Port all of `dev/leaf_dev/` to TypeScript so
-  the repository drops Python, or move only product-coupled tools and keep standalone
-  analysis/eval scripts in Python calling `bin/leaf`.
+- **Scope of `dev/leaf_dev/` migration (lower priority, deferred to Stage 4):** Decide
+  after the server, website, and `#10097` Playwright suite cut over whether to port
+  all of `dev/leaf_dev/` to TypeScript to drop Python from the repository, or move only
+  product-coupled tools and keep standalone analysis/eval scripts in Python calling
+  `bin/leaf`.
 
-**Settled:** Keep `leaf package run` supporting PEP 723 Python scripts (via optional
-host `uv`) and leave generalizing it to arbitrary executables or TypeScript scripts for
-Stage 3–4. Keep one server process per page.
+**Settled:**
+
+- Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
+  and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
+  3–4. Keep one server process per page.
+- **Distribution (Option A2):** Ship committed `server/*.ts` run by host `bun >= 1.4.5`
+  with one generated, tree-shaken `server/vendor/effect.js` +
+  `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
+  `dist/leaf.mjs` and no compiled binaries). Stages 1–3 require both `uv` and `bun`;
+  Stage 4 drops `uv`.
 
 ## How the work runs
 
@@ -338,6 +447,7 @@ Stage 3–4. Keep one server process per page.
   every 3–4 hours of active work, a fresh Opus (Claude Code) or Astra (Codex) reviewer
   receives only the maintainer's original goal, brief pointers to past Effect UI
   off-track mistakes (without overfitting), and the repository state and merged diffs
-  (no plan narrative). It checks that the code is idiomatic Effect v4 and not drifting
-  into arbitrary constraints, and adjusts this plan if drift appears. Drift pauses new
-  builder dispatch until resolved.
+  (no plan narrative). It checks that the code follows our core principles (plain,
+  plastic, idiomatic Effect v4, fixing or recording Python aberrations and convoluted
+  APIs instead of porting them robotically), and adjusts this plan if drift appears.
+  Drift pauses new builder dispatch until resolved.

@@ -36,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools, open_on_me
+from leaf_dev.browser import devtools, open_questions
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
 
@@ -210,13 +210,13 @@ def test_an_empty_threads_opened_by_key_wears_its_ring_on_the_stage(browser, ser
     assert worn == ["div.lf-fp-stage"], drawn
 
 
-def test_show_from_on_me_lands_in_the_card_it_opens(browser, serve):
-    """On Me's Show on a question asked in a thread's words opens the thread's card on
-    the page with the user in it. An arrival that stood them on the message On Me drew
-    would let On Me closing drop them on the page."""
+def test_show_from_questions_lands_in_the_card_it_opens(browser, serve):
+    """Questions' Show on a question asked in a thread's words opens the thread's card
+    on the page with the user in it. An arrival that stood them on the message Questions
+    drew would let Questions closing drop them on the page."""
     page = open_page(browser, serve(named_source("ship-review")))
-    open_on_me(page)
-    card = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").filter(
+    open_questions(page)
+    card = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").filter(
         has_text="Blocking on the vendor's fix"
     )
     card.locator(".lf-fp-show").click()
@@ -361,7 +361,7 @@ def test_a_press_after_one_focus_never_reached_keeps_the_box_stop_as_it_stands(
 
 
 def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, serve):
-    """Putting On Me away hands the user back the page, however they opened it.
+    """Putting Questions away hands the user back the page, however they opened it.
 
     Opened with the pointer, the view takes focus; opened from the keyboard, its first
     row does. Either way Escape lands on the page rather than on the Leaf icon that

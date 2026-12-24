@@ -107,7 +107,7 @@ def served_workflows(
 
     The order is the one comparator: an update handed back to the user first (its
     record's next actor), then where it stands (`standing.strength`), then the newer
-    input. Whatever shows one workflow of several, a message's receipt or an On
+    input. Whatever shows one workflow of several, a message's receipt or a work
     list's row, takes the first. A reader that selects keeps the order; the browser
     places its own unresolved sends against it."""
     by_id = {record["id"]: record for record in records["all"]}

@@ -109,9 +109,9 @@ export function clippedControls() {
 }
 
 // An element the user can see and no mark can be shown on. The gate presses no keys, so
-// it never watches the On Me walk paint a ring or a comment paint an outline. It can still
-// read whether either would have had anywhere to land, which is the same fault one step
-// earlier, before it turns into a mark nobody can see.
+// it never watches the question walk paint a ring or a comment paint an outline. It can
+// still read whether either would have had anywhere to land, which is the same fault
+// one step earlier, before it turns into a mark nobody can see.
 //
 // The fault is a box that isn't there. An element with `display: contents` lays its
 // children out in its parent's flow and generates no box of its own, so its rect is the

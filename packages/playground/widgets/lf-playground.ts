@@ -2,7 +2,7 @@
  *
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
- * - The form with a submit button holds the choices. It is sent, and asked for on On Me,
+ * - The form with a submit button holds the choices. It is sent, and asked for in Questions,
  *   where the server reads the same fact off the markup (`awaits.submits`,
  *   `../registry.json`). Any other form sets the scene: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
@@ -1321,7 +1321,7 @@ export const Playground = Html.component({
     }
 
     // Each submit button answers the playground's question by its digit in the form's
-    // order. On Me offers it too where the user would send nothing there that they
+    // order. Questions offers it too where the user would send nothing there that they
     // haven't seen: an answer whose form starts empty, or an action with no fields.
     const own = model.fields.filter((field) => field.sent);
     const empty = !model.needs && own.every(({ start }) => !words(start || null));

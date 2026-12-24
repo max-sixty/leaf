@@ -87,7 +87,7 @@ def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided)
     round_trip(page)
     expect_questions_answered(page, "1/5")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · [1-9]\d* waiting on me")
+        "aria-label", re.compile(r"^Threads · [1-9]\d* questions?")
     )
 
     honoring = re.sub(
@@ -113,7 +113,7 @@ def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided)
     # drops `required`; it is completed, not newly owed to the user.
     expect_questions_answered(page, "1/5")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · [1-9]\d* waiting on me")
+        "aria-label", re.compile(r"^Threads · [1-9]\d* questions?")
     )
     expect(page.locator("#ledger-cargo")).not_to_have_attribute("required")
     expect(page.locator("#ledger-cargo")).not_to_have_attribute("data-lf-user-override")

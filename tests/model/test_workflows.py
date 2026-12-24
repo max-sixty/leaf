@@ -378,7 +378,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
         return (
             thread["resolved"],
             [(item["input"], item["task"]) for item in owed(state)],
-            [row["id"] for row in state["on_lists"]["on_agent"]],
+            [row["id"] for row in state["work_lists"]["tasks"]],
         )
 
     request = asked["id"]
@@ -600,7 +600,7 @@ def test_an_owed_pick_in_a_thread_outlives_the_users_resolve(page_dir):
 
 def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     """A resolve ends the question a widget in its thread asks, and reopening the
-    thread asks it again, on On Me: the agent's reopen takes back its own resolve,
+    thread asks it again, in Questions: the agent's reopen takes back its own resolve,
     and the user's Reopen either side's. The agent's reopen leaves ended a question
     the user's resolve ended."""
     activated = revisioning_model.activate_source(page_dir)
@@ -617,13 +617,15 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
         },
     )
 
-    def on_me() -> tuple[list[str], str | None]:
+    def questions() -> tuple[list[str], str | None]:
         state = state_json(page_dir, "--all")
         [record] = [
             item for item in state["questions"] if item["id"] == "widget:thread-region"
         ]
         assert record["state"] == "waiting"
-        return [row["id"] for row in state["on_lists"]["on_user"]], record["next_actor"]
+        return [row["id"] for row in state["work_lists"]["questions"]], record[
+            "next_actor"
+        ]
 
     def users(kind: str) -> None:
         append_carried_log_record(
@@ -631,18 +633,18 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
         )
 
     waiting, ended = (["widget:thread-region"], "user"), ([], None)
-    assert on_me() == waiting
+    assert questions() == waiting
     thread_model.cmd_resolve(page_dir, asked["id"])
-    assert on_me() == ended
+    assert questions() == ended
     thread_model.cmd_reopen(page_dir, asked["id"])
-    assert on_me() == waiting
+    assert questions() == waiting
     users("resolve")
-    assert on_me() == ended
+    assert questions() == ended
     users("reopen")
-    assert on_me() == waiting
+    assert questions() == waiting
     users("resolve")
     thread_model.cmd_reopen(page_dir, asked["id"])
-    assert on_me() == ended
+    assert questions() == ended
 
 
 def test_a_thread_move_that_answers_no_question_keeps_a_receipt_and_owes_nothing(

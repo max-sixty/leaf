@@ -906,8 +906,9 @@ def test_revision_reveals_an_active_region_without_any_reading_landmark(browser,
     expect(page.locator("#focused-control")).to_be_visible()
 
 
-def test_question_repaints_keep_the_on_me_view_s_reading(browser, serve):
-    """Question repaint keeps the reading of the panel's On Me view the user scrolled."""
+def test_question_repaints_keep_the_questions_view_s_reading(browser, serve):
+    """Question repaint keeps the reading of the panel's Questions view the user
+    scrolled."""
     questions = "".join(
         f'<lf-group id="ask-{index}" label="Question {index} about this project"><h2 id="ask-{index}-h">Question {index} about this project</h2>'
         f'<lf-options id="options-{index}">'
@@ -921,12 +922,12 @@ def test_question_repaints_keep_the_on_me_view_s_reading(browser, serve):
     )
     resized(page, 1200, 900)
     # With nothing focused, the walk enters the first Ask the reader sees.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-0")).to_be_focused()
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    list_selector = panel_view("on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    list_selector = panel_view("work-list")
     view = page.locator(list_selector)
     view.evaluate(
         """list => list.addEventListener('scroll', () => {

@@ -44,6 +44,10 @@ export default {
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
+    "tests/e2e/**/*.spec.ts",
+    "tests/e2e/harness/global-setup.ts",
+    ".config/playwright.config.ts",
+    "server/main.ts",
     "server/**/*.test.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",

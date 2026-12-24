@@ -69,8 +69,8 @@ QUESTION = {
 }
 
 # Something of every kind on each list: a widget's question, a question in words, a reply
-# that failed and a page action whose pickup failed are on On Me; a comment owed a reply
-# and an own task the agent has in hand are on On <agent>.
+# that failed and a page action whose pickup failed are in Questions; a comment owed a
+# reply and an own task the agent has in hand are in Tasks.
 BOTH_SIDES = (
     {"kind": "comment", "text": "Weekly?"},
     {
@@ -266,10 +266,10 @@ def build() -> dict:
             "rewritten twice": _served(REWRITTEN_TWICE),
             "a reply answered": _served(ANSWERED_REPLY),
             "a reaction answered": _served(ANSWERED_REACTION),
-            # The agent asked the user a question, the only thing On Me holds.
+            # The agent asked the user a question, the only thing Questions holds.
             "question": served_answer(PAGE, (QUESTION,)),
-            "on lists on both sides": served_reading(
-                ON_LISTS_PAGE,
+            "work lists on both sides": served_reading(
+                WORK_LISTS_PAGE,
                 BOTH_SIDES,
                 presence=HELD,
             ),
@@ -277,7 +277,7 @@ def build() -> dict:
             # left on one, while this one held the page, went quiet past the working
             # grace, and the agent's own on the other is current.
             "quiet start": served_reading(
-                ON_LISTS_PAGE,
+                WORK_LISTS_PAGE,
                 (
                     *(
                         {
@@ -329,7 +329,7 @@ def build() -> dict:
             # One question answered and one open, and an own task the agent ended beside one
             # it still holds: only the answered question and the ended own task are done.
             "done": served_reading(
-                ON_LISTS_PAGE,
+                WORK_LISTS_PAGE,
                 (
                     {
                         "kind": "action",
@@ -387,8 +387,8 @@ HELD = {
 }
 QUIET = "2026-09-19T11:30:00+00:00"
 
-ON_LISTS_PAGE = leaf_page(
-    "Served On lists",
+WORK_LISTS_PAGE = leaf_page(
+    "Served work lists",
     '<lf-group id="pick-ask" label="Which one?"><h2 id="pick-ask-h">Which one?</h2><lf-options id="pick">'
     '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
     "</lf-options></lf-group>"
@@ -399,11 +399,12 @@ ON_LISTS_PAGE = leaf_page(
 
 
 def _served_question_row() -> dict:
-    """One page widget's question's row as On Me lists it (`served_state.on_lists`)."""
-    state = served_reading(ON_LISTS_PAGE, BOTH_SIDES)
+    """One page widget's question's row as Questions lists it
+    (`served_state.work_lists`)."""
+    state = served_reading(WORK_LISTS_PAGE, BOTH_SIDES)
     return next(
         row
-        for row in state["browser"]["views"]["1"]["on_lists"]["on_user"]
+        for row in state["browser"]["views"]["1"]["work_lists"]["questions"]
         if row["kind"] == "question" and row["thread"] is None
     )
 

@@ -1383,7 +1383,7 @@ def test_a_questions_margin_marker_keeps_its_location_ring_whole(browser, serve)
             )
         ),
     )
-    marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]')
+    marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]')
     decision = page.locator("#decision")
     marker.hover()
     expect(decision).to_have_attribute("data-lf-traced", "")

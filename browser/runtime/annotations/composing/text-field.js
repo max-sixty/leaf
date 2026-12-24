@@ -86,7 +86,7 @@
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
  * A child in slot `start` or `end` is a control of the box's own at the placeholder's
- * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
+ * start or far end, such as clickable walk pips (`start`) or a press like Next question
  * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
  * never reaches it. It stands while the field is empty, the words shorten beside it, it
  * stays in the accessibility tree beside the textbox rather than in it (below), and it

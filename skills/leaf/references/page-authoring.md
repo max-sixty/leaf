@@ -33,7 +33,7 @@ compare side by side in a container with the class `lf-compare` (its entry in
 the page reference says how), which keeps matching parts, such as captions and
 pictures, level when one side’s text wraps to more lines. Let them see the
 effect where they act, and make it clear which action sends you an answer.
-For a decision you need to receive, see `authoring-on-me.md`.
+For a decision you need to receive, see `authoring-questions.md`.
 A control for exploring the page can stay local.
 
 ## Show what a claim rests on
@@ -55,7 +55,7 @@ when it stays in view.
 
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it. The user reaches each
-of those on its own, from the contents or On Me, and opens what it names from there to
+of those on its own, from the contents or Questions, and opens what it names from there to
 check it. A fragment link (`<a href="#decision">`) previews its target's name, first
 lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
 widget's addressed part when its instructions define a key.
@@ -107,8 +107,9 @@ scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits 
 only the changed file.
 
 Where the page has no theme, choose the type, colours and spacing that suit this subject,
-in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
-Leaf’s widgets, classes and panel keep their styling
+in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
+in the browser's black Times. A theme gives ordinary HTML a look that page styles
+override. Leaf’s widgets, classes and panel keep their styling
 either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
 those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own

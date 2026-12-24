@@ -1201,9 +1201,9 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
         assert len(json.dumps(entry)) < 1500
 
 
-def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
-    """Done with nothing picked completes the answer with no option, so it quotes
-    none of the group's words."""
+def test_done_on_an_empty_pick_says_none_was_picked(page_dir, capsys):
+    """Done with nothing picked answers "none of these", in none of the group's
+    words."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     )
@@ -1226,6 +1226,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
     _, _, [shown] = delivered(capsys)
     assert shown["id"] == answered["id"]
     assert shown["subject"] == {"kind": "widget", "id": "plan-choice"}
+    assert shown["picked"] == []
     assert "says" not in shown and "names" not in shown
 
 
@@ -1693,10 +1694,10 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 
 
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
-    """The user's comment on a decision takes it off On Me until the agent answers,
-    and an answer's `--task` returns it unless `--gates` names it. So the comment's
-    delivery carries in `discussed` each decision it is about, with the clause that
-    says so: one option's decision alone, both of a group's from its heading, and
+    """The user's comment on a decision takes it out of Questions until the agent
+    answers, and an answer's `--task` returns it unless `--gates` names it. So the
+    comment's delivery carries in `discussed` each decision it is about, with the clause
+    that says so: one option's decision alone, both of a group's from its heading, and
     none from elsewhere."""
     source = PAGE.replace(
         "</section>",
@@ -1741,7 +1742,8 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
 def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_dir):
     """A thread on a page's decision can hold choices the agent sent there. The user's
     reply, their rewrite of it and their pick on one of those choices each hold the
-    thread's open decisions off On Me until the agent answers, so each names them."""
+    thread's open decisions out of Questions until the agent answers, so each names
+    them."""
     source = PAGE.replace(
         "</section>",
         '</section><lf-group id="ship-ask"><h2>Ship on Friday?</h2>'
@@ -1808,11 +1810,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     """Unsent work wakes no one, so no batch carries a playground's settings, and the
     agent answering "too round" needs the radius the preview showed, which current
     state may already have moved past. Each message or edit about the widget carries,
-    as `unsent`, the work in force when the user wrote it: an undo before it takes a
-    setting back and one after it doesn't, a thread later moved to another
+    as `unsent`, what the user had changed since they last sent it: an undo before it
+    takes a setting back and one after it doesn't, a thread later moved to another
     playground keeps what its earlier messages were about, a playground sent in a
-    thread counts for that thread, and a message elsewhere carries none. `page state`
-    prints the same work on each message of a thread it reads."""
+    thread counts for that thread, and a message elsewhere, or beside settings they had
+    sent, carries none. `page state` prints the same work on each message of a thread it
+    reads."""
     page_dir = initialized_page(tmp_path / "page", ("playground",))
 
     def playground(ident, card):
@@ -1850,7 +1853,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         )
 
     submitted: dict[str, bool] = {}
-    round_ = tune("notify", 12)
+    tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
     submit = {
@@ -1908,7 +1911,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
 
     fields = ("id", "seq", "author", "widget", "verb", "detail")
     on_page = {
-        opened["id"]: [{key: round_[key] for key in fields}],
+        opened["id"]: None,
         reply["id"]: [{key: sharper[key] for key in fields}],
         edit["id"]: [{key: moved[key] for key in fields}],
         aside["id"]: None,
@@ -1922,9 +1925,11 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         event["id"]: [batch["handling"][key] for key in event.get("handling", ())]
         for event in batch["events"]
     }
-    for eid in (opened["id"], reply["id"], edit["id"]):
-        assert any("`unsent`" in clause for clause in handling_by_id[eid])
-    assert not any("`unsent`" in clause for clause in handling_by_id[aside["id"]])
+    assert [
+        eid
+        for eid, clauses in handling_by_id.items()
+        if any("`unsent`" in clause for clause in clauses)
+    ] == [reply["id"], edit["id"]]
 
     # A session that never got those deliveries reads the same work on each message
     # of the thread, an edited message reading what stood at its latest edit.
@@ -2361,6 +2366,80 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     assert "--all" in refused.output
 
 
+def test_a_message_leaves_out_the_answers_already_sent():
+    """The user answered a table's rows and pressed Done, so a comment on it carries no
+    answer. Once they change a row, a comment carries that row alone until they press Done
+    again, and once more if they take that Done back."""
+    page = (
+        '<lf-group id="q" label="Delete these?"><lf-table id="branches" '
+        'answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>'
+        '<tr id="csv" data-answer="Delete"><td>csv-import</td></tr>'
+        '<tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>'
+    )
+    act = {"kind": "action", "widget": "branches"}
+
+    def row(name, answer):
+        detail = {"row": name, "answer": answer}
+        return {**act, "verb": "answer", "detail": detail, "answered": False}
+
+    def done(**answered):
+        detail = {"answered": answered, "changed": [], "left": {}}
+        return {**act, "verb": "done", "detail": detail, "answered": True}
+
+    comment = {"kind": "comment", "text": "Why?", "anchor": {"element": "csv"}}
+    log = model._fold(
+        page,
+        [
+            row("csv", "Keep"),
+            row("pdf", "Keep"),
+            comment,
+            done(csv="Keep", pdf="Keep"),
+            comment,
+            row("csv", "Delete"),
+            comment,
+            done(csv="Delete", pdf="Keep"),
+            comment,
+            {"kind": "undo", "undoes": "e8", "answered": False},
+            comment,
+        ],
+        registry=model.model_layer("table"),
+    ).events
+    assert [
+        [work["id"] for work in event["facts"].get("unsent", [])]
+        for event in log
+        if event["kind"] == "comment"
+    ] == [["e1", "e2"], [], ["e6"], [], ["e6"]]
+
+
+def test_a_launch_leaves_the_other_words_parked_in_fleet_unsent():
+    """Starting one session from Fleet sends that request alone, so a message about Fleet
+    still carries the words the user has parked there."""
+    log = model._fold(
+        '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
+        [
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "park",
+                "detail": {"parked": {"start": "Water the beans"}},
+            },
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "launch",
+                "detail": {
+                    "request": "r1",
+                    "asked": "2026-01-01T00:00:00Z",
+                    "prompt": "Prune the vine",
+                },
+            },
+            {"kind": "comment", "text": "Why?", "anchor": {"element": "fleet"}},
+        ],
+        registry=model.model_layer("ui", "fleet"),
+    ).events
+    assert [work["id"] for work in log[-1]["facts"]["unsent"]] == ["e1"]
+
+
 def test_a_message_carries_unsent_work_a_revision_narrowed():
     """A later version rewriting one option of an unsent pick leaves the rest of it
     unsent, so a message written on that version carries the rest."""
@@ -2539,7 +2618,7 @@ def changed_page(page_dir):
             }
         )
 
-    def move(card, column, rank="m", board="moves"):
+    def move(card, column, rank="q", board="moves"):
         return act(board, "move", {"unit": card, "value": column, "rank": rank})
 
     def deliverable():
@@ -2667,6 +2746,40 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     [handed] = p.frozen(p.deliverable())["batches"]
     assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
+
+
+def test_an_undo_says_what_it_took_back(changed_page):
+    """A session that has compacted, or has just taken the page over, holds no earlier
+    delivery to look the withdrawn id up in."""
+    p = changed_page
+    comment = p.comment()
+    acts = [
+        p.save("Pay by 13 January."),
+        p.act("one", "choose", {"value": ["ship"]}, answered=True),
+        p.post(
+            {
+                "kind": "edit",
+                "message": comment["id"],
+                "base": comment["id"],
+                "text": "Hold it.",
+            }
+        ),
+        p.post({"kind": "comment", "revision": 1, "emoji": "👍"}),
+        p.post({"kind": "comment", "revision": 1, "text": "Halve this."}),
+    ]
+    p.heard()
+    for event in reversed(acts):
+        p.undo(event, **({"answered": False} if "answered" in event else {}))
+    [handed] = p.frozen(p.deliverable())["batches"]
+    told = [event["withdrawn"] for event in handed["events"] if event["kind"] == "undo"]
+    said = ("kind", "text", "emoji", "verb", "detail")
+    assert [{key: was[key] for key in said if key in was} for was in told] == [
+        {"kind": "comment", "text": "Halve this."},
+        {"kind": "comment", "emoji": "👍"},
+        {"kind": "edit", "text": "Hold it."},
+        {"kind": "action", "verb": "choose", "detail": {"value": ["ship"]}},
+        {"kind": "action", "verb": "edit", "detail": {"value": "Pay by 13 January."}},
+    ]
 
 
 def test_a_change_not_sent_goes_once_it_is(changed_page):

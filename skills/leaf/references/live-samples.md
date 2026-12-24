@@ -3,14 +3,14 @@
 A sample shows working widgets, or a whole Leaf page, inside a page or a thread message.
 Choose by what the user should be able to do:
 
-| The user                                                               | Write                                                       |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| only looks at some widgets                                             | `<lf-sample>`: Leaf's widgets inside take no input          |
-| uses some widgets, which record on this page's log but aren't on On Me | `<lf-sample interactive>`                                   |
-| uses a whole Leaf page, comments included, that they can reset         | `<lf-sample>` whose only child is a `template[data-sample]` |
-| uses a page of a fixed height that scrolls inside its frame            | the same with `window`                                      |
+| The user                                                                   | Write                                                       |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| only looks at some widgets                                                 | `<lf-sample>`: Leaf's widgets inside take no input          |
+| uses some widgets, which record on this page's log but aren't in Questions | `<lf-sample interactive>`                                   |
+| uses a whole Leaf page, comments included, that they can reset             | `<lf-sample>` whose only child is a `template[data-sample]` |
+| uses a page of a fixed height that scrolls inside its frame                | the same with `window`                                      |
 
-What the user does in a whole-page sample never reaches this page's log or On Me, and
+What the user does in a whole-page sample never reaches this page's log or Questions, and
 is gone on Reset, reload or a restart of the page's server. It has a comment bar of its
 own at its foot, which is the simplest way to write there. This page's bar looks the
 same, so tell the user that a comment outside the sample is a real one, and that nobody

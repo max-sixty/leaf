@@ -18,12 +18,12 @@
 
    - the thread the user is in, by focus or by a gesture of theirs still in flight
      (`thread.gestured`), draws what its news adds at once, as a chat does, and the seat
-     keeps the control they are on still by scrolling what stands above it up by the
-     growth (readings/user-place.js, `holdUserPlace`). That control is where the user
-     is: a message they stand on stays and the reply box below it moves down by the
-     turn; on the thread itself, as a send leaves them, its reply box stays. Where the
-     page can't scroll by all of the growth, as when it is shorter than its window, the
-     control moves by the rest. Its resolving or reopening waits as in the next case,
+     keeps where they are still (readings/user-place.js, `holdUserPlace`). On the thread
+     itself, as a send leaves them, or on a message, what they read stays and the reply
+     box below it moves down by the turn (the user's choice). In the reply box, or on a
+     thread whose reply box holds a draft they left there, the box stays and what stands
+     above it scrolls up by the growth. Where the page can't scroll by all of it, as when
+     it is shorter than its window, the box moves by the rest. Its resolving or reopening waits as in the next case,
      with whatever arrives with it, since a resolution moves the thread between the
      seat's open threads and its Resolved disclosure, out from under the user;
    - any other thread drawn there keeps drawing what it drew, and says that news waits
@@ -689,7 +689,7 @@ export function keptOpenSummaries(
 /** The places that draw a thread: a card, named by its surface, a widget's seat
  *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
  *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts
- *  drawn of the thread, its messages and reply box, by a primary reader or by On Me's
+ *  drawn of the thread, its messages and reply box, by a primary reader or by Questions'
  *  list (message-part.ts). */
 export const SEAT = "outlet";
 export const FLOATING = "margin";

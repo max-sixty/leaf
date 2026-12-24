@@ -11,9 +11,9 @@ from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
-from leaf.serving.served_state.on_lists import on_lists
 from leaf.serving.served_state.thread import browser_thread
 from leaf.serving.served_state.wire import browser_projection
+from leaf.serving.served_state.work_lists import work_lists
 from leaf.source.reading import SourceReading
 
 
@@ -168,7 +168,7 @@ def browser_state(
                 viewed.thread.projection,
                 undo_reading=undo_reading,
             ),
-            "on_lists": on_lists(workflows, records, threads, reading.within),
+            "work_lists": work_lists(workflows, records, threads, reading.within),
         }
     wire = {
         "basis": {"through_seq": through_seq},

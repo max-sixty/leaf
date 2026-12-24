@@ -724,7 +724,7 @@ diff --git a/README.md b/README.md
     alignment = inline.evaluate(
         """outlet => {
           const reader = outlet.closest('code[data-code]').getBoundingClientRect();
-          const box = outlet.getBoundingClientRect();
+          const box = outlet.firstElementChild.getBoundingClientRect();
           return {left: Math.abs(box.left - reader.left),
                   width: Math.abs(box.width - reader.width)};
         }"""

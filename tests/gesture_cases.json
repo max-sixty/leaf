@@ -41,7 +41,7 @@
       },
       "differs": [
         {
-          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localOnLists`).",
+          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off Tasks at once (`localWorkLists`).",
           "paths": ["work.e1"]
         }
       ]
@@ -63,15 +63,15 @@
       "gesture": { "kind": "reply", "revision": 1, "parent": "e1", "text": "Weekly." },
       "differs": [
         {
-          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`questions.py`), so the question stays on On Me until the log answers (root AGENTS.md, \"Responsiveness\").",
+          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`questions.py`), so the question stays in Questions until the log answers (root AGENTS.md, \"Responsiveness\").",
           "paths": [
             "work.message:e2.answer",
             "work.message:e2.answered",
             "work.message:e2.next_actor",
             "work.message:e2.outcome",
             "work.message:e2.state",
-            "on_lists.on_user.message:e2",
-            "on_lists.done.message:e2"
+            "work_lists.questions.message:e2",
+            "work_lists.done.message:e2"
           ]
         }
       ]
@@ -191,7 +191,7 @@
         },
         {
           "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["work.e1", "on_lists.on_agent.e1"]
+          "paths": ["work.e1", "work_lists.tasks.e1"]
         }
       ]
     },
@@ -218,8 +218,8 @@
       },
       "fails": [
         {
-          "reason": "A widget an own task gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localOnLists`).",
-          "paths": ["on_lists.done.widget:pick"]
+          "reason": "A widget an own task gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localWorkLists`).",
+          "paths": ["work_lists.done.widget:pick"]
         }
       ],
       "differs": [
@@ -229,7 +229,7 @@
         },
         {
           "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["work.e2", "on_lists.on_agent.e2"]
+          "paths": ["work.e2", "work_lists.tasks.e2"]
         }
       ]
     },
@@ -247,8 +247,8 @@
       "gesture": { "kind": "undo", "undoes": "e1", "answered": false },
       "differs": [
         {
-          "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays on On <agent> until the log reads the undo.",
-          "paths": ["work.e1", "on_lists.on_agent.e1"]
+          "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays in Tasks until the log reads the undo.",
+          "paths": ["work.e1", "work_lists.tasks.e1"]
         }
       ]
     },
@@ -280,7 +280,7 @@
         },
         {
           "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["work.e3", "on_lists.on_agent.e3"]
+          "paths": ["work.e3", "work_lists.tasks.e3"]
         }
       ]
     }

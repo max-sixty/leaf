@@ -49,7 +49,10 @@ In order.
 5. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
    state (including the comment box's deferred gesture and resource variables, `unfollow`
    and `waiting`), unscoped registrations, `getService()` lookups, and imperative
-   `atom-read` sites, using derived Atoms where they remove manual state.
+   `atom-read` sites. A read that something drawn or kept depends on becomes a derived
+   Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
+   once, as the user acts, becomes `registry.get` in the service that does the act.
+   Renaming a read without taking out what it kept in step doesn't count.
 6. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there
@@ -70,7 +73,7 @@ The maintainer made these; don't reopen them.
 - Host services are plain-method objects built in `Layer.effect` (yielding
   `AtomRegistry.AtomRegistry` and sibling services once, matching `EditorSessions`,
   `Notifications` and `Errors`), rather than Effect-returning methods per synchronous
-  helper or per-action `Command.Service` wrappers.
+  helper.
 - The root mounts on `<body>`. `<lf-age>` alone keeps a root of its own.
 - A package's thread reader draws in the page's tree, never in its own shadow root.
 - A reload brings everything back exactly, a discarded tab's included (`prepaint.ts`).

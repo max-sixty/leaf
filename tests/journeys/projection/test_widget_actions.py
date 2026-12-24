@@ -4,7 +4,6 @@ import json
 import re
 
 import pytest
-from browser.projection.test_widget_actions import thread_head
 from browser.threads import open_panel_thread
 from interact_support import (
     WIDGET_FIXTURES,
@@ -15,9 +14,30 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import TWO_HOLDER_PAGE
 from render_cases_navigation import painted
-from render_harness import EXAMPLE_PACKAGES, REPLY_HOST_PAGE, open_page, told
+from render_harness import (
+    EXAMPLE_PACKAGES,
+    REPLY_HOST_PAGE,
+    open_page,
+    round_trip,
+    told,
+)
+
+from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def thread_head(page, page_dir, skipping=None):
+    """The head of the page's first thread, or first but `skipping`, in that thread's
+    view in the panel, once every gesture the page sent has been delivered: the words
+    the thread quotes and where they stand."""
+    round_trip(page)
+    thread = next(
+        event["id"]
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "comment" and event["id"] != skipping
+    )
+    return open_panel_thread(page, thread).locator(".lf-thread-quote-head")
 
 
 def test_a_slot_naming_two_holders_retires_under_neither_until_decided(

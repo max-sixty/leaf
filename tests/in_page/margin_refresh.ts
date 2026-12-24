@@ -32,6 +32,9 @@ export async function refreshesRestateNothing(refreshes = 5): Promise<RefreshRea
       "div.lf-ui[data-lf-margin-for]:not(.lf-margin-cluster)",
     ),
   ];
+  // Collected in the callback rather than by `takeRecords` alone: awaiting a frame
+  // passes a microtask checkpoint that delivers records to the callback and empties
+  // the queue a bare `takeRecords` would read.
   const seen: MutationRecord[] = [];
   const observer = new MutationObserver((list) => seen.push(...list));
   for (const root of roots) {
@@ -59,6 +62,8 @@ export async function refreshesRestateNothing(refreshes = 5): Promise<RefreshRea
   try {
     for (let i = 0; i < refreshes; i += 1) {
       window.dispatchEvent(new Event("resize"));
+      // Half of `render` (`scheduleMarginLayout`, `rowsChanged`) runs in a frame
+      // callback that synchronous resizes never reach, so wait two frames per pass.
       await frame();
       await frame();
       seen.push(...observer.takeRecords());

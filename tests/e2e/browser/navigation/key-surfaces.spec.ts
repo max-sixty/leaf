@@ -1,7 +1,7 @@
 /** The surfaces that name keys, the command reference and ARIA, and the passing words
  *  the panel says: every key a surface names is one that works, every key the runtime
  *  binds is named somewhere, news keeps its order, and a page at rest repaints nothing. */
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as NavigationKeySurfaces from "../../../in_page/navigation_key_surfaces.ts";
 import type * as Notices from "../../../in_page/notices.ts";
@@ -12,19 +12,20 @@ import {
   PANEL_THREAD,
   panelField,
   postUserEvent,
+  pageComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import {
   availableCommands,
   openPage,
   panelMenu,
-  panelSettled,
   rendered,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { serveQuestions } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -49,61 +50,6 @@ stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</f
 `,
 );
 
-const QUESTIONS_PAGE = leafPage(
-  "questions",
-  `
-<h1 id="h">What is still open</h1>
-<lf-group id="live-question-decision" label="Where should sessions live?"><h2 id="live-question-decision-h">Where should sessions live?</h2>
-<lf-options id="live-question">
-  <lf-option id="lq-keep" label="Keep the store"><strong>Keep the store</strong> Sessions stay where they are.</lf-option>
-  <lf-option id="lq-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
-</lf-options></lf-group>
-<lf-suggestion id="sug-refill">
-  <lf-old><p id="refill-was">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p id="refill-now">Refill a feeder when its camera says so.</p></lf-new>
-</lf-suggestion>
-<lf-test-tasks id="plan">
-  <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
-  <lf-test-task id="t-baffles" status="review" owner="finch"><strong>Fit squirrel baffles</strong>
-    <lf-group id="t-baffles-decision" label="Are the baffles ready?"><h2 id="t-baffles-decision-h">Are the baffles ready?</h2>
-      <lf-options id="t-baffles-review">
-        <lf-option id="t-baffles-approve" label="Approve"><strong>Approve</strong></lf-option>
-        <lf-option id="t-baffles-revise" label="Request changes"><strong>Request changes</strong></lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-test-task>
-  <lf-test-task id="t-bath" status="blocked"><strong>Heat the bird bath</strong>
-    <lf-group id="t-bath-decision" label="How should the bath proceed?"><h2 id="t-bath-decision-h">How should the bath proceed?</h2>
-      <lf-options id="t-bath-choice">
-        <lf-option id="t-bath-wait" label="Wait for the transformer"><strong>Wait for the transformer</strong></lf-option>
-        <lf-option id="t-bath-skip" label="Leave it unheated"><strong>Leave it unheated</strong></lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-test-task>
-  <lf-test-task id="t-camera" status="active"><strong>Mount the camera</strong></lf-test-task>
-</lf-test-tasks>
-<lf-group id="honored-decision" label="Which gate design?"><h2 id="honored-decision-h">Which gate design?</h2>
-<lf-options id="honored">
-  <lf-option id="hon-tiers" label="Two-tier gates"><strong>Two-tier gates</strong></lf-option>
-  <lf-option id="hon-one" label="One gate"><strong>One gate</strong></lf-option>
-</lf-options></lf-group>
-<section id="retired-decision"><h2>Which cookie policy?</h2>
-<lf-options id="retired" settled>
-  <lf-option id="ret-lax" label="Lax cookie"><strong>Lax cookie</strong></lf-option>
-</lf-options></section>
-<ol id="rail">
-  <li id="m-survey"><small>done</small> <strong>Survey the sites</strong></li>
-  <li id="m-build"><small>active</small> <strong>Build the feeders</strong></li>
-  <li id="m-install"><small>blocked</small> <strong>Install and watch</strong></li>
-</ol>
-<lf-sample id="spec" label="a decision">
-  <lf-options id="spec-opts">
-    <lf-option id="spec-paper" label="Paper maps"><strong>Paper maps</strong></lf-option>
-  </lf-options>
-</lf-sample>
-`,
-);
-
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };
 }
@@ -116,37 +62,6 @@ async function seedComments(baseUrl: string, count: number): Promise<void> {
       text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
     });
   }
-}
-
-async function serveQuestions(serve: ServeFixture, comments: number = 0) {
-  const served = await serve(QUESTIONS_PAGE);
-  await postUserEvent(served.baseUrl, {
-    kind: "action",
-    revision: 1,
-    widget: "honored",
-    verb: "choose",
-    detail: { value: ["hon-tiers"] },
-    answered: true,
-  });
-  await seedComments(served.baseUrl, comments);
-  return served;
-}
-
-async function pageComment(page: Page): Promise<Locator> {
-  const host = page.locator(".lf-floating-panel");
-  if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
-    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
-  }
-  if ((await host.getAttribute("data-lf-rest")) === "mark") {
-    await page.locator("body").press(".");
-    await expect(host).toHaveAttribute("data-lf-rest", "row");
-  }
-  await panelSettled(page, false);
-  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
-  await box.click();
-  await expect(box).toBeFocused();
-  return box;
 }
 
 async function shownCommands(page: Page) {
@@ -285,7 +200,8 @@ test("a coarse pointer keeps useful status without keyboard hints", async ({
   browser,
   serve,
 }) => {
-  const served = await serveQuestions(serve, 2);
+  const served = await serveQuestions(serve);
+  await seedComments(served.baseUrl, 2);
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

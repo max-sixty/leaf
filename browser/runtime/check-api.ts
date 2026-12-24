@@ -134,7 +134,7 @@ export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
-  blocksOnScreen,
+  sectionsInView,
   capturePlace,
   placeNode,
   restorePlace,

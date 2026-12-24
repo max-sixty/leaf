@@ -4,6 +4,7 @@
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
 import { Context } from "/vendor/effect-ui.js";
+import { createStateAtom } from "../base/state-atom.js";
 import type { InventoryRow } from "../features/annotation-inventory.js";
 import type { BoxPlacement } from "./composing/box.js";
 
@@ -55,6 +56,7 @@ export const Margin = Context.Reference<MarginService>("leaf/Margin", {
       place: nothing,
       frame: () => null,
       ready: () => false,
+      placed: createStateAtom<string | null>(null),
       restart: nothing,
       clear: nothing,
       letGo: nothing,

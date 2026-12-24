@@ -98,13 +98,14 @@ const lineStart = (data: Uint8Array, skipLines: number): number => {
 };
 
 /**
- * Parse events from raw log bytes keeping private session `context`, numbering
- * each event by its 1-based line (`before + i + 1`). Splits strictly on LF
- * (`0x0a`), decodes UTF-8 fatally per line so torn multi-byte sequences or
- * torn JSON fragments are skipped without breaking surrounding `seq`s, and
- * preserves unrecognized event kinds and extra fields.
+ * Parse events from raw log bytes as application readings consume them:
+ * strips private session `context`, numbers each event by its 1-based line
+ * (`before + i + 1`), splits strictly on LF (`0x0a`), decodes UTF-8 fatally
+ * per line so torn multi-byte sequences or torn JSON fragments are skipped
+ * without breaking surrounding `seq`s, and preserves unrecognized event kinds
+ * and extra fields.
  */
-export const storedEvents = (
+export const parseEvents = (
   data: Uint8Array,
   before = 0,
 ): ReadonlyArray<EventRecord> => {
@@ -120,21 +121,15 @@ export const storedEvents = (
       continue;
     }
     if (!Predicate.isObject(parsed)) continue;
-    events.push({ ...parsed, seq: before + i + 1 });
+    if ("context" in parsed) {
+      const { context: _context, ...rest } = parsed;
+      events.push({ ...rest, seq: before + i + 1 });
+    } else {
+      events.push({ ...parsed, seq: before + i + 1 });
+    }
   }
   return events;
 };
-
-/**
- * Parse events as application readings consume them (`storedEvents` with
- * private `context` stripped), preserving unknown event kinds and fields.
- */
-export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
-  storedEvents(data, before).map((event) => {
-    if (!("context" in event)) return event;
-    const { context: _context, ...rest } = event;
-    return rest as EventRecord;
-  });
 
 export interface TailState {
   readonly inode: bigint | undefined;

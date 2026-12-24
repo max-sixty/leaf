@@ -20,21 +20,15 @@ describe("storage/files", () => {
     assert.strictEqual(recordName("events.jsonl"), "events.jsonl");
   });
 
-  it.live(
-    "discovers pluginRoot and launcher upward from arbitrary nested directories",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const bin = yield* launcher();
-        assert.isTrue(yield* fs.exists(bin));
-        assert.strictEqual(bin, pathService.join(root, "bin", "leaf"));
-
-        // Simulates a single-file bundle placed in a nested directory under the plugin root.
-        const nested = pathService.join(root, "server", "commands");
-        assert.strictEqual(yield* pluginRoot(nested), root);
-      }).pipe(Effect.provide(BunServices.layer)),
+  it.live("discovers pluginRoot and launcher upward from the runtime location", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* pluginRoot();
+      const bin = yield* launcher();
+      assert.isTrue(yield* fs.exists(bin));
+      assert.strictEqual(bin, pathService.join(root, "bin", "leaf"));
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -67,6 +61,13 @@ describe("storage/files", () => {
           yield* resolvePageDir(pathService.join(pageDir, "index.html")),
           canonical,
         );
+
+        // Passing a file (such as events.jsonl) instead of a page directory is refused cleanly, not BadResource.
+        const fileErr = yield* Effect.flip(
+          resolvePageDir(pathService.join(pageDir, EVENTS_FILE)),
+        );
+        assert.instanceOf(fileErr, RefusedError);
+        assert.include(fileErr.reason, "no page at");
 
         // Symlink to the page directory itself is allowed.
         const pageLink = pathService.join(dir, "linked-page");

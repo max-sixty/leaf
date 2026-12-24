@@ -45,25 +45,21 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Locate the installed Leaf plugin root by walking upward from `startDir`
- * until `bin/leaf` or `.codex-plugin/plugin.json` is found, so both source
- * runs and single-file bundles resolve it without assuming directory depth.
+ * Locate the installed Leaf plugin root by walking upward until `bin/leaf` is
+ * found, so both source runs and single-file bundles resolve it without
+ * assuming directory depth.
  */
-export const pluginRoot = Effect.fn("files.pluginRoot")(function* (
-  startDir: string = import.meta.dirname,
-): Effect.fn.Return<
+export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const startDir = import.meta.dirname;
   let dir = pathService.resolve(startDir);
   while (true) {
-    if (
-      (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) ||
-      (yield* fs.exists(pathService.join(dir, ".codex-plugin", "plugin.json")))
-    ) {
+    if (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) {
       return dir;
     }
     const parent = pathService.dirname(dir);
@@ -81,17 +77,18 @@ export const pluginRoot = Effect.fn("files.pluginRoot")(function* (
 });
 
 /** Path to this Leaf install's `bin/leaf` launcher. */
-export const launcher = Effect.fn("files.launcher")(function* (
-  startDir?: string,
-): Effect.fn.Return<
+export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const root = yield* pluginRoot(startDir);
+  const root = yield* pluginRoot();
   const pathService = yield* Path.Path;
   return pathService.join(root, "bin", "leaf");
 });
+
+const isAbsentError = (err: PlatformError.PlatformError): boolean =>
+  err.reason._tag === "NotFound" || err.reason._tag === "BadResource";
 
 const statIfExists = Effect.fnUntraced(function* (
   targetPath: string,
@@ -101,12 +98,9 @@ const statIfExists = Effect.fnUntraced(function* (
   FileSystem.FileSystem
 > {
   const fs = yield* FileSystem.FileSystem;
-  return yield* fs.stat(targetPath).pipe(
-    Effect.catchIf(
-      (err) => err.reason._tag === "NotFound",
-      () => Effect.undefined,
-    ),
-  );
+  return yield* fs
+    .stat(targetPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
 });
 
 /**
@@ -127,12 +121,9 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   let ancestor = pathService.resolve(targetPath);
 
   while (true) {
-    const resolved = yield* fs.realPath(ancestor).pipe(
-      Effect.catchIf(
-        (err) => err.reason._tag === "NotFound",
-        () => Effect.undefined,
-      ),
-    );
+    const resolved = yield* fs
+      .realPath(ancestor)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
     if (resolved !== undefined) {
       return tail.length === 0
         ? resolved
@@ -162,12 +153,9 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const entries = yield* fs.readDirectoryEntries(pageDir).pipe(
-    Effect.catchIf(
-      (err) => err.reason._tag === "NotFound",
-      () => Effect.succeed([] as const),
-    ),
-  );
+  const entries = yield* fs
+    .readDirectoryEntries(pageDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
   for (const entry of entries) {
     if (entry.type === "SymbolicLink" && PAGE_WRITTEN.has(recordName(entry.name))) {
       return pathService.join(pageDir, entry.name);

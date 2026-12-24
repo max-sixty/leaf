@@ -11,13 +11,7 @@ import {
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
-import {
-  detectStderrApart,
-  findingToJson,
-  RefusedError,
-  STDERR_APART_ENV,
-  toRefusalJson,
-} from "./refusals";
+import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
   FileSystem.layerNoop({}),
@@ -42,19 +36,7 @@ const CliEnvLayer = Layer.mergeAll(
 
 const requireInitializedPage = (page: string) =>
   page === "broken"
-    ? Effect.fail(
-        new RefusedError({
-          reason: "page is not initialized",
-          findings: [
-            {
-              code: "not-initialized",
-              severity: "error",
-              values: { page },
-              text: "page is not initialized",
-            },
-          ],
-        }),
-      )
+    ? Effect.fail(new RefusedError({ reason: "page is not initialized" }))
     : Effect.succeed(page);
 
 const makeTestCli = (stdoutLines: Array<string>) => {
@@ -235,20 +217,16 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
   );
 
   it.effect(
-    "renders domain RefusedError on stdout for normal commands and stderr for printsItself commands (omitting finding text)",
+    "renders domain RefusedError on stdout for normal commands and stderr for printsItself commands",
     () =>
       Effect.gen(function* () {
-        const expectedFindings = [
-          { code: "not-initialized", severity: "error", values: { page: "broken" } },
-        ];
-
         const stateRun = yield* runCli(["page", "state", "broken"]);
         assert.strictEqual(stateRun.result.exitCode, 1);
         assert.strictEqual(stateRun.stdout.length, 1);
         assert.strictEqual(stateRun.stderr.length, 0);
         const stateParsed = JSON.parse(stateRun.stdout[0]!) as Record<string, unknown>;
         assert.strictEqual(stateParsed.error, "page is not initialized");
-        assert.deepStrictEqual(stateParsed.findings, expectedFindings);
+        assert.deepStrictEqual(stateParsed.findings, []);
 
         // Same shared helper called from a printsItself subcommand routes refusal to stderr.
         const eventsRun = yield* runCli(["page", "events", "broken"]);
@@ -260,7 +238,7 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
           unknown
         >;
         assert.strictEqual(eventsParsed.error, "page is not initialized");
-        assert.deepStrictEqual(eventsParsed.findings, expectedFindings);
+        assert.deepStrictEqual(eventsParsed.findings, []);
 
         // Usage error on a printsItself subcommand also routes to stderr via HelpDoc.annotations.
         const eventsUsage = yield* runCli(["page", "events", "--bogus"]);
@@ -274,35 +252,6 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         assert.include(usageParsed.error as string, "--bogus");
       }),
   );
-
-  it("serializes FindingRecord fields canonically with and without text", () => {
-    const finding = {
-      code: "unknown-kind",
-      severity: "error" as const,
-      at: "<div id=x>",
-      widths: [320, 900] as const,
-      samples: ["s1", null] as const,
-      values: { kind: "bogus" },
-      text: "unknown event kind",
-    };
-    assert.deepStrictEqual(findingToJson(finding), finding);
-    assert.deepStrictEqual(
-      toRefusalJson(new RefusedError({ reason: "bad event", findings: [finding] })),
-      {
-        error: "bad event",
-        findings: [
-          {
-            code: "unknown-kind",
-            severity: "error",
-            at: "<div id=x>",
-            widths: [320, 900],
-            samples: ["s1", null],
-            values: { kind: "bogus" },
-          },
-        ],
-      },
-    );
-  });
 
   it.effect(
     "detectStderrApart honors LEAF_STDERR_APART relay and falls back to stdout/stderr fstat",

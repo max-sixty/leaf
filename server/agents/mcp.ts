@@ -90,7 +90,7 @@ export class McpConfig extends Context.Service<
     McpConfig,
     Effect.gen(function* () {
       return McpConfig.of({
-        launcher: yield* launcher(import.meta.dirname),
+        launcher: yield* launcher(),
         deadline: Duration.seconds(
           manifest.mcpServers.leaf.tool_timeout_sec - DEADLINE_MARGIN_SECONDS,
         ),

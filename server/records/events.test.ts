@@ -8,7 +8,6 @@ import {
   LogGoneError,
   parseEvents,
   readTail,
-  storedEvents,
 } from "./events";
 
 const encoder = new TextEncoder();
@@ -32,7 +31,7 @@ describe("records/events", () => {
     assert.deepStrictEqual(JSON.parse(line), raw);
   });
 
-  it("parses stored vs application events, preserves unknown kinds/fields, and tolerates torn JSON and torn UTF-8", () => {
+  it("parses events stripping private context, preserves unknown kinds/fields, and tolerates torn JSON and torn UTF-8", () => {
     const good1 = encoder.encode(
       `${JSON.stringify({
         id: "e1",
@@ -75,25 +74,17 @@ describe("records/events", () => {
       offset += part.byteLength;
     }
 
-    const stored = storedEvents(combined);
-    assert.strictEqual(stored.length, 2);
-    assert.strictEqual(stored[0]!.seq, 1);
-    assert.deepStrictEqual(stored[0]!.context, { harness: "claude-code", turn: "t1" });
-    assert.strictEqual(stored[0]!.text, "hello \u2028 world");
-    assert.deepStrictEqual(stored[0]!.extra_field, { nested: [1, 2] });
-    // Torn/array lines at seq 2..4 are skipped, preserving seq 5 for the fifth physical line.
-    assert.strictEqual(stored[1]!.seq, 5);
-    assert.strictEqual(stored[1]!.kind, "future-kernel-kind");
-    assert.deepStrictEqual(stored[1]!.payload, { version: 99 });
-
-    // parseEvents strips context while preserving everything else.
+    // parseEvents strips context while preserving everything else and surrounding seqs.
     const parsed = parseEvents(combined);
     assert.strictEqual(parsed.length, 2);
     assert.isFalse("context" in parsed[0]!);
     assert.strictEqual(parsed[0]!.seq, 1);
+    assert.strictEqual(parsed[0]!.text, "hello \u2028 world");
     assert.deepStrictEqual(parsed[0]!.extra_field, { nested: [1, 2] });
+    // Torn/array lines at seq 2..4 are skipped, preserving seq 5 for the fifth physical line.
     assert.strictEqual(parsed[1]!.seq, 5);
     assert.strictEqual(parsed[1]!.kind, "future-kernel-kind");
+    assert.deepStrictEqual(parsed[1]!.payload, { version: 99 });
   });
 
   it("advances Tail incrementally, defers partial lines, skips --after, and detects replacement or truncation", () => {

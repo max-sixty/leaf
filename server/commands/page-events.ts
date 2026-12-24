@@ -54,18 +54,13 @@ const followEvents = Effect.fn("pageEvents.followEvents")(function* (
     Effect.gen(function* () {
       const ready = yield* Deferred.make<void>();
       const watchStream = fs
-        .watch(pageDir, {
+        .watch(logPath, {
           onReady: () => {
             Deferred.doneUnsafe(ready, Exit.void);
           },
         })
         .pipe(
-          Stream.filter(
-            (event) =>
-              event.path === pageDir ||
-              pathService.basename(event.path) === EVENTS_FILE,
-          ),
-          Stream.catch(() =>
+          Stream.catchCause(() =>
             Stream.fromEffect(Deferred.succeed(ready, undefined)).pipe(Stream.drain),
           ),
         );

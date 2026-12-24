@@ -3,7 +3,7 @@
  *
  * Nothing builds them at install time, so they are tracked. The files under
  * `browser/vendor/` and each package's own `vendor/` are page payload:
- * `page init` copies them into a page directory and a user's browser runs them. A
+ * the serving Leaf serves them to a page and a user's browser runs them. A
  * vendored library is payload of the package whose widget draws with it, not of the
  * layer: Pele and Pierre reach a page only when it selects `diagram` or `diff`.
  *

@@ -91,6 +91,9 @@
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
       ],
+      "/vendor/html-purify.esm.js": [
+        "../../build/entries/html-purify/entry.mjs"
+      ],
       "/vendor/plot.esm.js": [
         "../../build/entries/plot/entry.mjs"
       ],

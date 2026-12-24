@@ -135,7 +135,7 @@ rest in the tab.
 | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
 | A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb)`                                |
+| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
 | Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
@@ -213,6 +213,11 @@ WidgetField(h, {
   },
 })
 ```
+
+Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
+own: pass the same `unit`, the value the action's `detail` will name, to `WidgetField`'s
+props and as the third argument of every `draft`. Without it, every row shows the same
+words. Leave it out only of a field whose words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. Undo puts them back too where the verb declares

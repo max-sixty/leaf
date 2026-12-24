@@ -1,8 +1,15 @@
 /* Threads and its drafts, as the floating panel lists them (threads-list.ts): the rows it
    draws, the rows it holds still while news arrives, behind a notice that says what
    joined, until a press releases them (`settle`), and what a press of a draft does. */
-import { putAwayThen } from "./panel-nav.js";
-import { panelAtom, panelNow, panelShows, toggleUnfolded } from "./panel-state.js";
+import { closePanel, openPanel, putAwayThen } from "./panel-nav.js";
+import { inPanel, panelNodes, shownView } from "./panel-nodes.js";
+import {
+  closeThreadsSearch,
+  panelAtom,
+  panelNow,
+  panelShows,
+  toggleUnfolded,
+} from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -13,6 +20,10 @@ import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
+import {
+  registerListedDraftDestination,
+  type EditorDestination,
+} from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
 import {
@@ -368,5 +379,39 @@ export function createThreads(
       leavePageModes();
       void resumeDraft(context);
     });
-  return { list, notice, settle, resume };
+
+  // Destination for listed drafts that have no box on the page (orphaned reply/rewrite,
+  // displaced widget, or saved page comment): opens Threads with search cleared and held
+  // drafts settled so `showDraft` focuses the row without moving or mutating its words.
+  const bind = (read: AtomRead) =>
+    registerListedDraftDestination((context): EditorDestination | null => {
+      const host = panelNodes()?.host;
+      if (!host || !read(draftsAtom).some((draft) => draft.context === context))
+        return null;
+      const row = () =>
+        panelShows("threads")
+          ? (shownView()?.querySelector<HTMLElement>(
+              `[data-lf-draft="${CSS.escape(context)}"]`,
+            ) ?? null)
+          : null;
+      let opening: Promise<boolean> | null = null;
+      return {
+        where: row() ?? host,
+        input: () => null,
+        frame: row,
+        close: () => {
+          if (panelShows("threads") && !inPanel()) closePanel();
+        },
+        open: () => {
+          Atom.batch(() => {
+            closeThreadsSearch();
+            settle(false);
+            opening = openPanel({ view: "threads" }, { reopen: true, focus: false });
+          });
+        },
+        present: () => opening,
+      };
+    });
+
+  return { list, notice, settle, resume, bind };
 }

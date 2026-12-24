@@ -486,9 +486,15 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const finding = yield* FiberHandle.make<void>();
       const stepping = yield* FiberHandle.make<void>();
       const showing = yield* FiberHandle.make<void>();
-      const runFinding = unhandledRunner(yield* FiberHandle.runtime(finding)());
-      const runStep = unhandledRunner(yield* FiberHandle.runtime(stepping)());
-      const runShowing = unhandledRunner(yield* FiberHandle.runtime(showing)());
+      const runFinding = yield* FiberHandle.runtime(finding)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runStep = yield* FiberHandle.runtime(stepping)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runShowing = yield* FiberHandle.runtime(showing)<never>().pipe(
+        Effect.map(unhandledRunner),
+      );
       // The last match chosen, which `n` goes on from even after a later search was
       // canceled.
       let accepted: Readonly<{ query: string; index: number }> | null = null;

@@ -269,18 +269,20 @@ export class SelectMode extends Context.Service                               ()
         }),
       };
 
+      const resume = () => {
+        releaseFocus();
+        hints.invalidate();
+        say.announce((get) => `Select mode. ${keysSaid(get)}`);
+      };
+
       return SelectMode.of({
         open: () => {
           if (!anchoringIsReady(readAtom)) return;
           const under = pageModeStands(readAtom, "select-mode");
           modes.enter(mode);
-          if (under) hints.invalidate();
+          if (under) resume();
         },
-        resume: () => {
-          releaseFocus();
-          hints.invalidate();
-          say.announce((get) => `Select mode. ${keysSaid(get)}`);
-        },
+        resume,
         back: () => {
           modes.leave("select-mode", { back: true });
           say.announce("Select mode closed.");

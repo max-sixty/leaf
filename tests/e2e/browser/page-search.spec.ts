@@ -42,6 +42,15 @@ const holdSlices = (page: Page) =>
     };
   });
 const release = (page: Page) => page.evaluate(() => window.__release());
+/** Runs one held slice a poll until the search lands: the count draws a microtask after the
+ *  slice that moves it. */
+const runUntilLanded = (page: Page) =>
+  page.waitForFunction(() => {
+    if (/ of /.test(document.querySelector(".lf-page-search-status")!.textContent))
+      return true;
+    window.__held.shift()?.();
+    return false;
+  });
 
 /** The words each search mark covers, and the paragraph of the one the user stands on. */
 const marks = (page: Page) =>
@@ -131,12 +140,7 @@ test("a newer press replaces a step that waits, and typing ends it", async ({
   await holdSlices(page);
   await field.fill("needle");
   const status = page.locator(".lf-page-search-status");
-  await page.waitForFunction(() => {
-    if (/ of /.test(document.querySelector(".lf-page-search-status")!.textContent))
-      return true;
-    window.__held.shift()?.();
-    return false;
-  });
+  await runUntilLanded(page);
   await page.keyboard.press("Shift+Tab");
   await expect(status).toHaveText("…");
   await page.keyboard.press("Tab");
@@ -156,9 +160,7 @@ test("a step ends as the user scrolls instead", async ({ page, serve }) => {
   const { field, status } = await searching(page, (await serve(NOTES)).url);
   await holdSlices(page);
   await field.fill("the needle");
-  await page.waitForFunction(() => window.__held.length > 0);
-  await page.evaluate(() => window.__held.shift()!());
-  await page.evaluate(() => window.__held.shift()?.());
+  await runUntilLanded(page);
   await expect(status).toHaveText("1 of 1");
   await page.keyboard.press("Shift+Tab");
   await expect(status).toHaveText("…");

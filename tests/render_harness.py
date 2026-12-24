@@ -3767,6 +3767,20 @@ def preview_text(target):
     return "".join(preview_parts(target))
 
 
+def wheel_to(page, selector, top):
+    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
+    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
+    node = page.locator(selector)
+    page.mouse.wheel(
+        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
+    )
+    page.wait_for_function(
+        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
+        arg=[node.element_handle(), top],
+    )
+    scroll_settled(page)
+
+
 def resized(page, width, height):
     """Resize and wait for the page's listeners and rendering update.
 

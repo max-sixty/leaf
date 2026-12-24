@@ -408,19 +408,22 @@ lf-option[selected] > [part~="key"] {
     color: Canvas;
   }
 }
-/* Paper has no mark, and the pick is part of the document. Its check takes the end the
- * recommendation leaves free: after a case, and before a name alone. */
+/* Paper has no mark, and the pick is part of the document, so a check leads the name. A
+ * case with no `strong` to name it takes the check after its words, since its first line
+ * can hold the recommendation. */
 @media print {
   lf-option > [part~="mark"] {
     display: none;
   }
   lf-option[selected]:not([label])::before,
-  lf-option[label][selected]::after {
+  lf-option[label][selected] > strong:first-of-type::before,
+  lf-option[label][selected]:not(:has(> strong))::after {
     content: "✓";
     color: var(--lf-ink);
     font-weight: 600;
   }
-  lf-option[selected]:not([label])::before {
+  lf-option[selected]:not([label])::before,
+  lf-option[label][selected] > strong:first-of-type::before {
     float: inline-start;
     margin-inline-end: 0.4em;
   }

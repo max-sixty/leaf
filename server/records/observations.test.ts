@@ -24,7 +24,7 @@ const clientRow = (
   sequence: number,
   type = "keydown",
   extra: Record<string, unknown> = {},
-): Record<string, unknown> => ({
+) => ({
   ts,
   source: "client",
   tab,

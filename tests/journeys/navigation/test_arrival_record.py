@@ -13,7 +13,6 @@ from browser.navigation.test_arrival_record import (
     release,
     revise,
 )
-from browser.startup.test_readiness import answer_as_another_runtime
 from in_page import navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -31,6 +30,7 @@ from render_harness import (
     write,
 )
 
+from journeys.startup.test_readiness import answer_as_another_runtime
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.in_page import threads_in_panel

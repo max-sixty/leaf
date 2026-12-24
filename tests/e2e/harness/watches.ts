@@ -311,6 +311,29 @@ export async function consumeBrowserErrors(
   return errors;
 }
 
+/** Consume zero or more already-recorded problems on `page` matching `expected` without
+ *  waiting. Rejects any unexpected problem just like `consumeBrowserErrors`. */
+export function drainBrowserErrors(
+  page: Page,
+  ...expected: readonly ExpectedProblem[]
+): BrowserProblem[] {
+  if (!expected.length) {
+    throw new Error("expected browser problems cannot be empty");
+  }
+  const matchers = matchersForEngine(page, expected);
+  const state = stateOf(page);
+  const errors = state.errors.splice(0);
+  const ok = errors.every((error) =>
+    matchers.some((matcher) => isProblem(error, matcher)),
+  );
+  if (!ok) {
+    throw new Error(
+      `unexpected browser errors:\n${errors.map(formatProblem).join("\n")}`,
+    );
+  }
+  return errors;
+}
+
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
 export async function confirmingResizeNotices(
   page: Page,

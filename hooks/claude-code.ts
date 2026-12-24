@@ -331,7 +331,7 @@ async function sessionOf($: EngineInterface) {
       initialized = undefined;
       pause(
         $,
-        "Leaf runs on macOS and Linux, and native Windows can't run it. You could try Claude Code and Leaf inside WSL 2, which is untested.",
+        "Leaf runs on macOS and Linux, and native Windows can't run it. Run Claude Code and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install",
       );
       return;
     }
@@ -489,8 +489,11 @@ async function deliver(
   return handed.length ? [...carried, ...handed] : undefined;
 }
 
-// The command that opens its first argument in this machine's browser.
-const OPENER = '[ "$(uname)" = Darwin ] && exec open "$1"; exec xdg-open "$1"';
+// The command that opens its first argument in this machine's browser: in WSL, Windows's.
+const OPENER = `
+[ -n "$WSL_DISTRO_NAME" ] && exec rundll32.exe url.dll,FileProtocolHandler "$1"
+[ "$(uname)" = Darwin ] && exec open "$1"
+exec xdg-open "$1"`;
 
 /** What a line's button does: open the page here, or over SSH copy its link to
  * the clipboard of the surface pressed on. */

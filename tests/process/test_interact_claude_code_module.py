@@ -250,25 +250,28 @@ def test_leaves_own_rows_in_the_conversation_stay_quiet(spawn, sessionless):
     driven.quit()
 
 
-@pytest.mark.parametrize("ssh", [False, True], ids=["local", "ssh"])
+@pytest.mark.parametrize("where", ["local", "wsl", "ssh"])
 def test_the_band_opens_a_page_from_the_keyboard(
-    page_dir, monkeypatch, spawn, sessionless, tmp_path, ssh
+    page_dir, monkeypatch, spawn, sessionless, tmp_path, where
 ):
     """In the terminal each line of the band ends with a button, the first focused
     as the band takes the keyboard. On the user's own machine it opens the page in
-    the browser. Over SSH a browser started here would open on the wrong machine,
+    the browser, which in WSL is Windows's. Over SSH a browser started here would open on the wrong machine,
     so it copies the link to the user's clipboard instead, and says so."""
     opened = tmp_path / "opened"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    # Whichever opener the platform runs records the address it was given.
-    for opener in ["open", "xdg-open"]:
+    # Whichever opener the platform runs records the address it was given, its last word.
+    for opener in ["rundll32.exe"] if where == "wsl" else ["open", "xdg-open"]:
         stub = bin_dir / opener
-        stub.write_text(f'#!/bin/sh\nprintf %s "$1" > {opened}\n')
+        stub.write_text(f'#!/bin/sh\nfor last; do :; done\nprintf %s "$last" > {opened}\n')
         stub.chmod(0o755)
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    ssh = where == "ssh"
     if ssh:
         env["SSH_CONNECTION"] = "192.0.2.1 50000 192.0.2.2 22"
+    if where == "wsl":
+        env["WSL_DISTRO_NAME"] = "Ubuntu"
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]

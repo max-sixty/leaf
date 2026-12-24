@@ -42,7 +42,8 @@ Give each one a machine or a worktree of its own (`notes/cloud-machine.md`), sin
 several `claude` sessions and browsers. The brief points at the references and adds only
 what differs:
 
-- **The Leaf commit** to use.
+- **The Leaf commit** to use, except that a first session installs `main` from GitHub, as
+  the README says.
 - **Already known**: open issues, pull requests on the way, earlier rounds' faults, and
   behavior the maintainer has decided. Without this list an agent spends its time finding
   them again, and a cloud machine can't look pull requests up.
@@ -64,7 +65,7 @@ Then weigh each fault by what it cost the person and how often a real one would 
 Where the agent on the page puts a matter right once the person says so, that usually
 needs no new code.
 
-Fix a fault's cause, or hand it to whoever is working in that area with the branch and the
-steps that repeat it. Send each of them one list when the round ends, worst first: what
-the person saw, how often in how many tries, whether it is new, and its cause. Say as
-well what held up, since that is what a release rests on.
+Fix a fault's cause, or hand it to whoever is working in that area. Give each such owner
+one list when the round ends, worst first: what the person saw, how often in how many
+tries, its cause, and the branch that holds the steps. Report to the user what the round
+found, where each fix stands, and what held up, since that is what a release rests on.

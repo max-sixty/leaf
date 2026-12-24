@@ -2,9 +2,9 @@
 
 ## Get ready
 
-Check out the commit your brief names in a detached worktree, and run `uv run --frozen
-leaf-dev setup` there. Leaf, its tools and the browsers all run from that copy. Your own
-branch holds only what you push.
+Check out the commit your brief names, or `origin/main`, in a detached worktree, and run
+`uv run --frozen leaf-dev setup` there. The browsers run from that copy, and so does Leaf
+unless your reference installs it another way. Your own branch holds only what you push.
 
 Start each `claude` in `tmux`, from a folder outside every Leaf checkout, so that it
 doesn't load the instructions for developing Leaf. `notes/cloud-machine.md` says how to

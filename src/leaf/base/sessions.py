@@ -37,7 +37,6 @@ from __future__ import annotations
 import fcntl
 import os
 import secrets
-import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path

@@ -31,7 +31,6 @@ from interact_support import (
     available_loopback_port,
     claim_page,
     continued,
-    declare_work,
     delivered,
     delivered_ref,
     drop_claim,
@@ -60,7 +59,6 @@ from interact_support import (
     working,
     yaml_document,
 )
-from interact_support import declare as declare_status
 from model_folds import leaf_page
 
 from leaf.agents import codex as codex_model

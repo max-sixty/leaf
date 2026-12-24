@@ -660,7 +660,7 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
     assert "preset Open sets gap to wide, which it can't hold\n" in words
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
-        source[: source.index("  <lf-playground-preset")]
+        source[: source.index("  <button id=")]
         + source[source.index('<label id="gap">') :]
     )
     errors = check(1, nameless.replace(' name="gap"', ""))

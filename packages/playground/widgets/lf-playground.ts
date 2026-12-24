@@ -658,8 +658,14 @@ function check(host: HTMLElement) {
     `button[commandfor="${CSS.escape(host.id)}"][command="--set"]`,
   )) {
     const label = preset.textContent?.trim();
+    // A comment on it would land on the box around it.
+    if (!preset.id)
+      console.warn(
+        `preset ${label} of <lf-playground id="${host.id}"> has no id; give it one, so that the user can comment on it.`,
+      );
     const settings = settingsOf(preset.value, known);
-    for (const [name, given] of new URLSearchParams(preset.value))
+    const data = new URLSearchParams(preset.value);
+    for (const [name, given] of data)
       if (!fields.has(name)) wrong(`preset ${label} names no field ${name}`);
       else if (
         given &&
@@ -677,7 +683,13 @@ function check(host: HTMLElement) {
             validity.rangeOverflow || validity.rangeUnderflow || validity.stepMismatch,
         )
       )
-        wrong(`preset ${label} sets ${name} to ${words(value)}, which it can't hold`);
+        wrong(
+          `preset ${label} sets ${name} to ${data.getAll(name).join(" ")}, which it can't hold${
+            typeof value === "number" && Number.isFinite(value)
+              ? `; its min, max and step make that ${words(read(own))}`
+              : ""
+          }`,
+        );
     }
   }
   const nameless = ownIn<Control>(host, "input, select, textarea").filter(

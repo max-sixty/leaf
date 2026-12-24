@@ -179,7 +179,7 @@ _POST_ACTION = """() => {
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, a preset, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -354,9 +354,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   <lf-group id="preset-pg-group" label="Pick a preset">
     <lf-playground id="preset-pg" controls="top">
       <form id="preset-aside">
-      <lf-playground-preset id="preset-base" label="Base">
-        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
-      </lf-playground-preset>
+      <button id="preset-base" commandfor="preset-pg" command="--set" value="scale=1">Base</button>
       <button id="preset-tall" commandfor="preset-pg" command="--set" value="scale=3">Tall</button>
 
         <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
@@ -653,7 +651,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
         "<fieldset> in <form id=shifting-aside>",
-        "<lf-playground-preset id=preset-tall>",
+        "<button id=preset-tall>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -671,7 +669,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<lf-playground-preset id=preset-tall>"]
+    preset_shift = by_form["<button id=preset-tall>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55

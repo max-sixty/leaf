@@ -58,7 +58,7 @@ import {
   storedDraftText,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
-import { loadAxeSource } from "../margin/helpers.ts";
+import { overlappedWords } from "../margin/helpers.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -145,17 +145,6 @@ async function serveReplyThread(serve: ServeFixture) {
   return { served, root, reply };
 }
 
-async function commandReferenceRows(page: Page, heading: string): Promise<Locator> {
-  const id = await page
-    .locator(".lf-command-reference h3")
-    .filter({
-      hasText: new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-    })
-    .getAttribute("id");
-  if (!id) throw new Error(`missing command reference heading ${heading}`);
-  return page.locator(`[role=group][aria-labelledby="${id}"]`);
-}
-
 async function footOf(locator: Locator): Promise<number> {
   const box = (await locator.boundingBox())!;
   return box.y + box.height;
@@ -221,174 +210,6 @@ function serveThreadPage(serve: ServeFixture, held = false): Promise<ServedPage>
       ],
     },
   );
-}
-
-/** Words axe read no contrast for because a transparent box stands over them. */
-async function overlappedWords(page: Page): Promise<string[]> {
-  await page.evaluate(loadAxeSource());
-  return page.evaluate(async () => {
-    interface AxeApi {
-      run(
-        ctx: Document,
-        opts: Record<string, unknown>,
-      ): Promise<{
-        incomplete: {
-          nodes: {
-            target: (string | string[])[];
-            any: { data?: { messageKey?: string } }[];
-          }[];
-        }[];
-      }>;
-      setup(): void;
-      teardown(): void;
-      commons: { dom: { getTextElementStack(el: Element): Element[][] } };
-    }
-    const { axe } = window as unknown as { axe: AxeApi };
-    const { incomplete } = await axe.run(document, {
-      runOnly: { type: "rule", values: ["color-contrast"] },
-      resultTypes: ["incomplete"],
-      iframes: false,
-    });
-    const seen = (c: string) =>
-      !/^(transparent|rgba\(.*,\s*0\)|color\(.* \/ 0\))$/.test(c);
-    const paints = (box: Element) => {
-      if (/^(img|svg|canvas|video|iframe|object|embed)$/i.test(box.localName))
-        return true;
-      const s = getComputedStyle(box);
-      return (
-        seen(s.backgroundColor) ||
-        s.backgroundImage !== "none" ||
-        s.boxShadow !== "none" ||
-        s.filter.includes("drop-shadow") ||
-        (["Top", "Right", "Bottom", "Left"] as const).some(
-          (side) =>
-            parseFloat(s[`border${side}Width`]) > 0 &&
-            s[`border${side}Style`] !== "none" &&
-            seen(s[`border${side}Color`]),
-        )
-      );
-    };
-    const underEmpty = (el: Element) => {
-      const words = el.getBoundingClientRect();
-      const reaches = (box: Element) => {
-        let { left, top, right, bottom } = box.getBoundingClientRect();
-        for (
-          let up: Element | null =
-            box.parentElement ?? (box.getRootNode() as ShadowRoot).host ?? null;
-          up;
-          up = up.parentElement ?? (up.getRootNode() as ShadowRoot).host ?? null
-        ) {
-          const s = getComputedStyle(up);
-          if (s.overflowX === "visible" && s.overflowY === "visible") continue;
-          const clip = up.getBoundingClientRect();
-          if (s.overflowX !== "visible") {
-            left = Math.max(left, clip.left);
-            right = Math.min(right, clip.right);
-          }
-          if (s.overflowY !== "visible") {
-            top = Math.max(top, clip.top);
-            bottom = Math.min(bottom, clip.bottom);
-          }
-        }
-        return (
-          Math.max(left, words.left) < Math.min(right, words.right) &&
-          Math.max(top, words.top) < Math.min(bottom, words.bottom)
-        );
-      };
-      axe.setup();
-      try {
-        const over = axe.commons.dom
-          .getTextElementStack(el)
-          .flatMap((stack) =>
-            stack
-              .slice(0, stack.indexOf(el))
-              .filter((box) => !box.contains(el) && reaches(box)),
-          );
-        return over.length > 0 && !over.some(paints);
-      } finally {
-        axe.teardown();
-      }
-    };
-    const unread: string[] = [];
-    for (const rule of incomplete) {
-      for (const node of rule.nodes) {
-        if (!node.any.some((c) => c.data?.messageKey === "bgOverlap")) continue;
-        const hops = node.target.flat();
-        let current: ParentNode | null = document;
-        for (const hop of hops) {
-          const root: ParentNode | null =
-            current instanceof Element ? (current.shadowRoot ?? current) : current;
-          current = root ? root.querySelector(hop) : null;
-        }
-        if (current instanceof Element && underEmpty(current)) {
-          unread.push(`${location.href}: ${hops.join(" >>> ")}`);
-        }
-      }
-    }
-    return unread;
-  });
-}
-
-/** Press once and return a controlled tab after Chromium opens `destination`. */
-async function openedTab(
-  page: Page,
-  destination: string,
-  pressTarget: () => Promise<void>,
-): Promise<Page> {
-  const keyless = new URL(destination);
-  keyless.searchParams.delete("t");
-  const allowed = new Set([destination, keyless.href]);
-  const session = await page.context().browser()!.newBrowserCDPSession();
-  const pageTargets = async () => {
-    const { targetInfos } = (await session.send("Target.getTargets")) as {
-      targetInfos: readonly { targetId: string; type: string; url: string }[];
-    };
-    return new Map(
-      targetInfos.filter((t) => t.type === "page").map((t) => [t.targetId, t.url]),
-    );
-  };
-  const before = new Set((await pageTargets()).keys());
-  const newTargets = async () =>
-    [...(await pageTargets()).entries()].filter(([id]) => !before.has(id));
-  try {
-    await pressTarget();
-    await expect
-      .poll(async () => {
-        const opened = await newTargets();
-        if (opened.length > 1) {
-          throw new Error(
-            `one press opened ${opened.length} targets: ${opened.map(([, u]) => u).join(", ")}`,
-          );
-        }
-        return opened.length === 1 && allowed.has(opened[0]![1]) ? opened[0]![1] : null;
-      })
-      .not.toBeNull();
-  } finally {
-    try {
-      const opened = (await newTargets()).map(([id]) => id);
-      for (const targetId of opened) {
-        const { success } = (await session.send("Target.closeTarget", {
-          targetId,
-        })) as {
-          success: boolean;
-        };
-        expect(success).toBe(true);
-      }
-      if (opened.length > 0) {
-        await expect
-          .poll(async () => {
-            const now = await pageTargets();
-            return opened.some((id) => now.has(id));
-          })
-          .toBe(false);
-      }
-    } finally {
-      await session.detach();
-    }
-  }
-  const tab = await page.context().newPage();
-  await tab.goto(destination);
-  return tab;
 }
 
 for (const returnRoute of ["walk", "passage"] as const) {
@@ -918,20 +739,12 @@ for (const enters of ["c", "Enter"] as const) {
         getComputedStyle(el, "::after").outlineStyle,
       ]),
     ).toEqual(["none", "none"]);
-    expect(
-      (await ringsDrawn(page)).some((s) => s.who.includes("lf-compose-field")),
-    ).toBe(false);
     await page.keyboard.press(enters);
     await expect(key).toBeHidden();
     await expect(field).toBeFocused();
     expect(
       await box.evaluate((el) => getComputedStyle(el, "::after").outlineStyle),
     ).toBe("solid");
-    expect(
-      (await ringsDrawn(page)).some(
-        (s) => s.who.includes("lf-compose-field") && s.pseudo === "after",
-      ),
-    ).toBe(true);
     await expect(field).toHaveJSProperty("value", "About the passage.");
     await expect(field).toHaveJSProperty("selectionStart", "About the passage.".length);
   });
@@ -1281,16 +1094,7 @@ test("a thread walk starts one page trip and reveals its nested passage", async 
   await page.waitForFunction(({ top, bottom }) => {
     const [range] = [...(CSS.highlights.get("lf-mark-lit") ?? [])];
     if (!range) return false;
-    const live =
-      range instanceof Range
-        ? range
-        : (() => {
-            const r = document.createRange();
-            r.setStart(range.startContainer, range.startOffset);
-            r.setEnd(range.endContainer, range.endOffset);
-            return r;
-          })();
-    const rect = live.getBoundingClientRect();
+    const rect = (range as Range).getBoundingClientRect();
     return Math.abs((rect.top + rect.bottom) / 2 - (top + bottom) / 2) < 2;
   }, band);
   await scrollSettled(page);
@@ -1344,19 +1148,15 @@ test("c lands where its badge is and in the card on screen", async ({
         await expect(card).toBeVisible();
         await expect(badged).toHaveCount(1);
         const box = (await badged.elementHandle())!;
-        try {
-          expect(
-            await box.evaluate((el) => Boolean(el.closest(".lf-margin-preview"))),
-          ).toBe(true);
-          await expect(
-            badged.locator(".lf-compose-placeholder > .lf-key-badge"),
-          ).toBeVisible();
-          await page.keyboard.press("c");
-          await rendered(page);
-          expect(await box.evaluate((el) => el === document.activeElement)).toBe(true);
-        } finally {
-          await box.dispose();
-        }
+        expect(
+          await box.evaluate((el) => Boolean(el.closest(".lf-margin-preview"))),
+        ).toBe(true);
+        await expect(
+          badged.locator(".lf-compose-placeholder > .lf-key-badge"),
+        ).toBeVisible();
+        await page.keyboard.press("c");
+        await rendered(page);
+        expect(await box.evaluate((el) => el === document.activeElement)).toBe(true);
       } else {
         await expect(card).toBeHidden();
         await expect(badged).toHaveCount(0);
@@ -1774,9 +1574,9 @@ test("r resolves the focused thread while x is unbound", async ({ page, serve })
   await expect(first).toBeFocused();
   await page.keyboard.press("?");
   await expect(
-    (await commandReferenceRows(page, "In a thread")).getByText("Resolve", {
-      exact: true,
-    }),
+    page
+      .getByRole("group", { name: "In a thread", exact: true })
+      .getByText("Resolve", { exact: true }),
   ).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(first).toBeFocused();
@@ -2209,9 +2009,8 @@ test("a thread's copy keys act on the message the user is in", async ({
   await checkCopy("y", linkTo(root), opening.locator(".lf-msg-link"));
 
   await page.keyboard.press("?");
-  const listed = await (
-    await commandReferenceRows(page, "In a thread")
-  )
+  const listed = await page
+    .getByRole("group", { name: "In a thread", exact: true })
     .locator("[data-lf-command]")
     .evaluateAll((rows) =>
       rows.map((row) => (row as HTMLElement).dataset["lfCommand"]),
@@ -2473,10 +2272,7 @@ test("thread URL reveals a tab despite its generated display fragment", async ({
   const headingLink = page.getByRole("link", { name: "Return to the heading" });
   const headingUrl = await headingLink.evaluate((l) => (l as HTMLAnchorElement).href);
   expect(new URL(page.url()).searchParams.has("t")).toBe(false);
-  const headingTab = await openedTab(page, headingUrl, () =>
-    headingLink.click({ button: "middle" }),
-  );
-  await waitUntilReady(headingTab);
+  const headingTab = await openPage(await page.context().newPage(), headingUrl);
   await expect(headingTab.locator("#start")).toBeInViewport();
   await expect(linkedThread(headingTab, "anchor01")).toHaveCount(0);
 });

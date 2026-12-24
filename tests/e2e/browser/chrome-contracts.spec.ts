@@ -54,15 +54,6 @@ const CHROME_ROOT = "body > div.lf-chrome";
 const ROW_START = process.platform === "darwin" ? "Meta+ArrowLeft" : "Home";
 const ROW_END = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
 
-const LIVE_KEYS_V1 = leafPage(
-  "Live keys first",
-  `<h1 id="lk-title">Live keys</h1>
-<p id="lk-lead">See <a id="lk-link-one" href="#lk-title">the title</a> and the sentence that carries it, <a id="lk-link-two" href="#lk-lead">this lead</a>, and the decision below it.</p>
-<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>
-<lf-options id="lk-options"><lf-option id="lk-one">One</lf-option><lf-option id="lk-two">Two</lf-option></lf-options></lf-group>
-<p id="lk-para">A closing paragraph with <a id="lk-link-three" href="#lk-para">a link to itself</a>.</p>`,
-);
-
 const ONE_QUESTION =
   '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>' +
   '<lf-options id="go"><lf-option id="go-yes" label="Yes"><strong>Yes</strong></lf-option>' +
@@ -517,18 +508,14 @@ test("a revised title stands alone once nothing waits on the user", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LIVE_KEYS_V1);
+  const served = await serve(leafPage("Live keys first", ONE_QUESTION));
   await openPage(page, served.baseUrl);
   await expect(page).toHaveTitle("(1) Live keys first");
-  await saveSource(
-    served,
-    page,
-    LIVE_KEYS_V1.replace("<title>Live keys first</title>", "<title>Retitled</title>"),
-  );
+  await saveSource(served, page, leafPage("Retitled", ONE_QUESTION));
   await expect(page).toHaveTitle("(1) Retitled");
   expect(await chromeContracts.call("pageName", page)).toBe("Retitled");
-  await page.locator("#lk-two .lf-pick").click();
-  await expect(page.locator("#lk-two")).toHaveAttribute("selected", "");
+  await page.locator("#go-no .lf-pick").click();
+  await expect(page.locator("#go-no")).toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("Retitled");
 });
 
@@ -536,7 +523,7 @@ test("a title a page script writes stands behind the count", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LIVE_KEYS_V1);
+  const served = await serve(leafPage("Live keys first", ONE_QUESTION));
   await openPage(page, served.baseUrl);
   await expect(page).toHaveTitle("(1) Live keys first");
   await page.evaluate(() => {
@@ -548,8 +535,8 @@ test("a title a page script writes stands behind the count", async ({
     document.title += " *";
   });
   await expect(page).toHaveTitle("(1) Scripted *");
-  await page.locator("#lk-two .lf-pick").click();
-  await expect(page.locator("#lk-two")).toHaveAttribute("selected", "");
+  await page.locator("#go-no .lf-pick").click();
+  await expect(page.locator("#go-no")).toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("Scripted *");
   for (const title of ["One", "Two", "One"]) {
     await page.evaluate((t) => {
@@ -557,7 +544,7 @@ test("a title a page script writes stands behind the count", async ({
     }, title);
   }
   await undo(page);
-  await expect(page.locator("#lk-two")).not.toHaveAttribute("selected", "");
+  await expect(page.locator("#go-no")).not.toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("(1) One");
   expect(await chromeContracts.call("pageName", page)).toBe("One");
 });
@@ -947,11 +934,15 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 1, y);
+      // A timer the page sets after the drift runs after every interval of a shorter or
+      // equal delay that the drift's handler set (HTML, "timer initialisation steps"),
+      // as CodeMirror's drag scroll is.
       expect(
         await page.evaluate(
           () => new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
         ),
       ).toBe(scrolled);
+      // Dragged on to the window's foot, the selection still scrolls nothing.
       await page.mouse.move(x + 1, (await page.evaluate(() => innerHeight)) - 2);
       const afterFoot = await page.evaluate(
         () => new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
@@ -1162,8 +1153,7 @@ for (const [touch, threadCount] of [
 test(
   "a phone comment field keeps its passage clear",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const page = await openPage(
       await browser.newPage(IPHONE_15),
       (await serve(PHONE_READING_PAGE)).url,
@@ -1215,11 +1205,8 @@ test(
     await page.locator("#p6").evaluate((paragraph) => {
       document.scrollingElement!.scrollTop +=
         paragraph.getBoundingClientRect().bottom - (innerHeight - 20);
-      const range = document.createRange();
-      range.setStart(paragraph.firstChild!, 0);
-      range.setEnd(paragraph.firstChild!, "Paragraph 6".length);
-      getSelection()!.removeAllRanges();
-      getSelection()!.addRange(range);
+      const text = paragraph.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 6".length);
     });
     await expect(page.locator(".lf-response-control")).toBeHidden();
     const comment = selectionField(page);
@@ -1345,12 +1332,10 @@ for (const mode of ["overlay", "page"] as const) {
       const answer = await page.request.get(new URL(`${dir}/${name}.css`, layer).href);
       expect(answer.ok(), String(answer.status())).toBe(true);
       files[name] = await answer.text();
-      await answer.dispose();
     }
     const restyle = await page.request.get(new URL("chrome.css", layer).href);
     expect(restyle.ok(), String(restyle.status())).toBe(true);
     files["chrome"] += await restyle.text();
-    await restyle.dispose();
 
     const readings = await chromeContracts.call("deliveredSheets", page, files);
     expect(readings.adopted).toBe(true);
@@ -1379,7 +1364,6 @@ for (const mode of ["overlay", "page"] as const) {
     const mark = await page.request.get(new URL("icon.svg", layer).href);
     expect(mark.ok(), String(mark.status())).toBe(true);
     const inline = `data:image/svg+xml;base64,${(await mark.body()).toString("base64")}`;
-    await mark.dispose();
     expect(selected["chrome"]).toContain(inline);
     expect(selected["chrome"]).not.toContain("icon.svg");
   });
@@ -1737,8 +1721,7 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
   test(
     `a phone starts the page and comments on a selection (viewport=${viewport ?? "default"})`,
     { tag: "@webkit" },
-    async ({ browser, browserName, serve }) => {
-      test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    async ({ browser, serve }) => {
       const source = viewport
         ? PHONE_PAGE.replace(
             "<head>",
@@ -1756,11 +1739,8 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
           "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       );
       await page.locator("#p1").evaluate((paragraph) => {
-        const range = document.createRange();
-        range.setStart(paragraph.firstChild!, 0);
-        range.setEnd(paragraph.firstChild!, "Paragraph one".length);
-        getSelection()!.removeAllRanges();
-        getSelection()!.addRange(range);
+        const text = paragraph.firstChild!;
+        getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph one".length);
       });
       const field = page.locator(".lf-response-control");
       await expect(field).toBeHidden();
@@ -1819,8 +1799,7 @@ for (const [keyboard, cases] of [
   test(
     `a keyboard leaves every line of the commented words in view (${keyboard})`,
     { tag: "@webkit" },
-    async ({ browser, browserName, serve }) => {
-      test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    async ({ browser, serve }) => {
       const page = await browser.newPage(IPHONE_15);
       await page.addInitScript(OVERLAID_KEYBOARD);
       for (const [top, panned] of cases) {
@@ -1892,8 +1871,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
   test(
     `a keyboard leaves the line a link opened in view (${keyboard})`,
     { tag: "@webkit" },
-    async ({ browser, browserName, isolatedSession, serve }) => {
-      test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    async ({ browser, isolatedSession, serve }) => {
       const notesPath = path.join(isolatedSession.dir, "notes.txt");
       fs.writeFileSync(
         notesPath,
@@ -1928,17 +1906,13 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
         await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
       }
       const lineHandle = (await line.elementHandle())!;
-      try {
-        await page.waitForFunction((el) => {
-          const { left, top, bottom } = el!.getBoundingClientRect();
-          return (
-            bottom <= 367 &&
-            el!.contains(document.elementFromPoint(left + 20, (top + bottom) / 2))
-          );
-        }, lineHandle);
-      } finally {
-        await lineHandle.dispose();
-      }
+      await page.waitForFunction((el) => {
+        const { left, top, bottom } = el!.getBoundingClientRect();
+        return (
+          bottom <= 367 &&
+          el!.contains(document.elementFromPoint(left + 20, (top + bottom) / 2))
+        );
+      }, lineHandle);
     },
   );
 }
@@ -1946,8 +1920,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 test(
   "turning a phone leaves a draft's caret in view",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const paragraphs = Array.from(
       { length: 12 },
       (_, i) =>
@@ -1973,13 +1946,8 @@ test(
 
     const caretClear = (foot: number) =>
       field.evaluate((node, maxBottom) => {
-        const box = (
-          node as unknown as {
-            caretBox: { left: number; top: number; bottom: number } | null;
-          }
-        ).caretBox;
-        if (!box) return false;
-        const { left, top, bottom } = box;
+        const { left, top, bottom } = (node as unknown as { caretBox: DOMRect })
+          .caretBox;
         return (
           bottom <= maxBottom &&
           node.contains(document.elementFromPoint(left, (top + bottom) / 2))
@@ -2004,8 +1972,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
   test(
     `shrinking a phone viewport reveals a covered anchored comment box (${keyboard})`,
     { tag: "@webkit" },
-    async ({ browser, browserName, serve }) => {
-      test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    async ({ browser, serve }) => {
       const served = await serve(
         leafPage(
           "phone shrink",
@@ -2031,11 +1998,8 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       const panel = page.locator(PANEL);
       const openAnchored = async (section: string) => {
         await page.locator(`#${section} p`).evaluate((paragraph) => {
-          const range = document.createRange();
-          range.setStart(paragraph.firstChild!, 0);
-          range.setEnd(paragraph.firstChild!, "Target line".length);
-          getSelection()!.removeAllRanges();
-          getSelection()!.addRange(range);
+          const text = paragraph.firstChild!;
+          getSelection()!.setBaseAndExtent(text, 0, text, "Target line".length);
         });
         await selectionField(page).tap();
         await expect(field).toBeFocused();
@@ -2121,8 +2085,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 test(
   "a box stays above Safari's bar once its height stops counting it",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const page = await openIphoneWithKeyboard(
       browser,
       (await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"))).url,
@@ -2156,8 +2119,7 @@ test(
 test(
   "a comment's thread opens where Safari misreports the keyboard",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const page = await openIphoneWithKeyboard(
       browser,
       (
@@ -2189,8 +2151,7 @@ test(
 test(
   "a box stays above the keyboard with Safari's toolbar folded",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const page = await openIphoneWithKeyboard(
       browser,
       (await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"))).url,
@@ -2237,7 +2198,7 @@ for (const [surface, scheme] of [
       );
       await served.setData(
         "review-patch",
-        'diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
+        'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
       );
       anchor = {
         element: "patch",
@@ -2305,41 +2266,37 @@ for (const [surface, scheme] of [
 
     const cdp = await openDevtools(page);
     const draft: Record<string, Record<string, string | number>> = {};
-    try {
-      await cdp.send("DOM.enable");
-      await cdp.send("CSS.enable");
-      const { root: docRoot } = (await cdp.send("DOM.getDocument", {
-        depth: -1,
-        pierce: true,
-      })) as { root: CdpDomNode };
-      const findEditor = (node: CdpDomNode): CdpDomNode | null => {
-        const attrs = node.attributes ?? [];
-        for (let i = 0; i < attrs.length; i += 2) {
-          if (attrs[i] === "id" && attrs[i + 1] === "draft-face-editor") return node;
-        }
-        for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
-          const hit = findEditor(child);
-          if (hit) return hit;
-        }
-        return null;
-      };
-      const shadowNodeId = findEditor(docRoot)!.shadowRoots![0]!.nodeId;
-      for (const [name, [, selector]] of Object.entries(FACES)) {
-        const { nodeId } = (await cdp.send("DOM.querySelector", {
-          nodeId: shadowNodeId,
-          selector,
-        })) as { nodeId: number };
-        expect(nodeId, `the draft draws no ${selector}`).toBeGreaterThan(0);
-        const { computedStyle } = (await cdp.send("CSS.getComputedStyleForNode", {
-          nodeId,
-        })) as { computedStyle: readonly { name: string; value: string }[] };
-        const style = Object.fromEntries(computedStyle.map((e) => [e.name, e.value]));
-        draft[name] = Object.fromEntries(
-          [...FACE, "font-size"].map((prop) => [prop, style[prop]!]),
-        );
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root: docRoot } = (await cdp.send("DOM.getDocument", {
+      depth: -1,
+      pierce: true,
+    })) as { root: CdpDomNode };
+    const findEditor = (node: CdpDomNode): CdpDomNode | null => {
+      const attrs = node.attributes ?? [];
+      for (let i = 0; i < attrs.length; i += 2) {
+        if (attrs[i] === "id" && attrs[i + 1] === "draft-face-editor") return node;
       }
-    } finally {
-      await cdp.detach().catch(() => {});
+      for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+        const hit = findEditor(child);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const shadowNodeId = findEditor(docRoot)!.shadowRoots![0]!.nodeId;
+    for (const [name, [, selector]] of Object.entries(FACES)) {
+      const { nodeId } = (await cdp.send("DOM.querySelector", {
+        nodeId: shadowNodeId,
+        selector,
+      })) as { nodeId: number };
+      expect(nodeId, `the draft draws no ${selector}`).toBeGreaterThan(0);
+      const { computedStyle } = (await cdp.send("CSS.getComputedStyleForNode", {
+        nodeId,
+      })) as { computedStyle: readonly { name: string; value: string }[] };
+      const style = Object.fromEntries(computedStyle.map((e) => [e.name, e.value]));
+      draft[name] = Object.fromEntries(
+        [...FACE, "font-size"].map((prop) => [prop, style[prop]!]),
+      );
     }
 
     const px = (value: string) => parseFloat(value.replace(/px$/, ""));
@@ -2387,24 +2344,10 @@ test("a draft draws what its message shows for the source", async ({ page, serve
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
-  const words = [
-    "alpha",
-    "bravo",
-    "charlie",
-    "delta",
-    "echo",
-    "foxtrot",
-    "golf",
-    "hotel",
-    "lima",
-    "mike",
-    "november",
-    "oscar",
-    "papa",
-    "india",
-    "juliet",
-    "kilo",
-  ];
+  const words =
+    "alpha bravo charlie delta echo foxtrot golf hotel lima mike november oscar papa india juliet kilo".split(
+      " ",
+    );
   const message = view.locator(".lf-msg-text").first();
   const sent = await readWordsAndRules(message, words, false);
   expect(sent["foxtrot"]!.x).toBeGreaterThan(sent["alpha"]!.x);

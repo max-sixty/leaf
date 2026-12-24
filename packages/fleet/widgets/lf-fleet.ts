@@ -36,8 +36,8 @@
  *   server restarts, and the user may be writing in it.
  * - Rows hold their places while the reader's pointer or focus is in the sidebar, and
  *   move once both leave it, or once the reader leaves the window, which glides the rows
- *   there (`GlideRows`), or hides the tab. A press on a row moves focus into the framed
- *   page, and the rows go on holding while the pointer stays on the sidebar.
+ *   there (`GlideRows`), or hides the tab. A press on a row or an arrow moves focus into
+ *   the framed page, and the rows go on holding while the pointer stays on the sidebar.
  *
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's terminal across unparked pages (`sweepStops`, taken as it starts),
@@ -345,7 +345,7 @@ const FleetMessage = UiSchema.TaggedEnum({
     target: Schema.NullOr(Schema.String),
     thread: Schema.NullOr(Schema.String),
   },
-  StepPage: { delta: Schema.Number },
+  StepPage: { delta: Schema.Number, enter: Schema.Boolean },
   StepRowFocus: { delta: Schema.Number },
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
@@ -1946,14 +1946,15 @@ const Fleet = Html.component({
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
       return $.evolve(showing($.model, pageKey, { target, thread, focus: true }));
     },
-    StepPage: ($, { delta }) => {
+    StepPage: ($, { delta, enter }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const { visible, selectedKey } = railOf(pages, $.props, $.model);
       const order = steppingOrder(visible, selectedKey, $.model.entered);
       const at = selectedKey === null ? -1 : order.indexOf(selectedKey);
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
-      return $.evolve(showing($.model, next)).run(FocusRowCmd.make({ key: next }));
+      const step = $.evolve(showing($.model, next, { focus: enter }));
+      return enter ? step : step.run(FocusRowCmd.make({ key: next }));
     },
     StepRowFocus: ($, { delta }) => {
       const { sections } = railOf($.reads.pages ?? NO_PAGES, $.props, $.model, {
@@ -2316,7 +2317,7 @@ const Fleet = Html.component({
           repeat: true,
           travels: true,
           when: visible.length > 0 && !popoverOpen,
-          message: FleetMessage.StepPage({ delta: 1 }),
+          message: FleetMessage.StepPage({ delta: 1, enter: false }),
         },
         {
           id: "fleet.previous",
@@ -2325,7 +2326,7 @@ const Fleet = Html.component({
           repeat: true,
           travels: true,
           when: visible.length > 0 && !popoverOpen,
-          message: FleetMessage.StepPage({ delta: -1 }),
+          message: FleetMessage.StepPage({ delta: -1, enter: false }),
         },
         {
           id: "fleet.sidebar",
@@ -2778,7 +2779,7 @@ const Fleet = Html.component({
                             (press) =>
                               press
                                 .attr("disabled", exhibit ? "" : undefined)
-                                .on("click", FleetMessage.StepPage({ delta: -1 })),
+                                .on("click", FleetMessage.StepPage({ delta: -1, enter: true })),
                           ),
                           actionPress(
                             h,
@@ -2789,7 +2790,7 @@ const Fleet = Html.component({
                             (press) =>
                               press
                                 .attr("disabled", exhibit ? "" : undefined)
-                                .on("click", FleetMessage.StepPage({ delta: 1 })),
+                                .on("click", FleetMessage.StepPage({ delta: 1, enter: true })),
                           ),
                         )
                       : null,

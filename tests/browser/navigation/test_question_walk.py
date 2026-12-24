@@ -622,7 +622,7 @@ def test_an_absent_walk_destination_returns_to_the_callers_fallback(browser, ser
     expect_walk_position(page, None)
 
     page.keyboard.press("t")
-    expect(page.locator(".lf-live")).to_contain_text("Thread 1 of 1")
+    expect(page.locator(".lf-live")).to_contain_text("Thread 1 of 1, A page-level thread.")
 
 
 def test_questions_sharing_context_keep_their_source_identity(browser, serve):

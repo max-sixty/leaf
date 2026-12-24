@@ -849,6 +849,40 @@ def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
     expect(button).to_have_count(0)
 
 
+def test_repeated_presses_of_a_tally_s_next_question_move_on_one_each(browser, serve):
+    """The user pressing Next question with the mouse again and again, without waiting,
+    moves on one question a press and comes round at the end. A mouse press leaves no
+    question focused, so each press goes on from the last question the walk reached."""
+    keys = ("first", "second", "third")
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A tallied queue",
+                '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next>'
+                '</lf-tally></p></header><section id="queue">'
+                + "".join(
+                    f'<lf-group id="{key}-decision" label="Pick the {key}">'
+                    f'<h2 id="{key}-decision-h">Pick the {key}</h2><lf-options id="{key}">'
+                    f'<lf-option id="{key}-a">Alpha</lf-option></lf-options></lf-group>'
+                    for key in keys
+                )
+                + "</section>",
+            )
+        ),
+    )
+    button = page.locator("#left").get_by_role("button", name="Next question")
+    box = button.bounding_box()
+    middle = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    for turn in range(5):
+        page.mouse.click(*middle)
+        expect(page.locator(f"#{keys[turn % 3]}-decision")).to_be_focused()
+        expect_walk_position(page, f"Question {turn % 3 + 1} of 3")
+    # Two presses in one task's time are two questions.
+    page.mouse.click(*middle, click_count=2)
+    expect(page.locator("#first-decision")).to_be_focused()
+
+
 def test_a_tally_s_widening_count_leaves_next_question_in_place(browser, serve):
     """Next question leads its tally, so a count whose words widen while it shows, as
     when a comment passes one question to the agent, leaves it under the pointer. A

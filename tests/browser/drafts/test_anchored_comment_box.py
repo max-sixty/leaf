@@ -358,6 +358,40 @@ def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
     expect(box).to_have_js_property("value", "Later")
 
 
+def test_a_picture_still_uploading_joins_a_draft_the_thread_walk_passed(browser, serve):
+    """`t` on from a draft closes its box while the picture pasted into it uploads. The
+    picture joins the draft, which `t` finds again with it."""
+    held = []
+    controlled = primed(
+        browser,
+        lambda page: page.route("**/api/media", lambda route: held.append(route)),
+    )
+    page = open_page(controlled, serve(LONG_PAGE, anchored=[("p1", "Paragraph 1.")]))
+    compose(page, "#p3")
+    box = page.locator(".lf-response-control")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted image")
+    draft = page.locator("#lf-anchored-comment-box-draft .lf-compose-field")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    page.keyboard.press("t")
+    expect(draft).to_be_focused()
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    expect(draft).to_have_count(0)
+    held.pop().continue_()
+    wait_for(
+        lambda: [draft["text"] for draft in drafts_on_server(page).values()],
+        lambda texts: any("![Attached image]" in text for text in texts),
+        failure="the picture never reached its draft",
+    )
+    page.keyboard.press("t")
+    expect(draft).to_be_focused()
+    expect(page.locator(".lf-compose-media img")).to_have_count(1)
+
+
 def test_pictures_uploading_for_two_passages_each_join_their_own_comment(
     browser, serve
 ):

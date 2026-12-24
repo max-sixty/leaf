@@ -24,12 +24,12 @@ Take 25 minutes at most.
    (`--plugin-dir`), as `notes/cloud-machine.md` says for a `claude` you start yourself.
    Ask it for each page in this person's words. Where a page lacks something the job
    needs, ask for it as they would.
-4. Write a script that opens a page and drives it one step at a time, with a picture
-   after each. Use only the person's own input (pointer, keyboard, touch): a value set, a
-   scroll or a press made by code inside the page can cause faults that nobody would
-   meet. Call `stand_for_person(context)` (`dev/leaf_dev/browser.py`) before the first
-   page opens, or Leaf treats the browser as an agent's. Close tabs with
-   `run_before_unload=True`, since a plain `close()` skips the browser's question.
+4. Open each page in a window that stays open between your commands, with
+   `scripts/window.py` beside this file: `uv run --frozen python <it> open <name> <url>`
+   in the background, then `… do <name> '<python>'` for each step, which prints the path
+   of a picture. Use only the person's own input (`page.mouse`, `page.keyboard`,
+   `page.touchscreen`): a value set, a scroll or a press made by code inside the page can
+   cause faults that nobody would meet.
 
 ## Spend the day
 

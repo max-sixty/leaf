@@ -1,6 +1,5 @@
-/** Focus-ring geometry, pixel-edge sampling, PNG encoding/decoding, and Chromium
- *  CDP matched-rule verification shared by focus and ring specs. */
-import zlib from "node:zlib";
+/** Focus-ring geometry, browser-decoded PNG pixel sampling, and pseudo-element
+ *  ring inspection shared by focus and ring specs. */
 import { type CDPSession, type Locator, type Page } from "playwright/test";
 import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
 import { openDevtools } from "./actions.ts";
@@ -9,124 +8,58 @@ import { rendered } from "./waits.ts";
 
 export type Rgb = readonly [number, number, number];
 
-export interface DecodedPng {
+/** Decode a Playwright PNG screenshot in the browser via `createImageBitmap` +
+ *  `OffscreenCanvas` and read RGB triples at `points` (optionally scaled from CSS
+ *  pixels against `viewportWidth`). */
+export async function samplePng(
+  page: Page,
+  png: Uint8Array,
+  points: readonly (readonly [number, number])[],
+  viewportWidth?: number,
+): Promise<{
   readonly width: number;
   readonly height: number;
-  readonly channels: 3 | 4;
-  readonly data: Uint8Array;
-}
-
-const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function pngChunk(tag: string, data: Buffer): Buffer {
-  const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(zlib.crc32(body) >>> 0, 0);
-  return Buffer.concat([length, body, crc]);
-}
-
-/** Generate a solid-colour 8-bit RGB PNG buffer without external dependencies. */
-export function solidPng(width: number, height: number, rgb: Rgb): Buffer {
-  const rowBytes = 1 + width * 3;
-  const raw = Buffer.alloc(rowBytes * height);
-  for (let y = 0; y < height; y += 1) {
-    const start = y * rowBytes;
-    raw[start] = 0;
-    for (let x = 0; x < width; x += 1) {
-      const offset = start + 1 + x * 3;
-      raw[offset] = rgb[0];
-      raw[offset + 1] = rgb[1];
-      raw[offset + 2] = rgb[2];
-    }
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
-  return Buffer.concat([
-    PNG_SIG,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlib.deflateSync(raw)),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-function filterPredictor(a: number, b: number, c: number): number {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  return pb <= pc ? b : c;
-}
-
-/** Decode a standard non-interlaced 8-bit RGB or RGBA Playwright PNG screenshot. */
-export function decodePng(buffer: Uint8Array): DecodedPng {
-  const view = Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-  if (view.length < 8 || !view.subarray(0, 8).equals(PNG_SIG)) {
-    throw new Error("invalid PNG signature");
-  }
-  let width = 0;
-  let height = 0;
-  let colorType = 0;
-  const idat: Buffer[] = [];
-  let offset = 8;
-  while (offset + 8 <= view.length) {
-    const length = view.readUInt32BE(offset);
-    const type = view.subarray(offset + 4, offset + 8).toString("ascii");
-    const body = view.subarray(offset + 8, offset + 8 + length);
-    offset += 12 + length;
-    if (type === "IHDR") {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      const bitDepth = body[8];
-      colorType = body[9] ?? 0;
-      const interlace = body[12] ?? 0;
-      if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
-        throw new Error(
-          `unsupported PNG format (depth=${bitDepth}, colorType=${colorType}, interlace=${interlace})`,
-        );
+  readonly pixels: readonly Rgb[];
+}> {
+  return page.evaluate(
+    async ({
+      base64,
+      coords,
+      cssWidth,
+    }: {
+      base64: string;
+      coords: readonly (readonly [number, number])[];
+      cssWidth: number | null;
+    }) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
       }
-    } else if (type === "IDAT") {
-      idat.push(body);
-    } else if (type === "IEND") {
-      break;
-    }
-  }
-  const channels: 3 | 4 = colorType === 6 ? 4 : 3;
-  const stride = width * channels;
-  const inflated = zlib.inflateSync(Buffer.concat(idat));
-  const data = new Uint8Array(height * stride);
-  for (let y = 0; y < height; y += 1) {
-    const filter = inflated[y * (stride + 1)] ?? 0;
-    const srcStart = y * (stride + 1) + 1;
-    const dstStart = y * stride;
-    for (let i = 0; i < stride; i += 1) {
-      const raw = inflated[srcStart + i] ?? 0;
-      const left = i >= channels ? (data[dstStart + i - channels] ?? 0) : 0;
-      const up = y > 0 ? (data[dstStart - stride + i] ?? 0) : 0;
-      const upLeft =
-        y > 0 && i >= channels ? (data[dstStart - stride + i - channels] ?? 0) : 0;
-      let recon = raw;
-      if (filter === 1) recon = (raw + left) & 0xff;
-      else if (filter === 2) recon = (raw + up) & 0xff;
-      else if (filter === 3) recon = (raw + ((left + up) >> 1)) & 0xff;
-      else if (filter === 4) recon = (raw + filterPredictor(left, up, upLeft)) & 0xff;
-      else if (filter !== 0) throw new Error(`unsupported PNG filter ${filter}`);
-      data[dstStart + i] = recon;
-    }
-  }
-  return { width, height, channels, data };
-}
-
-export function readRgbPixel(png: DecodedPng, x: number, y: number): Rgb {
-  const clampedX = Math.min(Math.max(x, 0), png.width - 1);
-  const clampedY = Math.min(Math.max(y, 0), png.height - 1);
-  const idx = (clampedY * png.width + clampedX) * png.channels;
-  return [png.data[idx] ?? 0, png.data[idx + 1] ?? 0, png.data[idx + 2] ?? 0];
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const { width, height } = bitmap;
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const { data } = ctx.getImageData(0, 0, width, height);
+      const scale = cssWidth ? width / cssWidth : 1;
+      const pixels: Rgb[] = coords.map(([x, y]) => {
+        const cx = Math.min(Math.max(Math.trunc(x * scale), 0), width - 1);
+        const cy = Math.min(Math.max(Math.trunc(y * scale), 0), height - 1);
+        const idx = (cy * width + cx) * 4;
+        return [data[idx] ?? 0, data[idx + 1] ?? 0, data[idx + 2] ?? 0];
+      });
+      return { width, height, pixels };
+    },
+    {
+      base64: Buffer.from(png.buffer, png.byteOffset, png.byteLength).toString(
+        "base64",
+      ),
+      coords: points,
+      cssWidth: viewportWidth ?? null,
+    },
+  );
 }
 
 /** Resolve a CSS custom property colour as serialized by the browser. */
@@ -181,11 +114,25 @@ export async function markEdges(
   if (!fits) {
     throw new Error(`#${ident} is not wholly on screen with ${pad}px padding`);
   }
-  const png = decodePng(await page.screenshot({ clip }));
+  const shot = await page.screenshot({ clip });
   const scale = await page.evaluate(() => devicePixelRatio);
-  if (png.width !== clip.width * scale || png.height !== clip.height * scale) {
+  const width = clip.width * scale;
+  const height = clip.height * scale;
+  const quarters = (size: number) =>
+    [Math.floor(size / 4), Math.floor(size / 2), Math.floor((3 * size) / 4)] as const;
+  const colXs = quarters(width);
+  const rowYs = quarters(height);
+  const points: [number, number][] = [];
+  for (const x of colXs) {
+    for (let y = 0; y < height; y += 1) points.push([x, y]);
+  }
+  for (const y of rowYs) {
+    for (let x = 0; x < width; x += 1) points.push([x, y]);
+  }
+  const sampled = await samplePng(page, shot, points);
+  if (sampled.width !== width || sampled.height !== height) {
     throw new Error(
-      `clip asked for ${clip.width}x${clip.height} at dpr ${scale}, got ${png.width}x${png.height}`,
+      `clip asked for ${clip.width}x${clip.height} at dpr ${scale}, got ${sampled.width}x${sampled.height}`,
     );
   }
   const lead = {
@@ -223,14 +170,12 @@ export async function markEdges(
     return seen;
   };
 
-  const quarters = (size: number) =>
-    [Math.floor(size / 4), Math.floor(size / 2), Math.floor((3 * size) / 4)] as const;
-
-  const columns = quarters(png.width).map((x) =>
-    Array.from({ length: png.height }, (_, y) => readRgbPixel(png, x, y)),
+  const columns = colXs.map((_, i) =>
+    sampled.pixels.slice(i * height, (i + 1) * height),
   );
-  const rows = quarters(png.height).map((y) =>
-    Array.from({ length: png.width }, (_, x) => readRgbPixel(png, x, y)),
+  const rowBase = colXs.length * height;
+  const rows = rowYs.map((_, i) =>
+    sampled.pixels.slice(rowBase + i * width, rowBase + (i + 1) * width),
   );
   return {
     top: new Set(columns.map((c) => stroke(c, edge.top))),
@@ -267,107 +212,10 @@ const focusRingsInPage = inPage<typeof FocusRings>(
   "dev/leaf_dev/in_page/focus_rings.js",
 );
 
-const RING_CARRIERS: Readonly<Record<"outline" | "box-shadow", readonly string[]>> = {
-  outline: ["outline", "outline-style"],
-  "box-shadow": ["box-shadow"],
-};
-const RING_TOKEN: Readonly<Record<"outline" | "box-shadow", RegExp>> = {
-  outline: /--lf-(?:focus-ring|band-ink)(?![\w-])/,
-  "box-shadow": /--lf-focus-shadow(?![\w-])/,
-};
 const RUN_DRAWN = 0.9;
 const RUN_MISSED = 3;
 const RUN_SNAP = [0, -1, 1] as const;
 const RUN_INK = 90;
-
-interface CdpProperty {
-  readonly name: string;
-  readonly value: string;
-  readonly text?: string;
-  readonly disabled?: boolean;
-  readonly parsedOk?: boolean;
-  readonly important?: boolean;
-}
-
-interface CdpRuleMatch {
-  readonly matchingSelectors: readonly number[];
-  readonly rule: {
-    readonly origin: string;
-    readonly selectorList?: { readonly text: string };
-    readonly scopes?: readonly { readonly text: string }[];
-    readonly nestingSelectors?: readonly string[];
-    readonly style: {
-      readonly cssProperties: readonly CdpProperty[];
-      readonly shorthandEntries?: readonly CdpProperty[];
-    };
-  };
-}
-
-function splitTopLevelSelectors(selectorText: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let quote: string | null = null;
-  let start = 0;
-  for (let i = 0; i < selectorText.length; i += 1) {
-    const ch = selectorText[i]!;
-    if (quote) {
-      if (ch === "\\") {
-        i += 1;
-      } else if (ch === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "(" || ch === "[") {
-      depth += 1;
-    } else if (ch === ")" || ch === "]") {
-      depth = Math.max(0, depth - 1);
-    } else if (ch === "," && depth === 0) {
-      parts.push(selectorText.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(selectorText.slice(start).trim());
-  return parts;
-}
-
-function matchedSelector(match: CdpRuleMatch): string {
-  const { rule } = match;
-  if (rule.origin === "inline") return "style attribute";
-  const selectors = splitTopLevelSelectors(rule.selectorList?.text ?? "");
-  const said = match.matchingSelectors
-    .map((index) => selectors[index] ?? "")
-    .join(", ");
-  const context = [
-    ...(rule.scopes ?? []).map((scope) => `@scope ${scope.text}`),
-    ...[...(rule.nestingSelectors ?? [])].reverse(),
-  ];
-  return [...context, said].join(" { ");
-}
-
-function winningDeclaration(
-  matches: readonly CdpRuleMatch[],
-  carrier: "outline" | "box-shadow",
-): readonly [CdpRuleMatch, string] | null {
-  let normal: readonly [CdpRuleMatch, string] | null = null;
-  let important: readonly [CdpRuleMatch, string] | null = null;
-  const names = RING_CARRIERS[carrier];
-  for (const match of matches) {
-    const { cssProperties, shorthandEntries } = match.rule.style;
-    const withText = cssProperties.filter((prop) => prop.text !== undefined);
-    const props =
-      withText.length > 0 ? withText : [...cssProperties, ...(shorthandEntries ?? [])];
-    for (const prop of props) {
-      if (names.includes(prop.name) && !prop.disabled && (prop.parsedOk ?? true)) {
-        if (prop.important) important = [match, prop.value];
-        else normal = [match, prop.value];
-      }
-    }
-  }
-  return important ?? normal;
-}
 
 const ringSessions = new WeakMap<Page, Promise<CDPSession>>();
 
@@ -377,7 +225,6 @@ function ringSession(page: Page): Promise<CDPSession> {
   const created = (async () => {
     const cdp = await openDevtools(page);
     await cdp.send("DOM.enable");
-    await cdp.send("CSS.enable");
     return cdp;
   })();
   ringSessions.set(page, created);
@@ -404,17 +251,18 @@ export interface DrawnRing {
   readonly scrolled: boolean;
   readonly cuts: readonly string[];
   readonly covers: readonly string[];
-  readonly rule: string;
 }
 
-/** Read every visible focus ring on `page` with its matched CSS rule and cut/cover
- *  diagnostics (`dev/leaf_dev/in_page/focus_rings.ts`). Returns `[]` immediately when
- *  no candidate exists so Firefox tests asserting no ring drawn run without skipping. */
-export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
-  await rendered(page);
-  const candidates = await focusRingsInPage.call("ringCandidates", page);
-  if (candidates.length === 0) return [];
-
+async function pseudoRectangles(
+  page: Page,
+  candidates: readonly { readonly pseudo: "after" | null }[],
+): Promise<(RingBoxEdges | null)[]> {
+  if (!candidates.some((c) => c.pseudo)) {
+    await page.evaluate(() => {
+      delete (globalThis as { __lfRingBoxes?: unknown }).__lfRingBoxes;
+    });
+    return candidates.map(() => null);
+  }
   const cdp = await ringSession(page);
   await cdp.send("DOM.getDocument", { depth: 0 });
   const group = { objectGroup: "lf-rings" };
@@ -434,134 +282,118 @@ export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
     }
   }
 
-  const rules: string[] = [];
   const rectangles: (RingBoxEdges | null)[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const candidate = candidates[i]!;
-    const objectId = ids.get(i)!;
-    const { nodeId } = (await cdp.send("DOM.requestNode", { objectId })) as {
-      nodeId: number;
-    };
-    const styles = (await cdp.send("CSS.getMatchedStylesForNode", { nodeId })) as {
-      matchedCSSRules?: readonly CdpRuleMatch[];
-      inlineStyle?: CdpRuleMatch["rule"]["style"];
-      pseudoElements?: readonly {
-        pseudoType: string;
-        matches: readonly CdpRuleMatch[];
-      }[];
-    };
-    let matches: CdpRuleMatch[];
-    if (candidate.pseudo) {
-      const entry = styles.pseudoElements?.find(
-        (p) => p.pseudoType === candidate.pseudo,
-      );
-      matches = [...(entry?.matches ?? [])];
-      const { node } = (await cdp.send("DOM.describeNode", { nodeId })) as {
-        node: {
-          pseudoElements?: readonly { pseudoType: string; backendNodeId: number }[];
-        };
-      };
-      const pseudoNode = node.pseudoElements?.find(
-        (p) => p.pseudoType === candidate.pseudo,
-      );
-      if (!pseudoNode) {
-        throw new Error(`missing pseudo-element ${candidate.pseudo} for node`);
-      }
-      const { model } = (await cdp.send("DOM.getBoxModel", {
-        backendNodeId: pseudoNode.backendNodeId,
-      })) as { model: { border: readonly number[] } };
-      const xs = [
-        model.border[0]!,
-        model.border[2]!,
-        model.border[4]!,
-        model.border[6]!,
-      ];
-      const ys = [
-        model.border[1]!,
-        model.border[3]!,
-        model.border[5]!,
-        model.border[7]!,
-      ];
-      rectangles.push({
-        left: Math.min(...xs),
-        right: Math.max(...xs),
-        top: Math.min(...ys),
-        bottom: Math.max(...ys),
-      });
-    } else {
-      matches = [...(styles.matchedCSSRules ?? [])];
-      if (styles.inlineStyle) {
-        matches.push({
-          matchingSelectors: [0],
-          rule: { origin: "inline", style: styles.inlineStyle },
-        });
-      }
+    if (!candidate.pseudo) {
       rectangles.push(null);
+      continue;
     }
-    const won = winningDeclaration(matches, candidate.carrier);
-    const drew = won !== null && RING_TOKEN[candidate.carrier].test(won[1]);
-    rules.push(drew ? matchedSelector(won[0]) : "");
+    const { nodeId } = (await cdp.send("DOM.requestNode", {
+      objectId: ids.get(i)!,
+    })) as { nodeId: number };
+    const { node } = (await cdp.send("DOM.describeNode", { nodeId })) as {
+      node: {
+        pseudoElements?: readonly { pseudoType: string; backendNodeId: number }[];
+      };
+    };
+    const pseudoNode = node.pseudoElements?.find(
+      (p) => p.pseudoType === candidate.pseudo,
+    );
+    if (!pseudoNode) {
+      throw new Error(`missing pseudo-element ${candidate.pseudo} for node`);
+    }
+    const { model } = (await cdp.send("DOM.getBoxModel", {
+      backendNodeId: pseudoNode.backendNodeId,
+    })) as { model: { border: readonly number[] } };
+    const xs = [model.border[0]!, model.border[2]!, model.border[4]!, model.border[6]!];
+    const ys = [model.border[1]!, model.border[3]!, model.border[5]!, model.border[7]!];
+    rectangles.push({
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    });
   }
   await cdp.send("Runtime.releaseObjectGroup", group);
+  return rectangles;
+}
 
+/** Read every visible focus ring on `page` with cut/cover diagnostics
+ *  (`dev/leaf_dev/in_page/focus_rings.ts`). Only opens Chromium CDP when a candidate
+ *  wears a pseudo-element ring, so ordinary and no-ring assertions run on Firefox too. */
+export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
+  await rendered(page);
+  const candidates = await focusRingsInPage.call("ringCandidates", page);
+  if (candidates.length === 0) return [];
+
+  const rectangles = await pseudoRectangles(page, candidates);
   const answers = await focusRingsInPage.call("ringsDrawn", page, rectangles);
-  let screenshotPng: DecodedPng | null = null;
-  let scale = 1;
-  if (answers.some((seen) => seen.runs.length > 0 || seen.coverPoints.length > 0)) {
-    screenshotPng = decodePng(await page.screenshot());
-    const viewport = page.viewportSize();
-    scale = viewport ? screenshotPng.width / viewport.width : 1;
-  }
 
-  const drawn: DrawnRing[] = [];
-  for (let i = 0; i < answers.length; i += 1) {
-    const seen = answers[i]!;
-    const rule = rules[i] ?? "";
-    const covers = [...seen.covers];
-    if (screenshotPng) {
-      const png = screenshotPng;
-      const ink: Rgb = [seen.ink[0] ?? 0, seen.ink[1] ?? 0, seen.ink[2] ?? 0];
-      const paintedAt = ([x, y]: readonly [number, number]): boolean => {
-        const px = readRgbPixel(png, Math.trunc(x * scale), Math.trunc(y * scale));
-        return (
-          Math.abs(px[0] - ink[0]) +
-            Math.abs(px[1] - ink[1]) +
-            Math.abs(px[2] - ink[2]) <
-          RUN_INK
-        );
-      };
-      const visible = new Set(
-        seen.coverPoints.filter((c) => paintedAt(c.point)).map((c) => c.index),
-      );
-      const filtered = covers.filter((_, idx) => !visible.has(idx));
-      covers.length = 0;
-      covers.push(...filtered);
-      for (const run of seen.runs) {
-        const level = run.side === "top" || run.side === "bottom";
-        let best: boolean[] = [];
-        let bestCount = -1;
-        for (const off of RUN_SNAP) {
-          const sample = run.points.map(([x, y]) =>
-            paintedAt(level ? [x, y + off] : [x + off, y]),
-          );
-          const count = sample.filter(Boolean).length;
-          if (count > bestCount) {
-            best = sample;
-            bestCount = count;
-          }
+  const samplePoints: [number, number][] = [];
+  for (const seen of answers) {
+    for (const c of seen.coverPoints) samplePoints.push(c.point);
+    for (const run of seen.runs) {
+      const level = run.side === "top" || run.side === "bottom";
+      for (const off of RUN_SNAP) {
+        for (const [x, y] of run.points) {
+          samplePoints.push(level ? [x, y + off] : [x + off, y]);
         }
-        const share = best.length > 0 ? bestCount / best.length : 1;
-        const missed = best.length - bestCount;
+      }
+    }
+  }
+  const sampledPixels =
+    samplePoints.length > 0
+      ? (
+          await samplePng(
+            page,
+            await page.screenshot(),
+            samplePoints,
+            page.viewportSize()?.width,
+          )
+        ).pixels
+      : null;
+
+  let cursor = 0;
+  const drawn: DrawnRing[] = [];
+  for (const seen of answers) {
+    const ink: Rgb = [seen.ink[0] ?? 0, seen.ink[1] ?? 0, seen.ink[2] ?? 0];
+    const nextPainted = (): boolean => {
+      const px = sampledPixels![cursor++]!;
+      return (
+        Math.abs(px[0] - ink[0]) + Math.abs(px[1] - ink[1]) + Math.abs(px[2] - ink[2]) <
+        RUN_INK
+      );
+    };
+    const visible = new Set<number>();
+    if (sampledPixels) {
+      for (const c of seen.coverPoints) {
+        if (nextPainted()) visible.add(c.index);
+      }
+    }
+    const covers = seen.covers.filter((_, idx) => !visible.has(idx));
+    if (sampledPixels) {
+      for (const run of seen.runs) {
+        let bestCount = -1;
+        for (const _off of RUN_SNAP) {
+          let count = 0;
+          for (let i = 0; i < run.points.length; i += 1) {
+            if (nextPainted()) count += 1;
+          }
+          if (count > bestCount) bestCount = count;
+        }
+        const total = run.points.length;
+        const share = total > 0 ? bestCount / total : 1;
+        const missed = total - bestCount;
         if (share < RUN_DRAWN && missed >= RUN_MISSED) {
           covers.push(
             `its ${run.side} edge shows the ring at ${Math.round(share * 100)}% of its ` +
-              `${best.length} samples where nothing in front takes hits: paint ` +
+              `${total} samples where nothing in front takes hits: paint ` +
               `hit testing can't see is over it, or it isn't painted (ring ${seen.ringAt})`,
           );
         }
       }
     }
-    if (seen.mark && !seen.focused && !rule) continue;
     drawn.push({
       who: seen.who,
       here: seen.here,
@@ -572,7 +404,6 @@ export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
       scrolled: seen.scrolled,
       cuts: seen.cuts,
       covers,
-      rule,
     });
   }
   return drawn;

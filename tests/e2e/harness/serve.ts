@@ -201,6 +201,12 @@ export function leafPage(
   ].join("\n");
 }
 
+interface SeedEvent {
+  readonly kind: string;
+  readonly author: "user" | "agent";
+  readonly [key: string]: unknown;
+}
+
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
   "long",
@@ -216,11 +222,13 @@ ${Array.from(
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  /** Files written under `<pageDir>` before initial stamping, by path: a `page/`
+   *  module, package registry or widget, or a `media/` capture. */
+  readonly files?: Readonly<Record<string, string | Uint8Array>>;
+  /** Carried log records appended to `events.jsonl` after initial stamping. */
+  readonly events?: readonly SeedEvent[];
   readonly pageFilesDir?: string;
   readonly comments?: number;
-  readonly media?: Readonly<Record<string, Uint8Array>>;
-  readonly layerRegistry?: Readonly<Record<string, unknown>>;
-  readonly layerWidgets?: Readonly<Record<string, string>>;
 }
 
 interface ServedPage {
@@ -234,9 +242,19 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: Readonly<Record<string, unknown>>): string;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
+}
+
+/** One carried log record: an agent's never asks for attention, a user's does. */
+function carriedLine(event: SeedEvent): string {
+  const record = {
+    id: crypto.randomBytes(4).toString("hex"),
+    ts: new Date().toISOString(),
+    attention: event.author === "user",
+    ...event,
+  };
+  return `${JSON.stringify(record)}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -355,53 +373,26 @@ export function createServeFixture(
     // never collide on one page directory.
     const index = nextPageIndex++;
     const pageDir = path.join(sessionDir, `page${index}`);
-    if (options?.layerRegistry || options?.layerWidgets) {
-      const layerDir = path.join(sessionDir, `layer-${index}`);
-      fs.mkdirSync(layerDir, { recursive: true });
-      if (options.layerRegistry) {
-        fs.writeFileSync(
-          path.join(layerDir, "registry.json"),
-          JSON.stringify(options.layerRegistry),
-          "utf8",
-        );
-      }
-      for (const [name, source] of Object.entries(options.layerWidgets ?? {})) {
-        const widgetPath = path.join(layerDir, "widgets", name);
-        fs.mkdirSync(path.dirname(widgetPath), { recursive: true });
-        fs.writeFileSync(widgetPath, source, "utf8");
-      }
-      const realSession = fs.realpathSync(sessionDir);
-      const selected = [
-        ...normalizePackages(options.packages, options.reading ?? true).map((pkg) =>
-          pkg.startsWith("./")
-            ? `./${path.relative(realSession, fs.realpathSync(path.resolve(REPO_ROOT, pkg)))}`
-            : pkg,
-        ),
-        `./layer-${index}`,
-      ];
-      await runLeaf(
-        ["page", "init", ...packageSelectionArgs(selected), pageDir],
-        env,
-        realSession,
-      );
-    } else {
-      await templates.copyTo(pageDir, options);
-    }
+    await templates.copyTo(pageDir, options);
     if (options?.pageFilesDir) {
       fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
         recursive: true,
       });
     }
-    for (const [name, data] of Object.entries(options?.media ?? {})) {
-      const target = path.join(pageDir, name.replace(/^\/+/, ""));
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, data);
-    }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    for (const [name, content] of Object.entries(options?.files ?? {})) {
+      const target = path.join(pageDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
     }
+    fs.appendFileSync(
+      path.join(pageDir, "events.jsonl"),
+      (options?.events ?? []).map(carriedLine).join(""),
+    );
     const running = await startTemporaryServer(pageDir, env);
     const served: ServedPage = {
       url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
@@ -454,26 +445,6 @@ export function createServeFixture(
           );
         }
         return body.event;
-      },
-      appendEvent(event: Readonly<Record<string, unknown>>) {
-        const id =
-          typeof event["id"] === "string"
-            ? event["id"]
-            : crypto.randomBytes(4).toString("hex");
-        const record: Record<string, unknown> = {
-          revision: 1,
-          attention: true,
-          ts: new Date().toISOString(),
-          ...event,
-          id,
-        };
-        delete record["seq"];
-        fs.appendFileSync(
-          path.join(pageDir, "events.jsonl"),
-          `${JSON.stringify(record)}\n`,
-          "utf8",
-        );
-        return id;
       },
       readEvents() {
         return readEvents(pageDir, env);

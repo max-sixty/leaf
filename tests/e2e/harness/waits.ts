@@ -541,48 +541,34 @@ export async function panelSettled(
   });
 }
 
-async function pressVisible(
-  page: Page,
-  control: Locator,
-  touch: boolean = false,
-): Promise<void> {
+async function pressVisible(page: Page, control: Locator): Promise<void> {
   await expect(control).toBeInViewport();
-  if (touch) {
-    await control.tap();
-    return;
-  }
   const box = await control.boundingBox();
   if (!box) throw new Error("control has no bounding box");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-async function pressPanelTarget(
-  page: Page,
-  control: Locator,
-  touch: boolean = false,
-): Promise<void> {
+async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
     await panelSettled(page);
     await control.scrollIntoViewIfNeeded();
   }
-  await pressVisible(page, control, touch);
+  await pressVisible(page, control);
 }
 
 /** Open the tabbed floating panel if closed and return the tab button `name`. */
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
-  options?: { readonly touch?: boolean },
 ): Promise<Locator> {
-  const touch = options?.touch ?? false;
   await rendered(page);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
     const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf, touch);
+    await pressPanelTarget(page, leaf);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf, touch);
+      await pressPanelTarget(page, leaf);
     }
   }
   return page
@@ -590,20 +576,15 @@ export async function panelTab(
     .filter({ hasText: name });
 }
 
-/** Open the Leaf menu by pointer or touch and return its view once settled. */
-export async function panelMenu(
-  page: Page,
-  options?: { readonly touch?: boolean },
-): Promise<Locator> {
-  const touch = options?.touch ?? false;
+/** Open the Leaf menu by pointer and return its view once settled. */
+export async function panelMenu(page: Page): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
     const back = page
       .locator(".lf-fp-head")
       .getByRole("button", { name: "Back to Menu", exact: true });
-    const target =
-      (await back.count()) > 0 ? back : await panelTab(page, "Menu", { touch });
-    await pressPanelTarget(page, target, touch);
+    const target = (await back.count()) > 0 ? back : await panelTab(page, "Menu");
+    await pressPanelTarget(page, target);
   }
   await menu.waitFor();
   await panelSettled(page, true, "menu");
@@ -644,12 +625,9 @@ export async function compose(page: Page, passage: string): Promise<void> {
 
 /** Advance a page whose fake clock is installed (`page.clock.install()`) past tooltip
  *  open/leave delays and wait for pending repaints before and after. */
-export async function dwelt(
-  page: Page,
-  ms: number = REST_MS + LEAVE_MS,
-): Promise<void> {
+export async function dwelt(page: Page): Promise<void> {
   await rendered(page);
-  await page.clock.runFor(ms);
+  await page.clock.runFor(REST_MS + LEAVE_MS);
   await rendered(page);
 }
 
@@ -694,10 +672,6 @@ export async function previewParts(
   route: "pointer" | "focus" = "pointer",
 ): Promise<string[]> {
   const page = target.page();
-  if (route === "pointer") {
-    const title = await target.getAttribute("title");
-    if (title !== null) return [title];
-  }
   const tip = page.locator(PREVIEW);
   if (route === "focus") {
     await tabOnto(target);

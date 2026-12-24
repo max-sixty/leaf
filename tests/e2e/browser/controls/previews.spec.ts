@@ -7,7 +7,6 @@ import { openPanelThread, openQuestions, PANEL_THREAD } from "../../harness/acti
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { solidPng } from "../../harness/rings.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   backGesture,
@@ -28,9 +27,6 @@ const controlsPreviews = inPage<typeof ControlsPreviews>(
 const NAME = `${PREVIEW} .lf-preview-word`;
 const CARD = ".lf-margin-preview:not([hidden])";
 const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
-
-const IMAGE = solidPng(400, 300, [200, 210, 220]);
-const IMAGE_PATH = `/media/${crypto.createHash("sha256").update(IMAGE).digest("hex").slice(0, 16)}.png`;
 
 const PASSAGE =
   "Nothing is lost, and the edits stay queued, but the user sees a spinner until " +
@@ -57,31 +53,38 @@ async function markLine(page: Page, words: string) {
 }
 
 async function serveThreadOnPassage(serve: ServeFixture, more: number = 12) {
-  const served = await serve(
+  const then = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  const root = "passage-root";
+  return serve(
     leafPage(
       "Passages",
       `<p id="passage">${PASSAGE}</p>${"<p>More words.</p>".repeat(more)}`,
     ),
+    {
+      events: [
+        {
+          id: root,
+          kind: "comment",
+          revision: 1,
+          author: "user",
+          ts: then,
+          text: "Why ship with that?",
+          anchor: { element: "passage", quote: MARKED },
+        },
+        {
+          kind: "reply",
+          revision: 1,
+          author: "agent",
+          agent: "Claude",
+          ts: then,
+          parent: root,
+          responds: root,
+          text: "No edits were lost in 8,412 sessions.\nWhich stall do I chase?",
+          question: true,
+        },
+      ],
+    },
   );
-  const then = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    ts: then,
-    text: "Why ship with that?",
-    anchor: { element: "passage", quote: MARKED },
-  });
-  served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    ts: then,
-    parent: root,
-    responds: root,
-    text: "No edits were lost in 8,412 sessions.\nWhich stall do I chase?",
-    question: true,
-  });
-  return served;
 }
 
 function bandOver(row: Locator): Locator {
@@ -94,12 +97,17 @@ test(
   "modal tooltips take Escape before the modal and placed focus opens no tooltip until hover or Tab",
   { tag: "@firefox" },
   async ({ page, serve }) => {
+    const image = await page.screenshot({
+      clip: { x: 0, y: 0, width: 400, height: 300 },
+    });
+    const mediaRel = `media/${crypto.createHash("sha256").update(image).digest("hex").slice(0, 16)}.png`;
+    const imageUrl = `/${mediaRel}`;
     const served = await serve(
       leafPage(
         "Image",
-        `<p><a href="${IMAGE_PATH}"><img src="${IMAGE_PATH}" alt="A chart"></a></p>`,
+        `<p><a href="${imageUrl}"><img src="${imageUrl}" alt="A chart"></a></p>`,
       ),
-      { media: { [IMAGE_PATH]: IMAGE } },
+      { files: { [mediaRel]: image } },
     );
     await page.clock.install();
     await openPage(page, served.url);
@@ -532,20 +540,27 @@ test(
   "an age shows its clock time in the reader's timezone across shadow and message times",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
+    const listed = "agent-stalls";
     const served = await serve(
       leafPage(
         "Ages",
         '<p id="ran">The import last ran <lf-age datetime="2026-11-20T02:10:00Z">' +
           "20 Nov, 02:10 UTC</lf-age>, and nothing has failed since.</p>",
       ),
+      {
+        events: [
+          {
+            id: listed,
+            kind: "comment",
+            revision: 1,
+            author: "agent",
+            agent: "Claude",
+            ts: "2026-08-15T21:02:00Z",
+            text: "Here are the stalls I found.",
+          },
+        ],
+      },
     );
-    const listed = served.appendEvent({
-      kind: "comment",
-      author: "agent",
-      agent: "Claude",
-      ts: "2026-08-15T21:02:00Z",
-      text: "Here are the stalls I found.",
-    });
     const context = await browser.newContext({
       viewport: { width: 1200, height: 900 },
       timezoneId: "America/Los_Angeles",
@@ -619,6 +634,7 @@ test("Go-to hints reach page and message times while activity rows show time on 
   browser,
   serve,
 }) => {
+  const thread = "ran-question";
   const served = await serve(
     leafPage(
       "Ages",
@@ -627,14 +643,20 @@ test("Go-to hints reach page and message times while activity rows show time on 
         '<section id="recent"><h2>Recent</h2>' +
         '<lf-activity id="feed"></lf-activity></section>',
     ),
+    {
+      events: [
+        {
+          id: thread,
+          kind: "comment",
+          revision: 1,
+          author: "user",
+          ts: "2026-11-21T17:05:00Z",
+          text: "What failed last week?",
+          anchor: { element: "ran" },
+        },
+      ],
+    },
   );
-  const thread = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    ts: "2026-11-21T17:05:00Z",
-    text: "What failed last week?",
-    anchor: { element: "ran" },
-  });
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },
     timezoneId: "America/Los_Angeles",

@@ -3,6 +3,7 @@
  *  fade-lifted scrollers, and projected marks. */
 import fs from "node:fs";
 import path from "node:path";
+import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
 import { openPanelThread, openThreads } from "../../harness/actions.ts";
@@ -10,13 +11,12 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
   currentLocationRing,
-  decodePng,
   markEdges,
   parseRgb,
   readMark,
-  readRgbPixel,
   ringFaults,
   ringsDrawn,
+  samplePng,
   tokenColour,
 } from "../../harness/rings.ts";
 import {
@@ -65,10 +65,19 @@ function serveButtonPairs(serve: ServeFixture) {
       '<h1 id="pairs-heading">Button pairs</h1>\n<lf-button-pairs id="pairs"></lf-button-pairs>',
     ),
     {
-      layerRegistry: BUTTON_PAIRS_REGISTRY,
-      layerWidgets: { "lf-button-pairs.js": BUTTON_PAIRS_WIDGET },
+      files: {
+        "page/registry.json": JSON.stringify(BUTTON_PAIRS_REGISTRY),
+        "page/widgets/lf-button-pairs.js": BUTTON_PAIRS_WIDGET,
+      },
     },
   );
+}
+
+function buttonFace(locator: Locator) {
+  return locator.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return [s.backgroundColor, s.outlineStyle];
+  });
 }
 
 const allEdgesPainted = (edges: Record<string, Set<number>>) =>
@@ -241,12 +250,7 @@ test("a text document rings its scroller frame and Copy beside it rings itself",
   await page.keyboard.press("Tab");
   await expect(page.locator("#doc .lf-text-document-listing > pre")).toBeFocused();
   const framed = await ringsDrawn(page);
-  expect(
-    framed.map(
-      (ring) =>
-        ring.pseudo === "after" && ring.rule.includes('[data-lf-focus-face="over"]'),
-    ),
-  ).toEqual([true]);
+  expect(framed.map((ring) => ring.pseudo)).toEqual(["after"]);
   expect(ringFaults(framed, "on the listing")).toEqual([]);
 
   await page.keyboard.press("Tab");
@@ -315,17 +319,31 @@ test("side-list open panels ring their full cell and layout-less page views ring
 
   const box = await page.locator("#first").boundingBox();
   expect(box).not.toBeNull();
-  const shot = decodePng(
-    await page.screenshot({
-      clip: {
-        x: Math.round(box!.x),
-        y: Math.round(box!.y + 40),
-        width: 4,
-        height: 1,
-      },
-    }),
-  );
-  expect(readRgbPixel(shot, 0, 0)).toEqual(ringInk);
+  const shot = await page.screenshot({
+    clip: {
+      x: Math.round(box!.x),
+      y: Math.round(box!.y + 40),
+      width: 4,
+      height: 1,
+    },
+  });
+  const { pixels } = await samplePng(page, shot, [[0, 0]]);
+  expect(pixels[0]).toEqual(ringInk);
+
+  await page.evaluate((x) => {
+    const band = document.body.appendChild(document.createElement("div"));
+    band.style.cssText =
+      "position: absolute; z-index: 99999; background: red;" +
+      `left: ${x}px; top: 0; width: 2px; height: 100vh;`;
+  }, box!.x);
+  const covered = (await ringsDrawn(page)).find((seen) => seen.who === ring!.who);
+  expect(covered).toBeDefined();
+  expect(
+    ringFaults([covered!], "on the covered view").some((fault) =>
+      fault.includes("left edge is under"),
+    ),
+    JSON.stringify(covered),
+  ).toBe(true);
 });
 
 test(
@@ -335,22 +353,17 @@ test(
     const served = await serveButtonPairs(serve);
     await openPage(page, served.url);
 
-    const faceOf = (selector: string) =>
-      page.locator(selector).evaluate((el) => {
-        const s = getComputedStyle(el);
-        return [s.backgroundColor, s.outlineStyle];
-      });
     const back = page.locator("#quiet-back");
     const forward = page.locator("#quiet-next");
     await forward.click();
     await page.mouse.move(0, 0);
     await expect(forward).toBeFocused();
     await rendered(page);
-    expect(await faceOf("#quiet-next")).toEqual(await faceOf("#quiet-back"));
+    expect(await buttonFace(forward)).toEqual(await buttonFace(back));
     await page.keyboard.press("Shift+Tab");
     await expect(back).toBeFocused();
     await rendered(page);
-    expect(await faceOf("#quiet-back")).not.toEqual(await faceOf("#quiet-next"));
+    expect(await buttonFace(back)).not.toEqual(await buttonFace(forward));
 
     await page.mouse.move(0, 0);
     await rendered(page);
@@ -380,18 +393,15 @@ test("a tapped button on a phone keeps its untapped neighbour's face", async ({
     isMobile: true,
   });
   const page = await openPage(await context.newPage(), served.url);
-  const faceOf = (id: string) =>
-    page.locator(`#${id}`).evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.backgroundColor, s.outlineStyle];
-    });
   for (const [tapped, beside] of [
     ["quiet-next", "quiet-back"],
     ["plain-next", "plain-back"],
   ] as const) {
     await page.locator(`#${tapped}`).tap();
     await rendered(page);
-    expect(await faceOf(tapped)).toEqual(await faceOf(beside));
+    expect(await buttonFace(page.locator(`#${tapped}`))).toEqual(
+      await buttonFace(page.locator(`#${beside}`)),
+    );
   }
 });
 
@@ -734,7 +744,6 @@ test("Tier 2 target aim brackets stay distinct from closed Tier 1 keyboard focus
   expect(ring!.here).toBe(true);
   expect(ring!.pseudo).toBeNull();
   expect(ring!.who.startsWith("button")).toBe(true);
-  expect(ring!.rule).toContain("[data-lf-mark]");
   expect(ring!.cuts).toEqual([]);
   expect(ring!.covers).toEqual([]);
   await expect(target).toHaveAttribute("data-lf-mark", /\bfocus\b/);

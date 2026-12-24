@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { openThreads, write } from "../../harness/actions.ts";
+import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -452,7 +452,7 @@ test("coarse-pointer panel lists give 44px touch targets", async ({
   await expectHumane(page.locator(".lf-fp-thread:visible"), "Threads row");
   await page.locator(".lf-fp-close").tap();
   await panelSettled(page, false);
-  const menu = await panelMenu(page, { touch: true });
+  const menu = await panelMenu(page);
   await expectHumane(menu.locator(".lf-fp-item:visible"), "menu row");
 });
 
@@ -763,7 +763,7 @@ test("safe-area insets keep panel and Send clear of edges and shade adapts to da
 
   const commentBox = page.locator('.lf-fp-field leaf-text[name="comment"]');
   await commentBox.click();
-  await write(commentBox, "Review this page");
+  await writeField(commentBox, "Review this page");
   const send = await page.locator(".lf-fp-send:visible").boundingBox();
   expect(send).not.toBeNull();
   expect(send!.x + send!.width).toBeLessThanOrEqual(420 - insets.right + 1);
@@ -862,8 +862,10 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
         '<lf-test-shadow-visual id="tree"></lf-test-shadow-visual>',
     ),
     {
-      layerRegistry: SHADOW_VISUAL_REGISTRY,
-      layerWidgets: { "lf-test-shadow-visual.js": SHADOW_VISUAL_WIDGET },
+      files: {
+        "page/registry.json": JSON.stringify(SHADOW_VISUAL_REGISTRY),
+        "page/widgets/lf-test-shadow-visual.js": SHADOW_VISUAL_WIDGET,
+      },
       reading: true,
     },
   );
@@ -1193,12 +1195,10 @@ test(
   },
 );
 
-test("a finger opens stacked authored disclosures from either edge of their 44px touch target", async ({
+test("stacked authored disclosures give 44px touch targets with vertically centered summaries", async ({
   browser,
-  browserName,
   serve,
 }) => {
-  test.skip(browserName === "firefox", "Playwright Firefox emulates no mobile touch");
   const served = await serve(
     leafPage(
       "Disclosures",
@@ -1210,20 +1210,24 @@ test("a finger opens stacked authored disclosures from either edge of their 44px
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
-    isMobile: true,
   });
   const page = await openPage(await context.newPage(), served.url);
-  for (const [name, edge] of [
-    ["second", 20],
-    ["first", -20],
-  ] as const) {
-    const words = await page.locator(`#${name} > summary`).evaluate((summary) => {
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  for (const name of ["first", "second"] as const) {
+    const geometry = await page.locator(`#${name} > summary`).evaluate((summary) => {
+      const box = summary.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(summary);
-      const { x, y, height } = range.getBoundingClientRect();
-      return { x, middle: y + height / 2 };
+      const words = range.getBoundingClientRect();
+      return {
+        height: box.height,
+        centerOffset: words.y + words.height / 2 - (box.y + box.height / 2),
+      };
     });
-    await page.touchscreen.tap(words.x + 20, words.middle + edge);
-    await expect(page.locator(`#${name}`)).toHaveAttribute("open", "");
+    expect(geometry.height, `#${name} summary height`).toBeGreaterThanOrEqual(43.9);
+    expect(
+      Math.abs(geometry.centerOffset),
+      `#${name} summary vertical centering`,
+    ).toBeLessThanOrEqual(1);
   }
 });

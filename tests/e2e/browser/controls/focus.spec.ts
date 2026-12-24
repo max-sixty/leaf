@@ -7,7 +7,7 @@ import {
   openPanelThread,
   openQuestions,
   panelField,
-  write,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -546,7 +546,7 @@ test("withdrawing a reaction does not reclaim focus or draft words from a newer 
       if (openDraft) {
         await page.keyboard.press("c");
         current = page.locator(".lf-response-control");
-        await write(current, "Keep this newer draft");
+        await writeField(current, "Keep this newer draft");
       }
       await expect(current).toBeFocused();
       before = await page.evaluate(() => scrollY);

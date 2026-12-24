@@ -97,19 +97,17 @@ type ContainsFunction<T> = [T] extends [never]
   ? false
   : T extends (...args: never[]) => unknown
     ? true
-    : T extends Node
-      ? true
-      : T extends Date | RegExp
-        ? false
-        : T extends readonly (infer U)[]
-          ? true extends ContainsFunction<U>
+    : T extends Date | RegExp
+      ? false
+      : T extends readonly (infer U)[]
+        ? true extends ContainsFunction<U>
+          ? true
+          : false
+        : T extends object
+          ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
             ? true
             : false
-          : T extends object
-            ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
-              ? true
-              : false
-            : false;
+          : false;
 
 type FnKeys<Mod> = {
   [K in keyof Mod & string]: Mod[K] extends ExportedFn ? K : never;

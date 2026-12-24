@@ -12,7 +12,7 @@ import {
   openDevtools,
   openQuestions,
   postUserEvent,
-  write,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -187,7 +187,7 @@ test("a press away ends a reply's composition", async ({
   await page.keyboard.press("c");
   const field = thread.locator("leaf-text");
   await expect(field).toBeFocused();
-  await write(field, "A reply still being written.");
+  await writeField(field, "A reply still being written.");
 
   // A resolved thread draws its reply box only while the reply's composition lasts.
   await runLeaf(["thread", "resolve", served.pageDir, root.id], isolatedSession.env);

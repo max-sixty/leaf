@@ -89,7 +89,6 @@ test("inline interactive sample choices use parent state and undo while quoted s
 });
 
 test("clicking a playground control drops the sample frame ring and a key restores it", async ({
-  browserName,
   page,
   serve,
 }) => {
@@ -124,16 +123,12 @@ test("clicking a playground control drops the sample frame ring and a key restor
   const childButton = page.frameLocator("#ring-sample iframe").locator("#child-button");
   await childButton.focus();
   await page.keyboard.press("Shift");
-  if (browserName === "chromium") {
-    await expect(frame).toHaveCSS("outline-style", "solid");
-  }
+  await expect(frame).toHaveCSS("outline-style", "solid");
   await page.getByRole("radio", { name: "Thick", exact: true }).click();
   await expect(childButton).toBeFocused();
   await expect(frame).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Shift");
-  if (browserName === "chromium") {
-    await expect(frame).toHaveCSS("outline-style", "solid");
-  }
+  await expect(frame).toHaveCSS("outline-style", "solid");
 });
 
 test("page-marking modes intercept presses over a live sample while keeping wheel scrolling", async ({

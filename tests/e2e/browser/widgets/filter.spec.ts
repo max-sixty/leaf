@@ -610,7 +610,14 @@ test("a range of numbers is dragged, moved, pressed, typed, and cleared", async 
 });
 
 test("a range keeps the bars it covers and no other rows", async ({ page, serve }) => {
-  const served = await serve(runsPage());
+  // Style Duration narrow from initial load rather than injecting a stylesheet mid-test,
+  // which shifts `span.lf-filter-range` passively once `Reset`'s input rendering closes.
+  const served = await serve(
+    runsPage().replace(
+      "</head>",
+      '<style>.lf-filter-number[aria-label="Duration, min"] { inline-size: 90px }</style></head>',
+    ),
+  );
   await openPage(page, served.url);
   const cost = new Bars(page, "Cost, $");
   await cost.drag(0, 1);
@@ -618,7 +625,6 @@ test("a range keeps the bars it covers and no other rows", async ({ page, serve 
   await cost.reads("1.50", "2.99", "1 of 11 · 1 has no Cost");
   await page.getByRole("button", { name: "Reset" }).click();
 
-  await page.addStyleTag({ content: ".lf-filter-number { inline-size: 90px }" });
   const duration = new Bars(page);
   const [x, y] = await duration.at(6);
   const [nextX] = await duration.at(7);

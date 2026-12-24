@@ -6,7 +6,7 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from browser.widgets.test_playgrounds import _field_values
+from journeys.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
 from in_page import reading_regions, render_widgets
 from interact_support import (

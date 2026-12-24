@@ -4,11 +4,6 @@ import io
 import json
 
 import pytest
-from browser.widgets.test_playgrounds import (
-    FILTERS_PAGE,
-    _field_values,
-    playground_values,
-)
 from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
@@ -40,6 +35,74 @@ from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+FILTERS_PAGE = leaf_page(
+    "query configuration",
+    """
+<lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
+<lf-playground id="query-config" controls="top">
+  <form>
+  <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
+    <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
+  </lf-playground-preset>
+
+  <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
+  <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
+  <p>Preview</p>
+  <lf-playground-output><span id="task"></span></lf-playground-output>
+</lf-playground></lf-group>
+<script type="module">
+  const form = document.querySelector("#query-config form");
+  const editor = document.getElementById("region-filter");
+  const say = (node, words) => {
+    if (node.textContent !== words) node.textContent = words;
+  };
+  function draw() {
+    const { region } = JSON.parse(form.elements.filters.value);
+    if (editor.value !== region) editor.value = region;
+    const stream = form.elements.stream?.value ?? "every";
+    say(
+      document.getElementById("task"),
+      `Implement ${stream} alerts for region ${region}.`,
+    );
+    if (region === "broken-region")
+      throw new Error("The query preview cannot draw broken-region");
+  }
+  editor.addEventListener("input", () => {
+    const { filters } = form.elements;
+    filters.value = JSON.stringify({ region: editor.value });
+    filters.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The editor's own event bubbles through the form ahead of the field's.
+  form.addEventListener("input", ({ target }) => target !== editor && draw());
+  draw();
+</script>
+""",
+)
+
+
+def _field_values(playground):
+    return playground.evaluate("""root => {
+      const values = {};
+      const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
+        .filter(el => el.form && root.contains(el.form));
+      for (const el of controls) {
+        const name = el.name;
+        if (el.type === 'checkbox') values[name] = el.checked;
+        else if (el.type === 'radio') { if (el.checked) values[name] = el.value; }
+        else if (el.type === 'range' || el.type === 'number')
+          values[name] = el.value === '' ? null : Number(el.value);
+        else values[name] = el.value;
+      }
+      return values;
+    }""")
+
+
+def playground_values(page):
+    return _field_values(page.locator("#card-playground"))
 
 
 def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(

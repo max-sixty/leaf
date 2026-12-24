@@ -3,5 +3,4 @@
 
 from leaf_dev.in_page import InPage
 
-holds_words = InPage("tests/in_page/widgets_playgrounds.js", "holdsWords")
 tuned_value = InPage("tests/in_page/widgets_playgrounds.js", "tunedValue")

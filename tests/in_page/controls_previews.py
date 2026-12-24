@@ -3,6 +3,6 @@
 
 from leaf_dev.in_page import InPage
 
-group_on_me_by = InPage("tests/in_page/controls_previews.js", "groupOnMeBy")
+group_questions_by = InPage("tests/in_page/controls_previews.js", "groupQuestionsBy")
 part_over_words = InPage("tests/in_page/controls_previews.js", "partOverWords")
 place_name = InPage("tests/in_page/controls_previews.js", "placeName")

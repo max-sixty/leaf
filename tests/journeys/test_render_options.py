@@ -51,7 +51,7 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     url = serve(QUESTION_WITH_CONTEXT_PAGE)
     page = open_page(browser, url)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
     # The question's own numbered actions are what the keys reach, under the one context the
     # question owns, with Escape's way out of the current location beside them as it is
@@ -76,7 +76,7 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
     box = page.locator("#storage-options .lf-options-write leaf-text")
     page.keyboard.press("Tab")
@@ -110,7 +110,7 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     mark = page.locator("#storage-evict .lf-pick")
     expect(mark).to_be_focused()
@@ -144,7 +144,7 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     clearance = """() => document.querySelector('.lf-fp-card').getBoundingClientRect().top
       - document.querySelector('#storage-options .lf-options-write')
         .getBoundingClientRect().bottom"""
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     covered = page.evaluate(clearance)
     assert covered < 0, f"the arrival left the field {covered}px clear of the panel"
     for _ in range(3):

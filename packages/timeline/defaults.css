@@ -163,6 +163,7 @@ lf-event::before {
 .lf-timeline-words {
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: var(--lf-ui-lh);
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
@@ -191,6 +192,7 @@ lf-event::before {
     var(--lf-timeline-tone) calc(var(--lf-timeline-done) * 100%),
     transparent 0
   );
+  background-origin: border-box;
 }
 .lf-timeline-mark[data-lf-kind="instant"] {
   inset-block-end: 5px;

@@ -1,8 +1,8 @@
 /* What the floating panel's views draw and emit (panel/menu-view.ts,
-   panel/threads-list.ts, panel/on-list-view.ts): the menu's status block, seated/copy/group
-   rows and search matches, Threads' drafts, open threads, folded resolved disclosure and
-   empty/loading states, and On Me / On <agent>'s cards, plan steps, work lines, and
-   summary view. */
+   panel/threads-list.ts, panel/work-list-view.ts): the menu's status block,
+   seated/copy/group rows and search matches, Threads' drafts, open threads, folded
+   resolved disclosure and empty/loading states, and Questions' and Tasks' cards, plan
+   steps, work lines, and summary view. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -13,7 +13,11 @@ import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
-import { HoldCardSeat, onListView, WalkedCard } from "/runtime/panel/on-list-view.js";
+import {
+  HoldCardSeat,
+  workListView,
+  WalkedCard,
+} from "/runtime/panel/work-list-view.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -22,7 +26,7 @@ import {
   menuControl,
   menuOf,
   menuRule,
-  onListItem,
+  workListItem,
 } from "./panel-fixtures.mjs";
 
 const wrapView = (name, props, events, render) =>
@@ -46,7 +50,12 @@ const ThreadsList = wrapView(
   PanelEvents,
   threadsListView,
 );
-const OnListView = wrapView("OnListViewTestHost", anyProps, PanelEvents, onListView);
+const WorkListView = wrapView(
+  "WorkListViewTestHost",
+  anyProps,
+  PanelEvents,
+  workListView,
+);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
@@ -344,10 +353,10 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   });
 });
 
-// ---------- OnListView ----------
+// ---------- WorkListView ----------
 
-test("OnListView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
-  const choiceCard = onListItem("ob-1", {
+test("WorkListView draws Questions cards with choices, answered undo/reply, outlets, and folded Done", () => {
+  const choiceCard = workListItem("ob-1", {
     list: "user",
     card: true,
     questionId: "ob-1",
@@ -381,7 +390,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     },
     discussThread: "t-1",
   });
-  const answeredCard = onListItem("ob-2", {
+  const answeredCard = workListItem("ob-2", {
     list: "done",
     card: true,
     questionId: "ob-2",
@@ -396,7 +405,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     },
   });
   scene(
-    OnListView,
+    WorkListView,
     {
       kind: "list",
       empty: null,
@@ -466,7 +475,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     answers: { kind: "reply", thread: "t-msg" },
   };
   scene(
-    OnListView,
+    WorkListView,
     {
       kind: "list",
       empty: null,
@@ -483,7 +492,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     },
     (s) => {
       s.expectMount(Locator.attr("data-lf-key", "ob-3"), HoldCardSeat());
-      const head = s.get(Locator.attr("class", "lf-fp-on-head"));
+      const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
       assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
@@ -494,9 +503,9 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
   );
 });
 
-test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary", () => {
+test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", () => {
   scene(
-    OnListView,
+    WorkListView,
     {
       kind: "list",
       empty: null,
@@ -519,7 +528,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
                   face: "running",
                   word: "Under way",
                   mark: "activity",
-                  title: "Port OnListView",
+                  title: "Port WorkListView",
                   onUser: false,
                   runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
                   runningText: "Running runtime tests",
@@ -549,7 +558,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           folds: false,
           open: true,
           items: [
-            onListItem("task-1", {
+            workListItem("task-1", {
               list: "agent",
               opened: true,
               questionId: "task-1",
@@ -576,7 +585,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Running runtime tests")).toExist();
       s.expect(Locator.text("Compare base and head")).toExist();
 
-      s.click(HtmlLocator.role("button", { name: "On Me" }));
+      s.click(HtmlLocator.role("button", { name: "Question" }));
       s.emitted({ _tag: "TurnedTab", tab: "user" });
       s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
       s.emitted({ _tag: "ToggledItem", key: "task-1" });
@@ -584,7 +593,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
   );
 
   scene(
-    OnListView,
+    WorkListView,
     {
       kind: "summary",
       summary: {
@@ -614,7 +623,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
   );
 });
 
-test("OnListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("WorkListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
@@ -630,33 +639,33 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
   };
   const props = createStateAtom({
     kind: "list",
-    empty: "Nothing waiting on you.",
+    empty: "No questions.",
     groups: [doneGroup],
   });
-  const root = mountChrome(OnListView, host, props.atom);
+  const root = mountChrome(WorkListView, host, props.atom);
   t.after(() => {
     root.close();
     props.dispose();
     host.remove();
   });
   const doneBefore = host.querySelector(".lf-fp-settled");
-  const listBefore = host.querySelector(".lf-fp-on-list");
+  const listBefore = host.querySelector(".lf-fp-work-list");
   assert.ok(doneBefore);
   assert.ok(listBefore);
 
-  // Switching to another empty list keeps the .lf-fp-on-list container in place
+  // Switching to another empty list keeps the .lf-fp-work-list container in place
   // instead of replacing an empty wrapper with an identical one.
   props.set({
     kind: "list",
-    empty: "Nothing waiting on Agent.",
+    empty: "No tasks.",
     groups: [],
   });
   await root.committed();
-  assert.equal(host.querySelector(".lf-fp-on-list"), listBefore);
+  assert.equal(host.querySelector(".lf-fp-work-list"), listBefore);
 
   props.set({
     kind: "list",
-    empty: "Nothing waiting on you.",
+    empty: "No questions.",
     groups: [doneGroup],
   });
   await root.committed();
@@ -664,7 +673,7 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
   assert.ok(doneRestored);
 
   const makeCard = (choices) =>
-    onListItem("ob-1", {
+    workListItem("ob-1", {
       list: "user",
       card: true,
       questionId: "ob-1",

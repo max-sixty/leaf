@@ -28,7 +28,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools, open_on_me
+from leaf_dev.browser import devtools, open_questions
 from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1648,7 +1648,7 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
             page.evaluate("getSelection().anchorNode.parentElement.id")
             == "served-selection"
         )
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#question")).to_be_focused()
     if departure != "focused":
         assert page.evaluate("history.length") == entries + 1
@@ -1689,7 +1689,7 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
 
 
 @pytest.mark.parametrize("subject", ["diff", "selection"])
-def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
+def test_a_live_revision_updates_the_closed_questions_door(browser, serve, subject):
     """Unrelated questions arrive while an anchored comment keeps its native editor."""
     reading = (
         '<p id="reading">Work under discussion.</p>'
@@ -1727,7 +1727,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 3 waiting on me · ")
+        "aria-label", re.compile(r"^Threads · 3 questions · ")
     )
     if subject == "selection":
         assert (
@@ -1790,7 +1790,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         page, lambda: page.locator("#subject p").count() == 2
     ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 1 waiting on me, 1 draft unsent · ")
+        "aria-label", re.compile(r"^Threads · 1 question, 1 draft unsent · ")
     )
 
 
@@ -1942,9 +1942,9 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     )
     page = open_page(browser, live_url(serve(first)))
     expect_questions_answered(page, "0/3")
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    cards = f"{panel_view('on-list')} .lf-fp-on-item"
+    open_questions(page)
+    panel_settled(page, view="work-list")
+    cards = f"{panel_view('work-list')} .lf-fp-work-item"
     expect(page.locator(cards)).to_have_count(3)
 
     def identities(selector, attribute):
@@ -1978,8 +1978,8 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     expect(page.locator(cards)).to_have_count(2)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    open_questions(page)
+    panel_settled(page, view="work-list")
     expect(page.locator(cards)).to_have_count(2)
     assert asked() == [
         "widget:second-options",

@@ -415,6 +415,25 @@ const packageAssetRels = Effect.fnUntraced(function* (
 });
 
 /**
+ * Classify a package asset path into the served logical path + MIME type (if
+ * served directly rather than composed into stylesheets), shared by both
+ * `layerServedPaths` and `composeLayerFiles` so the two cannot drift.
+ */
+const servedLayerAsset = (
+  rel: string,
+  isKernel: boolean,
+): { readonly logical: string; readonly mime: string } | undefined => {
+  if (rel.startsWith("widgets/") || rel.startsWith("vendor/")) {
+    const logical = `/${rel}`;
+    return { logical, mime: resourceType(logical) };
+  }
+  if (isKernel && rel === "icon.svg") {
+    return { logical: "/icon.svg", mime: "image/svg+xml" };
+  }
+  return undefined;
+};
+
+/**
  * Logical served paths a composed layer provides (`/theme.css`, `/shadow.css`,
  * `/chrome.css`, `/icon.svg`, `/widgets/*`, `/vendor/*`) without reading file
  * contents or parsing stylesheets.
@@ -429,13 +448,11 @@ export const layerServedPaths = Effect.fn("layerSheets.layerServedPaths")(functi
   const paths = new Set<string>(["/theme.css", "/shadow.css", "/chrome.css"]);
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
-    const rels = yield* packageAssetRels(pkg, idx === 0, false);
+    const isKernel = idx === 0;
+    const rels = yield* packageAssetRels(pkg, isKernel, false);
     for (const rel of rels) {
-      if (rel.startsWith("widgets/") || rel.startsWith("vendor/")) {
-        paths.add(`/${rel}`);
-      } else if (idx === 0 && rel === "icon.svg") {
-        paths.add("/icon.svg");
-      }
+      const asset = servedLayerAsset(rel, isKernel);
+      if (asset !== undefined) paths.add(asset.logical);
     }
   }
   return paths;
@@ -459,24 +476,17 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
 
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
+    const isKernel = idx === 0;
     const presentSheets = new Set<string>();
-    const rels = yield* packageAssetRels(pkg, idx === 0, true);
+    const rels = yield* packageAssetRels(pkg, isKernel, true);
 
     for (const rel of rels) {
-      const isWidgetOrVendor = rel.startsWith("widgets/") || rel.startsWith("vendor/");
-      const isSheet = rel.endsWith(".css");
-      const isKernelIcon = idx === 0 && rel === "icon.svg";
-      if (isSheet) presentSheets.add(rel);
-      if (isWidgetOrVendor) {
-        const logical = `/${rel}`;
+      if (rel.endsWith(".css")) presentSheets.add(rel);
+      const asset = servedLayerAsset(rel, isKernel);
+      if (asset !== undefined) {
         const data =
           pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
-        files.set(logical, { data, mime: resourceType(logical) });
-      }
-      if (isKernelIcon) {
-        const data =
-          pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
-        files.set("/icon.svg", { data, mime: "image/svg+xml" });
+        files.set(asset.logical, { data, mime: asset.mime });
       }
     }
 

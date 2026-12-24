@@ -267,7 +267,7 @@ export const startListingPublisher = Effect.fn(
       }
       const retryDueMs = yield* wakeNotifier.wakeRetryAt(canonicalDir, nextClaim);
       if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
-      transitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
+      const nextTransitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
 
       if (
         lastListing === null ||
@@ -289,8 +289,10 @@ export const startListingPublisher = Effect.fn(
         lastListing = folded.listing;
       }
 
-      // Advance cached state only after publication succeeds so a transient write
-      // error over an existing listing retries cleanly on the next tick.
+      // Advance cached state and transition deadline only after publication
+      // succeeds so a transient write error over an existing listing retries
+      // cleanly on the next tick.
+      transitionMs = nextTransitionMs;
       lastReading = folded.reading;
       lastLive = folded.live;
       lastClaim = nextClaim;

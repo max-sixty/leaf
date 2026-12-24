@@ -44,9 +44,11 @@ const BaseServicesLayer = Layer.mergeAll(
 
 const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
+const ProxyBridgeLayer = SandboxBridge.layer.pipe(Layer.provide(BunHttpClient.layer));
+
 const ClaimsAndInfraLayer = Layer.mergeAll(
   Claims.layer,
-  SandboxBridge.layer,
+  ProxyBridgeLayer,
   Completions.layer,
 ).pipe(Layer.provideMerge(HarnessLayer));
 
@@ -74,30 +76,14 @@ const AdviceQueueLayer = Layer.effectDiscard(
   }),
 );
 
-const ProxyInfraLayer = Layer.mergeAll(
-  StateHome.layer,
-  FileLock.layer,
-  ProcessInfo.layer,
-  BunHttpClient.layer,
-);
-
-const ProxyBaseServicesLayer = Layer.mergeAll(
-  Leases.layerNoDeps,
-  Sessions.layer,
-  PageServices.layer,
-).pipe(Layer.provideMerge(ProxyInfraLayer));
-
-const ProxyHarnessLayer = Harnesses.layer.pipe(
-  Layer.provideMerge(ProxyBaseServicesLayer),
-);
-
 /**
  * Minimal proxy-aware layer for `_bridge-run` inside Claude Code's sandbox.
- * Uses default `BunHttpClient.layer` (proxy enabled) so `HTTP_PROXY` reaches
- * the host bridge once `bin/leaf` unsets `NO_PROXY`/`no_proxy`.
+ * Provides default `BunHttpClient.layer` (proxy enabled) specifically to
+ * `SandboxBridge` on top of the shared harness/infra layers so `HTTP_PROXY`
+ * reaches the host bridge once `bin/leaf` unsets `NO_PROXY`/`no_proxy`.
  */
-export const LiveBridgeClientLayer = SandboxBridge.layer.pipe(
-  Layer.provideMerge(ProxyHarnessLayer),
+export const LiveBridgeClientLayer = ProxyBridgeLayer.pipe(
+  Layer.provideMerge(HarnessLayer),
 );
 
 /**

@@ -262,7 +262,8 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
   const localAllowed = await serverVendorOutputs(scratch, ["server/main.ts"]);
   assert.ok(localAllowed.has("server/vendor/tsconfig.json"));
 
-  for (const [label, source, pattern] of [
+  /** @type {ReadonlyArray<readonly [string, string, RegExp]>} */
+  const refusedCases = [
     [
       "other package",
       'export const load = () => import("other-pkg");\n',
@@ -278,7 +279,8 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
       'export const load = () => import("playwright-" + "core");\n',
       /forbids non-literal dynamic import/,
     ],
-  ]) {
+  ];
+  for (const [label, source, pattern] of refusedCases) {
     await writeFile(path.join(scratch, "server/main.ts"), source);
     await assert.rejects(
       serverVendorOutputs(scratch, ["server/main.ts"]),

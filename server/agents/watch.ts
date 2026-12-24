@@ -694,21 +694,3 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   }
   return woke;
 });
-
-/** Emit a non-empty watch wake line to stdout. */
-export const emitWatchOutcome = Effect.fn("watch.emitWatchOutcome")(function* (
-  woke: string | null,
-  options?: {
-    readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
-  },
-): Effect.fn.Return<void> {
-  if (woke === null || woke.trim().length === 0) return;
-  const out =
-    options?.writeStdout ??
-    ((line: string) =>
-      writeFdLine(1, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ));
-  yield* out(woke);
-});

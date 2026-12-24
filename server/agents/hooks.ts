@@ -59,7 +59,7 @@ import {
   written as turnEndWritten,
 } from "./turn-end-check";
 import { Wake } from "./wake";
-import { emitWatchOutcome, watchBetweenTurns } from "./watch";
+import { watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -761,9 +761,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const woke = yield* cmdWatch(harnessName, rawPayload, {
             maxPasses: options.maxPasses,
           });
-          yield* emitWatchOutcome(woke, {
-            writeStdout: options.emitStdout,
-          });
+          if (woke !== null && woke.trim().length > 0) {
+            const emit = options.emitStdout ?? defaultEmitStdout;
+            yield* emit(woke);
+          }
           return;
         }
 

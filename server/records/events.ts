@@ -588,6 +588,32 @@ export interface LockedEventsState {
   readonly needsLeadingNewline: boolean;
 }
 
+const repairTrailingNewline = Effect.fnUntraced(function* (
+  fd: number,
+  chunk: Uint8Array,
+  fileSize: number,
+): Effect.fn.Return<
+  {
+    readonly bytes: Uint8Array;
+    readonly byteLength: number;
+    readonly needsLeadingNewline: boolean;
+  },
+  PlatformError.PlatformError
+> {
+  if (chunk.byteLength === 0 || chunk[chunk.byteLength - 1] === 0x0a) {
+    return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: false };
+  }
+  if (trailingChunkIsValidJson(chunk)) {
+    yield* appendFdAtomic(fd, NEWLINE_BYTE, fileSize);
+    return {
+      bytes: Buffer.concat([chunk, NEWLINE_BYTE]),
+      byteLength: fileSize + 1,
+      needsLeadingNewline: false,
+    };
+  }
+  return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: true };
+});
+
 /**
  * Read a locked `events.jsonl` descriptor using the per-`FileSystem` incremental
  * tail cache via `advanceTail` whenever inode, offset, and `lastLine` still
@@ -629,66 +655,49 @@ export const readLockedEvents = Effect.fn("events.readLockedEvents")(function* (
               needsLeadingNewline: false,
             };
           }
-          let delta = yield* preadFdRange(
+          const rawDelta = yield* preadFdRange(
             fd,
             prev.tail.offset,
             size - prev.tail.offset,
           );
-          let byteLength = size;
-          let needsLeadingNewline = false;
-          if (delta.byteLength > 0 && delta[delta.byteLength - 1] !== 0x0a) {
-            if (trailingChunkIsValidJson(delta)) {
-              yield* appendFdAtomic(fd, NEWLINE_BYTE, byteLength);
-              delta = Buffer.concat([delta, NEWLINE_BYTE]);
-              byteLength += 1;
-            } else {
-              needsLeadingNewline = true;
-            }
-          }
+          const repaired = yield* repairTrailingNewline(fd, rawDelta, size);
           const advanced = advanceTail(prev.tail, {
             inode: ino,
             heldPrefix,
-            appended: delta,
+            appended: repaired.bytes,
           });
           if (advanced._tag === "ok") {
             const next = extendSnapshot(prev, advanced.state, advanced.events);
-            slot.snapshot = needsLeadingNewline ? undefined : next;
+            slot.snapshot = repaired.needsLeadingNewline ? undefined : next;
             return {
               events: [...next.events],
-              byteLength,
+              byteLength: repaired.byteLength,
               lineCount: advanced.state.lines,
-              needsLeadingNewline,
+              needsLeadingNewline: repaired.needsLeadingNewline,
             };
           }
         }
       }
 
-      let bytes = yield* readFdAll(fd);
-      let needsLeadingNewline = false;
-      if (bytes.byteLength > 0 && bytes[bytes.byteLength - 1] !== 0x0a) {
-        if (trailingChunkIsValidJson(bytes)) {
-          yield* appendFdAtomic(fd, NEWLINE_BYTE, bytes.byteLength);
-          bytes = Buffer.concat([bytes, NEWLINE_BYTE]);
-        } else {
-          needsLeadingNewline = true;
-        }
-      }
+      const rawBytes = yield* readFdAll(fd);
+      const repaired = yield* repairTrailingNewline(fd, rawBytes, rawBytes.byteLength);
       const fresh = advanceTail(initialTailState(), {
         inode: ino,
         heldPrefix: new Uint8Array(0),
-        appended: bytes,
+        appended: repaired.bytes,
       });
-      const events = fresh._tag === "ok" ? [...fresh.events] : [...parseEvents(bytes)];
-      const lineCount = fresh._tag === "ok" ? fresh.state.lines : countNewlines(bytes);
-      slot.snapshot =
-        !needsLeadingNewline && fresh._tag === "ok"
-          ? makeSnapshot(fresh.state, events)
-          : undefined;
+      if (fresh._tag !== "ok") {
+        return yield* Effect.die("initialTailState advance cannot report gone");
+      }
+      const events = [...fresh.events];
+      slot.snapshot = repaired.needsLeadingNewline
+        ? undefined
+        : makeSnapshot(fresh.state, events);
       return {
         events,
-        byteLength: bytes.byteLength,
-        lineCount,
-        needsLeadingNewline,
+        byteLength: repaired.byteLength,
+        lineCount: fresh.state.lines,
+        needsLeadingNewline: repaired.needsLeadingNewline,
       };
     }),
   );

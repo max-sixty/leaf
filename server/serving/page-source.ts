@@ -865,7 +865,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           () =>
             Effect.sync(() => {
               newsSubs = Math.max(0, newsSubs - 1);
-              if (newsSubs === 0) lastNewsJson = null;
+              if (newsSubs === 0) {
+                lastNewsJson = null;
+                lastReading = null;
+                lastDrafts = null;
+              }
               if (wantPages) {
                 pagesSubs = Math.max(0, pagesSubs - 1);
                 if (pagesSubs === 0) lastPagesJson = null;

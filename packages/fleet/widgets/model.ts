@@ -976,7 +976,11 @@ export function priorityCounter(page: FleetPage): PriorityCounter | null {
   }
   const onUser = page.questions.length;
   if (onUser > 0) {
-    return { kind: "questions", text: String(onUser), title: counted(onUser, "question") };
+    return {
+      kind: "questions",
+      text: String(onUser),
+      title: counted(onUser, "question"),
+    };
   }
   return null;
 }

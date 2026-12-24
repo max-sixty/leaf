@@ -83,13 +83,9 @@ import {
 import { panelStatus } from "./page-status.js";
 import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import {
-  shownWalk,
-  walkPosition,
-  type Walk,
-  walkStops,
-  type WalkStops,
-} from "../records/walk-position.js";
+import { walkStops, type WalkStops } from "../records/walk-pips.js";
+import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
+import { walkLeads } from "../records/walks.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
@@ -100,9 +96,8 @@ import {
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
-import { changeWalk } from "./change-walk.js";
-import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_QUESTION } from "./question-walk.js";
+import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
+import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
@@ -145,12 +140,12 @@ const pressKeys = (press: FieldPress, get: AtomRead) =>
   press.command === null ? [] : pressesOf(get, press.command);
 // Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
 // before its landing moves the user on, so the press acts only while the thread walk
-// would take them anywhere (navigation.ts, `threadWalkLeads`): not once the Resolve has
+// would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
 // moved them on to the last open thread. Whether it stands at the field's end is the
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
 const noticeActs = (press: FieldPress, get: AtomRead) =>
-  press.command !== NEXT_THREAD.command || threadWalkLeads(get);
+  press.command !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
@@ -217,7 +212,7 @@ function activeWalk(get: AtomRead, read = shownWalk) {
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
 export const fieldWalk = (get: AtomRead, read = shownWalk) =>
-  activeWalk(get, read) ?? walkPosition(get, changeWalk);
+  activeWalk(get, read) ?? restingWalk(get);
 
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
@@ -275,13 +270,10 @@ const whereTo = (thread: { resolved: unknown } | null) =>
 export function createField({
   threadActions,
   resumeDraft,
-  questionLeads,
   showThread,
 }: {
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  // Whether Next question leads from where the user is (question-walk.js).
-  questionLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
 }) {
@@ -431,7 +423,7 @@ export function createField({
   };
 
   // The forward action for the same walk as the pips.
-  function walkPress(get: AtomRead, walk: Walk | null): BoxPress | null {
+  function walkPress(get: AtomRead, walk: WalkReading | null): BoxPress | null {
     if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
     return null;
   }
@@ -449,7 +441,7 @@ export function createField({
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
     get(reloadOwedAtom) || latestOffered(get(versionsAtom))
       ? OPEN_LATEST
-      : questionLeads(get)
+      : walkLeads(QUESTION_WALK, get)
         ? NEXT_QUESTION
         : null,
   );

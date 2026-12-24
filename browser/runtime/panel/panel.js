@@ -371,11 +371,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import {
-  agentLayout,
-  chosenGrouping,
-
-} from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
 
@@ -407,9 +403,6 @@ import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
-
-
 
 
 
@@ -475,7 +468,6 @@ function panelCore({
   registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
-  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -497,13 +489,11 @@ function panelCore({
   const workLists = createWorkLists({
     workListActions,
     withdraw,
-    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     threadActions,
     resumeDraft,
-    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
@@ -747,7 +737,7 @@ function panelCore({
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, workLists, questions);
+  const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.

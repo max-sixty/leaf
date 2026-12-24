@@ -371,11 +371,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import {
-  agentLayout,
-  chosenGrouping,
-  type createQuestionWalk,
-} from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
@@ -408,15 +404,12 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
 
-type QuestionWalk = ReturnType<typeof createQuestionWalk>;
-
 export type PanelOptions = {
   threadActions: ReturnType<typeof createThreadActions>;
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   workListActions: ReturnType<typeof createWorkListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread">;
-  questions: QuestionWalk["questions"];
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
   threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
@@ -475,7 +468,6 @@ function panelCore({
   registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
-  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -497,13 +489,11 @@ function panelCore({
   const workLists = createWorkLists({
     workListActions,
     withdraw,
-    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     threadActions,
     resumeDraft,
-    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks: PanelCallbacks = {
@@ -747,7 +737,7 @@ function panelCore({
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, workLists, questions);
+  const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.

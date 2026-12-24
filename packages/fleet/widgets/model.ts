@@ -31,7 +31,8 @@
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`entryWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.py` wakes the agent by the same rule.
- * A question in the terminal or a stall takes the second line over a reason
+ * Until the agent gives a new reason, the line is the title of what waits
+ * (`waitingTitle`). A question in the terminal or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
@@ -984,10 +985,20 @@ export function priorityCounter(page: FleetPage): PriorityCounter | null {
   return null;
 }
 
-/** A row's second line. `reason` is the agent's reason for the row's place, where the
- *  row shows one (`agentReason`); it gives way only to a question in the terminal and a
- *  stall, and stands in for a running agent's status line, since the row's mark already
- *  says it runs. */
+/** The title of what waits on the user in an entry's pages: the first question, or else
+ *  the first thread with messages they haven't read. */
+export function waitingTitle(pages: readonly FleetPage[]): string | null {
+  const waiting = [
+    ...pages.flatMap((page) => page.on_user_items),
+    ...pages.flatMap(dedupedUnreadThreads),
+  ];
+  return waiting.find((item) => item.title)?.title ?? null;
+}
+
+/** A row's second line. `reason` says why the row needs the user, where it does
+ *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  terminal and a stall, and stands in for a running agent's status line, since the
+ *  row's mark already says it runs. */
 export function rowSubtitle(
   page: FleetPage,
   group: RailGroup,

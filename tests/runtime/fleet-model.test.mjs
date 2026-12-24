@@ -38,6 +38,7 @@ import {
   syncRailOrder,
   toggleParked,
   waitingChanged,
+  waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
 
@@ -500,6 +501,26 @@ test("a row shows the agent's reason until what waits on the user there changes"
     BASE,
   );
   assert.equal(rowSubtitle(terminal, "attention", "Unblocks the push").tone, "danger");
+});
+
+test("what waits is named by its first question, or else its first unread thread", () => {
+  const unread = [{ id: "t1", title: "Which tide table?", last_unread: "m1" }];
+  const [asking, reading] = normalizePages(
+    [
+      livePage({ page_key: "a", unread_threads: unread }),
+      livePage({
+        page_key: "b",
+        on_user_items: [
+          { id: "w:1", kind: "widget", title: "", target: "w1", thread: null },
+          { id: "w:2", kind: "widget", title: "Pick a port", target: "w2", thread: null },
+        ],
+      }),
+    ],
+    BASE,
+  );
+  assert.equal(waitingTitle([reading, asking]), "Pick a port");
+  assert.equal(waitingTitle([reading]), "Which tide table?");
+  assert.equal(waitingTitle(normalizePages([livePage()], BASE)), null);
 });
 
 test("standing words are the panel's, a silence dated by the page's live age", () => {

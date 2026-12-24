@@ -1835,9 +1835,10 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
-@cli.group(short_help="Say which worktrees and branches are this session's.")
+@cli.group(short_help="Name a session's worktrees and branches, or end a session.")
 def session() -> None:
-    """Name and read the Git worktrees and branches that hold a session's work."""
+    """Name and read the Git worktrees and branches that hold a session's work, and end
+    a session."""
 
 
 @session.command("set", short_help="Replace this session's worktrees and branches.")
@@ -1876,6 +1877,23 @@ def session_list() -> dict:
     from leaf.agents.session_changes import cmd_list
 
     return cmd_list()
+
+
+@session.command("end", short_help="End a session its harness has stopped.")
+@click.argument("session_id", metavar="SESSION")
+def session_end_stated(session_id: str) -> dict:
+    """State that SESSION, a harness's session id, has ended, where its harness stopped
+    it in a way Leaf can't see. Stop it there first: this stops nothing itself.
+
+    Leaf then counts none of its pages as held, and their session servers stop. Resuming
+    the session brings them back. Refuses a session Leaf has no record of."""
+    from leaf.base.refusals import Refused
+    from leaf.base.sessions import end_session, session_record
+
+    if session_record(session_id) is None:
+        raise Refused(f"Leaf has no record of a session {session_id}")
+    end_session(session_id)
+    return {"session": session_id}
 
 
 @cli.group(short_help="Create tasks and update work status.")

@@ -50,7 +50,7 @@ import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 import {
-  coveredBox,
+  holdsDraft,
   publishInputHint,
   takesNoWords,
 } from "../../records/comment-field.js";
@@ -111,11 +111,8 @@ type Acting = Readonly<{
 type Target = NonNullable<ReturnType<typeof commentTarget>>;
 type Destination = {
   title: string;
-  // The box it enters, and whether it puts the caret in the words that box holds now. The
-  // comment box moved to where the user stands is no such place: it opens on that place's
-  // own draft.
+  // The box it enters.
   box: Element | null;
-  onWords?: boolean | undefined;
   // The target it opens the box beside, where it does.
   rest?: Target | undefined;
   go: (acting: Acting) => unknown;
@@ -155,7 +152,9 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       get box() {
         if (pressSelecting(get)) return null;
         const words = selectedWords(get);
-        if (sameAnchor(words, get(offeredWords.atom))) return pageField();
+        // A note kept in the panel's field covers the words the field would quote.
+        if (sameAnchor(words, get(offeredWords.atom)))
+          return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
         return sameAnchor(words, anchor) ? field : null;
       },
       go: () => commentOnWords(),
@@ -192,14 +191,12 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
         anchor.quote ? "selection" : kindWord(elementById(anchor.element)) || "element",
       ),
       box: field,
-      onWords: true,
       go: focusBox,
     };
   if (reply || continues)
     return {
       ...commenting("thread"),
       box: reply,
-      onWords: Boolean(reply),
       go: async ({ threads }) => {
         const at =
           reply ??
@@ -224,7 +221,6 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   return {
     ...commenting("page"),
     box: pageField(),
-    onWords: true,
     go: ({ field }) => field.open(),
   };
 }
@@ -233,32 +229,23 @@ const pageField = () =>
 
 const sameTarget = (a: Target | null | undefined, b: Target | null | undefined) =>
   a?.element === b?.element && sameAnchor(a?.anchor, b?.anchor);
-// Where `c` goes, read through `get`, which its row, the keys' chips, Go-to's `c` and what
+// Where `c` goes, read through `get`, which its row, Go-to's `c` and what
 // shows where `c` goes (`shown`) read. The press reads the destination again as it runs:
 // a key pressed on a control the user has scrolled away from lets go of it first and acts
 // from what they see (panel/page-keys/controller.ts), which moves the destination between
 // the reading the key was bound from and the press.
 const reachFrom = weakFamily((here: Here) =>
   Atom.make((get) => {
-    const { title, box, onWords, rest } = commentDestination(get, here);
-    return { title, box, onWords, rest };
+    const { title, box, rest } = commentDestination(get, here);
+    return { title, box, rest };
   }).pipe(
     Atom.withEquality<Omit<Destination, "go">>(
-      (a, b) =>
-        a.title === b.title &&
-        a.box === b.box &&
-        a.onWords === b.onWords &&
-        sameTarget(a.rest, b.rest),
+      (a, b) => a.title === b.title && a.box === b.box && sameTarget(a.rest, b.rest),
     ),
   ),
 );
-/** The box `c` enters from where the user is, and while its words cover its placeholder,
- *  the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
- *  that show the key on the box. */
-export const commentBadge = (get: AtomRead, here: Here) => {
-  const { box, onWords } = get(reachFrom(here));
-  return { box, seat: onWords ? (coveredBox(get, box)?.key ?? null) : null };
-};
+/** The box `c` enters from where the user is. */
+export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).box;
 
 // ---------------------------------------------------------------------------
 // The keys

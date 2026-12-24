@@ -109,10 +109,10 @@ def described(
 
 
 def widget_facts(
-    event: dict, reading: SourceReading, projection: StateProjection
+    event: dict, reading: SourceReading, projection: StateProjection, received: int
 ) -> dict:
     """The `facts` of an action or report made in `reading`'s document, whose state just
-    before it is `projection`."""
+    before it is `projection`. The agent has received the log through `received`."""
     widget, meaning, by_id = event["widget"], event["meaning"], reading.document.by_id
     entry = reading.registry[by_id[widget]["tag"]]
     acted = entry["verbs"][event["verb"]]
@@ -150,6 +150,14 @@ def widget_facts(
             "names": element_names(reading, [widget]),
             "words": _changed(stood, now),
         }
+        # This save takes the place of one the agent hasn't received, so it also names
+        # what that one changed.
+        held, _spec = projection.actions.get(
+            (widget, unit, event["verb"]), (None, None)
+        )
+        if held and held["seq"] > received:
+            changed = {*facts["words"], *held["facts"].get("words", [])}
+            facts["words"] = [p for p in _paragraphs(now) if p in changed]
     else:
         passages = _in_force(reading, projection, widget)
         depends, record = meaning["depends"], meaning["state"]["record"] or {}
@@ -168,9 +176,13 @@ def widget_facts(
     return facts
 
 
+def _paragraphs(text: str) -> list[str]:
+    return re.split(r"\n\s*\n", text.strip())
+
+
 def _changed(was: str, now: str) -> list[str]:
     """The paragraphs of `now` that `was` doesn't hold where they stand."""
-    old, new = (re.split(r"\n\s*\n", text.strip()) for text in (was, now))
+    old, new = _paragraphs(was), _paragraphs(now)
     steps = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
     return [p for step in steps if step[0] != "equal" for p in new[step[3] : step[4]]]
 

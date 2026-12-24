@@ -396,12 +396,12 @@ class DeliveryAddress:
 
     Media is the page's own and answers at the page root. Every other path is the
     revision's and answers beneath `asset_root`, where its capture is served, under a
-    query that changes with what the file draws (`RevisionArtifact.mark`).
+    query that changes with what the file draws (`RevisionArtifact.marks`).
     """
 
     page_root: str
     asset_root: str
-    mark: Callable[[str], str | None] = lambda path: None
+    marks: Mapping[str, str] = field(default_factory=dict)
 
     def __call__(self, path: str) -> str:
         located = urlsplit(path)
@@ -411,7 +411,7 @@ class DeliveryAddress:
             else self.asset_root
         )
         file = unquote(located.path)
-        query = "&".join(filter(None, (located.query, self.mark(file))))
+        query = "&".join(filter(None, (located.query, self.marks.get(file))))
         suffix = ("?" + query if query else "") + (
             "#" + located.fragment if located.fragment else ""
         )

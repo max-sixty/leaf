@@ -679,16 +679,17 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     files = {
         "styles.css": "h1 { color: rgb(1, 1, 1); }",
         "a/form.html": '<!doctype html><link rel=stylesheet href=form.css><p class="dot">'
-        'Form</p><img alt="" src="shown%20(1)@2x.svg"><input>'
+        'Form</p><img alt="" src="shown%201@2x.svg"><input>'
         "<script>fetch('rows.json').catch(() => {})</script>",
         "a/form.css": '@import "../base.css"; .dot { background: url(dot.svg); }',
         "base.css": "p { color: rgb(1, 1, 1); }",
         "a/rows.json": "[1]",
         "a/dot.svg": dot,
-        "a/shown (1)@2x.svg": dot,
+        "a/shown 1@2x.svg": dot,
         "pair.html": '<!doctype html><input><iframe src="a/form.html"></iframe>',
-        "b/form.html": '<!doctype html><link rel="stylesheet" href="form.css"><input>',
-        "b/form.css": "input { margin: 0; }",
+        "b/form.html": "<!doctype html><link rel=stylesheet href=wide-form.css><input>",
+        "b/wide-form.css": "input { margin: 0; }",
+        "b/form.css": "",
     }
     shown = ("a/form", "pair", "b/form")
     page = open_page(
@@ -728,12 +729,14 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
     for preview in previews:
         expect(preview.locator("input")).to_have_value("typed")
-    assert save("b/form.css", "input { margin: 9px; }") == [True, True, False]
+    assert save("b/wide-form.css", "input { margin: 9px; }") == [True, True, False]
+    # No preview names this one, though a name in one ends with its name.
+    assert save("b/form.css", "p { margin: 0; }") == [True, True, True]
     for name, words in {
         "base.css": "p { color: rgb(2, 2, 2); }",
         "a/form.css": files["a/form.css"] + " p { margin: 0; }",
         "a/dot.svg": dot.replace("9", "8"),
-        "a/shown (1)@2x.svg": dot.replace("9", "8"),
+        "a/shown 1@2x.svg": dot.replace("9", "8"),
         "a/rows.json": "[2]",
     }.items():
         assert save(name, words) == [False, False, True], name

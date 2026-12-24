@@ -34,10 +34,11 @@ import json
 import mimetypes
 import os
 import posixpath
+import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import cached_property, lru_cache, partial
+from functools import cache, cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from urllib.parse import unquote, urlsplit
@@ -212,38 +213,42 @@ class RevisionArtifact:
             self.page_dir,
         )
 
-    def mark(self, path: str) -> str | None:
-        """What a document adds to the address of the file it draws from `path`
+    @cached_property
+    def marks(self) -> dict[str, str]:
+        """What a document adds to the address of each file it draws from `page/`
         (`DeliveryAddress`), so that an open page loads the file again once it draws
-        something else: the digest of its bytes, and for a preview, those of every file
-        it names, and they name, by an ordinary path. None for a script, whose change
-        reloads the page, a stylesheet, which each revision links anew, and a path that
-        isn't under `page/`."""
-        held = json.loads(self.manifest)["resources"]
-        kind = resource_type(path)
-        if (
-            not path.startswith("/page/")
-            or path not in held
-            or kind in {"application/javascript", "text/css"}
-        ):
-            return None
-        drawn = {path}
-        pending = [path] if kind == "text/html" else []
-        for at in pending:
-            text = unquote(self.resources[at].data.decode("utf-8", "replace"))
-            named = {
-                file
-                for file in held.keys() - drawn
-                if file in text
-                or posixpath.relpath(file, posixpath.dirname(at)) in text
+        something else: a digest of its bytes, and for a preview, of those of every file
+        it names, and they name. Scripts and stylesheets have none: a changed script
+        reloads the page, and each revision links its stylesheets anew."""
+        held = {
+            path: digest
+            for path, digest in json.loads(self.manifest)["resources"].items()
+            if path.startswith("/page/")
+        }
+
+        @cache
+        def named(path: str) -> set[str]:
+            if resource_type(path) not in _NAMING_TYPES:
+                return set()
+            text = self.resources[path].data.decode("utf-8", "replace")
+            folder = posixpath.dirname(path)
+            return held.keys() & {
+                posixpath.normpath(posixpath.join(folder, unquote(name)))
+                for name in set(_FILE_NAME.findall(text))
             }
-            drawn |= named
-            pending.extend(
-                file
-                for file in named
-                if resource_type(file).startswith(("text/", "application/javascript"))
-            )
-        return _digest(_canonical_json({at: held[at] for at in drawn}))[7:19]
+
+        def mark(path: str) -> str:
+            drawn = [path]
+            if resource_type(path) == "text/html":
+                for at in drawn:
+                    drawn.extend(named(at).difference(drawn))
+            return _digest(_canonical_json({at: held[at] for at in drawn}))[7:19]
+
+        return {
+            path: mark(path)
+            for path in held
+            if resource_type(path) not in {"application/javascript", "text/css"}
+        }
 
     @cached_property
     def widget_aliases(self) -> dict[str, str]:
@@ -259,6 +264,11 @@ class RevisionArtifact:
         return executable_identity(
             SourceDocument(self.html.decode("utf-8")), json.loads(self.manifest)
         )
+
+
+# The files whose text names the others they draw with, and what may be a name there.
+_NAMING_TYPES = {"text/html", "text/css", "image/svg+xml", "application/javascript"}
+_FILE_NAME = re.compile(r"""[^\s"'`(),;=<>?#]+\.\w+""")
 
 
 def document_drops(document: SourceDocument) -> list[Finding]:

@@ -1719,13 +1719,19 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-entry-ink: var(--lf-muted);
 }
 /* A press that starts a thread wears the same bubble as a thread's or a draft's mark, so
-   it draws it in the faint grey, and takes its face's own ink under the pointer or
-   focus. A widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or
-   a draft is there. The user chose the faint bubble over the muted grey, which looks the
-   same as a draft's, and over a plus in the bubble. */
-.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds], :hover, :focus),
-.lf-icon-action:has(> [data-lf-icon="comment"]):not(:hover, :focus) {
+   it draws it in the faint grey, and takes its face's own ink under the pointer. A
+   widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or a draft
+   is there, and its shared hover and focus rules above outrank this one. The user chose
+   the faint bubble over the muted grey, which looks the same as a draft's, and over a
+   plus in the bubble. */
+.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds]),
+.lf-icon-action:has(> [data-lf-icon="comment"]) {
   color: var(--lf-faint);
+}
+@media (hover: hover) {
+  .lf-icon-action:has(> [data-lf-icon="comment"]):hover {
+    color: var(--lf-muted);
+  }
 }
 /* An entry in force, such as a reaction the user left, wears the user's green wash
    and edge, a pin's included, matching the reaction in its message strip. Setting

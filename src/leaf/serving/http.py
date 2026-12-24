@@ -188,6 +188,8 @@ class PageEndpoint:
         self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
+        # Set by `authorized` when the Strict cookie alone opened the page.
+        self.typed = False
         # Set by `authorized` when the request carried the page's key, as only the
         # keyed local server's requests do (`http_assets.serve_file_beside`).
         self.keyed = False
@@ -264,6 +266,11 @@ class PageEndpoint:
                         self.token, self.headers, self.request.url.scheme
                     ):
                         headers.append("Set-Cookie", cookie)
+                if self.typed:
+                    # No user types an address into a frame.
+                    headers.setdefault(
+                        "Content-Security-Policy", "frame-ancestors 'none'"
+                    )
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
                     headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
@@ -423,12 +430,14 @@ class PageEndpoint:
         cookie = key_cookie_name(self.token)
         if self._opens_a_tab() and not (self.addressed or self.sent_by_page):
             names_no_page = self.path == self.request.scope["path"]
-            cookie = cookie + STRICT if names_no_page else None
+            by_user = self.headers.get("Sec-Fetch-Site", "none") == "none"
+            cookie = cookie + STRICT if names_no_page and by_user else None
         ok, set_cookie = check_key_authorization(
             self.token, self.query.get("t", [""])[0], self.request.cookies, cookie
         )
         if not ok:
             return False
+        self.typed = not set_cookie and cookie != key_cookie_name(self.token)
         if set_cookie or (self.method == "GET" and self.path == "/"):
             self.set_cookie = True
         self.keyed = True

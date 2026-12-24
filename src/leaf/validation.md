@@ -135,11 +135,13 @@ No other website can reach a local page's server. Two things keep it out
   address names no page, as the host and port alone do, and the request carries the
   key's `SameSite=Strict` cookie. A browser sends that cookie with an address the user
   types or has bookmarked, and withholds it from a tab another site sends, apart from
-  the cases below. It opens nothing at another page's address, since a port passes to
-  another page's server while a tab of the first page stays open, and reloading that tab
-  would replace its page with this one. A page's own script may spell an address from
-  the server's root: a fetch is answered there, and a tab or frame, which names the page
-  in `Referer`, is sent on to the page's address.
+  the cases below. Where the browser says who opened the tab (`Sec-Fetch-Site`, which it
+  sends over https and to loopback), it must also say that the user did, and the page
+  opened this way shows in no frame. The cookie opens nothing at another page's address,
+  since a port passes to another page's server while a tab of the first page stays open,
+  and reloading that tab would replace its page with this one. A page's own script may
+  spell an address from the server's root: a fetch is answered there, and a tab or
+  frame, which names the page in `Referer`, is sent on to the page's address.
 
 Another site can still open a page in two ways. It can send a tab Back to a page the
 user left in that tab for it, since the browser keeps the page's address. A link that
@@ -149,8 +151,10 @@ the user types that site's address and the site redirects to a page's server, Ch
 sends the `Strict` cookie there; Firefox and WebKit don't.
 
 Cookies ignore ports, so another server on the page's host receives the key's cookies
-and can do what the key's holder can. A site at another host under the page's
-registrable domain counts as the same site, so a tab it sends here opens the page.
+and can do what the key's holder can. They also count every host under the page's
+registrable domain as the same site. So over http on a hostname, where the browser
+doesn't say who opened a tab, a site on one of those hosts, or a script on another Leaf
+page at this one, can open the page in a tab.
 
 A JSON route takes only a body declared `application/json`, which a browser
 sends to another origin only once that origin allows it, as only a live sample's routes do.

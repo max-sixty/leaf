@@ -4964,9 +4964,15 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
             assert answer(elsewhere + page, held | tab) == 401
             opens = {"": 200, another: 401, own[:-1]: 404}[elsewhere]
             assert answer(elsewhere + page, typed | tab) == opens
+        # Another Leaf page's script sends the Strict cookie too, from its own port.
+        for site, opens in (("none", 200), ("same-site", 401)):
+            assert answer(page, typed | tab | {"Sec-Fetch-Site": site}) == opens
     for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
         for elsewhere in ("", another):
             assert answer(elsewhere + page, tab) == 200
+    request = urllib.request.Request(f"{server}/", headers=typed | tab)
+    with urllib.request.urlopen(request) as shown:
+        assert shown.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
     # The page's own script can open one of its files by an address from the root.
     beside = "/page/a%20b.html?row=1"
     opened = urllib.request.Request(

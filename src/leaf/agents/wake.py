@@ -1,17 +1,13 @@
 """What wakes a session for a page, and what the wake says.
 
 A session is woken for new input, or for what its closed turn left owed (`left_owed`):
-the updates it owes an answer that no start holds, due own tasks, and the running
-check of the items it left
-marked running. The second is a reminder, which nothing but the agent settles, so the
-watch that gives one records it on the page as it does (`record_reminder`): left to
-the turn the wake opened, it would come again after each turn that recorded none. The
-words a wake carries name what it is for (`input_line`, `left_line`), so the agent can
-act on it whatever its prompt hook reads a moment later. A nudge's sending can fail
-after the fact, so there the prompt hook that names the item records it
-(`hook_transport.pick_up_acknowledged`). A nudge gives no running check: on the
-harness it wakes, Stop gives it, and a turn the user cancelled starts no other for
-it.
+the updates it owes an answer that no start holds, and due own tasks. The second is a
+reminder, which nothing but the agent settles, so the watch that gives one records it on
+the page as it does (`record_reminder`): left to the turn the wake opened, it would come
+again after each turn that recorded none. The words a wake carries name what it is for
+(`input_line`, `left_line`), so the agent can act on it whatever its prompt hook reads a
+moment later. A nudge's sending can fail after the fact, so there the prompt hook that
+names the item records it (`hook_transport.pick_up_acknowledged`).
 
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
 owns every nudge sent when no live wait lease covers the turn's ending, for page input
@@ -26,7 +22,6 @@ from __future__ import annotations
 
 import contextlib
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -60,10 +55,8 @@ from leaf.records.activity import (
     answers_left,
     due_own_tasks,
     item_ids,
-    marked_running,
     nudge_due,
     own_task_choices,
-    running_check,
     unanswered,
 )
 from leaf.records.event_contracts import write_refusal
@@ -159,13 +152,11 @@ def wake_retry_at(claim: dict | None) -> float | None:
 
 class Left(NamedTuple):
     """What a closed turn left owed on a page and the agent has not been reminded of
-    since it last moved: the updates no start holds (`activity.answers_left`), the
-    waiting own tasks nothing has in hand (`activity.due_own_tasks`), and the items it marked
-    running that the running check hasn't asked about (`activity.marked_running`)."""
+    since it last moved: the updates no start holds (`activity.answers_left`),
+    and the waiting own tasks nothing has in hand (`activity.due_own_tasks`)."""
 
     updates: list[dict]
     own_tasks: list[dict]
-    running: list[dict]
 
 
 def left_owed(page: PageTransaction, work=None) -> Left | None:
@@ -174,8 +165,7 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
     and unwatched turn-close wakes (`wake_pending_page`) read this one decision.
 
     Each item is named once since it last moved (`delivery.reminded`), so an agent
-    that leaves it is reminded once rather than after every turn, and one it keeps
-    running is asked about once however often it restates it. None on a page whose
+    that leaves it is reminded once rather than after every turn. None on a page whose
     log this Leaf may not write (`event_contracts.write_refusal`), where nothing can
     record the reminder."""
     claim = page.active_claim
@@ -190,7 +180,6 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
     left = Left(
         [item for item in answers_left(state) if fresh(item_ids(item))],
         [item for item in due_own_tasks(state) if fresh(item_ids(item))],
-        [item for item in marked_running(state) if fresh(item["ids"])],
     )
     return left if any(left) else None
 
@@ -198,11 +187,9 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
 def record_reminder(page: PageTransaction, left: Left) -> None:
     """Record that the session was reminded of what `left` names, as the wake that
     names it is given (`delivery.reminded`)."""
-    named = (
-        {item["input"] for item in left.updates}
-        | {item["id"] for item in left.own_tasks}
-        | {item["id"] for item in left.running}
-    )
+    named = {item["input"] for item in left.updates} | {
+        item["id"] for item in left.own_tasks
+    }
     record_pickup(
         page, [event for event in page.events if event["id"] in named], reminder=True
     )
@@ -229,9 +216,6 @@ def left_line(page: PageTransaction, left: Left) -> str:
         )
     if left.own_tasks:
         said.append(f"{own_task_choices(left.own_tasks, page.page_dir)}.")
-    if left.running:
-        now = datetime.now().astimezone()
-        said.append(f"{running_check(left.running, page.page_dir, now)}.")
     return f"{page.page_dir}: {' '.join(filter(None, said))}"
 
 
@@ -394,8 +378,7 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
     never reached it, and not for what its last turn took and left, which the user may
     have stopped on purpose and their next prompt hands over. An unwatched harness
     (Antigravity) is nudged for the updates it owes an answer and due own tasks here too,
-    as after its Stop (`hooks.py`), but not for the running check, which its Stop gives: a turn closed with none, as a cancel closes one,
-    leaves the next prompt to list the item rather than starting a turn for it.
+    as after its Stop (`hooks.py`).
     A due backoff whose pending work has since settled clears itself so server
     refresh scheduling never retains a stale retry deadline."""
     with PageTransaction(page_dir) as page:
@@ -421,8 +404,8 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
         left = None if resumed else left_owed(page, work)
-        if left and (left.updates or left.own_tasks):
-            return wake_page(page, Left(left.updates, left.own_tasks, []))
+        if left:
+            return wake_page(page, left)
         return _skip_wake(page, claim)
 
 

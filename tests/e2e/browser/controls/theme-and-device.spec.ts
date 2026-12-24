@@ -12,6 +12,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  evaluateProbe,
   heldFrames,
   openPage,
   panelMenu,
@@ -1185,12 +1186,7 @@ test(
       expect(lum, `dark copy ${name}`).toBeLessThan(0.1);
     }
 
-    await page.waitForFunction(() =>
-      globalThis.__leafRenderDriver.load("/probes/index.js"),
-    );
-    const unreadSyntax = await page.evaluate(() =>
-      globalThis.__leafRenderDriver.call({ name: "unreadSyntax", args: [] }),
-    );
+    const unreadSyntax = await evaluateProbe<unknown[]>(page, "unreadSyntax");
     expect(unreadSyntax).toEqual([]);
   },
 );

@@ -1,5 +1,5 @@
-/** Focus-ring geometry, browser-decoded PNG pixel sampling, and pseudo-element
- *  ring inspection shared by focus and ring specs. */
+/** Thin Playwright/CDP wrapper over the canonical focus-ring reader in
+ *  `dev/leaf_dev/in_page/focus_rings.ts` (shared with `dev/leaf_dev/rings.py`). */
 import { type CDPSession, type Locator, type Page } from "playwright/test";
 import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
 import { openDevtools } from "./actions.ts";
@@ -7,11 +7,14 @@ import { inPage } from "./in-page.ts";
 import { rendered } from "./waits.ts";
 
 export type Rgb = readonly [number, number, number];
+export type DrawnRing = FocusRings.DrawnRing;
 
-/** Decode a Playwright PNG screenshot in the browser via `createImageBitmap` +
- *  `OffscreenCanvas` and read RGB triples at `points` (optionally scaled from CSS
- *  pixels against `viewportWidth`). */
-export async function samplePng(
+const focusRingsInPage = inPage<typeof FocusRings>(
+  "dev/leaf_dev/in_page/focus_rings.js",
+);
+
+/** Decode a Playwright PNG screenshot in the browser via `focus_rings.samplePng`. */
+export function samplePng(
   page: Page,
   png: Uint8Array,
   points: readonly (readonly [number, number])[],
@@ -21,44 +24,12 @@ export async function samplePng(
   readonly height: number;
   readonly pixels: readonly Rgb[];
 }> {
-  return page.evaluate(
-    async ({
-      base64,
-      coords,
-      cssWidth,
-    }: {
-      base64: string;
-      coords: readonly (readonly [number, number])[];
-      cssWidth: number | null;
-    }) => {
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-      const { width, height } = bitmap;
-      const canvas = new OffscreenCanvas(width, height);
-      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-      ctx.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      const { data } = ctx.getImageData(0, 0, width, height);
-      const scale = cssWidth ? width / cssWidth : 1;
-      const pixels: Rgb[] = coords.map(([x, y]) => {
-        const cx = Math.min(Math.max(Math.trunc(x * scale), 0), width - 1);
-        const cy = Math.min(Math.max(Math.trunc(y * scale), 0), height - 1);
-        const idx = (cy * width + cx) * 4;
-        return [data[idx] ?? 0, data[idx + 1] ?? 0, data[idx + 2] ?? 0];
-      });
-      return { width, height, pixels };
-    },
-    {
-      base64: Buffer.from(png.buffer, png.byteOffset, png.byteLength).toString(
-        "base64",
-      ),
-      coords: points,
-      cssWidth: viewportWidth ?? null,
-    },
+  return focusRingsInPage.call(
+    "samplePng",
+    page,
+    Buffer.from(png.buffer, png.byteOffset, png.byteLength).toString("base64"),
+    points,
+    viewportWidth ?? null,
   );
 }
 
@@ -208,15 +179,6 @@ export function readMark(locator: Locator): Promise<ElementMark | null> {
   });
 }
 
-const focusRingsInPage = inPage<typeof FocusRings>(
-  "dev/leaf_dev/in_page/focus_rings.js",
-);
-
-const RUN_DRAWN = 0.9;
-const RUN_MISSED = 3;
-const RUN_SNAP = [0, -1, 1] as const;
-const RUN_INK = 90;
-
 const ringSessions = new WeakMap<Page, Promise<CDPSession>>();
 
 function ringSession(page: Page): Promise<CDPSession> {
@@ -239,18 +201,6 @@ interface RingBoxEdges {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
-}
-
-export interface DrawnRing {
-  readonly who: string;
-  readonly here: boolean;
-  readonly pseudo: "after" | null;
-  readonly carrier: "outline" | "box-shadow";
-  readonly focused: boolean;
-  readonly sample: boolean;
-  readonly scrolled: boolean;
-  readonly cuts: readonly string[];
-  readonly covers: readonly string[];
 }
 
 async function pseudoRectangles(
@@ -319,94 +269,26 @@ async function pseudoRectangles(
   return rectangles;
 }
 
-/** Read every visible focus ring on `page` with cut/cover diagnostics
- *  (`dev/leaf_dev/in_page/focus_rings.ts`). Only opens Chromium CDP when a candidate
- *  wears a pseudo-element ring, so ordinary and no-ring assertions run on Firefox too. */
+/** Read every visible focus ring on `page` with cut/cover diagnostics via the canonical
+ *  `dev/leaf_dev/in_page/focus_rings.ts` reader. Only opens Chromium CDP when a
+ *  candidate wears a pseudo-element ring, so ordinary and no-ring assertions run on
+ *  Firefox too. */
 export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
   await rendered(page);
   const candidates = await focusRingsInPage.call("ringCandidates", page);
   if (candidates.length === 0) return [];
 
   const rectangles = await pseudoRectangles(page, candidates);
-  const answers = await focusRingsInPage.call("ringsDrawn", page, rectangles);
+  const immediate = await focusRingsInPage.call("ringsDrawn", page, rectangles);
+  if (immediate !== null) return immediate;
 
-  const samplePoints: [number, number][] = [];
-  for (const seen of answers) {
-    for (const c of seen.coverPoints) samplePoints.push(c.point);
-    for (const run of seen.runs) {
-      const level = run.side === "top" || run.side === "bottom";
-      for (const off of RUN_SNAP) {
-        for (const [x, y] of run.points) {
-          samplePoints.push(level ? [x, y + off] : [x + off, y]);
-        }
-      }
-    }
-  }
-  const sampledPixels =
-    samplePoints.length > 0
-      ? (
-          await samplePng(
-            page,
-            await page.screenshot(),
-            samplePoints,
-            page.viewportSize()?.width,
-          )
-        ).pixels
-      : null;
-
-  let cursor = 0;
-  const drawn: DrawnRing[] = [];
-  for (const seen of answers) {
-    const ink: Rgb = [seen.ink[0] ?? 0, seen.ink[1] ?? 0, seen.ink[2] ?? 0];
-    const nextPainted = (): boolean => {
-      const px = sampledPixels![cursor++]!;
-      return (
-        Math.abs(px[0] - ink[0]) + Math.abs(px[1] - ink[1]) + Math.abs(px[2] - ink[2]) <
-        RUN_INK
-      );
-    };
-    const visible = new Set<number>();
-    if (sampledPixels) {
-      for (const c of seen.coverPoints) {
-        if (nextPainted()) visible.add(c.index);
-      }
-    }
-    const covers = seen.covers.filter((_, idx) => !visible.has(idx));
-    if (sampledPixels) {
-      for (const run of seen.runs) {
-        let bestCount = -1;
-        for (const _off of RUN_SNAP) {
-          let count = 0;
-          for (let i = 0; i < run.points.length; i += 1) {
-            if (nextPainted()) count += 1;
-          }
-          if (count > bestCount) bestCount = count;
-        }
-        const total = run.points.length;
-        const share = total > 0 ? bestCount / total : 1;
-        const missed = total - bestCount;
-        if (share < RUN_DRAWN && missed >= RUN_MISSED) {
-          covers.push(
-            `its ${run.side} edge shows the ring at ${Math.round(share * 100)}% of its ` +
-              `${total} samples where nothing in front takes hits: paint ` +
-              `hit testing can't see is over it, or it isn't painted (ring ${seen.ringAt})`,
-          );
-        }
-      }
-    }
-    drawn.push({
-      who: seen.who,
-      here: seen.here,
-      pseudo: seen.pseudo,
-      carrier: seen.carrier,
-      focused: seen.focused,
-      sample: seen.sample,
-      scrolled: seen.scrolled,
-      cuts: seen.cuts,
-      covers,
-    });
-  }
-  return drawn;
+  const shot = await page.screenshot();
+  return focusRingsInPage.call(
+    "confirmRings",
+    page,
+    Buffer.from(shot.buffer, shot.byteOffset, shot.byteLength).toString("base64"),
+    page.viewportSize()?.width ?? null,
+  );
 }
 
 export async function currentLocationRing(page: Page): Promise<DrawnRing | null> {
@@ -414,13 +296,5 @@ export async function currentLocationRing(page: Page): Promise<DrawnRing | null>
 }
 
 export function ringFaults(drawn: readonly DrawnRing[], where: string): string[] {
-  return drawn
-    .filter((seen) => seen.cuts.length > 0 || seen.covers.length > 0)
-    .map(
-      (seen) =>
-        `${where}, the ring on ${seen.who} is not all there: ${[
-          ...seen.cuts,
-          ...seen.covers,
-        ].join("; ")}`,
-    );
+  return drawn.flatMap((seen) => (seen.fault ? [`${where}, ${seen.fault}`] : []));
 }

@@ -1,6 +1,7 @@
 /** Live samples: inline interactive samples sharing parent state and undo,
  *  playground focus rings around sample frames, and annotation modes over live samples. */
 import type { Page } from "playwright/test";
+import { undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -11,7 +12,6 @@ import {
   rendered,
   scrollSettled,
   sending,
-  undo,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 

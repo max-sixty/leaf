@@ -443,7 +443,7 @@ interface TrafficReading extends Checks.TrafficLedger {
 
 const EVAL_TRAFFIC = `(${READ_TRAFFIC_SOURCE.replace(/;$/, "")})()`;
 
-async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
+export async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
   return (await target.evaluate(EVAL_TRAFFIC)) as TrafficReading;
 }
 
@@ -553,6 +553,26 @@ export function draftControl(
   );
 }
 
+/** Press a draft's toolbar control as a pointer reaches it: hover into view so the
+ *  toolbar becomes interactive, then click. */
+export async function pressDraftControl(
+  scope: Page | Locator,
+  key: "edit" | "save" | "cancel" | "retry",
+  draftId: string,
+): Promise<void> {
+  const page = "mainFrame" in scope ? scope : scope.page();
+  const control = draftControl(scope, key, draftId);
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  if (!box) throw new Error(`draft control ${key} for ${draftId} has no bounding box`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(scope.locator(`lf-draft[id="${draftId}"] .lf-draft-tools`)).toHaveCSS(
+    "pointer-events",
+    "auto",
+  );
+  await control.click();
+}
+
 /** Return commands available where focus stands after pending repaints settle. */
 export async function availableCommands(page: Page): Promise<Record<string, string[]>> {
   await rendered(page);
@@ -569,11 +589,21 @@ export async function panelSettled(
   });
 }
 
-async function pressVisible(page: Page, control: Locator): Promise<void> {
+export async function pressVisible(
+  page: Page,
+  control: Locator,
+  options?: { readonly touch?: boolean },
+): Promise<void> {
   await expect(control).toBeInViewport();
   const box = await control.boundingBox();
   if (!box) throw new Error("control has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (options?.touch) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.click(x, y);
+  }
 }
 
 async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
@@ -716,19 +746,55 @@ export async function previewParts(
   return parts;
 }
 
-/** Wait until ⌘Z would run Undo where focus stands, then withdraw the last gesture. */
-export async function undo(page: Page): Promise<void> {
-  await keyboardInPage.waitFor("undoOffered", page, [true], {
-    polling: PROBE_POLL_MS,
-  });
-  await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
+const PROBE_ROUTE = "/probes/index.js";
+
+/** Invoke one named export from Leaf's served browser probe module
+ *  (`src/leaf/source/render-probes/index.js`). */
+export async function evaluateProbe<T>(
+  target: ReadyTarget,
+  name: string,
+  ...args: readonly unknown[]
+): Promise<T> {
+  let loaded = await target.evaluate(
+    (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+    PROBE_ROUTE,
+  );
+  if (loaded === null) {
+    await ensureRenderDriver(target);
+    loaded = await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+      PROBE_ROUTE,
+    );
+  }
+  if (!loaded) {
+    const handle = await target.waitForFunction(
+      (route: string) => {
+        try {
+          return globalThis.__leafRenderDriver.load(route);
+        } catch {
+          return true;
+        }
+      },
+      PROBE_ROUTE,
+      { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
+    );
+    await handle.dispose();
+    await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver.load(route),
+      PROBE_ROUTE,
+    );
+  }
+  return (await target.evaluate(
+    (request: { readonly name: string; args: unknown[] }) =>
+      globalThis.__leafRenderDriver.call(request),
+    { name, args: [...args] },
+  )) as T;
 }
 
-/** Horizontal overflow of the document root in CSS pixels. */
+/** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
+ *  in `src/leaf/source/render-probes/layout.js`). */
 export function rootOverflow(page: Page): Promise<number> {
-  return page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
+  return evaluateProbe<number>(page, "rootOverflow");
 }
 
 /** Simulate Android's back gesture (an Escape keydown bypassing page listeners so the

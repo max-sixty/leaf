@@ -5,13 +5,13 @@
  *  a finger scrolling the page does not, and Escape, its keyboard route, puts it away too. */
 import type { Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
-import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   centre,
   dispatchTouch,
   openDevtools,
   openQuestions,
   postUserEvent,
+  storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -23,7 +23,6 @@ import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
 );
-const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 const FOLDING_PAGE = leafPage(
   "a folded pin",
@@ -71,25 +70,6 @@ async function swipe(
     await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
-  }
-}
-
-async function storedDraftText(page: Page, ctx: string): Promise<string | null> {
-  await tabDrafts.waitFor("allSent", page);
-  const origin = new URL(page.url()).origin;
-  const answer = await page.request.get(`${origin}/api/drafts`);
-  try {
-    if (!answer.ok()) {
-      throw new Error(
-        `the server would not say what drafts it holds: ${answer.status()}`,
-      );
-    }
-    const body = (await answer.json()) as {
-      drafts: Record<string, { text?: string } | undefined>;
-    };
-    return body.drafts[ctx]?.text ?? null;
-  } finally {
-    await answer.dispose();
   }
 }
 
@@ -210,7 +190,7 @@ test("a press away ends a reply's composition", async ({
 
   await tap(page, await centre(page.locator("#p4")));
   await expect(field).toBeHidden();
-  expect(await storedDraftText(page, `reply:${root.id}`)).toBe(
+  expect((await storedDrafts(page))[`reply:${root.id}`]?.text).toBe(
     "A reply still being written.",
   );
 });

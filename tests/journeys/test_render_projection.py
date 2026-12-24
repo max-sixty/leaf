@@ -357,6 +357,26 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     assert all(names(f, "lf-tally") for f in failures), failures
 
 
+def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
+    browser, serve, tmp_path, monkeypatch
+):
+    """The premise `test_the_render_check_reads_a_page_that_has_finished_arriving`
+    rests on, stated where it can fail on its own.
+
+    With nothing in the log to settle it, <lf-drift> keeps the offset its markup
+    states for as long as the page is open, and its words sit over the paragraphs
+    under it. That is a page the covered-words reading reports, so that test, which
+    serves this same markup and expects nothing, is measuring the gate's patience
+    rather than a page that was never broken."""
+    url = serve(
+        drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
+    )
+    page = open_page(browser, url)
+    covered = render_probes_model.evaluate_probe(page, "coveredWords")
+
+    assert covered and all(names(f, "drift-note") for f in covered), covered
+
+
 def test_the_render_check_reads_a_page_that_has_finished_arriving(
     browser, serve, tmp_path, monkeypatch
 ):

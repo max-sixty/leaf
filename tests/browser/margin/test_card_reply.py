@@ -3169,11 +3169,13 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     agent's second reply to the user's turn gets none where its first words are in sight
     in the card, though it runs on past the foot, and the card keeps the turn in sight. A
     third that starts past the foot gets one, which leads to it. New reply also goes once
-    a scroll by key, or a taller window, brings the reply's words into sight."""
+    a scroll by key, or a taller window, brings the reply's words into sight. A card
+    opened anew between the replies does the same."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 520)
-    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.click()
     preview = page.locator(".lf-margin-preview")
     expect(preview).to_be_visible()
     rendered(page)
@@ -3181,15 +3183,23 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     press = preview.locator(".lf-new-reply")
     turn = preview.locator(".lf-msg").first
 
-    def says(words):
-        agent_says(page, serve.page_dir, words)
+    def body(words):
         reply = preview.locator(".lf-msg", has_text=words[:20])
         expect(reply).to_have_count(1)
         rendered(page)
         return reply.locator(".lf-msg-body")
 
+    def says(words):
+        agent_says(page, serve.page_dir, words)
+        return body(words)
+
     says("Tracing each one first.")
     expect(press).to_have_count(0)
+    preview.get_by_role("button", name="Close thread card").click()
+    expect(preview).to_be_hidden()
+    marker.click()
+    expect(preview).to_be_visible()
+    rendered(page)
     second = says("Both layers now close. " * 30)
     expect(press).to_have_count(0)
     expect(second).to_be_in_viewport()
@@ -3224,6 +3234,28 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     # The taller window keeps the turn in sight too, rather than going on to the end.
     rendered(page)
     expect(preview.get_by_text("And by the window?")).to_be_in_viewport(ratio=1)
+
+
+def test_new_reply_names_the_reply_out_of_sight_of_two_that_arrive_together(
+    browser, serve
+):
+    """Two replies the page hears of at once, the first starting in sight in the card and
+    the second past its foot: New reply stands for the second and leads to it."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 520)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    first, second = "Both layers now close. ", "One more layer turned up. "
+    append_agent_reply(serve.page_dir, LONG_THREAD_ROOT["id"], first * 30)
+    agent_says(page, serve.page_dir, second * 12)
+    expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
+    expect(preview.get_by_text(first)).to_be_in_viewport()
+    expect(preview.get_by_text(second)).not_to_be_in_viewport()
+    preview.locator(".lf-new-reply").click()
+    expect(preview.get_by_text(second)).to_be_in_viewport()
 
 
 def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
@@ -3264,16 +3296,25 @@ def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
     expect(view.locator(".lf-new-reply")).to_have_count(0)
 
 
-@pytest.mark.parametrize("progress", [False, True])
+@pytest.mark.parametrize("thread", ["short", "after progress"])
 def test_an_answer_a_card_followed_stays_with_the_turn_as_its_picture_outgrows_it(
-    browser, serve, progress
+    browser, serve, thread
 ):
     """An answer the card's end followed into sight, since it fit with the user's turn
     as it was drawn, is placed by the same rule once it grows, here as a tall picture in
     it loads: following the end would carry the user's turn away, so the turn stays in
-    sight with the answer's words under it, and nothing says a reply is new. So is one
-    that replaced taller progress, which moved nothing as it shrank the transcript."""
-    page, preview, transcript = open_long_thread(browser, serve, height=600)
+    sight with the answer's words under it, and nothing says a reply is new. The card of
+    a short thread grows to its cap as the picture loads. In a long one, the answer
+    replaced taller progress, which moved nothing as it shrank the transcript."""
+    if thread == "short":
+        page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+        page.emulate_media(reduced_motion="reduce")
+        resized(page, 1440, 600)
+        page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+        preview = page.locator(".lf-margin-preview")
+        transcript = preview.locator(".lf-thread-transcript")
+    else:
+        page, preview, transcript = open_long_thread(browser, serve, height=600)
     press = preview.locator(".lf-new-reply")
     held = []
     picture = media_model.store_uploaded_media(
@@ -3285,7 +3326,7 @@ def test_an_answer_a_card_followed_stays_with_the_turn_as_its_picture_outgrows_i
     with sending(page, "the turn"):
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
-    if progress:
+    if thread == "after progress":
         append_carried_log_record(
             serve.page_dir,
             {
@@ -3313,7 +3354,7 @@ def test_an_answer_a_card_followed_stays_with_the_turn_as_its_picture_outgrows_i
     expect(press).to_have_count(0)
     held[0].continue_()
     page.wait_for_function(
-        f"list => ({past_end})(list) > 100", arg=transcript.element_handle()
+        f"list => ({past_end})(list) > 50", arg=transcript.element_handle()
     )
     rendered(page)
     expect(press).to_have_count(0)

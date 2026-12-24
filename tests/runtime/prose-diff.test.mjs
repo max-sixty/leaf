@@ -7,7 +7,7 @@
    it, for the stamp naming the text it shows. A story holds which folds stand open as
    the reader turns them. The browser suite holds raw HTML in a file, which this DOM's
    sanitizer reads differently, a focus kept across an edit, and the reader's presses
-   on the folds (tests/browser/widgets/test_prose_diff.py). */
+   on the folds (tests/e2e/browser/widgets/prose-diff.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";

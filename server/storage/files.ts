@@ -98,6 +98,9 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
 export const isAbsentError = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound" || err.reason._tag === "BadResource";
 
+export const isWithinDir = (target: string, dir: string): boolean =>
+  target === dir || target.startsWith(`${dir}/`);
+
 export const statIfExists = Effect.fnUntraced(function* (
   targetPath: string,
 ): Effect.fn.Return<

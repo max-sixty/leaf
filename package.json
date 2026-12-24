@@ -50,6 +50,8 @@
     "@codemirror/merge": "6.13.0",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@csstools/css-parser-algorithms": "4.0.3",
+    "@csstools/css-tokenizer": "4.0.3",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "4.2.1",

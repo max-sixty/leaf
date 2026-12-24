@@ -24,6 +24,7 @@ import {
 import { HarnessReaders } from "../agents/harnesses";
 import { SESSION, SESSION_SUFFIX } from "../agents/sessions";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { canonicalPath, EVENTS_FILE, launcher } from "../storage/files";
@@ -79,26 +80,9 @@ const writeShapedRecord = (
     yield* fs.writeFileString(target, `${JSON.stringify({ format, ...value })}\n`);
   });
 
-const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = {
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CLAUDE_PID: undefined,
-  CLAUDE_JOB_DIR: undefined,
-  CLAUDE_CODE_HOST_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  LEAF_SESSION_ID: undefined,
-  PI_SESSION_ID: undefined,
-  LEAF_PI_PID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-  ANTIGRAVITY_AGENT: undefined,
-  ANTIGRAVITY_LS_ADDRESS: undefined,
-  ANTIGRAVITY_CSRF_TOKEN: undefined,
-  ANTIGRAVITY_AGENTAPI_EXE: undefined,
-  ANTIGRAVITY_APP_DATA_DIR: undefined,
-  LEAF_AGENT: undefined,
-  SANDBOX_RUNTIME: undefined,
-  CODEX_SANDBOX: undefined,
-  CODEX_SANDBOX_NETWORK_DISABLED: undefined,
-};
+const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
+  [...HARNESS_IDENTITY_ENV_VARS, ...SANDBOX_ENV_VARS].map((name) => [name, undefined]),
+);
 
 const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(

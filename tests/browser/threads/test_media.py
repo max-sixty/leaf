@@ -1190,7 +1190,7 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
         ),
     )
     page.keyboard.press("l")
-    surface = open_capture_area(page)
+    surface = open_capture_area(page, nested=True)
     target = (
         page.get_by_role("button", name="Delete row", exact=True).nth(1).bounding_box()
     )

@@ -88,167 +88,169 @@
   </head>
   <body>
     <main id="motion-page">
-      <hgroup>
-        <p>Panel motion</p>
-        <h1 id="motion-question-h">How should the panel move?</h1>
-      </hgroup>
-      <p>
-        In each recording a panel closes, opens, and turns back halfway. Press play to
-        run all four together. I’d pick <strong>Balanced</strong>, which is easier to
-        follow than the original and still quick.
-      </p>
-      <lf-playground id="panel-motion" label="How should the panel move?"
-        ><form>
-          <lf-motion
-            id="panel-recordings"
-            duration="2108"
-            label="Compare panel recordings"
-          >
-            <div id="panel-candidates">
-              <fieldset id="timing" class="lf-compare">
-                <legend>Panel timing</legend>
-                <article id="timing-original" class="timing-candidate">
-                  <label
-                    ><input
-                      type="radio"
-                      name="timing"
-                      value="the original recorded 300 ms timing"
-                    />
-                    Original</label
-                  >
-                  <div><small class="lf-tag">300 ms</small></div>
-                  <p>Starts fast and takes a while to settle.</p>
-                  <figure>
-                    <video
-                      muted
-                      playsinline
-                      preload="metadata"
-                      src="/media/9ae71c04a6df16f3.mp4"
-                      poster="/media/4fa8d9faa76e696c.png"
-                      aria-label="Original panel animation"
-                    ></video>
-                  </figure>
-                  <div class="recording-actions">
-                    <button
-                      type="button"
-                      data-enlarge
-                      aria-label="Enlarge original recording"
-                    >
-                      Enlarge
-                    </button>
-                  </div>
-                </article>
-                <article id="timing-crisp" class="timing-candidate">
-                  <label
-                    ><input
-                      type="radio"
-                      name="timing"
-                      value="220 ms with cubic-bezier(.23, 1, .32, 1)"
-                    />
-                    Crisp</label
-                  >
-                  <div><small class="lf-tag">220 ms</small></div>
-                  <p>Starts fast and stops quickly.</p>
-                  <figure>
-                    <video
-                      muted
-                      playsinline
-                      preload="metadata"
-                      src="/media/5f2524db8f37534d.mp4"
-                      poster="/media/4fa8d9faa76e696c.png"
-                      aria-label="Crisp panel animation"
-                    ></video>
-                  </figure>
-                  <div class="recording-actions">
-                    <button
-                      type="button"
-                      data-enlarge
-                      aria-label="Enlarge crisp recording"
-                    >
-                      Enlarge
-                    </button>
-                  </div>
-                </article>
-                <article id="timing-balanced" class="timing-candidate">
-                  <label
-                    ><input
-                      type="radio"
-                      name="timing"
-                      value="260 ms with cubic-bezier(.3, .7, .3, 1)"
-                      checked
-                    />
-                    Balanced</label
-                  >
-                  <div>
-                    <small class="lf-tag">260 ms</small>
-                    <small class="lf-tag ok">recommended</small>
-                  </div>
-                  <p>Starts more gently than the original, and settles sooner.</p>
-                  <figure>
-                    <video
-                      muted
-                      playsinline
-                      preload="metadata"
-                      src="/media/5e6beef194d61daf.mp4"
-                      poster="/media/4fa8d9faa76e696c.png"
-                      aria-label="Balanced panel animation"
-                    ></video>
-                  </figure>
-                  <div class="recording-actions">
-                    <button
-                      type="button"
-                      data-enlarge
-                      aria-label="Enlarge balanced recording"
-                    >
-                      Enlarge
-                    </button>
-                  </div>
-                </article>
-                <article id="timing-glide" class="timing-candidate">
-                  <label
-                    ><input
-                      type="radio"
-                      name="timing"
-                      value="280 ms with cubic-bezier(.4, 0, .2, 1)"
-                    />
-                    Glide</label
-                  >
-                  <div><small class="lf-tag">280 ms</small></div>
-                  <p>Builds up speed, then slows to a stop.</p>
-                  <figure>
-                    <video
-                      muted
-                      playsinline
-                      preload="metadata"
-                      src="/media/80d14095f2304815.mp4"
-                      poster="/media/4fa8d9faa76e696c.png"
-                      aria-label="Gliding panel animation"
-                    ></video>
-                  </figure>
-                  <div class="recording-actions">
-                    <button
-                      type="button"
-                      data-enlarge
-                      aria-label="Enlarge gliding recording"
-                    >
-                      Enlarge
-                    </button>
-                  </div>
-                </article>
-              </fieldset>
-            </div>
-          </lf-motion>
-          <footer>
-            <lf-playground-output
-              >Set the floating panel’s fold and unfold movement to
-              <output for="timing"></output>. Keep its size and position, and check that
-              turning back midway stays smooth.</lf-playground-output
+      <lf-group id="motion-question" label="How should the panel move?">
+        <hgroup>
+          <p>Panel motion</p>
+          <h1 id="motion-question-h">How should the panel move?</h1>
+        </hgroup>
+        <p>
+          In each recording a panel closes, opens, and turns back halfway. Press play to
+          run all four together. I’d pick <strong>Balanced</strong>, which is easier to
+          follow than the original and still quick.
+        </p>
+        <lf-playground id="panel-motion"
+          ><form>
+            <lf-motion
+              id="panel-recordings"
+              duration="2108"
+              label="Compare panel recordings"
             >
-            <button>Use this timing</button>
-            <button type="reset">Reset</button>
-          </footer>
-        </form></lf-playground
-      >
+              <div id="panel-candidates">
+                <fieldset id="timing" class="lf-compare">
+                  <legend>Panel timing</legend>
+                  <article id="timing-original" class="timing-candidate">
+                    <label
+                      ><input
+                        type="radio"
+                        name="timing"
+                        value="the original recorded 300 ms timing"
+                      />
+                      Original</label
+                    >
+                    <div><small class="lf-tag">300 ms</small></div>
+                    <p>Starts fast and takes a while to settle.</p>
+                    <figure>
+                      <video
+                        muted
+                        playsinline
+                        preload="metadata"
+                        src="/media/9ae71c04a6df16f3.mp4"
+                        poster="/media/4fa8d9faa76e696c.png"
+                        aria-label="Original panel animation"
+                      ></video>
+                    </figure>
+                    <div class="recording-actions">
+                      <button
+                        type="button"
+                        data-enlarge
+                        aria-label="Enlarge original recording"
+                      >
+                        Enlarge
+                      </button>
+                    </div>
+                  </article>
+                  <article id="timing-crisp" class="timing-candidate">
+                    <label
+                      ><input
+                        type="radio"
+                        name="timing"
+                        value="220 ms with cubic-bezier(.23, 1, .32, 1)"
+                      />
+                      Crisp</label
+                    >
+                    <div><small class="lf-tag">220 ms</small></div>
+                    <p>Starts fast and stops quickly.</p>
+                    <figure>
+                      <video
+                        muted
+                        playsinline
+                        preload="metadata"
+                        src="/media/5f2524db8f37534d.mp4"
+                        poster="/media/4fa8d9faa76e696c.png"
+                        aria-label="Crisp panel animation"
+                      ></video>
+                    </figure>
+                    <div class="recording-actions">
+                      <button
+                        type="button"
+                        data-enlarge
+                        aria-label="Enlarge crisp recording"
+                      >
+                        Enlarge
+                      </button>
+                    </div>
+                  </article>
+                  <article id="timing-balanced" class="timing-candidate">
+                    <label
+                      ><input
+                        type="radio"
+                        name="timing"
+                        value="260 ms with cubic-bezier(.3, .7, .3, 1)"
+                        checked
+                      />
+                      Balanced</label
+                    >
+                    <div>
+                      <small class="lf-tag">260 ms</small>
+                      <small class="lf-tag ok">recommended</small>
+                    </div>
+                    <p>Starts more gently than the original, and settles sooner.</p>
+                    <figure>
+                      <video
+                        muted
+                        playsinline
+                        preload="metadata"
+                        src="/media/5e6beef194d61daf.mp4"
+                        poster="/media/4fa8d9faa76e696c.png"
+                        aria-label="Balanced panel animation"
+                      ></video>
+                    </figure>
+                    <div class="recording-actions">
+                      <button
+                        type="button"
+                        data-enlarge
+                        aria-label="Enlarge balanced recording"
+                      >
+                        Enlarge
+                      </button>
+                    </div>
+                  </article>
+                  <article id="timing-glide" class="timing-candidate">
+                    <label
+                      ><input
+                        type="radio"
+                        name="timing"
+                        value="280 ms with cubic-bezier(.4, 0, .2, 1)"
+                      />
+                      Glide</label
+                    >
+                    <div><small class="lf-tag">280 ms</small></div>
+                    <p>Builds up speed, then slows to a stop.</p>
+                    <figure>
+                      <video
+                        muted
+                        playsinline
+                        preload="metadata"
+                        src="/media/80d14095f2304815.mp4"
+                        poster="/media/4fa8d9faa76e696c.png"
+                        aria-label="Gliding panel animation"
+                      ></video>
+                    </figure>
+                    <div class="recording-actions">
+                      <button
+                        type="button"
+                        data-enlarge
+                        aria-label="Enlarge gliding recording"
+                      >
+                        Enlarge
+                      </button>
+                    </div>
+                  </article>
+                </fieldset>
+              </div>
+            </lf-motion>
+            <footer>
+              <lf-playground-output
+                >Set the floating panel’s fold and unfold movement to
+                <output for="timing"></output>. Keep its size and position, and check
+                that turning back midway stays smooth.</lf-playground-output
+              >
+              <button>Use this timing</button>
+              <button type="reset">Reset</button>
+            </footer>
+          </form></lf-playground
+        >
+      </lf-group>
       <details id="motion-method">
         <summary>How these were recorded</summary>
         <p>

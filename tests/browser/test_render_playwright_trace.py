@@ -668,6 +668,20 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_a_recording_in_a_closed_disclosure_is_drawn_as_the_page_opens(browser, serve):
+    """The user opens a page whose recordings are folded away. The page finishes loading,
+    and the picture is there when they open the fold."""
+    url = trace_page(
+        serve,
+        f"<details><summary>Recordings</summary>{compared(trace('a'), trace('b'))}</details>",
+        recording=recorded(),
+    )
+    user = open_page(browser, url)
+    user.get_by_text("Recordings", exact=True).click()
+    expect(user.locator("#a .lf-trace-picture")).to_be_visible()
+    expect_fitted(user.locator("#a"))
+
+
 def test_a_decoding_picture_moves_nothing_under_it_on_a_phone(browser, serve):
     url = trace_page(
         serve,

@@ -416,7 +416,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     ways = {
         "t": (lambda: press("t"), winter, [summer]),
         "Shift+t": (lambda: press("Shift+t"), winter, [summer]),
-        "m": (lambda: press("m"), winter, [summer]),
+        "q": (lambda: press("q"), winter, [summer]),
         "the Next press": (lambda: field_press(page).click(), winter, [summer]),
         "a link to the thread": (
             lambda: page.evaluate("location.hash = '#thread=winter01'"),
@@ -424,9 +424,9 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [summer],
         ),
         "a link to a heading": (follow_the_heading, heading, [summer]),
-        "m to a question": (lambda: press("Shift+m"), question, [winter, summer]),
-        "m to a question, from the page": (
-            lambda: press("g", "p", "Shift+m"),
+        "Shift+q to a question": (lambda: press("Shift+q"), question, [winter, summer]),
+        "Shift+q to a question, from the page": (
+            lambda: press("g", "p", "Shift+q"),
             question,
             [winter, summer],
         ),
@@ -596,7 +596,7 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     marker.click()
     view = page.locator(".lf-fp-view")
     expect(view.locator(".lf-page-thread")).to_be_visible()
-    page.locator(".lf-fp-on-page").click()
+    page.locator(".lf-fp-work-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
     expect(page.locator("#open-words")).to_have_attribute(
@@ -931,7 +931,7 @@ def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1600, 900)
-    marker = page.locator('.lf-margin-marker[data-lf-kinds="on-me"]').first
+    marker = page.locator('.lf-margin-marker[data-lf-kinds="question"]').first
     expect(marker).not_to_have_attribute("aria-controls", re.compile(".+"))
     expect(marker).not_to_have_attribute("aria-expanded", re.compile(".+"))
     marker.hover()
@@ -1603,7 +1603,7 @@ def test_a_card_walked_off_the_unfolded_cluster_lands_on_the_page(browser, serve
 
 def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve):
     """Unfolded options stay open while a layer over the page holds the user, since
-    that layer hands them back to the cluster as it closes. The panel's On view is
+    that layer hands them back to the cluster as it closes. The panel's tabbed view is
     somewhere else they went, so going to it folds the options, though the panel
     stands in the same native dialog as the chrome's layers."""
     page = open_page(browser, serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
@@ -1623,8 +1623,8 @@ def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve)
     expect(option).to_be_focused()
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     assert page.locator(PANEL).evaluate("panel => panel.matches(':focus-within')")
     expect(item).not_to_have_attribute("data-lf-options-open", "")
 

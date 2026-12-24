@@ -64,8 +64,8 @@ def test_sample_code_copy_keeps_its_clipboard_boundary(chromium_browser, serve):
 
 
 def open_keyboard_shortcuts(page):
-    """Tap the Leaf icon, unfolding it first where it rests as the mark, then its
-    menu's Keyboard shortcuts row: a finger's door to the command reference."""
+    """Tap the Leaf icon, then the Menu tab, then the menu's Keyboard shortcuts row: a
+    finger's door to the command reference."""
     panel_menu(page, touch=True).locator('.lf-fp-item[data-lf-row="keyboard"]').tap()
 
 

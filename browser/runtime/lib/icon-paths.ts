@@ -87,7 +87,8 @@ const ICONS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: On Me in the panel, tabs, margin, and Page Map.
+  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and
+  // Page Map.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
@@ -256,7 +257,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: Leaf's own mark, in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },
@@ -267,7 +268,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   // the page's own (panel/field.ts, `pressReading`), in the title case the
   // user asked for.
   "next-change": { name: "Next change", icon: "next" },
-  "next-on-me": { name: "Next On Me", icon: "inbox" },
+  "next-question": { name: "Next question", icon: "inbox" },
   "next-thread": { name: "Next thread", icon: "next" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
@@ -277,7 +278,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   "show-annotations": { name: "Show annotations", icon: "locate" },
   "show-changes": { name: "Show changes", icon: "locate" },
   "show-on-page": { name: "Show on page", icon: "locate" },
-  "on-me": { name: "On Me", icon: "inbox" },
+  question: { name: "Questions", icon: "inbox" },
   pause: { name: "Pause", icon: "pause" },
   play: { name: "Play", icon: "play" },
   previous: { name: "Previous", icon: "previous" },

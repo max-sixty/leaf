@@ -134,7 +134,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                           |
 | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
-| A question that waits on the user        | `awaits`, without which the widget is never on their On Me list                      |
+| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb)`                                |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
@@ -298,9 +298,9 @@ before the widget's `reads` are bound.
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
-  `"ready"` its lists are empty, so a count would say 0. In `work`, `on_user` holds what
+  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
   waits on the user: a row for each answer, which lists the questions it settles.
-  `answered` holds the questions that ended, the dropped ones too. `on_agent` holds open
+  `answered` holds the questions that ended, the dropped ones too. `tasks` holds open
   tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
   the task, the question it answers or `null`, where it stands in Leaf's words
   (`status.text`), and its current step or result. `plan` holds the agent's goals, the
@@ -337,7 +337,7 @@ it. For a field that a library makes in a Mount, set `keys.field`'s attributes o
 an editor of existing content, `Mod+s` saves.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf then offers the answers on On Me and in the
+`chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
 question's thread, where the row's `contextKeys` work too.
 
 Leaf gives a click to the innermost handler, and a control with a tooltip has one of its

@@ -1,8 +1,8 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
-   draws search, and what each interaction emits back to `panel.js`. */
+   `workListView`) and `newsNoticeView`, how it keeps its field's box across its views
+   and draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
@@ -50,7 +50,7 @@ import {
   menuControl,
   menuOf,
   menuRule,
-  onListItem,
+  workListItem,
   openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
@@ -93,7 +93,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -208,7 +208,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
@@ -223,7 +223,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
+      leaf: { name: "Threads", tone: "working", expanded: false },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -368,9 +368,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       }),
       stage: {
         openingKey: "3",
-        route: "on-list",
+        route: "work-list",
         body: {
-          kind: "on-list",
+          kind: "work-list",
           props: {
             kind: "list",
             empty: null,
@@ -419,7 +419,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       controls: {
         tabs: [
           { id: "menu", label: "Menu", current: false, count: null, command: null },
-          { id: "user", label: "On Me", current: true, count: 2, command: null },
+          { id: "user", label: "Questions", current: true, count: 2, command: null },
           {
             id: "threads",
             label: "Threads",
@@ -430,7 +430,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
         ],
         aux: {
           kind: "chooser",
-          label: "Group On Me",
+          label: "Group questions",
           current: "place",
           currentName: "By place",
           options: [
@@ -442,8 +442,8 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ opening: "3", route: "on-list" }));
-      s.click(HtmlLocator.role("button", { name: "On Me" }));
+      s.expectMount(PresentView({ opening: "3", route: "work-list" }));
+      s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "user", enters: false }],
       ]);
@@ -456,7 +456,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       ]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
       s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
@@ -470,7 +470,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       assert.deepEqual(settlePresses(s), [["FloatingPanel.query", { value: "beta" }]]);
-      s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
+      s.change(HtmlLocator.role("combobox", { name: "Group questions" }), "kind");
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.arrange", { value: "kind" }],
       ]);
@@ -712,9 +712,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
       baseProps({
         stage: {
           openingKey: "5",
-          route: "on-list",
+          route: "work-list",
           body: {
-            kind: "on-list",
+            kind: "work-list",
             props: {
               kind: "summary",
               summary: {
@@ -776,7 +776,7 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       },
     }),
     (s) => {
-      const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
       const badge = s.get(Locator.attr("class", "lf-fp-badge lf-badge-count"));
       assert.equal(leaf.attrs["data-lf-cleared"], "");
       assert.equal(badge.attrs["data-lf-shown"], "");
@@ -901,11 +901,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
-  const onListStage = (doneOpen) => ({
+  const workListStage = (doneOpen) => ({
     openingKey: "q-1",
-    route: "on-list",
+    route: "work-list",
     body: {
-      kind: "on-list",
+      kind: "work-list",
       props: {
         kind: "list",
         groups: [
@@ -916,8 +916,8 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             open: true,
             count: 2,
             items: [
-              onListItem("q-1", { list: "user", card: true, opened: true }),
-              onListItem("q-2", { list: "agent", card: false, opened: false }),
+              workListItem("q-1", { list: "user", card: true, opened: true }),
+              workListItem("q-2", { list: "agent", card: false, opened: false }),
             ],
           },
           {
@@ -926,22 +926,22 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             folds: true,
             open: doneOpen,
             count: 1,
-            items: [onListItem("q-3", { list: "done", card: false, opened: false })],
+            items: [workListItem("q-3", { list: "done", card: false, opened: false })],
           },
         ],
         empty: null,
       },
     },
   });
-  story(baseProps({ stage: onListStage(false) }), () => {
-    assert.deepEqual(panelWalkModel(onListStage(false)).stops, [
+  story(baseProps({ stage: workListStage(false) }), () => {
+    assert.deepEqual(panelWalkModel(workListStage(false)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
     ]);
   });
-  story(baseProps({ stage: onListStage(true) }), () => {
-    assert.deepEqual(panelWalkModel(onListStage(true)).stops, [
+  story(baseProps({ stage: workListStage(true) }), () => {
+    assert.deepEqual(panelWalkModel(workListStage(true)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
@@ -951,9 +951,9 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   for (const emptyStage of [
     {
       openingKey: "qs-1",
-      route: "on-list",
+      route: "work-list",
       body: {
-        kind: "on-list",
+        kind: "work-list",
         props: {
           kind: "summary",
           summary: {
@@ -1075,10 +1075,10 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
       controls: {
         tabs: [
           { id: "menu", label: "Menu", count: null, current: false, command: null },
-          { id: "user", label: "On Me", count: null, current: true, command: null },
+          { id: "user", label: "Questions", count: null, current: true, command: null },
           {
             id: "agent",
-            label: "On Agent",
+            label: "Tasks",
             count: null,
             current: false,
             command: null,
@@ -1432,9 +1432,9 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     },
     {
       openingKey: "c-queue",
-      route: "on-list",
+      route: "work-list",
       body: {
-        kind: "on-list",
+        kind: "work-list",
         props: {
           kind: "list",
           groups: [
@@ -1445,8 +1445,8 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               open: true,
               count: 2,
               items: [
-                onListItem("q-1", { list: "user", card: true, opened: true }),
-                onListItem("q-2", { list: "agent", card: false, opened: false }),
+                workListItem("q-1", { list: "user", card: true, opened: true }),
+                workListItem("q-2", { list: "agent", card: false, opened: false }),
               ],
             },
             {
@@ -1455,7 +1455,9 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: true,
               open: true,
               count: 1,
-              items: [onListItem("q-3", { list: "done", card: false, opened: false })],
+              items: [
+                workListItem("q-3", { list: "done", card: false, opened: false }),
+              ],
             },
           ],
           empty: null,

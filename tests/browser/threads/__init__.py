@@ -21,6 +21,7 @@ from render_harness import (
     PASTE_PNG,
     ROW_STANDS,
     allow_clipboard,
+    go_to_versions,
     leaf_page,
     open_page,
     open_threads,
@@ -682,11 +683,16 @@ def capture_page(browser, serve, *, touch=False):
     return page
 
 
-def open_capture_area(page, *, touch=False):
+def open_capture_area(page, *, touch=False, nested=False):
     """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
-    the menu to its one row, which a press on the page would otherwise land on."""
+    the menu to its one row, which a press on the page would otherwise land on. Where it
+    is `nested` in a standing Design mode, which a press on the Leaf icon would end, the
+    menu is the one behind Versions."""
+    if nested:
+        go_to_versions(page)
+        page.keyboard.press("Escape")
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,

@@ -68,6 +68,7 @@ from render_harness import (
     expect_comment_notes,
     expect_design_mode,
     gesture_writes,
+    go_to_versions,
     judge_watches,
     leaf_page,
     mode_exit,
@@ -101,7 +102,7 @@ from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, panel_tab, text_field
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import layout_passes, quotes
 
@@ -238,8 +239,8 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
 
 
 @pytest.mark.parametrize("width", [900, 1200])
-def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width):
-    """On Me stands over the page without moving its coordinate plane.
+def test_an_aimed_comment_keeps_its_place_with_questions_open(browser, serve, width):
+    """Questions stands over the page without moving its coordinate plane.
 
     The page positions its root, its body and its divs, and its status against the
     body. Keep the whole comment route on the item the user pointed at as the view opens
@@ -265,7 +266,9 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     # Open by script so the pointer remains parked on the target while the view arrives.
     page.locator(".lf-fp-leaf").evaluate("node => node.click()")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="threads")
+    panel_tab(page, "Questions").evaluate("node => node.click()")
+    panel_settled(page, view="work-list")
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
         """() => {
@@ -893,11 +896,11 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
                 break
         else:
             pytest.fail(f"the box never widened past {least}px")
-        size, keys = "width", ["m"]
+        size, keys = "width", ["q"]
     else:
         open_compact_comment(page, "The first line")
         rendered(page)
-        size, keys = "height", ["Shift+Enter", "m"]
+        size, keys = "height", ["Shift+Enter", "q"]
     was = box.bounding_box()[size]
     for key in keys:
         page.keyboard.press(key)
@@ -2027,7 +2030,7 @@ def test_nothing_aims_while_capture_area_takes_the_page(browser, serve, design):
     if design:
         page.keyboard.press("l")
         expect_design_mode(page)
-    open_capture_area(page)
+    open_capture_area(page, nested=design)
     heading.hover()
     expect(aimed).to_have_count(0)
     page.keyboard.down("Alt")
@@ -3038,8 +3041,8 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
-    at the panel's row's end. The Leaf menu opens over Design mode without leaving it,
-    while jumping to Threads via `g T` exits Design mode cleanly."""
+    at the panel's row's end. Versions opens over Design mode without leaving it, while
+    Threads, by the Leaf icon, exits it cleanly."""
     page = open_page(browser, serve(LONG_PAGE, comments=1))
     resized(page, 1280, 800)
 
@@ -3063,11 +3066,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     exit_mode = mode_exit(page)
     exit_mode.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
-    page.locator(".lf-fp-leaf").click()
-    menu = page.locator(panel_view("menu"))
-    panel_settled(page, view="menu")
-    expect(menu).to_be_visible()
-    menu.hover()
+    go_to_versions(page).hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     expect(anchored_comment_box).to_be_hidden()
     expect_design_mode(page)
@@ -3076,13 +3075,11 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page)
     assert comments() == seeded, "a press on the chrome posted a comment"
 
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
+    page.locator(".lf-fp-leaf").click()
     panel = page.locator(panel_view("threads"))
     panel_settled(page, view="threads")
-    expect(panel).to_be_visible()
     expect_design_mode(page, on=False)
-    page.locator(".lf-fp-close").click()
+    page.locator(".lf-fp-leaf").click()
     panel_settled(page, open=False)
 
     page.keyboard.press("l")
@@ -4102,11 +4099,8 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
     would stand the aim a control's gap outside: 0 is also where the outline of a box
     that states nothing stands.
 
-    A joined choice clips its cells, so a cell leaves no room for a mark outside it and
-    states its marks one band inside its edge (options.css). The aim and the comment's
-    mark both stand there: an aim standing outside, across the frame and the next cell,
-    while the comment's stood inside, would move the frame going from one to the
-    other."""
+    An option states its marks on its edge too (options.css). The aim and the comment's
+    mark both stand there, so the frame doesn't move going from one to the other."""
     page = open_page(
         browser,
         serve(
@@ -4137,7 +4131,7 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
         page.keyboard.down("Alt")
         expect(page.locator("[data-lf-aimed]")).to_have_id("ship-thursday")
         aimed = cell.evaluate(MARK)
-        assert aimed["offset"] + aimed["width"] <= 0, aimed
+        assert aimed["offset"] == 0, aimed
         page.mouse.down()
         page.mouse.up()
         page.keyboard.up("Alt")
@@ -4747,7 +4741,7 @@ def _drawn_on(section):
 def _paint_mode(page, mode):
     focus.release_focus(page)
     if mode == "question":
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#pane-ask")).to_be_focused()
         # Accept and Reject wear their digits in their own margin faces.
         expect(

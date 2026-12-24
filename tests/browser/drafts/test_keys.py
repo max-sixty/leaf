@@ -11,6 +11,7 @@ from render_cases_navigation import KEYS_PAGE, SMOOTH_LONG_PAGE, _publish, compo
 from render_harness import (
     LONG_PAGE,
     available_commands,
+    close_panel_menu,
     compare_with,
     draft_control,
     open_page,
@@ -319,6 +320,7 @@ def test_the_page_has_one_door_to_a_comparison(browser, serve):
     expect(versions).to_be_visible()
     page.keyboard.press("Escape")
     expect(versions).to_be_hidden()
+    close_panel_menu(page)
 
     # The door, and it marks the same passage the key would.
     compare_with(page)

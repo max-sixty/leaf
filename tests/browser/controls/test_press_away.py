@@ -22,7 +22,7 @@ from render_harness import (
 from browser.drafts.test_reply_sessions import open_reply
 from browser.margin.test_pins import FOLDING_PAGE
 from leaf.log import event_log as events_model
-from leaf_dev.browser import devtools, open_on_me
+from leaf_dev.browser import devtools, open_questions
 
 PHONE = {
     "viewport": {"width": 390, "height": 844},
@@ -84,25 +84,25 @@ def drag(page, start, end):
 def test_a_press_away_puts_the_panel_s_view_away(browser, serve):
     page = open_page(browser, serve(PANEL_PAGE))
     outside = centre(page.locator("h1"))
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    open_questions(page)
+    panel_settled(page, view="work-list")
     view = page.locator(".lf-fp-view")
     # A drag that ends in the view, as a selection overshooting into it does, began on
     # the page but did not end there.
     drag(page, outside, centre(view))
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     drag(page, centre(view), outside)
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     swipe(page, outside, (outside[0], outside[1] + 200))
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     tap(page, outside)
     panel_settled(page, open=False)
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    open_questions(page)
+    panel_settled(page, view="work-list")
     page.mouse.click(*outside)
     panel_settled(page, open=False)
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    open_questions(page)
+    panel_settled(page, view="work-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 

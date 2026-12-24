@@ -758,11 +758,11 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
     resized_shell(page, 1920, 900)
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    # On Me opens in the panel over the page's foot, beside the card rather than in
+    page.keyboard.press("Shift+q")
+    # Questions opens in the panel over the page's foot, beside the card rather than in
     # its place, and the view's Escape puts it away to the page; the card's own
     # Escape follows.
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     expect(preview).to_be_visible()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

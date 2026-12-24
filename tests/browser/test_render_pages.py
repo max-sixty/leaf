@@ -1080,14 +1080,14 @@ def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
         expect(page.locator("#work-part")).to_have_text(shown)
 
 
-def test_next_on_me_opens_the_folded_note_its_question_stands_in(browser, serve):
+def test_next_question_opens_the_folded_note_its_question_stands_in(browser, serve):
     page = open_page(browser, serve(named_source("orders-store")))
     note = page.locator("#note-s5")
     question = page.locator("#reports-route-q")
     button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
     button.click()
     expect(note).to_be_hidden()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(question).to_be_visible()
     expect(button).to_have_attribute("aria-expanded", "true")

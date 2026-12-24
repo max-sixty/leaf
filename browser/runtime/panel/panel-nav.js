@@ -23,7 +23,6 @@ import { leavePageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { agentAtom } from "../state/semantic-state.js";
 
 import { contentTop } from "./box-motion.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
@@ -33,7 +32,7 @@ import {
 
 
 
-  tabLabel,
+  TAB_LABELS,
   threadTitle,
 
 
@@ -45,7 +44,7 @@ import {
   popRoute,
   pushRoute,
   restRoutes,
-  selectOnListTab,
+  selectWorkListTab,
   setQuery,
 
   panelAtom,
@@ -81,14 +80,14 @@ const listRows = ()                => {
     : [];
 };
 // What names a list's row: its item's key, or the route a menu row opens. A row that
-// is one part of a keyed item, as an On line is, takes the item's.
+// is one part of a keyed item, as a work-list line is, takes the item's.
 const rowKey = (row             ) =>
   row.dataset.lfKey ??
   row.dataset.lfRow ??
   row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
   null;
 // Where the user stands in the open list: the row focus is on, or on a
-// control of, as an On line's Discuss is of its item, where that row stands in the
+// control of, as a work-list line's Discuss is of its item, where that row stands in the
 // list (`rowTop`), and how far the list is scrolled. Its way back (`goBack`) and
 // history's record of the entry (`listShown`) both keep it.
 export const listPlace = ()                   => {
@@ -124,7 +123,7 @@ export const listPlace = ()                   => {
 // holds that (box-motion.js, `held`).
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
-//   assistive tech alone, as On's tabs do.
+//   assistive tech alone, as the tabbed view's tabs do.
 // - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
 //   and asking for it again where it shows hands the user back to the Leaf icon, as
 //   the menu's own close does.
@@ -143,8 +142,8 @@ const VIEWS             = Object.freeze({
   thread: {
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
   },
-  "on-list": {
-    title: (_route, get) => tabLabel(get(panelAtom).onListTab, get(agentAtom)),
+  "work-list": {
+    title: (_route, get) => TAB_LABELS[get(panelAtom).workListTab],
     quiet: () => true,
   },
   versions: {
@@ -199,7 +198,7 @@ export function openPanel(
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
     // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
-    // the menu's door, as the menu's own close does.
+    // as the menu's own close does.
     if (viewOf(route).launcher) putAwayThen(() => {});
     else putPanelAway();
     return Promise.resolve(false);
@@ -276,9 +275,9 @@ export function closePanel() {
   });
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
-// the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
-// before its command runs, so the pressed row going takes no one's focus to the body:
-// a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
+// the command owns any navigation it causes. Hand back to the Leaf icon before its
+// command runs, so the pressed row going takes no one's focus to the body: a layer the
+// command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
 // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
 // places the user elsewhere still does. The hand-back comes before the state changes,
 // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
@@ -343,25 +342,25 @@ export function turnPanelTab(tab            , { enters = false } = {}) {
   const entry = enters ? entering() : undefined;
   const listed = tab === "user" || tab === "agent";
   Atom.batch(() => {
-    if (listed) selectOnListTab(tab, entry);
+    if (listed) selectWorkListTab(tab, entry);
     else setQuery("");
-    if (!listed || !panelShows("on-list"))
+    if (!listed || !panelShows("work-list"))
       openPanel(
-        { view: listed ? "on-list" : tab },
+        { view: listed ? "work-list" : tab },
         { replace: true, focus: false, entry },
       );
   });
 }
-// A door to one of the panel's views, as the Leaf icon opens the one its marks point at
-// and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
-// search words standing, turns On to the list it names, or puts the view away where it
-// already stands, so the press that opened it closes it.
+// A door to one of the panel's views, as the Leaf icon opens Threads and Go-to's `g T`,
+// `g Q`, `g A` and `g V` press theirs: it opens the view with no search words standing,
+// turns to the list it names, or puts the view away where it already stands, so the
+// press that opened it closes it.
 export function openDoor(door           ) {
   Atom.batch(() => {
     setQuery("");
     if (door !== "user" && door !== "agent") openPanel({ view: door });
-    else if (!selectOnListTab(door, entering()).changed || !panelShows("on-list"))
-      openPanel({ view: "on-list" });
+    else if (!selectWorkListTab(door, entering()).changed || !panelShows("work-list"))
+      openPanel({ view: "work-list" });
   });
 }
 // A list's search cleared, its field kept.

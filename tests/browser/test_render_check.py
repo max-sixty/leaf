@@ -410,8 +410,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   </form></lf-playground>
   <lf-playground id="rebuild-pg"><form>
     <div id="rebuild-bar">
-      <label><input type="checkbox" id="rebuild-first"> First</label>
-      <label><input type="checkbox" id="rebuild-second"> Second</label>
+      <label><input type="checkbox" name="rebuild-first" id="rebuild-first"> First</label>
+      <label><input type="checkbox" name="rebuild-second" id="rebuild-second"> Second</label>
     </div>
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
@@ -561,8 +561,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       const checked = first.checked;
       const bar = document.getElementById("rebuild-bar");
       bar.innerHTML =
-        `<label><input type="checkbox" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
-        `<label><input type="checkbox" id="rebuild-second"> Second</label>`;
+        `<label><input type="checkbox" name="rebuild-first" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
+        `<label><input type="checkbox" name="rebuild-second" id="rebuild-second"> Second</label>`;
       bindRebuild();
     });
     second.addEventListener("change", () => {
@@ -633,11 +633,16 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert hidden_clicked == [False]
     # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
     # registered widget views never post or get clicked.
-    assert set(posted_events) <= {
-        ("shifting-pg", "tune"),
-        ("preset-pg", "tune"),
-        ("steady-pg", "tune"),
-    }, posted_events
+    playgrounds = {
+        "shifting-pg",
+        "preset-pg",
+        "steady-pg",
+        "wrapped-pg",
+        "rebuild-pg",
+        "split-cards-pg",
+        "collision-pg",
+    }
+    assert set(posted_events) <= {(pg, "tune") for pg in playgrounds}, posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -2395,7 +2400,7 @@ SURFACES = {
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
     "threads view": (["g", "Shift+t"], None),
-    "on me view": (["g", "Shift+m"], None),
+    "questions view": (["g", "Shift+q"], None),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
     "draw mode": (["w"], None),

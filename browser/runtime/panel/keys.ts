@@ -3,11 +3,11 @@
    entry, its row as it stands now and what its press runs, so a press runs what the row
    read as it was offered says.
 
-   - Escape's steps: search clear and close, menu back and close, an On item's fold, and
-     the view's close, standing `open` from anywhere on the page, and the panel's own
+   - Escape's steps: search clear and close, menu back and close, a work-list item's fold,
+     and the view's close, standing `open` from anywhere on the page, and the panel's own
      from inside it.
    - The page's rows: `.` folds to the Leaf icon, `o` presses it, and the doors Go-to
-     reaches the panel's views by (`g T`, `g M`, `g A`, `g V`), and Versions' `l` and `v`
+     reaches the panel's views by (`g T`, `g Q`, `g A`, `g V`), and Versions' `l` and `v`
      as `g V` reaches them.
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
@@ -54,17 +54,16 @@ import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { offlineInteractive } from "../state/context.js";
-import { agentName } from "../state/semantic-state.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createLeaf } from "./leaf-press.js";
-import type { createOnLists } from "./on-lists.js";
-import type { createOnListWalk } from "./on-list-walk.js";
+import type { createWorkLists } from "./work-lists.js";
+import type { createQuestionWalk } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF,
   type PanelDoor,
-  tabLabel,
+  TAB_LABELS,
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 
@@ -75,8 +74,8 @@ const announce = (words: string) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
   leaf: ReturnType<typeof createLeaf>,
-  onLists: ReturnType<typeof createOnLists>,
-  onMe: ReturnType<typeof createOnListWalk>["onMe"],
+  workLists: ReturnType<typeof createWorkLists>,
+  questions: ReturnType<typeof createQuestionWalk>["questions"],
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
@@ -119,13 +118,15 @@ export function createPanelKeys(
       return step("panel.search.close", "close search", closeThreadSearch);
     if (panelTrail(get).at(-2)?.view === "menu")
       return step("panel.menu.back", "back to menu", () => goBack());
-    // An On item standing open folds back to its line before the view goes, where the
-    // user is in the panel; from the page, where `m` took them, Escape puts the view
+    // A work-list item standing open folds back to its line before the view goes, where
+    // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
-    const item = get(onLists.open);
+    const item = get(workLists.open);
     const host = panelNodes()?.host;
-    if (item && panelShows("on-list", get) && host && currentLocationIn(get, host))
-      return step("panel.item.collapse", "collapse card", () => onLists.foldItem(item));
+    if (item && panelShows("work-list", get) && host && currentLocationIn(get, host))
+      return step("panel.item.collapse", "collapse card", () =>
+        workLists.foldItem(item),
+      );
     return step(
       "panel.view.close",
       `close ${viewTitle(top, get)}`,
@@ -134,13 +135,13 @@ export function createPanelKeys(
   }
 
   // The doors to the panel's views and lists, as Go-to's named destinations reach them
-  // (page-keys/go-to-sequence.js), each the door the Leaf icon opens where its marks point
+  // (page-keys/go-to-sequence.js), each pressed as the Leaf icon presses Threads'
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
-  // has no key of its own on the page: `through` names Go-to's. On Me's door is turned the
-  // other way for On <agent>: A for the agent, whatever its name.
+  // has no key of its own on the page: `through` names Go-to's. Tasks' door takes `A`, for
+  // the agent, not a letter of its name.
   const doorShows = (door: PanelDoor, get: AtomRead = readAtom) =>
     door === "user" || door === "agent"
-      ? panelShows("on-list", get) && get(panelAtom).onListTab === door
+      ? panelShows("work-list", get) && get(panelAtom).workListTab === door
       : panelShows(door, get);
   function door(
     get: AtomRead,
@@ -151,7 +152,7 @@ export function createPanelKeys(
     const shows = doorShows(opens, get);
     const name =
       opens === "user" || opens === "agent"
-        ? tabLabel(opens, agentName(get))
+        ? TAB_LABELS[opens]
         : viewTitle({ view: opens }, get);
     return [
       {
@@ -198,20 +199,20 @@ export function createPanelKeys(
     ];
   }
   // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does:
-  // the list its marks point at, or the menu, or puts away the On view standing. The user
-  // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
-  // On view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g M` and `g A`
-  // open each list by name. Folding to the Leaf icon is the page's command, so it has a
-  // key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a view
-  // already folds it, so the menu leaves the row out. While a page mode holds the row up
-  // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
-  // the panel go, or come back, which nothing else says to them.
+  // it opens Threads, or puts away the tabbed view standing. The user asked for keys that
+  // reach Questions and Tasks and move through them: ← and → turn the tabbed view's tabs
+  // from there, and Go-to's `g Q` and `g A` open each list by name. Folding to the Leaf icon
+  // is the page's command, so it has a key and a row in the menu. While `<lf-leaf-icon>`
+  // seats the panel, closing a view already folds it, so the menu leaves the row out.
+  // While a page mode holds the row up to name it (`panelRow`), the fold waits for the
+  // mode to end. A listener hears the panel go, or come back, which nothing else says to
+  // them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, goesWithView, folded } =
       panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
-      door(get, "user", "navigation.panel.user", "Shift+m"),
+      door(get, "user", "navigation.panel.user", "Shift+q"),
       door(get, "agent", "navigation.panel.agent", "Shift+a"),
       door(get, "versions", "version.open", "Shift+v"),
       ...versionKeys(get),
@@ -276,18 +277,19 @@ export function createPanelKeys(
   // page: a long thread's view covers most of the window, and a place at the page's
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
-  // Forward, to the entry naming none, puts it away again. On Me stays where it lists the item travel lands on (`onMe.lists`), since its
-  // card shows that item, ringed where the `m` walk reached it (`walkedStop`); a thread
-  // On Me doesn't list, as `t` reaches, has no card there, and a text field in the item
-  // shows its words only on the page. A Tab onto a page stop the
-  // view would stand over clears it the same way, since the ring the user follows would
-  // stand under it. Whether the panel stands over the place at all is its cover's
-  // answer, by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `covered`), so a place in the top layer or the panel's own is never under it; the
-  // view gives way only where it is the part that does, and a row the user keeps stays.
-  // A route that opens a thread here and takes the page to its passage leaves the user
-  // in the view (features/thread-routes.js, `taken`), so travel that moves no one to the
-  // passage of the thread the view shows leaves the view standing (`ownPassage`).
+  // Forward, to the entry naming none, puts it away again. Questions stays where it lists
+  // the item travel lands on (`questions.lists`), since its card shows that item, ringed
+  // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
+  // reaches, has no card there, and a text field in the item shows its words only on the
+  // page. A Tab onto a page stop the view would stand over clears it the same way, since
+  // the ring the user follows would stand under it. Whether the panel stands over the
+  // place at all is its cover's answer, by the rule every reading of what the user sees
+  // takes (dom/geometry.js, `covered`), so a place in the top layer or the panel's own is
+  // never under it; the view gives way only where it is the part that does, and a row
+  // the user keeps stays. A route that opens a thread here and takes the page to its passage
+  // leaves the user in the view (features/thread-routes.js, `taken`), so travel that
+  // moves no one to the passage of the thread the view shows leaves the view standing
+  // (`ownPassage`).
   const standsOver = (where: Element | Range, landed: DOMRect | null) => {
     const holder = placeHolder(where);
     const landing = landed ?? placeBox(where);
@@ -307,15 +309,18 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const onMeHolds = (node: Element | null) =>
-    !typesText(node) && doorShows("user") && onMe.lists(node);
+  const questionsHold = (node: Element | null) =>
+    !typesText(node) && doorShows("user") && questions.lists(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,
   ) {
     const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
-    if (focus !== false && onMeHolds(focus ? focusElement(focus) : placeHolder(where)))
+    if (
+      focus !== false &&
+      questionsHold(focus ? focusElement(focus) : placeHolder(where))
+    )
       return;
     if (standsOver(where, landed)) closePanel();
   }
@@ -333,14 +338,14 @@ export function createPanelKeys(
   // (dom/geometry.js, `uncovered`), which gives the row every column of a place it reaches
   // into, so a control mostly beside the row folds it too, as the let-go would otherwise
   // read it out of sight.
-  // On Me stays open over an item it lists, as travel leaves it, since its card rings
+  // Questions stays open over an item it lists, as travel leaves it, since its card rings
   // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
   // folds nothing. The readers hear only a script's last move (dom/focus.js,
   // `onCurrentLocation`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
   function giveWay(node: Element) {
-    if (onMeHolds(node) || focusPlace()) return;
+    if (questionsHold(node) || focusPlace()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;

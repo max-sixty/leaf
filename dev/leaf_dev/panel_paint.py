@@ -4,8 +4,8 @@ while the floating panel folds and unfolds.
 Geometry alone misses clipping and compositor paint defects. The floating panel's
 settled check (`tests/browser/test_render_floating_panel.py`) reads these colour bounds
 once the motion ends. `run` is a probe journey that reads them from each frame
-Chromium's screencast delivers while the panel folds and unfolds by pointer and by
-keyboard:
+Chromium's screencast delivers while the panel folds and unfolds by keyboard and folds
+by pointer:
 
     uv run leaf-dev probe SOURCE --journey dev/leaf_dev/panel_paint.py [--base]
 
@@ -33,10 +33,9 @@ from leaf.source.render_probes import one_frame, rendered, wait_for_probe
 from leaf_dev.browser import PANEL, unfold_row
 
 ROUTES = (
-    ("pointer", ".lf-fp-minimize"),
-    ("pointer", ".lf-fp-leaf"),
     ("keyboard", "."),
-    ("keyboard", "Enter"),
+    ("keyboard", "."),
+    ("pointer", ".lf-fp-minimize"),
 )
 
 
@@ -112,7 +111,7 @@ def run(page):
             if action == ".lf-fp-minimize":
                 card = page.locator(".lf-fp-card").bounding_box()
                 page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
-            if route == "keyboard" and action == ".":
+            if route == "keyboard" and page.locator(".lf-fp-field").is_visible():
                 page.locator(".lf-fp-field leaf-text").click()
                 # Past the field's control in its corner, to the row's end.
                 page.keyboard.press("Tab")

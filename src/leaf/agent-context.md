@@ -17,7 +17,9 @@ one. Each line says when, what the text is, and which function or file holds the
   same way, and a reminder to renew a status line (`hook_transport.status_reminders`).
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent_queue.tell`), and Leaf what its forks wrote, changed or found
-  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`).
+  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`). A prompt also queues a line
+  where the session has moved to a worktree its own list leaves out
+  (`session_changes.note_move`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`hook_transport.remedies`), with new input where no
   watch follows the turn.
@@ -70,7 +72,7 @@ and adds nothing to the conversation.
   (`mcp_tool.TOOL_SCHEMA`). It returns what the command printed.
 - **The Leaf skill** and its references: `skills/leaf/SKILL.md`.
 - **On Claude Code**, a note that the session was renamed, if the user has Leaf count
-  what waits on them in its name (`claude_code.on_me_title`).
+  what waits on them in its name (`claude_code.questions_title`).
 
 ## Size
 

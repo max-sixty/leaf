@@ -403,8 +403,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     )
     expect(mark.locator(".lf-fp-news-dot")).to_be_visible()
     thread_control_width = mark.bounding_box()["width"]
-    # With news waiting and nothing on the user, the Leaf icon opens Threads, where the
-    # thread holding it says so.
+    # The Leaf icon opens Threads, where the thread holding the news says so.
     mark.click()
     panel_settled(page, view="threads")
     expect(threads_tab(page).locator(".lf-fp-count")).to_have_text("2")
@@ -422,7 +421,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     ]
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    expect(mark).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     expect(mark.locator(".lf-fp-news-dot")).to_be_hidden()
     assert abs(mark.bounding_box()["width"] - thread_control_width) < 1
     page.reload()

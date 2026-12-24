@@ -764,7 +764,9 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     cancel_draft(current)
     until_draft_settled(current, "widget:edit:draft-ops")
     newer = "A new edit in the other tab."
-    write_draft_elsewhere(current, "widget:edit:draft-ops", newer)
+    write_draft_elsewhere(
+        current, "widget:edit:draft-ops", newer, payload={"typed": True}
+    )
     sentinel = "A reply in the same drafts reading as the new edit."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
 
@@ -778,7 +780,9 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     assert answer.json()["record"]["text"] == newer
 
     latest = "Words saved after the server answered the retry."
-    write_draft_elsewhere(current, "widget:edit:draft-ops", latest)
+    write_draft_elsewhere(
+        current, "widget:edit:draft-ops", latest, payload={"typed": True}
+    )
     sentinel = "The stale tab read the latest draft before it heard the retry answer."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
     heard_draft(stale, "reply:sentinel", sentinel)

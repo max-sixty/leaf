@@ -42,8 +42,10 @@ export default {
     // (dev/leaf_dev/in_page/__init__.py).
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
-    // Programs Node, the Workers runtime and the harnesses run.
+    // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
+    "server/main.ts",
+    "server/**/*.test.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
     // Ambient declarations, which nothing imports.

@@ -156,7 +156,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
     Driven by writing the events a real one would leave, since that is what the page
     reads either way, and there is no other way to reach this half: every gesture the
     press sweep above can make is one the user made, and none of these are."""
-    # Three pending suggestions, so On Me's count has somewhere to go before they run
+    # Three pending suggestions, so Questions' count has somewhere to go before they run
     # out; nine comments already, so the tenth crosses a digit; and pinned, so a v2
     # landing leaves the page where it is and offers Open latest rather than following it.
     html = SUGGESTION_PAGE

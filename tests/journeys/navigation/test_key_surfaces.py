@@ -120,18 +120,19 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     wait_until_ready(leaf)
 
     # Focus starts outside the embedded Leaf document: no live key hints show, while the
-    # external Next On Me pointer control stays clickable without its key badge.
+    # external Next question pointer control stays clickable without its key badge.
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     expect(
         frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
-    ).to_have_text("Next On Me")
+    ).to_have_text("Next question")
     expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
 
-    # Focusing the Leaf document restores `Next On Me [m]`, card `Reply… [c]`, and option digits.
+    # Focusing the Leaf document restores `Next question [q]`, card `Reply… [c]`, and
+    # option digits.
     frame.locator("h1").click()
     leaf.wait_for_function("() => document.hasFocus()")
-    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("m")
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("q")
 
     page.keyboard.press("t")
     card = frame.locator(".lf-margin-preview").first
@@ -146,9 +147,9 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
         }"""
     )
 
-    # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
-    # shift while keeping the clickable Next On Me button visible, and dims the floating
-    # panel's Leaf icon at rest (full again when open).
+    # Blurring into the left pane removes key badges (`[q]` and card `[c]`) with zero
+    # shift while keeping the clickable Next question button visible, and dims the
+    # floating panel's Leaf icon at rest (full again when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     panel = frame.locator(".lf-floating-panel")
@@ -157,7 +158,7 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     expect(mark).to_have_css("opacity", "0.7")
     expect(
         frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
-    ).to_have_text("Next On Me")
+    ).to_have_text("Next question")
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_count(0)
     expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
     expect(card.locator("leaf-text")).to_have_attribute("placeholder", "Reply…")
@@ -172,7 +173,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     assert after == before, f"blur shifted geometry: {before} -> {after}"
 
     # Caret inside a reply box clears the field-end press; clicking into the sibling pane
-    # moves focus out of the reply box and leaves Next On Me clickable without its key cap.
+    # moves focus out of the reply box and leaves Next question clickable without its
+    # key cap.
     card.locator("leaf-text").click()
     expect(panel).not_to_have_attribute("data-lf-unfocused", "")
     expect(mark).to_have_css("opacity", "1")
@@ -183,12 +185,12 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
     expect(
         frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
-    ).to_have_text("Next On Me")
+    ).to_have_text("Next question")
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_count(0)
 
     # An option's digit hides on blur and returns on focus.
     frame.locator("h1").click()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     option_badges = frame.locator(
         "#live-question lf-option .lf-key-badge[data-lf-key-for]:visible"
     )

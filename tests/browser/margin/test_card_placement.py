@@ -16,7 +16,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
-    ROW_STANDS,
     expect_key_faces,
     expect_preview_words,
     hold_routes,
@@ -691,7 +690,6 @@ def test_show_on_page_lands_a_passage_far_below_where_a_walk_lands_it(
                 _comment_on("words", quote="nobody has borrowed them in nine years")
             ],
         ),
-        init_script=ROW_STANDS,
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1100, 860)

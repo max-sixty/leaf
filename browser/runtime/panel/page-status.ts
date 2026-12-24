@@ -31,7 +31,7 @@ import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
-import { onListsAtom } from "../state/on-list-api.js";
+import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
 
@@ -47,7 +47,7 @@ function computeStatus(get: AtomRead) {
     answer,
     get(sendingAtom).length > 0,
   );
-  return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
+  return { status, model: statusModel(status, get(workListsAtom), get(agentAtom)) };
 }
 type StatusEntry = ReturnType<typeof computeStatus>;
 export const statusEntryAtom: Atom.Atom<StatusEntry> = Atom.make(computeStatus).pipe(

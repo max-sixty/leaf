@@ -35,7 +35,7 @@
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping } from "./on-list-walk.js";
+import { agentLayout, chosenGrouping } from "./question-walk.js";
 import {
   listArrived,
   panelAtom,
@@ -100,14 +100,14 @@ export const boxPointedAtom = Atom.make((get) => get(pointerAt.atom) !== "out");
 const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
-// What the open list shows by the user's own choice, besides which view it is: the On
-// list turned to and how On is arranged, whether Threads' search stands, and the sections
-// unfolded. A thread's view shows its thread whatever the user chooses.
+// What the open list shows by the user's own choice, besides which view it is: the work
+// list turned to and how that list is arranged, whether Threads' search stands, and the
+// sections unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get          ) => {
-  const { onListTab, searching, unfolded } = get(panelAtom);
+  const { workListTab, searching, unfolded } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
   return [
-    onListTab,
+    workListTab,
     get(chosenGrouping),
     get(agentLayout),
     searching,
@@ -241,12 +241,10 @@ export function standBox({ host, card, restBox, field }            , read       
 
   const readParts = () => {
     const row = host.querySelector             (".lf-fp-row");
-    const leaf = host.querySelector(".lf-fp-leaf");
-    const size = leaf && getComputedStyle(leaf);
     const text = field.querySelector("leaf-text");
     return {
       box: readBox(),
-      leaf: size && { width: size.width, height: size.height },
+      mark: host.querySelector(".lf-fp-leaf > svg")?.getBoundingClientRect(),
       row: (row && elementBorderFrame(row).height) || null,
       pad: (row && getComputedStyle(row).padding) || null,
       scroll: text?.scrollTop ?? 0,
@@ -280,15 +278,18 @@ export function standBox({ host, card, restBox, field }            , read       
   const leaving = () => Boolean(panelTop()?.thread && drawnNow()?.at !== "primary");
 
   // When a command closed the panel synchronously (e.g. `putAwayThen` before Effect UI's
-  // microtask commit removes `data-lf-open`), report the resting row box, or nothing where
-  // the panel folds, rather than the outgoing open view, so commands like Align measure
-  // the cleared page immediately.
-  const closedRowRect = (goes = !panelTop()) =>
-    goes && host.hasAttribute("data-lf-open")
-      ? panelRow().restsFolded
-        ? new DOMRect()
-        : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
-      : null;
+  // microtask commit removes `data-lf-open`), report the resting row box rather than the
+  // outgoing open view so commands like Align measure the cleared page immediately. Where
+  // the panel folds, only the row's line at the window's edge is left, which a landing
+  // stands clear of as it does of the Leaf icon.
+  const closedRowRect = (goes = !panelTop()) => {
+    if (!goes || !host.hasAttribute("data-lf-open")) return null;
+    const row = host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null;
+    if (!row || !panelRow().restsFolded) return row;
+    return isPanelAnchored()
+      ? new DOMRect()
+      : new DOMRect(innerWidth - 1, row.top, 1, row.height);
+  };
 
   // The fixed rest box follows the destination of the CSS width and left rules.
   // The height transition supplies its destination in the card's own layout pixels.
@@ -396,14 +397,20 @@ export function standBox({ host, card, restBox, field }            , read       
           host.dataset.lfExpandMotion = "open";
         }
       }
-      if (from?.pad && to.pad && from.pad !== to.pad) {
+      if (kind === "fold") {
+        // The folded leaf stands elsewhere in its box, so it sets off from where it stood.
+        const { mark } = readParts();
+        if (from?.mark && mark)
+          hold(host.querySelector(".lf-fp-leaf"), [
+            { translate: `${from.mark.x - mark.x}px ${from.mark.y - mark.y}px` },
+            { translate: "0px 0px" },
+          ]);
+      } else if (from?.pad && to.pad && from.pad !== to.pad) {
         hold(host.querySelector(".lf-fp-row"), [
           { padding: from.pad },
           { padding: to.pad },
         ]);
       }
-      if (kind === "fold" && from?.leaf && to.leaf)
-        hold(host.querySelector(".lf-fp-leaf"), [from.leaf, to.leaf]);
       if ((kind === "expand" || kind === "open-expand") && from?.scroll) {
         const text = field.querySelector("leaf-text");
         if (text) setScroll(text, { top: from.scroll });

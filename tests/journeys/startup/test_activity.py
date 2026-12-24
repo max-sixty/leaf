@@ -298,7 +298,7 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     declare_work(serve.page_dir, "Writing the page")
     told(page)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Unfold the panel · Writing the page"
+        "aria-label", "Threads · Writing the page"
     )
     expect_status_says(
         page,

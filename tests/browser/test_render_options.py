@@ -362,7 +362,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     rendered(page)
     expect(page.locator("#two")).not_to_have_attribute("selected", "")
     unhinted = done.bounding_box()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
@@ -489,7 +489,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
 def test_question_addresses_are_screen_only_apparatus(browser, serve):
     """A question's key hints stay out of selected page words and off paper."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     badges = page.locator("#storage-options lf-option .lf-key-badge")
     expect_key_faces(badges, "1", "2")
     expect(badges.first).to_be_visible()
@@ -1784,7 +1784,7 @@ def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subt
         # both numbered command sets collide when the user navigates there, and the
         # inner question either breaks the key routes or lends its answers to the wrong
         # question.
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
             "#out-drill > .lf-key-badge, #out-keys > .lf-key-badge"
@@ -1809,7 +1809,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#outer-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
@@ -2795,7 +2795,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     ]
     expect(
         page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker')
-    ).to_have_attribute("data-lf-kinds", "on-me")
+    ).to_have_attribute("data-lf-kinds", "question")
 
 
 def test_a_send_waits_for_the_send_before_it(browser, serve):
@@ -3312,7 +3312,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ar-canary-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#ar-canary-suppress")).to_have_attribute("selected", "")

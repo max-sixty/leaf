@@ -631,7 +631,7 @@ QUESTION_IN_A_CARD_PAGE = leaf_page(
 # shows through — every shipped widget draws one, and a wrapper a page styles boxless
 # hangs it on the boxes its contents make — so what says the walk is in one place is
 # the outermost page element wearing it, never the count of elements that do. Scoped to
-# main because the On panel's row mirrors the same fact in the chrome.
+# main because the tabbed view's row mirrors the same fact in the chrome.
 CURRENT_QUESTION = "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
 # The shipped board measures its grip from a live box. Author it into the page and
 # send it in a reply with the same words, so the two readings can be compared.
@@ -662,19 +662,19 @@ MESSAGE_ROOM_PAGE = leaf_page(
 )
 
 
-# What each item of the panel's On view says, as On Me's card or On <agent>'s line: its
+# What each item of the panel's tabbed view says, as Questions' card or Tasks' line: its
 # record's id, the list it stands in ("user", "agent" or "done"), its title, its
 # prompt where its card is open, and what it says of its ending (such as "Answered: …"),
 # each null where the item has none, and its box.
-ON_ITEM_SAYS = """() => [...document.querySelectorAll(
-    '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')].map((c) => ({
+WORK_ITEM_SAYS = """() => [...document.querySelectorAll(
+    '.lf-fp-view[data-lf-route="work-list"] .lf-fp-work-item')].map((c) => ({
   id: c.dataset.lfKey,
   list: c.dataset.lfList,
-  title: c.querySelector('.lf-fp-on-title, .lf-fp-on-line .lf-fp-label')?.textContent
+  title: c.querySelector('.lf-fp-work-title, .lf-fp-work-line .lf-fp-label')?.textContent
     ?? null,
   prompt: c.querySelector('.lf-fp-prompt')?.textContent ?? null,
   said: (c.querySelector('.lf-fp-said')
-    ?? c.querySelector('.lf-fp-on-says > .lf-fp-value'))?.textContent ?? null,
+    ?? c.querySelector('.lf-fp-work-says > .lf-fp-value'))?.textContent ?? null,
   w: Math.round(c.getBoundingClientRect().width),
   h: Math.round(c.getBoundingClientRect().height),
 }))"""

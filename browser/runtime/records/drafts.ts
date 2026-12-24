@@ -912,6 +912,7 @@ function tellUnsent(ctx: string) {
   void afterPresentation(() =>
     getService(Notifications).notice("Not sent. Kept as a draft", {
       press: currentWritingPlace() && RESUME_WRITING,
+      stands: (get) => activeDraft(get, ctx) !== null,
     }),
   );
 }

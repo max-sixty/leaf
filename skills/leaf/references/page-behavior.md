@@ -15,13 +15,13 @@ revision. Any script fetches a data file there by the path the page would name i
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
 Content- and style-only revisions update the open page in place. When you change a file
-under `page/`, it shows wherever your markup names it, and each `<iframe>` loads again whose
-page names it, itself or through the files it names. A preview that loads again starts over,
-without what the reader typed in it, and any other keeps its words and scroll. A file whose
-name a preview's script puts together, as in `` `row-${n}.svg` ``, stays old there until the
-preview's own HTML changes. A picture your page's script drew stays old until the script asks
-for it by another URL, such as one with a new query. Data it fetched stays old until it
-fetches again.
+under `page/`, it shows wherever your markup names it, and each `<iframe>` in your markup
+loads again when its file, or a file that one names, changes. A preview that loads again
+starts over, without what the reader typed in it, and any other keeps its words and scroll. A
+file whose name a preview's script puts together, as in `` `row-${n}.svg` ``, stays old there
+until the preview's own HTML changes. A picture or preview your page's script put there stays
+old until the script asks for it by another URL, such as one with a new query, so name it in
+the markup where you can. Data it fetched stays old until it fetches again.
 A change to the registry or to any JavaScript file under `page/`, a preview's included,
 reloads the page, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
@@ -33,7 +33,7 @@ reader set then sends `input`, so draw from them.
 For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
 Controls that change what a preview shows, such as a state, a width or a scene to step
 through, belong in a playground, whose fields also record the pick when the preview
-compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
+compares a question's options (`authoring-questions.md`, "What a question holds"). The script
 draws what those controls drive.
 
 Give what a script draws an element of its own that your markup leaves empty, such as a

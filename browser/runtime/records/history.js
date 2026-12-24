@@ -770,7 +770,7 @@ function prepareEntry() {
 // on, which is where its arrival puts focus on something the user's focus wasn't in
 // (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
-// screen, which once left Back leaving the page from the card it opened, and `m` or
+// screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,

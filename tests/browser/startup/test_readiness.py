@@ -74,7 +74,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check.page_code import run_page_code
 from leaf.serving import http_assets, http_security
 from leaf.source.render_probes import asked_again, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.browser import PANEL_THREAD, open_questions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -2719,12 +2719,12 @@ def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
     ] == [["br-cedar"], ["tl-clamp"]]
 
 
-@pytest.mark.parametrize("view", ["threads", "on-list"])
+@pytest.mark.parametrize("view", ["threads", "work-list"])
 def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
     browser, serve, view
 ):
     """The panel's lists are where the user is too: Threads, with the user on the row
-    they were on, and On Me come back open across the reload, as the entry's record
+    they were on, and Questions come back open across the reload, as the entry's record
     has them (records/history.js)."""
     url = serve(
         leaf_page(
@@ -2749,7 +2749,7 @@ def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
         on = page.locator(f"{panel_view('threads')} .lf-fp-thread[data-lf-key]").first
         on.focus()
     else:
-        on = open_on_me(page)
+        on = open_questions(page)
         on.focus()
     expect(on).to_be_focused()
     key = on.get_attribute("data-lf-key")

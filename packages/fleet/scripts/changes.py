@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """What Git says each of the sessions' worktrees and branches has changed, for
 `sessions.py watch`.
 

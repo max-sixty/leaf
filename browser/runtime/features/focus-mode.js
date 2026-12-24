@@ -44,18 +44,6 @@ function initialFocusFromUrl()              {
   return { target: raw, expanded: false };
 }
 
-function clearFocusMarks() {
-  const root = document.documentElement;
-  keeps(root, ATTR_FOCUS, null);
-  keeps(root, ATTR_EXPANDED, null);
-  for (const el of document.querySelectorAll(`[${ATTR_SLICE}]`)) {
-    keeps(el, ATTR_SLICE, null);
-  }
-  for (const el of document.querySelectorAll(`[${ATTR_HIDDEN}]`)) {
-    keeps(el, ATTR_HIDDEN, null);
-  }
-}
-
 function isStructuralContainer(el         )          {
   return (
     el.localName === "section" ||
@@ -109,9 +97,8 @@ function resolveSlice(
   }
 
   let element                 = anchorId ? elementNamed(get, anchorId) : null;
-  if (!element && anchorId) element = document.getElementById(anchorId);
   if (!element && question?.source.kind === "widget") {
-    element = document.getElementById(question.source.id);
+    element = elementNamed(get, question.source.id);
   }
   if (!element || inChrome(element)) {
     return question ? { slice: document.body, threadId } : null;
@@ -145,46 +132,29 @@ function resolveSlice(
   return { slice, threadId };
 }
 
-function applyFocusDom(config             , slice                ) {
-  const root = document.documentElement;
-  const activeSlice = config.target && slice && slice !== document.body ? slice : null;
-  const nextHidden = new Set         ();
 
-  if (activeSlice && !config.expanded) {
-    // Hide every sibling outside the ancestor chain up to `<body>`, leaving `.lf-chrome`
-    // and all authored scripts, styles, and widgets intact.
-    let kept          = activeSlice;
-    let parent                 = activeSlice.parentElement;
-    while (parent) {
-      for (const child of parent.children) {
-        if (child === kept || child.classList.contains("lf-chrome")) continue;
-        nextHidden.add(child);
-      }
-      if (parent === document.body) break;
-      kept = parent;
-      parent = parent.parentElement;
-    }
-  }
 
-  keeps(root, ATTR_FOCUS, config.target ?? null);
-  keeps(root, ATTR_EXPANDED, config.target && config.expanded ? "1" : null);
 
-  for (const el of document.querySelectorAll(`[${ATTR_SLICE}]`)) {
-    if (el !== activeSlice) keeps(el, ATTR_SLICE, null);
-  }
-  if (activeSlice) keeps(activeSlice, ATTR_SLICE, "1");
 
-  for (const el of document.querySelectorAll(`[${ATTR_HIDDEN}]`)) {
-    if (!nextHidden.has(el)) keeps(el, ATTR_HIDDEN, null);
-  }
-  for (const el of nextHidden) {
-    keeps(el, ATTR_HIDDEN, "1");
-  }
 
-  if (activeSlice) reveal(activeSlice, () => true);
-}
 
-/** Reactive layer managing `?focus=<target>` slice isolation for the document's life. */
+
+
+
+
+const IDLE_SNAPSHOT                = Object.freeze({
+  directive: null,
+  config: Object.freeze({ target: null, expanded: false }),
+  source: null,
+  waiting: false,
+  questionCount: 0,
+  slice: null,
+  threadId: null,
+});
+
+/** Reactive layer managing `?focus=<target>` slice isolation for the document's life.
+ *  Pages without `?focus=` or an embedding host directive subscribe only to
+ *  `parentFocusAtom` and perform zero DOM scans on page updates or teardown. */
 export const focusModeLayer = (callbacks
 
 
@@ -195,18 +165,83 @@ export const focusModeLayer = (callbacks
       let lastDirective                           = null;
       let targetLandSeq = 0;
       let landedSeq = 0;
+      let focusMarked = false;
+      let markedSlice                 = null;
+      let hiddenElements = new Set         ();
 
-      const combinedAtom = Atom.make((get) => {
+      const clearFocusMarks = () => {
+        if (!focusMarked) return;
+        const root = document.documentElement;
+        keeps(root, ATTR_FOCUS, null);
+        keeps(root, ATTR_EXPANDED, null);
+        if (markedSlice) {
+          keeps(markedSlice, ATTR_SLICE, null);
+          markedSlice = null;
+        }
+        for (const el of hiddenElements) {
+          keeps(el, ATTR_HIDDEN, null);
+        }
+        hiddenElements.clear();
+        focusMarked = false;
+      };
+
+      const applyFocusDom = (config             , slice                ) => {
+        if (!config.target) {
+          clearFocusMarks();
+          return;
+        }
+        focusMarked = true;
+        const root = document.documentElement;
+        const activeSlice = slice && slice !== document.body ? slice : null;
+        const nextHidden = new Set         ();
+
+        if (activeSlice && !config.expanded) {
+          // Hide every sibling outside the ancestor chain up to `<body>`, leaving
+          // `.lf-chrome` and all authored scripts, styles, and widgets intact.
+          let kept          = activeSlice;
+          let parent                 = activeSlice.parentElement;
+          while (parent) {
+            for (const child of parent.children) {
+              if (child === kept || child.classList.contains("lf-chrome")) continue;
+              nextHidden.add(child);
+            }
+            if (parent === document.body) break;
+            kept = parent;
+            parent = parent.parentElement;
+          }
+        }
+
+        keeps(root, ATTR_FOCUS, config.target);
+        keeps(root, ATTR_EXPANDED, config.expanded ? "1" : null);
+
+        if (markedSlice && markedSlice !== activeSlice) {
+          keeps(markedSlice, ATTR_SLICE, null);
+        }
+        if (activeSlice) keeps(activeSlice, ATTR_SLICE, "1");
+        markedSlice = activeSlice;
+
+        for (const el of hiddenElements) {
+          if (!nextHidden.has(el)) keeps(el, ATTR_HIDDEN, null);
+        }
+        for (const el of nextHidden) {
+          if (!hiddenElements.has(el)) keeps(el, ATTR_HIDDEN, "1");
+        }
+        hiddenElements = nextHidden;
+
+        if (activeSlice) reveal(activeSlice, () => true);
+      };
+
+      const combinedAtom = Atom.make((get)                => {
         const directive = get(parentFocusAtom);
         const config              = directive
           ? { target: directive.target, expanded: directive.expanded ?? false }
           : initial;
-        // Track revision updates and initial state arrival so slice marks and pending
-        // question landings run once state or a live revision arrives.
+        if (!config.target) return IDLE_SNAPSHOT;
+        // Subscribe to revision and state changes only while a focus target is active.
         const source = get(pageSourceAtom);
         const phase = get(runtimeAtoms.phase);
         const questions = get(questionsPart.atom);
-        const resolved = config.target ? resolveSlice(config.target, get) : null;
+        const resolved = resolveSlice(config.target, get);
         return {
           directive,
           config,
@@ -227,6 +262,7 @@ export const focusModeLayer = (callbacks
             lastDirective = snap.directive;
             if (snap.directive?.land) targetLandSeq += 1;
           }
+          if (!snap.config.target && !focusMarked) return;
           applyFocusDom(snap.config, snap.slice);
           if (
             snap.config.target?.startsWith("thread:") &&

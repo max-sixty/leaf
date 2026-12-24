@@ -531,6 +531,7 @@ const Inbox = Html.component({
       return h.button
         .key(decision.key)
         .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
         .attr("data-lf-muted", muted ? "1" : undefined)
         .attr("data-lf-decision-key", decision.key)
@@ -685,8 +686,12 @@ const Inbox = Html.component({
                               )
                               .on("click", InboxMessage.ToggleSnoozedBand())
                               .children(
-                                h.span.children(model.snoozedOpen ? "▾" : "▸"),
-                                h.span.children("Snoozed"),
+                                h.span
+                                  .class("lf-inbox-group-caret")
+                                  .children(model.snoozedOpen ? "▾" : "▸"),
+                                h.span
+                                  .class("lf-inbox-group-label")
+                                  .children("Snoozed"),
                                 h.span
                                   .class("lf-inbox-group-count")
                                   .children(String(snoozedItems.length)),

@@ -199,12 +199,11 @@ def _create_page(
     _run_leaf(env, "page", "stamp", str(page_dir), "--text", "initial")
 
 
-# Cross-frame user gestures (clicking `Show full page` in the parent inbox, or picking an
-# option inside a framed page to remove its row from the parent queue) cross a `postMessage`
-# boundary that the shift watch cannot attribute to input in the receiving frame.
-# `write_watch` remains active and strict across every frame.
-@pytest.mark.shifts_unsurveyed
-def test_inbox_focus_slice_and_native_triage(browser, tmp_path: Path):
+@pytest.fixture
+def inbox_env(tmp_path: Path):
+    """Serve two unaware Leaf pages plus Queue and Split `<lf-inbox>` pages in an
+    isolated `XDG_STATE_HOME`. Placed before `browser` in the test signature so the
+    browser closes its page before the servers stop."""
     state_home = tmp_path / "state"
     state_home.mkdir()
     env = {**os.environ, "XDG_STATE_HOME": str(state_home)}
@@ -220,9 +219,6 @@ def test_inbox_focus_slice_and_native_triage(browser, tmp_path: Path):
     _create_page(env, inbox_split_dir, INBOX_SPLIT_HTML, packages=("ui", "inbox"))
 
     started: list[Path] = []
-    page = browser.new_page(viewport={"width": 1280, "height": 900})
-    page.set_default_timeout(5000)
-    mod = "Meta" if sys.platform == "darwin" else "Control"
     try:
         _run_leaf(env, "server", "start", str(multi_dir), "--lifetime", "persistent")
         started.append(multi_dir)
@@ -240,129 +236,12 @@ def test_inbox_focus_slice_and_native_triage(browser, tmp_path: Path):
             ).stdout
         )
         started.append(inbox_split_dir)
-
-        # 1. Default Queue layout: the VERY FIRST open (on initial stage mount) lands
-        #    keyboard focus straight on the question so pressing `1` answers natively!
-        page.goto(queue_info["url"])
-        wait_until_ready(page, timeout_ms=5000)
-        rows = page.locator("lf-inbox .lf-inbox-row")
-        expect(rows).to_have_count(3)
-        rows.filter(has_text="Promote roaring bitmaps to default?").click()
-        frame_loc = page.frame_locator('lf-inbox iframe[data-lf-active="1"]')
-        expect(frame_loc.locator("#roaring-fig")).to_be_visible()
-        expect(frame_loc.locator("#bench-banner")).to_be_hidden()
-        expect(frame_loc.locator("#dec-roaring")).to_be_focused()
-        page.keyboard.press("1")
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
-        expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text(
-            "Left queue"
-        )
-        # Native ⌘Z undoes in place.
-        page.keyboard.press(f"{mod}+z")
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
-
-        # 2. Split layout cold open (without clicking a row): answering inside the
-        #    opening frame keeps that pane open with neutral `Left queue` and NO
-        #    wrongly highlighted sibling row in the list, and native ⌘Z undoes in place.
-        page.goto(split_info["url"])
-        wait_until_ready(page, timeout_ms=5000)
-        expect(rows).to_have_count(3)
-        expect(frame_loc.locator("#roaring-fig")).to_be_visible()
-        frame_loc.locator("#ship-roaring").click()
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
-        expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text(
-            "Left queue"
-        )
-        expect(
-            page.locator("lf-inbox .lf-inbox-row[aria-current='true']")
-        ).to_have_count(0)
-        page.keyboard.press(f"{mod}+z")
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
-
-        # 3. Replacing a question at the same count (1 -> 1) updates immediately.
-        (bench_dir / "index.html").write_text(
-            SECTION_PAGE_REPLACED_HTML, encoding="utf-8"
-        )
-        expect(rows.filter(has_text="Enable zstd block compression?")).to_have_count(1)
-        expect(
-            rows.filter(has_text="Promote roaring bitmaps to default?")
-        ).to_have_count(0)
-
-        # 4. Snooze hides the item into the Snoozed group; Unsnooze restores it.
-        rows.filter(has_text="Enable zstd block compression?").click()
-        expect(frame_loc.locator("#dec-zstd")).to_be_visible()
-        page.get_by_role("button", name="Snooze").click()
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
-        snoozed_toggle = page.locator(
-            "lf-inbox .lf-inbox-group-toggle", has_text="Snoozed"
-        )
-        expect(snoozed_toggle).to_be_visible()
-        snoozed_toggle.click()
-        rows.filter(has_text="Enable zstd block compression?").click()
-        page.get_by_role("button", name="Unsnooze").click()
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
-
-        # 5. Keyboard `j` + `Enter` -> digit `1` works in both Chromium and Firefox,
-        #    skipping item 0 (`Enable zstd`) onto item 1 (`Which retry schedule`), and
-        #    `Next →` advances to item 2 (`Default client timeout?`) instead of wrapping!
-        page.locator("lf-inbox .lf-inbox-row").first.focus()
-        page.keyboard.press("j")
-        page.keyboard.press("Enter")
-        expect(frame_loc.locator("#script-probe")).to_have_text("script-alive")
-        expect(frame_loc.locator("#dec-backoff")).to_be_visible()
-        expect(frame_loc.locator("#page-banner")).to_be_hidden()
-        expect(frame_loc.locator("#dec-timeout")).to_be_hidden()
-        expect(frame_loc.locator("#dec-backoff")).to_be_focused()
-
-        # `Show full page` toggles without reloading the iframe.
-        frame_handle = page.locator('lf-inbox iframe[data-lf-active="1"]')
-        page.get_by_role("button", name="Show full page").click()
-        expect(frame_loc.locator("#page-banner")).to_be_visible()
-        expect(frame_loc.locator("#dec-timeout")).to_be_visible()
-        page.get_by_role("button", name="Show focused slice").click()
-        expect(frame_loc.locator("#page-banner")).to_be_hidden()
-        expect(frame_handle).to_have_count(1)
-
-        # Re-enter via `Enter` from the row and press `1` directly.
-        rows.filter(has_text="Which retry schedule should ship?").focus()
-        page.keyboard.press("Enter")
-        expect(frame_loc.locator("#dec-backoff")).to_be_focused()
-        page.keyboard.press("1")
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
-        expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text(
-            "Left queue"
-        )
-
-        # `Next →` preserves position and moves to item 2 (`Default client timeout?`), NOT item 0!
-        page.get_by_role("button", name="Next →").click()
-        expect(frame_loc.locator("#dec-timeout")).to_be_visible()
-        expect(frame_loc.locator("#dec-timeout")).to_be_focused()
-
-        # Pressing `Escape` twice returns focus cleanly to the inbox queue.
-        page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
-        expect(
-            page.locator("lf-inbox .lf-inbox-row[aria-current='true']")
-        ).to_be_focused()
-
-        # 6. Withdrawing a question while the user is writing in the frame keeps the
-        #    frame open and preserves their typed words (`SOUL.md`).
-        rows.filter(has_text="Enable zstd block compression?").click()
-        expect(frame_loc.locator("#dec-zstd")).to_be_visible()
-        frame_loc.locator("#zstd-choice leaf-text").click()
-        page.keyboard.type("Need benchmarks on cold cache")
-        (bench_dir / "index.html").write_text(
-            SECTION_PAGE_WITHDRAWN_HTML, encoding="utf-8"
-        )
-        expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("1")
-        expect(page.locator("lf-inbox .lf-inbox-prov-title")).to_contain_text(
-            "Indexer Benchmark"
-        )
-        expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text(
-            "Left queue"
-        )
+        yield {
+            "bench_dir": bench_dir,
+            "queue_url": queue_info["url"],
+            "split_url": split_info["url"],
+        }
     finally:
-        page.close()
         for page_dir in started:
             subprocess.run(
                 [*LEAF_CMD, "server", "stop", str(page_dir)],
@@ -370,3 +249,115 @@ def test_inbox_focus_slice_and_native_triage(browser, tmp_path: Path):
                 capture_output=True,
                 check=False,
             )
+
+
+# Cross-frame user gestures (clicking `Show full page` in the parent inbox, or picking an
+# option inside a framed page to remove its row from the parent queue) cross a `postMessage`
+# boundary that the shift watch cannot attribute to input in the receiving frame.
+# `write_watch` remains active and strict across every frame.
+@pytest.mark.shifts_unsurveyed
+def test_inbox_focus_slice_and_native_triage(inbox_env, browser):
+    bench_dir = inbox_env["bench_dir"]
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    mod = "Meta" if sys.platform == "darwin" else "Control"
+
+    # 1. Default Queue layout: the VERY FIRST open (on initial stage mount) lands
+    #    keyboard focus straight on the question so pressing `1` answers natively!
+    page.goto(inbox_env["queue_url"])
+    wait_until_ready(page)
+    rows = page.locator("lf-inbox .lf-inbox-row")
+    expect(rows).to_have_count(3)
+    rows.filter(has_text="Promote roaring bitmaps to default?").click()
+    frame_loc = page.frame_locator('lf-inbox iframe[data-lf-active="1"]')
+    expect(frame_loc.locator("#roaring-fig")).to_be_visible()
+    expect(frame_loc.locator("#bench-banner")).to_be_hidden()
+    expect(frame_loc.locator("#dec-roaring")).to_be_focused()
+    page.keyboard.press("1")
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
+    expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text("Left queue")
+    # Native ⌘Z undoes in place.
+    page.keyboard.press(f"{mod}+z")
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
+
+    # 2. Split layout cold open (without clicking a row): answering inside the
+    #    opening frame keeps that pane open with neutral `Left queue` and NO
+    #    wrongly highlighted sibling row in the list, and native ⌘Z undoes in place.
+    page.goto(inbox_env["split_url"])
+    wait_until_ready(page)
+    expect(rows).to_have_count(3)
+    expect(frame_loc.locator("#roaring-fig")).to_be_visible()
+    frame_loc.locator("#ship-roaring").click()
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
+    expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text("Left queue")
+    expect(page.locator("lf-inbox .lf-inbox-row[aria-current='true']")).to_have_count(0)
+    page.keyboard.press(f"{mod}+z")
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
+
+    # 3. Replacing a question at the same count (1 -> 1) updates immediately.
+    (bench_dir / "index.html").write_text(SECTION_PAGE_REPLACED_HTML, encoding="utf-8")
+    expect(rows.filter(has_text="Enable zstd block compression?")).to_have_count(1)
+    expect(rows.filter(has_text="Promote roaring bitmaps to default?")).to_have_count(0)
+
+    # 4. Snooze hides the item into the Snoozed group; Unsnooze restores it.
+    rows.filter(has_text="Enable zstd block compression?").click()
+    expect(frame_loc.locator("#dec-zstd")).to_be_visible()
+    page.get_by_role("button", name="Snooze").click()
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
+    snoozed_toggle = page.locator("lf-inbox .lf-inbox-group-toggle", has_text="Snoozed")
+    expect(snoozed_toggle).to_be_visible()
+    snoozed_toggle.click()
+    rows.filter(has_text="Enable zstd block compression?").click()
+    page.get_by_role("button", name="Unsnooze").click()
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("3")
+
+    # 5. Keyboard `j` + `Enter` -> digit `1` works in both Chromium and Firefox,
+    #    skipping item 0 (`Enable zstd`) onto item 1 (`Which retry schedule`), and
+    #    `Next →` advances to item 2 (`Default client timeout?`) instead of wrapping!
+    page.locator("lf-inbox .lf-inbox-row").first.focus()
+    page.keyboard.press("j")
+    page.keyboard.press("Enter")
+    expect(frame_loc.locator("#script-probe")).to_have_text("script-alive")
+    expect(frame_loc.locator("#dec-backoff")).to_be_visible()
+    expect(frame_loc.locator("#page-banner")).to_be_hidden()
+    expect(frame_loc.locator("#dec-timeout")).to_be_hidden()
+    expect(frame_loc.locator("#dec-backoff")).to_be_focused()
+
+    # `Show full page` toggles without reloading the iframe.
+    frame_handle = page.locator('lf-inbox iframe[data-lf-active="1"]')
+    page.get_by_role("button", name="Show full page").click()
+    expect(frame_loc.locator("#page-banner")).to_be_visible()
+    expect(frame_loc.locator("#dec-timeout")).to_be_visible()
+    page.get_by_role("button", name="Show focused slice").click()
+    expect(frame_loc.locator("#page-banner")).to_be_hidden()
+    expect(frame_handle).to_have_count(1)
+
+    # Re-enter via `Enter` from the row and press `1` directly.
+    rows.filter(has_text="Which retry schedule should ship?").focus()
+    page.keyboard.press("Enter")
+    expect(frame_loc.locator("#dec-backoff")).to_be_focused()
+    page.keyboard.press("1")
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("2")
+    expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text("Left queue")
+
+    # `Next →` preserves position and moves to item 2 (`Default client timeout?`), NOT item 0!
+    page.get_by_role("button", name="Next →").click()
+    expect(frame_loc.locator("#dec-timeout")).to_be_visible()
+    expect(frame_loc.locator("#dec-timeout")).to_be_focused()
+
+    # Pressing `Escape` twice returns focus cleanly to the inbox queue.
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator("lf-inbox .lf-inbox-row[aria-current='true']")).to_be_focused()
+
+    # 6. Withdrawing a question while the user is writing in the frame keeps the
+    #    frame open and preserves their typed words (`SOUL.md`).
+    rows.filter(has_text="Enable zstd block compression?").click()
+    expect(frame_loc.locator("#dec-zstd")).to_be_visible()
+    frame_loc.locator("#zstd-choice leaf-text").click()
+    page.keyboard.type("Need benchmarks on cold cache")
+    (bench_dir / "index.html").write_text(SECTION_PAGE_WITHDRAWN_HTML, encoding="utf-8")
+    expect(page.locator("lf-inbox .lf-inbox-badge")).to_have_text("1")
+    expect(page.locator("lf-inbox .lf-inbox-prov-title")).to_contain_text(
+        "Indexer Benchmark"
+    )
+    expect(page.locator("lf-inbox .lf-inbox-provenance")).to_contain_text("Left queue")

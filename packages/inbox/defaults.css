@@ -183,9 +183,13 @@ lf-inbox {
     gap: var(--lf-sp-1);
     padding: var(--lf-sp-1) var(--lf-sp-2);
     font: var(--lf-font-fine);
-    color: var(--lf-muted);
     inline-size: 100%;
     text-align: start;
+  }
+
+  .lf-inbox-group-caret,
+  .lf-inbox-group-label {
+    color: var(--lf-muted);
   }
 
   .lf-inbox-group-count {
@@ -211,21 +215,7 @@ lf-inbox {
     gap: var(--lf-sp-1);
     inline-size: 100%;
     padding: var(--lf-sp-2) var(--lf-sp-3);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r);
-    background: var(--lf-ground);
     text-align: start;
-  }
-
-  @media (hover: hover) {
-    .lf-inbox-row:hover {
-      border-color: var(--lf-border);
-    }
-  }
-
-  .lf-inbox-row[aria-current="true"] {
-    border-color: var(--lf-accent);
-    background: var(--lf-accent-tint);
   }
 
   .lf-inbox-row[data-lf-muted="1"] {
@@ -393,7 +383,7 @@ lf-inbox {
 
   .lf-inbox-empty {
     margin: auto;
-    padding: var(--lf-sp-6) var(--lf-sp-4);
+    padding: var(--lf-sp-5) var(--lf-sp-4);
     text-align: center;
     max-inline-size: 28rem;
     display: flex;

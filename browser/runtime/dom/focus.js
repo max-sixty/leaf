@@ -55,6 +55,7 @@ import {
   RUNTIME_PROJECTED_ATTRIBUTE,
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
+import { composingKey } from "../lib/keys.js";
 import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import { eventSource, pointerAt } from "../base/pointer.js";
 import {
@@ -1114,7 +1115,7 @@ addEventListener(
     const types = typesText(at) && event.key !== "Tab";
     if (at !== document.body && (types || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
-    if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
+    if (!recovering || composingKey(event) || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press
     // does (`readFocusEvent`). So the reading goes straight from the held element to
     // where the key leaves the user, and never shows the body, where the press left focus.

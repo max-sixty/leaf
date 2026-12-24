@@ -1,6 +1,13 @@
 /** Shared authored HTML fixtures reused across Playwright browser and journey specs. */
+import crypto from "node:crypto";
 import { leafPage, type ServeFixture } from "./serve.ts";
 import { postUserEvent } from "./actions.ts";
+
+export const solidSvg = (width: number, height: number, fill: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
+
+export const mediaPath = (svg: string): string =>
+  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
 
 /** Widget markup and module pattern held back by tests probing pre-ready arrivals. */
 export const HELD_WIDGET =
@@ -87,6 +94,26 @@ export const SUGGESTION_PAGE = leafPage(
   </lf-column>
   <lf-column id="col-done" label="Done"></lf-column>
 </lf-board>
+`,
+);
+
+export const NESTED_PROPOSAL_PAGE = leafPage(
+  "nested proposal",
+  `
+<h1 id="title">Workshop</h1>
+<lf-suggestion id="nested-change">
+  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
+  <lf-new>
+    <p>Take the practice walk outside.</p>
+    <lf-group id="route-ask" label="Which route should the walk follow?">
+      <h4 id="route-ask-h">Which route should the walk follow?</h4>
+      <lf-options id="route">
+        <lf-option id="route-garden">Through the garden</lf-option>
+        <lf-option id="route-river">Along the river</lf-option>
+      </lf-options>
+    </lf-group>
+  </lf-new>
+</lf-suggestion>
 `,
 );
 

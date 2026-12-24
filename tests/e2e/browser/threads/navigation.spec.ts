@@ -28,16 +28,10 @@ import {
   panelThread,
   summarizeThread,
   THREAD_DIFF_PAGE,
+  waitNavIdle,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
-
-const waitNavIdle = (page: Page) =>
-  page.waitForFunction(
-    () =>
-      (window as Window & { navigation?: { transition: unknown } }).navigation
-        ?.transition === null,
-  );
 
 const goBackIdle = async (page: Page) => {
   await waitNavIdle(page);

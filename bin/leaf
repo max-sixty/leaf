@@ -186,7 +186,7 @@ if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
 case "${1:-} ${2:-}" in
-"package init" | "package install" | "package run") run_bun "$@" ;;
+"package init" | "package install" | "package run" | "page _render-check") run_bun "$@" ;;
 esac
 case "$*" in
 "hook "*" --pages" | session-end) ;;

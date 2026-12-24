@@ -295,6 +295,38 @@ const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(func
 });
 
 /**
+ * Build the hypothetical activation event putting `checked` live would append,
+ * without mutating `events.jsonl` or `revisions/` (used by `page check`).
+ */
+export const prospectiveActivation = Effect.fn("activation.prospectiveActivation")(
+  function* (
+    pageDir: string,
+    events: ReadonlyArray<EventRecord>,
+    checked: SourceCheck,
+  ): Effect.fn.Return<
+    EventRecord | null,
+    EventRefusedError | RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | RevisionCache
+  > {
+    if (checked.artifact === null || checked.errors.length > 0) return null;
+    const plan = plannedActivation(events, checked);
+    if (!plan.created) return null;
+    const name = artifactName(checked.revision.candidate, checked.artifact);
+    const now = yield* localNowIso;
+    const [first] = yield* activationRecords(
+      pageDir,
+      events,
+      checked,
+      name,
+      READ_ACTIVATION_EVENT,
+      [],
+      now,
+    );
+    return first ?? null;
+  },
+);
+
+/**
  * Activate a checked source together with a reply or `version` event and
  * atomic follow-up events.
  */

@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
+  cmdPackageCheck,
   starterElementDeclaration,
   starterWidgetModule,
   starterWidgetStyles,
@@ -245,29 +246,35 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         const bundledDir = pathService.join(root, "packages");
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-check-" });
 
-        // 1. All bundled packages pass cleanly with 0 findings.
+        // 1. All bundled packages pass cleanly with 0 findings in-process, plus one cold CLI check.
         const bundledNames = (yield* fs.readDirectoryEntries(bundledDir))
           .filter((entry) => entry.type === "Directory")
           .map((entry) => entry.name)
           .sort();
         assert.isAtLeast(bundledNames.length, 18);
-        yield* Effect.forEach(
-          bundledNames,
-          Effect.fnUntraced(function* (name) {
-            const res = yield* runMainCli([
-              "package",
-              "check",
-              pathService.join(bundledDir, name),
-            ]);
-            assert.strictEqual(res.exitCode, 0, `${name}: ${res.stderr}`);
-            assert.strictEqual(res.stderr, "");
-            assert.deepStrictEqual(
-              JSON.parse(res.stdout.trim()),
-              { status: 0, findings: [], browser: null },
-              name,
-            );
-          }),
-          { concurrency: 6, discard: true },
+        for (const name of bundledNames) {
+          const checked = yield* cmdPackageCheck(pathService.join(bundledDir, name));
+          assert.deepStrictEqual(
+            checked,
+            { status: 0, findings: [], browser: null },
+            name,
+          );
+        }
+        const bundledCli = yield* runMainCli([
+          "package",
+          "check",
+          pathService.join(bundledDir, bundledNames[0]!),
+        ]);
+        assert.strictEqual(
+          bundledCli.exitCode,
+          0,
+          `${bundledNames[0]}: ${bundledCli.stderr}`,
+        );
+        assert.strictEqual(bundledCli.stderr, "");
+        assert.deepStrictEqual(
+          JSON.parse(bundledCli.stdout.trim()),
+          { status: 0, findings: [], browser: null },
+          bundledNames[0],
         );
 
         // 2. Starter package passes with 0 findings; violations surface as structured advice.

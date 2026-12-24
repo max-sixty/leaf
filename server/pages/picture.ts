@@ -22,8 +22,10 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
+import { capturePicture } from "../render/picture";
 import { startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
 import type { PageServices } from "../serving/service-record";
@@ -32,7 +34,7 @@ import { type RevisionCache, loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import {
-  type StateHome,
+  StateHome,
   pageKeyOfCanonical,
   stateHomeRoot,
 } from "../storage/state-home";
@@ -44,6 +46,7 @@ export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")
 }> {}
 
 export interface PictureRenderRequest {
+  readonly pageDir: string;
   readonly url: string;
   readonly outPath: string;
   readonly messageId: string;
@@ -63,17 +66,53 @@ export class PictureBrowser extends Context.Service<
   PictureBrowser,
   PictureBrowserService
 >()("leaf/server/pages/PictureBrowser") {
-  static readonly unavailableLayer: Layer.Layer<PictureBrowser> = Layer.succeed(
+  /**
+   * Live Playwright implementation launching a host browser lazily only when
+   * `renderPicture` is invoked and delegating ink capture to `server/render/picture.ts`.
+   */
+  static readonly liveLayer: Layer.Layer<
     PictureBrowser,
-    {
-      renderPicture: () =>
-        Effect.fail(
-          new PictureBrowserError({
-            kind: "no-browser",
-            message: "no headless browser is configured in this runtime.",
-          }),
-        ),
-    },
+    never,
+    FileSystem.FileSystem | Path.Path | StateHome
+  > = Layer.effect(
+    PictureBrowser,
+    Effect.gen(function* () {
+      const deps = yield* Effect.context<
+        FileSystem.FileSystem | Path.Path | StateHome
+      >();
+      const provideDeps = Effect.provideContext(deps);
+
+      return PictureBrowser.of({
+        renderPicture: (request) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
+                Effect.mapError(
+                  (err) =>
+                    new PictureBrowserError({
+                      kind: "no-browser",
+                      message: err.message,
+                    }),
+                ),
+              );
+              const result = yield* capturePicture(browser, request.url, {
+                pageDir: request.pageDir,
+                message: request.messageId,
+                revision: request.revision,
+                anchorElement: request.anchorElement ?? "",
+                viewport: request.viewport,
+                scheme: request.colorScheme,
+              });
+              if (!result.ok) {
+                return yield* new PictureBrowserError({
+                  kind: "failed",
+                  message: result.error,
+                });
+              }
+            }),
+          ).pipe(provideDeps),
+      });
+    }),
   );
 }
 
@@ -182,6 +221,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
       });
       yield* browser
         .renderPicture({
+          pageDir: canonicalDir,
           url: preview.url,
           outPath,
           messageId: message,

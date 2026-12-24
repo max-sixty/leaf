@@ -1308,6 +1308,14 @@ class LeafText extends HTMLElement {
     this.#measureOverflow();
   }
 
+  /** The caret, as a node a reveal can land, or null while the field shows no editor. */
+  get caret()                         {
+    const content = this.#content;
+    if (content.kind !== "view") return null;
+    const { module, view } = content;
+    return module.LeafEditorView.caretAt(view, view.state.selection.main.head)
+      .destination;
+  }
   /** Where the caret stands, in client pixels. */
   get caretBox()      {
     const at = this.#view?.coordsAtPos(this.#range.head);

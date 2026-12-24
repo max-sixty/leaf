@@ -1,22 +1,17 @@
 /**
  * `leaf page {export,init,media}` and `leaf connection {bind,unbind}` CLI commands.
  */
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { LiveServingLayer } from "../live-layer";
-import { StaticExportBrowser, cmdExport } from "../pages/exporting";
+import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { bindConnection, unbindConnection } from "../serving/connections";
 import { cmdMedia } from "../serving/media";
 import { resolvePageDir } from "../storage/files";
-
-const ExportDeps = Layer.mergeAll(
-  LiveServingLayer,
-  StaticExportBrowser.unavailableLayer,
-);
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
@@ -59,7 +54,7 @@ export const pageExportCommand = resultCommand(
         draft,
         runtime,
       });
-    }).pipe(Effect.provide(ExportDeps)),
+    }).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.withDescription(
     "Export a stamped version or the saved source to one HTML file that opens offline.",

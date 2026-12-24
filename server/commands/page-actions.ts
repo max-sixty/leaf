@@ -1,11 +1,11 @@
 /**
  * `leaf page {stamp,report,picture,_read}` CLI subcommands.
  */
-import { Duration, Effect, Layer, Option, type PlatformError, Schema } from "effect";
+import { Duration, Effect, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveLayer, LiveServingLayer } from "../live-layer";
-import { PictureBrowser, cmdPicture } from "../pages/picture";
+import { cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -40,8 +40,6 @@ const mapEventWriteErrors = <A, R>(effect: Effect.Effect<A, EventWriteError, R>)
         Effect.fail(new RefusedError({ reason: err.message })),
     }),
   );
-
-const PictureDeps = Layer.mergeAll(LiveServingLayer, PictureBrowser.unavailableLayer);
 
 const PictureResultSchema = Schema.Struct({
   file: Schema.String.annotateKey({
@@ -172,7 +170,7 @@ export const pagePictureCommand = resultCommand(
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       return yield* cmdPicture(pageDir, message);
-    }).pipe(Effect.provide(PictureDeps)),
+    }).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.withShortDescription("Picture a drawing comment as the user saw it."),
   Command.withDescription(

@@ -24,6 +24,10 @@ staged migration from `src/leaf/`.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
   flat claims, harness runtimes, presence, delivery, turn-end checks, wake, threads,
   inference adapters, and the HTTP/NDJSON sandbox bridge.
+- `render/`: native TypeScript Playwright browser render check, page-code gate,
+  screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
+  (driven by `leaf page _render-check` and wired in-process into `page check`,
+  `package check --render`, `page picture`, `page export`, and handover render passes).
 - `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions

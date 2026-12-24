@@ -94,7 +94,7 @@ page, and draws in Firefox if that is what the reader uses and the host has it, 
 otherwise in Chromium (`render_check/command.py`). An agent runs it before first handing
 over a page's URL. The page's server runs it on each revision the agent hands over, and
 sends the agent a `render` event with the findings that the reading before it didn't
-have (`handover_pass.py`). `render_check.version.render_revision` is its one
+have (`handover_pass.py`). `server/render/version.ts` (`renderRevision`) is its one
 implementation, which the suite calls over the shipped examples.
 
 - It fails a page only for a fault that the page's author can fix. A fault in Leaf's own
@@ -109,7 +109,7 @@ implementation, which the suite calls over the shipped examples.
 - The probes and the runtime they read come from the Leaf running the command, so the
   two always match.
 - It saves screens for the author to look at, except of a page that never got ready
-  (`render_check/screens.py`).
+  (`server/render/screens.ts`).
 
 ## Delivery policy
 

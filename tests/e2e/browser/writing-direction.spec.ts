@@ -1,0 +1,324 @@
+/** Words laid out in their own direction, whichever way the page reads: what a user or
+ *  an agent writes, and Leaf's own words in the chrome. */
+import {
+  openPanelThread,
+  openQuestions,
+  openThreads,
+  writeField,
+} from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { openPage, sending } from "../harness/waits.ts";
+
+test.use({ watchShifts: false });
+
+const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
+const ARABIC = "هل هذا الزر أوضح من Cancel؟";
+const GERMAN = "Alles klar!";
+const LONG = Array.from({ length: 6 }, () => "هل هذا الزر أوضح من غيره").join(" ");
+
+const PAGES = {
+  ltr: [leafPage("Plan", '<p id="lede">Which button reads best?</p>'), ARABIC] as const,
+  rtl: [
+    leafPage("خطة", '<p id="lede">أي زر أوضح للقارئ؟</p>').replace(
+      '<html lang="en">',
+      '<html lang="ar" dir="rtl">',
+    ),
+    GERMAN,
+  ] as const,
+};
+
+// The field's words stand in a closed tree, which this lets the test read.
+const KEEP_ROOTS =
+  "(() => { const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (o) { return (this.testRoot = a.call(this, o)); }; })();";
+
+type ElementWithTestRoot = Element & { testRoot?: ShadowRoot };
+
+/** Which way the line `words` reads: `rtl` where its last character stands left of its first. */
+function readsDirection(node: ElementWithTestRoot, words: string): string {
+  const root = node.testRoot?.querySelector(".cm-content") ?? node;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const letters: Array<readonly [Text, number]> = [];
+  let said = "";
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = n as Text;
+    for (let at = 0; at < t.data.length; at += 1) letters.push([t, at]);
+    said += t.data;
+  }
+  const from = said.indexOf(words);
+  if (from < 0) return `no ${words} in ${said}`;
+  const left = ([t, at]: readonly [Text, number]) => {
+    const r = document.createRange();
+    r.setStart(t, at);
+    r.setEnd(t, at + 1);
+    return r.getBoundingClientRect().left;
+  };
+  return left(letters[from + words.length - 1]!) < left(letters[from]!) ? "rtl" : "ltr";
+}
+
+/** Whether a line's box shows the first letter of `words` and cuts its last. */
+function cutsItsEnd(node: Element, words: string): [boolean, boolean] | string {
+  const text = [node, ...node.querySelectorAll("*")]
+    .flatMap((at) => [...at.childNodes])
+    .find(
+      (at): at is Text =>
+        at.nodeType === Node.TEXT_NODE && (at as Text).data.includes(words),
+    );
+  if (!text) return `no ${words} in ${node.textContent}`;
+  const box = node.getBoundingClientRect();
+  const shows = (at: number) => {
+    const r = document.createRange();
+    r.setStart(text, at);
+    r.setEnd(text, at + 1);
+    const { left, right } = r.getBoundingClientRect();
+    // WebKit gives a letter it cut no width, at the ellipsis.
+    return right > left && left >= box.left - 1 && right <= box.right + 1;
+  };
+  const from = text.data.indexOf(words);
+  return [shows(from), shows(from + words.length - 1)];
+}
+
+/** Whether a box's words start at its right. */
+function startsAtItsRight(node: Element): boolean {
+  const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+  if (!words) return false;
+  const r = document.createRange();
+  r.setStart(words, 0);
+  r.setEnd(words, 1);
+  const inner = Number.parseFloat(getComputedStyle(node).paddingRight);
+  return (
+    Math.abs(
+      node.getBoundingClientRect().right - inner - r.getBoundingClientRect().right,
+    ) < 2
+  );
+}
+
+test("words read in their own direction", ALL_ENGINES, async ({ browser, serve }) => {
+  for (const pageReads of ["ltr", "rtl"] as const) {
+    await test.step(pageReads, async () => {
+      const [source, words] = PAGES[pageReads];
+      const own = pageReads === "ltr" ? "rtl" : "ltr";
+      const served = await serve(
+        source.replace("</main>", `<p id="other">${words}</p></main>`),
+      );
+      const root = served.appendEvent({
+        kind: "comment",
+        author: "agent",
+        agent: "Claude",
+        revision: 1,
+        text: words,
+        anchor: { element: "other", quote: words },
+      }).id;
+      const page = await browser.newPage();
+      await page.addInitScript(KEEP_ROOTS);
+      await openPage(page, served.url);
+
+      await openThreads(page);
+      expect(
+        await page
+          .locator(".lf-fp-thread .lf-fp-label")
+          .evaluate(readsDirection, words),
+      ).toBe(own);
+      const thread = await openPanelThread(page, root);
+      const reply = page.locator(".lf-fp-field leaf-text");
+      await writeField(reply, words);
+      expect(await reply.evaluate(readsDirection, words)).toBe(own);
+      await sending(page, "reply", () => page.keyboard.press("Enter"));
+
+      const messages = thread.locator(".lf-msg-body");
+      await expect(messages).toHaveCount(2);
+      for (const drawn of [
+        ...(await messages.all()),
+        thread.locator(".lf-thread-quote"),
+      ]) {
+        expect(await drawn.evaluate(readsDirection, words)).toBe(own);
+      }
+      await writeField(reply, `${words} \`run()\` ${words}`);
+      expect(await reply.evaluate(readsDirection, "run()")).toBe("ltr");
+    });
+  }
+});
+
+test(
+  "Leaf's own words read left to right on an Arabic page",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const question = "أي زر أوضح: Cancel أم Close؟";
+    const served = await serve(
+      PAGES.rtl[0].replace(
+        "</main>",
+        `<lf-group id="asks"><h2>${question}</h2><lf-options id="pick">` +
+          '<lf-option id="a" label="الأول"></lf-option>' +
+          '<lf-option id="b" label="الثاني"></lf-option></lf-options></lf-group></main>',
+      ),
+    );
+    await page.addInitScript(KEEP_ROOTS);
+    await openPage(page, served.url);
+
+    const prompts = await Promise.all(
+      (await page.locator("leaf-text").all()).map(async (field) => {
+        const placeholder = await field.evaluateHandle((el) =>
+          (el as ElementWithTestRoot).testRoot!.querySelector(
+            ".lf-field-placeholder-words",
+          )!,
+        );
+        try {
+          const text = await placeholder.evaluate((el) => el.textContent.trim());
+          return [text, await placeholder.evaluate(readsDirection, text)] as const;
+        } finally {
+          await placeholder.dispose();
+        }
+      }),
+    );
+    expect(prompts).toHaveLength(2);
+    expect(prompts).toContainEqual(["Something else…", "ltr"]);
+    expect(new Set(prompts.map(([, dir]) => dir))).toEqual(new Set(["ltr"]));
+
+    await openQuestions(page);
+    expect(
+      await page.locator(".lf-fp-work-item").first().evaluate(readsDirection, question),
+    ).toBe("rtl");
+    await page.keyboard.press("/");
+    await page.keyboard.type("Cancel");
+    const count = page.locator(".lf-page-search-status");
+    await expect(count).toContainText("1 of 1");
+    expect(await count.evaluate(readsDirection, "1 of 1")).toBe("ltr");
+  },
+);
+
+test(
+  "a long Arabic title is cut at its end",
+  ALL_ENGINES,
+  async ({ browser, isolatedSession, serve }) => {
+    const served = await serve(
+      PAGES.ltr[0].replace(
+        "</main>",
+        `<p>See <a href="#facts">the facts</a>.</p><section id="facts"><h2>Facts</h2><ul><li>${LONG}</li></ul></section><lf-work-plan id="work"></lf-work-plan></main>`,
+      ),
+    );
+    const leaf = async (...args: string[]) =>
+      (
+        JSON.parse(
+          (await runLeaf(args, isolatedSession.env)).trim().split("\n").at(-1)!,
+        ) as { id: string }
+      ).id;
+    const goal = await leaf("task", "create", served.pageDir, "page", "--title", LONG);
+    await leaf(
+      "task",
+      "create",
+      served.pageDir,
+      "page",
+      "--parent",
+      goal,
+      "--title",
+      LONG,
+    );
+    await leaf(
+      "thread",
+      "create",
+      served.pageDir,
+      "--element",
+      "lede",
+      "--parent",
+      goal,
+      "--title",
+      LONG,
+      "--question",
+      "--text",
+      "Which one?",
+    );
+
+    for (const width of [1200, 390] as const) {
+      await test.step(`width=${width}`, async () => {
+        const page = await browser.newPage({ viewport: { width, height: 850 } });
+        await openPage(page, served.url);
+        for (const drawn of [".lf-plan-goal", ".lf-plan-title"]) {
+          expect(
+            await page
+              .locator("lf-work-plan")
+              .locator(drawn, { hasText: LONG })
+              .first()
+              .evaluate(startsAtItsRight),
+            drawn,
+          ).toBe(true);
+        }
+        await page.getByRole("link", { name: "the facts" }).hover();
+        expect(await page.locator(".lf-place-item").evaluate(cutsItsEnd, LONG)).toEqual(
+          [true, false],
+        );
+        await openThreads(page);
+        expect(
+          await page.locator(".lf-fp-thread .lf-fp-label").evaluate(cutsItsEnd, LONG),
+        ).toEqual([true, false]);
+        await openQuestions(page);
+        expect(
+          await page
+            .locator(".lf-rows-head .lf-row-main", { hasText: LONG })
+            .evaluate(cutsItsEnd, LONG),
+        ).toEqual([true, false]);
+        await page.locator(".lf-fp-filters button", { hasText: "Tasks" }).click();
+        const plan = page.locator(".lf-fp-settled .lf-row-main", { hasText: "Plan" });
+        await expect(plan).toContainText(LONG);
+        expect(await plan.evaluate(cutsItsEnd, LONG)).toEqual([true, false]);
+        await plan.click();
+        expect(
+          await page
+            .locator(".lf-fp-plan-title", { hasText: LONG })
+            .first()
+            .evaluate(startsAtItsRight),
+        ).toBe(true);
+      });
+    }
+  },
+);
+
+test(
+  "a widget's line starts where its words do, and a boxed label keeps its direction",
+  ALL_ENGINES,
+  async ({ browser, serve }) => {
+    await test.step("RTL widget line", async () => {
+      const question = "أي زر أوضح: Cancel أم Close؟";
+      const served = await serve(
+        PAGES.rtl[0].replace(
+          "</main>",
+          `<lf-group id="asks"><h2>${question}</h2><lf-options id="pick">` +
+            '<lf-option id="a" label="الأول"></lf-option><lf-option id="b" label="الثاني"></lf-option>' +
+            '</lf-options></lf-group><lf-my-work id="mine"></lf-my-work></main>',
+        ),
+        {
+          events: [
+            {
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "لماذا؟",
+              anchor: { element: "pick" },
+            },
+          ],
+        },
+      );
+      const page = await openPage(await browser.newPage(), served.url);
+      const mine = page.locator("lf-my-work");
+      await mine.locator("summary").click();
+      expect(
+        await mine
+          .locator(".lf-my-work-record", { hasText: question })
+          .evaluate(startsAtItsRight),
+      ).toBe(true);
+    });
+
+    await test.step("boxed label on LTR page", async () => {
+      const label = "تم!";
+      const served = await serve(
+        PAGES.ltr[0].replace(
+          "</main>",
+          `<lf-filter id="find" by="${label}"><ul><li data-تم!="Yes">Yes</li><li data-تم!="No">No</li></ul></lf-filter></main>`,
+        ),
+      );
+      const page = await openPage(await browser.newPage(), served.url);
+      expect(
+        await page.locator(".lf-filter-trigger").evaluate(readsDirection, label),
+      ).toBe("rtl");
+    });
+  },
+);

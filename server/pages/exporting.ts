@@ -23,10 +23,17 @@ import {
 import { Base64 } from "effect/encoding";
 import type { ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
+import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import {
+  RENDER_VIEWPORT,
+  scopedRenderPage,
+  tryPlaywright,
+  waitUntilReady,
+} from "../render/probes";
 import {
   type Address,
   composeDocument,
@@ -126,10 +133,123 @@ export interface StaticExportBrowserService {
   ) => Effect.Effect<string, StaticExportBrowserError>;
 }
 
+type StaticExportBrowserGlobal = typeof globalThis & {
+  readonly __leafStaticExport?: {
+    unfold(): boolean;
+    refold(): void;
+    document(): string;
+  };
+};
+
+const staticExportUnfoldFn = (): boolean =>
+  Boolean((globalThis as StaticExportBrowserGlobal).__leafStaticExport?.unfold());
+
+const staticExportRefoldFn = (): void => {
+  (globalThis as StaticExportBrowserGlobal).__leafStaticExport?.refold();
+};
+
+const staticExportDocumentFn = (): string => {
+  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
+  if (api === undefined) {
+    throw new Error("static-export.js did not initialize");
+  }
+  return api.document();
+};
+
 export class StaticExportBrowser extends Context.Service<
   StaticExportBrowser,
   StaticExportBrowserService
 >()("leaf/server/pages/StaticExportBrowser") {
+  /**
+   * Live Playwright static exporter launching a host browser lazily only when
+   * `renderStaticDocument` is called (unfold -> refold -> `static-export.js`).
+   */
+  static readonly liveLayer: Layer.Layer<
+    StaticExportBrowser,
+    never,
+    FileSystem.FileSystem | Path.Path
+  > = Layer.effect(
+    StaticExportBrowser,
+    Effect.gen(function* () {
+      const deps = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const provideDeps = Effect.provideContext(deps);
+
+      return StaticExportBrowser.of({
+        renderStaticDocument: (request) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
+                Effect.mapError(
+                  (err) =>
+                    new StaticExportBrowserError({
+                      kind: "no-browser",
+                      message: err.message,
+                    }),
+                ),
+              );
+              const page = yield* scopedRenderPage(browser, {
+                viewport: RENDER_VIEWPORT,
+              });
+              yield* tryPlaywright(() =>
+                page.addInitScript({ path: request.scriptPath }),
+              );
+              yield* tryPlaywright(() =>
+                page.route(`${request.origin}/**`, async (route) => {
+                  const req = route.request();
+                  const url = req.url().split("#", 1)[0]!;
+                  const resolved = request.resolveRoute(url, req.headers()["range"]);
+                  if (resolved === null) {
+                    await route.abort("namenotresolved");
+                    return;
+                  }
+                  await route.fulfill({
+                    status: resolved.status,
+                    contentType: resolved.contentType,
+                    body: Buffer.from(resolved.body),
+                    ...(resolved.headers !== undefined
+                      ? { headers: resolved.headers }
+                      : {}),
+                  });
+                }),
+              );
+              yield* tryPlaywright(() =>
+                page.goto(`${request.origin}/`, { waitUntil: "load" }),
+              );
+              yield* waitUntilReady(page, null, { fixedServer: true });
+              while (
+                yield* tryPlaywright(() => page.evaluate(staticExportUnfoldFn))
+              ) {
+                yield* waitUntilReady(page, null, { fixedServer: true });
+              }
+              yield* tryPlaywright(() => page.evaluate(staticExportRefoldFn));
+              yield* waitUntilReady(page, null, { fixedServer: true });
+              return yield* tryPlaywright(() =>
+                page.evaluate(staticExportDocumentFn),
+              );
+            }).pipe(
+              Effect.catchTags({
+                PageNotReadyError: (err) =>
+                  Effect.fail(
+                    new StaticExportBrowserError({
+                      kind: "not-ready",
+                      message: err.message,
+                    }),
+                  ),
+                PlaywrightOpError: (err) =>
+                  Effect.fail(
+                    new StaticExportBrowserError({
+                      kind: "not-ready",
+                      message: err.message,
+                    }),
+                  ),
+              }),
+            ),
+          ).pipe(provideDeps),
+      });
+    }),
+  );
+
+  /** Test-only stub returning `StaticExportBrowserError("no-browser")`. */
   static readonly unavailableLayer: Layer.Layer<StaticExportBrowser> = Layer.succeed(
     StaticExportBrowser,
     {

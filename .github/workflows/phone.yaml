@@ -49,13 +49,11 @@ jobs:
         run: |
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
+          # Any command starts the driver's daemon, which gives up where it can't come up
+          # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
+          agent-device devices
           xcrun simctl bootstatus "$phone" -b
-          # The driver gives up after a minute on a Mac this busy, and says to try again.
-          tries=0
-          until agent-device prepare ios-runner --udid "$phone" --timeout 900000; do
-            ((++tries < 10)) || exit 1
-            sleep 30
-          done
+          agent-device prepare ios-runner --udid "$phone" --timeout 900000
           xcrun simctl openurl "$phone" https://leaf.page/
           # The first start of an iPhone, and then of its Safari, keeps some hundred
           # processes busy, and meanwhile the tunnel drops and a tap takes half a minute.

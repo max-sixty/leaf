@@ -89,29 +89,6 @@ def requested_documents(page):
 
 # ---------- export: the page as one file ----------
 
-# A page-owned widget an offline export carries, which records on the host.
-OFFLINE_WIDGET = (WIDGET_FIXTURES / "offline-choice.js").read_text()
-
-OFFLINE_REGISTRY = {
-    "lf-offline-test": {
-        "description": "A page-owned offline export test widget.",
-        "attributes": {
-            "properties": {
-                "choice": {"type": "string"},
-            },
-            "required": ["id"],
-        },
-        "content": "empty",
-        "verbs": {
-            "choose": {
-                "unit": "widget",
-                "record": {"kind": "value", "attr": "choice"},
-            }
-        },
-        "example": '<lf-offline-test id="offline-example" choice="idle"></lf-offline-test>',
-    },
-}
-
 
 def test_authored_video_and_audio_play_seek_and_export_offline(
     browser, serve, tmp_path
@@ -294,45 +271,6 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         field = "data-lf-playground-field-width"
         expect(offline.locator("lf-playground")).to_have_attribute(field, "420")
     assert external == []
-
-
-# What a page's own module does, attempted in turn.
-POLICY_ATTEMPTS = """\
-const image = (src) => new Promise((resolve) => {
-  const img = new Image();
-  img.onload = () => resolve("ran");
-  img.onerror = () => resolve("refused");
-  img.src = src;
-});
-const attempts = {
-  eval: () => eval("'ran'"),
-  "blob worker": () => new Promise((resolve) => {
-    const source = new Blob(["postMessage('ran')"], {type: "text/javascript"});
-    const worker = new Worker(URL.createObjectURL(source));
-    worker.onmessage = (event) => resolve(event.data);
-    worker.onerror = () => resolve("refused");
-  }),
-  "classic script": () => window.classicRan,
-  "remote image": () => image("https://outside.invalid/pixel.png"),
-  "remote fetch": async () => (await fetch("https://outside.invalid/data.json")).text(),
-};
-window.policyOutcomes = (async () => {
-  const outcomes = {};
-  for (const [name, attempt] of Object.entries(attempts)) {
-    try {
-      outcomes[name] = await attempt();
-    } catch (error) {
-      outcomes[name] = error.name;
-    }
-  }
-  return outcomes;
-})();
-"""
-# One transparent pixel, what another server answers with.
-PIXEL = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-)
 
 
 def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):

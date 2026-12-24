@@ -3,6 +3,8 @@
  */
 import { Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { LiveServingLayer } from "../live-layer";
+import { cmdPackageCheckRender } from "../pages/page-check";
 import {
   cmdPackageCheck,
   cmdPackageInit,
@@ -17,7 +19,6 @@ import {
 import { passthroughArgs, printsItself } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
 import { StateHome } from "../storage/state-home";
 
 const packageListCommand = resultCommand("list", {}, PackageListResultSchema, () =>
@@ -70,14 +71,9 @@ const packageCheckCommand = resultCommand(
   },
   PackageCheckResultSchema,
   ({ packagePath, render }) =>
-    Effect.gen(function* () {
-      if (render) {
-        return yield* new RefusedError({
-          reason: "run `leaf package check --render` through `bin/leaf`",
-        });
-      }
-      return yield* cmdPackageCheck(packagePath);
-    }),
+    render
+      ? cmdPackageCheckRender(packagePath).pipe(Effect.provide(LiveServingLayer))
+      : cmdPackageCheck(packagePath),
   { exitCode: (report) => report.status },
 ).pipe(
   Command.withDescription(

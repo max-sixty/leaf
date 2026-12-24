@@ -26,12 +26,14 @@ import {
   pageReportCommand,
   pageStampCommand,
 } from "./page-actions";
+import { pageCheckCommand } from "./page-check";
 import { pageExportCommand, pageInitCommand, pageMediaCommand } from "./page-export";
 import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
 import { pageReferenceCommand } from "./page-reference";
 import { pageStateCommand } from "./page-state";
+import { pageRenderCheckCommand } from "./render-check";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -205,6 +207,7 @@ const pageCloseCommand = resultCommand(
 export const pageCommand = Command.make("page").pipe(
   Command.withDescription("Create, check, stamp, and read pages."),
   Command.withSubcommands([
+    pageCheckCommand,
     pageClaimCommand,
     pageCloseCommand,
     pageEventsCommand,
@@ -219,6 +222,7 @@ export const pageCommand = Command.make("page").pipe(
     pageReadCommand,
     pageReferenceCommand,
     pageReleaseCommand,
+    pageRenderCheckCommand,
     pageReportCommand,
     pageStampCommand,
     pageStateCommand,

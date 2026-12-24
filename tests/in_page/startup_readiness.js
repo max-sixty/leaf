@@ -1,4 +1,4 @@
-/* Compiled from startup_readiness.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/startup/test_readiness.py reads inside the page. */
+/* Compiled from startup_readiness.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/startup/readiness.spec.ts reads inside the page. */
 import { documentRuntime, readAtom, tabEntryAt, tabValue } from "/runtime/check-api.js";
 
 /** Whether the page's anchors can resolve, which startup sets before it draws. */

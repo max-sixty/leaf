@@ -1692,7 +1692,7 @@ test("revision held by a selection installs immediately when the selection clear
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("Work under");
 
   await pausedAfterTick(page);
-  await page.locator("#h").click();
+  await page.evaluate(() => getSelection()!.empty());
   expect(
     await beforeNextTick(
       page,

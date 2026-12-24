@@ -1,18 +1,14 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_questions_panel import (
-    WALKED_PAGE,
-    ask_in_thread,
-    on_card,
-    open_questions,
-)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
     holding,
+    leaf_page,
     open_page,
     panel_settled,
+    panel_view,
     resized,
     sending,
     show_done,
@@ -21,8 +17,31 @@ from render_harness import (
 
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import open_questions as open_questions_by_pointer
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+QUESTIONS_VIEW = panel_view("work-list")
+WALKED_PAGE = leaf_page(
+    "many asks",
+    '<h1 id="title">Kit list</h1>'
+    + "".join(
+        f'<lf-group id="ask-{n}" label="Bring item {n}?"><h2 id="ask-{n}-h">Bring item {n}?</h2>'
+        f'<lf-options id="pick-{n}"><lf-option id="yes-{n}">Yes</lf-option>'
+        f'<lf-option id="no-{n}">No</lf-option></lf-options></lf-group>'
+        for n in range(1, 9)
+    ),
+)
+
+
+def open_questions(page):
+    open_questions_by_pointer(page)
+    panel_settled(page, view="work-list")
+    return page.locator(QUESTIONS_VIEW)
+
+
+def on_card(page, at):
+    return page.locator(f"{QUESTIONS_VIEW} .lf-fp-work-item[data-lf-key='{at}']")
 
 
 @pytest.mark.parametrize("late", ["drawing", "arrival"])
@@ -98,7 +117,18 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     if late == "drawing":
         renderer[0].continue_()
     else:
-        ask_in_thread(serve.page_dir, "title", "Can you check the title?")
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "comment",
+                "author": "agent",
+                "agent": "Claude",
+                "revision": 1,
+                "anchor": {"element": "title"},
+                "text": "Can you check the title?",
+                "question": True,
+            },
+        )
         told(page)
     wait_until_ready(page)
     rendered(page)

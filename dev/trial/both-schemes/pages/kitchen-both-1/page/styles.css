@@ -1,0 +1,29 @@
+:root{color-scheme:light dark;--lf-paper:light-dark(#f5f7f6,#151b1b);--lf-ink:light-dark(#1d2b2b,#e4ebe9);--lf-accent:light-dark(#17655c,#74c7ba);
+--floor:light-dark(#fff,#1e2727);--grid:light-dark(#e6ebe9,#2a3535);--wall:light-dark(#36474a,#9fb0b0);--app:light-dark(#d3e0e6,#38505b);--top:light-dark(#ecdcbc,#5c4f34);--table:light-dark(#dba77c,#8a5a37);--soft:light-dark(#566768,#a3b3b1)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 var(--lf-sans)}
+main{max-width:1500px;margin:0 auto;padding:24px clamp(16px,3vw,44px) 80px}
+h1{font-size:clamp(1.5rem,2.4vw,2rem);line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-size:1.15rem;margin:36px 0 8px}
+.lede{max-width:105ch;margin:0 0 10px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 14px;font-size:.85rem;color:var(--soft)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.k{width:14px;height:14px;box-sizing:border-box;border:1px solid var(--wall)}
+.k.app{background:var(--app)}.k.top{background:var(--top)}.k.table{background:var(--table)}.k.chair,.k.extra{border-radius:4px;background:var(--floor)}.k.extra,.k.oven{border-style:dashed}
+#layout figure{margin:8px 0 8px -32px}
+@media (max-width:1100px){#layout{grid-template-columns:minmax(0,1fr)!important}#layout figure{max-width:560px}}
+#layout p{margin:6px 0;font-size:.95rem}
+#checks{max-width:75ch}#checks li{margin:6px 0}
+.plan{display:block;width:100%;height:auto}
+.plan text{font:12px var(--lf-sans);fill:var(--lf-ink);text-anchor:middle}
+.plan text.l{text-anchor:start}.plan text.num{font-weight:700;fill:var(--lf-accent)}
+.floor,.chip{fill:var(--floor)}.paper{fill:var(--lf-card,var(--lf-paper))}
+.grid{stroke:var(--grid);stroke-width:1}.wall{fill:var(--wall)}.gap{fill:var(--floor)}
+.glass{stroke:var(--lf-accent);stroke-width:2}
+.app,.top,.sink,.table{stroke:var(--wall);stroke-width:1}
+.plan .app{fill:var(--app)}.plan .top,.plan .sink{fill:var(--top)}.plan .table{fill:var(--table)}
+.bowl{fill:var(--floor);stroke:var(--wall)}.drain,.ring{stroke:var(--wall);stroke-width:.8;fill:none;opacity:.6}
+.rad{fill:var(--wall);opacity:.65}
+.sweep{fill:var(--lf-accent);fill-opacity:.07;stroke:var(--soft);stroke-dasharray:3 3}.leaf{stroke:var(--lf-ink);stroke-width:3}
+.ovendoor{fill:none;stroke:var(--soft);stroke-dasharray:3 3}
+.plan .chair{fill:var(--floor);stroke:var(--wall);stroke-width:1.3}.plan .chair.extra{fill:none;stroke-dasharray:4 3}
+.dim{stroke:var(--lf-accent);stroke-width:1.4;fill:none}.tick{stroke:var(--soft);fill:none}

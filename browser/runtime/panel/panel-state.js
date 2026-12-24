@@ -92,6 +92,10 @@ import {
 
 
 
+
+
+
+
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and list tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
@@ -142,6 +146,7 @@ import {
 
 
 
+
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
 
@@ -161,6 +166,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   under: null,
   left: null,
   openItem: null,
+  draftShown: false,
   entry: null,
 });
 
@@ -173,6 +179,9 @@ function withTrail(
   state              ,
   nextTrail                       ,
   overrides
+
+
+
 
                                 = {},
 )               {
@@ -203,6 +212,7 @@ function withTrail(
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
   const openItem = keyChanged ? null : state.openItem;
+  const draftShown = overrides.draftShown ?? false;
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
@@ -218,6 +228,7 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     openItem === state.openItem &&
+    draftShown === state.draftShown &&
     entry === state.entry
   ) {
     return state;
@@ -231,6 +242,7 @@ function withTrail(
     fieldExpanded,
     unfolded,
     openItem,
+    draftShown,
     entry,
   };
 }
@@ -331,6 +343,14 @@ export function reducePanel(state              , action             )           
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "work-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
+    case "ShowPageDraft":
+      if (!action.shown)
+        return state.draftShown ? { ...state, draftShown: false } : state;
+      return withTrail(state, EMPTY_TRAIL, {
+        searching: false,
+        threadExpanded: false,
+        draftShown: true,
+      });
   }
 }
 
@@ -516,6 +536,7 @@ export function createPanelStore(
       left: null,
       searching: lists.some((route) => route.view === "threads") && before.searching,
       threadExpanded: open && before.threadExpanded,
+      draftShown: false,
     });
   };
   return {
@@ -610,6 +631,7 @@ export const offerUnread = () =>
   act({ _tag: "OfferUnread", opening: store.peek().opening });
 export const toggleOpenItem = (key        ) => act({ _tag: "ToggleOpenItem", key });
 export const setOpenItem = (key               ) => act({ _tag: "SetOpenItem", key });
+export const showPageDraft = (shown         ) => act({ _tag: "ShowPageDraft", shown });
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get           = readAtom) => get(panelAtom).trail;
@@ -662,7 +684,7 @@ export const panelRow = (get           = readAtom) => {
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare;
+  const folded = restsFolded && bare && !get(panelAtom).draftShown;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   return {

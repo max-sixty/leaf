@@ -27,10 +27,12 @@ MARKED_PAGE = leaf_page(
 <p id="stood">A line of prose whose thread the user opens.</p>
 <p id="drafted">A line of prose the user starts a comment on and then stops.</p>
 <p id="quiet">A line of prose nobody has said anything about.</p>
-<p id="band" style="background: #14213d; color: #f4f1ea">Light words in a band the
-author made dark in either scheme.</p>
-<p id="card" style="background: #fbf3e4; color: #3a2a1c">Dark words on a card the
-author made light in either scheme.</p>
+<section style="background: #14213d; color: #f4f1ea"><p id="band">Light words in a band
+the author made dark in either scheme.</p></section>
+<section style="background: #fbf3e4; color: #3a2a1c"><p id="card">Dark words on a card
+the author made light in either scheme.</p></section>
+<section style="background: linear-gradient(#14213d, #1d2f55); color: #f4f1ea"><p
+id="fade">Light words over a gradient the author made dark in either scheme.</p></section>
 """,
 )
 PASSAGES = {
@@ -43,6 +45,7 @@ PASSAGES = {
 OWN_GROUNDS = {
     "dark band": ("band", "Light words in a band"),
     "light card": ("card", "Dark words on a card"),
+    "dark gradient": ("fade", "Light words over a gradient"),
 }
 _STEPS = "\n".join(
     [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
@@ -109,7 +112,7 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
     each state's paint, read off the drawn page in both schemes, is seen against the
     words' own colour, keeps its words legible on its ground, and differs from every
     other state's in its ground or its ink, the lit ones aside. Words on a ground the
-    author coloured without saying its scheme stay legible too.
+    author coloured without saying its scheme stay legible, at rest and lit.
 
     Read from screenshots rather than computed styles, because what a highlight
     pseudo may carry is the browser's to decide, and a declaration that stopped
@@ -128,14 +131,25 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
             ],
         ),
     )
-    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 5")
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 6")
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
+        rendered(page)
         for place, passage in OWN_GROUNDS.items():
-            ground, words, _ = _drawn(page, passage)
-            assert _contrast(words, ground) >= 4.5, (
-                f"marked words on a {place} of the {scheme} page wear {words} on "
-                f"{ground}, {_contrast(words, ground):.2f}:1"
+            for state in ("at rest", "pointed at"):
+                if state == "pointed at":
+                    page.mouse.move(*_point_at(page, passage))
+                    page.wait_for_function(
+                        "() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0)"
+                    )
+                ground, words, _ = _drawn(page, passage)
+                assert _contrast(words, ground) >= 4.5, (
+                    f"words marked on a {place} of the {scheme} page, {state}, wear "
+                    f"{words} on {ground}, {_contrast(words, ground):.2f}:1"
+                )
+            page.mouse.move(0, 0)
+            page.wait_for_function(
+                "() => !(CSS.highlights.get('lf-mark-lit')?.size ?? 0)"
             )
         drawn = {state: _drawn(page, PASSAGES[state]) for state in ("mark", "unmarked")}
 
@@ -201,8 +215,8 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
     code block's keyword colour, and a text document's syntax colour, which are
     highlights under the mark's. While the marks show, their ink is over the syntax
     colour however late the document colours the words, and showing them again brings
-    the ink back. Standing in a thread while they are hidden lights its words, ground
-    and ink, as it does while they show."""
+    the ink back. Standing in a thread while they are hidden washes its words and leaves
+    them their own colour."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -269,6 +283,9 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
                 f"with the annotations hidden, the {scheme} {name} wears {words}, "
                 f"where its own colour is {owed.get(name, own)}: {hidden}"
             )
+        # Standing in a thread with the annotations hidden washes its words, and they
+        # keep their own colour under the wash rather than take the mark's ink. Read
+        # against both, since a translucent wash shifts the drawn cores of thin strokes.
         # `t` walks from the reader's place, which the syntax colour's read left at the
         # document's last lines, so the reader goes back to the top, before the link.
         page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
@@ -281,9 +298,9 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
         assert ground != hidden["link"][0], (
             f"standing in the {scheme} link's thread drew no wash under its words"
         )
-        assert _apart(words, ink) < _apart(words, own), (
+        assert _apart(words, own) < _apart(words, ink), (
             f"standing in the {scheme} link's thread with the annotations hidden, its "
-            f"words wear {words}, nearer their own ink {own} than the mark's {ink}"
+            f"words wear {words}, nearer the mark's ink {ink} than their own {own}"
         )
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")

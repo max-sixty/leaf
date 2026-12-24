@@ -119,8 +119,8 @@ the words of a `<p>` with `color-scheme: dark`. The gap closes once they paint b
 
 Where two highlights cover the same words and the upper one sets only a background,
 WebKit paints the words in their element's own colour rather than the lower highlight's.
-A suggestion's wash sets no colour, so Leaf paints it under the comment's mark
-(`browser/widgets/lf-suggestion.ts`).
+The hover and current-location marks set no colour, so Leaf paints them under the
+comment's mark (`browser/runtime/marks.css`; `browser/widgets/lf-suggestion.ts`).
 Writing `color: currentcolor` on the upper rule doesn't help: the words keep their
 element's colour in WebKit, and take it in Firefox too.
 

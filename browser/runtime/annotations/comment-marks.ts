@@ -49,12 +49,14 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { darkPreference, onOtherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
 import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { keeps } from "../lib/keeps.js";
 import {
   readingOrder,
   readingPlace,
@@ -373,12 +375,12 @@ const surfaceLayer = Layer.effect(
     // The thread the row or the margin control holding an element opens.
     const handleThread = (under: Element | null) =>
       rowThread(under) ?? margin.marginThread(under);
-    // The marks' highlights, over the syntax colours a token wears
-    // (lib/syntax-tokens.js).
+    // The marks' highlights, under the syntax colours a token wears (-1) where a mark
+    // only washes, and over them where it inks (lib/syntax-tokens.js).
     const highlights: Record<MarkName, Highlight> = {
       [MARK]: new Highlight(),
       [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
-      [LIT]: Object.assign(new Highlight(), { priority: 2 }),
+      [LIT]: Object.assign(new Highlight(), { priority: -2 }),
     };
     yield* Effect.acquireRelease(
       Effect.sync(() => {
@@ -408,11 +410,21 @@ const surfaceLayer = Layer.effect(
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
     // of a shadow tree holding them directly (`holdersOf`).
-    const holds: Surface["holds"] = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
-        () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
+    const holds: Surface["holds"] = (element) => {
+      const name = () =>
+        keeps(element, MARKED_WORDS, onOtherGround(element) ? "other-ground" : "");
+      return Effect.acquireRelease(
+        Effect.sync(() => {
+          name();
+          darkPreference.addEventListener("change", name);
+        }),
+        () =>
+          Effect.sync(() => {
+            darkPreference.removeEventListener("change", name);
+            element.removeAttribute(MARKED_WORDS);
+          }),
       );
+    };
 
     // An element's moments draw its contour: a draft, an action, the pointer on the
     // thread's row in Threads, the thread the user is in, and the focus the page shows

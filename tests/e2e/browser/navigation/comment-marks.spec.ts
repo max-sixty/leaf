@@ -362,8 +362,9 @@ test(
       });
       for (const [name, style] of Object.entries(paint.marks)) {
         expect(style.background, `${scheme} ${name}`).not.toBe("rgba(0, 0, 0, 0)");
-        expect(style.color, `${scheme} ${name}`).toBe(paint.commentInk);
       }
+      expect(paint.marks["lf-mark"]!.color).toBe(paint.commentInk);
+      expect(paint.marks["lf-pending"]!.color).toBe(paint.commentInk);
       backgrounds.push(paint.marks["lf-mark"]!.background);
 
       const marked = await row.screenshot();
@@ -626,7 +627,7 @@ test("the page marks the comment the user is located in", async ({ page, serve }
     point,
   );
   const ranks = await page.evaluate(() =>
-    ["lf-mark", "lf-mark-lit", "lf-pending"].map(
+    ["lf-mark-lit", "lf-mark", "lf-pending"].map(
       (n) => CSS.highlights.get(n)?.priority ?? null,
     ),
   );

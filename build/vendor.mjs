@@ -764,6 +764,11 @@ const bundles = {
   // inside a transformed block. The core's overflow then divides by the scale that
   // conversion gave, since `getScale` leaves the box's own zoom out. Floating UI 1.8.1,
   // not filed.
+  //
+  // In Safari, where a pinch or the keyboard pans the window, it adds that pan to each
+  // box it reads for a fixed surface but takes it off a boundary given as a rectangle,
+  // which held a comment box up over its own words. The last edit adds it there too.
+  // Floating UI 1.8.1, not filed.
   "floating-ui": () => ({
     out: `${assets}/vendor/floating-ui.esm.js`,
     entryPoints: [input("entries/floating-ui/entry.mjs")],
@@ -793,6 +798,14 @@ const bundles = {
           [
             "const zoom = isElement(offsetParent) ? 1 : getCurrentCSSZoom(floating);",
             "const zoom = getRelativeZoom(floating, offsetParent);",
+          ],
+          [
+            "    const visualOffsets = getVisualOffsets(element);\n    rect = {\n" +
+              "      x: clippingAncestor.x - visualOffsets.x,\n" +
+              "      y: clippingAncestor.y - visualOffsets.y,",
+            "    const visualOffsets = shouldAddVisualOffsets(element, strategy === 'fixed', getOffsetParent(element)) ? getVisualOffsets(element) : noOffsets;\n    rect = {\n" +
+              "      x: clippingAncestor.x + visualOffsets.x,\n" +
+              "      y: clippingAncestor.y + visualOffsets.y,",
           ],
         ],
       },

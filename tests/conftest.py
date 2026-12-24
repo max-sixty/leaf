@@ -22,6 +22,7 @@ import greenlet
 import psutil
 import pytest
 from click.testing import CliRunner
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
@@ -332,19 +333,19 @@ TIERS = {
 }
 
 
-def run_tier(item):
-    """The tier of the directory a test module lives in. A module anywhere else is a
+def run_directory(item):
+    """The directory under `tests/` a test module lives in. A module anywhere else is a
     usage error, so a new file cannot fall outside every tier."""
     directory = item.path.relative_to(TESTS).parts[0]
     if directory not in TIERS:
         raise pytest.UsageError(
             f"{item.path}: a test module lives in tests/<tier>/, one of {', '.join(TIERS)}"
         )
-    return TIERS[directory]
+    return directory
 
 
 def pytest_collection_modifyitems(config, items):
-    """Broad discovery runs the tests whose `run_tier` is the first and the tiers its
+    """Broad discovery runs the tests whose tier (`TIERS`) is the first and the tiers its
     flags reach; explicit selections run what they name. Tests marked `network`
     require an explicit selection or the nightly run, even when their source changes.
     So without external network access, after setup, this runs every tier but those,
@@ -386,9 +387,15 @@ def pytest_collection_modifyitems(config, items):
         or config.getoption("lf")
         or any(_names_tests(Path(arg.split("::", 1)[0])) for arg in config.args)
     )
-    if config.getoption("--run-nightly") or selected:
+    if selected:
         return
-    tiers = [run_tier(item) for item in items]
+    # By directory in the order `TIERS` lists them, so a run cut short leaves out the
+    # fewest tests: `model` holds nearly half of them and takes minutes.
+    order = list(TIERS)
+    items.sort(key=lambda item: order.index(run_directory(item)))
+    if config.getoption("--run-nightly"):
+        return
+    tiers = [TIERS[run_directory(item)] for item in items]
     reached = {"main"} if config.getoption("--run-main") else set()
     changed = None
     if since := config.getoption("--changed-since"):
@@ -873,7 +880,10 @@ def _lent(engine, request):
     finally:
         for context in reversed(engine.contexts):
             for page in context.pages:
-                page.unroute_all(behavior="ignoreErrors")
+                # The handlers have stopped by the time Playwright's Firefox fails here,
+                # as it does once a page has navigated away from a request it held.
+                with contextlib.suppress(PlaywrightError):
+                    page.unroute_all(behavior="ignoreErrors")
             context.unroute_all(behavior="ignoreErrors")
             context.close()
 

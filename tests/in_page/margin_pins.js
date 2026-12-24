@@ -1,4 +1,4 @@
-/* Compiled from margin_pins.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_pins.py and its journeys namesake do inside the
+/* Compiled from margin_pins.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/pins.spec.ts and its journeys namesake do inside the
    page. */
 import {             stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { ReadingRegion, shownParts } from "/runtime/check-api.js";

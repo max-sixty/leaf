@@ -1,6 +1,7 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
 import json
+import sys
 from urllib.parse import urlsplit
 
 import pytest
@@ -535,6 +536,10 @@ def test_closing_a_surface_leaks_nothing(browser, serve):
     assert surface_findings(page, leaks=True) == []
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="Firefox's console says the same on Linux, in half the time",
+)
 @pytest.mark.watch_shifts
 def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serve):
     """Firefox says in its console what Chrome never does, such as a `document.write`

@@ -1204,20 +1204,19 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
     takes its paper from the theme in both schemes, and nothing scrolls sideways at
     390px: the nav wraps, the screenshots scale, and a command too long for the
     column scrolls inside its own block, as the architecture diagram fits its box."""
-    page = browser.new_page()
     failed = []
-    page.on(
-        "response",
-        lambda response: (
+
+    def answered(response):
+        if response.status >= 400:
             failed.append(f"{response.status} {response.url}")
-            if response.status >= 400
-            else None
-        ),
-    )
+
     paper = "getComputedStyle(document.body).backgroundColor"
     for document in product_sources():
         name = document.name
-        page.set_viewport_size({"width": 1200, "height": 900})
+        # A tab each, since a page sends its samples' last records as it is left, by when
+        # their addresses can be gone.
+        page = browser.new_page(viewport={"width": 1200, "height": 900})
+        page.on("response", answered)
         page.goto(hosted + site_build.product_route(document), wait_until="load")
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name

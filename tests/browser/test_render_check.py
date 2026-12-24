@@ -2149,9 +2149,15 @@ def has_open_thread(page):
     return bool(thread_reading.open_thread_count(page))
 
 
+def leaves_s_to_leaf(page):
+    """Whether S is Leaf's on the page: Fleet takes the focus whenever nothing else has
+    it, and there S is its Sweep."""
+    return not page.locator("lf-fleet").count()
+
+
 SURFACES = {
     "anchored comment box": (["c"], None),
-    "select mode": (["s"], None),
+    "select mode": (["s"], leaves_s_to_leaf),
     "page search": (["/"], None),
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),

@@ -1,16 +1,10 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import re
+from math import hypot
 
 import pytest
-from browser.margin import _comment_on
-from browser.margin.test_pins import (
-    FOLDING_PAGE,
-    SEATS,
-    _meets,
-    pin_distance,
-    pin_reading,
-)
+from browser.margin import FOLDING_PAGE, _comment_on
 from in_page import focus, margin_pins
 from playwright.sync_api import expect
 from render_cases_widgets import RAIL_BAND_PAGE
@@ -19,6 +13,7 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
+    painted_words,
     panel_field,
     press_visible,
     resized,
@@ -28,6 +23,45 @@ from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def pin_reading(page, target):
+    """Read target parts, allocated carrier and buttons, and the words `main` paints."""
+    return {**margin_pins.pin_parts(page, target), "words": painted_words(page, "main")}
+
+
+def pin_distance(carrier, parts):
+    """Measure the allocated pin's distance from its nearest target part."""
+    return min(
+        hypot(
+            max(0, part["left"] - carrier["right"], carrier["left"] - part["right"]),
+            max(0, part["top"] - carrier["bottom"], carrier["top"] - part["bottom"]),
+        )
+        for part in parts
+    )
+
+
+def _meets(a, b):
+    return (
+        a["left"] < b["right"]
+        and b["left"] < a["right"]
+        and a["top"] < b["bottom"]
+        and b["top"] < a["bottom"]
+    )
+
+
+# Every margin row's place and box, in the margin's order.
+SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row) => {
+  const box = row.getBoundingClientRect();
+  return {
+    for: row.dataset.lfMarginFor,
+    place: row.dataset.lfPlace,
+    withheld: row.classList.contains('lf-withheld'),
+    left: Math.round(box.left),
+    top: Math.round(box.top),
+    width: Math.round(box.width),
+  };
+})"""
 
 
 def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serve):

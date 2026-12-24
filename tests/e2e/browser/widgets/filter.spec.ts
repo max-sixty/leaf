@@ -755,6 +755,30 @@ test("a finger scrolls past the bars and filters sideways", async ({
   }
 });
 
+test("Return in a phone's search puts the keyboard away", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+
+  const served = await serve(runsPage(40, 90, 600, 7000));
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 500 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.tap();
+  await page.keyboard.type("7000");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveValue("7000");
+});
+
 test("a range of numbers outlasts a revision that redraws its bars", async ({
   page,
   serve,

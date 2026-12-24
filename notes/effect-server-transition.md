@@ -88,9 +88,9 @@ verified 4.2.1 platform details are listed here.
 ### Effect 4.2.1 and Bun platform contracts
 
 - **Runtime entrypoints and signals:** `BunRuntime.runMain` handles only `SIGINT` and
-  `SIGTERM`, while Leaf also unwinds leases on `SIGHUP` (`leases.py:163`,
-  `server_lifetime.py:110`). Build Leaf's entrypoint with `Runtime.makeRunMain` covering
-  `SIGINT`, `SIGTERM`, and `SIGHUP`.
+  `SIGTERM`, while Leaf also unwinds leases on `SIGHUP` (`leases.release_on_termination`,
+  `server_lifetime.exit_serving_on_signals`). Build Leaf's entrypoint with
+  `Runtime.makeRunMain` covering `SIGINT`, `SIGTERM`, and `SIGHUP`.
 - **Layers, fibers, and retention:** Effect 4.2.1 has no `Layer.scoped`; `Layer.effect`
   handles `Scope` directly. Background services fork their loops with
   `Effect.forkScoped` inside `Layer.effectDiscard` so layer construction completes
@@ -118,7 +118,8 @@ verified 4.2.1 platform details are listed here.
   lock) on both macOS and Linux.
 - **`ProcessInfo`:** Must supply `pidAlive` (distinguishing macOS Seatbelt `EPERM` on
   this user's PID from another user's recycled PID), parentage, executable identity,
-  and `argv` (needed by `codex.py:97` and `claude_code.py:238`). Verify macOS
+  and `argv` (needed by `codex.CodexHarness.owner` and
+  `claude_code.ClaudeCodeHarness.watches_between_turns`). Verify macOS
   (`libproc` + `sysctl(KERN_PROCARGS2)` or an existing binding) inside the Seatbelt
   sandbox alongside Linux `/proc`.
 - **File watching:** Start from Effect's `FileSystem.watch` (and `WatchBackend` if
@@ -131,9 +132,10 @@ verified 4.2.1 platform details are listed here.
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`.
   - Keep `src/leaf/serving/served_state/state.schema.json` and its generated type until
-    its consumers (`tests/interact_support.py:1016–1040` and `dev/leaf_dev/docs.py:484`)
-    move, or replace it with one Effect `Schema` that yields both the TypeScript type
-    and the JSON Schema for validation and Data Structures docs.
+    its consumers (`tests/interact_support.py:_served_state_validator` and
+    `dev/leaf_dev/docs.py:served_entries`) move, or replace it with one Effect `Schema`
+    that yields both the TypeScript type and the JSON Schema for validation and Data
+    Structures docs.
   - Declare persisted `Record` shapes (`@<since>` files) with Effect `Schema`, setting
     excess-property behavior explicitly (since `Schema.Struct` silently strips extra
     keys and `Schema.toJsonSchemaDocument` emits `{ dialect, schema, definitions }`
@@ -184,7 +186,7 @@ counterpart since implementation began. Once an owner's Bun implementation is li
 `main` while Python callers still reach the old copy, any behavior change to that owner
 lands in both copies in the same commit. Most Python deletion happens once the website
 and test callers move (Stage 3–4); count direct Python callers that bypass `bin/leaf`
-(`bridge.py:280`, `handover_pass.py:316`, and the container's `/usr/local/bin/leaf`)
+(`bridge.py`, `handover_pass.py`, and the container's `/usr/local/bin/leaf`)
 before deleting a module.
 
 ### Gate 0 — Platform, packaging, and end-to-end Playwright slice (serial)

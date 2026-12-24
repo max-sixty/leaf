@@ -497,9 +497,8 @@ const Model = Schema.Struct({
   copiedOn: Schema.NullOr(Schema.String),
 });
 
-// The block a pointer is over, by its own or its control's id; and a finger tapping a
-// block, which stands the user on it. A finger that scrolls from one lifts unheard, since
-// the browser cancels its pointer.
+// The block a pointer is over, by its own or its control's id; and a finger landing on a
+// block, which stands the user on it.
 const pointing = Subscription.make("block-controls/pointer", null, () =>
   listenEvents                     ((send, signal) => {
     const options = { capture: true, passive: true, signal };
@@ -528,7 +527,7 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       options,
     );
     window.addEventListener(
-      "pointerup",
+      "pointerdown",
       (event) => {
         if (event.pointerType !== "touch") return;
         const target = event.target instanceof Element ? event.target : null;

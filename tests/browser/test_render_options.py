@@ -3515,7 +3515,12 @@ def test_long_names_stay_inside_a_phone(browser, serve):
                         ("short", "ltr", "Yes"),
                         ("long", "ltr", long),
                         ("solid", "ltr", path),
-                        ("rtl", "rtl", long),
+                        (
+                            "rtl",
+                            "rtl",
+                            "انقل كل تصدير مجدول من الطابور المشترك إلى طابور مستقل "
+                            * 2,
+                        ),
                     )
                 ),
             )
@@ -4093,8 +4098,8 @@ def test_the_recommendation_follows_the_name_and_a_printed_pick_keeps_its_check(
     # the chip's ground.
     page.emulate_media(media="print")
     printed = page.evaluate("""() => Object.fromEntries(
-      ['p-rec', 'p-other', 'p-both', 'c-rec'].map((id) => {
-        const el = document.getElementById(id);
+      ['p-rec', 'p-other', 'p-both', 'c-rec', 'c-rec > strong'].map((id) => {
+        const el = document.querySelector(`#${id}`);
         const b = getComputedStyle(el, '::before');
         const a = getComputedStyle(el, '::after');
         return [id, {
@@ -4110,8 +4115,11 @@ def test_the_recommendation_follows_the_name_and_a_printed_pick_keeps_its_check(
     assert printed["p-both"]["before"]["content"] == '"✓"', printed["p-both"]
     assert printed["p-both"]["before"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-both"]
     assert "recommended" in printed["p-both"]["after"]["content"], printed["p-both"]
-    assert printed["c-rec"]["after"]["content"] == '"✓"', printed["c-rec"]
-    assert printed["c-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["c-rec"]
+    # A titled card's check leads its name.
+    assert printed["c-rec"]["after"]["content"] == "none", printed["c-rec"]
+    name = printed["c-rec > strong"]
+    assert "✓" in name["before"]["content"], name
+    assert name["before"]["bg"] == "rgba(0, 0, 0, 0)", name
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

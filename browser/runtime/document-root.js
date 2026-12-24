@@ -113,7 +113,6 @@ import { describeFailure } from "./lib/exception.js";
 import {                            drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
-import { ReadingGeometry } from "./readings/reading-place.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
@@ -308,6 +307,7 @@ export const ChromeRoot = Html.component({
   view: (h) =>
     h.div
       .class("lf-chrome")
+      .attr("dir", "ltr")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
       .attr("data-lf-presses-mark", h.reads.pressesMark ? "" : undefined)
       // A key pressed in the chrome is Leaf's before any listener of the page's.
@@ -643,8 +643,7 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
  *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
- *  words (`PageWalk`) and where its blocks stand on screen
- *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
+ *  words (`PageWalk`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs the
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
@@ -652,7 +651,6 @@ export const coreServicesLayer = Layer.mergeAll(
   Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
     Layer.provideMerge(coreClientLayer),
   ),
-  ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
   viewsLayer,

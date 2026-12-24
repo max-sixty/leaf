@@ -798,14 +798,6 @@ JOURNEY_V2 = JOURNEY_SCAFFOLD.format(
 )
 
 
-def _draft_says(html, text, attrs=""):
-    """Rewrite the exact Markdown source the draft and log share."""
-    return html.replace(
-        f'<lf-draft id="draft-ops"><pre>{DRAFT_TEXT}</pre>',
-        f'<lf-draft id="draft-ops"{attrs}><pre>{text}</pre>',
-    )
-
-
 def _publish(page_dir, version, html, note):
     """Save a revision and stamp it, asserting the expected public number."""
     source = html.replace("</body>", f"<!-- test revision {version} -->\n</body>")
@@ -861,24 +853,6 @@ session.</p></details>
   <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
 </lf-options></section>
 """,
-)
-_CARD = '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>'
-
-
-def _card_done(html):
-    """The journey page with its card written in Done — the honoring of a
-    recorded drag, or the author's own relocation."""
-    return html.replace(
-        f'    {_CARD}\n  </lf-column>\n  <lf-column id="col-done" label="Done"></lf-column>',
-        f'  </lf-column>\n  <lf-column id="col-done" label="Done">{_CARD}</lf-column>',
-    )
-
-
-SUGGEST_BLOCK = (
-    '<lf-suggestion id="sug-fix" resolves="c1">'
-    '<lf-old><p id="old-claim">It is not online.</p></lf-old>'
-    "<lf-new><p>It takes a minute of downtime.</p></lf-new>"
-    "</lf-suggestion>"
 )
 
 

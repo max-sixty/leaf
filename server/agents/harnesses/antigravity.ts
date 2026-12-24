@@ -23,6 +23,7 @@ import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { findOnPath, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
+import { sandboxRemedy } from "../../platform/sandbox";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
@@ -40,7 +41,6 @@ import {
   isRegularFile,
   type NudgeOptions,
   readEnv,
-  sandboxRemedy,
 } from "./types";
 
 export const ANTIGRAVITY_SPEC: HarnessSpec = {
@@ -359,7 +359,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
       const sessionId = harness.session;
-      const remedy = yield* sandboxRemedy().pipe(
+      const remedy = yield* sandboxRemedy.pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, pathService),
       );

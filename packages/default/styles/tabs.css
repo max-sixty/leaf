@@ -373,7 +373,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-label {
-      unicode-bidi: plaintext;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -391,7 +390,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-count {
-      unicode-bidi: plaintext;
       flex: none;
       margin-inline-start: auto;
       font: var(--lf-font-small);

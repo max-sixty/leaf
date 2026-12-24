@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import * as tty from "node:tty";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -125,69 +126,19 @@ export const writeAllSync = (
   }
 };
 
-/**
- * Durably replace `targetPath` via temp-file write + `fsync` + `rename` +
- * parent-directory `fsync` (`src/leaf/base/state.py:replace_bytes`).
- *
- * Applies `mode` (or preserves an existing regular target's permission bits
- * when `preserveMode` is set) after writing and before `fsync`.
- */
-export const atomicWriteBytes = Effect.fn("fsOps.atomicWriteBytes")(function* (
-  targetPath: string,
-  bytes: Uint8Array,
-  options?: {
-    readonly mode?: number | undefined;
-    readonly preserveMode?: boolean | undefined;
-  },
-): Effect.fn.Return<void, PlatformError.PlatformError> {
-  yield* Effect.try({
-    try: () => {
-      const dir = path.dirname(targetPath);
-      const tmpPath = path.join(dir, `.leaf-${process.pid}-${randomHex(6)}.tmp`);
-      const initialMode = options?.mode ?? 0o600;
-      let fd: number | undefined;
-      let renamed = false;
-      try {
-        fd = fs.openSync(
-          tmpPath,
-          fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
-          initialMode,
-        );
-        writeAllSync(fd, bytes);
-        let finalMode = options?.mode;
-        if (finalMode === undefined && options?.preserveMode) {
-          try {
-            const st = fs.lstatSync(targetPath);
-            if (st.isFile()) {
-              finalMode = st.mode & 0o7777;
-            }
-          } catch (cause) {
-            if (errorCode(cause) !== "ENOENT") throw cause;
-          }
-        }
-        if (finalMode !== undefined) {
-          fs.fchmodSync(fd, finalMode);
-        }
-        fs.fsyncSync(fd);
-        fs.closeSync(fd);
-        fd = undefined;
-        fs.renameSync(tmpPath, targetPath);
-        renamed = true;
-        fsyncDirectorySync(dir);
-      } finally {
-        if (fd !== undefined) closeFdQuiet(fd);
-        if (!renamed) {
-          try {
-            fs.unlinkSync(tmpPath);
-          } catch {
-            // Best-effort temp cleanup.
-          }
-        }
-      }
-    },
-    catch: (cause) => toPlatformError("atomicWriteBytes", targetPath, cause),
-  });
-});
+/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(
+    new Set(dirPaths),
+    (dirPath) =>
+      Effect.try({
+        try: () => fsyncDirectorySync(dirPath),
+        catch: (cause) => toPlatformError("fsyncDirectory", dirPath, cause),
+      }),
+    { discard: true },
+  );
 
 /** Open a raw POSIX file descriptor scoped to the caller's `Scope`. */
 export const openFileDescriptor = (
@@ -266,6 +217,9 @@ export const writeFdLine = (
   line: string,
 ): Effect.Effect<void, BrokenPipeError | PlatformError.PlatformError> =>
   writeRawFd(fd, textEncoder.encode(`${line}\n`), fd === 1 ? "stdout" : "stderr");
+
+/** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
+export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
 
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
@@ -348,34 +302,6 @@ export const sendUnixSocket = (
     });
     socket.on("timeout", () => finish(false));
     socket.on("error", () => finish(false));
-    return Effect.sync(() => {
-      settled = true;
-      socket.destroy();
-    });
-  });
-
-/**
- * Attempt a bounded TCP connect to `host:port`, returning `undefined` on success
- * or the error message on failure (used by Antigravity sandbox detection).
- */
-export const tcpConnectProbe = (
-  host: string,
-  port: number,
-  timeoutMs = 1000,
-): Effect.Effect<string | undefined> =>
-  Effect.callback<string | undefined>((resume) => {
-    let settled = false;
-    const finish = (errorMessage: string | undefined) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resume(Effect.succeed(errorMessage));
-    };
-    const socket = net.createConnection({ host, port });
-    socket.setTimeout(timeoutMs);
-    socket.on("connect", () => finish(undefined));
-    socket.on("timeout", () => finish("connection timed out"));
-    socket.on("error", (err) => finish(err.message));
     return Effect.sync(() => {
       settled = true;
       socket.destroy();

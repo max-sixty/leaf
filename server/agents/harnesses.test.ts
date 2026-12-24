@@ -10,12 +10,14 @@ import {
   FileSystem,
   Layer,
   Path,
-  Schema,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
+import {
+  HARNESS_IDENTITY_ENV_VARS,
+  HARNESS_SESSION_ENV_VARS,
+  SANDBOX_ENV_VARS,
+} from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
@@ -148,46 +150,28 @@ describe("agents/harnesses", () => {
   });
 
   it.live(
-    "matches Python IDENTITY_VARIABLES and SANDBOX_REMEDIES in server/platform/env.ts",
+    "matches all registered harness specs in server/platform/env.ts without shelling out",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const repoRoot = pathService.resolve(import.meta.dirname, "..", "..");
-        const venvPython = pathService.join(repoRoot, ".venv", "bin", "python");
-        const query =
-          "import json; from leaf.base import harness, machine; " +
-          "print(json.dumps({'identity': list(harness.IDENTITY_VARIABLES), 'sandbox': list(machine.SANDBOX_REMEDIES)}))";
-        const command = (yield* fs.exists(venvPython))
-          ? ChildProcess.make(venvPython, ["-P", "-c", query], { cwd: repoRoot })
-          : ChildProcess.make(
-              "uv",
-              [
-                "run",
-                "-q",
-                "--no-dev",
-                "--project",
-                repoRoot,
-                "python",
-                "-P",
-                "-c",
-                query,
-              ],
-              { cwd: repoRoot },
-            );
-        const raw = yield* spawner.string(command);
-        const parsed = yield* Schema.decodeEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              identity: Schema.Array(Schema.String),
-              sandbox: Schema.Array(Schema.String),
-            }),
-          ),
-        )(raw);
-        assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], [...parsed.identity]);
-        assert.deepStrictEqual([...SANDBOX_ENV_VARS], [...parsed.sandbox]);
-      }).pipe(Effect.provide(BunServices.layer)),
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
+        yield* Effect.gen(function* () {
+          const harnesses = yield* Harnesses;
+          const names = ["claude-code", "codex", "pi", "antigravity"] as const;
+          const identity = [
+            ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
+            "LEAF_AGENT",
+          ];
+          const session = names.flatMap((n) => harnesses.spec(n)!.sessionVariables);
+          assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], identity);
+          assert.deepStrictEqual([...HARNESS_SESSION_ENV_VARS], session);
+          assert.deepStrictEqual([...SANDBOX_ENV_VARS], [
+            "SANDBOX_RUNTIME",
+            "CODEX_SANDBOX",
+            "CODEX_SANDBOX_NETWORK_DISABLED",
+          ]);
+        }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

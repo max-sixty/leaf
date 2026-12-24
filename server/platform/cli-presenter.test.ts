@@ -13,7 +13,7 @@ import {
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
-import { linesCommand, resultCommand } from "./command-result";
+import { jsonlLine, linesCommand, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -351,6 +351,40 @@ TYPES
         yield* helpOf("tail"),
         "EACH LINE\n  seq: integer\n  [key]: any",
       );
+
+      // resultCommand routes output through writeStdout and indents only when prettyJson is true.
+      const compact: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        writeStdout: (line) => Effect.sync(() => void compact.push(line)),
+      });
+      assert.deepStrictEqual(compact, ['{"ref":"a"}']);
+
+      const pretty: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        prettyJson: true,
+        writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
+      });
+      assert.deepStrictEqual(pretty, ['{\n  "ref": "a"\n}']);
     }).pipe(Effect.provide(CliEnvLayer)),
   );
+
+  it("escapes U+2028, U+2029, and U+0085 in jsonlLine so every object is one physical line", () => {
+    const raw = {
+      id: "e1",
+      kind: "comment",
+      text: "line1\u2028line2\u2029line3\u0085line4\nline5",
+    };
+    const line = jsonlLine(raw);
+    assert.notInclude(line, "\n");
+    assert.notInclude(line, "\r");
+    assert.notInclude(line, "\u2028");
+    assert.notInclude(line, "\u2029");
+    assert.notInclude(line, "\u0085");
+    assert.include(line, "\\u2028");
+    assert.include(line, "\\u2029");
+    assert.include(line, "\\u0085");
+    assert.deepStrictEqual(JSON.parse(line), raw);
+  });
 });

@@ -105,6 +105,7 @@ const errorErrno = (cause: unknown): number | undefined => {
   return undefined;
 };
 
+
 class Contended extends Schema.TaggedError<
   Contended,
   { readonly brand: unique symbol }

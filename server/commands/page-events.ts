@@ -11,14 +11,17 @@
  */
 import { Deferred, Effect, Exit, FileSystem, Path, Schema, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
-import { linesCommand } from "../platform/command-result";
+import { linesCommand, resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
+import { pageReferenceCommand } from "./page-reference";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -108,7 +111,23 @@ const pageEventsCommand = linesCommand(
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Print the page's event log, one JSON record a line, in order of `seq`.",
+    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
+  ),
+);
+
+const pageLintPackagesCommand = resultCommand(
+  "_lint-packages",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory to lint local packages for."),
+    ),
+  },
+  PageLintPackagesResultSchema,
+  ({ page }) => cmdLintPagePackages(page),
+).pipe(
+  Command.unlisted,
+  Command.withDescription(
+    "Lint a page's local package copies and page/widgets/*.js modules.",
   ),
 );
 
@@ -116,7 +135,10 @@ export const pageCommand = Command.make("page").pipe(
   Command.withDescription("Create, check, and read pages."),
   Command.withSubcommands([
     pageEventsCommand,
+    pageInspectCommand,
+    pageLintPackagesCommand,
     pageListCommand,
     pageObservationsCommand,
+    pageReferenceCommand,
   ]),
 );

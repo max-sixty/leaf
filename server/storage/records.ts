@@ -16,8 +16,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { atomicWriteBytes } from "../platform/fs-ops";
-import { isAbsentError, recordName, recordSince } from "./files";
+import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
 
 const textEncoder = new TextEncoder();
 
@@ -158,10 +157,7 @@ export const defineRecord = <
     const bytes = yield* encode(value);
     yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
     const mode = writeOptions?.mode ?? defaultMode;
-    yield* atomicWriteBytes(target, bytes, {
-      mode,
-      preserveMode: mode === undefined,
-    });
+    yield* atomicReplaceFiles([{ path: target, data: bytes, mode }]);
     return value;
   });
 

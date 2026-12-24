@@ -228,7 +228,7 @@ export const focusModeLayer = (callbacks
         }
         hiddenElements = nextHidden;
 
-        if (activeSlice) reveal(activeSlice, () => true);
+        if (activeSlice && !config.expanded) reveal(activeSlice, () => true);
       };
 
       const combinedAtom = Atom.make((get)                => {
@@ -273,6 +273,7 @@ export const focusModeLayer = (callbacks
             callbacks.openThread?.(snap.threadId);
           }
           if (snap.slice && targetLandSeq > landedSeq) {
+            reveal(snap.slice, () => true);
             const landed = callbacks.landSlice?.(snap.slice) ?? false;
             // Once initial state has arrived, stop retrying even if this slice holds no
             // asking control so a later unrelated update can never steal focus.

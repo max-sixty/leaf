@@ -8,7 +8,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    run_leaf,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -64,7 +69,6 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
-from leaf.pages import packages as packages_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -242,7 +246,7 @@ def test_a_comment_sent_across_a_package_install_lands_once(
 
     def install():
         (package / "overrides.css").write_text(f"/* install {next(installs)} */\n")
-        packages_model.cmd_package_install(package)
+        run_leaf("package", "install", package)
 
     def is_comment(request):
         return request.url.endswith("/api/event") and (

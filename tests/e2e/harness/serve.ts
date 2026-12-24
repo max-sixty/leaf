@@ -265,8 +265,9 @@ export function leafPage(
 }
 
 interface SeedEvent {
+  readonly id?: string;
   readonly kind: string;
-  readonly author: "user" | "agent";
+  readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
 
@@ -306,19 +307,26 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
+  appendEvent(event: SeedEvent): { readonly id: string };
+  nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
+  /** Store a data source's value, raw where it is text, and return its revision. */
+  setData(source: string, value: unknown): Promise<string>;
   stop(): Promise<void>;
 }
 
 /** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedLine(event: SeedEvent): string {
-  const record = {
+function carriedRecord(event: SeedEvent) {
+  return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
     attention: event.author === "user",
     ...event,
   };
-  return `${JSON.stringify(record)}\n`;
+}
+
+function carriedLine(event: SeedEvent): string {
+  return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -525,8 +533,26 @@ export function createServeFixture(
         }
         return body.event;
       },
+      appendEvent(event: SeedEvent) {
+        const record = carriedRecord(event);
+        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(record));
+        return { id: record.id };
+      },
+      nudge() {
+        const now = new Date();
+        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
+      },
       readEvents() {
         return readEvents(pageDir, env);
+      },
+      async setData(source, value) {
+        const raw = typeof value === "string";
+        const stdout = await runLeaf(
+          ["data", "set", pageDir, source, "--file", "-", ...(raw ? ["--raw"] : [])],
+          env,
+          { input: raw ? value : JSON.stringify(value) },
+        );
+        return (JSON.parse(stdout) as { revision: string }).revision;
       },
       stop: running.stop,
     };

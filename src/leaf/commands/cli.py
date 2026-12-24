@@ -481,33 +481,37 @@ def init(
     return cmd_init(page_path(dir), selections, dry_run=dry_run)
 
 
+def _bun_handoff(
+    group: click.Group, group_name: str, name: str, short_help: str
+) -> click.Command:
+    """Declare a subcommand ported to Bun so `leaf <group> --help` lists it and any
+    direct Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
+
+    @group.command(
+        name,
+        cls=PrintsItself,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={
+            "ignore_unknown_options": True,
+            "allow_extra_args": True,
+            "allow_interspersed_args": False,
+        },
+    )
+    @click.pass_context
+    def _command(ctx: click.Context) -> None:
+        target = str(launcher())
+        os.execv(target, [target, group_name, name, *ctx.args])
+
+    return _command
+
+
 @cli.group(short_help="Create, check, install, and run packages.")
 def package() -> None:
     """Create, check, install, and run packages."""
 
 
-@package.command("init", short_help="Create a package directory.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="PACKAGE",
-)
-@click.option(
-    "--widget",
-    "widgets",
-    multiple=True,
-    metavar="TAG",
-    help="add a starter widget under this tag; repeat for more",
-)
-def package_init(package_path: Path, widgets: tuple[str, ...]) -> dict:
-    """Create a package's registry.json and defaults.css, keeping any file that exists.
-
-    --widget adds a working yes-or-no choice under each TAG to change into your own: its
-    declaration in registry.json, its module in widgets/ and its rule in defaults.css.
-    """
-    from leaf.pages.packages import cmd_package_init
-
-    return cmd_package_init(package_path, widgets)
+_bun_handoff(package, "package", "init", "Create a package directory.")
 
 
 @package.command("check", short_help="Check a package as one unit.")
@@ -534,53 +538,9 @@ def package_check(package_path: Path, render: bool) -> Reported:
     return Reported(report, report["status"])
 
 
-@package.command("install", short_help="Install a package for selection by name.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="SOURCE",
-)
-def package_install(package_path: Path) -> dict:
-    """Check the package at SOURCE and install a copy for this user, replacing any
-    installed under the same name.
-
-    `leaf page init --package NAME` then selects it by its directory's name. A later edit to
-    SOURCE needs another install.
-    """
-    from leaf.pages.packages import cmd_package_install
-
-    return cmd_package_install(package_path)
-
-
-@package.command("list", short_help="List bundled and installed packages.")
-def package_list() -> dict:
-    """Print each package this machine can select, bundled or installed: when to select
-    it, the elements it adds (`entries`) and its data contracts. Every page has
-    `default` (`always: true`)."""
-    from leaf.pages.packages import cmd_package_list
-
-    return cmd_package_list()
-
-
-@package.command(
-    "run",
-    cls=PrintsItself,
-    short_help="Run one of a package's scripts.",
-    context_settings={"ignore_unknown_options": True, "allow_interspersed_args": False},
-)
-@click.argument("name", metavar="PACKAGE")
-@click.argument("script", metavar="SCRIPT")
-@click.argument("arguments", nargs=-1, type=click.UNPROCESSED, metavar="[ARGS]...")
-def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
-    """Run SCRIPT from PACKAGE's scripts/ with ARGS.
-
-    PACKAGE is a bundled or installed package's name. The script has this command's
-    stdin, stdout and exit status, and LEAF_BIN in its environment is this Leaf's
-    launcher.
-    """
-    from leaf.pages.packages import cmd_package_run
-
-    cmd_package_run(name, script, arguments)
+_bun_handoff(package, "package", "install", "Install a package for selection by name.")
+_bun_handoff(package, "package", "list", "List bundled and installed packages.")
+_bun_handoff(package, "package", "run", "Run one of a package's scripts.")
 
 
 @page.command(
@@ -620,27 +580,9 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Count a page's words and list its CSS and scripts."
+_bun_handoff(
+    page, "page", "inspect", "Count a page's words and list its CSS and scripts."
 )
-@page_argument(renew=False)
-@click.option(
-    "--revision",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="inspect revision N instead of the saved source",
-)
-def inspect_page(page_dir: Path, revision: int | None) -> dict:
-    """Count the words of a page's source and list its CSS, scripts and own widgets.
-
-    `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
-    under `hidden`, and words `scanned` in short blocks such as headings and labels; each
-    `coverage` says what its counts leave out. These are measurements, not a check.
-    Opens no browser and leaves the saved source as it is.
-    """
-    from leaf.serving.page_inspection import cmd_inspect
-
-    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -662,18 +604,9 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the elements a page may use, and how to use them.")
-@page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: what its packages and the
-    page itself declare.
-
-    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
-    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
-    and then package."""
-    from leaf.source.vocabulary import cmd_reference
-
-    return cmd_reference(page_dir)
+_bun_handoff(
+    page, "page", "reference", "Print the elements a page may use, and how to use them."
+)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")
@@ -860,26 +793,10 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
     return cmd_report(page_dir, widget, verb, fields)
 
 
-def _bun_handoff(name: str, short_help: str) -> click.Command:
-    """Declare a command ported to Bun so `leaf page --help` lists it and any direct
-    Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
-
-    @page.command(
-        name,
-        cls=PrintsItself,
-        short_help=short_help,
-        add_help_option=False,
-        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
-    )
-    def _command() -> None:
-        target = str(launcher())
-        os.execv(target, [target, *sys.argv[1:]])
-
-    return _command
-
-
-_bun_handoff("events", "Print the event log as JSON lines.")
+_bun_handoff(page, "page", "events", "Print the event log as JSON lines.")
 _bun_handoff(
+    page,
+    "page",
     "observations",
     "Read observations: browser interactions and request diagnostics.",
 )

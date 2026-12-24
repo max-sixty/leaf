@@ -256,6 +256,7 @@ describe("agents/claims", () => {
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
+            packagesDir: "/state/leaf/packages",
             accessPath: "/state/leaf/access.json",
             accessLockPath: "/state/leaf/access.lock",
             antigravityAppPath: "/state/leaf/antigravity-app.json",

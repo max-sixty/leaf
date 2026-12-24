@@ -3,9 +3,7 @@
  *
  * Switching between two decisions on the same page—or toggling `Show full page`—posts a
  * `{ type: "leaf-embed", kind: "focus", target, expanded, land }` directive with zero
- * reload, while the next 1–2 live neighbor pages warm in the background. Per-frame focus
- * state is keyed by `PooledFrame` identity in a `WeakMap` so evicting a frame drops its
- * state with it and reopening that page always starts from the newly requested target. */
+ * reload, while the next 1–2 live neighbor pages warm in the background. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { createEmbedStagePool,                  } from "/runtime/lib/embed-stage.js";
 import { focusDestination } from "/runtime/widget-api.js";
@@ -42,12 +40,6 @@ const StageArgs = {
 
 
 
-
-
-
-
-
-
 export function createInboxStage(options
 
 
@@ -62,40 +54,6 @@ export function createInboxStage(options
   // layout (which mounts the stage with `focusSeq === 1`) still focuses its iframe and
   // lands on its question.
   let lastFocusSeq = 0;
-  const focusMeta = new WeakMap                        ();
-
-  const metaFor = (
-    entry             ,
-    target               ,
-    expanded         ,
-  )            => {
-    const existing = focusMeta.get(entry);
-    if (existing) return existing;
-    const created            = { target, expanded, pendingLand: false };
-    focusMeta.set(entry, created);
-    return created;
-  };
-
-  const sendFocus = (
-    entry             ,
-    target               ,
-    expanded         ,
-    land         ,
-  ) => {
-    const meta = metaFor(entry, target, expanded);
-    meta.target = target;
-    meta.expanded = expanded;
-    if (land) meta.pendingLand = true;
-    if (
-      pool.postFocus(entry, {
-        target: meta.target,
-        expanded: meta.expanded,
-        land: meta.pendingLand,
-      })
-    ) {
-      meta.pendingLand = false;
-    }
-  };
 
   const pool = createEmbedStagePool({
     container: options.container,
@@ -103,20 +61,7 @@ export function createInboxStage(options
     signal: options.signal,
     ...(options.maxFrames !== undefined ? { maxFrames: options.maxFrames } : {}),
     onLoad: (entry) => {
-      const meta = focusMeta.get(entry);
-      if (!meta) return;
-      if (meta.pendingLand && pool.activeKey() === entry.key) {
-        focusFrame(entry.iframe);
-      }
-      if (
-        pool.postFocus(entry, {
-          target: meta.target,
-          expanded: meta.expanded,
-          land: meta.pendingLand,
-        })
-      ) {
-        meta.pendingLand = false;
-      }
+      if (entry.focus?.land && pool.activeKey() === entry.key) focusFrame(entry.iframe);
     },
     onReturn: options.onReturn,
     focusFrame,
@@ -134,15 +79,14 @@ export function createInboxStage(options
       title,
       url,
       onCreate: (created) => {
-        focusMeta.set(created, { target, expanded, pendingLand: false });
+        created.focus = { target, expanded, land: false };
       },
       onOriginChanged: (existing) => {
-        focusMeta.set(existing, { target, expanded, pendingLand: false });
+        existing.focus = { target, expanded, land: false };
       },
       onSameOrigin: (existing) => {
-        const meta = metaFor(existing, target, expanded);
-        if (meta.target !== target || meta.expanded !== expanded) {
-          sendFocus(existing, target, expanded, false);
+        if (existing.focus?.target !== target || existing.focus.expanded !== expanded) {
+          pool.postFocus(existing, { target, expanded, land: false });
         }
       },
     });
@@ -173,9 +117,9 @@ export function createInboxStage(options
     pool.activate(args.pageKey, keep);
 
     if (shouldFocus && activeEntry) {
-      const meta = metaFor(activeEntry, args.target, args.expanded);
+      const { target, expanded } = args;
       pool.focusActive(activeEntry, (entry) =>
-        sendFocus(entry, meta.target, meta.expanded, true),
+        pool.postFocus(entry, { target, expanded, land: true }),
       );
     }
   };

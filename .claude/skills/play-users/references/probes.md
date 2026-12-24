@@ -49,10 +49,13 @@ and which differences it says nothing about.
 
 Draw runs of 20 to 60 ordinary gestures from a seed, by one person on two devices, on a
 page that holds a table, questions, a form, drafts and a diff. A stand-in agent answers,
-saves new versions and marks work done in between. Weight the runs toward starting
-something and being interrupted, and let each run favor a few gestures and places, so that
-both devices and the agent meet there. When all is quiet, judge each run by a few
-sentences:
+saves new versions and marks work done in between, also while a button or finger is down
+and while the person reads an older version. Weight the runs toward starting something and
+being interrupted, and let each run favor a few gestures and places, so that both devices
+and the agent meet there. Four cores manage four or five runs a minute. Once most runs
+repeat known faults, move to a page that holds other widgets, such as a deck, tabs and a
+file editor, since each handles typing and presses in code of its own. When all is quiet,
+judge each run by a few sentences:
 
 - Every word the person typed and didn't delete is in a message, an answer or a draft
   they can find.

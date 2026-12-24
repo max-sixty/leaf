@@ -6,18 +6,23 @@ staged migration from `src/leaf/`.
 
 - `platform/`: narrow OS and CLI adapters Effect/Bun do not expose — POSIX `flock(2)`
   and leases, process inspection, signal teardown, `EPIPE`-safe fd writing and
-  stdout/stderr separation, refusals, and `effect/cli` refusal presentation.
+  stdout/stderr separation, JSONL line formatting, refusals, and `effect/cli` refusal
+  presentation.
 - `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
   checks, machine `StateHome`, and `@<since>` record readers.
-- `records/`: pure event-log and observation-log parsing, JSONL formatting, and
-  `FileSystem.File`-backed incremental tail reading.
+- `records/`: pure event-log and observation-log parsing and `FileSystem.File`-backed
+  incremental tail reading.
+- `source/`: Draft 2020-12 JSON Schema validation (`@cfworker/json-schema`), pure layer
+  registry composition and validation, package snapshot reading, page vocabulary
+  resolution, pure-JS HTML/CSS/JS/passage source readers (`parse5`, `@csstools/*`,
+  `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
 - `serving/`: page service (`service@1.json`), host access-key (`access@1.json`), and
   developer-preview (`preview@1.json`) records, URL/link builders, and network-binding
   resolution.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
-  flat claims, harness runtimes, and the HTTP/NDJSON sandbox bridge.
-- `commands/`: CLI subcommands (`leaf page events`, `leaf page observations`,
-  `leaf page list`), wired in `server/main.ts`.
+  flat claims, harness runtimes, presence, delivery, turn-end checks, wake, threads,
+  inference adapters, and the HTTP/NDJSON sandbox bridge.
+- `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions
 

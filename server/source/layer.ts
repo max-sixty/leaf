@@ -1,0 +1,788 @@
+/**
+ * Layer package snapshot reading, `layer.json` record resolution, and candidate
+ * page vocabulary / `leaf page reference` composition.
+ *
+ * Uses Effect `FileSystem` and `Path` directly (zero `node:*` imports).
+ * `readPackage` reads only vocabulary inputs (`registry.json`, `widgets/`, and
+ * `instructions/*.md`), skipping unrelated stylesheets and `vendor/` so
+ * `leaf page reference` checks only registries, data contracts, and
+ * `$instructions`. Callers that assemble served layer files (`leaf page inspect`,
+ * `layer-sheets.ts`) validate and read stylesheets, `icon.svg`, and `vendor/`
+ * on demand via `readPackageFiles`.
+ */
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
+import { RefusedError } from "../platform/refusals";
+import {
+  expandHome,
+  isAbsentError,
+  lstatIfExists,
+  pluginRoot,
+  statIfExists,
+} from "../storage/files";
+import { stateHomeRoot } from "../storage/state-home";
+import {
+  composeRegistry,
+  findingsToRefusedError,
+  formatFindingsRefusal,
+  HTML_NAME,
+  KERNEL_PROTOCOL,
+  MODULES,
+  type PageRegistry,
+  parseRegistryDeclarations,
+  type RegistryFinding,
+  registryFinding,
+  type RegistryObject,
+} from "./registry";
+import { decodeUtf8Strict } from "./urls";
+
+export const LAYER_FILE = "layer.json";
+
+const INSTRUCTIONS_DIR = "instructions";
+
+const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
+const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
+const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
+const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
+
+export interface LayerRecord {
+  readonly packages: ReadonlyArray<string>;
+}
+
+/**
+ * Validated package inventory recording present relative paths in deterministic
+ * order and reading text only for composition inputs (`registry.json` and
+ * `instructions/<audience>.md`).
+ */
+export interface PackageSnapshot {
+  readonly root: string;
+  readonly name: string;
+  readonly files: ReadonlyArray<string>;
+  readonly registryText: string | undefined;
+  readonly instructions: ReadonlyArray<readonly [audience: string, text: string]>;
+  readonly bytes?: ReadonlyMap<string, Uint8Array>;
+}
+
+export interface SelectablePackage {
+  readonly name: string;
+  readonly root: string;
+  readonly installed: boolean;
+}
+
+export interface ComposedPage extends PageRegistry {
+  readonly instructions: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly packages: ReadonlyArray<PackageSnapshot>;
+}
+
+const inspectEntry = Effect.fnUntraced(function* (
+  targetPath: string,
+): Effect.fn.Return<
+  { readonly stands: boolean; readonly type: FileSystem.File.Type | undefined },
+  PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const linkInfo = yield* lstatIfExists(targetPath);
+  if (linkInfo === undefined) {
+    return { stands: false, type: undefined };
+  }
+  if (linkInfo.type !== "SymbolicLink") {
+    return { stands: true, type: linkInfo.type };
+  }
+  const target = yield* statIfExists(targetPath);
+  return { stands: true, type: target?.type };
+});
+
+export const utf8Text = (
+  fullPath: string,
+  bytes: Uint8Array,
+): Effect.Effect<string, RefusedError> =>
+  Effect.fromResult(decodeUtf8Strict(bytes)).pipe(
+    Effect.mapError(() => new RefusedError({ reason: `${fullPath} must be UTF-8` })),
+  );
+
+const readUtf8File = (fullPath: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFile(fullPath)).pipe(
+    Effect.flatMap((bytes) => utf8Text(fullPath, bytes)),
+  );
+
+// --- Layer record (`layer.json`) ---
+
+const parseLayerFormat = (formatValue: unknown): number | null => {
+  if (!Predicate.isString(formatValue)) {
+    return null;
+  }
+  const slash = formatValue.lastIndexOf("/");
+  if (slash === -1) {
+    return null;
+  }
+  const kind = formatValue.slice(0, slash);
+  const protocol = formatValue.slice(slash + 1);
+  return kind === "leaf-layer" && /^[0-9]+$/.test(protocol) ? Number(protocol) : null;
+};
+
+/**
+ * Read `<pageDir>/layer.json`.
+ *
+ * Returns `null` when absent or carrying no `leaf-layer/<protocol>` format.
+ * Checks protocol before any other field (`newer-layer` / `foreign-layer`), and
+ * refuses corrupt JSON or non-unique / malformed `packages` with `layer-unavailable`.
+ */
+export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  LayerRecord | null,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const layerPath = pathService.join(pageDir, LAYER_FILE);
+
+  const text = yield* fs
+    .readFileString(layerPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) {
+    return null;
+  }
+
+  const parsed = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
+    catch: (error) =>
+      wrapLayerUnavailable(
+        `${layerPath} is not a JSON record: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+  });
+
+  if (!Predicate.isObject(parsed)) {
+    return null;
+  }
+  const recorded = parseLayerFormat(parsed["format"]);
+  if (recorded === null) {
+    return null;
+  }
+  if (recorded !== KERNEL_PROTOCOL) {
+    const root = yield* pluginRoot();
+    const finding =
+      recorded > KERNEL_PROTOCOL
+        ? registryFinding("newer-layer", {
+            page: pageDir,
+            leaf: root,
+            protocol: KERNEL_PROTOCOL,
+          })
+        : registryFinding("foreign-layer", {
+            page: pageDir,
+            leaf: root,
+            protocol: KERNEL_PROTOCOL,
+            recorded,
+          });
+    return yield* findingsToRefusedError([finding]);
+  }
+
+  const packages = parsed["packages"];
+  if (
+    !Array.isArray(packages) ||
+    !packages.every((item) => Predicate.isString(item) && item.length > 0) ||
+    new Set(packages).size !== packages.length
+  ) {
+    return yield* wrapLayerUnavailable(
+      `${layerPath}: \`packages\` must be a list of unique non-empty strings`,
+    );
+  }
+
+  return { packages: [...packages] };
+});
+
+// --- Package snapshot reading & selection ---
+
+const sortByName = <T extends { readonly name: string }>(
+  items: ReadonlyArray<T>,
+): Array<T> =>
+  [...items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+const readPackageDir = Effect.fnUntraced(function* (
+  root: string,
+  relDir: string,
+  flat: boolean,
+): Effect.fn.Return<
+  {
+    readonly files: ReadonlyArray<string>;
+    readonly instructions: ReadonlyArray<readonly [string, string]>;
+  },
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dirPath = pathService.join(root, relDir);
+  const rawEntries = yield* fs
+    .readDirectoryEntries(dirPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+
+  const files: Array<string> = [];
+  const instructions: Array<readonly [string, string]> = [];
+
+  for (const entry of sortByName(rawEntries)) {
+    const fullPath = pathService.join(dirPath, entry.name);
+    const relPath = `${relDir}/${entry.name}`;
+    const targetType =
+      entry.type === "SymbolicLink"
+        ? (yield* statIfExists(fullPath))?.type
+        : entry.type;
+
+    if (targetType === "File") {
+      if (flat) {
+        if (!INSTRUCTIONS_FILE_RE.test(entry.name)) {
+          return yield* new RefusedError({
+            reason: `${fullPath} must be named <audience>.md`,
+          });
+        }
+        files.push(relPath);
+        const text = (yield* readUtf8File(fullPath)).trim();
+        if (text.length > 0) {
+          instructions.push([entry.name.slice(0, -3), `${text}\n`]);
+        }
+      } else if (!entry.name.endsWith(".ts")) {
+        files.push(relPath);
+      }
+      continue;
+    }
+
+    if (flat) {
+      return yield* new RefusedError({ reason: `${fullPath} must be a file` });
+    }
+
+    if (entry.type === "Directory") {
+      const nested = yield* readPackageDir(root, relPath, false);
+      files.push(...nested.files);
+      continue;
+    }
+
+    return yield* new RefusedError({
+      reason: `${fullPath} must be a file or real directory`,
+    });
+  }
+
+  return { files, instructions };
+});
+
+/**
+ * Validate and list selected files and subdirectories inside one package root
+ * without reading file contents (skips `.ts` sources beside `.js` modules).
+ * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
+ * and `vendor/` only for commands that assemble served layer files.
+ */
+export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+  root: string,
+  names: ReadonlyArray<string>,
+  directories: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const files: Array<string> = [];
+
+  for (const name of names) {
+    const fullPath = pathService.join(root, name);
+    const info = yield* inspectEntry(fullPath);
+    if (info.type === "File") {
+      files.push(name);
+    } else if (info.stands) {
+      return yield* new RefusedError({ reason: `${fullPath} must be a file` });
+    }
+  }
+
+  for (const dirName of directories) {
+    const dirPath = pathService.join(root, dirName);
+    const info = yield* inspectEntry(dirPath);
+    if (info.stands && info.type !== "Directory") {
+      return yield* new RefusedError({ reason: `${dirPath} must be a directory` });
+    }
+    if (info.type === "Directory") {
+      const sub = yield* readPackageDir(root, dirName, false);
+      files.push(...sub.files);
+    }
+  }
+
+  return files;
+});
+
+/**
+ * Validate and inventory one package's vocabulary inputs (`registry.json`,
+ * `widgets/`, and `instructions/*.md`) into an ordered `PackageSnapshot`.
+ * Skips `.ts` sources beside `.js` modules and leaves stylesheets and `vendor/`
+ * untouched so `leaf page reference` never checks unrelated asset files.
+ */
+export const readPackage = Effect.fn("layer.readPackage")(function* (
+  root: string,
+): Effect.fn.Return<
+  PackageSnapshot,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const rootInfo = yield* inspectEntry(root);
+  if (rootInfo.stands && rootInfo.type !== "Directory") {
+    return yield* new RefusedError({ reason: `${root} must be a directory` });
+  }
+
+  const files = [...(yield* readPackageFiles(root, ["registry.json"], ["widgets"]))];
+  const registryText = files.includes("registry.json")
+    ? yield* readUtf8File(pathService.join(root, "registry.json"))
+    : undefined;
+
+  const instrPath = pathService.join(root, INSTRUCTIONS_DIR);
+  const instrInfo = yield* inspectEntry(instrPath);
+  if (instrInfo.stands && instrInfo.type !== "Directory") {
+    return yield* new RefusedError({ reason: `${instrPath} must be a directory` });
+  }
+  const instructions: Array<readonly [string, string]> = [];
+  if (instrInfo.type === "Directory") {
+    const sub = yield* readPackageDir(root, INSTRUCTIONS_DIR, true);
+    files.push(...sub.files);
+    instructions.push(...sub.instructions);
+  }
+
+  return {
+    root,
+    name: pathService.basename(root),
+    files,
+    registryText,
+    instructions,
+  };
+});
+
+/** Select one installed snapshot or bundled package with `name`. */
+export const namedPackage = Effect.fn("layer.namedPackage")(function* (
+  name: string,
+  bundledPackagesDir?: string,
+): Effect.fn.Return<
+  string | undefined,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const bundledDir =
+    bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
+  const installedLink = pathService.join(
+    yield* stateHomeRoot(),
+    "packages",
+    "names",
+    name,
+  );
+  const linkInfo = yield* lstatIfExists(installedLink);
+  if (linkInfo?.type === "SymbolicLink") {
+    const resolved = yield* fs
+      .realPath(installedLink)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    if (resolved !== undefined) {
+      const targetInfo = yield* statIfExists(resolved);
+      if (targetInfo?.type === "Directory") {
+        return resolved;
+      }
+    }
+    const rawTarget = yield* fs
+      .readLink(installedLink)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(installedLink)));
+    const snapshot = pathService.resolve(pathService.dirname(installedLink), rawTarget);
+    return yield* new RefusedError({
+      reason: `installed package '${name}' has lost ${snapshot}; install it again`,
+    });
+  }
+  const bundled = pathService.join(bundledDir, name);
+  const bundledInfo = yield* statIfExists(bundled);
+  return bundledInfo?.type === "Directory" ? bundled : undefined;
+});
+
+/** Every bundled and installed package this machine can select, sorted by name. */
+export const selectablePackages = Effect.fn("layer.selectablePackages")(
+  function* (): Effect.fn.Return<
+    ReadonlyArray<SelectablePackage>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const bundledDir = pathService.join(yield* pluginRoot(), "packages");
+    const installedDir = pathService.join(yield* stateHomeRoot(), "packages", "names");
+    const names = [
+      ...(yield* fs.readDirectory(bundledDir)),
+      ...(yield* fs
+        .readDirectory(installedDir)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])))),
+    ];
+    const result: Array<SelectablePackage> = [];
+    for (const name of [...new Set(names)].sort()) {
+      const root = yield* namedPackage(name, bundledDir).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (root === undefined) continue;
+      result.push({
+        name,
+        root,
+        installed: root !== pathService.join(bundledDir, name),
+      });
+    }
+    return result;
+  },
+);
+
+/** Resolve package selection strings in order. */
+export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
+  selected: ReadonlyArray<string>,
+  baseDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const root = yield* pluginRoot();
+  const bundledPackagesDir = pathService.join(root, "packages");
+  const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
+  const resolved: Array<string> = [];
+
+  for (const value of selected) {
+    if (HTML_NAME_RE.test(value)) {
+      const named = yield* namedPackage(value, bundledPackagesDir);
+      if (named === undefined) {
+        return yield* new RefusedError({
+          reason:
+            `unknown package '${value}'; \`leaf package list\` prints the names ` +
+            `this machine can select, or use './${value}' for a project-relative package path`,
+        });
+      }
+      if (named !== defaultPackageDir) {
+        resolved.push(named);
+      }
+      continue;
+    }
+    if (pathService.isAbsolute(value)) {
+      return yield* new RefusedError({
+        reason:
+          `package '${value}' is absolute; use a bundled name, ` +
+          "explicit project-relative path, or ~ path so the page " +
+          "does not publish a machine path",
+      });
+    }
+    const expanded = expandHome(value, pathService);
+    const target = pathService.isAbsolute(expanded)
+      ? expanded
+      : pathService.resolve(baseDir, expanded);
+    if ((yield* lstatIfExists(target)) === undefined) {
+      return yield* new RefusedError({
+        reason: `package '${value}' is not a directory`,
+      });
+    }
+    resolved.push(target);
+  }
+  return resolved;
+});
+
+/**
+ * Package instructions grouped by sorted audience, then by package in layer
+ * precedence order.
+ */
+export const composedInstructions = (
+  packages: ReadonlyArray<PackageSnapshot>,
+): Readonly<Record<string, Readonly<Record<string, string>>>> => {
+  const parts: Record<string, Record<string, string>> = {};
+  for (const pkg of packages) {
+    for (const [audience, text] of pkg.instructions) {
+      (parts[audience] ??= {})[pkg.name] = text;
+    }
+  }
+  const sorted: Record<string, Record<string, string>> = {};
+  for (const audience of Object.keys(parts).sort()) {
+    sorted[audience] = parts[audience]!;
+  }
+  return sorted;
+};
+
+/** Page-root-relative widget entry modules (`widgets/lf-*.js`) across `packages`. */
+export const layerWidgets = (
+  packages: ReadonlyArray<PackageSnapshot>,
+): Array<string> => {
+  const found = new Set<string>();
+  for (const pkg of packages) {
+    for (const relPath of pkg.files) {
+      if (LAYER_WIDGET_ENTRY_RE.test(relPath)) {
+        found.add(relPath);
+      }
+    }
+  }
+  return [...found].sort();
+};
+
+const wrapLayerUnavailable = (reason: string): RefusedError =>
+  findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
+
+/** Words a refusal while reading a page's layer as that layer being unavailable. */
+export const orLayerUnavailable = <A, E, R>(
+  read: Effect.Effect<A, E | RefusedError, R>,
+) =>
+  Effect.mapError(read, (error) =>
+    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+  );
+
+/**
+ * Resolve and inventory all ordered `PackageSnapshot`s for `record` relative to
+ * `pageDir` (kernel `browser/`, bundled `default`, then each selected package),
+ * preserving deterministic refusal order.
+ */
+export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* (
+  record: LayerRecord,
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<PackageSnapshot>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const root = yield* pluginRoot();
+  const assetsDir = pathService.join(root, "browser");
+  const defaultPackageDir = pathService.join(root, "packages", "default");
+
+  return yield* Effect.gen(function* () {
+    const extraRoots = yield* resolvePackages(record.packages, pageDir);
+    return yield* Effect.forEach(
+      [assetsDir, defaultPackageDir, ...extraRoots],
+      readPackage,
+    );
+  }).pipe(orLayerUnavailable);
+});
+
+/**
+ * The layer a page selecting `pkg` alone composes: kernel, bundled `default`,
+ * then `pkg`, once.
+ */
+export const packageLayer = Effect.fn("layer.packageLayer")(function* (
+  pkg: PackageSnapshot,
+) {
+  const base = yield* readLayerPackages({ packages: [] }, pkg.root);
+  return [...base.filter((each) => each.root !== pkg.root), pkg];
+});
+
+// --- Shared composition boundary & candidate page vocabulary ---
+
+const readPageWidgetPaths = Effect.fnUntraced(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const widgetsDir = pathService.join(pageDir, "page", "widgets");
+  const entries = yield* fs
+    .readDirectoryEntries(widgetsDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+  const found: Array<string> = [];
+  for (const entry of entries) {
+    if (!PAGE_WIDGET_ENTRY_RE.test(entry.name)) {
+      continue;
+    }
+    const isFile =
+      entry.type === "File" ||
+      (entry.type === "SymbolicLink" &&
+        (yield* statIfExists(pathService.join(widgetsDir, entry.name)))?.type ===
+          "File");
+    if (isFile) {
+      found.push(`page/widgets/${entry.name}`);
+    }
+  }
+  return found.sort();
+});
+
+export const parsePackageDeclarations = (
+  packages: ReadonlyArray<PackageSnapshot>,
+): Result.Result<ReadonlyArray<RegistryObject>, ReadonlyArray<RegistryFinding>> => {
+  const result: Array<RegistryObject> = [];
+  for (const pkg of packages) {
+    if (pkg.registryText === undefined) continue;
+    const parsed = parseRegistryDeclarations(
+      pkg.registryText,
+      `${pkg.root}/registry.json`,
+    );
+    if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
+    result.push(parsed.success);
+  }
+  return Result.succeed(result);
+};
+
+/**
+ * Shared composition boundary over resolved `PackageSnapshot`s plus raw authored
+ * page declarations and widget paths (zero filesystem I/O, no candidate-only
+ * `unnamed-module` check), reusable by both live candidate reads and stored-
+ * revision inspection.
+ */
+export const composePageFromSnapshots = (options: {
+  readonly packages: ReadonlyArray<PackageSnapshot>;
+  readonly packageNames: ReadonlyArray<string>;
+  readonly rawPageRegistry?: string | undefined;
+  readonly pageRegistryPath: string;
+  readonly pageWidgets: ReadonlyArray<string>;
+  readonly layerPath: string;
+}): Effect.Effect<ComposedPage, RefusedError> =>
+  Effect.gen(function* () {
+    const parsedLayer = parsePackageDeclarations(options.packages);
+    if (Result.isFailure(parsedLayer)) {
+      return yield* wrapLayerUnavailable(formatFindingsRefusal(parsedLayer.failure));
+    }
+    const layerDeclarations = parsedLayer.success;
+
+    let pageDeclarations: RegistryObject = {};
+    if (options.rawPageRegistry !== undefined) {
+      const parsed = parseRegistryDeclarations(
+        options.rawPageRegistry,
+        options.pageRegistryPath,
+      );
+      if (Result.isFailure(parsed)) {
+        return yield* findingsToRefusedError(parsed.failure);
+      }
+      pageDeclarations = parsed.success;
+    }
+
+    const origin =
+      Object.keys(pageDeclarations).length > 0
+        ? options.pageRegistryPath
+        : options.layerPath;
+    const composed = composeRegistry({
+      layerDeclarations,
+      pageDeclarations,
+      packageNames: options.packageNames,
+      widgetPaths: [...layerWidgets(options.packages), ...options.pageWidgets],
+      source: origin,
+    });
+    if (Result.isFailure(composed)) {
+      return yield* findingsToRefusedError(composed.failure);
+    }
+
+    return {
+      ...composed.success,
+      instructions: composedInstructions(options.packages),
+      packages: options.packages,
+    };
+  });
+
+/**
+ * Read the page's live candidate vocabulary, its own declarations, and its
+ * layer instructions from one resolved snapshot, enforcing the candidate-only
+ * `unnamed-module` check on `page/widgets/lf-*.js`.
+ */
+export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ComposedPage | null,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const record = yield* readLayerRecord(pageDir);
+  if (record === null) {
+    return null;
+  }
+  const packages = yield* readLayerPackages(record, pageDir);
+
+  const pathService = yield* Path.Path;
+  const pageRegistryPath = pathService.join(pageDir, "page", "registry.json");
+  const layerPath = pathService.join(pageDir, LAYER_FILE);
+  const [rawPageRegistry, pageWidgets] = yield* Effect.all(
+    [
+      readUtf8File(pageRegistryPath).pipe(
+        Effect.catchTag("PlatformError", (error) =>
+          isAbsentError(error) ? Effect.undefined : Effect.fail(error),
+        ),
+      ),
+      readPageWidgetPaths(pageDir),
+    ],
+    { concurrency: "unbounded" },
+  );
+
+  const composed = yield* composePageFromSnapshots({
+    packages,
+    packageNames: record.packages,
+    rawPageRegistry,
+    pageRegistryPath,
+    pageWidgets,
+    layerPath,
+  });
+
+  const moduleValues = new Set(
+    Object.values(composed.registry[MODULES] as Record<string, string>),
+  );
+  const unnamed = pageWidgets.filter((p) => !moduleValues.has(p)).sort();
+  if (unnamed.length > 0) {
+    const origin =
+      Object.keys(composed.declarations).length > 0 ? pageRegistryPath : layerPath;
+    return yield* findingsToRefusedError([
+      registryFinding("unnamed-module", { registry: origin, modules: unnamed }),
+    ]);
+  }
+
+  return composed;
+});
+
+/** The result printed by `leaf page reference`. */
+export const PageReferenceResult = Schema.StructWithRest(
+  Schema.Struct({
+    $layer: Schema.Struct({
+      packages: Schema.Array(Schema.String),
+    }).annotateKey({ description: "the page's selected packages" }),
+    $modules: Schema.Record(Schema.String, Schema.String).annotateKey({
+      description: "widget tags mapped to their module paths",
+    }),
+    $instructions: Schema.Record(
+      Schema.String,
+      Schema.Record(Schema.String, Schema.String),
+    ).annotateKey({
+      description:
+        "package instructions grouped by audience then package in layer order",
+    }),
+    $data: Schema.StructWithRest(
+      Schema.Struct({
+        contracts: Schema.Record(
+          Schema.String,
+          Schema.Record(Schema.String, Schema.Unknown),
+        ),
+      }),
+      [Schema.Record(Schema.String, Schema.Unknown)],
+    ).annotateKey({ description: "data contracts available to the page" }),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type PageReferenceResult = typeof PageReferenceResult.Type;
+
+/**
+ * The candidate vocabulary with the layer's shared package instructions under
+ * `$instructions` (audience -> package -> Markdown in layer precedence order),
+ * resolved from one snapshot.
+ */
+export const cmdReference = Effect.fn("layer.cmdReference")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  PageReferenceResult,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const candidate = yield* readPageCandidate(pageDir);
+  if (candidate === null) {
+    return yield* new RefusedError({
+      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init\` first`,
+    });
+  }
+  // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.
+  return {
+    ...candidate.registry,
+    $instructions: candidate.instructions,
+  } as PageReferenceResult;
+});

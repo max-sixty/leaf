@@ -9,7 +9,6 @@ import zlib
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
-from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -1030,25 +1029,6 @@ def mark_edges(page, ident, ink, outset=None):
     }
 
 
-# Native values and prose paths must remain readable in a narrow column.
-UNBREAKABLE_PAGE = leaf_page(
-    "unbreakable",
-    """
-<h1 id="h">Nothing to break on</h1>
-<div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
-</div>
-<p id="p-token">The one it fails on is
-gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
-<pre id="tree">
-gateway/
-  middleware/
-    authentication/
-      token_bucket_refill_strategy.py    +6 -2
-</pre>
-""",
-    head=CELLS,
-)
 # One line past any phone column, so the box a diff renders in has to scroll and the
 # rule is the one on trial rather than the fit.
 WIDE_DIFF_PAGE = leaf_page(
@@ -1064,16 +1044,6 @@ diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 +  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
 </pre></lf-diff>
 """,
-)
-# The same diff, arriving the other way a widget reaches a user: on a reply, into a
-# column narrower than any page's. A message reads HTML by CommonMark's rules, so the
-# opening tag stands alone on its line to start a block that keeps the `<pre>` whole.
-PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
-    WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
-    + len("</lf-diff>")
-].replace(
-    '<lf-diff id="wide-diff"><pre>',
-    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 

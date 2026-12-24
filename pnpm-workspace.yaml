@@ -4,6 +4,7 @@ packages:
 verifyDepsBeforeRun: error
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
+  - "@cfworker/json-schema@4.2.0" # temporary until 2026-12-27 (72h minimumReleaseAge window)
   - effect
   - "@effect/platform-bun"
   - "@effect/platform-node"

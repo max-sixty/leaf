@@ -1,4 +1,4 @@
-/* What tests/browser/controls/test_theme_and_device.py and its journeys namesake do
+/* What tests/e2e/browser/controls/theme-and-device.spec.ts and its journeys namesake do
    inside the page. */
 import { offerAction, offerAttributes } from "/runtime/lib/controls.js";
 import { backgroundFlash, dressCode } from "/runtime/widget-api.js";

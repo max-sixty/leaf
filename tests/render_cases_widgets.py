@@ -1106,9 +1106,6 @@ OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
 )
 
 
-SCROLLED = "() => document.scrollingElement.scrollTop > 0"
-
-
 # The question's group is named by `aria-label`, so aiming at its heading, which carries
 # no id, aims at the question.
 WHERE_I_STAND_PAGE = leaf_page(

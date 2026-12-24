@@ -37,7 +37,6 @@ from leaf.base.schema import (
     BUNDLED_PACKAGES,
     DEFAULT_PACKAGE,
     HTML_NAME,
-    INSTRUCTIONS_DIR,
     JAVASCRIPT_SUFFIXES,
     KERNEL,
     KERNEL_FILES,
@@ -466,32 +465,18 @@ def composed_sheets(inputs: Sequence[Package]) -> dict[str, CssReading]:
     }
 
 
-def composed_instructions(packages: Sequence[Package]) -> dict[str, dict[str, str]]:
-    """Package instructions by sorted audience, then by package in the order
-    `packages` lists them. A file holding only whitespace adds nothing."""
-    parts: dict[str, dict[str, str]] = {}
-    for package in packages:
-        for path in package.under(INSTRUCTIONS_DIR):
-            if text := package.text(path).strip():
-                parts.setdefault(Path(path).stem, {})[package.name] = f"{text}\n"
-    return dict(sorted(parts.items()))
-
-
 @dataclass(frozen=True, eq=False)
 class LayerVocabulary:
     """The part of a layer a reader of a page needs: the merged registry, the paths
-    of the files the layer's `widgets/` directory serves, the packages' instructions
-    by audience and package (`composed_instructions`), and the layer's identity.
+    of the files the layer's `widgets/` directory serves, and the layer's identity.
 
-    Reading a page's documents, state or instructions needs only this
-    (`vocabulary.page_vocabulary`, `vocabulary.cmd_reference`), so it is composed
-    apart from the layer's files (`LayerComposition`), which Leaf parses only to
-    serve, export, check or inspect a page, or to capture a revision whose markup
-    names one of them."""
+    Reading a page's documents or state needs only this
+    (`vocabulary.page_vocabulary`), so it is composed apart from the layer's files
+    (`LayerComposition`), which Leaf parses only to serve, export, check or inspect a
+    page, or to capture a revision whose markup names one of them."""
 
     registry: dict
     widgets: frozenset[str]
-    instructions: dict[str, dict[str, str]]
     # The packages composed, in order.
     packages: tuple[Package, ...]
 
@@ -861,9 +846,7 @@ def _vocabulary(packages: Sequence[Package], incoming: dict) -> LayerVocabulary:
         for package in packages
         for path in package.under("widgets")
     )
-    return LayerVocabulary(
-        incoming, widgets, composed_instructions(packages), tuple(packages)
-    )
+    return LayerVocabulary(incoming, widgets, tuple(packages))
 
 
 def compose_layer(

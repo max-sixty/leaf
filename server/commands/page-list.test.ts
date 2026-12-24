@@ -1,14 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Console,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Stream,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { Command } from "effect/cli";
 import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -135,16 +127,6 @@ const waitForFile = (filePath: string) =>
       orElse: () => Effect.die(`timed out waiting for ${filePath}`),
     }),
   );
-
-const captureConsole = () => {
-  const lines: Array<string> = [];
-  const testConsole: Console.Console = Object.assign(Object.create(console), {
-    log: (...args: ReadonlyArray<unknown>) => {
-      lines.push(args.map(String).join(" "));
-    },
-  });
-  return { lines, testConsole };
-};
 
 const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
   Effect.gen(function* () {
@@ -497,18 +479,15 @@ describe("commands/page-list", () => {
           ]),
         );
 
-        const okConsole = captureConsole();
+        const okStdout: Array<string> = [];
         const stderr: Array<string> = [];
         const okRes = yield* runLeafCommand(rootCli, ["page", "list"], {
           version: "0.0.0-test",
-          writeStdout: () => Effect.void,
+          writeStdout: (line) => Effect.sync(() => void okStdout.push(line)),
           writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
-        }).pipe(
-          Effect.provideService(Console.Console, okConsole.testConsole),
-          Effect.provide(envLayer),
-        );
+        }).pipe(Effect.provide(envLayer));
         assert.strictEqual(okRes.exitCode, 0);
-        assert.deepStrictEqual(okConsole.lines, ['{"pages":[]}']);
+        assert.deepStrictEqual(okStdout, ['{"pages":[]}']);
         assert.deepStrictEqual(stderr, []);
 
         const badStdout: Array<string> = [];

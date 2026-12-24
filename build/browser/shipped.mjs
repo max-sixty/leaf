@@ -139,7 +139,7 @@ const NOTICE = /^(?:notice|third[-_]party[-_]notices)(?:\.|$)/i;
  * Further documents follow under their path: a second license file, an Apache NOTICE,
  * and a renderer's own `THIRD_PARTY_NOTICES` with the texts it keeps in `LICENSES/`.
  */
-export function licenseNotices(title, packageRoots) {
+export function licenseNotices(title, packageRoots, fallbacks = {}) {
   const sections = packageRoots
     .map((root) => {
       const manifest = JSON.parse(
@@ -149,7 +149,8 @@ export function licenseNotices(title, packageRoots) {
         .filter((file) => statSync(path.join(root, file)).isFile())
         .sort();
       const [license, ...licenses] = files.filter((file) => LICENSE.test(file));
-      if (license === undefined)
+      const fallback = license === undefined ? fallbacks[manifest.name] : undefined;
+      if (license === undefined && fallback === undefined)
         throw new Error(`no license file shipped by ${manifest.name}`);
       const bundled = path.join(root, "LICENSES");
       const documents = [
@@ -161,12 +162,16 @@ export function licenseNotices(title, packageRoots) {
               .map((file) => `LICENSES/${file}`)
           : []),
       ];
-      const text = (file) =>
-        readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n").trim();
+      const text = (filePath) =>
+        readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim();
+      const licenseText = text(
+        license !== undefined ? path.join(root, license) : fallback,
+      );
       return [
-        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${text(license)}`,
+        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${licenseText}`,
         ...documents.map(
-          (file) => `===== ${manifest.name}: ${file} =====\n${text(file)}`,
+          (file) =>
+            `===== ${manifest.name}: ${file} =====\n${text(path.join(root, file))}`,
         ),
       ].join("\n\n");
     })

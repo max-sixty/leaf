@@ -472,13 +472,15 @@ const FocusSearchCmd = Command.make(
     }),
 );
 
+// A Fleet drawn anew, as a revision draws it, already holds the list: once the field
+// stands, Fleet takes in the pages it mounted with.
 const SearchFieldMount = Mount.make(
   "Fleet.SearchField",
   {},
   (field                  ) =>
     Effect.sync(() => {
       asSearchField(field);
-      return Component.noop;
+      return FleetMessage.PagesChanged();
     }),
 );
 

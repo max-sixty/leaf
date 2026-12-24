@@ -63,8 +63,7 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
     (tests/AGENTS.md, "Browser errors").
     """
     closes_to_stop_a_repeating_fault = {
-        "test_a_website_session_reference_survives_a_failed_first_read",
-        "test_a_malformed_first_state_keeps_interaction_unresolved",
+        "test_a_website_session_reference_survives_a_failed_read"
     }
     # What hands a test something the browser fixture will close: the fixtures built
     # on it, and `opened_tab`, whose tab is made readable and so reports into the

@@ -24,7 +24,7 @@ import { commandsAt, onThePage, pressesOf } from "./page-keys/touch-controls.js"
 import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
-import { CONNECTING, panelStatus } from "./page-status.js";
+import { panelStatus } from "./page-status.js";
 import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
@@ -212,7 +212,6 @@ export function createMenu() {
       status: {
         summary: summaryParts,
         explain: adds ? addsParts : [],
-        ready: panelStatus(get) !== CONNECTING,
       },
       empty: false,
       rows: seats.map(

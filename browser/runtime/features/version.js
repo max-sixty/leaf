@@ -453,8 +453,8 @@ const comparisonLoad = ({
  ) =>
   Atom.make((get) => {
     const base = get(selectedBaseAtom);
-    if (!base) return Effect.void;
     const drawn = get(pageSourceDrawn.atom);
+    if (!base || !drawn) return Effect.void;
     const failed = (report             ) =>
       Effect.sync(() => {
         compare(OFF);
@@ -1077,7 +1077,10 @@ export class Versions extends Context.Service                           ()(
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading
-        // `heldBy` names.
+        // `heldBy` names. The page's first answer, applied before the root draws, can name
+        // a newer revision than its document, as on Back to one the browser stored. An
+        // install changes a drawn page, so that revision waits for the root's first draw.
+        const undrawn = Atom.make((get) => get(pageSourceDrawn.atom) === null);
         const prepareActivation = Effect.fn(function* (state                ) {
           const target = state.active;
           if (
@@ -1087,6 +1090,10 @@ export class Versions extends Context.Service                           ()(
             target.revision <= runtime.currentRevision
           ) {
             registry.set(heldBy, null);
+            return null;
+          }
+          if (registry.get(undrawn)) {
+            registry.set(heldBy, undrawn);
             return null;
           }
           // An answer a newer one has overtaken is dropped at the commit, so it says

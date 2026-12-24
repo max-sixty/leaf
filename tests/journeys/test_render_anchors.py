@@ -1669,6 +1669,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    leaf("page", "state", page, "flow")
     flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(

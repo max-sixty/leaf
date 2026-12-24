@@ -369,7 +369,6 @@ UNREADY = {
     "answering": "the page stopped answering",
     "started": "the runtime never started",
     "upgraded": "the widget layer never finished upgrading",
-    "log": "the runtime never finished replaying the log",
     "state": "the runtime never applied the state the server held (reading {reading})",
     "presented": "the runtime never presented the page after applying its current state",
     "arrived": "work the page deferred past presentation never landed",

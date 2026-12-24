@@ -3868,9 +3868,21 @@ def test_a_field_named_as_its_forms_own_members_is_a_field(browser, serve):
     }
 
 
-def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
-    """Its settings still reach the preview, and Enter in its field doesn't leave the
-    page. A preset and the page's own reset button work as they do in one that asks."""
+def _tuned(page_dir, widget):
+    """The settings each `tune` of `widget` recorded, in log order. The user has made no
+    other gesture on the page, and none asks for the agent's attention."""
+    made = actions(page_dir)
+    assert {event["verb"] for event in made} <= {"tune"}
+    assert not any(event["attention"] for event in made)
+    return [event["detail"]["values"] for event in made if event["widget"] == widget]
+
+
+def test_a_form_with_no_submit_button_records_its_settings_and_asks_nothing(
+    browser, serve
+):
+    """The agent can read what the user set, and nothing waits on them. The settings reach
+    the preview, and Enter in a field doesn't leave the page. A preset and the page's own
+    reset button work as they do in one that asks."""
     source = PLAIN_PAGE
     for button in re.findall(r'<button type="submit".*?</button>', PLAIN_PAGE):
         source = source.replace(button, "")
@@ -3884,7 +3896,11 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert on_lists.on_lists(page)["onUser"] == []
     page.get_by_role("button", name="Big team").click()
     expect(page.locator("#total")).to_have_text("£72")
-    # Its settings outlast a reload, though the log holds none.
+    wait_for(
+        lambda: _tuned(serve.page_dir, "plan"),
+        lambda tunes: tunes == [{"seats": 9}],
+        failure="the preset was never recorded",
+    )
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#total")).to_have_text("£72")
@@ -3893,7 +3909,65 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     page.get_by_label("Email", exact=True).fill("ada@example.com")
     page.get_by_label("Email", exact=True).press("Enter")
     assert page.url == url
-    assert not actions(serve.page_dir)
+    wait_for(
+        lambda: _tuned(serve.page_dir, "plan")[-1],
+        lambda values: values == {"email": "ada@example.com"},
+        failure="the settings were never recorded",
+    )
+    assert on_lists.on_lists(page)["onUser"] == []
+
+
+def test_an_explorers_settings_show_on_the_users_other_device(browser, serve):
+    """What the user set on a laptop is what their phone opens on, and a change they make
+    there reaches the page still open on the laptop."""
+    url = live_url(serve(_ring_explorers("one", "user:1", 128)))
+    laptop = open_page(browser, url)
+    first = laptop.locator("#first")
+    first.get_by_label("Points").fill("64")
+    first.get_by_label("Hash").select_option("fnv")
+    wait_for(
+        lambda: _tuned(serve.page_dir, "first")[-1:],
+        lambda tunes: tunes == [{"points": 64, "hash": "fnv"}],
+        failure="the settings were never recorded",
+    )
+    phone = open_page(
+        browser,
+        url,
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    there = phone.locator("#first")
+    expect(there.get_by_label("Points")).to_have_value("64")
+    expect(there.get_by_label("Hash")).to_have_value("fnv")
+    there.get_by_role("checkbox", name="Replica").check()
+    expect(first.get_by_role("checkbox", name="Replica")).to_be_checked()
+    expect(first.get_by_label("Points")).to_have_value("64")
+
+
+def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
+    """⌘Z puts back the newest setting alone and says what it took back, and still puts
+    one back after a reload."""
+    page = open_page(browser, live_url(serve(_ring_explorers("one", "user:1", 128))))
+    says = page.locator(".lf-live")
+    first = page.locator("#first")
+    replica = first.get_by_role("checkbox", name="Replica")
+    skewed = first.get_by_role("radio", name="Skewed")
+    hash_field = first.get_by_label("Hash")
+    for change in (
+        replica.check,
+        skewed.check,
+        lambda: hash_field.select_option("fnv"),
+    ):
+        with sending(page, "a setting"):
+            change()
+    undo(page)
+    expect(says).to_contain_text("Undone: Changed the playground's settings")
+    expect(hash_field).to_have_value("md5")
+    expect(skewed).to_be_checked()
+    page.reload()
+    wait_until_ready(page)
+    undo(page)
+    expect(skewed).not_to_be_checked()
+    expect(replica).to_be_checked()
 
 
 def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
@@ -3958,10 +4032,9 @@ def _ring_explorers(script, key, points):
 def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve):
     """What a user sets in an explorer, by hand or with a preset, stands after a reload
     and after a revision that changes the page's script, which finds it there as it runs.
-    A control they left alone takes the revision's value, each explorer keeps its own
-    settings, and nothing is recorded or asked."""
+    A control they left alone takes the revision's value, each explorer keeps and records
+    its own settings, and nothing is asked."""
     page = open_page(browser, live_url(serve(_ring_explorers("one", "user:1", 128))))
-    before = len(events_model.read_events(serve.page_dir))
     first, second = page.locator("#first"), page.locator("#second")
     first.get_by_role("checkbox", name="Replica").check()
     first.get_by_role("radio", name="Skewed").check()
@@ -3995,16 +4068,19 @@ def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve)
     assert _field_values(second) == {**others, "key": "cart:7", "points": 16}
 
     round_trip(page)
-    after = events_model.read_events(serve.page_dir)[before:]
-    assert not [event for event in after if event.get("verb") in ("tune", "choose")]
+    changed = {name: value for name, value in settings.items() if name != "points"}
+    assert _tuned(serve.page_dir, "first")[-1] == changed
+    assert _tuned(serve.page_dir, "second")[-1] == {"key": "cart:7"}
     assert on_lists.on_lists(page)["onUser"] == []
 
 
-def test_a_second_form_keeps_what_the_user_set_and_records_none_of_it(browser, serve):
+def test_a_second_form_keeps_what_the_user_set_and_the_choice_leaves_it_out(
+    browser, serve
+):
     """In an explorer and beside a form that is sent, a form with no submit button and
     the preview it drives stand as the user left them after a reload and after a revision that changes
     the page's script. One they left alone takes the revision's value, Reset leaves them
-    all, and neither the settings nor the choice sent names one."""
+    all, and the settings recorded name them where the choice sent names none."""
 
     def cards(script, zoom):
         return leaf_page(
@@ -4065,17 +4141,17 @@ def test_a_second_form_keeps_what_the_user_set_and_records_none_of_it(browser, s
     stands("sender", "The sender", 50)
     with sending(page, "the card"):
         kinds["sender"].get_by_role("button", name="Use these settings").click()
-    recorded = [
-        (event["widget"], *event["detail"]["values"])
-        for event in events_model.read_events(serve.page_dir)
-        if event.get("verb") in ("tune", "choose")
-    ]
-    assert set(recorded) <= {("sender",), ("sender", "radius")}
-    assert recorded[-1] == ("sender", "radius")
+    made = actions(serve.page_dir)
+    assert made[-1]["verb"] == "choose"
+    assert made[-1]["detail"]["values"] == {"radius": 4}
+    settings = {event["widget"]: event["detail"]["values"] for event in made[:-1]}
+    seen = {"theme": "dark", "grid": True}
+    assert settings["sender"] == {**seen, "caption": "The sender"}
+    assert settings["explorer"] == {**seen, "caption": "The explorer", "radius": 8}
 
 
 def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, serve):
-    """The settings of a form that sends nothing stand after the page's script changes and
+    """The settings of a form with no submit button stand after the page's script changes and
     after the reload that follows, whether or not a field has an id."""
 
     def source(unit):
@@ -4123,7 +4199,8 @@ def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, ser
     kept()
     page.reload()
     kept()
-    assert not actions(serve.page_dir)
+    fares = {"riders": 3, "stops": 5, "night": True, "line": "Hill"}
+    assert _tuned(serve.page_dir, "fares")[-1] == fares
 
 
 @pytest.mark.parametrize("controls", ["top", "rail"])

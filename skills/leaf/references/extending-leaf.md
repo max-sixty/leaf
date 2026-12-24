@@ -289,6 +289,11 @@ Call a function here that takes `get` in a `UiAtom` that the component names und
 `reads`, as `lf-tally.ts` does, so that the widget redraws as what it read changes.
 Outside a component, pass `readAtom` from `widget-api.js` instead, which reads once.
 
+The first draw already holds the user's recorded answers, and `onChange` tells only of
+later changes. A widget that compares a change with what stood before takes its first
+reading through a message from a `Mount` on its root, since `init`'s Commands can run
+before the widget's `reads` are bound.
+
 - **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.

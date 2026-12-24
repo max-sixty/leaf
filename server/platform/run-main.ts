@@ -34,60 +34,59 @@ export class SignalExit extends Context.Service<
   }
 >()("leaf/server/platform/SignalExit") {}
 
-const overrides = new Map<TerminationSignal, number>();
-
-const signalExitLayer = Layer.succeed(
-  SignalExit,
-  SignalExit.of({
-    setExitCode: (signals, code) =>
-      Effect.sync(() => {
-        for (const signal of signals) {
-          overrides.set(signal, code);
-        }
-      }),
-  }),
-);
-
-const runner = Runtime.makeRunMain(({ fiber, teardown }) => {
-  let receivedSignal: TerminationSignal | undefined = undefined;
-  const listeners = new Map<TerminationSignal, () => void>();
-
-  const removeListeners = () => {
-    for (const [signal, listener] of listeners) {
-      process.removeListener(signal, listener);
-    }
-    listeners.clear();
-  };
-
-  fiber.addObserver((exit) => {
-    removeListeners();
-    teardown(exit, (code) => {
-      if (receivedSignal !== undefined) {
-        process.exit(overrides.get(receivedSignal) ?? signalExitCode(receivedSignal));
-      }
-      process.exit(code || undefined);
-    });
-  });
-
-  for (const signal of TERMINATION_SIGNALS) {
-    const onSignal = () => {
-      if (receivedSignal !== undefined) return;
-      receivedSignal = signal;
-      const exitCode = overrides.get(signal) ?? signalExitCode(signal);
-      fiber.interruptUnsafe(
-        fiber.id,
-        Context.make(Runtime.InterruptExitCode, exitCode),
-      );
-    };
-    listeners.set(signal, onSignal);
-    process.on(signal, onSignal);
-  }
-});
-
 export const runMain = <E, A>(
   effect: Effect.Effect<A, E, SignalExit>,
   options?: { readonly disableErrorReporting?: boolean | undefined },
 ): void => {
-  overrides.clear();
+  const overrides = new Map<TerminationSignal, number>();
+
+  const signalExitLayer = Layer.succeed(
+    SignalExit,
+    SignalExit.of({
+      setExitCode: (signals, code) =>
+        Effect.sync(() => {
+          for (const signal of signals) {
+            overrides.set(signal, code);
+          }
+        }),
+    }),
+  );
+
+  const runner = Runtime.makeRunMain(({ fiber, teardown }) => {
+    let receivedSignal: TerminationSignal | undefined = undefined;
+    const listeners = new Map<TerminationSignal, () => void>();
+
+    const removeListeners = () => {
+      for (const [signal, listener] of listeners) {
+        process.removeListener(signal, listener);
+      }
+      listeners.clear();
+    };
+
+    fiber.addObserver((exit) => {
+      removeListeners();
+      teardown(exit, (code) => {
+        if (receivedSignal !== undefined) {
+          process.exit(overrides.get(receivedSignal) ?? signalExitCode(receivedSignal));
+        }
+        process.exit(code || undefined);
+      });
+    });
+
+    for (const signal of TERMINATION_SIGNALS) {
+      const onSignal = () => {
+        if (receivedSignal !== undefined) return;
+        receivedSignal = signal;
+        const exitCode = overrides.get(signal) ?? signalExitCode(signal);
+        fiber.interruptUnsafe(
+          fiber.id,
+          Context.make(Runtime.InterruptExitCode, exitCode),
+        );
+      };
+      listeners.set(signal, onSignal);
+      process.on(signal, onSignal);
+    }
+  });
+
   runner(effect.pipe(Effect.provide(signalExitLayer)), options);
 };

@@ -72,27 +72,23 @@ async function expectQuestionsAnswered(page: Page, answered: string): Promise<vo
     .toBe(answered);
 }
 
-async function serveCommandHub(serve: ServeFixture, env: NodeJS.ProcessEnv) {
+async function serveCommandHub(serve: ServeFixture) {
   const served = await serve(COMMAND_HUB_HTML, {
     packages: COMMAND_HUB_PACKAGES,
     pageFilesDir: COMMAND_HUB_PAGE_DIR,
   });
   for (const [name, value] of Object.entries(COMMAND_HUB_DATA)) {
-    await runLeaf(
-      ["data", "set", served.pageDir, name, "--text", JSON.stringify(value)],
-      env,
-    );
+    await served.setData(name, value);
   }
   return served;
 }
 
 for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"]) {
   test(`command hub keeps an absorbed input fulfilled (${JSON.stringify(provided)})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
-    const served = await serveCommandHub(serve, isolatedSession.env);
+    const served = await serveCommandHub(serve);
     await openPage(page, served.baseUrl);
 
     const draft = page.locator("#ledger-cargo");
@@ -155,7 +151,7 @@ test("atlas send-and-pause is one thread fold across reply, resolution, and undo
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve, isolatedSession.env);
+  const served = await serveCommandHub(serve);
   await openPage(page, served.url);
 
   const goal = page.locator("#goal-parser");

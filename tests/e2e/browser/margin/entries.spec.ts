@@ -195,9 +195,9 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await test.step("refresh restates nothing on a status entry", async () => {
       await marginEntries.call("contributeStatus", page);
       await contributions.waitFor("drawn", page, [["target"]]);
-      const status = page.locator('.lf-margin-entry[data-lf-behavior="status"]');
-      await expect(status).toHaveAttribute("role", "status");
-      expect(await status.count()).toBeGreaterThanOrEqual(1);
+      await expect(
+        page.locator('.lf-margin-entry[data-lf-behavior="status"]'),
+      ).toHaveAttribute("role", "status");
       await marginsLaidOut(page);
       const refresh = await marginRefresh.call("refreshesRestateNothing", page, 5);
       expect(refresh.unchanged, JSON.stringify(refresh)).toEqual([]);

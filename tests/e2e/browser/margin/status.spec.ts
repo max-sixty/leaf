@@ -850,6 +850,7 @@ test("status hover trace uses a registered visual surface", async ({
         required: ["id"],
       },
       content: "empty",
+      verbatim: undefined,
       visual: { prefixes: ["out", "inn", "htm"] },
       example: '<lf-test-visual id="visual"></lf-test-visual>',
     },

@@ -42,9 +42,7 @@ export function addTestWidgetPackage(
       required: ["id"],
       additionalProperties: false,
     },
-    ...(options.declaration?.["shadow"] || options.declaration?.["content"] === "empty"
-      ? {}
-      : { verbatim: true }),
+    ...(options.declaration?.["shadow"] ? {} : { verbatim: true }),
     example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
     content: "markup",
     ...options.declaration,
@@ -535,10 +533,7 @@ export function createServeFixture(
       },
       appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
-        fs.appendFileSync(
-          path.join(pageDir, "events.jsonl"),
-          `${JSON.stringify(record)}\n`,
-        );
+        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(record));
         return { id: record.id };
       },
       nudge() {

@@ -2,22 +2,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
-import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import {
   allowClipboard,
   copiedText,
+  marginsLaidOut,
   openPage,
   resized,
   told,
 } from "../harness/waits.ts";
-
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const LINK = ".lf-chrome .lf-heading-link";
@@ -51,11 +45,6 @@ async function selectWords(page: Page, passage: string): Promise<void> {
     ] as const;
   });
   await locator.click({ clickCount: 3, position: { x, y } });
-}
-
-async function marginsLaidOut(page: Page): Promise<void> {
-  await layoutPasses.call("layOut", page);
-  await layoutPasses.waitFor("passesCounted", page, { timeout: SERVED_TIMEOUT_MS });
 }
 
 test("a heading copies the link to the section it opens", async ({ page, serve }) => {

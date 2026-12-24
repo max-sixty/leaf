@@ -152,7 +152,8 @@ STARTS_AT_ITS_RIGHT = """(node) => {
   range.setStart(words, 0);
   range.setEnd(words, 1);
   const { right } = range.getBoundingClientRect();
-  return Math.abs(node.getBoundingClientRect().right - right) < 2;
+  const inner = parseFloat(getComputedStyle(node).paddingRight);
+  return Math.abs(node.getBoundingClientRect().right - inner - right) < 2;
 }"""
 
 
@@ -201,3 +202,24 @@ def test_a_long_arabic_title_is_cut_at_its_end(request, serve, engine, width):
     plan.click()
     step = page.locator(".lf-fp-plan-title", has_text=LONG).first
     assert step.evaluate(STARTS_AT_ITS_RIGHT)
+
+
+@ENGINES
+def test_a_widget_s_line_starts_where_its_words_do(request, serve, engine):
+    """On a page that reads right to left, a line a widget draws starts at the right where
+    its words are Arabic, though they stand in an element inside the line."""
+    question = "أي زر أوضح: Cancel أم Close؟"
+    source = PAGES["rtl"][0].replace(
+        "</main>",
+        f'<lf-group id="asks"><h2>{question}</h2><lf-options id="pick">'
+        '<lf-option id="a" label="الأول"></lf-option>'
+        '<lf-option id="b" label="الثاني"></lf-option>'
+        '</lf-options></lf-group><lf-my-work id="mine"></lf-my-work></main>',
+    )
+    url = serve(source)
+    panel_comment(serve.page_dir, "لماذا؟", {"element": "pick"})
+    page = open_page(request.getfixturevalue(engine), url)
+    mine = page.locator("lf-my-work")
+    mine.locator("summary").click()
+    row = mine.locator(".lf-my-work-record", has_text=question)
+    assert row.evaluate(STARTS_AT_ITS_RIGHT)

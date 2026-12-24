@@ -6,12 +6,42 @@
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
 /* Each line Leaf draws reads in its own words' direction, whichever way the page reads.
- * A run inside a line (`.lf-phrasing`) reads with its line: isolated, it would leave the
- * line no letter to take a direction from. A message is read as a whole (`dir`), so its
- * lists and quotes turn round with its words. */
+ * A run inside a line reads with its line: isolated, it would leave the line no letter to
+ * take a direction from. A phrasing element with no class is taken for a run, and so is
+ * all of `.lf-phrasing`; one that a sheet makes a box needs a class. What states a `dir`
+ * is read as a whole, so a message's lists and quotes turn round with its words, and an
+ * editor reads its own lines. */
 @scope (.lf-chrome, [data-lf-gen], [data-lf-content="empty"]) to
-  (.lf-phrasing, [dir="auto"], [data-lf-authored], pre) {
-  :where(:not([dir])) {
+  (:scope [dir], .lf-phrasing, [data-lf-authored], [contenteditable], pre) {
+  :where(
+    :not(
+      [dir],
+      :is(
+        a,
+        abbr,
+        b,
+        cite,
+        code,
+        del,
+        em,
+        i,
+        ins,
+        kbd,
+        label,
+        mark,
+        q,
+        s,
+        small,
+        span,
+        strong,
+        sub,
+        sup,
+        time,
+        u,
+        var
+      ):not([class])
+    )
+  ) {
     unicode-bidi: plaintext;
   }
 }

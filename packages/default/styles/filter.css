@@ -314,6 +314,9 @@ lf-filter {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
+.lf-filter-results > [role="status"] {
+  unicode-bidi: plaintext;
+}
 /* A collapsed row leaves its columns the widths they had, and `until-found` lets a link
    bring it back. */
 :is(tr, tbody)[data-lf-filter-hidden][hidden="until-found"] {

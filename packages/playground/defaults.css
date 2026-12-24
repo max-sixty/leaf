@@ -512,13 +512,19 @@ form:has([data-lf-playground-aimed-at]) {
   anchor-name: --lf-playground-form;
 }
 lf-playground[controls] > .lf-playground-pictures {
-  --wide: min(var(--lf-playground-pictures) * 17rem, 100dvw - 2 * var(--lf-sp-2));
+  --lf-playground-wide: min(
+    var(--lf-playground-pictures) * 17rem,
+    100dvw - 2 * var(--lf-sp-2)
+  );
   position: fixed;
   position-anchor: --lf-playground-form;
   inset: anchor(--lf-playground-form bottom) auto auto
-    min(anchor(--lf-playground-setting left), 100dvw - var(--wide) - var(--lf-sp-2));
+    min(
+      anchor(--lf-playground-setting left),
+      100dvw - var(--lf-playground-wide) - var(--lf-sp-2)
+    );
   position-try-fallbacks: flip-block;
-  inline-size: var(--wide);
+  inline-size: var(--lf-playground-wide);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -570,12 +576,18 @@ lf-playground[controls] > .lf-playground-pictures {
   overflow: clip;
   border-radius: var(--lf-r);
   background: var(--lf-paper);
-  outline: 1px solid var(--lf-border);
 
-  [data-lf-pointed] > & {
-    outline: 2px dashed var(--lf-accent);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--lf-border);
+    border-radius: inherit;
   }
-  [data-lf-playground-stands] > & {
-    outline: 2px solid var(--lf-accent);
+  [data-lf-pointed] > &::after {
+    border: 2px dashed var(--lf-accent);
+  }
+  [data-lf-playground-stands] > &::after {
+    border: 2px solid var(--lf-accent);
   }
 }

@@ -642,7 +642,8 @@
       }
 
       function draw() {
-        const { inks, print: how } = Object.fromEntries(new FormData(form));
+        const inks = form.elements.inks.value;
+        const how = form.elements.print.value;
         print.clearRect(0, 0, width, height);
         print.globalCompositeOperation = "multiply";
         for (const [at, ink] of INKS[inks].entries())

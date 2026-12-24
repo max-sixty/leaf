@@ -66,10 +66,8 @@ const makeUnitLayer = (env: Record<string, string | undefined>) => {
 };
 
 const writeShapedRecord = (
-  record: {
-    readonly format: string;
-    file(basePath: string, pathService: Path.Path): string;
-  },
+  record: { file(basePath: string, pathService: Path.Path): string },
+  format: string,
   basePath: string,
   value: Record<string, unknown>,
 ) =>
@@ -78,10 +76,7 @@ const writeShapedRecord = (
     const pathService = yield* Path.Path;
     const target = record.file(basePath, pathService);
     yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-    yield* fs.writeFileString(
-      target,
-      `${JSON.stringify({ format: record.format, ...value })}\n`,
-    );
+    yield* fs.writeFileString(target, `${JSON.stringify({ format, ...value })}\n`);
   });
 
 const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = {
@@ -320,6 +315,7 @@ describe("commands/page-list", () => {
           );
           yield* writeShapedRecord(
             SERVICE,
+            "leaf-service/15",
             pathService.join(persistent, SERVICE_FILE),
             {
               host: "127.0.0.1",
@@ -356,7 +352,9 @@ describe("commands/page-list", () => {
           assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
 
           // Now provide access@13.json as a running server would.
-          yield* writeShapedRecord(ACCESS, home.accessPath, { token });
+          yield* writeShapedRecord(ACCESS, "leaf-access/13", home.accessPath, {
+            token,
+          });
 
           // 2. Freshly bound server holding SERVER_LOCK with no page listing yet -> restarting=true.
           const fresh = yield* canonicalPath(pathService.join(dir, "fresh"));
@@ -366,16 +364,21 @@ describe("commands/page-list", () => {
             1,
             "<html><head><title>Fresh Page</title></head></html>",
           );
-          yield* writeShapedRecord(SERVICE, pathService.join(fresh, SERVICE_FILE), {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            port: 59102,
-            enabled: true,
-            lifetime: "session",
-            runtime: {},
-            server_id: "srv-fresh",
-          });
-          yield* writeShapedRecord(CLAIM, home.claimPath(fresh), {
+          yield* writeShapedRecord(
+            SERVICE,
+            "leaf-service/15",
+            pathService.join(fresh, SERVICE_FILE),
+            {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 59102,
+              enabled: true,
+              lifetime: "session",
+              runtime: {},
+              server_id: "srv-fresh",
+            },
+          );
+          yield* writeShapedRecord(CLAIM, "leaf-claim/68", home.claimPath(fresh), {
             page: fresh,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s-fresh",
@@ -390,7 +393,7 @@ describe("commands/page-list", () => {
           //    session_alive falls back to listing.presence !== "gone".
           const otherLeaf = yield* canonicalPath(pathService.join(dir, "other-leaf"));
           yield* fs.makeDirectory(otherLeaf);
-          yield* writeShapedRecord(CLAIM, home.claimPath(otherLeaf), {
+          yield* writeShapedRecord(CLAIM, "leaf-claim/68", home.claimPath(otherLeaf), {
             page: otherLeaf,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s-other-leaf",
@@ -761,6 +764,7 @@ describe("commands/page-list", () => {
 
             yield* writeShapedRecord(
               SESSION,
+              "leaf-session/69",
               home.sessionFile("diff-codex-1", SESSION_SUFFIX),
               {
                 id: "diff-codex-1",
@@ -775,16 +779,21 @@ describe("commands/page-list", () => {
                 owner: { pid: process.pid },
               },
             );
-            yield* writeShapedRecord(CLAIM, home.claimPath(codexPage), {
-              page: codexPage,
-              ts: "2026-12-24T00:00:00+00:00",
-              id: "diff-codex-1",
-              generation: "gen-cx",
-              acquisition: "acq-cx",
-              harness: "codex",
-              agent: "Codex",
-              cwd: "/work/codex",
-            });
+            yield* writeShapedRecord(
+              CLAIM,
+              "leaf-claim/68",
+              home.claimPath(codexPage),
+              {
+                page: codexPage,
+                ts: "2026-12-24T00:00:00+00:00",
+                id: "diff-codex-1",
+                generation: "gen-cx",
+                acquisition: "acq-cx",
+                harness: "codex",
+                agent: "Codex",
+                cwd: "/work/codex",
+              },
+            );
           }).pipe(Effect.provide(makeUnitLayer(baseEnv)));
 
           // 4. Compare Python `bin/leaf page list` vs real `bun server/main.ts page list`!

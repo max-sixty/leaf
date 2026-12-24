@@ -59,8 +59,6 @@ export const holdMode = Effect.fn("stateHome.holdMode")(function* (
 });
 
 export interface StateHomeService {
-  readonly root: string;
-  readonly canonicalRoot: string;
   readonly claimsHome: string;
   readonly claimsLockPath: string;
   readonly pageListingsDir: string;
@@ -110,8 +108,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const sessionsDir = pathService.join(root, "sessions");
 
       return StateHome.of({
-        root,
-        canonicalRoot,
         claimsHome,
         claimsLockPath,
         pageListingsDir,

@@ -12,7 +12,6 @@ import { StateHome } from "../storage/state-home";
 export const SESSION_SUFFIX = "lifecycle";
 
 const SessionRecordSchema = Schema.Struct({
-  id: Schema.String,
   generation: Schema.String,
   ended: Schema.NullOr(Schema.String),
   owner: Schema.Record(Schema.String, Schema.Unknown),

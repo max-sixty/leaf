@@ -67,11 +67,13 @@ describe("storage/state-home and storage/records", () => {
         );
         const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
 
+        const expectedRoot = pathService.join(root, "leaf");
+
         yield* Effect.gen(function* () {
           const home = yield* StateHome;
-          assert.strictEqual(home.root, pathService.join(root, "leaf"));
-          const info = yield* fs.stat(home.root);
+          const info = yield* fs.stat(expectedRoot);
           assert.strictEqual(info.mode & 0o7777, 0o700);
+          const expectedCanonical = yield* canonicalPath(expectedRoot);
 
           const pageDir = pathService.join(root, "my-page");
           yield* fs.makeDirectory(pageDir);
@@ -86,11 +88,11 @@ describe("storage/state-home and storage/records", () => {
 
           assert.strictEqual(
             home.sessionFile("sess-1", "lifecycle"),
-            pathService.join(home.root, "sessions", `${sKey}.lifecycle`),
+            pathService.join(expectedRoot, "sessions", `${sKey}.lifecycle`),
           );
           assert.strictEqual(
             home.claimsHome,
-            pathService.join(home.canonicalRoot, "claims"),
+            pathService.join(expectedCanonical, "claims"),
           );
           assert.strictEqual(
             home.claimPath(canonical),
@@ -102,19 +104,19 @@ describe("storage/state-home and storage/records", () => {
           );
           assert.strictEqual(
             home.claimsLockPath,
-            pathService.join(home.canonicalRoot, "claims.lock"),
+            pathService.join(expectedCanonical, "claims.lock"),
           );
           assert.strictEqual(
             home.pageListingPath(canonical),
-            pathService.join(home.root, "page-listings", `${key}.json`),
+            pathService.join(expectedRoot, "page-listings", `${key}.json`),
           );
 
           // Loosening permissions is repaired when a fresh StateHome layer initializes.
-          yield* fs.chmod(home.root, 0o755);
+          yield* fs.chmod(expectedRoot, 0o755);
         }).pipe(Effect.provide(stateLayer));
 
-        yield* StateHome.use((home) =>
-          fs.stat(home.root).pipe(
+        yield* StateHome.use(() =>
+          fs.stat(expectedRoot).pipe(
             Effect.map((repaired) => {
               assert.strictEqual(repaired.mode & 0o7777, 0o700);
             }),

@@ -25,12 +25,10 @@ export const SERVICE_FILE = "service.json";
 
 const ClaimRecordSchema = Schema.Struct({
   page: Schema.String,
-  ts: Schema.String,
   id: Schema.String,
   generation: Schema.String,
   acquisition: Schema.String,
   harness: Schema.String,
-  agent: Schema.String,
   cwd: Schema.String,
 });
 

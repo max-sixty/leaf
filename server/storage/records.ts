@@ -132,7 +132,7 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
     return matches;
   });
 
-  return { kind, since, format, file, read, remove, glob };
+  return { file, read, remove, glob };
 };
 
 /**

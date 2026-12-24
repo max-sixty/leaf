@@ -17,13 +17,11 @@ import {
   pageUrl,
   readHostKey,
   resolvedClaims,
-  SERVICE,
 } from "./claims";
 import { ANTIGRAVITY_ENDPOINT, HarnessReaders, uncountedName } from "./harnesses";
 import { SESSION, SESSION_SUFFIX, sessionRecord, type SessionRecord } from "./sessions";
 
 const makeSession = (overrides: Partial<SessionRecord> = {}): SessionRecord => ({
-  id: "s1",
   generation: "gen-1",
   ended: null,
   owner: { pid: process.pid },
@@ -31,10 +29,8 @@ const makeSession = (overrides: Partial<SessionRecord> = {}): SessionRecord => (
 });
 
 const writeShapedRecord = (
-  record: {
-    readonly format: string;
-    file(basePath: string, pathService: Path.Path): string;
-  },
+  record: { file(basePath: string, pathService: Path.Path): string },
+  format: string,
   basePath: string,
   value: Record<string, unknown>,
 ) =>
@@ -43,10 +39,7 @@ const writeShapedRecord = (
     const pathService = yield* Path.Path;
     const target = record.file(basePath, pathService);
     yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-    yield* fs.writeFileString(
-      target,
-      `${JSON.stringify({ format: record.format, ...value })}\n`,
-    );
+    yield* fs.writeFileString(target, `${JSON.stringify({ format, ...value })}\n`);
   });
 
 const mockHttpLayer = (
@@ -230,42 +223,33 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
 
           // Claude desktop app owner (including partial/malformed JSON safety)
           assert.isTrue(
-            yield* readers.ownerLives(
-              { id: "s-app", app: appFile },
-              makeSession({ id: "s-app" }),
-            ),
+            yield* readers.ownerLives({ id: "s-app", app: appFile }, makeSession()),
           );
           assert.isFalse(
             yield* readers.ownerLives(
               { id: "s-app", app: archivedAppFile },
-              makeSession({ id: "s-app" }),
+              makeSession(),
             ),
           );
           assert.isFalse(
             yield* readers.ownerLives(
               { id: "s-app", app: partialAppFile },
-              makeSession({ id: "s-app" }),
+              makeSession(),
             ),
           );
           assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "other", app: appFile },
-              makeSession({ id: "other" }),
-            ),
+            yield* readers.ownerLives({ id: "other", app: appFile }, makeSession()),
           );
 
           // Desktop Codex chat owner
           assert.isTrue(
             yield* readers.ownerLives(
               { id: "s-chat", chat: true },
-              makeSession({ id: "s-chat", transcript_path: chatFile }),
+              makeSession({ transcript_path: chatFile }),
             ),
           );
           assert.isFalse(
-            yield* readers.ownerLives(
-              { id: "s-chat", chat: true },
-              makeSession({ id: "s-chat" }),
-            ),
+            yield* readers.ownerLives({ id: "s-chat", chat: true }, makeSession()),
           );
 
           // Antigravity owner across live, archived, deleted, CLI 404, and stalled response body.
@@ -278,6 +262,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           ]) {
             yield* writeShapedRecord(
               ANTIGRAVITY_ENDPOINT,
+              "leaf-antigravity/66",
               home.sessionFile(sid, "antigravity"),
               { address: "127.0.0.1:58802", token: "secret-tok", pid: process.pid },
             );
@@ -285,32 +270,32 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           assert.isTrue(
             yield* readers.ownerLives(
               { id: "agy-live", antigravity: process.pid },
-              makeSession({ id: "agy-live" }),
+              makeSession(),
             ),
           );
           assert.isFalse(
             yield* readers.ownerLives(
               { id: "agy-archived", antigravity: process.pid },
-              makeSession({ id: "agy-archived" }),
+              makeSession(),
             ),
           );
           assert.isFalse(
             yield* readers.ownerLives(
               { id: "agy-deleted", antigravity: process.pid },
-              makeSession({ id: "agy-deleted" }),
+              makeSession(),
             ),
           );
           assert.isTrue(
             yield* readers.ownerLives(
               { id: "agy-cli", antigravity: process.pid },
-              makeSession({ id: "agy-cli" }),
+              makeSession(),
             ),
           );
           // Stalled body after 200 headers must time out cleanly at 1.5s (treating session live).
           assert.isTrue(
             yield* readers.ownerLives(
               { id: "agy-stalled-body", antigravity: process.pid },
-              makeSession({ id: "agy-stalled-body" }),
+              makeSession(),
             ),
           );
 
@@ -422,6 +407,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           for (const sid of ["agy-title", "agy-summary", "agy-cli"]) {
             yield* writeShapedRecord(
               ANTIGRAVITY_ENDPOINT,
+              "leaf-antigravity/66",
               home.sessionFile(sid, "antigravity"),
               {
                 address: "127.0.0.1:58802",
@@ -443,7 +429,6 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             yield* readers.sessionName(
               { harness: "claude-code", id: "cc-job", generation: "gen-job" },
               makeSession({
-                id: "cc-job",
                 generation: "gen-job",
                 owner: { job: jobDir },
               }),
@@ -528,22 +513,27 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
 
           // Write SESSION with malformed unread fields (`turn_opened: 12345`) +
           // CLAIM with malformed unread `wake.state`: neither may fail decoding.
-          yield* writeShapedRecord(SESSION, home.sessionFile("s1", SESSION_SUFFIX), {
-            id: "s1",
-            generation: "g-live",
-            ended: null,
-            turn: "t1",
-            turn_opened: 12345,
-            turn_closed: null,
-            began: "2026-12-24T00:00:00+00:00",
-            revision: 1,
-            provider: false,
-            owner: { pid: process.pid },
-          });
+          yield* writeShapedRecord(
+            SESSION,
+            "leaf-session/69",
+            home.sessionFile("s1", SESSION_SUFFIX),
+            {
+              id: "s1",
+              generation: "g-live",
+              ended: null,
+              turn: "t1",
+              turn_opened: 12345,
+              turn_closed: null,
+              began: "2026-12-24T00:00:00+00:00",
+              revision: 1,
+              provider: false,
+              owner: { pid: process.pid },
+            },
+          );
 
           const liveClaimPath = home.claimPath(livePage);
           const goneClaimPath = home.claimPath(gonePage);
-          yield* writeShapedRecord(CLAIM, liveClaimPath, {
+          yield* writeShapedRecord(CLAIM, "leaf-claim/68", liveClaimPath, {
             page: livePage,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s1",
@@ -554,7 +544,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             cwd: "/work",
             wake: { state: "bogus-future-wake-state", attempts: "not-an-int" },
           });
-          yield* writeShapedRecord(CLAIM, goneClaimPath, {
+          yield* writeShapedRecord(CLAIM, "leaf-claim/68", goneClaimPath, {
             page: gonePage,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s-gone",
@@ -597,7 +587,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           // readHostKey returns undefined without minting access@13.json, then reads it once present.
           assert.isUndefined(yield* readHostKey());
           assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
-          yield* writeShapedRecord(ACCESS, home.accessPath, {
+          yield* writeShapedRecord(ACCESS, "leaf-access/13", home.accessPath, {
             token: "test-token-123",
           });
           assert.strictEqual(yield* readHostKey(), "test-token-123");
@@ -608,7 +598,6 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             pageUrl(livePage, "127.0.0.1", 8080, "test-token-123"),
             `http://127.0.0.1:8080${pageRoot(livePage, "test-token-123")}/?t=test-token-123`,
           );
-          assert.strictEqual(SERVICE.since, 15);
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir })));
 
         // Unreadable claims/ directory recovers cleanly to [] instead of failing.
@@ -626,8 +615,6 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
         const mockState = Layer.succeed(
           StateHome,
           StateHome.of({
-            root: "/state/leaf",
-            canonicalRoot: "/state/leaf",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",

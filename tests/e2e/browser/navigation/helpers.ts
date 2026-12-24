@@ -1,17 +1,41 @@
 /** Shared fixtures, event builders, and probes for `tests/e2e/browser/navigation/`. */
+import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
 import type { Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
+import { openPanelThread } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
-import { rendered, scrollSettled } from "../../harness/waits.ts";
+import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { evaluateProbe, rendered, scrollSettled } from "../../harness/waits.ts";
 
 export const PANEL = ".lf-floating-panel";
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
+
+export const KEPT_IN_VIEW = `<style>
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+main > header { grid-column: 1 / -1; }
+@media screen and (width >= 50rem) {
+  main { grid-template-columns: minmax(0, 1fr) 18rem; }
+  main > aside { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; }
+}
+</style>`;
+
+export const WT_MERGE_HTML = fs.readFileSync(
+  path.join(REPO_ROOT, "examples", "wt-merge.html"),
+  "utf8",
+);
+export const WT_MERGE_OPTIONS = {
+  packages: JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
+  ) as readonly string[],
+  reading: false,
+  pageFilesDir: path.join(REPO_ROOT, "examples", "wt-merge.page"),
+} as const;
 
 export const READING_REGIONS_PAGE = leafPage(
   "reading region navigation",
@@ -116,15 +140,16 @@ export async function expectKeyFaces(
 /** Render the known edge, finish finite motion, then render its ending. */
 export async function pageAtRest(page: Page): Promise<void> {
   await rendered(page);
-  const settled = await page.waitForFunction(
-    () =>
-      globalThis.__leafRenderDriver.load("/probes/index.js") &&
-      Boolean(globalThis.__leafRenderDriver.call({ name: "pageSettled", args: [] })),
-    undefined,
-    { polling: PROBE_POLL_MS },
-  );
-  await settled.dispose();
+  await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
   await rendered(page);
+}
+
+export async function goToPassage(page: Page, threadId: string): Promise<void> {
+  await openPanelThread(page, threadId);
+  await page
+    .locator(".lf-fp-head")
+    .getByRole("button", { name: "Show on page" })
+    .click();
 }
 
 /** Wheel the document until `target`'s top edge lands within 2px of `goal` and settles. */

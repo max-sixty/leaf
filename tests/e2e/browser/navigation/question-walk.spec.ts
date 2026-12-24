@@ -39,6 +39,7 @@ import { expectQuestionsAnswered, suggestionControl } from "../projection/helper
 import {
   expectKeyFaces,
   expectWalkPosition,
+  KEPT_IN_VIEW,
   solidPng,
   userComment,
   walkPosition,
@@ -61,17 +62,6 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
 const workItems = inPage<typeof WorkItems>("tests/in_page/work_items.js");
-
-const KEPT_IN_VIEW = `<style>
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem;
-  align-items: start; }
-main > header { grid-column: 1 / -1; }
-@media screen and (width >= 50rem) {
-  main { grid-template-columns: minmax(0, 1fr) 18rem; }
-  main > aside { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem);
-    overflow: auto; }
-}
-</style>`;
 
 const STICKY_TRACK_BODY = Array.from(
   { length: 120 },
@@ -247,7 +237,6 @@ interface QuestionWalkWindow extends Window {
   questionTabCues?: number[];
   questionFrame?: number;
   questionTabObserver?: MutationObserver;
-  lfWrites?: unknown;
   afterPress?: [string, number];
 }
 

@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
-import { openPanelThread, openThreads, writeField } from "../../harness/actions.ts";
+import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
@@ -34,9 +34,12 @@ import {
 import {
   anchoredComment,
   commentNote,
+  goToPassage,
   pageAtRest,
   READING_REGIONS_PAGE,
   wheelTo,
+  WT_MERGE_HTML,
+  WT_MERGE_OPTIONS,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -50,15 +53,6 @@ const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
 interface PaneWindow extends Window {
   lineShown?: boolean;
 }
-
-const WT_MERGE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "wt-merge.html"),
-  "utf8",
-);
-const WT_MERGE_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
-) as readonly string[];
-const WT_MERGE_PAGE_DIR = path.join(REPO_ROOT, "examples", "wt-merge.page");
 
 const FIXTURE_PAGES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
 const REVIEW_QUEUE_HTML = fs.readFileSync(
@@ -233,14 +227,6 @@ async function cutShort(page: Page): Promise<number> {
   await rendered(page);
   expect(await leftStartBelow(page)).toBeLessThan(read - 40);
   return read;
-}
-
-async function goToPassage(page: Page, threadId: string): Promise<void> {
-  await openPanelThread(page, threadId);
-  await page
-    .locator(".lf-fp-head")
-    .getByRole("button", { name: "Show on page" })
-    .click();
 }
 
 test("reading keys chain at a document bound but stop at a task boundary", async ({
@@ -966,11 +952,7 @@ test("a passage read in a flowing pane returns after the panes scroll alone", as
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, {
-    packages: WT_MERGE_PACKAGES,
-    reading: false,
-    pageFilesDir: WT_MERGE_PAGE_DIR,
-  });
+  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
   await openPage(page, served.url);
   await resized(page, 390, 800);
   await rendered(page);

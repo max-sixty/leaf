@@ -2779,7 +2779,10 @@ const Fleet = Html.component({
                             (press) =>
                               press
                                 .attr("disabled", exhibit ? "" : undefined)
-                                .on("click", FleetMessage.StepPage({ delta: -1, enter: true })),
+                                .on(
+                                  "click",
+                                  FleetMessage.StepPage({ delta: -1, enter: true }),
+                                ),
                           ),
                           actionPress(
                             h,
@@ -2790,7 +2793,10 @@ const Fleet = Html.component({
                             (press) =>
                               press
                                 .attr("disabled", exhibit ? "" : undefined)
-                                .on("click", FleetMessage.StepPage({ delta: 1, enter: true })),
+                                .on(
+                                  "click",
+                                  FleetMessage.StepPage({ delta: 1, enter: true }),
+                                ),
                           ),
                         )
                       : null,

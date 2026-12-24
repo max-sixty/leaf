@@ -2170,7 +2170,7 @@ test(
       await field.tap();
       return reading.evaluate(({ seen }) => seen);
     };
-    const middle = await page.evaluate(() => (screen.height * 0.44) / 2);
+    const middle = await page.evaluate(() => Math.floor(screen.height * 0.44) / 2);
     const panel = page
       .locator(".lf-floating-panel leaf-text")
       .filter({ visible: true });

@@ -72,7 +72,7 @@ export function watchOnScreenKeyboard() {
  * the error. */
 export function holdPage(field             , editable             ) {
   if (!MAC || !coarsePointer.matches || !stuckBox(field)) return;
-  const middle = Math.min(windowHeight(), window.screen.height * 0.44) / 2;
+  const middle = Math.min(windowHeight(), Math.floor(window.screen.height * 0.44)) / 2;
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();
   const flat = Math.min(1, middle / box.height);

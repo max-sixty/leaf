@@ -449,3 +449,12 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   --lf-top-start: calc(-1 * var(--lf-pane-inset));
   --lf-block-frame: 1;
 }
+
+/* Focused decision slice (`?focus=<target>`, `features/focus-mode.ts`): hides
+ * non-ancestor siblings without mutating authored DOM or scripts. */
+[data-lf-focus-hidden] {
+  display: none !important;
+}
+:root[data-lf-focus]:not([data-lf-focus-expanded]) [data-lf-focus-slice] {
+  margin-block-start: 0;
+}

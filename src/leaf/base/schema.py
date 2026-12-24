@@ -646,6 +646,10 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # names with the endpoints under it.
 SESSION_ROUTE_DIRS = (MEDIA_DIR, REVISIONS_DIR, "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
+PAGE_RESOURCE = re.compile(
+    rf"^/(?:{'|'.join(PAGE_ROUTE_DIRS)})(?:/|$)"
+    rf"|^/(?:{'|'.join(map(re.escape, LAYER_TOP_FILES))})$"
+)
 CONTENT_TYPES = {
     ".js": "application/javascript",
     ".mjs": "application/javascript",

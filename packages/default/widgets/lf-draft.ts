@@ -88,6 +88,7 @@ import {
   markdownSource,
   RecordAction,
   type SourceElement,
+  type SourceNode,
   WidgetOutput,
   widgetProps,
   type WidgetState,
@@ -144,7 +145,16 @@ const canTouchTap = (event: MouseEvent) =>
   plainPress(event);
 
 const DraftProps = Schema.Struct(widgetProps);
+const DrawnWords = Schema.Struct({
+  saved: Schema.String,
+  nodes: Schema.declare((value): value is readonly SourceNode[] =>
+    Array.isArray(value),
+  ),
+});
 const DraftModel = Schema.Struct({
+  // The saved Markdown and its reading as Source, continued from the one before, so a
+  // change to the words keeps the blocks it leaves (`markdownSource`).
+  drawn: DrawnWords,
   // The editor stands while the draft edits; `text` holds the words the Model owns
   // while it stands.
   editing: Schema.Boolean,
@@ -205,6 +215,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   HeldModifier: { held: Schema.Boolean },
   // A press on the draft's frame while it edits, which keeps the user in the editor.
   PressedFrame: {},
+  // The draft's saved words are others than it drew.
+  ChangedWords: {},
   // Leaving the draft while it edits: a press away from it, or Escape where the user
   // typed nothing.
   PressedAway: {},
@@ -303,20 +315,25 @@ const TextField = Html.customElement({
   properties: { value: Schema.String, readOnly: Schema.Boolean },
 });
 
-// The saved Markdown, drawn as the page draws a Markdown body, and built again only
-// when the words change (`h.lazy`), so the draft's other redraws leave it alone. Its
 // Source's keys start from the draft's id, so a code block's Copy finds this draft's
 // block and no other draft's (readings/block-anchors.js, `blockAnchor`).
-const drawBody = (h: Html.H<DraftMsg>, saved: string, id: string) =>
+const drawnWords = (
+  saved: string,
+  from: string | readonly SourceNode[],
+): typeof DrawnWords.Type => ({
+  saved,
+  nodes: markdownSource(markdownBodyFragment(saved, pageLinks), from),
+});
+// The saved Markdown, drawn as the page draws a Markdown body, and built again only
+// when the words change (`h.lazy`), so the draft's other redraws leave it alone.
+const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type) =>
   h.div
     .key("body")
     .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .children(
-      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), `md:${id}`)),
-    );
+    .children(drawSource(h, nodes));
 
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
@@ -1017,6 +1034,7 @@ export const Draft = Html.component({
         ? (draft(id, "edit").read()?.text ?? null)
         : null;
     return {
+      drawn: drawnWords(readingOf($.props.state).saved, `md:${id}`),
       editing: pending !== null,
       text: pending,
       wrote: null,
@@ -1031,7 +1049,15 @@ export const Draft = Html.component({
       fold: null,
     };
   },
+  onPropsChange: (props, previous) =>
+    readingOf(props.state).saved === readingOf(previous.state).saved
+      ? undefined
+      : DraftMessage.ChangedWords(),
   update: {
+    ChangedWords: ($) =>
+      $.evolve({
+        drawn: drawnWords(readingOf($.props.state).saved, $.model.drawn.nodes),
+      }),
     PressedTool: ($, { tool, pointer = false }) => {
       const { saved, available } = readingOf($.props.state);
       if (!live(tool, $.model, available)) return $;
@@ -1129,7 +1155,7 @@ export const Draft = Html.component({
     props.exhibit ? [] : draftSubscriptions(model, props.id ?? ""),
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
-    const body = h.lazy(drawBody, saved, h.props.id ?? "");
+    const body = h.lazy(drawBody, model.drawn);
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.

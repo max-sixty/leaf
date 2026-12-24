@@ -2428,6 +2428,22 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
     assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
 
 
+def test_a_change_to_one_paragraph_keeps_the_others(browser, serve):
+    """The agent adds emphasis to a draft's second paragraph. Each paragraph below it
+    stays the element the user was reading, so its pictures and focus stay too."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    words = page.locator("#email .lf-draft-body p")
+    below = [words.nth(at).element_handle() for at in range(2, 5)]
+    said = [paragraph.inner_text() for paragraph in below]
+    revised = PRICE_EMAIL.replace("1 February", "**1 February**")
+    stamp_page(serve.page_dir, email_page(revised), "Date in bold")
+    wait_for_revision(page, 2)
+    expect(words.locator("strong")).to_have_text("1 February")
+    assert [
+        paragraph.evaluate("p => p.isConnected && p.innerText") for paragraph in below
+    ] == said
+
+
 def test_a_save_tints_the_paragraphs_a_version_changed(browser, serve):
     """While the user adds to a draft's last line, a version changes a date above it. Once
     they save, the paragraph with the date takes the tint a version's changes take, and

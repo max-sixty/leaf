@@ -16,6 +16,7 @@ from render_harness import (
     SHOW_AS,
     TOKEN,
     draft_control,
+    expect_error_waits_in_menu,
     expect_panel_says,
     heard_draft,
     heard_draft_settled,
@@ -622,6 +623,32 @@ def test_a_pick_left_as_the_page_closes_is_named(serve, user):
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “North”")
     assert acts(serve) == []
+
+
+def test_a_pick_left_with_a_comment_is_named(serve, user):
+    """The page's comment comes back in the panel's field, over the words that would name
+    the pick left with it, so the Leaf icon's dot leads to them until the comment is
+    sent, and the field says them then."""
+    url = serve(TRIP_PAGE)
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "north")
+        write(page_comment(page), FIRST)
+        page.keyboard.press(SEND)
+        unanswered(page)
+
+    left_behind(user, serve, "North")
+    page = open_page(None, url, context=user)
+    box = page_comment(page)
+    expect(box).to_have_js_property("value", FIRST)
+    expect_error_waits_in_menu(page, "Not sent: Chose “North”")
+    page_comment(page)
+    with sending(page, "the comment"):
+        page.keyboard.press(SEND)
+    assert comments(serve) == [FIRST]
+    expect_panel_says(page, "Not sent: Chose “North”")
+    pick(page, "north")
+    expect_panel_says(page, "Not sent", says=False)
 
 
 def test_a_change_made_meanwhile_leaves_what_was_not_sent_named(serve, user):

@@ -8,7 +8,7 @@ import type * as WidgetsContents from "../../../in_page/widgets_contents.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
 import {
   contentFrameOf,
   holdRoutes,
@@ -140,9 +140,8 @@ print(json.dumps({"html": html, "media": media}))
 `;
 
 function composeDocsPage(docFile: string) {
-  const python = path.join(REPO_ROOT, ".venv", "bin", "python");
   const { html, media } = JSON.parse(
-    execFileSync(python, ["-P", "-c", COMPOSE_DOCS_PY, docFile], {
+    execFileSync(VENV_PYTHON, ["-P", "-c", COMPOSE_DOCS_PY, docFile], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,

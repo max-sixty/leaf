@@ -7,6 +7,7 @@ import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   evaluateProbe,
+  holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
@@ -1035,10 +1036,13 @@ test("an optimistic decision stays plain while delivery waits", async ({
   const accept = marginBtn(page, "sug-refill", "accept");
   const resting = await boxOf(accept);
 
-  await holdRoutes(page, "**/api/event", async (held) => {
-    await Promise.all([held, accept.click()]);
+  const held = await holdMatching(page, () => true);
+  try {
+    await accept.click();
+    await expect.poll(() => held.pending).toBeGreaterThan(0);
     await expect(accept).toHaveCount(0);
     await expect(marginBtn(page, "sug-refill", "reject")).toHaveCount(0);
+    expect(held.pending).toBe(1);
     const sug = page.locator("#sug-refill");
     await expect(sug.locator("lf-old")).toBeHidden();
     await expect(sug.locator("lf-new")).toBeVisible();
@@ -1048,7 +1052,9 @@ test("an optimistic decision stays plain while delivery waits", async ({
     expect(await boxOf(pendingUndo)).toEqual(resting);
     await expect(pendingUndo).toBeEnabled();
     await expect(pendingUndo).not.toHaveAttribute("aria-busy", "true");
-  });
+  } finally {
+    await held.release();
+  }
 
   await roundTrip(page);
   await expect(page.locator("#sug-refill[data-lf-state='accept']")).toHaveCount(1);

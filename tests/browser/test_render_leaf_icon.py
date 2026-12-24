@@ -746,6 +746,35 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
 
 
+@pytest.mark.parametrize(
+    ("key", "mode"), [("s", "Select"), ("/", "Search page")], ids=["select", "search"]
+)
+def test_the_leaf_icon_ends_a_mode_that_takes_letters(browser, serve, key, mode):
+    """Select mode and page search take every letter the user types. A press of the Leaf
+    icon ends either as it opens Threads with the page's comment box under it, so letters
+    typed into Threads' search narrow the threads, and Escape steps back to the page."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Restoring the feeders")
+    page = open_page(browser, url)
+    chip = page.locator(".lf-fp-mode")
+    page.keyboard.press(key)
+    expect(chip).to_have_text(mode)
+    page.locator(".lf-fp-leaf").click()
+    panel_settled(page, view="threads")
+    expect(chip).to_have_text("")
+    expect(page.locator(".lf-fp-field leaf-text")).to_be_visible()
+    page.get_by_role("button", name="Find a thread or message").click()
+    search = page.get_by_role("combobox", name="Search threads")
+    expect(search).to_be_focused()
+    page.keyboard.type("restoring")
+    expect(search).to_have_value("restoring")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
+    for _step in ("the words", "the search", "Threads"):
+        page.keyboard.press("Escape")
+        rendered(page)
+    panel_settled(page, open=False)
+
+
 def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
     """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
     and pressing the Leaf icon opens Threads, then puts it away, and leaves them

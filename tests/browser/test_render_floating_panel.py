@@ -3904,8 +3904,8 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     """An error the page raises stands in the field's status place while the field can
     say it: about its editor, or about nothing while the editor is empty, the newest of
     them. The user's first edit passes every error the field could say to Errors in the
-    Leaf menu, where a dot on the Leaf icon and on the menu's Errors marks each the
-    field doesn't say until the list is opened, and each can be dismissed. Over
+    Leaf menu, where a dot on the Leaf icon, the Menu tab and the menu's Errors marks
+    each the field doesn't say until the list is opened, and each can be dismissed. Over
     words its editor holds, an error covers them until the first key there: an edit
     or a caret move lands in those words, and Enter only uncovers them, so nothing
     sends them unseen.

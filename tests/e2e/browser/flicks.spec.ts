@@ -74,6 +74,7 @@ async function openLongThread(
   if (phone) {
     await page.locator("body").focus();
     await page.keyboard.press("t");
+    await page.locator(".lf-margin-preview-expand").click();
   } else {
     await page.locator(MARKER).tap();
   }

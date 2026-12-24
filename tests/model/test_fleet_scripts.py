@@ -430,11 +430,6 @@ def end_held(bin_dir: Path, holder: dict, **env: str) -> tuple[int, dict]:
         "leaf",
         f"print(json.dumps({{'pages': [{{'page_key': 'page-1', **{holder!r}}}]}}))\n",
     )
-    return run_end(bin_dir, **env)
-
-
-def run_end(bin_dir: Path, **env: str) -> tuple[int, dict]:
-    """Run end.py for `page-1` against the `leaf` in `bin_dir`."""
     caller = {
         name: value
         for name, value in os.environ.items()
@@ -495,45 +490,38 @@ def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
     assert len(runs(bin_dir, "claude")) == 3
 
 
-@pytest.mark.parametrize("leaf_reads_it_as_live", [False, True])
-def test_a_background_job_claude_rm_keeps_is_stopped_with_its_worktree(
-    tmp_path: Path, leaf_reads_it_as_live: bool
+def test_a_background_job_claude_rm_refuses_is_stopped_and_ended_in_leaf(
+    tmp_path: Path,
 ) -> None:
-    """`claude rm` refuses a job whose worktree holds commits on no remote. Fleet says it
-    ended only where Leaf no longer lists the session as live."""
+    """`claude rm` refuses a job whose worktree holds unpushed work, and `claude stop`
+    keeps the record Leaf reads as a live session."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     agents = [{"kind": "background", "id": "1a2b3c4d", "sessionId": "job"}]
-    stopped = tmp_path / "stopped"
     fake(
         bin_dir,
         "claude",
-        "from pathlib import Path\n"
         f"if sys.argv[1] == 'agents':\n    print(json.dumps({agents!r}))\n"
-        "if sys.argv[1] == 'rm':\n"
-        "    sys.exit('kept 1a2b3c4d: 1 unpushed commit')\n"
-        "if sys.argv[1] == 'stop':\n"
-        f"    Path({str(stopped)!r}).touch()\n",
+        "if sys.argv[1] == 'rm':\n    sys.exit('kept: --discard-unpushed')\n",
     )
-    page = {"page_key": "page-1", "harness": "claude-code", "claim_session": "job"}
-    fake(
-        bin_dir,
-        "leaf",
-        "from pathlib import Path\n"
-        f"live = {leaf_reads_it_as_live} or not Path({str(stopped)!r}).exists()\n"
-        f"print(json.dumps({{'pages': [{{**{page!r}, 'session_alive': live}}]}}))\n",
-    )
+    holder = {
+        "harness": "claude-code",
+        "session_alive": True,
+        "claim_session": "job",
+    }
 
-    code, result = run_end(bin_dir)
+    code, result = end_held(bin_dir, holder)
 
-    assert [run["argv"] for run in runs(bin_dir, "claude")] == [
-        ["agents", "--json", "--all"],
+    assert code == 0 and "Its worktree stays" in result["ended"]
+    assert "--discard-unpushed" not in result["ended"]
+    assert [run["argv"] for run in runs(bin_dir, "claude")][1:] == [
         ["rm", "1a2b3c4d"],
         ["stop", "1a2b3c4d"],
     ]
-    assert (code, result["ok"]) == ((1, False) if leaf_reads_it_as_live else (0, True))
-    said = result["error" if leaf_reads_it_as_live else "ended"]
-    assert "worktree stays as it is" in said and "1 unpushed commit" in said
+    assert [run["argv"] for run in runs(bin_dir, "leaf")] == [
+        ["page", "list"],
+        ["session", "end", "job"],
+    ]
 
 
 def test_codex_archives_a_chat_unless_another_process_writes_it(

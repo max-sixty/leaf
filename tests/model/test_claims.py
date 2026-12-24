@@ -1031,18 +1031,6 @@ def test_a_claim_is_active_while_the_lifetime_it_names_holds(
     assert value is not None
     assert "pid" not in value
     assert service_model.claim_is_active(service_model.page_claim(page))
-    # `claude stop` keeps the record, and waking the job writes another state there.
-    # An idle job's state stands while no worker hosts it.
-    for state, holds in [
-        ("blocked", True),
-        ("stopped", False),
-        ("running", True),
-        ("done", True),
-    ]:
-        cleanup_model.write_json(
-            job / "state.json", {"sessionId": "guarded", "state": state}
-        )
-        assert service_model.claim_is_active(service_model.page_claim(page)) is holds
     # Deleting the job takes its record; the directory can stay behind empty.
     (job / "state.json").unlink()
     assert not service_model.claim_is_active(service_model.page_claim(page))

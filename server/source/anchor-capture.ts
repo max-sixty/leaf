@@ -9,7 +9,7 @@ import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { formatQuoted } from "../platform/refusals";
 import type { SourceDocument } from "./html";
 import { type Passages, collapse, pagePassages } from "./passages";
-import { type RegistryObject, visualParts } from "./registry";
+import { type ComposedRegistry, visualParts } from "./registry";
 
 const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
 
@@ -145,7 +145,7 @@ const captureError = (message: string): Result.Result<never, AnchorCaptureError>
 /** Capture an authored anchor against `document` and `registry`. */
 export const captureAnchor = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   quote: string,
   element: string | null | undefined,
   options?: CaptureAnchorOptions,

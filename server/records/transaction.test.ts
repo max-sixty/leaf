@@ -14,6 +14,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, test } from "vitest";
+import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
@@ -23,7 +24,6 @@ import { sha256Hex } from "../storage/state-home";
 import {
   type EventRecord,
   acknowledged,
-  jsonlLine,
   parseEvents,
   requiresAgentAttention,
   unacknowledged,
@@ -529,44 +529,46 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("cross-process Bun <-> Python flock(2) concurrent appends stay serialized and lossless", async () => {
+  test("cross-process Bun <-> Bun flock(2) concurrent appends stay serialized and lossless", async () => {
     const COUNT = 25;
     await withTempPage("", (pageDir) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
 
-        const pythonWriter = `
-import sys
-from pathlib import Path
-from leaf.records.transaction import PageTransaction
+        const childWriter = `
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { FileLock } from "./server/platform/file-lock";
+import { withPageTransaction } from "./server/records/transaction";
 
-page_dir = Path(sys.argv[1])
-count = int(sys.argv[2])
-for i in range(count):
-    with PageTransaction(page_dir) as tx:
-        tx._append_records([{
-            "kind": "comment",
-            "id": f"py-{i:04d}",
-            "ts": "2026-12-24T12:00:00.000Z",
-            "author": "user",
-            "revision": 1,
-            "text": f"from python {i}",
-            "attention": True,
-        }])
+const pageDir = process.argv[1]!;
+const count = Number(process.argv[2]);
+const layer = Layer.mergeAll(BunServices.layer, FileLock.layer);
+await Effect.runPromise(
+  Effect.gen(function* () {
+    for (let i = 0; i < count; i++) {
+      yield* withPageTransaction(pageDir, {}, (tx) =>
+        tx.appendRecords([
+          {
+            kind: "comment",
+            id: \`child-\${String(i).padStart(4, "0")}\`,
+            ts: "2026-12-24T12:00:00.000Z",
+            author: "user",
+            revision: 1,
+            text: \`from child \${i}\`,
+            attention: true,
+            seq: 0,
+          },
+        ]),
+      );
+    }
+  }).pipe(Effect.provide(layer)),
+);
 `;
 
-        const pyProc = Bun.spawn(
-          [
-            "uv",
-            "run",
-            "--frozen",
-            "python",
-            "-c",
-            pythonWriter,
-            pageDir,
-            String(COUNT),
-          ],
+        const childProc = Bun.spawn(
+          ["bun", "-e", childWriter, pageDir, String(COUNT)],
           { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
         );
 
@@ -577,7 +579,7 @@ for i in range(count):
                 kind: "comment",
                 id: `ts-${String(i).padStart(4, "0")}`,
                 revision: 1,
-                text: `from bun ${i}`,
+                text: `from parent ${i}`,
                 attention: true,
                 seq: 0,
               }),
@@ -585,11 +587,13 @@ for i in range(count):
           );
         }
 
-        const [pyStderr, pyExit] = yield* Effect.promise(() =>
-          Promise.all([new Response(pyProc.stderr).text(), pyProc.exited]),
+        const [childStderr, childExit] = yield* Effect.promise(() =>
+          Promise.all([new Response(childProc.stderr).text(), childProc.exited]),
         );
-        if (pyExit !== 0) {
-          throw new Error(`Python concurrent writer failed (${pyExit}): ${pyStderr}`);
+        if (childExit !== 0) {
+          throw new Error(
+            `Child concurrent writer failed (${childExit}): ${childStderr}`,
+          );
         }
 
         const rawBytes = yield* fs.readFile(path.join(pageDir, EVENTS_FILE));
@@ -605,27 +609,9 @@ for i in range(count):
         const ids = new Set(tsEvents.map((e) => e.id));
         expect(ids.size).toBe(COUNT * 2);
         for (let i = 0; i < COUNT; i++) {
-          expect(ids.has(`py-${String(i).padStart(4, "0")}`)).toBe(true);
+          expect(ids.has(`child-${String(i).padStart(4, "0")}`)).toBe(true);
           expect(ids.has(`ts-${String(i).padStart(4, "0")}`)).toBe(true);
         }
-
-        const verifyProc = Bun.spawn(
-          [
-            "uv",
-            "run",
-            "--frozen",
-            "python",
-            "-c",
-            "import json, sys; from pathlib import Path; from leaf.base.event_reader import read_events; print(json.dumps([[e['id'], e['seq']] for e in read_events(Path(sys.argv[1]))]))",
-            pageDir,
-          ],
-          { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
-        );
-        const [pyReadOut, pyReadExit] = yield* Effect.promise(() =>
-          Promise.all([new Response(verifyProc.stdout).text(), verifyProc.exited]),
-        );
-        expect(pyReadExit).toBe(0);
-        expect(JSON.parse(pyReadOut)).toEqual(tsEvents.map((e) => [e.id, e.seq]));
       }),
     );
   }, 30_000);

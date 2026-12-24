@@ -16,6 +16,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic, readFdAll } from "../platform/fs-ops";
 import type { RefusedError } from "../platform/refusals";
@@ -34,7 +35,6 @@ import {
   type EventRecord,
   acknowledged,
   countNewlines,
-  jsonlLine,
   loggedIds,
   parseEvents,
 } from "./events";

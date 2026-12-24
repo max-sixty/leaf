@@ -17,7 +17,7 @@ import {
 } from "./data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "./file-bindings";
 import { parseSourceDocument } from "./html";
-import { type RegistryObject, kernelRegistry } from "./registry";
+import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "./registry";
 
 const runScoped = <A, E>(
   effect: Effect.Effect<
@@ -94,9 +94,12 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
       },
       resources: ["images[].url", "optional"],
     };
-    const registry: RegistryObject = {
-      ...kernelRegistry(),
-      $data: { contracts: { "gallery/v1": contractDecl } },
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      $data: {
+        description: "",
+        contracts: { "gallery/v1": { description: "", ...contractDecl } },
+      },
     };
 
     const valid = {
@@ -129,9 +132,10 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
     expect(valueRevision({ a: 1, b: 2 })).toMatch(/^[a-f0-9]{16}$/);
     expect(valueRevision({ a: 1, b: 2 })).toBe(valueRevision({ a: 1, b: 2 }));
 
-    const registry: RegistryObject = {
-      ...kernelRegistry(),
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
       "lf-alpha": {
+        description: "",
         attributes: {
           type: "object",
           properties: { id: { type: "string" }, src: { type: "string" } },
@@ -140,6 +144,7 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         inputs: { data: { source: "src", contract: "c/one" } },
       },
       "lf-beta": {
+        description: "",
         attributes: {
           type: "object",
           properties: { id: { type: "string" }, src: { type: "string" } },
@@ -176,11 +181,13 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         const boundPath = pathService.join(root, "draft.md");
         yield* fs.writeFileString(boundPath, "# Bound\n");
 
-        const registry: RegistryObject = {
-          ...kernelRegistry(),
+        const registry: ComposedRegistry = {
+          ...EMPTY_COMPOSED_REGISTRY,
           $data: {
+            description: "",
             contracts: {
               "text-document": {
+                description: "",
                 schema: {
                   type: "object",
                   properties: {
@@ -193,6 +200,7 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
                 },
               },
               metrics: {
+                description: "",
                 schema: {
                   type: "object",
                   properties: { count: { type: "integer" } },

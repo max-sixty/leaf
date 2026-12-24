@@ -2,16 +2,16 @@
  * Structural, authored-markup, and registry-declared instance validation rules,
  * plus message-HTML checks (`splitPreformatted`, `messageScriptBodies`).
  *
- * Pure functions over `SourceDocument` and `RegistryObject`; selectable package
+ * Pure functions over `SourceDocument` and `ComposedRegistry`; selectable package
  * discovery is passed in by callers via `loadSelectableWidgetPackages`.
  */
 import {
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
+  Result,
 } from "effect";
 import { formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
@@ -30,11 +30,14 @@ import { selectablePackages } from "../source/layer";
 import { JOINS_WORDS_TAGS, elementName, parseMarkdownInline } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
+  type ComposedRegistry,
+  type ElementDeclaration,
   GOAL_ATTRIBUTE,
   INPUT_BINDINGS,
-  type RegistryObject,
   authoredInert,
   bodyIsData,
+  composedElements,
+  elementDeclaration,
   isElementName,
   kernelMarks,
   parseRegistryDeclarations,
@@ -50,7 +53,7 @@ import {
   conflictToCheckFinding,
   elementAt,
   makeCheckFinding,
-} from "./check-findings";
+} from "./findings";
 import { getOrInsert } from "./events";
 import { recordedOwner } from "./projection";
 
@@ -313,7 +316,7 @@ export const splitPreformatted = (frag: SourceDocument): Array<CheckFinding> => 
 
 export const messageScriptBodies = (
   frag: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const findings: Array<CheckFinding> = [];
   walkParse5Elements(frag.tree as unknown as Parse5LikeNode, (el) => {
@@ -325,8 +328,7 @@ export const messageScriptBodies = (
     if (parent === null || parent === undefined || parent.tagName === undefined) {
       return;
     }
-    const entry = registry[parent.tagName];
-    if (Predicate.isObject(entry) && bodyIsData(entry as RegistryObject)) {
+    if (bodyIsData(elementDeclaration(registry, parent.tagName))) {
       const { line } = elementPosition(el as never);
       findings.push(
         makeCheckFinding("message-script-body", `<${parent.tagName}>`, { line }),
@@ -369,11 +371,9 @@ export const loadSelectableWidgetPackages = Effect.fn(
       .readFileString(registryPath)
       .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
     if (raw === undefined) continue;
-    const parsed = yield* Effect.try(() =>
-      parseRegistryDeclarations(raw, registryPath),
-    ).pipe(Effect.option);
-    if (Option.isNone(parsed)) continue;
-    for (const key of Object.keys(parsed.value)) {
+    const parsed = parseRegistryDeclarations(raw, registryPath);
+    if (Result.isFailure(parsed)) continue;
+    for (const key of Object.keys(parsed.success)) {
       if (isElementName(key)) {
         getOrInsert(providers, key, () => []).push(name);
       }
@@ -382,8 +382,12 @@ export const loadSelectableWidgetPackages = Effect.fn(
   return providers;
 });
 
-const wrapOpening = (tag: string, entry: RegistryObject, opening: string): string => {
-  if (entry["content"] === "empty") return `${opening}</${tag}>`;
+const wrapOpening = (
+  tag: string,
+  entry: ElementDeclaration,
+  opening: string,
+): string => {
+  if (entry.content === "empty") return `${opening}</${tag}>`;
   if (bodyIsData(entry)) return `${opening}<pre>\u2026</pre></${tag}>`;
   return `${opening}\u2026</${tag}>`;
 };
@@ -392,48 +396,45 @@ const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 
 const conciseExample = (
   tag: string,
-  entry: RegistryObject,
-  registry: RegistryObject,
+  entry: ElementDeclaration,
+  registry: ComposedRegistry,
 ): string | null => {
   const pattern = new RegExp(`<${escapeRegex(tag)}\\b[^>]*>`, "s");
-  if (Predicate.isString(entry["example"]) && entry["example"].trim().length > 0) {
-    const snippet = entry["example"].trim();
+  if (entry.example !== undefined && entry.example.trim().length > 0) {
+    const snippet = entry.example.trim();
     if (snippet.length <= EXAMPLE_LIMIT) return snippet;
     const match = pattern.exec(snippet);
     return match !== null ? wrapOpening(tag, entry, match[0]) : null;
   }
-  const owners = Array.isArray(entry["owners"])
-    ? (entry["owners"] as ReadonlyArray<string>)
-    : [];
-  for (const owner of owners) {
-    const ownerEntry = registry[owner];
-    if (Predicate.isObject(ownerEntry) && Predicate.isString(ownerEntry["example"])) {
-      const match = pattern.exec(ownerEntry["example"]);
+  for (const owner of entry.owners ?? []) {
+    const ownerExample = elementDeclaration(registry, owner)?.example;
+    if (ownerExample !== undefined) {
+      const match = pattern.exec(ownerExample);
       if (match !== null) return wrapOpening(tag, entry, match[0]);
     }
   }
   return null;
 };
 
-const attributeSlotErrors = (
-  elements: ReadonlyArray<LfElementRecord>,
+export const attributeSlotErrors = (
+  elements: Iterable<LfElementRecord>,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   holders?: ReadonlyMap<string, LfElementRecord>,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   for (const rec of elements) {
     const identity = rec.attrs.id;
     if (identity === undefined) continue;
-    const entry = registry[rec.tag];
-    if (!Predicate.isObject(entry)) continue;
-    for (const [verb, spec] of stateSpecs(entry as RegistryObject)) {
+    const entry = elementDeclaration(registry, rec.tag);
+    if (entry === undefined) continue;
+    for (const [verb, spec] of stateSpecs(entry)) {
       const record = spec.record;
-      if (record?.kind !== "value" || record.attr === undefined) continue;
+      if (record?.kind !== "value") continue;
       const attribute = { kind: "attribute", attr: record.attr };
       const owner = recordedOwner(identity, attribute, byId, registry, holders);
       if (owner === null) continue;
-      const ownerEntry = registry[byId.get(owner)!.tag] as RegistryObject;
+      const ownerEntry = elementDeclaration(registry, byId.get(owner)!.tag);
       const ownerSpec = stateSpecs(ownerEntry).find(
         ([, s]) => s.record?.kind === "attribute" && s.record.attr === record.attr,
       );
@@ -456,44 +457,28 @@ const ADDITIONAL_PROP_RE =
 
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   const membersOf = new Map<string, Set<string>>();
-  for (const [tag, entry] of Object.entries(registry)) {
-    if (!isElementName(tag) || !Predicate.isObject(entry)) continue;
-    const owners = Array.isArray(entry["owners"])
-      ? (entry["owners"] as ReadonlyArray<string>)
-      : [];
-    for (const owner of owners) {
+  for (const [tag, entry] of composedElements(registry)) {
+    for (const owner of entry.owners ?? []) {
       getOrInsert(membersOf, owner, () => new Set()).add(tag);
     }
   }
 
-  const dataContracts =
-    Predicate.isObject(registry["$data"]) &&
-    Predicate.isObject(registry["$data"]["contracts"])
-      ? (registry["$data"]["contracts"] as Readonly<Record<string, unknown>>)
-      : {};
+  const dataContracts = registry.$data.contracts;
 
   for (const rec of lfElements) {
     const tag = rec.tag;
-    const rawEntry = registry[tag];
-    if (!Predicate.isObject(rawEntry)) {
+    const entry = elementDeclaration(registry, tag);
+    if (entry === undefined) {
       errors.push(foundAt("unknown-widget", rec));
       continue;
     }
-    const entry = rawEntry as RegistryObject;
-    const attributes = entry["attributes"] as JsonSchema & {
-      readonly properties?: Readonly<Record<string, unknown>>;
-      readonly required?: ReadonlyArray<string>;
-    };
-    const props = Predicate.isObject(attributes["properties"])
-      ? (attributes["properties"] as Readonly<Record<string, unknown>>)
-      : {};
-    const required = Array.isArray(attributes["required"])
-      ? [...(attributes["required"] as ReadonlyArray<string>)]
-      : [];
+    const attributes = entry.attributes as JsonSchema;
+    const props = entry.attributes.properties ?? {};
+    const required = [...(entry.attributes.required ?? [])];
     const example = conciseExample(tag, entry, registry);
 
     const instance: Record<string, unknown> = {};
@@ -512,7 +497,7 @@ const widgetErrors = (
     const schemaErrs = jsonValidationErrors(attributes, instance);
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
-      const rawReason = String(reading["reason"]);
+      const rawReason = reading.reason;
       const addProp =
         err.keyword === "additionalProperties"
           ? ADDITIONAL_PROP_RE.exec(rawReason)
@@ -533,28 +518,23 @@ const widgetErrors = (
     }
 
     for (const [verb, spec] of stateSpecs(entry)) {
-      const binding = (spec as unknown as Readonly<Record<string, unknown>>)[
-        "contract"
-      ];
-      if (!Predicate.isObject(binding)) continue;
-      const attr = String(binding["attribute"]);
-      const contractName = rec.attrs[attr];
+      const binding = spec.contract;
+      if (binding === undefined) continue;
+      const contractName = rec.attrs[binding.attribute];
       if (contractName === undefined || contractName.length === 0) continue;
       if (!Object.hasOwn(dataContracts, contractName)) {
         errors.push(
           foundAt("instance-contract", rec, "", {
             verb,
             contract: contractName,
-            attribute: attr,
-            field: String(binding["field"]),
+            attribute: binding.attribute,
+            field: binding.field,
           }),
         );
       }
     }
 
-    const wantOwners = Array.isArray(entry["owners"])
-      ? (entry["owners"] as ReadonlyArray<string>)
-      : [];
+    const wantOwners = entry.owners ?? [];
     if (wantOwners.length > 0 && !wantOwners.includes(rec.parent ?? "")) {
       errors.push(
         foundAt("not-member", rec, "", {
@@ -565,21 +545,17 @@ const widgetErrors = (
       );
     }
 
-    const content = entry["content"];
+    const content = entry.content;
     const allowed = membersOf.get(tag) ?? new Set<string>();
     const stray = [...new Set(rec.children.filter((c) => !allowed.has(c)))].sort();
-    const specs = Predicate.isObject(entry["inputs"])
-      ? (Object.values(entry["inputs"]) as ReadonlyArray<
-          Readonly<Record<string, unknown>>
-        >)
-      : [];
+    const specs = Object.values(entry.inputs ?? {});
     const binds = specs.map((spec) =>
       INPUT_BINDINGS.some((key) => {
         const attr = spec[key];
-        return Predicate.isString(attr) && Boolean(rec.attrs[attr]);
+        return attr !== undefined && Boolean(rec.attrs[attr]);
       }),
     );
-    const texts = specs.map((spec) => spec["property"] === "value");
+    const texts = specs.map((spec) => spec.property === "value");
     const bound = binds.some((on, idx) => on && texts[idx]);
     const anyTexts = texts.some(Boolean);
     const anyBinds = binds.some(Boolean);
@@ -634,12 +610,12 @@ const widgetErrors = (
 
 export const questionErrors = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   for (const [rec, group] of widgetGroups(document, registry)) {
-    const entry = registry[rec.tag] as RegistryObject;
-    if (Boolean(entry["inline"]) || !asks(rec, registry) || shownIn(rec, registry)) {
+    const entry = elementDeclaration(registry, rec.tag);
+    if (entry?.inline === true || !asks(rec, registry) || shownIn(rec, registry)) {
       continue;
     }
     const owner = group ?? rec;
@@ -660,7 +636,7 @@ export const questionErrors = (
 
 export const referenceErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   ids: ReadonlySet<string>,
   byId: ReadonlyMap<string, LfElementRecord>,
   options: {
@@ -670,14 +646,9 @@ export const referenceErrors = (
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   for (const rec of lfElements) {
-    const rawEntry = registry[rec.tag];
-    if (!Predicate.isObject(rawEntry)) continue;
-    const entry = rawEntry as RegistryObject;
-    const attrProps =
-      Predicate.isObject(entry["attributes"]) &&
-      Predicate.isObject(entry["attributes"]["properties"])
-        ? (entry["attributes"]["properties"] as Readonly<Record<string, unknown>>)
-        : {};
+    const entry = elementDeclaration(registry, rec.tag);
+    if (entry === undefined) continue;
+    const attrProps = entry.attributes.properties ?? {};
     const resolves = rec.attrs["resolves"];
     if (
       Object.hasOwn(attrProps, "resolves") &&
@@ -689,46 +660,33 @@ export const referenceErrors = (
     }
     const goal = rec.attrs[GOAL_ATTRIBUTE];
     if (
-      Object.hasOwn(entry, "awaits") &&
+      entry.awaits !== undefined &&
       goal !== undefined &&
       !options.taskIds.has(goal)
     ) {
       errors.push(foundAt("unknown-goal", rec, rec.attrs.id ?? "", { goal }));
     }
-    const refers = Predicate.isObject(entry["refers"])
-      ? (entry["refers"] as Readonly<Record<string, unknown>>)
-      : {};
-    for (const attr of Object.keys(refers)) {
+    for (const attr of Object.keys(entry.refers ?? {})) {
       const target = rec.attrs[attr];
       if (target === undefined || target.length === 0) continue;
       if (!ids.has(target)) {
         errors.push(foundAt("unknown-reference", rec, "", { attr, target }));
       }
     }
-    const inputs = Predicate.isObject(entry["inputs"])
-      ? (entry["inputs"] as Readonly<Record<string, unknown>>)
-      : {};
-    for (const [inputName, rawSpec] of Object.entries(inputs)) {
-      if (!Predicate.isObject(rawSpec)) continue;
-      const refAttr = rawSpec["reference"];
-      if (!Predicate.isString(refAttr)) continue;
+    for (const [inputName, spec] of Object.entries(entry.inputs ?? {})) {
+      const refAttr = spec.reference;
+      if (refAttr === undefined) continue;
       const target = rec.attrs[refAttr];
       if (target === undefined || target.length === 0 || !ids.has(target)) {
         continue;
       }
       const producerRec = byId.get(target);
-      const producerEntry =
-        producerRec !== undefined && Predicate.isObject(registry[producerRec.tag])
-          ? (registry[producerRec.tag] as RegistryObject)
+      const outputs =
+        producerRec !== undefined
+          ? (elementDeclaration(registry, producerRec.tag)?.outputs ?? {})
           : {};
-      const outputs = Predicate.isObject(producerEntry["outputs"])
-        ? (producerEntry["outputs"] as Readonly<Record<string, unknown>>)
-        : {};
       const matching = Object.entries(outputs)
-        .filter(
-          ([, output]) =>
-            Predicate.isObject(output) && output["contract"] === rawSpec["contract"],
-        )
+        .filter(([, output]) => output.contract === spec.contract)
         .map(([name]) => name);
       if (matching.length !== 1) {
         errors.push(
@@ -736,7 +694,7 @@ export const referenceErrors = (
             input: inputName,
             target,
             outputs: matching,
-            contract: String(rawSpec["contract"]),
+            contract: spec.contract,
           }),
         );
       }
@@ -770,7 +728,7 @@ export const invokerErrors = (
 
 export const suggestionErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const slots = new Set<string>();
   const suggestionSlots = retirementSlots(registry)["lf-suggestion"] ?? {};
@@ -786,7 +744,7 @@ export const suggestionErrors = (
 
 export const inertAllocationAdvice = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const marks = new Map<string, string>();
   for (const [key, mark] of Object.entries(kernelMarks())) {
@@ -798,11 +756,7 @@ export const inertAllocationAdvice = (
   for (const item of document.authoring.authoredAllocations) {
     const key = marks.get(item.attr);
     if (key === undefined || item.inTemplate) continue;
-    const decl = isElementName(item.tag)
-      ? ((Predicate.isObject(registry[item.tag])
-          ? registry[item.tag]
-          : {}) as RegistryObject)
-      : {};
+    const decl = elementDeclaration(registry, item.tag);
     const holds = authoredInert(key, decl, item.attrs, item.content);
     if (holds !== null) {
       findings.push(
@@ -820,7 +774,7 @@ export const inertAllocationAdvice = (
 
 const instanceErrors = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const { conflicts: dataConflicts } = declaredDataBindings(
     document.lfElements,
@@ -834,7 +788,7 @@ const instanceErrors = (
 
 export const markupFindings = (
   document: SourceDocument,
-  registry: RegistryObject | null,
+  registry: ComposedRegistry | null,
   own: () => ReadonlyArray<CheckFinding> = () => [],
 ): Array<CheckFinding> => {
   const structural = structureErrors(document);

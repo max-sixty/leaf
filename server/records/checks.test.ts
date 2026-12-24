@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
-import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
+import { type ComposedRegistry, KERNEL_PROTOCOL } from "../source/registry";
 import type { EventRecord } from "./events";
 import {
   markdownAdvice,
@@ -147,7 +147,9 @@ describe("records/markup-checks & records/source-checks", () => {
         const unclosedChecked = yield* checkSource(unclosedPage, []);
         const unclosedErr = unclosedChecked.errors.find((f) => f.code === "unclosed");
         expect(unclosedErr).toBeDefined();
-        expect(unclosedErr?.values?.["elements"]).toEqual([{ tag: "b", line: 1 }]);
+        expect(
+          (unclosedErr?.values as Record<string, unknown> | undefined)?.["elements"],
+        ).toEqual([{ tag: "b", line: 1 }]);
       }),
     );
   });
@@ -175,7 +177,7 @@ describe("records/markup-checks & records/source-checks", () => {
           '<!doctype html><html><head><title>T</title></head><body><section id="s1"><p>hi</p></section></body></html>',
         );
         const candidate = yield* readPageCandidate(pageDir);
-        const registry: RegistryObject = candidate!.registry;
+        const registry: ComposedRegistry = candidate!.registry;
 
         const splitFrag = parseSourceDocument(
           '<lf-code id="m1"><pre>line1<p>line2</p></pre></lf-code>',

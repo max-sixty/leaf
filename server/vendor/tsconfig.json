@@ -13,8 +13,14 @@
       "@effect/platform-bun": [
         "./effect.js"
       ],
+      "@jmespath-community/jmespath": [
+        "./effect.js"
+      ],
       "acorn": [
         "./acorn.js"
+      ],
+      "diff": [
+        "./effect.js"
       ],
       "effect": [
         "./effect.js"

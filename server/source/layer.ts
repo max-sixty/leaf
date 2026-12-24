@@ -402,6 +402,51 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
 
+/** Selectable package names on this machine (`name -> resolved root`). */
+export const selectablePackages = Effect.fn("layer.selectablePackages")(
+  function* (): Effect.fn.Return<
+    Map<string, string>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const bundledPackagesDir = pathService.join(root, "packages");
+    const names = new Set<string>();
+
+    const bundledEntries = yield* fs
+      .readDirectoryEntries(bundledPackagesDir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+    for (const entry of bundledEntries) {
+      if (entry.type === "Directory" && HTML_NAME_RE.test(entry.name)) {
+        names.add(entry.name);
+      }
+    }
+
+    const installedNamesDir = pathService.join(
+      yield* stateHomeRoot(),
+      "packages",
+      "names",
+    );
+    const installedEntries = yield* fs
+      .readDirectoryEntries(installedNamesDir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+    for (const entry of installedEntries) {
+      if (HTML_NAME_RE.test(entry.name)) names.add(entry.name);
+    }
+
+    const out = new Map<string, string>();
+    for (const name of [...names].sort()) {
+      const resolved = yield* namedPackage(name, bundledPackagesDir).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (resolved !== undefined) out.set(name, resolved);
+    }
+    return out;
+  },
+);
+
 /** Resolve package selection strings in order. */
 export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
   selected: ReadonlyArray<string>,

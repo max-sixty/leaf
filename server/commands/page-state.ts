@@ -44,15 +44,10 @@ import {
   workLists,
   workState,
 } from "../records/activity";
-import { makeCheckFinding } from "../records/check-findings";
+import { makeCheckFinding } from "../records/findings";
 import type { EventRecord, FoldedMessage } from "../records/events";
 import { unacknowledged } from "../records/events";
-import {
-  type StoredDataSnapshot,
-  anchorContext,
-  constructedContent,
-  eventFacts,
-} from "../records/facts";
+import { anchorContext, constructedContent, eventFacts } from "../records/facts";
 import type { EventRefusedError } from "../records/findings";
 import { pageDataBindingInventory } from "../records/page-data";
 import {
@@ -94,7 +89,11 @@ import {
 import type { LfElementRecord } from "../source/html";
 import { type LayerRecord, readLayerRecord, readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
-import { type RegistryObject, stateSpecs } from "../source/registry";
+import {
+  type ComposedRegistry,
+  elementDeclaration,
+  stateSpecs,
+} from "../source/registry";
 import {
   type LoadedRevision,
   latestRevision,
@@ -484,15 +483,15 @@ const elementOrders = (
   record: LfElementRecord,
   orders: AuthoredOrders,
   projection: StateProjection,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ):
   | Readonly<Record<string, Readonly<Record<string, ReadonlyArray<string>>>>>
   | undefined => {
   const owner = record.attrs.id;
   if (owner === undefined) return undefined;
-  const entry = registry[record.tag];
-  if (!Predicate.isObject(entry)) return undefined;
-  const specs = stateSpecs(entry as RegistryObject).filter(
+  const entry = elementDeclaration(registry, record.tag);
+  if (entry === undefined) return undefined;
+  const specs = stateSpecs(entry).filter(
     ([, spec]) => spec.record?.kind === "position",
   );
   if (specs.length === 0) return undefined;
@@ -627,7 +626,7 @@ interface LoadedPageContext {
   readonly activeDescriptor: typeof ActiveRevisionSchema.Type | null;
   readonly versions: ReadonlyArray<typeof VersionEntrySchema.Type>;
   readonly seen: { readonly revision: number; readonly label: string } | null;
-  readonly registry: RegistryObject | null;
+  readonly registry: ComposedRegistry | null;
   readonly present: PagePresence;
   readonly storedData: StoredData;
   readonly viewed: number | null;
@@ -690,7 +689,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const layer = yield* requireLayerRecord(resolvedPageDir);
   const activeLoaded = yield* loadActiveRevision(resolvedPageDir, events, preloaded);
 
-  const registry: RegistryObject | null =
+  const registry: ComposedRegistry | null =
     activeLoaded !== null
       ? activeLoaded.reading.registry
       : yield* readPageCandidate(resolvedPageDir).pipe(
@@ -1053,10 +1052,11 @@ const projectWidgetPage = (
     ),
   };
 
-  const rawRegEntry =
-    ctx.registry !== null ? ctx.registry[widgetElement.tag] : undefined;
-  const isVisual =
-    Predicate.isObject(rawRegEntry) && Predicate.isObject(rawRegEntry["visual"]);
+  const visual =
+    ctx.registry !== null
+      ? elementDeclaration(ctx.registry, widgetElement.tag)?.visual
+      : undefined;
+  const isVisual = Predicate.isObject(visual);
   const undrawnVisualRevision =
     widgetElement.parts === undefined && isVisual && ctx.activeDescriptor !== null
       ? ctx.activeDescriptor.revision
@@ -1137,7 +1137,7 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
         projection: threadReading.projection,
         spoken: threadReading.spoken,
         registry: ctx.registry,
-        stored: ctx.storedData as unknown as StoredDataSnapshot,
+        stored: ctx.storedData,
         pageDir: ctx.pageDir,
         files: grantedObj,
         outcomes,

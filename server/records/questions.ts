@@ -9,7 +9,7 @@ import { Predicate, type Types } from "effect";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, enclosingOf } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
-import type { RegistryObject, VerbSpec } from "../source/registry";
+import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import {
   type EventRecord,
   type FoldedMessage,
@@ -261,7 +261,7 @@ const reduceQuestions = (params: {
   readonly projection: StateProjection;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly spoken: ReadonlyMap<string, Spoken>;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly dropped: ReadonlySet<string>;
   readonly settledAway: ReadonlySet<string>;
   readonly revision: number | null;
@@ -301,15 +301,13 @@ const reduceQuestions = (params: {
     const registered = localAsks || asked.has(unit) || answering.length > 0;
     if (!registered) continue;
 
-    const entry = registry[record.tag] as RegistryObject;
+    const entry = elementDeclaration(registry, record.tag)!;
     const stands = isAnswered ? ended("done") : local ? on("user") : ended("dropped");
-    const awaits = entry["awaits"] as Readonly<Record<string, unknown>>;
-    const valueVerb = String(awaits["value"]);
-    const verbs = entry["verbs"] as Record<string, VerbSpec>;
+    const valueVerb = entry.awaits!.value;
     const [value, hasContent] = questionValue(
       unit,
       valueVerb,
-      verbs[valueVerb]!,
+      entry.verbs![valueVerb]!,
       byId,
       marks,
       orders,
@@ -357,7 +355,7 @@ const pageQuestionReadings = (params: {
   readonly projection: StateProjection;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly spoken: ReadonlyMap<string, Spoken>;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly dropped: ReadonlySet<string>;
   readonly threads: ReadonlyMap<string, FoldedThread>;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -415,7 +413,7 @@ class ThreadAnswers {
 
 export const threadQuestionReadings = (
   events: ReadonlyArray<EventRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   threads: ReadonlyMap<string, FoldedThread>,
   reading: ThreadMarkupReading,
 ): Array<QuestionRecord> => {

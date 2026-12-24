@@ -15,8 +15,9 @@ import { describe, expect, test } from "vitest";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
   KERNEL_PROTOCOL,
-  type RegistryObject,
   stateDefinition,
 } from "../source/registry";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
@@ -44,10 +45,13 @@ const NOW = "2026-12-24T12:00:00.000Z";
 const ev = (record: Record<string, unknown>): EventRecord =>
   ({ attention: false, ...record }) as unknown as EventRecord;
 
-const TEST_REGISTRY: RegistryObject = {
+const TEST_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
   $data: {
+    description: "",
     contracts: {
       metrics: {
+        description: "",
         schema: {
           type: "object",
           properties: { count: { type: "integer" } },
@@ -55,6 +59,7 @@ const TEST_REGISTRY: RegistryObject = {
         },
       },
       "text-document": {
+        description: "",
         schema: {
           type: "object",
           properties: {
@@ -514,7 +519,8 @@ describe("Event admission refusal classes & enrichment", () => {
       "outside-destination",
     );
 
-    const nestedReg: RegistryObject = {
+    const nestedReg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
       "lf-tree": {
         content: "members",
         attributes: { type: "object", properties: { id: { type: "string" } } },

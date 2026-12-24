@@ -21,7 +21,13 @@ import { canonicalJsonString, defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
 import type { LfElementRecord, SourceDocument } from "./html";
-import { DATA_SOURCE_NAME, type RegistryObject } from "./registry";
+import {
+  type ComposedRegistry,
+  type DataContractSpec,
+  DATA_SOURCE_NAME,
+  type InputSpec,
+  elementDeclaration,
+} from "./registry";
 import {
   type JsonSchema,
   type SchemaPathSegment,
@@ -126,12 +132,10 @@ const isValidResourceUrl = (url: string): boolean => {
  */
 export const resourceUrls = (
   value: unknown,
-  declaration: Readonly<Record<string, unknown>>,
+  declaration: Pick<DataContractSpec, "resources">,
 ): Result.Result<ReadonlySet<string>, DataContractError> => {
   const urls = new Set<string>();
-  const expressions = Array.isArray(declaration["resources"])
-    ? (declaration["resources"] as ReadonlyArray<string>)
-    : [];
+  const expressions = declaration.resources ?? [];
   for (const expression of expressions) {
     const selectedResult = jmespathSearch(expression, value);
     if (Result.isFailure(selectedResult)) {
@@ -181,24 +185,19 @@ export const payloadError = (
   producer: string,
   contract: string,
   value: unknown,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): string | null => {
-  const dataSection = Predicate.isObject(registry["$data"])
-    ? (registry["$data"] as Readonly<Record<string, unknown>>)
-    : undefined;
-  const contracts = Predicate.isObject(dataSection?.["contracts"])
-    ? (dataSection!["contracts"] as Readonly<Record<string, unknown>>)
-    : {};
+  const contracts = registry.$data.contracts;
   const declaration = Object.hasOwn(contracts, contract)
     ? contracts[contract]
     : undefined;
-  if (!Predicate.isObject(declaration)) {
+  if (declaration === undefined) {
     const declared = Object.keys(contracts).sort();
     return `${producer} uses undeclared contract ${formatQuoted(contract)}; available contracts are ${JSON.stringify(declared)}`;
   }
 
   const validation = Result.try({
-    try: () => jsonValidator(declaration["schema"] as JsonSchema)(value),
+    try: () => jsonValidator(declaration.schema as JsonSchema)(value),
     catch: (error) => error,
   });
   if (Result.isFailure(validation)) {
@@ -218,12 +217,10 @@ export const payloadError = (
     return `${producer} contract ${formatQuoted(contract)}: ${urls.failure.message}`;
   }
 
-  const records = Predicate.isObject(declaration["records"])
-    ? (declaration["records"] as Readonly<Record<string, unknown>>)
-    : undefined;
+  const records = declaration.records ?? undefined;
   if (records !== undefined && Predicate.isObject(value) && !Array.isArray(value)) {
-    const itemsField = String(records["items"]);
-    const keyField = String(records["key"]);
+    const itemsField = records.items;
+    const keyField = records.key;
     const items = (value as Record<string, unknown>)[itemsField];
     if (items !== undefined && items !== null) {
       if (!Array.isArray(items)) {
@@ -255,29 +252,23 @@ interface DataBindingSeat {
   readonly ordinal: number;
   readonly record: Pick<LfElementRecord, "tag" | "line" | "attrs">;
   readonly input: string;
-  readonly spec: Readonly<Record<string, unknown>>;
+  readonly spec: InputSpec;
   readonly source: string;
 }
 
 function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Generator<DataBindingSeat> {
   for (let ordinal = 0; ordinal < lfElements.length; ordinal++) {
     const rec = lfElements[ordinal]!;
-    const entry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-    if (!Predicate.isObject(entry) || !Predicate.isObject(entry["inputs"])) {
-      continue;
-    }
-    for (const [inputName, rawSpec] of Object.entries(
-      entry["inputs"] as Readonly<Record<string, unknown>>,
-    )) {
-      if (!Predicate.isObject(rawSpec)) continue;
-      const sourceAttr = rawSpec["source"];
-      if (!Predicate.isString(sourceAttr)) continue;
-      const source = rec.attrs[sourceAttr];
+    const inputs = elementDeclaration(registry, rec.tag)?.inputs;
+    if (inputs === undefined) continue;
+    for (const [inputName, spec] of Object.entries(inputs)) {
+      if (spec.source === undefined) continue;
+      const source = rec.attrs[spec.source];
       if (source !== undefined && DATA_SOURCE_RE.test(source)) {
-        yield { ordinal, record: rec, input: inputName, spec: rawSpec, source };
+        yield { ordinal, record: rec, input: inputName, spec, source };
       }
     }
   }
@@ -304,7 +295,7 @@ export interface DataBindingConflict {
  */
 export const declaredDataBindings = (
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   document?: string,
 ): {
   readonly bindings: Map<string, string>;
@@ -319,7 +310,7 @@ export const declaredDataBindings = (
     lfElements,
     registry,
   )) {
-    const contract = String(spec["contract"]);
+    const contract = spec.contract;
     const seat: DataBindingConflictSeat = {
       contract,
       ...(document !== undefined ? { document } : {}),
@@ -351,7 +342,7 @@ export const declaredDataBindings = (
 export interface DataDocumentReading {
   readonly elements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>;
   readonly document: string;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
 }
 
 export const mergeDataDocumentReadings = (
@@ -382,7 +373,7 @@ export const mergeDataDocumentReadings = (
       doc.elements,
       doc.registry,
     )) {
-      const contract = String(spec["contract"]);
+      const contract = spec.contract;
       const seat: DataBindingConflictSeat = {
         contract,
         document: doc.document,
@@ -415,7 +406,7 @@ export const mergeDataDocumentReadings = (
 export const dataDocumentReadings = (
   document: SourceDocument,
   label: string,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Array<DataDocumentReading> => {
   const out: Array<DataDocumentReading> = [
     { elements: document.lfElements, document: label, registry },
@@ -442,7 +433,7 @@ export interface DataBindingInventoryEntry {
 
 export const dataBindingInventory = (
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Record<string, DataBindingInventoryEntry> => {
   const map = new Map<
     string,
@@ -455,7 +446,7 @@ export const dataBindingInventory = (
     lfElements,
     registry,
   )) {
-    const contract = String(spec["contract"]);
+    const contract = spec.contract;
     let entry = map.get(source);
     if (entry === undefined) {
       entry = { contract, consumers: [] };
@@ -494,7 +485,7 @@ export const judgeDataReading = <
 >(
   sourceName: string,
   reading: T,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): T => {
   if (!Object.hasOwn(reading, "value")) return reading;
   const err = payloadError(
@@ -547,7 +538,7 @@ export const readContracts = Effect.fn("data.readContracts")(function* (
 const readSource = Effect.fn("data.readSource")(function* (
   pageDir: string,
   source: string,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
@@ -642,7 +633,7 @@ const fileSources = Effect.fn("data.fileSources")(function* (
 export const sourceReading = Effect.fn("data.sourceReading")(function* (
   pageDir: string,
   source: string,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
@@ -688,7 +679,7 @@ export const dataVersion = (
 /** Read and judge all publications + bound files once per call. */
 export const readData = Effect.fn("data.readData")(function* (
   pageDir: string,
-  registry: RegistryObject | null,
+  registry: ComposedRegistry | null,
 ): Effect.fn.Return<
   StoredData,
   PlatformError.PlatformError,

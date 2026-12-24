@@ -12,9 +12,9 @@ import {
   mergeDataDocumentReadings,
 } from "../source/data";
 import type { SourceDocument } from "../source/html";
-import type { RegistryObject } from "../source/registry";
+import type { ComposedRegistry } from "../source/registry";
 import { latestRevision, loadRevision } from "../source/revisions";
-import { type CheckFinding, conflictToCheckFinding } from "./check-findings";
+import { type CheckFinding, conflictToCheckFinding } from "./findings";
 import type { EventRecord } from "./events";
 import { replacedBindings } from "./projection";
 import { threadStructure } from "./threads";
@@ -38,7 +38,7 @@ export interface PageBindingsResult {
 export interface PreloadedActiveDocument {
   readonly revision: number;
   readonly document: SourceDocument;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
 }
 
 /**
@@ -50,7 +50,7 @@ const pageDataDocumentReadings = Effect.fn("pageData.pageDataDocumentReadings")(
   function* (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
-    registry: RegistryObject,
+    registry: ComposedRegistry,
     activeLoaded?: PreloadedActiveDocument | null,
   ): Effect.fn.Return<
     ReadonlyArray<DataDocumentReading>,
@@ -62,7 +62,7 @@ const pageDataDocumentReadings = Effect.fn("pageData.pageDataDocumentReadings")(
     const structure = threadStructure(events);
     const loadedCache = new Map<
       number,
-      { readonly document: SourceDocument; readonly registry: RegistryObject }
+      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
     >();
     if (activeLoaded !== undefined && activeLoaded !== null) {
       loadedCache.set(activeLoaded.revision, {
@@ -126,7 +126,7 @@ const pageBindings = (
 export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInventory")(
   function* (
     pageDir: string,
-    registry: RegistryObject,
+    registry: ComposedRegistry,
     events: ReadonlyArray<EventRecord>,
     activeLoaded?: PreloadedActiveDocument | null,
   ): Effect.fn.Return<

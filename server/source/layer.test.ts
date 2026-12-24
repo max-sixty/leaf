@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
+import { type StructuredFinding } from "../platform/refusals";
 import { EVENTS_FILE } from "../storage/files";
 import {
   cmdReference,
@@ -34,17 +35,18 @@ const makeMinimalPage = Effect.fnUntraced(function* (
   });
 });
 
-const stripRegistryOrigin = (
-  finding: Record<string, unknown>,
-): Record<string, unknown> => {
-  const values = finding["values"] as Record<string, unknown> | undefined;
-  if (values === undefined) return finding;
+const stripRegistryOrigin = (finding: StructuredFinding): Record<string, unknown> => {
+  const values = finding.values as Record<string, unknown> | undefined;
   const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(values)) {
-    if (k !== "registry") rest[k] = v;
+  if (values !== undefined) {
+    for (const [k, v] of Object.entries(values)) {
+      if (k !== "registry") rest[k] = v;
+    }
   }
   return {
-    ...finding,
+    code: finding.code,
+    severity: finding.severity,
+    ...(finding.at !== undefined ? { at: finding.at } : {}),
     ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
   };
 };
@@ -82,10 +84,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const dupErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(dupErr._tag, "RefusedError");
         if (dupErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (dupErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(dupErr.findings?.[0]?.code, "layer-unavailable");
           assert.include(dupErr.reason, "unique");
         }
 
@@ -99,10 +98,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (newerErr._tag === "RefusedError") {
           assert.include(newerErr.reason, "Use a newer Leaf");
           assert.notInclude(newerErr.reason, "leaf page init");
-          assert.strictEqual(
-            (newerErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "newer-layer",
-          );
+          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-layer");
         }
 
         // Lower protocol -> foreign-layer with recorded protocol number
@@ -114,10 +110,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         assert.strictEqual(foreignErr._tag, "RefusedError");
         if (foreignErr._tag === "RefusedError") {
           assert.include(foreignErr.reason, "page protocol 36");
-          const f = foreignErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(f?.["code"], "foreign-layer");
+          const f = foreignErr.findings?.[0];
+          assert.strictEqual(f?.code, "foreign-layer");
           assert.strictEqual(
-            (f?.["values"] as Record<string, unknown>)?.["recorded"],
+            (f?.values as Record<string, unknown> | undefined)?.["recorded"],
             36,
           );
         }
@@ -127,10 +123,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const corruptErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(corruptErr._tag, "RefusedError");
         if (corruptErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (corruptErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(corruptErr.findings?.[0]?.code, "layer-unavailable");
           assert.include(corruptErr.reason, "is not a JSON record");
         }
 
@@ -142,10 +135,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badPkgsErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(badPkgsErr._tag, "RefusedError");
         if (badPkgsErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badPkgsErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(badPkgsErr.findings?.[0]?.code, "layer-unavailable");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -413,9 +403,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           if (pkgErr._tag === "RefusedError" && pageErr._tag === "RefusedError") {
             assert.strictEqual(pkgErr.findings?.length, 1, testCase.name);
             assert.strictEqual(pageErr.findings?.length, 1, testCase.name);
-            const pkgFinding = pkgErr.findings![0] as Record<string, unknown>;
-            const pageFinding = pageErr.findings![0] as Record<string, unknown>;
-            assert.strictEqual(pkgFinding["code"], testCase.code, testCase.name);
+            const pkgFinding = pkgErr.findings![0]!;
+            const pageFinding = pageErr.findings![0]!;
+            assert.strictEqual(pkgFinding.code, testCase.code, testCase.name);
             assert.deepStrictEqual(
               stripRegistryOrigin(pkgFinding),
               stripRegistryOrigin(pageFinding),
@@ -451,10 +441,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badPkgRefErr = yield* cmdReference(refPkgPage).pipe(Effect.flip);
         assert.strictEqual(badPkgRefErr._tag, "RefusedError");
         if (badPkgRefErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badPkgRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badPkgRefErr.findings?.[0]?.code, "predicate-schema");
         }
 
         const refLocalPage = pathService.join(tmp, "page-ref-local");
@@ -474,10 +461,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badLocalRefErr = yield* cmdReference(refLocalPage).pipe(Effect.flip);
         assert.strictEqual(badLocalRefErr._tag, "RefusedError");
         if (badLocalRefErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badLocalRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badLocalRefErr.findings?.[0]?.code, "predicate-schema");
         }
 
         // Package recording `tone: true` succeeds with tone enum in `$states`;
@@ -522,10 +506,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
         assert.strictEqual(badToneErr._tag, "RefusedError");
         if (badToneErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badToneErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badToneErr.findings?.[0]?.code, "predicate-schema");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -650,10 +631,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const unnamedErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(unnamedErr._tag, "RefusedError");
         if (unnamedErr._tag === "RefusedError") {
-          const finding = unnamedErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(finding["code"], "unnamed-module");
+          const finding = unnamedErr.findings?.[0]!;
+          assert.strictEqual(finding.code, "unnamed-module");
           assert.deepStrictEqual(
-            (finding["values"] as Record<string, unknown>)["modules"],
+            (finding.values as Record<string, unknown>)["modules"],
             ["page/widgets/lf-typo.js"],
           );
         }
@@ -667,10 +648,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const brokenPageErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(brokenPageErr._tag, "RefusedError");
         if (brokenPageErr._tag === "RefusedError") {
-          const finding = brokenPageErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(finding["code"], "registry-json");
+          const finding = brokenPageErr.findings?.[0]!;
+          assert.strictEqual(finding.code, "registry-json");
           assert.strictEqual(
-            (finding["values"] as Record<string, unknown>)["registry"],
+            (finding.values as Record<string, unknown>)["registry"],
             pathService.join(pageDir, "page", "registry.json"),
           );
         }
@@ -684,10 +665,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const unavailErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(unavailErr._tag, "RefusedError");
         if (unavailErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (unavailErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(unavailErr.findings?.[0]?.code, "layer-unavailable");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

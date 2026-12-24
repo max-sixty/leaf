@@ -31,9 +31,9 @@ import {
   drawnMarkup,
   elementName,
   fitted,
-  markdownMarkup,
   messageMarkup,
   pagePassages,
+  renderMarkdownBody as markdownMarkup,
 } from "./passages";
 import { type RegistryObject, stateDefinition } from "./registry";
 

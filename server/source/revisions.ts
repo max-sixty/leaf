@@ -41,7 +41,7 @@ import {
 import { LAYER_FILE, composePageFromSnapshots, readLayerPackages } from "./layer";
 import type { LayerFileResource } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
-import { isElementName } from "./registry";
+import { type ComposedRegistry, isElementName } from "./registry";
 import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
@@ -224,9 +224,9 @@ const cssSyntaxRefusal = (err: CssFinding): SourceFinding => ({
   severity: err.severity,
   refuses: true,
   values: { ...err.values },
-  said: err.said,
+  said: err.text,
   keeps: CAPTURED_KEEPS,
-  text: formatFindingText(err.said, CAPTURED_KEEPS),
+  text: formatFindingText(err.text, CAPTURED_KEEPS),
 });
 
 export const pageUnreadable = (reason: string, pageDir: string): RefusedError =>
@@ -265,7 +265,7 @@ const resourceDependencies = (
   } else if (mime === "text/css" && logicalPath.startsWith("/page/")) {
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
-      problems.push(captureFinding("css-not-utf8", logicalPath));
+      problems.push(captureFinding("css-not-utf8", { file: logicalPath }));
     } else {
       const analysis = analyzeCss(decoded.success, logicalPath, false);
       for (const err of analysis.syntaxErrors) {
@@ -345,21 +345,17 @@ const captureLocalResource = Effect.fn("revisions.captureLocalResource")(functio
       !isWithinDir(canonicalRoot, canonicalPage) ||
       !isWithinDir(canonicalSource, canonicalRoot)
     ) {
-      return Result.fail([captureFinding("dependency-symlink", logicalPath)]);
+      return Result.fail([captureFinding("dependency-symlink", { file: logicalPath })]);
     }
   }
 
   if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
     if (!SERVED_MEDIA_RE.test(logicalPath)) {
-      return Result.fail([
-        captureFinding("unserved-media", undefined, undefined, { ref: logicalPath }),
-      ]);
+      return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
     }
     const mediaInfo = yield* statIfExists(source);
     if (mediaInfo?.type !== "File") {
-      return Result.fail([
-        captureFinding("missing-media", undefined, undefined, { ref: logicalPath }),
-      ]);
+      return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
     }
   }
 
@@ -375,7 +371,8 @@ const captureLocalResource = Effect.fn("revisions.captureLocalResource")(functio
   );
   if (Result.isFailure(readResult)) {
     return Result.fail([
-      captureFinding("dependency-unreadable", logicalPath, undefined, {
+      captureFinding("dependency-unreadable", {
+        file: logicalPath,
         error: readResult.failure,
       }),
     ]);
@@ -433,7 +430,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   function* (
     pageDir: string,
     document: SourceDocument,
-    registry: Record<string, unknown>,
+    registry: ComposedRegistry,
     layerFiles: ReadonlyMap<string, LayerFileResource>,
     publicModules: ReadonlySet<string>,
   ): Effect.fn.Return<
@@ -505,7 +502,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
           resolved.success !== null &&
           posixExtname(resolved.success) !== ".css"
         ) {
-          refused.push(captureFinding("stylesheet-type", resolved.success));
+          refused.push(captureFinding("stylesheet-type", { file: resolved.success }));
         }
       }
       for (const specifier of authored.resourceRefs) {
@@ -562,26 +559,22 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       });
     }
 
-    const packages =
-      Predicate.isObject(registry.$layer) &&
-      Array.isArray((registry.$layer as { readonly packages?: unknown }).packages)
-        ? (registry.$layer as { readonly packages: ReadonlyArray<string> }).packages
-        : undefined;
+    const packages = registry.$layer.packages;
     const manifestResources: Record<string, string> = {};
     for (const [path, resource] of resources) {
       manifestResources[path] = resource.digest;
     }
     const manifest = canonicalJsonBytes({
       html: document.digest,
-      layer: packages !== undefined ? { packages } : {},
+      layer: { packages },
       resources: manifestResources,
     });
 
     return {
       html: document.data,
       resources,
-      packages: packages ?? [],
-      hasLayerPackages: packages !== undefined,
+      packages,
+      hasLayerPackages: true,
       manifestBytes: manifest,
       digest: sha256Digest(manifest),
     };
@@ -774,11 +767,11 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
     const parsed = URL.parse(ref, "https://page.invalid");
     const pathname = parsed !== null ? parsed.pathname : ref;
     if (!SERVED_MEDIA_RE.test(pathname)) {
-      errors.push(captureFinding("unserved-media", undefined, undefined, { ref }));
+      errors.push(captureFinding("unserved-media", { ref }));
     } else {
       const info = yield* statIfExists(pathService.join(pageDir, pathname.slice(1)));
       if (info?.type !== "File") {
-        errors.push(captureFinding("missing-media", undefined, undefined, { ref }));
+        errors.push(captureFinding("missing-media", { ref }));
       }
     }
   }

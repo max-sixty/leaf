@@ -9,7 +9,12 @@ import { Predicate, type Types } from "effect";
 import type { LfElementRecord } from "../source/html";
 import { collapse } from "../source/passages";
 import type { SourceReading } from "../source/reading";
-import { GOAL_ATTRIBUTE, type RegistryObject, verbWriters } from "../source/registry";
+import {
+  type ComposedRegistry,
+  GOAL_ATTRIBUTE,
+  type VerbSpec,
+  verbWriters,
+} from "../source/registry";
 import { sessionKey } from "../storage/state-home";
 import { type EventMap, type EventRecord, getOrInsert } from "./events";
 import { type AdmissionFinding, makeFinding } from "./findings";
@@ -249,29 +254,9 @@ export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {
   };
 };
 
-/** Exact Python `urllib.parse.quote(s, safe="/")` UTF-8 percent-encoding. */
-const utf8Encoder = new TextEncoder();
-const isPythonQuoteSafe = (byte: number): boolean =>
-  (byte >= 0x41 && byte <= 0x5a) || // A-Z
-  (byte >= 0x61 && byte <= 0x7a) || // a-z
-  (byte >= 0x30 && byte <= 0x39) || // 0-9
-  byte === 0x2d || // -
-  byte === 0x2e || // .
-  byte === 0x5f || // _
-  byte === 0x7e || // ~
-  byte === 0x2f; // /
-
-const quotePath = (value: string): string => {
-  const bytes = utf8Encoder.encode(value);
-  let out = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    const b = bytes[i]!;
-    out += isPythonQuoteSafe(b)
-      ? String.fromCharCode(b)
-      : `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
-  }
-  return out;
-};
+/** Encode each path segment for `answerRef` keys while preserving `/` separators. */
+const quotePath = (value: string): string =>
+  value.split("/").map(encodeURIComponent).join("/");
 
 export const ANSWER_REF = /([^:]+):([0-9a-f]{8}):(.+)/;
 
@@ -513,18 +498,17 @@ const contentVersions = (
 };
 
 export const readContractError = (
-  event: Readonly<Record<string, unknown>>,
+  messages: ReadonlyArray<{ readonly message: string; readonly version: string }>,
   events: ReadonlyArray<EventRecord>,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "read") return null;
   const versions = contentVersions(events);
-  const items = Array.isArray(event["messages"])
-    ? (event["messages"] as ReadonlyArray<Readonly<Record<string, unknown>>>)
-    : [];
-  for (const item of items) {
-    const allowed = versions.get(String(item["message"]));
-    if (allowed === undefined || !allowed.has(String(item["version"]))) {
-      return makeFinding("unknown-content-version", { ...item });
+  for (const item of messages) {
+    const allowed = versions.get(item.message);
+    if (allowed === undefined || !allowed.has(item.version)) {
+      return makeFinding("unknown-content-version", {
+        message: item.message,
+        version: item.version,
+      });
     }
   }
   return null;
@@ -660,22 +644,20 @@ export const attentionReading = (work: WorkReading): AttentionReading => {
     }
   }
 
-  const inputs: Array<
-    readonly [EventMap["action"], Readonly<Record<string, unknown>>]
-  > = [];
+  const inputs: Array<readonly [EventMap["action"], VerbSpec]> = [];
   const projections =
     page !== null ? [page.projection, thread.projection] : [thread.projection];
   for (const projection of projections) {
     for (const { event: source, spec } of projection.actions.values()) {
       if (source.kind === "action" && source.author === "user" && !unsent(source)) {
-        inputs.push([source, spec as unknown as Readonly<Record<string, unknown>>]);
+        inputs.push([source, spec]);
       }
     }
   }
 
   return {
     requests: inputs
-      .filter(([, spec]) => Boolean(spec["attention"]))
+      .filter(([, spec]) => spec.attention === true)
       .map(([source]) => source.id),
     questions: work.questions.unanswered
       .filter((item) => item.next_actor !== null)
@@ -912,10 +894,7 @@ const handedOver = (params: {
     if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
   }
 
-  const actions = new Map<
-    string,
-    readonly [EventMap["action"], Readonly<Record<string, unknown>>, boolean]
-  >();
+  const actions = new Map<string, readonly [EventMap["action"], VerbSpec, boolean]>();
   for (const doc of [page, threadReading]) {
     if (doc === null) continue;
     const isPage = doc === page;
@@ -927,11 +906,7 @@ const handedOver = (params: {
       const key = `${parts[0]}\0${parts[1]}`;
       const prev = actions.get(key);
       if (prev === undefined || source.seq > prev[0].seq) {
-        actions.set(key, [
-          source,
-          spec as unknown as Readonly<Record<string, unknown>>,
-          isPage,
-        ]);
+        actions.set(key, [source, spec, isPage]);
       }
     }
   }
@@ -1093,7 +1068,7 @@ const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 export class WorkReading {
   readonly events: ReadonlyArray<EventRecord>;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   private readonly _readPage: (() => PageReading) | null;
 
   private _log: TaskReading | undefined;
@@ -1111,7 +1086,7 @@ export class WorkReading {
 
   constructor(
     events: ReadonlyArray<EventRecord>,
-    registry: RegistryObject,
+    registry: ComposedRegistry,
     readPage: (() => PageReading) | null = null,
   ) {
     this.events = events;

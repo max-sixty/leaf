@@ -43,15 +43,6 @@ export const eventCoordinate = (
   event: EventMap["action"] | EventMap["report"],
 ): Coordinate => [event.widget, event.meaning.unit, event.verb];
 
-export const eventDocument = (
-  event: EventMap["action"] | EventMap["report"],
-):
-  | { readonly kind: "thread" }
-  | { readonly kind: "page"; readonly revision: number | null } =>
-  event.meaning.scope === "thread"
-    ? { kind: "thread" }
-    : { kind: "page", revision: event.revision ?? null };
-
 export const isAnswer = (event: EventRecord): boolean =>
   event.kind === "reply" &&
   event.author === "agent" &&

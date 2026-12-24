@@ -1,5 +1,5 @@
 /**
- * Session lifecycle (`SESSION@69`) and runtime observation (`SESSION_RUNTIME@74`)
+ * Session lifecycle (`SESSION@69`) and runtime observation (`SESSION_RUNTIME@76`)
  * record readers (`src/leaf/base/sessions.py`).
  *
  * Optional turn/began fields keep minimal fixtures decoding while exposing the
@@ -55,7 +55,7 @@ export type SessionRuntimeRecord = typeof SessionRuntimeSchema.Type;
 
 export const SESSION_RUNTIME = defineRecord<SessionRuntimeRecord>({
   kind: "session-runtime",
-  since: 74,
+  since: 76,
   schema: SessionRuntimeSchema,
 });
 
@@ -75,7 +75,7 @@ export const sessionRecord = Effect.fn("sessions.sessionRecord")(function* (
 });
 
 /**
- * Read `sessionId`'s hook and runtime observations (`SESSION_RUNTIME@74`), or
+ * Read `sessionId`'s hook and runtime observations (`SESSION_RUNTIME@76`), or
  * `undefined` where absent or corrupt (`sessions.session_runtime`).
  */
 export const sessionRuntime = Effect.fn("sessions.sessionRuntime")(function* (

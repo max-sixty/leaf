@@ -9,13 +9,16 @@
  */
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
+import type { ServedHistoryRow } from "../../browser/types/contract";
+import type { DataSourceEntry } from "../source/data";
 import type { AuthoringElement, AuthoringNode, SourceDocument } from "../source/html";
 import { type Passages, type Spoken, elementName, fitted } from "../source/passages";
 import type { SourceReading } from "../source/reading";
 import {
+  type ComposedRegistry,
+  type ElementDeclaration,
   type RecordSpec,
-  type RegistryObject,
-  type VerbSpec,
+  elementDeclaration,
   recorded,
   stateSpecs,
   upgraded,
@@ -169,21 +172,20 @@ const saidFacts = (
   };
 };
 
-export const rewrite = (event: Readonly<Record<string, unknown>>): string | null => {
-  const meaning = Predicate.isObject(event["meaning"])
-    ? (event["meaning"] as Readonly<Record<string, unknown>>)
-    : undefined;
-  const state =
-    meaning !== undefined && Predicate.isObject(meaning["state"])
-      ? (meaning["state"] as Readonly<Record<string, unknown>>)
-      : undefined;
-  const rec =
-    state !== undefined && Predicate.isObject(state["record"])
-      ? (state["record"] as Readonly<Record<string, unknown>>)
-      : undefined;
-  if (rec?.["kind"] !== "body") return null;
-  const detail = event["detail"] as Readonly<Record<string, unknown>>;
-  return Predicate.isString(detail["value"]) ? detail["value"] : null;
+export const rewrite = (
+  event: Readonly<{
+    readonly meaning?:
+      | {
+          readonly state?: { readonly record?: { readonly kind?: string } | null };
+        }
+      | undefined;
+    readonly detail?: unknown;
+  }>,
+): string | null => {
+  if (event.meaning?.state?.record?.kind !== "body") return null;
+  if (!Predicate.isObject(event.detail)) return null;
+  const value = event.detail["value"];
+  return Predicate.isString(value) ? value : null;
 };
 
 export const ownWords = (event: WidgetEvent): Array<string> => {
@@ -206,16 +208,10 @@ export const widgetFacts = (
   received: number,
 ): Record<string, unknown> => {
   const byId = reading.document.byId;
-  const entry = reading.registry[byId.get(event.widget)!.tag] as RegistryObject;
-  const verbs = entry["verbs"] as Record<string, VerbSpec>;
+  const entry = elementDeclaration(reading.registry, byId.get(event.widget)!.tag)!;
+  const verbs = entry.verbs!;
   const acted = verbs[event.verb]!;
-  const awaits = Predicate.isObject(entry["awaits"])
-    ? (entry["awaits"] as Readonly<Record<string, unknown>>)
-    : undefined;
-  const valueVerb =
-    awaits !== undefined && Predicate.isString(awaits["value"])
-      ? awaits["value"]
-      : undefined;
+  const valueVerb = entry.awaits?.value;
   const spec = valueVerb !== undefined ? verbs[valueVerb] : undefined;
   const depends = event.meaning.depends;
 
@@ -548,14 +544,14 @@ export const history = (
   threads: ReadonlyMap<string, FoldedThread>,
   names: ReadonlyMap<string, string>,
   widgets: ReadonlyMap<string, string>,
-): Array<Record<string, unknown>> => {
+): Array<ServedHistoryRow> => {
   const withdrawn = withdrawnIds(events);
   const threadOf = (event: EventRecord): { readonly id: string } | null => {
     const threadId = eventThreads(event, names, widgets)[0];
     return threadId !== undefined && threads.has(threadId) ? { id: threadId } : null;
   };
 
-  const rows: Array<Record<string, unknown>> = [];
+  const rows: Array<ServedHistoryRow> = [];
   for (let i = events.length - 1; i >= 0; i--) {
     if (rows.length === HISTORY_LIMIT) break;
     const event = events[i]!;
@@ -601,7 +597,7 @@ export const history = (
       row["version"] = event.version;
       row["excerpt"] = event.text;
     }
-    rows.push(row);
+    rows.push(row as ServedHistoryRow);
   }
   return rows;
 };
@@ -617,33 +613,29 @@ export const eventOrigin = (event: EventRecord) => ({
 });
 
 export interface StoredDataSnapshot {
-  readonly sources: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly sources: Readonly<Record<string, Partial<DataSourceEntry>>>;
 }
 
 export const inputReadings = (
   attrs: Readonly<Record<string, string>>,
-  entry: Readonly<Record<string, unknown>>,
+  entry: ElementDeclaration | undefined,
   stored: StoredDataSnapshot,
   pageDir: string,
   files: Readonly<Record<string, string>>,
   sourceFilePath?: (source: string) => string,
 ): Record<string, Record<string, unknown>> => {
   const inputs: Record<string, Record<string, unknown>> = {};
-  const declaredInputs = Predicate.isObject(entry["inputs"])
-    ? (entry["inputs"] as Readonly<Record<string, unknown>>)
-    : {};
-  for (const [name, rawSpec] of Object.entries(declaredInputs)) {
-    if (!Predicate.isObject(rawSpec)) continue;
-    const sourceAttr = rawSpec["source"];
-    const contract = rawSpec["contract"];
-    if (!Predicate.isString(sourceAttr) || !Predicate.isString(contract)) continue;
+  for (const [name, spec] of Object.entries(entry?.inputs ?? {})) {
+    const sourceAttr = spec.source;
+    if (sourceAttr === undefined) continue;
+    const contract = spec.contract;
     const source = attrs[sourceAttr];
     if (source === undefined) continue;
-    const reading = Object.hasOwn(stored.sources, source)
+    const reading: Partial<DataSourceEntry> = Object.hasOwn(stored.sources, source)
       ? stored.sources[source]!
       : {};
     const bound = Object.hasOwn(files, source) ? files[source] : undefined;
-    const drawn = Object.hasOwn(reading, "value") && reading["contract"] === contract;
+    const drawn = Object.hasOwn(reading, "value") && reading.contract === contract;
     const dataFile =
       bound ??
       (sourceFilePath !== undefined
@@ -654,7 +646,7 @@ export const inputReadings = (
         input: name,
         source,
         contract,
-        revision: reading["revision"] ?? null,
+        revision: reading.revision ?? null,
         path: [],
       },
       available: drawn,
@@ -667,14 +659,14 @@ export const inputReadings = (
       },
     };
     if (Object.hasOwn(reading, "error")) {
-      item["error"] = reading["error"];
+      item["error"] = reading.error;
     } else if (Object.hasOwn(reading, "value") && !drawn) {
       item["error"] =
-        `source '${source}' holds a '${String(reading["contract"])}', and this input reads '${contract}'`;
+        `source '${source}' holds a '${String(reading.contract)}', and this input reads '${contract}'`;
     }
     if (drawn) {
-      item["value"] = reading["value"];
-      item["updated"] = reading["updated"];
+      item["value"] = reading.value;
+      item["updated"] = reading.updated;
     }
     inputs[name] = item;
   }
@@ -699,7 +691,7 @@ export const constructedContent = (params: {
   readonly document: SourceDocument;
   readonly projection: StateProjection;
   readonly spoken: ReadonlyMap<string, Spoken>;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly stored: StoredDataSnapshot;
   readonly pageDir: string;
   readonly files: Readonly<Record<string, string>>;
@@ -749,10 +741,7 @@ export const constructedContent = (params: {
         byId.set(identity, node);
         parents.set(identity, parent);
       }
-      const entry =
-        Object.hasOwn(registry, item.tag) && Predicate.isObject(registry[item.tag])
-          ? (registry[item.tag] as RegistryObject)
-          : {};
+      const entry = elementDeclaration(registry, item.tag);
       if (upgraded(registry, item.tag)) node.vocabulary = item.tag;
       const inputs = inputReadings(
         item.attrs,
@@ -800,7 +789,7 @@ export const constructedContent = (params: {
       detail: event.detail,
       origin: authority,
     };
-    const rec = recorded(spec as unknown as Readonly<Record<string, unknown>>);
+    const rec = recorded(spec);
     if (rec !== null) reading["construction"] = rec;
     (owner.state ??= []).push(reading);
     if (rec === null) continue;
@@ -832,10 +821,10 @@ export const constructedContent = (params: {
   const marks = attributeMarks(members, spoken, registry);
   const named = new Map<string, Map<string, Set<string>>>();
   for (const [widget, rec] of members) {
-    const regEntry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-    if (!Predicate.isObject(regEntry)) continue;
-    for (const [verb, spec] of stateSpecs(regEntry as RegistryObject)) {
-      if (spec.record?.kind !== "attribute" || spec.record.attr === undefined) continue;
+    const regEntry = elementDeclaration(registry, rec.tag);
+    if (regEntry === undefined) continue;
+    for (const [verb, spec] of stateSpecs(regEntry)) {
+      if (spec.record?.kind !== "attribute") continue;
       const attr = spec.record.attr;
       const held = projection.desired.get(coordinateKey([widget, widget, verb]));
       const value = new Set<string>(
@@ -909,18 +898,13 @@ export const constructedContent = (params: {
       }
       const id = node.attrs.id;
       if (id !== undefined && id !== null && retired.has(id)) continue;
-      const entry =
-        Object.hasOwn(registry, node.tag) && Predicate.isObject(registry[node.tag])
-          ? (registry[node.tag] as RegistryObject)
-          : {};
-      const retiredWhen = entry["retired-when"];
-      const owners = Array.isArray(entry["owners"])
-        ? (entry["owners"] as ReadonlyArray<string>)
-        : [];
+      const entry = elementDeclaration(registry, node.tag);
+      const retiredWhen = entry?.["retired-when"];
+      const owners = entry?.owners ?? [];
       const parentId = parent?.attrs.id;
       if (
         parent !== null &&
-        Predicate.isString(retiredWhen) &&
+        retiredWhen !== undefined &&
         owners.includes(parent.tag) &&
         parentId !== undefined &&
         parentId !== null &&

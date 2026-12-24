@@ -1,8 +1,11 @@
 /**
  * Pure event admission, semantic meaning compilation, `PageView` abstraction,
- * and Effect snapshot loader (`src/leaf/records/{event_contracts,event_meaning,
- * work,page_view}.py`, `src/leaf/records/markup_checks/instances.py`,
- * `src/leaf/source/{data,file_bindings}.py`, `src/leaf/log/event_log.py`).
+ * and Effect snapshot loader.
+ *
+ * `validateCommand` validates raw incoming commands once against the kernel
+ * schema and narrows them into the discriminated `AdmittableCommand` union
+ * derived from `browser/types/contract.ts`, so every downstream gate and fact
+ * builder operates on typed event fields rather than untyped records.
  */
 import {
   Effect,
@@ -26,10 +29,14 @@ import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
 import {
-  type RegistryObject,
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
+  type KernelEventKindSpec,
+  type StateDefinition,
   type VerbSpec,
   decidingVerb,
   detailSchema,
+  elementDeclaration,
   eventSpec,
   kernelEventKinds,
   kernelEventOwnership,
@@ -55,13 +62,12 @@ import { type EventMap, type EventRecord, acknowledged, loggedIds } from "./even
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
   type AdmissionFinding,
-  type AdmissionFindingCode,
   EventRefusedError,
-  elementAt,
   eventRefused,
   makeFinding,
   withFindingValues,
 } from "./findings";
+import { attributeSlotErrors } from "./markup-checks";
 import {
   AuthoredOrders,
   type PageReading,
@@ -89,7 +95,6 @@ import {
 import {
   ACTION_FIELDS,
   contents,
-  eventDocument,
   idSubject,
   restatedReading,
   restatedUnder,
@@ -101,6 +106,43 @@ import {
   unsent,
   unshown,
 } from "./threads";
+
+export { attributeSlotErrors };
+
+// ============================================================================
+// Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
+// ============================================================================
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+type DerivedEventFields = "seq" | "attention" | "facts" | "meaning";
+
+type AdmittableCommandMap = {
+  readonly [K in keyof EventMap]: DistributiveOmit<EventMap[K], DerivedEventFields> & {
+    readonly id: string;
+    readonly ts: string;
+  };
+};
+
+type AdmittableCommand = AdmittableCommandMap[keyof AdmittableCommandMap];
+type WidgetCommand = AdmittableCommandMap["action"] | AdmittableCommandMap["report"];
+
+interface AdmittedMeaning {
+  readonly scope: "page" | "thread";
+  readonly unit: string;
+  readonly depends: ReadonlyArray<string>;
+  readonly state: StateDefinition;
+  answer?: string | null;
+}
+
+type EnrichedEvent = (
+  | AdmittableCommand
+  | (WidgetCommand & { readonly meaning: AdmittedMeaning })
+) & {
+  readonly facts?: Readonly<Record<string, unknown>>;
+  readonly revision?: number;
+};
 
 // ============================================================================
 // Pure `PageView` interface, `MemoryPageView`, and Effect snapshot loader
@@ -117,11 +159,11 @@ export interface PageView {
   readonly isCandidate: boolean;
   readonly revisions: ReadonlyArray<number>;
   document(revision: number): SourceDocument;
-  reading(revision: number, registry: RegistryObject): SourceReading;
-  registry(revision: number | null): RegistryObject | null;
+  reading(revision: number, registry: ComposedRegistry): SourceReading;
+  registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly contracts: ReadonlyMap<string, string>;
-  source(source: string, registry: RegistryObject): DataSourceReading | null;
+  source(source: string, registry: ComposedRegistry): DataSourceReading | null;
 }
 
 export interface MemoryPageViewOptions {
@@ -129,19 +171,19 @@ export interface MemoryPageViewOptions {
     number,
     {
       readonly document: SourceDocument;
-      readonly registry: RegistryObject;
+      readonly registry: ComposedRegistry;
     }
   >;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
-  /** Shorthand for a single revision `[1]` (like Python `InitialPageView`). */
+  /** Shorthand for a single revision `[1]`. */
   readonly document?: SourceDocument;
-  readonly registry?: RegistryObject | null;
+  readonly registry?: ComposedRegistry | null;
   readonly isCandidate?: boolean;
   readonly contracts?: ReadonlyMap<string, string>;
   readonly sources?: ReadonlyMap<
     string,
-    DataSourceReading | ((registry: RegistryObject) => DataSourceReading | null)
+    DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
   >;
   readonly within?: ReadonlyMap<string, ReadonlyArray<string>>;
 }
@@ -150,20 +192,20 @@ const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 const EMPTY_CONTRACTS: ReadonlyMap<string, string> = new Map();
 const EMPTY_SOURCES: ReadonlyMap<
   string,
-  DataSourceReading | ((registry: RegistryObject) => DataSourceReading | null)
+  DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
 > = new Map();
 
 export const createMemoryPageView = (options: MemoryPageViewOptions): PageView => {
   const revMap = new Map<
     number,
-    { readonly document: SourceDocument; readonly registry: RegistryObject }
+    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
   >();
   if (options.revisions !== undefined) {
     for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
   } else if (options.document !== undefined) {
     revMap.set(1, {
       document: options.document,
-      registry: options.registry ?? {},
+      registry: options.registry ?? EMPTY_COMPOSED_REGISTRY,
     });
   }
   const sortedRevs = [...revMap.keys()].sort((a, b) => a - b);
@@ -230,7 +272,7 @@ export interface LoadPageSnapshotOptions {
 
 /**
  * Load the newest and batch-named stored revisions, active vocabulary, data
- * publications, and bound files (`files@50.json`) for `pageDir` ONCE in Effect,
+ * publications, and bound files (`files@50.json`) for `pageDir` once in Effect,
  * returning a pure `PageView` snapshot for admission.
  */
 export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
@@ -249,7 +291,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const revisions = listRevisions(events);
     const revMap = new Map<
       number,
-      { readonly document: SourceDocument; readonly registry: RegistryObject }
+      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
     >();
 
     const newest = revisions.at(-1);
@@ -271,7 +313,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       });
     }
 
-    let fallbackRegistry: RegistryObject | null = null;
+    let fallbackRegistry: ComposedRegistry | null = null;
     if (options?.candidate !== undefined) {
       revMap.set(options.candidate.revision, {
         document: options.candidate.reading.document,
@@ -302,8 +344,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       });
     }
 
-    // Bound files (`files@50.json` + host grants) act as `text-document` sources
-    // and override any publication sharing the same id (`data.py:file_sources`).
     const bound = yield* boundPaths(resolvedPageDir);
     for (const binding of bound.keys()) {
       contracts.set(binding, FILE_CONTRACT);
@@ -312,7 +352,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
         const reg =
           options?.candidate?.reading.registry ??
           (newest !== undefined ? revMap.get(newest)?.registry : fallbackRegistry) ??
-          {};
+          EMPTY_COMPOSED_REGISTRY;
         const entry = yield* sourceReading(resolvedPageDir, binding, reg);
         if (entry !== null) {
           rawSources.set(binding, entry);
@@ -322,7 +362,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const sources = new Map<
       string,
-      (registry: RegistryObject) => DataSourceReading | null
+      (registry: ComposedRegistry) => DataSourceReading | null
     >();
     for (const [sourceName, raw] of rawSources) {
       sources.set(sourceName, (registry) =>
@@ -348,9 +388,9 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 );
 
 /**
- * Check whether this Leaf may write events to `pageDir` (`event_contracts.write_refusal`):
- * returns a `foreign-layer` or `newer-layer` finding when `layer.json` is at
- * another page protocol, else `null`.
+ * Check whether this Leaf may write events to `pageDir`: returns the
+ * `foreign-layer` or `newer-layer` finding from `readLayerRecord` when
+ * `layer.json` is at another page protocol, else `null`.
  */
 export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
   pageDir: string,
@@ -364,17 +404,10 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
     Effect.catchTag("RefusedError", (err) => {
       const first = err.findings?.[0];
       if (
-        Predicate.isObject(first) &&
-        (first["code"] === "foreign-layer" || first["code"] === "newer-layer")
+        first !== undefined &&
+        (first.code === "foreign-layer" || first.code === "newer-layer")
       ) {
-        return Effect.succeed(
-          makeFinding(
-            first["code"] as AdmissionFindingCode,
-            Predicate.isObject(first["values"])
-              ? (first["values"] as Record<string, unknown>)
-              : {},
-          ),
-        );
+        return Effect.succeed(first);
       }
       return Effect.fail(err);
     }),
@@ -382,13 +415,13 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
 });
 
 // ============================================================================
-// Shared `AdmissionReadings` (`src/leaf/records/event_meaning.py`)
+// Shared `AdmissionReadings`
 // ============================================================================
 
 export class AdmissionReadings {
   readonly view: PageView;
   readonly events: ReadonlyArray<EventRecord>;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   private _work: WorkReading | undefined;
   private _threadNames: ReadonlyMap<string, string> | undefined;
   private readonly _pages = new Map<number, PageReading>();
@@ -396,7 +429,7 @@ export class AdmissionReadings {
   constructor(
     view: PageView,
     events: ReadonlyArray<EventRecord>,
-    registry: RegistryObject,
+    registry: ComposedRegistry,
   ) {
     this.view = view;
     this.events = events;
@@ -455,20 +488,16 @@ export class AdmissionReadings {
 }
 
 // ============================================================================
-// Event meaning compilation (`src/leaf/records/event_meaning.py`)
+// Event meaning compilation
 // ============================================================================
 
-const directDependencies = (
-  event: Readonly<Record<string, unknown>>,
-  spec: VerbSpec,
-): Array<string> => {
-  const detail = event["detail"] as Record<string, unknown>;
-  const owner = String(event["widget"]);
-  const unit = spec.unit === "widget" ? owner : String(detail[spec.unit ?? ""]);
+const directDependencies = (event: WidgetCommand, spec: VerbSpec): Array<string> => {
+  const owner = event.widget;
+  const unit = spec.unit === "widget" ? owner : String(event.detail[spec.unit]);
   const dependencies = [owner, unit];
   const recordKind = spec.record?.kind;
   if (recordKind === "attribute" || recordKind === "position") {
-    const value = detail["value"];
+    const value = event.detail["value"];
     if (Array.isArray(value)) {
       for (const item of value) dependencies.push(String(item));
     } else if (Predicate.isString(value)) {
@@ -479,50 +508,40 @@ const directDependencies = (
 };
 
 const stateMeaning = (
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   record: LfElementRecord,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   scope: "page" | "thread",
-): Record<string, unknown> => {
+): AdmittedMeaning => {
   const origin = record.tag;
-  const entry = registry[origin] as RegistryObject;
-  const verbs = entry["verbs"] as Record<string, VerbSpec>;
-  const spec = verbs[String(event["verb"])]!;
+  const entry = elementDeclaration(registry, origin)!;
+  const spec = entry.verbs![event.verb]!;
   const dependencies = directDependencies(event, spec);
   return {
     scope,
     unit: dependencies[1]!,
     depends: [...new Set(dependencies)].sort(),
-    state: stateDefinition(
-      origin,
-      entry,
-      spec as unknown as Readonly<Record<string, unknown>>,
-      { attrs: record.attrs, registry },
-    ),
+    state: stateDefinition(origin, entry, spec, { attrs: record.attrs, registry }),
   };
 };
 
 const answerMeaning = (
   record: LfElementRecord,
-  event: WidgetEvent,
+  event: WidgetCommand & { readonly meaning: AdmittedMeaning },
   readings: AdmissionReadings,
 ): readonly [boolean, string | null] => {
-  const entry = Object.hasOwn(readings.registry, record.tag)
-    ? (readings.registry[record.tag] as RegistryObject)
-    : undefined;
-  const awaits = Predicate.isObject(entry?.["awaits"])
-    ? (entry!["awaits"] as Record<string, unknown>)
-    : undefined;
+  const entry = elementDeclaration(readings.registry, record.tag);
+  const awaits = entry?.awaits;
   if (event.kind !== "action" || awaits === undefined || !event.answered) {
     return [false, null];
   }
-  const withdrawn = withdrawingOutcome(entry!);
+  const withdrawn = withdrawingOutcome(entry);
   const declined =
-    event.verb === decidingVerb(entry!) &&
+    event.verb === decidingVerb(entry) &&
     withdrawn !== null &&
     event.detail["outcome"] === withdrawn;
 
-  const isPageDoc = eventDocument(event).kind === "page";
+  const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
   const registered =
@@ -532,7 +551,7 @@ const answerMeaning = (
     );
   const answers =
     registered &&
-    (event.verb === awaits["value"] ||
+    (event.verb === awaits.value ||
       !actionAnswers(
         readings.events,
         reading.projection,
@@ -546,24 +565,19 @@ const answerMeaning = (
 
 const admitWidgetEvent = (
   sender: SourceDocument,
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   readings: AdmissionReadings,
-): Record<string, unknown> => {
-  const widgetId = String(event["widget"]);
-  let record = sender.byId.get(widgetId);
+): WidgetCommand & { readonly meaning: AdmittedMeaning } => {
+  let record = sender.byId.get(event.widget);
   let scope: "page" | "thread" = "page";
   if (record === undefined) {
-    record = readings.thread.byId.get(widgetId)!;
+    record = readings.thread.byId.get(event.widget)!;
     scope = "thread";
   }
   const meaning = stateMeaning(event, record, readings.registry, scope);
-  const admitted: Record<string, unknown> = { ...event, meaning };
-  const [answers, closes] = answerMeaning(
-    record,
-    admitted as unknown as WidgetEvent,
-    readings,
-  );
-  if (answers) meaning["answer"] = closes;
+  const admitted = { ...event, meaning };
+  const [answers, closes] = answerMeaning(record, admitted, readings);
+  if (answers) meaning.answer = closes;
   return admitted;
 };
 
@@ -600,9 +614,8 @@ const attemptPayload = (
 
 /**
  * Look up an earlier event with the same `attempt`, returning a deep copy on
- * identical payload, `null` when absent, or failing with an `attempt-conflict`
- * finding when the attempt was reused for a different payload
- * (`event_log.matching_attempt`).
+ * identical payload, `null` when absent, or failing with `attempt-conflict`
+ * when the attempt was reused for a different payload.
  */
 export const matchingAttempt = (
   events: ReadonlyArray<EventRecord>,
@@ -625,7 +638,7 @@ export const matchingAttempt = (
   return Result.succeed(null);
 };
 
-/** Allocate an unused 8-hex-char page-local event id (`event_log.new_event_id`). */
+/** Allocate an unused 8-hex-char page-local event id. */
 const newEventId = (
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
@@ -641,10 +654,7 @@ const newEventId = (
   }
 };
 
-/**
- * Resolve what `name` names against a `PageView` and log (`work.page_subject`),
- * sharing one `AdmissionReadings` or folding directly without filesystem I/O.
- */
+/** Resolve what `name` names against a `PageView` and log. */
 export const pageSubject = (
   view: PageView,
   events: ReadonlyArray<EventRecord>,
@@ -656,11 +666,11 @@ export const pageSubject = (
     return idSubject(events, new Set(), new Map(), new Map(), name);
   }
   const newest = revisions[revisions.length - 1]!;
-  const reg = view.registry(newest) ?? {};
+  const reg = view.registry(newest) ?? EMPTY_COMPOSED_REGISTRY;
   const reading = view.reading(newest, reg);
   const widgets = new Set<string>();
   for (const [element, rec] of reading.document.byId) {
-    if (Object.hasOwn(reg, rec.tag)) widgets.add(element);
+    if (elementDeclaration(reg, rec.tag) !== undefined) widgets.add(element);
   }
   const structure = readings ? readings.work.structure : undefined;
   const names = readings ? readings.threadByName : threadNames(events);
@@ -674,58 +684,11 @@ export const pageSubject = (
 };
 
 // ============================================================================
-// Attribute slot collision check (`markup_checks/instances.py`)
+// Precompiled static event contract validators
 // ============================================================================
 
-export const attributeSlotErrors = (
-  elements: Iterable<LfElementRecord>,
-  byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
-  holders?: ReadonlyMap<string, LfElementRecord>,
-): Array<AdmissionFinding> => {
-  const errors: Array<AdmissionFinding> = [];
-  for (const rec of elements) {
-    const identity = rec.attrs["id"];
-    if (identity === undefined) continue;
-    const entry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-    if (!Predicate.isObject(entry)) continue;
-    for (const [verb, spec] of stateSpecs(entry as RegistryObject)) {
-      const record = spec.record;
-      if (record?.kind !== "value" || !Predicate.isString(record.attr)) continue;
-      const attribute = { kind: "attribute", attr: record.attr };
-      const owner = recordedOwner(identity, attribute, byId, registry, holders);
-      if (owner === null) continue;
-      const ownerEntry = registry[byId.get(owner)!.tag] as RegistryObject;
-      const ownerVerb = stateSpecs(ownerEntry).find(
-        ([, s]) => s.record?.kind === "attribute" && s.record.attr === record.attr,
-      )?.[0];
-      errors.push(
-        makeFinding(
-          "member-record-slot",
-          {
-            line: rec.line,
-            id: identity,
-            attr: record.attr,
-            value_verb: verb,
-            owner,
-            owner_verb: ownerVerb ?? "",
-          },
-          elementAt(rec.tag, identity),
-        ),
-      );
-    }
-  }
-  return errors;
-};
-
-// ============================================================================
-// Precompiled static event contract validators (`event_contracts.py`)
-// ============================================================================
-
-const commandRecordSchema = (
-  contract: Readonly<Record<string, unknown>>,
-): JsonSchemaObject => {
-  const schema = contract["record"] as JsonSchemaObject;
+const commandRecordSchema = (contract: KernelEventKindSpec): JsonSchemaObject => {
+  const schema = contract.record;
   const derived = new Set(kernelEventOwnership().derived);
   const props = (schema["properties"] ?? {}) as Record<string, unknown>;
   const filteredProps: Record<string, unknown> = {};
@@ -756,9 +719,7 @@ const kindValidators = (kind: string): CompiledKindValidators | null => {
   const contracts = kernelEventKinds();
   if (!Object.hasOwn(contracts, kind)) return null;
   const contract = contracts[kind]!;
-  const record = jsonValidator(
-    withLeafResources(contract["record"] as JsonSchemaObject),
-  );
+  const record = jsonValidator(withLeafResources(contract.record));
   const command = jsonValidator(commandRecordSchema(contract));
   const browserSchema = contract["browser"];
   const browser =
@@ -816,6 +777,24 @@ export const commandError = (
   });
 };
 
+/** Validate one raw command against the kernel schema and return it narrowed. */
+const validateCommand = (
+  input: Readonly<Record<string, unknown>>,
+  envelope: Readonly<{
+    readonly id: string;
+    readonly ts: string;
+    readonly seq: number;
+  }>,
+): Result.Result<AdmittableCommand, AdmissionFinding> => {
+  const err = commandError(input, envelope);
+  if (err !== null) return Result.fail(err);
+  return Result.succeed({
+    ...input,
+    id: Object.hasOwn(input, "id") ? String(input["id"]) : envelope.id,
+    ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : envelope.ts,
+  } as AdmittableCommand);
+};
+
 export const browserCommandError = (
   kind: string,
   event: Readonly<Record<string, unknown>>,
@@ -836,68 +815,55 @@ export const browserCommandError = (
 };
 
 // ============================================================================
-// Semantic admission gates (`event_contracts.py` & `work.py`)
+// Semantic admission gates (operating on narrowed `AdmittableCommand` values)
 // ============================================================================
 
 const wordError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["action"] | AdmittableCommandMap["undo"],
   tag: string | null | undefined,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const entry =
-    Predicate.isString(tag) &&
-    Object.hasOwn(registry, tag) &&
-    Predicate.isObject(registry[tag])
-      ? (registry[tag] as RegistryObject)
-      : undefined;
-  const asksQuestion = Boolean(entry?.["awaits"]);
-  if (asksQuestion && !Object.hasOwn(event, "answered")) {
+  const asksQuestion =
+    tag !== undefined &&
+    tag !== null &&
+    elementDeclaration(registry, tag)?.awaits !== undefined;
+  const hasAnswered = Object.hasOwn(event, "answered");
+  if (asksQuestion && !hasAnswered) {
     return makeFinding("answered-missing", { tag });
   }
-  if (!asksQuestion && Object.hasOwn(event, "answered")) {
+  if (!asksQuestion && hasAnswered) {
     return makeFinding("answered-unasked", { tag });
   }
   return null;
 };
 
 const declaredEventError = (
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   rec: LfElementRecord,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const kind = String(event["kind"]);
   const tag = rec.tag;
-  const entry =
-    Object.hasOwn(registry, tag) && Predicate.isObject(registry[tag])
-      ? (registry[tag] as RegistryObject)
-      : {};
-  const verb = String(event["verb"]);
-  const named = { kind, tag, verb };
+  const entry = elementDeclaration(registry, tag);
+  const named = { kind: event.kind, tag, verb: event.verb };
   const spec = eventSpec(entry, event);
   const writers = verbWriters();
   if (spec === null) {
-    const verbs = Predicate.isObject(entry["verbs"])
-      ? (entry["verbs"] as Record<string, VerbSpec>)
-      : {};
-    const other = Object.hasOwn(verbs, verb) ? verbs[verb] : undefined;
+    const other = entry?.verbs?.[event.verb];
     if (other !== undefined) {
       return makeFinding("foreign-verb", {
         ...named,
         writer: verbWriter(other),
-        sender: writers[kind],
+        sender: writers[event.kind],
       });
     }
-    const declared = stateSpecs(entry, writers[kind])
+    const declared = stateSpecs(entry, writers[event.kind])
       .map(([v]) => v)
       .sort();
     return makeFinding("undeclared-verb", { ...named, declared });
   }
   const complaint = schemaComplaint(
-    detailSchema(entry, spec as unknown as Readonly<Record<string, unknown>>, {
-      attrs: rec.attrs,
-      registry,
-    }),
-    event["detail"],
+    detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
+    event.detail,
   );
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
@@ -906,49 +872,48 @@ const declaredEventError = (
 };
 
 const declaredActionError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["action"],
   pageById: ReadonlyMap<string, LfElementRecord>,
   threadById: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const widget = String(event["widget"]);
-  const rec = pageById.get(widget) ?? threadById.get(widget);
+  const rec = pageById.get(event.widget) ?? threadById.get(event.widget);
   if (rec === undefined) {
     return makeFinding("unknown-sender", {
-      kind: event["kind"],
-      widget,
-      revision: event["revision"],
+      kind: event.kind,
+      widget: event.widget,
+      revision: event.revision,
     });
   }
   const err = declaredEventError(event, rec, registry);
   if (err !== null) return err;
   if (quotedIn(rec, registry)) {
-    return makeFinding("quoted-widget", { tag: rec.tag, widget });
+    return makeFinding("quoted-widget", { tag: rec.tag, widget: event.widget });
   }
   return null;
 };
 
 const positionRecordError = (
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   spec: VerbSpec,
   current: LfElementRecord,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   projectedHolders: ReadonlyMap<string, LfElementRecord>,
 ): AdmissionFinding | null => {
-  const record = spec.record!;
-  const detail = event["detail"] as Record<string, unknown>;
-  const unitId = String(detail["unit"]);
-  const targetId = String(detail["value"]);
+  const record = spec.record;
+  if (record?.kind !== "position") return null;
+  const unitId = String(event.detail["unit"]);
+  const targetId = String(event.detail["value"]);
   const named = { unit: unitId, destination: targetId };
-  const within = String(record.within);
+  const within = record.within;
   const target = byId.get(targetId);
   if (target === undefined || target.tag !== within) {
     return makeFinding("foreign-destination", { ...named, within });
   }
 
   const holderOf = (node: LfElementRecord): LfElementRecord | null => {
-    const id = node.attrs["id"];
+    const id = node.attrs.id;
     return (id !== undefined ? projectedHolders.get(id) : undefined) ?? node.holder;
   };
 
@@ -963,7 +928,7 @@ const positionRecordError = (
     return false;
   };
 
-  const owner = String(event["widget"]);
+  const owner = event.widget;
   if (recordedOwner(unitId, record, byId, registry, projectedHolders) !== owner) {
     return makeFinding("foreign-unit", named);
   }
@@ -975,12 +940,7 @@ const positionRecordError = (
   ) {
     return makeFinding("outside-destination", named);
   }
-  const unitEntry = Object.hasOwn(registry, unit.tag)
-    ? (registry[unit.tag] as RegistryObject)
-    : undefined;
-  const owners = Array.isArray(unitEntry?.["owners"])
-    ? (unitEntry!["owners"] as ReadonlyArray<string>)
-    : [];
+  const owners = elementDeclaration(registry, unit.tag)?.owners ?? [];
   if (!owners.includes(within)) {
     return makeFinding("unowned-placement", {
       ...named,
@@ -996,18 +956,17 @@ const positionRecordError = (
 };
 
 const heldCommentError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["comment"],
   pageById: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const target = event["holds"];
-  if (!Predicate.isString(target) || target.length === 0) return null;
+  const target = event.holds;
+  if (target === undefined || target.length === 0) return null;
   const rec = pageById.get(target);
   if (
     rec === undefined ||
-    !Object.hasOwn(registry, rec.tag) ||
-    !registry[rec.tag] ||
-    !Equal.equals(event["anchor"], { element: target })
+    elementDeclaration(registry, rec.tag) === undefined ||
+    !Equal.equals(event.anchor, { element: target })
   ) {
     return makeFinding("hold-target", { holds: target });
   }
@@ -1015,19 +974,17 @@ const heldCommentError = (
 };
 
 const visualAnchorError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["comment"],
   pageById: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const anchor = Predicate.isObject(event["anchor"])
-    ? (event["anchor"] as Record<string, unknown>)
-    : {};
-  const part = anchor["part"];
-  if (!Predicate.isString(part) || part.length === 0) return null;
-  if (anchor["quote"] || anchor["datum"]) {
+  const anchor = event.anchor;
+  const part = anchor?.part;
+  if (part === undefined || part.length === 0) return null;
+  if (anchor?.quote || anchor?.datum) {
     return makeFinding("part-with-passage", { part });
   }
-  const element = String(anchor["element"]);
+  const element = String(anchor?.element);
   const available = visualParts(pageById.get(element) ?? {}, registry);
   if (!available.has(part)) {
     return makeFinding("undeclared-part", {
@@ -1041,31 +998,24 @@ const visualAnchorError = (
 
 const datumAnchorError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["comment"],
   pageById: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const anchor = Predicate.isObject(event["anchor"])
-    ? (event["anchor"] as Record<string, unknown>)
-    : {};
-  const source = anchor["source"];
-  if (!Predicate.isString(source)) return null;
-  const element = String(anchor["element"]);
+  const anchor = event.anchor;
+  const source = anchor?.source;
+  if (source === undefined) return null;
+  const element = String(anchor?.element);
   const named = { source, element };
   const rec = pageById.get(element);
-  const entry =
-    rec !== undefined &&
-    Object.hasOwn(registry, rec.tag) &&
-    Predicate.isObject(registry[rec.tag])
-      ? (registry[rec.tag] as RegistryObject)
-      : {};
-  const inputs = Predicate.isObject(entry["inputs"])
-    ? (entry["inputs"] as Record<string, Record<string, unknown>>)
-    : {};
-  const bound = Object.values(inputs).some((spec) => {
-    const attr = spec["source"];
-    return Predicate.isString(attr) && rec !== undefined && rec.attrs[attr] === source;
-  });
+  const inputs =
+    rec !== undefined ? (elementDeclaration(registry, rec.tag)?.inputs ?? {}) : {};
+  const bound = Object.values(inputs).some(
+    (spec) =>
+      spec.source !== undefined &&
+      rec !== undefined &&
+      rec.attrs[spec.source] === source,
+  );
   if (!bound) return makeFinding("datum-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {
@@ -1073,7 +1023,7 @@ const datumAnchorError = (
       ? null
       : makeFinding("datum-unsupplied-source", named);
   }
-  if (anchor["source_revision"] !== reading.revision) return null;
+  if (anchor?.source_revision !== reading.revision) return null;
   if (reading.error !== undefined) {
     return makeFinding("datum-undrawn-source", { ...named, why: reading.error });
   }
@@ -1082,21 +1032,21 @@ const datumAnchorError = (
 
 const staleMoveError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   spec: VerbSpec,
   events: ReadonlyArray<EventRecord>,
 ): AdmissionFinding | null => {
-  const revision = event["revision"] as number;
   const newest = view.revisions[view.revisions.length - 1]!;
-  if (revision === newest) return null;
-  const record = spec.record!;
-  const owner = String(event["widget"]);
-  const container = String((event["detail"] as Record<string, unknown>)["value"]);
+  if (event.revision === newest) return null;
+  const record = spec.record;
+  if (record?.kind !== "position") return null;
+  const owner = event.widget;
+  const container = String(event.detail["value"]);
   const readOrder = (rev: number): ReadonlyArray<string> | undefined => {
-    const reg = view.registry(rev) ?? {};
+    const reg = view.registry(rev) ?? EMPTY_COMPOSED_REGISTRY;
     return AuthoredOrders.read(view.reading(rev, reg)).of(owner, record).get(container);
   };
-  const madeOn = readOrder(revision);
+  const madeOn = readOrder(event.revision);
   const nowOrder = readOrder(newest);
 
   const into = new Set<string>();
@@ -1104,7 +1054,7 @@ const staleMoveError = (
     if (
       logged.kind === "action" &&
       logged.widget === owner &&
-      logged.verb === event["verb"] &&
+      logged.verb === event.verb &&
       logged.detail["value"] === container
     ) {
       into.add(logged.id);
@@ -1115,7 +1065,7 @@ const staleMoveError = (
     if (
       logged.replaced !== undefined &&
       logged.revision !== undefined &&
-      logged.revision > revision
+      logged.revision > event.revision
     ) {
       for (const identity of Object.keys(logged.replaced.ranks)) {
         if (into.has(identity)) {
@@ -1128,10 +1078,10 @@ const staleMoveError = (
   }
   if (Equal.equals(madeOn, nowOrder) && !translated) return null;
   return makeFinding("stale-move", {
-    kind: event["kind"],
-    verb: event["verb"],
+    kind: event.kind,
+    verb: event.verb,
     widget: owner,
-    revision,
+    revision: event.revision,
     newest,
     container,
   });
@@ -1139,7 +1089,7 @@ const staleMoveError = (
 
 const recordContractError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: WidgetCommand,
   spec: VerbSpec,
   readings: AdmissionReadings,
   pageOwned = true,
@@ -1150,7 +1100,7 @@ const recordContractError = (
   let projection: PageReading["projection"];
   let byId: ReadonlyMap<string, LfElementRecord>;
   if (pageOwned) {
-    const reading = readings.page(event["revision"] as number);
+    const reading = readings.page(event.revision);
     if (recordKind === "position") {
       const stale = staleMoveError(view, event, spec, readings.events);
       if (stale !== null) return stale;
@@ -1163,13 +1113,12 @@ const recordContractError = (
     byId = thread.byId;
   }
 
-  const widgetId = String(event["widget"]);
-  const current = byId.get(widgetId)!;
+  const current = byId.get(event.widget)!;
   const recordInfo = {
-    kind: event["kind"],
+    kind: event.kind,
     tag: current.tag,
-    verb: event["verb"],
-    widget: widgetId,
+    verb: event.verb,
+    widget: event.widget,
   };
   if (recordKind === "position") {
     const holders = projectedActionHolders(projection, byId, registry);
@@ -1178,11 +1127,9 @@ const recordContractError = (
   }
   if (recordKind === "attribute") {
     const members =
-      recordMembers(spec.record!, projection, byId, registry).get(widgetId) ??
+      recordMembers(spec.record!, projection, byId, registry).get(event.widget) ??
       new Set<string>();
-    const named = (event["detail"] as Record<string, unknown>)[
-      "value"
-    ] as ReadonlyArray<string>;
+    const named = event.detail["value"] as ReadonlyArray<string>;
     const strangers = [...new Set(named)].filter((id) => !members.has(id)).sort();
     if (strangers.length > 0) {
       return makeFinding("unknown-members", { ...recordInfo, strangers });
@@ -1193,34 +1140,28 @@ const recordContractError = (
 
 const actionContractError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["action"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
   const registry = readings.registry;
-  const revision = event["revision"] as number;
-  const doc = view.document(revision);
+  const doc = view.document(event.revision);
   const threadById = readings.thread.byId;
   const declErr = declaredActionError(event, doc.byId, threadById, registry);
   if (declErr !== null) return declErr;
-  const widgetId = String(event["widget"]);
-  const pageRec = doc.byId.get(widgetId);
-  const rec = pageRec ?? threadById.get(widgetId)!;
+  const pageRec = doc.byId.get(event.widget);
+  const rec = pageRec ?? threadById.get(event.widget)!;
   const wErr = wordError(event, rec.tag, registry);
   if (wErr !== null) return wErr;
-  const verbs = (registry[rec.tag] as RegistryObject)["verbs"] as Record<
-    string,
-    VerbSpec
-  >;
-  const spec = verbs[String(event["verb"])]!;
+  const spec = elementDeclaration(registry, rec.tag)!.verbs![event.verb]!;
   return recordContractError(view, event, spec, readings, pageRec !== undefined);
 };
 
 const staleDecisionError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: EnrichedEvent,
   events: ReadonlyArray<EventRecord>,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "action") return null;
+  if (event.kind !== "action" || !("meaning" in event)) return null;
   const action = event as unknown as EventMap["action"];
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
@@ -1256,17 +1197,16 @@ const staleDecisionError = (
 };
 
 const declaredReportError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["report"],
   page: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  const widgetId = String(event["widget"]);
-  const rec = page.byId.get(widgetId);
+  const rec = page.byId.get(event.widget);
   if (rec === undefined) {
     return makeFinding("unknown-sender", {
-      kind: event["kind"],
-      widget: widgetId,
-      revision: event["revision"],
+      kind: event.kind,
+      widget: event.widget,
+      revision: event.revision,
     });
   }
   return declaredEventError(event, rec, registry);
@@ -1288,55 +1228,44 @@ const gatesError = (
 };
 
 const taskError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommand,
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
   const start = startReading(event);
-  let activeEvent: Readonly<Record<string, unknown>> = event;
-  if (start !== null) {
-    activeEvent = start;
-  } else {
-    const isTaskKind = event["kind"] === "task" || event["kind"] === "task_status";
-    const replyTask =
-      event["kind"] === "reply" && Predicate.isObject(event["task"])
-        ? (event["task"] as Record<string, unknown>)
+  if (start === null) {
+    if (event.kind === "reply") {
+      return event.task?.gates !== undefined
+        ? gatesError(event.task.gates, readings.work)
         : null;
-    if (!isTaskKind && !(replyTask !== null && Object.hasOwn(replyTask, "gates"))) {
-      return null;
     }
+    if (event.kind !== "task" && event.kind !== "task_status") return null;
   }
 
   const work = readings.work;
-  const kind = String(activeEvent["kind"]);
-  if (kind === "reply") {
-    const replyGates = (activeEvent["task"] as Record<string, unknown>)["gates"] as
-      | ReadonlyArray<string>
-      | undefined;
-    return gatesError(replyGates, work);
-  }
-  if (kind === "task") {
-    const subject = activeEvent["subject"] as Record<string, unknown>;
-    if (subject["kind"] === "thread" && !work.threads.has(String(subject["id"]))) {
-      return makeFinding("missing-thread", { thread: subject["id"] });
+  if (start === null && event.kind === "task") {
+    if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
+      return makeFinding("missing-thread", { thread: event.subject.id });
     }
-    return gatesError(activeEvent["gates"] as ReadonlyArray<string> | undefined, work);
+    return gatesError(event.gates, work);
   }
 
-  const identity = String(activeEvent["item"]);
+  const identity =
+    start !== null ? start.item : (event as AdmittableCommandMap["task_status"]).item;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
   if (ownTask !== undefined && !isOpen(ownTask)) {
     return makeFinding("ended-task", { ...named, state: ownTask.outcome });
   }
-  if (kind === "start") {
+  if (start !== null) {
     if (ownTask !== undefined || agentInputs(work).has(identity)) return null;
     return makeFinding("unowed-start", { item: identity });
   }
+  const statusEvent = event as AdmittableCommandMap["task_status"];
   if (ownTask !== undefined) {
-    return gatesError(activeEvent["gates"] as ReadonlyArray<string> | undefined, work);
+    return gatesError(statusEvent.gates, work);
   }
 
-  const target = String(activeEvent["state"]);
+  const target = statusEvent.state;
   const settleId = pageActionBatches(work).get(identity);
   if (settleId !== undefined) {
     if (target === "done" && settleId === identity) return null;
@@ -1367,7 +1296,7 @@ const taskError = (
 const admittingRegistry = (
   view: PageView,
   event: Readonly<Record<string, unknown>>,
-): RegistryObject => {
+): ComposedRegistry => {
   const revisions = view.revisions;
   const rev = event["revision"];
   const named =
@@ -1377,32 +1306,29 @@ const admittingRegistry = (
     : revisions.length > 0
       ? revisions[revisions.length - 1]!
       : null;
-  return view.registry(chosen) ?? {};
+  return view.registry(chosen) ?? EMPTY_COMPOSED_REGISTRY;
 };
 
-const opensOnNewest = (event: Readonly<Record<string, unknown>>): boolean =>
-  event["kind"] === "task" &&
-  Predicate.isObject(event["subject"]) &&
-  (event["subject"] as Record<string, unknown>)["kind"] === "widget";
+const opensOnNewest = (event: EnrichedEvent): boolean =>
+  event.kind === "task" && event.subject.kind === "widget";
 
 const activationError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommand,
 ): AdmissionFinding | null =>
-  Object.hasOwn(event, "activation") && !view.isCandidate
-    ? makeFinding("activation-owner", { activation: event["activation"] })
+  "activation" in event && event.activation !== undefined && !view.isCandidate
+    ? makeFinding("activation-owner", { activation: event.activation })
     : null;
 
 const revisionError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommand,
 ): AdmissionFinding | null => {
-  if (!Object.hasOwn(event, "revision")) return null;
-  const rev = event["revision"];
-  if (!Predicate.isNumber(rev) || !view.revisions.includes(rev)) {
+  if (!("revision" in event) || event.revision === undefined) return null;
+  if (!view.revisions.includes(event.revision)) {
     return makeFinding("unknown-revision", {
-      kind: event["kind"],
-      revision: rev,
+      kind: event.kind,
+      revision: event.revision,
       revisions: [...view.revisions],
     });
   }
@@ -1411,30 +1337,25 @@ const revisionError = (
 
 const reportError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["report"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "report") return null;
   const registry = readings.registry;
-  const doc = view.document(event["revision"] as number);
+  const doc = view.document(event.revision);
   const err = declaredReportError(event, doc, registry);
   if (err !== null) return err;
-  const tag = doc.byId.get(String(event["widget"]))!.tag;
-  const verbs = (registry[tag] as RegistryObject)["verbs"] as Record<string, VerbSpec>;
-  return recordContractError(view, event, verbs[String(event["verb"])]!, readings);
+  const tag = doc.byId.get(event.widget)!.tag;
+  const spec = elementDeclaration(registry, tag)!.verbs![event.verb]!;
+  return recordContractError(view, event, spec, readings);
 };
 
 const anchoredCommentError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
-  registry: RegistryObject,
+  event: AdmittableCommandMap["comment"],
+  registry: ComposedRegistry,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "comment") return null;
-  const anchor = Predicate.isObject(event["anchor"])
-    ? (event["anchor"] as Record<string, unknown>)
-    : {};
-  if (!event["holds"] && !anchor["part"] && !anchor["source"]) return null;
-  const pageById = view.document(event["revision"] as number).byId;
+  if (!event.holds && !event.anchor?.part && !event.anchor?.source) return null;
+  const pageById = view.document(event.revision).byId;
   return (
     datumAnchorError(view, event, pageById, registry) ??
     heldCommentError(event, pageById, registry) ??
@@ -1443,133 +1364,154 @@ const anchoredCommentError = (
 };
 
 const parentError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["reply"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  if (!Object.hasOwn(event, "parent")) return null;
-  const parent = String(event["parent"]);
   const msgKinds = kindsDeclaring("message");
   const exists = readings.events.some(
-    (logged) => logged.id === parent && msgKinds.has(logged.kind) && !logged.no_reply,
+    (logged) =>
+      logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
-  if (!exists) return makeFinding("unknown-parent", { parent });
-  if (unshown(readings.events, readings.withdrawn).has(parent)) {
-    return makeFinding("withdrawn-parent", { parent });
+  if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
+  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+    return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;
 };
 
 const namedQuestionError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["reply"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  if (!Array.isArray(event["question"])) return null;
+  if (!Array.isArray(event.question)) return null;
   const names = readings.threadByName;
-  const thread = names.get(String(event["parent"])) ?? "";
+  const thread = names.get(event.parent) ?? "";
   const asked = questionsInWords(readings.events, names, thread);
-  for (const question of event["question"] as ReadonlyArray<string>) {
+  for (const question of event.question) {
     if (!asked.has(question)) return makeFinding("unasked-question", { question });
   }
   return null;
 };
 
 const editError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["edit"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "edit") return null;
-  const name = String(event["message"]);
   const msgKinds = kindsDeclaring("message");
   const target = readings.events.find(
-    (logged) => msgKinds.has(logged.kind) && logged.id === name,
+    (logged) => msgKinds.has(logged.kind) && logged.id === event.message,
   );
-  const message = { message: name };
+  const message = { message: event.message };
   if (target === undefined) return makeFinding("unknown-message", message);
-  if (target.author !== event["author"]) {
-    return makeFinding("foreign-message", { ...message, author: event["author"] });
+  if (target.author !== event.author) {
+    return makeFinding("foreign-message", { ...message, author: event.author });
   }
   if (!Object.hasOwn(target, "text")) return makeFinding("wordless-message", message);
   const withdrawn = readings.withdrawn;
-  if (withdrawn.has(name)) return makeFinding("withdrawn-message", message);
+  if (withdrawn.has(event.message)) return makeFinding("withdrawn-message", message);
   let latest: EventRecord = target;
   for (const logged of readings.events) {
     if (
       logged.kind === "edit" &&
-      logged.message === name &&
+      logged.message === event.message &&
       !withdrawn.has(logged.id)
     ) {
       latest = logged;
     }
   }
-  if (Object.hasOwn(event, "base") && event["base"] !== latest.id) {
+  if ("base" in event && event.base !== undefined && event.base !== latest.id) {
     return makeFinding("stale-edit", {
       ...message,
-      base: event["base"],
+      base: event.base,
       latest: latest.id,
     });
   }
-  if (event["text"] === latest.text) return makeFinding("unchanged-edit", message);
+  if (event.text === latest.text) return makeFinding("unchanged-edit", message);
   return null;
 };
 
 const threadGateError = (
-  event: Readonly<Record<string, unknown>>,
+  event:
+    | AdmittableCommandMap["summary"]
+    | AdmittableCommandMap["thread_title"]
+    | AdmittableCommandMap["resolve"]
+    | AdmittableCommandMap["reopen"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const kind = String(event["kind"]);
-  if (
-    kind !== "summary" &&
-    kind !== "thread_title" &&
-    kind !== "resolve" &&
-    kind !== "reopen"
-  ) {
-    return null;
-  }
-  const threadId = String(event["thread"]);
-  const thread = readings.work.threads.get(threadId);
-  const named: Record<string, unknown> = { thread: threadId };
-  if (thread === undefined) return makeFinding("missing-thread", named);
-  if (kind !== "summary") return null;
-  named["from"] = event["from"];
-  named["through"] = event["through"];
+  const thread = readings.work.threads.get(event.thread);
+  if (thread === undefined)
+    return makeFinding("missing-thread", { thread: event.thread });
+  if (event.kind !== "summary") return null;
+  const named = { thread: event.thread, from: event.from, through: event.through };
   const messages = spokenMessages(thread).map((m) => m.id);
-  const start = messages.indexOf(String(event["from"]));
-  const end = messages.indexOf(String(event["through"]));
+  const start = messages.indexOf(event.from);
+  const end = messages.indexOf(event.through);
   if (start === -1 || end === -1) return makeFinding("summary-endpoints", named);
   if (start > end) return makeFinding("summary-order", named);
   return null;
 };
 
 const withdrawalError = (
-  event: Readonly<Record<string, unknown>>,
+  event: AdmittableCommandMap["undo"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  if (event["kind"] !== "undo") return null;
   const err = undoError(event, readings.events);
   if (err !== null) return err;
-  const target = readings.events.find((e) => e.id === event["undoes"])!;
-  if (target.kind !== "action") return wordError(event, target.kind, {});
+  const target = readings.events.find((e) => e.id === event.undoes)!;
+  if (target.kind !== "action") {
+    return wordError(event, target.kind, EMPTY_COMPOSED_REGISTRY);
+  }
   return wordError(event, target.meaning.state?.origin ?? null, readings.registry);
+};
+
+const kindGateError = (
+  view: PageView,
+  event: AdmittableCommand,
+  registry: ComposedRegistry,
+  readings: AdmissionReadings,
+): AdmissionFinding | null => {
+  switch (event.kind) {
+    case "action":
+      return actionContractError(view, event, readings);
+    case "report":
+      return reportError(view, event, readings);
+    case "comment":
+      return anchoredCommentError(view, event, registry);
+    case "reply":
+      return (
+        parentError(event, readings) ??
+        namedQuestionError(event, readings) ??
+        taskError(event, readings)
+      );
+    case "edit":
+      return editError(event, readings);
+    case "summary":
+    case "thread_title":
+    case "resolve":
+    case "reopen":
+      return threadGateError(event, readings);
+    case "read":
+      return readContractError(event.messages, readings.events);
+    case "undo":
+      return withdrawalError(event, readings);
+    case "task":
+    case "start":
+    case "task_status":
+      return taskError(event, readings);
+    default:
+      return null;
+  }
 };
 
 const admissionError = (
   view: PageView,
-  event: Readonly<Record<string, unknown>>,
-  registry: RegistryObject,
+  event: AdmittableCommand,
+  registry: ComposedRegistry,
   readings: AdmissionReadings,
 ): AdmissionFinding | null =>
   activationError(view, event) ??
   revisionError(view, event) ??
-  (event["kind"] === "action" ? actionContractError(view, event, readings) : null) ??
-  reportError(view, event, readings) ??
-  anchoredCommentError(view, event, registry) ??
-  parentError(event, readings) ??
-  namedQuestionError(event, readings) ??
-  editError(event, readings) ??
-  threadGateError(event, readings) ??
-  readContractError(event, readings.events) ??
-  withdrawalError(event, readings) ??
-  taskError(event, readings) ??
+  kindGateError(view, event, registry, readings) ??
   parentTaskError(event, readings.log);
 
 // ============================================================================
@@ -1577,41 +1519,47 @@ const admissionError = (
 // ============================================================================
 
 const settledAttention = (
-  event: Readonly<Record<string, unknown>>,
-  contract: Readonly<Record<string, unknown>>,
+  event: EnrichedEvent,
+  contract: KernelEventKindSpec,
 ): boolean | null => {
-  const kind = event["kind"];
-  if (kind === "report" || kind === "error") return true;
-  if (kind === "render") {
-    const findings = Array.isArray(event["findings"])
-      ? (event["findings"] as ReadonlyArray<Readonly<Record<string, unknown>>>)
-      : [];
-    return findings.some((f) => f["severity"] === "error");
+  if (event.kind === "report" || event.kind === "error") return true;
+  if (event.kind === "render") {
+    return event.findings.some((f) => f.severity === "error");
   }
-  if (event["author"] !== "user" || contract["bookkeeping"]) return false;
-  if (contract["message"]) return true;
+  if (event.author !== "user" || contract["bookkeeping"]) return false;
+  if (contract.message) return true;
   return null;
 };
 
 const unsentWork = (
-  event: Readonly<Record<string, unknown>>,
+  event:
+    | AdmittableCommandMap["comment"]
+    | AdmittableCommandMap["reply"]
+    | AdmittableCommandMap["edit"],
   readings: AdmissionReadings,
 ): Array<Record<string, unknown>> => {
   const work = readings.work;
-  const parentOrMessage = event["parent"] ?? event["message"];
-  const thread = Predicate.isString(parentOrMessage)
-    ? work.thread.threadByName.get(parentOrMessage)
-    : undefined;
+  const parentOrMessage =
+    event.kind === "reply"
+      ? event.parent
+      : event.kind === "edit"
+        ? event.message
+        : undefined;
+  const thread =
+    parentOrMessage !== undefined
+      ? work.thread.threadByName.get(parentOrMessage)
+      : undefined;
   const anchor =
     thread !== undefined
       ? work.threads.get(thread)?.anchor
-      : (event["anchor"] as Readonly<Record<string, unknown>> | null | undefined);
-  const page = Object.hasOwn(event, "revision")
-    ? readings.page(event["revision"] as number)
-    : work.page;
-  const element = Predicate.isString(anchor?.["element"])
-    ? (anchor!["element"] as string)
-    : undefined;
+      : event.kind === "comment"
+        ? event.anchor
+        : undefined;
+  const page = event.revision !== undefined ? readings.page(event.revision) : work.page;
+  const element =
+    anchor !== null && anchor !== undefined && Predicate.isString(anchor.element)
+      ? anchor.element
+      : undefined;
 
   const about = new Set<string>();
   if (element !== undefined) {
@@ -1647,12 +1595,10 @@ const unsentWork = (
 };
 
 const recordedFacts = (
-  event: Readonly<Record<string, unknown>>,
+  event: EnrichedEvent,
   readings: AdmissionReadings,
 ): Record<string, unknown> => {
-  const kind = String(event["kind"]);
-  const writers = verbWriters();
-  if (Object.hasOwn(writers, kind)) {
+  if ((event.kind === "action" || event.kind === "report") && "meaning" in event) {
     const widgetEvent = event as unknown as WidgetEvent;
     const received = acknowledged(readings.events);
     if (widgetEvent.meaning.scope === "page") {
@@ -1667,37 +1613,39 @@ const recordedFacts = (
   }
 
   const facts: Record<string, unknown> = {};
-  const viewing = event["viewing"];
-  if (Array.isArray(viewing) && viewing.length > 0) {
-    const reading = readings.view.reading(
-      event["revision"] as number,
-      readings.registry,
-    );
-    const names = elementNames(reading, viewing as ReadonlyArray<string>);
+  if (
+    "viewing" in event &&
+    Array.isArray(event.viewing) &&
+    event.viewing.length > 0 &&
+    event.revision !== undefined
+  ) {
+    const reading = readings.view.reading(event.revision, readings.registry);
+    const names = elementNames(reading, event.viewing);
     if (Object.keys(names).length > 0) facts["names"] = names;
   }
-  const anchor = Predicate.isObject(event["anchor"])
-    ? (event["anchor"] as Record<string, unknown>)
-    : {};
   if (
-    Predicate.isString(anchor["element"]) &&
-    anchor["element"].length > 0 &&
-    !Object.hasOwn(anchor, "datum")
+    (event.kind === "comment" || event.kind === "reply") &&
+    event.anchor !== undefined &&
+    event.anchor !== null &&
+    Predicate.isString(event.anchor.element) &&
+    event.anchor.element.length > 0 &&
+    event.anchor.datum === undefined &&
+    event.revision !== undefined
   ) {
-    let page = readings.page(event["revision"] as number);
-    if (Object.hasOwn(event, "restated")) {
+    let page = readings.page(event.revision);
+    if ("restated" in event && event.restated !== undefined) {
       page = pageReading(
         page.reading,
         [...readings.events, event as unknown as EventRecord],
         page.revision,
       );
     }
-    const desc = described(page.reading, page.projection, anchor["element"]);
+    const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
   }
   if (
-    event["author"] === "user" &&
-    (kind === "comment" || kind === "reply" || kind === "edit")
+    event.author === "user" &&
+    (event.kind === "comment" || event.kind === "reply" || event.kind === "edit")
   ) {
     const unsentList = unsentWork(event, readings);
     if (unsentList.length > 0) facts["unsent"] = unsentList;
@@ -1712,7 +1660,7 @@ export interface AgentVoice {
 
 /**
  * Stamp an agent event with explicit `voice` when neither `agent` nor `session`
- * is already set (`event_contracts.voiced`), without reading global harness state.
+ * is already set, without reading global harness state.
  */
 export const voiced = (
   event: Readonly<Record<string, unknown>>,
@@ -1735,10 +1683,7 @@ export const voiced = (
   return { ...stamped, ...event };
 };
 
-/**
- * Rebase a user message written against a stale/replaced page copy onto this
- * page's newest revision and log (`event_contracts.on_this_page`).
- */
+/** Rebase a user message written against a stale/replaced page copy onto this page. */
 export const onThisPage = (
   revisions: ReadonlyArray<number>,
   events: ReadonlyArray<EventRecord>,
@@ -1782,10 +1727,10 @@ export interface AdmitEventOptions {
 }
 
 /**
- * Pure event admission (`event_contracts.admitted_event`): validates and
- * enriches one command against `view` and `events`, returning `Result` with an
- * `EventRecord` carrying uniform `id`, `ts`, `seq`, `attention`, and any
- * derived `meaning`/`facts`, or `EventRefusedError`.
+ * Pure event admission: validates and narrows one command against `view` and
+ * `events`, returning `Result` with an `EventRecord` carrying uniform `id`,
+ * `ts`, `seq`, `attention`, and any derived `meaning`/`facts`, or
+ * `EventRefusedError`.
  */
 export const admitEvent = (
   view: PageView,
@@ -1804,27 +1749,21 @@ export const admitEvent = (
 
   const registry = admittingRegistry(view, input);
   const contracts = kernelEventKinds();
-  const cmdErr = commandError(input, envelope);
-  if (cmdErr !== null) return Result.fail(eventRefused(cmdErr, input));
-
-  const kind = String(input["kind"]);
-  let event: Record<string, unknown> = {
-    ...input,
-    id: Object.hasOwn(input, "id") ? input["id"] : envelope.id,
-    ts: Object.hasOwn(input, "ts") ? input["ts"] : envelope.ts,
-  };
+  const validated = validateCommand(input, envelope);
+  if (Result.isFailure(validated)) {
+    return Result.fail(eventRefused(validated.failure, input));
+  }
+  const command = validated.success;
 
   const readings = new AdmissionReadings(view, events, registry);
-  const gateErr = admissionError(view, event, registry, readings);
-  if (gateErr !== null) return Result.fail(eventRefused(gateErr, event));
+  const gateErr = admissionError(view, command, registry, readings);
+  if (gateErr !== null) return Result.fail(eventRefused(gateErr, command));
 
-  if (Object.hasOwn(verbWriters(), kind)) {
-    event = admitWidgetEvent(
-      view.document(event["revision"] as number),
-      event,
-      readings,
-    );
-  }
+  let event: EnrichedEvent =
+    command.kind === "action" || command.kind === "report"
+      ? admitWidgetEvent(view.document(command.revision), command, readings)
+      : command;
+
   const facts = recordedFacts(event, readings);
   if (Object.keys(facts).length > 0) event = { ...event, facts };
   const staleErr = staleDecisionError(view, event, events);
@@ -1834,16 +1773,16 @@ export const admitEvent = (
     event = { ...event, revision: view.revisions[view.revisions.length - 1]! };
   }
 
-  const recordErr = eventRecordError(kind, {
+  const recordErr = eventRecordError(command.kind, {
     ...event,
     seq: nextSeq,
     attention: false,
   });
   if (recordErr !== null) return Result.fail(eventRefused(recordErr, event));
 
-  let attention = settledAttention(event, contracts[kind]!);
-  if (attention === null && kind === "undo") {
-    const withdrawn = events.find((logged) => logged.id === event["undoes"]);
+  let attention = settledAttention(event, contracts[command.kind]!);
+  if (attention === null && event.kind === "undo") {
+    const withdrawn = events.find((logged) => logged.id === event.undoes);
     attention = withdrawn?.attention === true ? true : null;
   }
   if (attention === null) {
@@ -1855,7 +1794,7 @@ export const admitEvent = (
     const revisions = view.revisions;
     const activeRegistry =
       view.registry(revisions.length > 0 ? revisions[revisions.length - 1]! : null) ??
-      {};
+      EMPTY_COMPOSED_REGISTRY;
     const before =
       activeRegistry === registry
         ? readings
@@ -1874,10 +1813,7 @@ export const admitEvent = (
   } as unknown as EventRecord);
 };
 
-/**
- * Admit a batch of events sequentially against `log` (`event_contracts.admitted_events`),
- * where each event sees the records admitted before it; fails on the first refusal.
- */
+/** Admit a batch of events sequentially against `log`; fails on the first refusal. */
 export const admitEvents = (
   view: PageView,
   log: ReadonlyArray<EventRecord>,

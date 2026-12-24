@@ -7,7 +7,6 @@
  * derived passages, spoken spans, and asking widgets only for its own
  * immutable `(document, registry)` pair.
  */
-import { Predicate } from "effect";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -16,7 +15,14 @@ import {
   shownIn,
 } from "./html";
 import { type Passages, type Spoken, elementName, pagePassages } from "./passages";
-import { DATA_SOURCE_NAME, type RegistryObject, matchesWhen } from "./registry";
+import {
+  type ComposedRegistry,
+  DATA_SOURCE_NAME,
+  type ElementDeclaration,
+  composedElements,
+  elementDeclaration,
+  matchesWhen,
+} from "./registry";
 
 const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
 
@@ -31,52 +37,45 @@ export interface QuestionSources {
 }
 
 /** Whether a widget declaration can originate a question when its predicate holds. */
-const entryAsks = (entry: Readonly<Record<string, unknown>> | undefined): boolean =>
-  entry !== undefined && entry["awaits"] !== undefined && entry["awaits"] !== null;
+const entryAsks = (entry: ElementDeclaration | undefined): boolean =>
+  entry?.awaits !== undefined;
 
 /**
- * Whether a widget's markup makes it ask the user (`question_sources.asks`):
- * its authored attributes match `awaits.when` and, when `awaits.submits` is
- * set, it holds a form the user can send.
+ * Whether a widget's markup makes it ask the user: its authored attributes
+ * match `awaits.when` and, when `awaits.submits` is set, it holds a form the
+ * user can send.
  */
-export const asks = (record: LfElementRecord, registry: RegistryObject): boolean => {
-  const entry = registry[record.tag];
-  if (!Predicate.isObject(entry)) return false;
-  const awaits = entry["awaits"];
-  if (!Predicate.isObject(awaits)) return false;
-  const when = Predicate.isObject(awaits["when"])
-    ? (awaits["when"] as Readonly<Record<string, ReadonlyArray<string | boolean>>>)
-    : undefined;
+export const asks = (record: LfElementRecord, registry: ComposedRegistry): boolean => {
+  const awaits = elementDeclaration(registry, record.tag)?.awaits;
+  if (awaits === undefined) return false;
   return (
-    matchesWhen(record.attrs, when) &&
-    (awaits["submits"] !== true || sendsForm(record, registry))
+    matchesWhen(record.attrs, awaits.when) &&
+    (awaits.submits !== true || sendsForm(record, registry))
   );
 };
 
-/** The sorted tags declaring `reading-role: "group"` (`question_sources.group_tags`). */
-export const groupTags = (registry: RegistryObject): ReadonlyArray<string> =>
-  Object.entries(registry)
-    .filter(
-      ([, entry]) => Predicate.isObject(entry) && entry["reading-role"] === "group",
-    )
+/** The sorted tags declaring `reading-role: "group"`. */
+export const groupTags = (registry: ComposedRegistry): ReadonlyArray<string> =>
+  composedElements(registry)
+    .filter(([, entry]) => entry["reading-role"] === "group")
     .map(([tag]) => tag)
     .sort();
 
 /**
  * Each widget in `document` that can ask, paired with its innermost enclosing
- * named group or `null` (`question_sources.widget_groups`).
+ * named group or `null`.
  */
 export const widgetGroups = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): ReadonlyArray<readonly [LfElementRecord, LfElementRecord | null]> => {
   const groups = new Set(groupTags(registry));
   const out: Array<readonly [LfElementRecord, LfElementRecord | null]> = [];
   for (const record of document.lfElements) {
-    const entry = registry[record.tag];
-    if (!Predicate.isObject(entry) || !entryAsks(entry)) continue;
+    const entry = elementDeclaration(registry, record.tag);
+    if (entry === undefined || !entryAsks(entry)) continue;
     let group: LfElementRecord | null = null;
-    if (entry["inline"] !== true) {
+    if (entry.inline !== true) {
       group = enclosingWidgets(record).find((held) => groups.has(held.tag)) ?? null;
     }
     out.push([record, group]);
@@ -86,11 +85,11 @@ export const widgetGroups = (
 
 /**
  * Read `QuestionSources` from one page `SourceDocument` or a collection of
- * thread message fragments (`question_sources.question_sources`).
+ * thread message fragments.
  */
 export const questionSources = (
   source: SourceDocument | { readonly fragments: ReadonlyMap<string, SourceDocument> },
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): QuestionSources => {
   const documents: ReadonlyArray<SourceDocument> =
     "fragments" in source ? [...source.fragments.values()] : [source];
@@ -123,7 +122,7 @@ export const questionSources = (
  */
 export const askingIds = (
   sources: QuestionSources,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): ReadonlySet<string> => {
   const out = new Set<string>();
   for (const [record, shown] of sources.asking) {
@@ -137,11 +136,11 @@ export const askingIds = (
 
 /**
  * Source -> contract map for one document and its `<template data-sample>`
- * children (`replaced_revisions._bindings`), parent bindings overriding samples.
+ * children, parent bindings overriding samples.
  */
 export const dataDocumentBindings = (
   document: SourceDocument,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Map<string, string> => {
   const bindings = new Map<string, string>();
   for (const sample of document.samples) {
@@ -151,16 +150,13 @@ export const dataDocumentBindings = (
   }
   const own = new Map<string, string>();
   for (const rec of document.lfElements) {
-    const entry = registry[rec.tag];
-    if (!Predicate.isObject(entry) || !Predicate.isObject(entry["inputs"])) continue;
-    for (const spec of Object.values(entry["inputs"] as Record<string, unknown>)) {
-      if (!Predicate.isObject(spec)) continue;
-      const sourceAttr = spec["source"];
-      const contract = spec["contract"];
-      if (!Predicate.isString(sourceAttr) || !Predicate.isString(contract)) continue;
-      const source = rec.attrs[sourceAttr];
+    const inputs = elementDeclaration(registry, rec.tag)?.inputs;
+    if (inputs === undefined) continue;
+    for (const spec of Object.values(inputs)) {
+      if (spec.source === undefined) continue;
+      const source = rec.attrs[spec.source];
       if (source !== undefined && DATA_SOURCE_RE.test(source) && !own.has(source)) {
-        own.set(source, contract);
+        own.set(source, spec.contract);
       }
     }
   }
@@ -180,7 +176,7 @@ const spokenOfPassages = (p: Passages): ReadonlyMap<string, Spoken> => {
 
 export interface SourceReading {
   readonly document: SourceDocument;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly passages: Passages;
   readonly spoken: ReadonlyMap<string, Spoken>;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -192,13 +188,10 @@ export interface SourceReading {
   ) => Passages;
 }
 
-/**
- * Create a pure `SourceReading` for one `(document, registry)` pair
- * (`src/leaf/source/reading.py:SourceReading`).
- */
+/** Create a pure `SourceReading` for one `(document, registry)` pair. */
 export const createSourceReading = (
   document: SourceDocument,
-  registry: RegistryObject = {},
+  registry: ComposedRegistry,
 ): SourceReading => {
   let cachedPassages: Passages | undefined;
   let cachedSpoken: ReadonlyMap<string, Spoken> | undefined;

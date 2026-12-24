@@ -27,7 +27,8 @@ import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
-  type RegistryObject,
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
   kernelEventKinds,
   kindsDeclaring,
   visualParts,
@@ -60,7 +61,7 @@ import {
   findingToJson,
   makeCheckFinding,
   withCheckSamples,
-} from "./check-findings";
+} from "./findings";
 import { type EventRecord, type ServedAnchor, loggedIds } from "./events";
 import { parseAwareInstant } from "./observations";
 import { loggedWords, pageReading } from "./projection";
@@ -98,7 +99,10 @@ export interface Transition {
   readonly unchanged: boolean;
 }
 
-const EMPTY_READING: SourceReading = createSourceReading(parseSourceDocument(""), {});
+const EMPTY_READING: SourceReading = createSourceReading(
+  parseSourceDocument(""),
+  EMPTY_COMPOSED_REGISTRY,
+);
 const FIRST_REVISION: Transition = {
   active: 0,
   candidate: 1,
@@ -107,7 +111,7 @@ const FIRST_REVISION: Transition = {
 
 export interface SourceCheck {
   readonly reading: SourceReading;
-  readonly registry: RegistryObject | null;
+  readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
@@ -128,7 +132,7 @@ const threadIdsOf = (events: ReadonlyArray<EventRecord>): Set<string> => {
 const pageErrors = (
   events: ReadonlyArray<EventRecord>,
   document: SourceDocument,
-  registry: RegistryObject | null,
+  registry: ComposedRegistry | null,
   threadIds: ReadonlySet<string>,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [
@@ -163,7 +167,7 @@ const pageErrors = (
 export const authoredDocumentChecks = (
   document: SourceDocument,
   events: ReadonlyArray<EventRecord>,
-  registry: RegistryObject | null,
+  registry: ComposedRegistry | null,
   threadIds: ReadonlySet<string>,
 ): Array<CheckFinding> =>
   markupFindings(document, registry, () =>
@@ -332,7 +336,7 @@ const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")(
     readonly parentEvents: ReadonlyArray<EventRecord>;
     readonly holder: SourceDocument;
     readonly template: SourceDocument["samples"][number];
-    readonly registry: RegistryObject;
+    readonly registry: ComposedRegistry;
     readonly contracts: ReadonlyMap<string, string>;
   }): Effect.fn.Return<
     SampleEventsResult,
@@ -538,7 +542,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     readonly pageDir: string;
     readonly frag: SourceDocument;
     readonly events: ReadonlyArray<EventRecord>;
-    readonly registry: RegistryObject;
+    readonly registry: ComposedRegistry;
     readonly page: SourceDocument;
     readonly priorIds: ReadonlySet<string>;
     readonly contracts: ReadonlyMap<string, string>;
@@ -623,18 +627,32 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
-    extra.push(...documentDrops(frag));
+    extra.push(...cssAdvice(documentDrops(frag)));
 
     return markupFindings(frag, registry, () => extra);
   },
 );
+
+const cssAdvice = (
+  drops: ReadonlyArray<{
+    readonly code: "css-syntax" | "css-dropped";
+    readonly severity: "error" | "advice";
+    readonly values: Readonly<Record<string, unknown>>;
+    readonly text: string;
+  }>,
+): ReadonlyArray<CheckFinding> =>
+  drops.map((d) => ({
+    ...d,
+    refuses: d.severity === "error",
+    said: d.text,
+  }));
 
 const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
   readonly pageDir: string;
   readonly parent: SourceDocument;
   readonly events: ReadonlyArray<EventRecord>;
   readonly holder: SourceDocument;
-  readonly registry: RegistryObject | null;
+  readonly registry: ComposedRegistry | null;
   readonly contracts: ReadonlyMap<string, string>;
 }): Effect.fn.Return<
   ReadonlyArray<CheckFinding>,
@@ -866,7 +884,10 @@ const addUnknownWidgetHints = Effect.fnUntraced(function* (
     if (f.code !== "unknown-widget" || f.at === undefined) return f;
     const tag = f.at.slice(1, -1).split(" ", 1)[0]!;
     const packages = providers.get(tag);
-    const line = f.values?.["line"];
+    const line =
+      f.values !== undefined && "line" in f.values
+        ? (f.values as { readonly line?: unknown }).line
+        : undefined;
     if (packages === undefined || packages.length === 0 || typeof line !== "number") {
       return f;
     }
@@ -929,7 +950,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       ? A
       : never
   > = null;
-  let registry: RegistryObject | null = null;
+  let registry: ComposedRegistry | null = null;
 
   if (Result.isSuccess(candidateResult)) {
     pageCandidate = candidateResult.success;
@@ -945,7 +966,10 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     );
     if (incompatible) {
       return {
-        reading: createSourceReading(parseSourceDocument(html), {}),
+        reading: createSourceReading(
+          parseSourceDocument(html),
+          EMPTY_COMPOSED_REGISTRY,
+        ),
         registry: null,
         errors: typed,
         artifact: null,
@@ -958,7 +982,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   }
 
   const document = parseSourceDocument(html);
-  const reading = createSourceReading(document, registry ?? {});
+  const reading = createSourceReading(document, registry ?? EMPTY_COMPOSED_REGISTRY);
   const contracts = yield* readContracts(pageDir);
 
   allFindings.push(
@@ -995,8 +1019,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     }
   }
 
-  allFindings.push(...documentDrops(document));
-  allFindings.push(...(yield* pageFileDrops(pageDir)));
+  allFindings.push(...cssAdvice(documentDrops(document)));
+  allFindings.push(...cssAdvice(yield* pageFileDrops(pageDir)));
 
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
   const rev = yield* transition(pageDir, events, artifact);

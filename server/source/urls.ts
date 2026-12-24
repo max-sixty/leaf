@@ -3,13 +3,16 @@
  * findings.
  */
 import { Result } from "effect";
+import { type StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
+  GUARANTEES,
   type RegistryFindingValues,
-  formatFindingRefusal,
   registryFinding,
 } from "./registry";
 import { extractJsImports } from "./scripts";
+
+export const CAPTURED_KEEPS = GUARANTEES.captured;
 
 export const MEDIA_DIR = "media";
 
@@ -52,35 +55,15 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export interface SourceFinding {
-  readonly code: string;
-  readonly severity: "error" | "advice";
-  readonly values: Readonly<Record<string, unknown>>;
-  readonly text: string;
-}
+export type SourceFinding = StructuredFinding;
 
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
-): SourceFinding => {
-  const finding = registryFinding(code, values);
-  return {
-    code,
-    severity: "error",
-    values: finding.values ?? {},
-    text: formatFindingRefusal(finding),
-  };
-};
+): SourceFinding => registryFinding(code, values);
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
-
-/** Structured finding payload for `RefusedError.findings` (omitting `text`). */
-export const findingJson = (finding: SourceFinding) => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-});
 
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences

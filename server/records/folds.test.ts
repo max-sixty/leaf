@@ -23,7 +23,13 @@ import {
   groupTags,
   widgetGroups,
 } from "../source/reading";
-import { type RegistryObject, stateDefinition } from "../source/registry";
+import {
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
+  type RegistryObject,
+  elementDeclaration,
+  stateDefinition,
+} from "../source/registry";
 import {
   revisionEvents,
   revisionLabels,
@@ -135,7 +141,8 @@ const NOW = "2026-12-24T12:00:00.000+00:00";
 const ev = (record: Record<string, unknown>): EventRecord =>
   ({ attention: false, ...record }) as unknown as EventRecord;
 
-const BOARD_AND_DRAFT_REG: RegistryObject = {
+const BOARD_AND_DRAFT_REG: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
   "lf-board": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
@@ -621,7 +628,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
 });
 
 describe("tasks, goals, workflows, activity, and facts", () => {
-  test("taskFields, answerRef Python percent-encoding, TaskReading, goalLeads with all-digit task IDs", () => {
+  test("taskFields, answerRef segment percent-encoding, TaskReading, goalLeads with all-digit task IDs", () => {
     expect(taskFields("on_hold", "waiting  on   CI", ["widget:q1"])).toEqual({
       state: "on_hold",
       waiting_on: "waiting on CI",
@@ -634,7 +641,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const ref = answerRef("/tmp/a b!(c)", "inp1", "sess-1");
     expect(ANSWER_REF.test(ref)).toBe(true);
-    expect(ref.endsWith(":/tmp/a%20b%21%28c%29")).toBe(true);
+    expect(ref.endsWith(":/tmp/a%20b!(c)")).toBe(true);
 
     const events: Array<EventRecord> = [
       ev({
@@ -682,7 +689,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
   test("claimantTurn, sourceHandedOver, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
     const now = parseMoment(NOW)!;
-    expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00+00:00");
+    expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00.000+00:00");
 
     const terminalPresent: PresenceReading = {
       session_alive: true,
@@ -938,7 +945,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(
       inputReadings(
         doc.byId.get("d1")!.attrs,
-        BOARD_AND_DRAFT_REG["lf-draft"] as RegistryObject,
+        elementDeclaration(BOARD_AND_DRAFT_REG, "lf-draft"),
         { sources: {} },
         "/tmp/p",
         {},
@@ -946,7 +953,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     ).toEqual({});
   });
 
-  test("public Stage 2E-2 helpers: revisions, source reading groups, UndoReading, and activity predicates", () => {
+  test("revisions, source reading groups, UndoReading, and activity predicates", () => {
     const revLog: Array<EventRecord> = [
       ev({
         kind: "activation",
@@ -989,7 +996,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       2: "Draft after v1",
     });
 
-    const groupReg: RegistryObject = {
+    const groupReg: ComposedRegistry = {
       ...BOARD_AND_DRAFT_REG,
       "lf-group": { "reading-role": "group" },
     };
@@ -1068,7 +1075,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
   });
 
   test("reconciled main behaviors: unsent tracks only changes since last whole-widget send (#11299), and eventFacts carries withdrawn + empty picked (#11309)", () => {
-    const reg: RegistryObject = {
+    const reg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
       "lf-playground": {
         content: "members",
         attributes: { type: "object", properties: { id: { type: "string" } } },
@@ -1282,6 +1290,79 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     for (const kept of ["attempt", "attention", "facts", "meaning"]) {
       expect(Object.hasOwn(withdrawn, kept)).toBe(false);
     }
+  });
+
+  test("renaming an answer's value leaves the coordinate empty instead of reviving an earlier replaced answer (#11377)", () => {
+    const makeReg = (allowed: ReadonlyArray<string>): ComposedRegistry => ({
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-choice": {
+        content: "empty",
+        attributes: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            picked: { type: "string", enum: [...allowed] },
+          },
+        },
+        awaits: { value: "pick" },
+        verbs: {
+          pick: {
+            unit: "widget",
+            record: { kind: "value", attr: "picked" },
+          },
+        },
+      },
+    });
+    const r1Reg = makeReg(["a", "b"]);
+    const r2Reg = makeReg(["a", "b-renamed"]);
+    const doc = parseSourceDocument(
+      '<main><lf-choice id="q1" label="Pick one"></lf-choice></main>',
+    );
+    const view = createMemoryPageView({
+      revisions: new Map([
+        [1, { document: doc, registry: r1Reg }],
+        [2, { document: doc, registry: r2Reg }],
+      ]),
+    });
+    const admitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "action",
+          id: "a1",
+          author: "user",
+          revision: 1,
+          widget: "q1",
+          verb: "pick",
+          detail: { value: "a" },
+          answered: true,
+        },
+        {
+          kind: "action",
+          id: "a2",
+          author: "user",
+          revision: 1,
+          widget: "q1",
+          verb: "pick",
+          detail: { value: "b" },
+          answered: true,
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(admitted)).toBe(true);
+    const events = Result.isSuccess(admitted) ? admitted.success : [];
+    const r2Reading = createSourceReading(doc, r2Reg);
+    const r2Work = pageWork(events, r2Reading, 2);
+    // Latest action "b" is no longer in r2's enum ["a", "b-renamed"]; the older
+    // replaced action "a" must NOT revive, so the question opens again.
+    expect(r2Work.page!.projection.actions.size).toBe(0);
+    expect(r2Work.page!.projection.inForce.size).toBe(0);
+    expect(r2Work.questions.all).toHaveLength(1);
+    expect(answered(r2Work.questions.all[0]!)).toBe(false);
+    expect(r2Work.questions.all[0]?.state).toBe("waiting");
+    expect(r2Work.questions.all[0]?.next_actor).toBe("user");
   });
 });
 

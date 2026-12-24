@@ -10,7 +10,7 @@ export interface StructuredFinding {
   readonly severity: "error" | "advice";
   readonly refuses: boolean;
   readonly at?: string;
-  readonly values?: Readonly<Record<string, unknown>>;
+  readonly values?: object;
   readonly samples?: ReadonlyArray<string | null>;
   readonly said: string;
   readonly keeps?: string;

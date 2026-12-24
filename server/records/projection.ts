@@ -22,16 +22,19 @@ import {
   dataDocumentBindings,
 } from "../source/reading";
 import {
+  type ComposedRegistry,
   type RecordSpec,
-  type RegistryObject,
+  type StateDefinition,
   type VerbSpec,
+  composedElements,
   decides,
+  elementDeclaration,
   eventSpec,
   sameStateOperation,
   stateDefinition,
   stateSpecs,
 } from "../source/registry";
-import { type JsonSchema, schemaError } from "../source/schema";
+import { schemaError } from "../source/schema";
 import { type EventMap, type EventRecord, agentName, getOrInsert } from "./events";
 import {
   type Coordinate,
@@ -45,7 +48,7 @@ import {
   threadWidgets,
 } from "./threads";
 
-export const NO_RECORD = Symbol("NO_RECORD");
+const NO_RECORD = Symbol("NO_RECORD");
 
 export type WidgetEvent = EventMap["action"] | EventMap["report"];
 
@@ -118,7 +121,7 @@ export interface PageReading {
   readonly events: ReadonlyArray<EventRecord>;
   readonly projection: StateProjection;
   readonly document: SourceDocument;
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly spoken: ReadonlyMap<string, Spoken>;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly floors: ReadonlyMap<string, number>;
@@ -195,7 +198,7 @@ export const stateProjection = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, LfElementRecord>,
   spoken: ReadonlyMap<string, Spoken>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   upto: number | null,
 ): StateProjection => {
   const settled = reportSettlements(events, upto);
@@ -203,7 +206,7 @@ export const stateProjection = (
   const settlementVersions = new Map<string, number>();
   const classified = new Map<string, ProjectedEntry>();
   const inForce = new InForce(enclosingOf(spoken));
-  const definitions = new Map<string, readonly [VerbSpec, RegistryObject] | null>();
+  const definitions = new Map<string, readonly [VerbSpec, StateDefinition] | null>();
   const ranks = new Map<string, string>();
 
   for (const event of events) {
@@ -224,24 +227,21 @@ export const stateProjection = (
     const rec = byId.get(event.widget);
     if (rec === undefined) continue;
 
+    if (event.kind === "action") {
+      inForce.step(event);
+    }
+
     const verbKey = `${event.widget}\0${event.kind}\0${event.verb}`;
     let definition = definitions.get(verbKey);
     if (definition === undefined) {
-      const regEntry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-      const spec = Predicate.isObject(regEntry)
-        ? eventSpec(regEntry as RegistryObject, event)
-        : null;
+      const regEntry = elementDeclaration(registry, rec.tag);
+      const spec = regEntry !== undefined ? eventSpec(regEntry, event) : null;
       definition =
-        spec === null
+        spec === null || regEntry === undefined
           ? null
           : [
               spec,
-              stateDefinition(
-                rec.tag,
-                regEntry as RegistryObject,
-                spec as unknown as RegistryObject,
-                { attrs: rec.attrs, registry },
-              ),
+              stateDefinition(rec.tag, regEntry, spec, { attrs: rec.attrs, registry }),
             ];
       definitions.set(verbKey, definition);
     }
@@ -252,8 +252,8 @@ export const stateProjection = (
     if (!sameStateOperation(recordedState, current)) continue;
     const recordedDetail = recordedState?.detail;
     if (
-      !Equal.equals(recordedDetail, current["detail"]) &&
-      schemaError(current["detail"] as JsonSchema, event.detail) !== null
+      !Equal.equals(recordedDetail, current.detail) &&
+      schemaError(current.detail, event.detail) !== null
     ) {
       continue;
     }
@@ -264,22 +264,39 @@ export const stateProjection = (
     classified.set(event.id, entry);
 
     if (event.kind === "action") {
-      inForce.step(event);
+      continue;
+    }
+    const settledAt = settled.get(event.id);
+    if (settledAt !== undefined) {
+      settlementVersions.set(
+        key,
+        Math.max(settlementVersions.get(key) ?? 0, settledAt),
+      );
     } else {
-      const settledAt = settled.get(event.id);
-      if (settledAt !== undefined) {
-        settlementVersions.set(
-          key,
-          Math.max(settlementVersions.get(key) ?? 0, settledAt),
-        );
-      } else {
-        getOrInsert(reports, key, () => []).push(entry);
-      }
+      getOrInsert(reports, key, () => []).push(entry);
     }
   }
 
+  // An action this document no longer takes leaves nothing standing at its
+  // coordinate rather than reviving an earlier action the user replaced.
+  const standingReversed: Array<readonly [string, EventMap["action"]]> = [];
+  const refusedCoords = new Set<string>();
+  const allStanding = [...inForce.standing().entries()];
+  for (let i = allStanding.length - 1; i >= 0; i--) {
+    const [identity, action] = allStanding[i]!;
+    const key = coordinateKey(eventCoordinate(action));
+    if (!classified.has(identity)) {
+      refusedCoords.add(key);
+    } else if (!refusedCoords.has(key)) {
+      standingReversed.push([identity, action]);
+    }
+  }
+  standingReversed.reverse();
+  const standing = new Map<string, EventMap["action"]>(standingReversed);
+
   const actions = new Map<string, ProjectedEntry>();
   for (const [key, { coordinate, event: winner }] of inForce.winners()) {
+    if (!standing.has(winner.id)) continue;
     const cls = classified.get(winner.id);
     if (cls !== undefined) {
       actions.set(key, { coordinate, event: winner, spec: cls.spec });
@@ -300,15 +317,15 @@ export const stateProjection = (
     desired,
     reportSettlements: settlementVersions,
     classified,
-    inForce: inForce.standing(),
+    inForce: standing,
     ranks,
-    unsent: inForce.unsent(),
+    unsent: inForce.unsent().filter((action) => classified.has(action.id)),
   });
 };
 
 export const threadMarkupReading = (
   events: ReadonlyArray<EventRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   structure: ThreadStructure,
 ): ThreadMarkupReading => {
   const byName = threadNames(events);
@@ -347,7 +364,7 @@ export const threadMarkupReading = (
 export const projectedActionHolders = (
   projection: StateProjection,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Map<string, LfElementRecord> => {
   const holders = new Map<string, LfElementRecord>();
   for (const [unit, unitRec] of byId) {
@@ -355,14 +372,9 @@ export const projectedActionHolders = (
       if (spec.record?.kind !== "position") continue;
       const target = byId.get(String(event.detail["value"]));
       if (target === undefined) continue;
-      const holder = Object.hasOwn(registry, target.tag) ? target : target.holder;
-      const unitEntry = Object.hasOwn(registry, unitRec.tag)
-        ? registry[unitRec.tag]
-        : undefined;
-      const permitted =
-        Predicate.isObject(unitEntry) && Array.isArray(unitEntry["owners"])
-          ? (unitEntry["owners"] as ReadonlyArray<string>)
-          : [];
+      const holder =
+        elementDeclaration(registry, target.tag) !== undefined ? target : target.holder;
+      const permitted = elementDeclaration(registry, unitRec.tag)?.owners ?? [];
       if (holder !== null && permitted.includes(holder.tag)) {
         holders.set(unit, holder);
       }
@@ -375,7 +387,7 @@ export const recordedOwner = (
   unit: string,
   record: Readonly<{ readonly kind: string; readonly attr?: string | undefined }>,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   holders?: ReadonlyMap<string, LfElementRecord>,
 ): string | null => {
   let node: LfElementRecord | null | undefined = byId.get(unit);
@@ -383,12 +395,12 @@ export const recordedOwner = (
     const nodeId: string | undefined = node.attrs.id;
     node = (nodeId !== undefined ? holders?.get(nodeId) : undefined) ?? node.holder;
     if (node === null || node === undefined) break;
-    const entry = Object.hasOwn(registry, node.tag) ? registry[node.tag] : undefined;
-    if (Predicate.isObject(entry)) {
-      const matches = stateSpecs(entry as RegistryObject).some(
+    const entry = elementDeclaration(registry, node.tag);
+    if (entry !== undefined) {
+      const matches = stateSpecs(entry).some(
         ([, spec]) =>
           spec.record?.kind === record.kind &&
-          (spec.record.attr ?? undefined) === (record.attr ?? undefined),
+          ("attr" in spec.record ? spec.record.attr : undefined) === record.attr,
       );
       if (matches) return node.attrs.id ?? null;
     }
@@ -399,17 +411,15 @@ export const recordedOwner = (
 export const containerOwner = (
   container: string,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
   holders?: ReadonlyMap<string, LfElementRecord>,
 ): string | null => {
   const node = byId.get(container);
   if (node !== undefined) {
-    const entry = Object.hasOwn(registry, node.tag) ? registry[node.tag] : undefined;
+    const entry = elementDeclaration(registry, node.tag);
     if (
-      Predicate.isObject(entry) &&
-      stateSpecs(entry as RegistryObject).some(
-        ([, spec]) => spec.record?.kind === "position",
-      )
+      entry !== undefined &&
+      stateSpecs(entry).some(([, spec]) => spec.record?.kind === "position")
     ) {
       return container;
     }
@@ -420,13 +430,12 @@ export const containerOwner = (
 export const attributeMarks = (
   byId: ReadonlyMap<string, LfElementRecord>,
   spoken: ReadonlyMap<string, Spoken>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Map<string, Map<string, Array<string>>> => {
   const declared = new Set<string>();
-  for (const [tag, entry] of Object.entries(registry)) {
-    if (tag.startsWith("$") || !Predicate.isObject(entry)) continue;
-    for (const [, spec] of stateSpecs(entry as RegistryObject)) {
-      if (spec.record?.kind === "attribute" && spec.record.attr !== undefined) {
+  for (const [, entry] of composedElements(registry)) {
+    for (const [, spec] of stateSpecs(entry)) {
+      if (spec.record?.kind === "attribute") {
         declared.add(spec.record.attr);
       }
     }
@@ -479,12 +488,11 @@ const EMPTY_ORDERS: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 export class AuthoredOrders {
   private readonly orders = new Map<string, Map<string, Array<string>>>();
 
-  constructor(byId: ReadonlyMap<string, LfElementRecord>, registry: RegistryObject) {
+  constructor(byId: ReadonlyMap<string, LfElementRecord>, registry: ComposedRegistry) {
     const withinTags = new Set<string>();
-    for (const [tag, entry] of Object.entries(registry)) {
-      if (tag.startsWith("$") || !Predicate.isObject(entry)) continue;
-      for (const [, spec] of stateSpecs(entry as RegistryObject)) {
-        if (spec.record?.kind === "position" && spec.record.within !== undefined) {
+    for (const [, entry] of composedElements(registry)) {
+      for (const [, spec] of stateSpecs(entry)) {
+        if (spec.record?.kind === "position") {
           withinTags.add(spec.record.within);
         }
       }
@@ -517,9 +525,10 @@ export class AuthoredOrders {
 
   of(
     owner: string,
-    record: Readonly<{ readonly within?: string | undefined }>,
+    record: RecordSpec | Readonly<{ readonly within?: string | undefined }>,
   ): ReadonlyMap<string, ReadonlyArray<string>> {
-    return this.orders.get(`${owner}\0${record.within ?? ""}`) ?? EMPTY_ORDERS;
+    const within = "within" in record ? (record.within ?? "") : "";
+    return this.orders.get(`${owner}\0${within}`) ?? EMPTY_ORDERS;
   }
 }
 
@@ -753,7 +762,7 @@ export const retirementOutcomes = (
 ): Map<string, string> => {
   const out = new Map<string, string>();
   for (const { coordinate, event, spec } of actions.values()) {
-    if (decides(spec as unknown as Readonly<Record<string, unknown>>)) {
+    if (decides(spec)) {
       out.set(coordinate[0], String(event.detail["outcome"]));
     }
   }
@@ -774,7 +783,7 @@ export const recordMembers = (
   record: Readonly<{ readonly kind: string; readonly attr?: string | undefined }>,
   projection: StateProjection,
   byId: ReadonlyMap<string, LfElementRecord>,
-  registry: RegistryObject,
+  registry: ComposedRegistry,
 ): Map<string, Set<string>> => {
   const holders = projectedActionHolders(projection, byId, registry);
   const members = new Map<string, Set<string>>();

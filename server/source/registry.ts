@@ -15,7 +15,12 @@
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { RefusedError } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+  formatQuoted,
+} from "../platform/refusals";
 import {
   checkSchema,
   dereferenceSchema,
@@ -31,8 +36,93 @@ import {
 
 export type RegistryObject = Record<string, unknown>;
 
+interface EventClause {
+  readonly text: string;
+  readonly when?: unknown;
+}
+
+export interface KernelEventKindSpec {
+  readonly record: JsonSchemaObject;
+  readonly verb_writer?: "user" | "agent" | undefined;
+  readonly message?: boolean | undefined;
+  readonly [key: string]: unknown;
+}
+
+export interface DataContractSpec {
+  readonly description: string;
+  readonly schema: JsonSchemaObject;
+  readonly instructions?: Readonly<Record<string, string>> | undefined;
+  readonly records?:
+    | { readonly items: string; readonly key: string }
+    | null
+    | undefined;
+  readonly resources?: ReadonlyArray<string> | undefined;
+  readonly [key: string]: unknown;
+}
+
+interface DecisionEntry {
+  readonly verb: string;
+  readonly retires: Readonly<Record<string, ReadonlyArray<string>>>;
+}
+
+export interface StateDefinition {
+  readonly origin: string;
+  readonly unit: string;
+  readonly record: RecordSpec | null;
+  readonly creates: null;
+  readonly decides: boolean;
+  readonly detail: JsonSchema;
+}
+
+interface StampedStateEntry {
+  readonly writer: "user" | "agent";
+  readonly definition: StateDefinition;
+}
+
+export interface ComposedRegistry {
+  readonly $events: {
+    readonly protocol: number;
+    readonly kinds: Readonly<Record<string, KernelEventKindSpec>>;
+    readonly handling: Readonly<Record<string, ReadonlyArray<EventClause>>>;
+    readonly answering: Readonly<Record<string, ReadonlyArray<EventClause>>>;
+    readonly ownership: {
+      readonly derived: ReadonlyArray<string>;
+      readonly browser_discard: ReadonlyArray<string>;
+    };
+    readonly [key: string]: unknown;
+  };
+  readonly $data: {
+    readonly description: string;
+    readonly contracts: Readonly<Record<string, DataContractSpec>>;
+  };
+  readonly $languages: {
+    readonly names: ReadonlyArray<string>;
+    readonly paths: Readonly<Record<string, string>>;
+    readonly [key: string]: unknown;
+  };
+  readonly $tones: {
+    readonly names: ReadonlyArray<string>;
+    readonly [key: string]: unknown;
+  };
+  readonly $reactions: {
+    readonly emoji: ReadonlyArray<string>;
+    readonly [key: string]: unknown;
+  };
+  readonly $modules: Readonly<Record<string, string>>;
+  readonly $decisions: Readonly<Record<string, DecisionEntry>>;
+  readonly $states: Readonly<
+    Record<string, Readonly<Record<string, StampedStateEntry>>>
+  >;
+  readonly $layer: { readonly packages: ReadonlyArray<string> };
+  readonly $passages: typeof defaultKernelRegistry.$passages;
+  readonly $names: typeof defaultKernelRegistry.$names;
+  readonly $marks: typeof defaultKernelRegistry.$marks;
+  readonly $authored: typeof defaultKernelRegistry.$authored;
+  readonly [key: string]: unknown;
+}
+
 export interface PageRegistry {
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly declarations: RegistryObject;
 }
 
@@ -44,10 +134,10 @@ export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
 export const ELEMENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]*";
 export const DATA_SOURCE_NAME = HTML_NAME;
 export const DATA_CONTRACT_NAME = "[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*";
-const RANK = "[0-9a-z]*[1-9a-z]";
+export const RANK = "[0-9a-z]*[1-9a-z]";
 
 export const MODULES = "$modules";
-const INPUT_BINDINGS = ["source", "reference"] as const;
+export const INPUT_BINDINGS = ["source", "reference"] as const;
 const LAYER_OWNED_EVENTS = ["handling", "answering"] as const;
 const LAYER_OWNED_EVENTS_SET: ReadonlySet<string> = new Set(LAYER_OWNED_EVENTS);
 const KERNEL_FACTS: ReadonlySet<string> = new Set([
@@ -57,7 +147,8 @@ const KERNEL_FACTS: ReadonlySet<string> = new Set([
   "$authored",
 ]);
 const RETRACTIONS = { user: "restated", agent: "overruled" } as const;
-const GOAL_ATTRIBUTE = "goal";
+export const GOAL_ATTRIBUTE = "goal";
+export const NAME_ATTRIBUTE = "label";
 const ID_REQUIRING_KEYS = [
   "verbs",
   "awaits",
@@ -84,6 +175,83 @@ const LEAF_IDIOMS: Readonly<Record<string, RegistryObject>> = Object.fromEntries
 /** Fresh deep clone of the kernel registry (`browser/runtime/kernel-registry.json`). */
 export const kernelRegistry = (): RegistryObject =>
   structuredClone(defaultKernelRegistry);
+
+/** Minimal valid `ComposedRegistry` containing only kernel sections and no widgets. */
+export const EMPTY_COMPOSED_REGISTRY: ComposedRegistry = {
+  ...(structuredClone(defaultKernelRegistry) as RegistryObject),
+  $events: {
+    ...(structuredClone(defaultKernelRegistry.$events) as RegistryObject),
+    protocol: defaultKernelRegistry.$events.protocol,
+    kinds: defaultKernelRegistry.$events.kinds as Readonly<
+      Record<string, KernelEventKindSpec>
+    >,
+    handling: {},
+    answering: {},
+    ownership: defaultKernelRegistry.$events.ownership,
+  },
+  $data: { description: "", contracts: {} },
+  $languages: { names: [], paths: {} },
+  $tones: { names: [] },
+  $reactions: { emoji: [] },
+  $modules: {},
+  $decisions: {},
+  $states: {},
+  $layer: { packages: [] },
+  $passages: defaultKernelRegistry.$passages,
+  $names: defaultKernelRegistry.$names,
+  $marks: defaultKernelRegistry.$marks,
+  $authored: defaultKernelRegistry.$authored,
+};
+
+export const leafIdioms = (): Readonly<Record<string, RegistryObject>> => LEAF_IDIOMS;
+
+export const kernelMarks = (): Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+> =>
+  Object.fromEntries(
+    Object.entries(defaultKernelRegistry.$marks).filter(([, v]) =>
+      Predicate.isObject(v),
+    ),
+  ) as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+export const kernelEventKinds = (): Readonly<Record<string, KernelEventKindSpec>> =>
+  defaultKernelRegistry.$events.kinds as Readonly<Record<string, KernelEventKindSpec>>;
+
+export const kernelEventOwnership = (): {
+  readonly derived: ReadonlyArray<string>;
+  readonly browser_discard: ReadonlyArray<string>;
+} => defaultKernelRegistry.$events.ownership;
+
+const KINDS_BY_FLAG: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const map = new Map<string, Set<string>>();
+  for (const [kind, contract] of Object.entries(kernelEventKinds())) {
+    for (const [key, value] of Object.entries(contract)) {
+      if (value === true) {
+        let set = map.get(key);
+        if (set === undefined) {
+          set = new Set();
+          map.set(key, set);
+        }
+        set.add(kind);
+      }
+    }
+  }
+  return map;
+})();
+
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+
+export const kindsDeclaring = (flag: string): ReadonlySet<string> =>
+  KINDS_BY_FLAG.get(flag) ?? EMPTY_STRING_SET;
+
+const VERB_WRITERS: Readonly<Record<string, "user" | "agent">> = Object.fromEntries(
+  Object.entries(kernelEventKinds())
+    .filter(([, contract]) => Predicate.isString(contract.verb_writer))
+    .map(([kind, contract]) => [kind, contract.verb_writer!]),
+);
+
+export const verbWriters = (): Readonly<Record<string, "user" | "agent">> =>
+  VERB_WRITERS;
 
 // --- Effect Schemas for declarations and layer facts (types + validation) ---
 
@@ -113,7 +281,7 @@ const AwaitingConditionSchema = nonEmptyRecord(
   HtmlName,
   nonEmptyArray(Schema.Union([Schema.String, Schema.Boolean])),
 );
-type AwaitingCondition = typeof AwaitingConditionSchema.Type;
+export type AwaitingCondition = typeof AwaitingConditionSchema.Type;
 
 const ConditionalTrue = Schema.Union([
   Schema.Literal(true),
@@ -126,7 +294,7 @@ const RecordSpecSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("body") }),
   Schema.Struct({ kind: Schema.Literal("value"), attr: HtmlName }),
 ]);
-type RecordSpec = typeof RecordSpecSchema.Type;
+export type RecordSpec = typeof RecordSpecSchema.Type;
 
 const VerbDetailSpecSchema = Schema.Struct({
   type: Schema.Literal("object"),
@@ -182,7 +350,7 @@ const VerbSpecSchema = Schema.Struct({
     }),
   ),
 );
-type VerbSpec = typeof VerbSpecSchema.Type;
+export type VerbSpec = typeof VerbSpecSchema.Type;
 
 const InputSpecSchema = Schema.Struct({
   contract: DataContractName,
@@ -206,6 +374,7 @@ const InputSpecSchema = Schema.Struct({
     ),
   ),
 );
+export type InputSpec = typeof InputSpecSchema.Type;
 
 const AttributesSchemaDef = Schema.StructWithRest(
   Schema.Struct({
@@ -272,7 +441,7 @@ const ElementDeclarationSchema = Schema.Struct({
     ),
   ),
 );
-type ElementDeclaration = typeof ElementDeclarationSchema.Type;
+export type ElementDeclaration = typeof ElementDeclarationSchema.Type;
 
 const ClausesSchema = nonEmptyArray(
   Schema.Struct({ text: NonBlank, when: Schema.optionalKey(Schema.Unknown) }),
@@ -390,7 +559,7 @@ const schemaIssueReading = (issue: SchemaIssue.Issue): SchemaReading => {
 
 // --- Typed discriminated-union findings (single definition for types + messages) ---
 
-const GUARANTEES = {
+export const GUARANTEES = {
   declared: "each widget's declaration means one thing to every part of Leaf",
   selected: "the page draws with the packages it selected",
   shows: "the user sees what the agent wrote",
@@ -401,9 +570,6 @@ const GUARANTEES = {
 
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
-
-const quoteSingle = (value: string): string =>
-  `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 
 const formatJsonPath = (path: ReadonlyArray<SchemaPathSegment>): string => {
   let out = "";
@@ -554,16 +720,16 @@ const FINDING_TEMPLATES = {
   "layer-idiom": declared(
     (v: { readonly selector: string; readonly restates: boolean }) =>
       v.restates
-        ? `${quoteSingle(v.selector)} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
-        : `${quoteSingle(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
+        ? `${formatQuoted(v.selector)} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
+        : `${formatQuoted(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
   ),
   "contract-schema": declared(
     (v: SchemaReading & { readonly contract: string }) =>
-      `$data contract ${quoteSingle(v.contract)} has an invalid JSON Schema: ${v.reason}`,
+      `$data contract ${formatQuoted(v.contract)} has an invalid JSON Schema: ${v.reason}`,
   ),
   "contract-reference": declared(
     (v: { readonly contract: string; readonly reference: string }) =>
-      `$data contract ${quoteSingle(v.contract)} schema reference ${quoteSingle(v.reference)}` +
+      `$data contract ${formatQuoted(v.contract)} schema reference ${formatQuoted(v.reference)}` +
       " does not resolve within the package; data contracts must be self-contained",
   ),
   "invalid-declaration": declared((v: SchemaReading) => {
@@ -646,7 +812,7 @@ const FINDING_TEMPLATES = {
       readonly unit: string;
     }) =>
       `verb \`${v.verb}\` (\`verbs\`) names a \`unit\` its \`${v.kind}\` record` +
-      ` already decides (${quoteSingle(v.unit)}); leave \`unit\` out`,
+      ` already decides (${formatQuoted(v.unit)}); leave \`unit\` out`,
   ),
   "attribute-content": declared(
     (v: {
@@ -708,11 +874,12 @@ export type RegistryFindingValues = {
   readonly [C in RegistryFindingCode]: TemplateValues<(typeof FINDING_TEMPLATES)[C]>;
 };
 
-export type RegistryFindingOf<C extends RegistryFindingCode> = {
+export type RegistryFindingOf<C extends RegistryFindingCode> = StructuredFinding & {
   readonly code: C;
   readonly severity: "error";
-  readonly at?: string;
+  readonly refuses: true;
   readonly values?: RegistryFindingValues[C];
+  readonly keeps: string;
 };
 
 export type RegistryFinding = {
@@ -729,12 +896,22 @@ export const registryFinding = <C extends RegistryFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
   tag = "",
-): RegistryFindingOf<C> => ({
-  code,
-  severity: "error",
-  ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
-  ...(Object.keys(values).length > 0 ? { values } : {}),
-});
+): RegistryFindingOf<C> => {
+  const at = tag.length > 0 ? `<${tag}>` : "";
+  const template = FINDING_TEMPLATES[code] as FindingTemplate<RegistryFindingValues[C]>;
+  const said = template.say(at, values);
+  const keeps = template.keeps;
+  return {
+    code,
+    severity: "error",
+    refuses: true,
+    ...(at.length > 0 ? { at } : {}),
+    ...(Object.keys(values).length > 0 ? { values } : {}),
+    said,
+    keeps,
+    text: formatFindingText(said, keeps),
+  };
+};
 
 const declaredRefusal =
   (source: string, tag = "") =>
@@ -750,17 +927,11 @@ const declaredRefusal =
 
 export const formatFindingRefusal = <C extends RegistryFindingCode>(
   finding: RegistryFindingOf<C>,
-): string => {
-  const template = FINDING_TEMPLATES[finding.code] as FindingTemplate<
-    RegistryFindingValues[C]
-  >;
-  const values = (finding.values ?? {}) as RegistryFindingValues[C];
-  return `${template.say(finding.at ?? "", values)} (refused so that ${template.keeps})`;
-};
+): string => finding.text;
 
 export const formatFindingsRefusal = (
   findings: ReadonlyArray<RegistryFinding>,
-): string => findings.map(formatFindingRefusal).join("\n");
+): string => findings.map((f) => f.text).join("\n");
 
 export const findingsToRefusedError = (
   findings: ReadonlyArray<RegistryFinding>,
@@ -771,6 +942,27 @@ export const findingsToRefusedError = (
 
 /** Whether a vocabulary key names one Leaf custom element (`lf-…`). */
 export const isElementName = (name: string): boolean => WIDGET_NAME_RE.test(name);
+
+/** Look up one declared Leaf custom element on a composed registry. */
+export const elementDeclaration = (
+  registry: ComposedRegistry | RegistryObject,
+  tag: string,
+): ElementDeclaration | undefined =>
+  isElementName(tag) &&
+  Object.hasOwn(registry, tag) &&
+  Predicate.isObject(registry[tag])
+    ? (registry[tag] as ElementDeclaration)
+    : undefined;
+
+/** Every declared Leaf custom element (`[tag, declaration]`) on a composed registry. */
+export const composedElements = (
+  registry: ComposedRegistry,
+): ReadonlyArray<readonly [string, ElementDeclaration]> =>
+  Object.entries(registry).flatMap(([tag, entry]) =>
+    isElementName(tag) && Predicate.isObject(entry)
+      ? [[tag, entry as ElementDeclaration] as const]
+      : [],
+  );
 
 const elementDeclarations = (registry: RegistryObject): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
@@ -954,26 +1146,39 @@ const completeDeclarations = (registry: RegistryObject): RegistryObject => {
 
 // --- State definitions & decisions ---
 
-const bodyIsData = (entry: Pick<ElementDeclaration, "content">): boolean =>
-  entry.content === "data" || entry.content === "markdown";
+export const bodyIsData = (
+  entry: Pick<ElementDeclaration, "content"> | undefined,
+): boolean => entry?.content === "data" || entry?.content === "markdown";
 
-const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
+export const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
   spec.writer === "agent" ? "agent" : "user";
 
-const stateSpecs = (
-  entry: Pick<ElementDeclaration, "verbs">,
+export const stateSpecs = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
   writer?: "user" | "agent",
 ): Array<readonly [string, VerbSpec]> =>
-  entry.verbs === undefined
+  entry?.verbs === undefined
     ? []
     : Object.entries(entry.verbs).filter(
         ([, spec]) => writer === undefined || verbWriter(spec) === writer,
       );
 
-const decidingVerbs = (entry: Pick<ElementDeclaration, "verbs">): Array<string> =>
+export const recorded = (spec: Pick<VerbSpec, "record">): RecordSpec | null =>
+  spec.record ?? null;
+
+export const decides = (spec: Pick<VerbSpec, "decides">): boolean =>
+  spec.decides === true;
+
+const decidingVerbs = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
+): Array<string> =>
   stateSpecs(entry)
     .filter(([, spec]) => spec.decides === true)
     .map(([verb]) => verb);
+
+export const decidingVerb = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
+): string | null => decidingVerbs(entry)[0] ?? null;
 
 const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
   Predicate.isObject(detail?.properties) ? detail.properties : {};
@@ -981,13 +1186,57 @@ const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
 const detailRequired = (detail: VerbDetailSpec | undefined): ReadonlyArray<string> =>
   Array.isArray(detail?.required) ? detail.required.filter(Predicate.isString) : [];
 
-const decidingOutcomes = (entry: Pick<ElementDeclaration, "verbs">): Array<string> => {
+const decidingOutcomes = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
+): Array<string> => {
   const verb = decidingVerbs(entry)[0];
   if (verb === undefined) return [];
-  const outcomeSchema = detailProperties(entry.verbs?.[verb]?.detail)["outcome"];
+  const outcomeSchema = detailProperties(entry?.verbs?.[verb]?.detail)["outcome"];
   return Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
     ? outcomeSchema["enum"].filter(Predicate.isString)
     : [];
+};
+
+export const withdrawingOutcome = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
+): string | null => {
+  const verb = decidingVerb(entry);
+  return verb !== null ? (entry?.verbs?.[verb]?.withdraws ?? null) : null;
+};
+
+export const eventSpec = (
+  entry: Pick<ElementDeclaration, "verbs"> | undefined,
+  event: Readonly<{ readonly kind?: unknown; readonly verb?: unknown }>,
+): VerbSpec | null => {
+  const { verbs } = entry ?? {};
+  if (
+    verbs === undefined ||
+    !Predicate.isString(event.verb) ||
+    !Predicate.isString(event.kind)
+  ) {
+    return null;
+  }
+  const spec = verbs[event.verb];
+  if (spec === undefined || verbWriter(spec) !== VERB_WRITERS[event.kind]) {
+    return null;
+  }
+  return spec;
+};
+
+/** Same fold destination and construction, independent of `detail` payload domain. */
+export const sameStateOperation = (
+  recordedValue: unknown,
+  current: unknown,
+): boolean => {
+  if (!Predicate.isObject(recordedValue) || !Predicate.isObject(current)) {
+    return false;
+  }
+  for (const [key, value] of Object.entries(current)) {
+    if (key === "detail") continue;
+    if (!Object.hasOwn(recordedValue, key)) return false;
+    if (!Equal.equals(recordedValue[key], value)) return false;
+  }
+  return true;
 };
 
 interface DetailEntry {
@@ -999,6 +1248,9 @@ interface DetailSpec {
   readonly detail?: JsonSchemaObject | undefined;
   readonly record?: RecordSpec | undefined;
   readonly decides?: boolean | undefined;
+  readonly contract?:
+    | { readonly field: string; readonly attribute: string }
+    | undefined;
   readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
@@ -1007,6 +1259,10 @@ interface DetailSpec {
 export const detailSchema = (
   entry: DetailEntry,
   spec: DetailSpec,
+  options?: {
+    readonly attrs?: Readonly<Record<string, string>> | undefined;
+    readonly registry?: ComposedRegistry | RegistryObject | undefined;
+  },
 ): JsonSchemaObject => {
   const { record } = spec;
   if (record === undefined) {
@@ -1023,6 +1279,30 @@ export const detailSchema = (
           : 0;
         properties[unit] = { ...declaredProp, minLength: Math.max(prevMin, 1) };
       }
+    }
+    const binding = spec.contract;
+    const contractName =
+      binding !== undefined && options?.attrs !== undefined
+        ? options.attrs[binding.attribute]
+        : undefined;
+    if (
+      binding !== undefined &&
+      contractName !== undefined &&
+      contractName.length > 0
+    ) {
+      const dataSection = options?.registry?.["$data"];
+      const contracts =
+        Predicate.isObject(dataSection) && Predicate.isObject(dataSection["contracts"])
+          ? (dataSection["contracts"] as Readonly<Record<string, unknown>>)
+          : {};
+      const contract = contracts[contractName];
+      const selected: JsonSchema =
+        Predicate.isObject(contract) && Predicate.isObject(contract["schema"])
+          ? { $id: `leaf:contract/${contractName}`, ...contract["schema"] }
+          : false;
+      properties[binding.field] = {
+        allOf: [properties[binding.field], selected],
+      };
     }
     return { ...detail, properties };
   }
@@ -1085,15 +1365,101 @@ export const stateDefinition = (
   origin: string,
   entry: DetailEntry,
   spec: DetailSpec,
-): RegistryObject =>
+  options?: {
+    readonly attrs?: Readonly<Record<string, string>> | undefined;
+    readonly registry?: ComposedRegistry | RegistryObject | undefined;
+  },
+): StateDefinition =>
   structuredClone({
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
     creates: null,
     decides: spec.decides === true,
-    detail: semanticSchema(detailSchema(entry, spec)),
+    detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
   });
+
+export interface VisualParts {
+  readonly prefixes: ReadonlyArray<string>;
+  readonly has: (part: string) => boolean;
+}
+
+/** The visual-part ids one authored Leaf element admits. */
+export const visualParts = (
+  record: Readonly<{ readonly tag?: string | undefined }>,
+  registry: ComposedRegistry,
+): VisualParts => {
+  const entry =
+    record.tag !== undefined ? elementDeclaration(registry, record.tag) : undefined;
+  const visual = entry?.visual;
+  const prefixes = Predicate.isObject(visual) ? visual.prefixes : [];
+  return {
+    prefixes,
+    has: (part: string) => {
+      const trimmed = part.trim();
+      if (trimmed !== part || part.length === 0 || /\s/.test(part)) {
+        return false;
+      }
+      return prefixes.some((prefix) => part.startsWith(prefix) && part !== prefix);
+    },
+  };
+};
+
+export const matchesWhen = (
+  attrs: Readonly<Record<string, string>>,
+  when: AwaitingCondition | undefined | null,
+): boolean => {
+  if (when === undefined || when === null) return true;
+  for (const [attr, values] of Object.entries(when)) {
+    const matched = values.some((value) =>
+      typeof value === "boolean"
+        ? Object.hasOwn(attrs, attr) === value
+        : attrs[attr] === value,
+    );
+    if (!matched) return false;
+  }
+  return true;
+};
+
+const holdsFor = (
+  attrs: Readonly<Record<string, string>>,
+  rule: true | { readonly when: AwaitingCondition } | undefined,
+): boolean =>
+  rule === undefined ? false : rule === true ? true : matchesWhen(attrs, rule.when);
+
+/** Whether an occurrence's authored override of `key` means nothing on its element. */
+export const authoredInert = (
+  key: string,
+  declaration: Pick<ElementDeclaration, "flow"> | undefined,
+  attrs: Readonly<Record<string, string>>,
+  content: boolean,
+): "flow" | "content" | null => {
+  if (key === "space" && holdsFor(attrs, declaration?.flow)) {
+    return "flow";
+  }
+  return content ? null : "content";
+};
+
+/** Owner tag -> outcome -> member tags retired by that outcome. */
+export const retirementSlots = (
+  registry: ComposedRegistry,
+): Record<string, Record<string, Array<string>>> => {
+  const slots: Record<string, Record<string, Array<string>>> = {};
+  for (const [tag, entry] of composedElements(registry)) {
+    const outcome = entry["retired-when"];
+    if (outcome === undefined || entry.owners === undefined) continue;
+    for (const owner of entry.owners) {
+      ((slots[owner] ??= {})[outcome] ??= []).push(tag);
+    }
+  }
+  return slots;
+};
+
+/** Whether this occurrence quotes its descendants. */
+export const exhibits = (
+  attrs: Readonly<Record<string, string>>,
+  entry: Pick<ElementDeclaration, "exhibit"> | undefined,
+): boolean => holdsFor(attrs, entry?.exhibit);
 
 // --- Composition stamps (run strictly AFTER validation) ---
 
@@ -1198,7 +1564,10 @@ const stampDerivedStates = (
 const isJsonSchema = (value: unknown): value is JsonSchema =>
   Predicate.isBoolean(value) || Predicate.isObject(value);
 
-const upgraded = (registry: RegistryObject, tag: string): boolean => {
+export const upgraded = (
+  registry: ComposedRegistry | RegistryObject,
+  tag: string,
+): boolean => {
   const modules = registry[MODULES];
   return Predicate.isObject(modules) && Object.hasOwn(modules, tag);
 };
@@ -1668,5 +2037,8 @@ export const composeRegistry = (options: {
   for (const [key, value] of Object.entries(merged)) {
     if (!Object.hasOwn(ordered, key)) ordered[key] = value;
   }
-  return Result.succeed({ registry: ordered, declarations: pageDeclarations });
+  return Result.succeed({
+    registry: ordered as ComposedRegistry,
+    declarations: pageDeclarations,
+  });
 };

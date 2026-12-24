@@ -3,6 +3,7 @@ import { Equal, Result } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
+import { findingToJson } from "../platform/refusals";
 import {
   composeRegistry,
   DATA_CONTRACT_NAME,
@@ -1011,13 +1012,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ],
       );
 
-      // Structured finding omits empty `at` / `values`
+      // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
       const bareFinding = registryFinding("awaits-value", {}, "lf-x");
-      assert.deepStrictEqual(bareFinding, {
+      assert.deepStrictEqual(findingToJson(bareFinding), {
         code: "awaits-value",
         severity: "error",
         at: "<lf-x>",
       });
+      assert.include(bareFinding.text, "`awaits` value");
     });
 
     it("refuses non-empty or non-object refers entries, reports pattern errors on misspelled record keys, and routes bad detail keywords to verb-detail-schema", () => {

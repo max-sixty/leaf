@@ -12,6 +12,8 @@ import turnFixture from "../../tests/turn_cases.json";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
   RANK,
   type RegistryObject,
   detailSchema,
@@ -23,7 +25,8 @@ import type { EventRecord } from "./events";
 import { AuthoredOrders, foldedPositions, stateProjection } from "./projection";
 import { buildThreads, exchange, turnMessage } from "./threads";
 
-const BOARD_REGISTRY: RegistryObject = {
+const BOARD_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
   "lf-board": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },

@@ -1,16 +1,15 @@
 /**
  * Claimant turn, canonical page activity, `WorkState`, work lists, and thread
- * browser summaries (`src/leaf/records/{activity,work_state}.py`,
- * `src/leaf/serving/served_state/{work_lists,thread,browser}.py`).
+ * browser summaries.
  *
- * Pure TypeScript using Effect `DateTime` + `parseAwareInstant` (zero
- * `new Date()`, zero `Date.now()`, zero global caches or hidden I/O).
+ * Pure TypeScript using Effect `DateTime` and `Duration` (zero `new Date()`,
+ * zero `Date.now()`, zero global caches or hidden I/O).
  */
-import { DateTime, Option, Predicate } from "effect";
+import { DateTime, Duration, Option, Predicate } from "effect";
 import type { SourceReading } from "../source/reading";
+import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { parseAwareInstant } from "./observations";
 import { answeredInWords, threadTopics } from "./questions";
 import {
   STRANDED,
@@ -46,91 +45,63 @@ import {
 } from "./threads";
 
 // ============================================================================
-// Pure RFC 3339 moment math (microsecond resolution, zero `globalDate`)
+// Pure RFC 3339 moment math via Effect `DateTime` & `Duration`
 // ============================================================================
 
-const WORKING_GRACE_US = 15n * 60n * 1_000_000n;
-const PICKUP_GRACE_US = 2n * 60n * 1_000_000n;
+const WORKING_GRACE = Duration.minutes(15);
+const PICKUP_GRACE = Duration.minutes(2);
+const ZERO_GRACE = Duration.zero;
 export const WORKING = "working";
 export const TERMINAL = "terminal";
 export const BACKGROUND_DETAIL = "in the background";
 
-export interface ParsedMoment {
-  readonly micros: bigint;
-  /** Offset east of UTC in minutes (e.g. -420 for -07:00, 0 for +00:00 / Z). */
-  readonly offsetMinutes: number;
-}
+const AWARE_ISO_RE = /(?:[Zz]|[+-]\d{2}:\d{2})$/;
 
-const OFFSET_RE = /(?:([Zz])|([+-])(\d{2}):(\d{2}))$/;
-
-export const parseMoment = (value: string | null | undefined): ParsedMoment | null => {
-  if (!Predicate.isString(value) || value.length === 0) return null;
-  const parsed = parseAwareInstant(value);
-  if (Option.isNone(parsed)) return null;
-  const match = OFFSET_RE.exec(value);
-  let offsetMinutes = 0;
-  if (match !== null && match[1] === undefined) {
-    const sign = match[2] === "-" ? -1 : 1;
-    offsetMinutes =
-      sign * (Number.parseInt(match[3]!, 10) * 60 + Number.parseInt(match[4]!, 10));
-  }
-  return { micros: parsed.value, offsetMinutes };
+export const parseMoment = (
+  value: string | null | undefined,
+): DateTime.DateTime | null => {
+  if (!Predicate.isString(value) || !AWARE_ISO_RE.test(value)) return null;
+  const zoned = DateTime.makeZonedFromString(value);
+  if (Option.isSome(zoned)) return zoned.value;
+  return Option.getOrNull(DateTime.make(value));
 };
 
-const pad2 = (n: number): string => String(n).padStart(2, "0");
-const pad4 = (n: number): string => String(n).padStart(4, "0");
-
-/**
- * Format a `ParsedMoment` identically to Python `datetime.isoformat()`:
- * preserves the moment's timezone offset as `±HH:MM` (`+00:00` for UTC) and
- * omits fractional seconds when sub-second microseconds are zero, otherwise
- * renders 6-digit microseconds.
- */
-export const formatMomentIso = (moment: ParsedMoment): string => {
-  const localMicros = moment.micros + BigInt(moment.offsetMinutes) * 60n * 1_000_000n;
-  const subSec = Number(((localMicros % 1_000_000n) + 1_000_000n) % 1_000_000n);
-  const wholeSecs = (localMicros - BigInt(subSec)) / 1_000_000n;
-  const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(Number(wholeSecs) * 1000));
-  const datePart = `${pad4(parts.year)}-${pad2(parts.month)}-${pad2(parts.day)}`;
-  const timePart = `${pad2(parts.hour)}:${pad2(parts.minute)}:${pad2(parts.second)}`;
-  const fracPart = subSec === 0 ? "" : `.${String(subSec).padStart(6, "0")}`;
-  const sign = moment.offsetMinutes < 0 ? "-" : "+";
-  const absOff = Math.abs(moment.offsetMinutes);
-  const offsetPart = `${sign}${pad2(Math.floor(absOff / 60))}:${pad2(absOff % 60)}`;
-  return `${datePart}T${timePart}${fracPart}${offsetPart}`;
-};
-
-const addMicros = (moment: ParsedMoment, deltaUs: bigint): ParsedMoment => ({
-  micros: moment.micros + deltaUs,
-  offsetMinutes: moment.offsetMinutes,
-});
+export const formatMomentIso = (moment: DateTime.DateTime): string =>
+  DateTime.isZoned(moment)
+    ? DateTime.formatIsoOffset(moment)
+    : DateTime.formatIso(moment);
 
 const maxMoment = (
-  moments: ReadonlyArray<ParsedMoment | null | undefined>,
-): ParsedMoment | null => {
-  let best: ParsedMoment | null = null;
+  moments: ReadonlyArray<DateTime.DateTime | null | undefined>,
+): DateTime.DateTime | null => {
+  let best: DateTime.DateTime | null = null;
   for (const m of moments) {
     if (m === null || m === undefined) continue;
-    if (best === null || m.micros > best.micros) best = m;
+    if (best === null || DateTime.isGreaterThan(m, best)) best = m;
   }
   return best;
 };
 
-const minMoment = (moments: ReadonlyArray<ParsedMoment>): ParsedMoment | null => {
-  let best: ParsedMoment | null = null;
+const minMoment = (
+  moments: ReadonlyArray<DateTime.DateTime>,
+): DateTime.DateTime | null => {
+  let best: DateTime.DateTime | null = null;
   for (const m of moments) {
-    if (best === null || m.micros < best.micros) best = m;
+    if (best === null || DateTime.isLessThan(m, best)) best = m;
   }
   return best;
 };
 
 const isQuiet = (
   ts: string | null | undefined,
-  now: ParsedMoment,
-  graceUs: bigint,
+  now: DateTime.DateTime,
+  grace: Duration.Duration,
 ): boolean => {
   const written = parseMoment(ts);
-  return written !== null && now.micros - written.micros >= graceUs;
+  return (
+    written !== null &&
+    DateTime.isGreaterThanOrEqualTo(now, DateTime.addDuration(written, grace))
+  );
 };
 
 // ============================================================================
@@ -188,10 +159,10 @@ export const turnOpen = (
 
 export interface Turn {
   readonly running: boolean;
-  readonly ended: ParsedMoment | null;
-  readonly renewed: ParsedMoment | null;
+  readonly ended: DateTime.DateTime | null;
+  readonly renewed: DateTime.DateTime | null;
   readonly step: string | null;
-  readonly step_since: ParsedMoment | null;
+  readonly step_since: DateTime.DateTime | null;
 }
 
 export interface ServedWorkflow extends Omit<
@@ -311,7 +282,9 @@ export const startHolds = (
   }
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
-  return began !== null && startTs !== null && began.micros <= startTs.micros;
+  return (
+    began !== null && startTs !== null && DateTime.isLessThanOrEqualTo(began, startTs)
+  );
 };
 
 export const holdingStart = (
@@ -415,10 +388,12 @@ export const markedRunning = (
   return [...items.values()];
 };
 
-const elapsedMinutes = (ts: string, now: ParsedMoment): number => {
+const elapsedMinutes = (ts: string, now: DateTime.DateTime): number => {
   const moment = parseMoment(ts);
   if (moment === null) return 0;
-  return Math.trunc(Number(now.micros - moment.micros) / 60_000_000);
+  return Math.trunc(
+    (DateTime.toEpochMillis(now) - DateTime.toEpochMillis(moment)) / 60_000,
+  );
 };
 
 export const runningList = (
@@ -427,7 +402,7 @@ export const runningList = (
     readonly text: string;
     readonly ts: string;
   }>,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
 ): string => {
   const one = items.length === 1;
   const named = items
@@ -463,7 +438,7 @@ export const ownTaskChoices = (
 export const claimantTurn = (
   present: PresenceReading,
   events: ReadonlyArray<EventRecord>,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
 ): Turn => {
   const opened = parseMoment(present.turn_opened);
   const closed = parseMoment(present.turn_closed);
@@ -481,7 +456,7 @@ export const claimantTurn = (
   const since = parseMoment(live.since);
   const newest = maxMoment([opened, closed, since]);
   let step: string | null = null;
-  let stepSince: ParsedMoment | null = null;
+  let stepSince: DateTime.DateTime | null = null;
   if (said === "busy") {
     step = WORKING;
     stepSince = newest;
@@ -489,7 +464,7 @@ export const claimantTurn = (
     said === TERMINAL &&
     since !== null &&
     newest !== null &&
-    since.micros === newest.micros
+    DateTime.toEpochMillis(since) === DateTime.toEpochMillis(newest)
   ) {
     step = TERMINAL;
     stepSince = since;
@@ -507,7 +482,11 @@ export const claimantTurn = (
   if (step === TERMINAL) {
     return { running: true, ended: null, renewed: null, step, step_since: stepSince };
   }
-  if (said === "idle" && since !== null && since.micros >= opened.micros) {
+  if (
+    said === "idle" &&
+    since !== null &&
+    DateTime.isGreaterThanOrEqualTo(since, opened)
+  ) {
     return {
       running: false,
       ended: since,
@@ -522,7 +501,7 @@ export const claimantTurn = (
     parseMoment(lastStart(events, present.claim_session)),
   ])!;
   return {
-    running: now.micros - renewed.micros < WORKING_GRACE_US,
+    running: DateTime.isLessThan(now, DateTime.addDuration(renewed, WORKING_GRACE)),
     ended: null,
     renewed,
     step,
@@ -544,8 +523,7 @@ export const sourceHandedOver = (
   if (!turn.running) return true;
   const declared = parseMoment(present.handover.ts);
   if (declared === null) return false;
-  const declaredMs = BigInt(Math.round(Number(declared.micros) / 1000));
-  return declaredMs >= savedNs / 1_000_000n;
+  return DateTime.toEpochMillis(declared) >= Number(savedNs / 1_000_000n);
 };
 
 const startLapse = (
@@ -555,7 +533,7 @@ const startLapse = (
     readonly turn?: unknown;
   }>,
   present: PresenceReading,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
 ): string | null => {
   const startSession = Predicate.isString(start.session) ? start.session : null;
   if (startSession !== null && startSession === (present.claim_session ?? null)) {
@@ -568,10 +546,10 @@ const startLapse = (
   }
   const written = parseMoment(start.ts);
   const taken = parseMoment(present.claimed_at);
-  if (written !== null && taken !== null && written.micros < taken.micros) {
+  if (written !== null && taken !== null && DateTime.isLessThan(written, taken)) {
     return "stopped";
   }
-  return isQuiet(start.ts, now, WORKING_GRACE_US) ? "quiet" : null;
+  return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
 interface MutableWorkflowItem {
@@ -632,7 +610,7 @@ const toStartInfo = (start: {
 const standWorkflows = (
   evidence: ReadonlyArray<WorkflowEvidence>,
   present: PresenceReading,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
   options: {
     readonly held: boolean;
     readonly turn: Turn;
@@ -695,7 +673,7 @@ const standWorkflows = (
         }
       } else if (pickup === null) {
         sent.push(ts);
-        if (isQuiet(ts, now, PICKUP_GRACE_US)) {
+        if (isQuiet(ts, now, PICKUP_GRACE)) {
           state = "stalled";
           reason = "undelivered";
         }
@@ -749,7 +727,7 @@ const standWorkflows = (
 const standOwnTasks = (
   ownTasks: ReadonlyArray<OwnTaskRecord>,
   present: PresenceReading,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
   held: boolean,
 ): readonly [
   Array<
@@ -828,7 +806,7 @@ export const canonicalActivity = (
   pageDir: string,
   present: PresenceReading,
   work: WorkReading,
-  now: ParsedMoment,
+  now: DateTime.DateTime,
   turn: Turn,
   onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
@@ -902,17 +880,20 @@ export const canonicalActivity = (
   const leads = goalLeads(work.steps, [...ownTasks, ...work.questions.all]);
   for (const task of ownTasks) task.leading = leads.get(task.id) ?? null;
 
-  const deadlines: Array<ParsedMoment> = [];
-  const addDeadline = (moment: ParsedMoment | null, graceUs: bigint): void => {
+  const deadlines: Array<DateTime.DateTime> = [];
+  const addDeadline = (
+    moment: DateTime.DateTime | null,
+    grace: Duration.Duration,
+  ): void => {
     if (moment === null) return;
-    const at = addMicros(moment, graceUs);
-    if (at.micros > now.micros) deadlines.push(at);
+    const at = DateTime.addDuration(moment, grace);
+    if (DateTime.isGreaterThan(at, now)) deadlines.push(at);
   };
-  addDeadline(turn.renewed, WORKING_GRACE_US);
-  for (const ts of sent) addDeadline(parseMoment(ts), PICKUP_GRACE_US);
+  addDeadline(turn.renewed, WORKING_GRACE);
+  for (const ts of sent) addDeadline(parseMoment(ts), PICKUP_GRACE);
   for (const start of inHandStarts.values()) {
     if (start.session !== (present.claim_session ?? null)) {
-      addDeadline(parseMoment(start.ts), WORKING_GRACE_US);
+      addDeadline(parseMoment(start.ts), WORKING_GRACE);
     }
   }
 
@@ -926,7 +907,7 @@ export const canonicalActivity = (
   const woken = parseMoment(present.unanswered_wake);
   const missed =
     woken !== null &&
-    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, 0n));
+    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
   const takingInput =
     !missed &&
     (takesInput(present, turn) || (nudgeDue(present, turn) && present.input_wakes));
@@ -995,7 +976,7 @@ export const canonicalActivity = (
     turn.step === WORKING &&
     turn.step_since !== null &&
     turn.ended !== null &&
-    turn.step_since.micros === turn.ended.micros;
+    DateTime.toEpochMillis(turn.step_since) === DateTime.toEpochMillis(turn.ended);
   const intervention: "terminal" | "nudge" | "reclaim" | null =
     working && turn.step === TERMINAL
       ? "terminal"
@@ -1164,7 +1145,7 @@ export const workState = (
   const durable =
     source !== null && revision !== null
       ? pageWork(events, source, revision)
-      : new WorkReading(events, {});
+      : new WorkReading(events, EMPTY_COMPOSED_REGISTRY);
   const moment = parseMoment(nowIso);
   if (moment === null) {
     throw new Error(`Invalid RFC 3339 timestamp: ${nowIso}`);
@@ -1373,17 +1354,17 @@ export const workLists = (
     .filter((record) => rowList(record) === "done")
     .map((record, index) => {
       const at = endedAt(record);
-      const parsed = at !== null ? parseAwareInstant(at) : Option.none<bigint>();
+      const parsed = parseMoment(at);
       return {
         record,
         index,
-        hasTime: Option.isSome(parsed),
-        micros: Option.isSome(parsed) ? parsed.value : 0n,
+        hasTime: parsed !== null,
+        millis: parsed !== null ? DateTime.toEpochMillis(parsed) : 0,
       };
     })
     .sort((a, b) => {
       if (a.hasTime !== b.hasTime) return a.hasTime ? -1 : 1;
-      if (a.hasTime && a.micros !== b.micros) return a.micros > b.micros ? -1 : 1;
+      if (a.hasTime && a.millis !== b.millis) return b.millis - a.millis;
       return a.index - b.index;
     });
 

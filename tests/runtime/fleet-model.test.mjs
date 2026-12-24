@@ -676,10 +676,9 @@ test("priorityCounters shows >_ beside Questions, softens running badges, and sk
   assert.deepEqual(counters({ ...unread, questions }), [
     { kind: "questions", text: "1", title: "1 question" },
   ]);
-  assert.deepEqual(
-    counters({ ...unread, questions, activity: { state: "running" } }),
-    [{ kind: "questions-running", text: "1", title: "1 question" }],
-  );
+  assert.deepEqual(counters({ ...unread, questions, activity: { state: "running" } }), [
+    { kind: "questions-running", text: "1", title: "1 question" },
+  ]);
   // A page under a multi-page running session softens via its entry's lead page.
   const [runningEntry] = railEntries(
     normalizePages(

@@ -51,8 +51,12 @@ export type WidgetCommand =
 /** The user's newest act of `widget`'s `verb`, of those the page draws (`shown`) and
  *  those in the active revision's view: a page showing an older version draws no act made
  *  since. One on its way to the log is newer than any it holds. */
-function newestAct(widget: string, verb: string, shown: readonly UndoCandidate[]) {
-  const { authoritative: state } = readApplication();
+function newestAct(
+  state: ReturnType<typeof readApplication>["authoritative"],
+  widget: string,
+  verb: string,
+  shown: readonly UndoCandidate[],
+) {
   const view = state?.browser.views[String(state.active.revision)];
   const logged = [view?.document.projection, view?.thread.projection].flatMap(
     (projection) =>
@@ -133,7 +137,8 @@ export function createCommandDispatch() {
         );
       return candidate ? withdraw(candidate) : null;
     }
-    const revision = readApplication().document.revision;
+    const { authoritative, document } = readApplication();
+    const { revision } = document;
     if (revision === null) return null;
     // An adopted document lists every verb the user sends from this widget; any other,
     // a misspelling or an agent's verb, would otherwise be dropped without a word.
@@ -150,6 +155,7 @@ export function createCommandDispatch() {
       descriptor.declaration.verbs?.[command.verb]?.words && !command.attempt
         ? wordsIn(
             newestAct(
+              authoritative,
               descriptor.id,
               command.verb,
               action.inForce.map(({ event }) => event),

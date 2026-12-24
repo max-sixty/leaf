@@ -125,10 +125,7 @@ test("words sent on a question taking one answer replace the pick, and a pick re
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "Picked", id: "hold" })
-      .expectExact(
-        StandOnPick.make({ id: "hold" }),
-        chose(["hold"], "Chose “Hold it”"),
-      )
+      .expectExact(StandOnPick.make({ id: "hold" }), chose(["hold"], "Chose “Hold it”"))
       .resolve(StandOnPick, Component.noop)
       .resolve(RecordAction, Component.noop),
   );
@@ -212,9 +209,7 @@ test("an asked pick takes the options answering with its value, in the asker's w
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "Asked", value: "wait", words: "Wait a week" })
-      .expectExact(
-        chose(["hold"], "Wait a week"),
-      )
+      .expectExact(chose(["hold"], "Wait a week"))
       .resolve(RecordAction, Component.noop),
   );
 });

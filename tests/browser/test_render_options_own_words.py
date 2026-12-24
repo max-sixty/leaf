@@ -207,9 +207,9 @@ def test_a_pick_on_an_older_version_leaves_the_words_it_replaces_in_the_field(
     with sending(older, "the pick"):
         older.locator("#br-steel").click()
     assert answers(serve, "bracket")[-1] == {"value": ["br-steel"]}
-    expect(
-        text_field(group, name="Something else", exact=True)
-    ).to_have_js_property("value", "Ask the neighbours first")
+    expect(text_field(group, name="Something else", exact=True)).to_have_js_property(
+        "value", "Ask the neighbours first"
+    )
 
 
 def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, serve):

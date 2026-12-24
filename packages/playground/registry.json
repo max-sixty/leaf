@@ -1,6 +1,6 @@
 {
   "lf-playground": {
-    "description": "A form whose answers Leaf records, with whatever follows them, such as a live preview.",
+    "description": "A form whose answers Leaf records, with whatever follows them, such as a live preview. Everything inside it is plain HTML.",
     "attributes": {
       "properties": {
         "label": {
@@ -34,20 +34,22 @@
           "properties": {
             "values": {
               "type": "object",
-              "propertyNames": { "minLength": 1 },
+              "propertyNames": {
+                "minLength": 1
+              },
               "additionalProperties": {}
             },
             "changed": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             },
             "says": {
               "type": "object",
-              "additionalProperties": { "type": "string" }
-            },
-            "instruction": {
-              "type": "string",
-              "minLength": 1
+              "additionalProperties": {
+                "type": "string"
+              }
             }
           },
           "required": ["values", "changed"]
@@ -58,7 +60,9 @@
           "properties": {
             "values": {
               "type": "object",
-              "propertyNames": { "minLength": 1 },
+              "propertyNames": {
+                "minLength": 1
+              },
               "additionalProperties": {}
             }
           },
@@ -67,43 +71,7 @@
         "unsent": true
       }
     },
-    "instructions": "The playground is a question on On Me while its form has a submit button. `label` is the question as On Me shows it; leave it out inside an `lf-group` whose heading asks it. On Me offers each button with a `name` as an answer there while the form’s fields start empty and none is required. Any other form is answered on the page. `settled` ends the question, as where the user answered in chat: the form stays, and a press still sends. It shows nothing by itself, so write on the page what was decided.\n\nA field with no `name` isn’t recorded or sent. A password, card number, card security code or one-time code stays on the page (`type=\"password\"`, or `autocomplete` with `cc-number`, `cc-csc` or `one-time-code`): what is typed there is never recorded or sent. Write `form=\"\"` on one that is only a tool for the user, such as a filter or the controls of an editor you draw. A button’s `name`, `value` and words are sent with the fields. The one pressed has `aria-pressed=\"true\"` until something changes, and pressed again it takes the answer back. Write the buttons and any presets in plain HTML, outside any other widget in the form.\n\n`<button type=\"reset\">` restores the authored values. It reads “Undo changes” while there are changes since the last send, “Undo reset” after a reset, and “Undo preset” after a preset replaced what the user had set. Write it after the submit button, so Tab reaches that first.\n\nIn the custom properties, numbers are bare, text is quoted for `content`, and multiple selections are space-separated. A field has them where its name is letters, digits, hyphens and underscores alone. They stand on the playground’s `lf-sample` roots too. An `<output for>` shows its field until a page script writes there.\n\n`data-lf-playground-chosen` holds what was sent, as JSON, while the settings are the ones sent, so a rule on `[data-lf-playground-chosen]` shows what the page says once they answer.\n\nWith `controls`, the first form takes Leaf’s faces and stays in view as the preview scrolls. End it with a `<footer>` holding the buttons, which stay in reach as the settings scroll. A rail needs a Layout on `main`, or a container of your own round the playground. Where that is narrower than 44rem, in a window at least 30rem tall, the form stands below the preview. With no container at all, the form stands above the preview and scrolls with the page.",
-    "example": "<style>\n  #programme .talk {\n    padding: 1rem;\n    border: 1px solid var(--lf-rule);\n    border-radius: calc(var(--lf-playground-field-radius) * 1px);\n  }\n  #programme[data-lf-playground-field-surface=\"plain\"] .talk { border-color: transparent; }\n</style>\n<lf-playground id=\"programme\" label=\"How should talks look in the programme?\" controls=\"top\">\n  <form>\n    <fieldset id=\"surface\">\n      <legend>Surface</legend>\n      <label id=\"surface-card\"><input type=\"radio\" name=\"surface\" value=\"card\" checked> Card</label>\n      <label id=\"surface-plain\"><input type=\"radio\" name=\"surface\" value=\"plain\"> Plain</label>\n    </fieldset>\n    <label id=\"corners\"><span>Corners, <output for=\"radius\"></output> px</span>\n      <input type=\"range\" name=\"radius\" min=\"0\" max=\"24\" value=\"12\">\n    </label>\n    <lf-playground-preset id=\"flat\" label=\"Flat\">\n      <lf-playground-setting for=\"surface\" value=\"plain\"></lf-playground-setting>\n      <lf-playground-setting for=\"radius\" value=\"0\"></lf-playground-setting>\n    </lf-playground-preset>\n    <footer>\n      <button>Use this design</button>\n      <button type=\"reset\">Reset</button>\n    </footer>\n  </form>\n  <article class=\"talk\" id=\"ink\"><time>10:30</time> Screenprinting</article>\n</lf-playground>"
-  },
-  "lf-playground-preset": {
-    "description": "A button that sets several fields, each by a `<lf-playground-setting for=\"radius\" value=\"0\"></lf-playground-setting>` inside it.",
-    "attributes": {
-      "properties": {
-        "label": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["id", "label"]
-    },
-    "content": "members",
-    "instructions": "A field the preset has no setting for keeps its value. Pressed again, it puts back what you had before the presets."
-  },
-  "lf-playground-setting": {
-    "description": "One field’s value in a preset.",
-    "attributes": {
-      "properties": {
-        "for": {
-          "type": "string"
-        },
-        "value": {
-          "type": "string"
-        }
-      },
-      "required": ["for", "value"]
-    },
-    "content": "empty",
-    "owners": ["lf-playground-preset"],
-    "instructions": "Set `for` to the field’s name, and write `value` as the field’s own `value` attribute holds it, `true` or `false` for a checkbox with no `value`, and space-separated values for a `<select multiple>` or checkboxes with values."
-  },
-  "lf-playground-output": {
-    "description": "Words of yours to send with the answer, where the names and values alone would leave it unclear.",
-    "instructions": "Keep it to a sentence, after the button. A record of the decision that the user reads is your own HTML instead, shown once there is a decision. Leaf strikes a value sent beside the one it has changed to. A checkbox’s `<output>` reads on or off. To keep the words out of the way, put them in a `<details>`. A page script can write words of its own into an element inside it. The recorded text keeps `<p>`, `<ul>` and `<br>` as separate lines.",
-    "example": "<lf-playground id=\"door-sign\" label=\"What should the door sign say?\" controls=\"top\">\n  <form>\n    <label>Opens at <input type=\"time\" name=\"opens\" value=\"09:00\"></label>\n    <footer>\n      <button>Print this sign</button>\n      <lf-playground-output>Print two at A4, one for each door.</lf-playground-output>\n    </footer>\n  </form>\n  <p>Open from <output for=\"opens\"></output></p>\n</lf-playground>"
+    "instructions": "The form with a submit button holds the choices, and the playground is then a question on On Me. Any other form in it sets the scene: what the preview is seen in, such as its width or theme, which is recorded and never sent. `label` is the question as On Me shows it; leave it out inside an `lf-group` whose heading asks it. `settled` ends the question, as where the user answered in chat, and shows nothing by itself.\n\nA preset is a button that sets several fields at once: `<button commandfor=\"ID\" command=\"--set\" value=\"surface=plain&amp;radius=0\">Flat</button>`, where `ID` is the playground's and `value` is form data, as in a URL. It can stand anywhere on the page. A tick box with no `value` takes `true` or `false`, and a name given twice makes a list. A field the preset doesn't name keeps its value.\n\n`<output for=\"radius\">` shows a field, by its `name` or `id`, until a page script writes there. An `<output name=\"summary\">` in the form is sent as the words it shows, for what the names and values can't say.\n\nA field with no `name` isn't recorded or sent. A password, card number, card security code or one-time code stays on the page (`type=\"password\"`, or `autocomplete` with `cc-number`, `cc-csc` or `one-time-code`). Write `form=\"\"` on a control that is only a tool for the user, such as a filter. A submit button's `name`, `value` and words are sent with the fields. It has `aria-pressed=\"true\"` until something changes, and pressed again it takes the answer back. `<button type=\"reset\">` restores what the page started with, and reads “Undo” where a press would bring back what a reset or preset replaced, or what was sent.\n\nCSS reads each field from `data-lf-playground-field-NAME` and `--lf-playground-field-NAME` on the playground and on the roots of its `lf-sample`s: numbers bare, text quoted for `content`, lists space-separated. `data-lf-playground-chosen` holds what was sent, as JSON, while the settings are the ones sent.\n\nWith `controls`, the choices stand above the preview (`top`) or beside it (`rail`) and stay in view as it scrolls, and the scene stands just over it. Group the fields in a `<fieldset>` each, with the legends Presets, Choices and Scene, and put the buttons in a `<footer>`. A rail needs a Layout on `main`, or a container of your own round the playground. In a narrow window either stands below the preview.",
+    "example": "<style>\n  #programme .talk {\n    padding: 1rem;\n    border: 1px solid var(--lf-rule);\n    border-radius: calc(var(--lf-playground-field-radius) * 1px);\n  }\n  #programme[data-lf-playground-field-surface=\"plain\"] .talk { border-color: transparent; }\n  #programme[data-lf-playground-field-width=\"phone\"] .talk { max-inline-size: 24rem; }\n</style>\n<lf-playground id=\"programme\" label=\"How should talks look in the programme?\" controls=\"top\">\n  <form>\n    <fieldset>\n      <legend>Presets</legend>\n      <button commandfor=\"programme\" command=\"--set\" value=\"surface=plain&amp;radius=0\">Flat</button>\n      <button commandfor=\"programme\" command=\"--set\" value=\"surface=card&amp;radius=16\">Soft</button>\n    </fieldset>\n    <fieldset>\n      <legend>Choices</legend>\n      <fieldset id=\"surface\">\n        <legend>Surface</legend>\n        <label id=\"surface-card\"><input type=\"radio\" name=\"surface\" value=\"card\" checked> Card</label>\n        <label id=\"surface-plain\"><input type=\"radio\" name=\"surface\" value=\"plain\"> Plain</label>\n      </fieldset>\n      <label id=\"corners\"><span>Corners, <output for=\"radius\">12</output> px</span>\n        <input type=\"range\" name=\"radius\" min=\"0\" max=\"24\" value=\"12\">\n      </label>\n    </fieldset>\n    <footer>\n      <button>Use this design</button>\n      <button type=\"reset\">Reset</button>\n    </footer>\n  </form>\n  <form>\n    <fieldset>\n      <legend>Scene</legend>\n      <fieldset id=\"width\">\n        <legend>Window</legend>\n        <label><input type=\"radio\" name=\"width\" value=\"desktop\" checked> Desktop</label>\n        <label><input type=\"radio\" name=\"width\" value=\"phone\"> Phone</label>\n      </fieldset>\n    </fieldset>\n  </form>\n  <article class=\"talk\" id=\"ink\"><time>10:30</time> Screenprinting</article>\n</lf-playground>"
   }
 }

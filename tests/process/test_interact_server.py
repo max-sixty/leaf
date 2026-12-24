@@ -71,6 +71,7 @@ from interact_support import (
     response_reference,
     retire_test_services,
     revision_root,
+    run_leaf,
     running_http_server,
     served_state_error,
     serving,
@@ -104,7 +105,6 @@ from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.render_check.command import browser_check
@@ -936,7 +936,7 @@ def test_a_tab_opened_before_a_package_changed_sends_what_the_new_one_takes(page
     reload."""
     package = page_dir.parent / "ui"
     selection = (*page_packages(), "./ui")
-    packages_model.cmd_package_init(package, ("lf-signal",))
+    run_leaf("package", "init", package, "--widget", "lf-signal")
     vendoring_model.cmd_init(page_dir, selection)
     signal = '<lf-signal id="signal"></lf-signal></main>'
     (page_dir / "index.html").write_text(PAGE.replace("</main>", signal))
@@ -1548,7 +1548,7 @@ def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
     _select_another_layer(page_dir)
     package = page_dir / schema_model.PACKAGES_DIR / "extra"
     if installed:
-        packages_model.cmd_package_install(page_dir.parent / "extra")
+        run_leaf("package", "install", page_dir.parent / "extra")
         vendoring_model.cmd_init(page_dir, (*page_packages(), "extra"))
         package = (machine_model.package_store() / "names" / "extra").resolve()
     assert revisioning_model.activate_source(page_dir).error is None

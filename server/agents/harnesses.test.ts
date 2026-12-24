@@ -680,6 +680,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
+            packagesDir: "/state/leaf/packages",
             accessPath: "/state/leaf/access.json",
             sessionFile: (sid, suffix) => `/state/leaf/sessions/${sid}.${suffix}`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,

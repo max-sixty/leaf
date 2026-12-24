@@ -1,7 +1,7 @@
 /* The Page Map's update as a story (`Story`, effect/ui/testing): where an opening, the
    search's Down and the walk over the rows put the user, with no dialog, inventory or
    page behind it. The drawing, the keys' scopes, what the search's Enter presses and
-   the acts a row runs are the browser suite's (tests/browser/margin/test_page_map.py). */
+   the acts a row runs are the browser suite's (tests/e2e/browser/margin/page-map.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";

@@ -192,6 +192,49 @@ const JOURNEY_PASSAGE = `<p id="intro">${SENTENCE}</p>`;
 export const JOURNEY_V1 = journeyPage(JOURNEY_PASSAGE, "<p id='p-filler'>Filler.</p>");
 export const JOURNEY_V2 = journeyPage("<p id='p-filler'>Filler.</p>", JOURNEY_PASSAGE);
 
+export function regionsSideBySide(regions: string, columns = "1fr 1fr"): string {
+  return `<style>
+#${regions} { display: grid; grid-template-columns: ${columns}; }
+@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
+</style>`;
+}
+
+export const NOTED_PAGE = leafPage(
+  "noted",
+  `<h1 id="t">Noted</h1>
+<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>
+<p id="p2">A short second passage.</p>
+<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>`,
+);
+
+export const FOLDING_PAGE = leafPage(
+  "a folded pin",
+  '<h1 id="t">Notes</h1>' +
+    // Justified to 300px, every line but the last ends 324px into a 390px window, which
+    // leaves room right of the column for one 44px control but not for a pair.
+    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north ' +
+    "field, the south field and the orchard, and found the same two dead zones in " +
+    "each of them over the three weeks it ran. The status column is the " +
+    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
+    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
+    ", and the rest of the release is internal work that nobody should see at all, " +
+    "so the notes say nothing about it beyond the one line in the changelog that " +
+    "links the pull request for anyone who wants to read the diff.</p>",
+);
+
+export const REPORT_PAGE = leafPage(
+  "reports",
+  `
+<h1 id="h">The feeders</h1>
+<lf-test-tasks id="plan">
+  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
+    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
+    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
+  </lf-test-task>
+</lf-test-tasks>
+`,
+);
+
 export async function serveQuestions(
   serve: ServeFixture,
   options?: Parameters<ServeFixture>[1],

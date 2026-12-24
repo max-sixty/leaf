@@ -9,8 +9,8 @@ import {
 } from "playwright/test";
 import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import { QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
 
 export const contributions = inPage<
@@ -113,4 +113,55 @@ export function dispatchResizes(page: Page, passes = 1): Promise<void> {
       await new Promise(requestAnimationFrame);
     }
   }, passes);
+}
+
+export interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export function rectsMeet(a: Edges, b: Edges): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+export function readEdges(locator: Locator): Promise<Edges> {
+  return locator.evaluate((el) => el.getBoundingClientRect().toJSON() as Edges);
+}
+
+export function scrollInstant(page: Page, top: number): Promise<void> {
+  return page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), top);
+}
+
+/** Wheel `page` by `dy` and wait until the resulting document scroll event fires. */
+export async function wheelStep(page: Page, dy: number): Promise<void> {
+  await page.evaluate(() => {
+    const win = window as Window & { __lfWheelMoved?: boolean };
+    win.__lfWheelMoved = false;
+    document.addEventListener("scroll", () => (win.__lfWheelMoved = true), {
+      once: true,
+    });
+  });
+  await page.mouse.wheel(0, dy);
+  await page.waitForFunction(
+    () => (window as Window & { __lfWheelMoved?: boolean }).__lfWheelMoved,
+  );
+}
+
+/** Serve `QUESTION_PAGE` with `#bracket` answered (`br-steel`) and commented on. */
+export async function serveQuestionCommented(serve: ServeFixture) {
+  const served = await serve(QUESTION_PAGE);
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "bracket",
+    verb: "choose",
+    detail: { value: ["br-steel"] },
+    answered: true,
+  });
+  served.appendEvent(
+    commentOn("bracket", "Check whether these jobs can share one visit."),
+  );
+  return served;
 }

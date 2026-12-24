@@ -1,10 +1,6 @@
 /** Shared widget-fixture and layout helpers for widget browser specs. */
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
 import { leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import { closePanelMenu, panelMenu } from "../../harness/waits.ts";
 
 export { widgetFixture } from "../startup/helpers.ts";
@@ -19,21 +15,6 @@ export function pageWidgets(
       Object.entries(widgets).map(([file, code]) => [`page/widgets/${file}`, code]),
     ),
   };
-}
-
-export function exampleMediaDir(): string {
-  const lock = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),
-  ) as { revision: string };
-  const cacheRoot = process.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
-  return path.join(
-    cacheRoot,
-    "leaf-dev",
-    "leaf-assets",
-    lock.revision,
-    "examples",
-    "media",
-  );
 }
 
 export async function boxOf(locator: Locator) {

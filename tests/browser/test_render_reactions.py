@@ -62,7 +62,7 @@ from render_harness import (
     write,
 )
 
-from browser.margin.test_pins import FOLDING_PAGE
+from browser.margin import FOLDING_PAGE
 from browser.startup.test_changes_in_place import revise
 from browser.test_render_outbox import undo_offered
 from browser.threads import open_panel_thread

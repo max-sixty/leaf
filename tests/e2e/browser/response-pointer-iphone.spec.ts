@@ -161,3 +161,40 @@ test("a tap whose release comes late keeps the box it opened", async ({
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "Which pier?");
 });
+
+test("a comment box keeps its place by its words as the keyboard pans the window", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Harbour",
+      `<div style="block-size: 9rem"></div><p id="passage">The ferry leaves at noon.</p>
+       <div style="block-size: 200vh"></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(field).toBeFocused();
+  const gap = async () => {
+    const words = await page.locator("#passage").boundingBox();
+    const box = await field.boundingBox();
+    return box!.y - (words!.y + words!.height);
+  };
+  const stood = await gap();
+
+  // Safari before iOS 27.3 draws the keyboard over the window's foot and pans the page up
+  // behind it, so every box reads higher by the pan.
+  await page.evaluate(() => {
+    const pan = 99;
+    scrollTo(0, pan);
+    const shown = innerHeight - 330;
+    Object.defineProperty(visualViewport!, "height", { get: () => shown });
+    Object.defineProperty(visualViewport!, "offsetTop", { get: () => pan });
+    visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await rendered(page);
+  expect(await gap()).toBeCloseTo(stood, 0);
+});

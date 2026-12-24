@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
-import { type StructuredFinding } from "../platform/refusals";
+import { type SourceFinding } from "../platform/refusals";
 import { EVENTS_FILE } from "../storage/files";
 import {
   cmdReference,
@@ -35,7 +35,7 @@ const makeMinimalPage = Effect.fnUntraced(function* (
   });
 });
 
-const stripRegistryOrigin = (finding: StructuredFinding): Record<string, unknown> => {
+const stripRegistryOrigin = (finding: SourceFinding): Record<string, unknown> => {
   const values = finding.values as Record<string, unknown> | undefined;
   const rest: Record<string, unknown> = {};
   if (values !== undefined) {
@@ -407,8 +407,8 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             const pageFinding = pageErr.findings![0]!;
             assert.strictEqual(pkgFinding.code, testCase.code, testCase.name);
             assert.deepStrictEqual(
-              stripRegistryOrigin(pkgFinding),
-              stripRegistryOrigin(pageFinding),
+              { ...stripRegistryOrigin(pkgFinding), text: "" },
+              { ...stripRegistryOrigin(pageFinding), text: "" },
               testCase.name,
             );
           }

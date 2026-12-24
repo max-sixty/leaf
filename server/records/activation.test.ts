@@ -296,14 +296,12 @@ describe("records/activation", () => {
         );
 
         // 1. Initial activation checks source and builds held snapshot.
-        const first = yield* withActivatedPage(
-          pageDir,
-          ({ tx, held, checked }) =>
-            Effect.succeed({
-              held,
-              wasChecked: checked !== null,
-              events: tx.events,
-            }),
+        const first = yield* withActivatedPage(pageDir, ({ tx, held, checked }) =>
+          Effect.succeed({
+            held,
+            wasChecked: checked !== null,
+            events: tx.events,
+          }),
         );
         expect(first.wasChecked).toBe(true);
         expect(first.held).not.toBeNull();
@@ -429,9 +427,8 @@ describe("records/activation", () => {
         yield* fs.chmod(revsDir, 0o555);
         let roHeld: HeldActivation | null = null;
         try {
-          const roRes = yield* withActivatedPage(
-            roPage,
-            ({ activation, held }) => Effect.succeed({ activation, held }),
+          const roRes = yield* withActivatedPage(roPage, ({ activation, held }) =>
+            Effect.succeed({ activation, held }),
           );
           expect(roRes.activation.error).toContain("Permission denied");
           expect(roRes.activation.error).not.toContain(".leaf-");

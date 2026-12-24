@@ -15,8 +15,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { replaceFilesAtomic } from "../platform/fs-ops";
-import { isAbsentError, recordName, recordSince } from "./files";
+import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
 
 export class RecordCorruptError extends Schema.TaggedError<
   RecordCorruptError,
@@ -89,19 +88,9 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const target = file(basePath, pathService);
-    const linkInfo = yield* fs
-      .lstat(target)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    yield* replaceFilesAtomic([
-      {
-        path: target,
-        data: encode(value),
-        preserveMode: linkInfo !== undefined && linkInfo.type !== "SymbolicLink",
-      },
-    ]);
+    yield* atomicReplaceFiles([{ path: target, data: encode(value) }]);
   });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (

@@ -19,13 +19,18 @@ import {
   Schema,
 } from "effect";
 import type { ServedRevision } from "../../browser/types/contract";
-import { fsyncDirectory, replaceFilesAtomic } from "../platform/fs-ops";
-import { RefusedError, formatFindingText } from "../platform/refusals";
+import { fsyncDirectories } from "../platform/fs-ops";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+} from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
   EVENTS_FILE,
   REVISION_NAME_RE,
   REVISIONS_DIR,
+  atomicReplaceFiles,
   canonicalPath,
   isAbsentError,
   isWithinDir,
@@ -56,7 +61,6 @@ import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
   SERVED_MEDIA_RE,
-  type SourceFinding,
   authoredImports,
   captureFinding,
   decodeUtf8Strict,
@@ -229,7 +233,7 @@ export const revisionLabels = (
 
 // --- Artifact capture & stored revision materialization ---
 
-const cssSyntaxRefusal = (err: CssFinding): SourceFinding => ({
+const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
   code: err.code,
   severity: err.severity,
   refuses: true,
@@ -245,10 +249,10 @@ export const pageUnreadable = (reason: string, pageDir: string): RefusedError =>
   });
 
 const dedupFindings = (
-  findings: ReadonlyArray<SourceFinding>,
-): ReadonlyArray<SourceFinding> => {
+  findings: ReadonlyArray<StructuredFinding>,
+): ReadonlyArray<StructuredFinding> => {
   const seen = new Set<string>();
-  const out: Array<SourceFinding> = [];
+  const out: Array<StructuredFinding> = [];
   for (const f of findings) {
     const key = `${f.code}\0${f.text}`;
     if (seen.has(key)) continue;
@@ -263,9 +267,9 @@ const resourceDependencies = (
   data: Uint8Array,
   mime: string,
   publicModules: ReadonlySet<string>,
-  refused?: Array<SourceFinding>,
+  refused?: Array<StructuredFinding>,
 ): ReadonlyArray<string> => {
-  const problems: Array<SourceFinding> = [];
+  const problems: Array<StructuredFinding> = [];
   const edges: Array<string> = [];
 
   if (mime === "application/javascript" && logicalPath.startsWith("/page/")) {
@@ -336,7 +340,7 @@ const captureLocalResource = Effect.fn("revisions.captureLocalResource")(functio
   pageDir: string,
   logicalPath: string,
 ): Effect.fn.Return<
-  Result.Result<CapturedResource, ReadonlyArray<SourceFinding>>,
+  Result.Result<CapturedResource, ReadonlyArray<StructuredFinding>>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
@@ -398,7 +402,7 @@ const captureLocalResource = Effect.fn("revisions.captureLocalResource")(functio
 const scriptModules = (
   document: SourceDocument,
   publicModules: ReadonlySet<string>,
-  refused: Array<SourceFinding>,
+  refused: Array<StructuredFinding>,
 ): Array<string> => {
   const named: Array<string> = [];
   for (const script of document.inlineScripts) {
@@ -450,7 +454,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   > {
     const resources = new Map<string, CapturedResource>();
     const visited = new Set<string>();
-    const refused: Array<SourceFinding> = [];
+    const refused: Array<StructuredFinding> = [];
 
     const captureGraph = Effect.fnUntraced(function* (startPath: string) {
       const pending: Array<string> = [startPath];
@@ -666,8 +670,7 @@ export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
   const revDir = pathService.join(pageDir, REVISIONS_DIR);
   if ((yield* statIfExists(revDir)) === undefined) {
     yield* fs.makeDirectory(revDir, { recursive: true });
-    yield* fsyncDirectory(pageDir);
-    yield* fsyncDirectory(revDir);
+    yield* fsyncDirectories([pageDir, revDir]);
   }
   const held = new Map<string, Uint8Array>();
   held.set(
@@ -677,23 +680,18 @@ export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
   for (const [logical, resource] of artifact.resources) {
     held.set(storedPath(pathService, pageDir, resource.digest, logical), resource.data);
   }
-  const toWrite: Array<{
-    readonly path: string;
-    readonly data: Uint8Array;
-    readonly preserveMode: boolean;
-  }> = [];
+  const toWrite: Array<{ readonly path: string; readonly data: Uint8Array }> = [];
   for (const [filePath, data] of held) {
     if ((yield* statIfExists(filePath)) === undefined) {
-      toWrite.push({ path: filePath, data, preserveMode: false });
+      toWrite.push({ path: filePath, data });
     }
   }
   const manifestHash = name.slice(name.indexOf("-") + 1);
   toWrite.push({
     path: pathService.join(revDir, `${manifestHash}.json`),
     data: artifact.manifestBytes,
-    preserveMode: false,
   });
-  yield* replaceFilesAtomic(toWrite);
+  yield* atomicReplaceFiles(toWrite);
 });
 
 /**
@@ -728,12 +726,12 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   refs: Iterable<string>,
   pageDir: string,
 ): Effect.fn.Return<
-  Array<SourceFinding>,
+  Array<StructuredFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const errors: Array<SourceFinding> = [];
+  const errors: Array<StructuredFinding> = [];
   for (const ref of [...new Set(refs)].sort()) {
     const parsed = URL.parse(ref, "https://page.invalid");
     const pathname = parsed !== null ? parsed.pathname : ref;
@@ -755,11 +753,11 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   pageDir: string,
   publicModules: ReadonlySet<string>,
 ): Effect.fn.Return<
-  Array<SourceFinding>,
+  Array<StructuredFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const refused: Array<SourceFinding> = [];
+  const refused: Array<StructuredFinding> = [];
   const media = new Set<string>(document.authoring.mediaRefs);
   for (const sheet of document.deliveredSheets()) {
     const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
@@ -837,11 +835,7 @@ const readStoredManifest = Effect.fnUntraced(function* (
 > {
   const pathService = yield* Path.Path;
   const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
-  const manifestFile = pathService.join(
-    pageDir,
-    REVISIONS_DIR,
-    `${manifestHash}.json`,
-  );
+  const manifestFile = pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
   const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
   const manifestText = decodeUtf8Strict(manifestBytes);
   if (Result.isFailure(manifestText)) {

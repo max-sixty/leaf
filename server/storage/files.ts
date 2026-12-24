@@ -2,8 +2,8 @@
  * Plugin root discovery, canonical page path resolution, and Leaf-owned
  * symlink refusal (`src/leaf/base/state.py`, `src/leaf/commands/cli.py`).
  */
-import { Effect, FileSystem, Path, PlatformError } from "effect";
-import { homeDir } from "../platform/fs-ops";
+import { Effect, FileSystem, Path, PlatformError, type Scope } from "effect";
+import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
 export const EVENTS_FILE = "events.jsonl";
@@ -119,6 +119,88 @@ export const statIfExists = Effect.fnUntraced(function* (
     .stat(targetPath)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
 });
+
+export const lstatIfExists = Effect.fnUntraced(function* (
+  targetPath: string,
+): Effect.fn.Return<
+  FileSystem.File.Info | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs
+    .lstat(targetPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+});
+
+export interface FileWrite {
+  readonly path: string;
+  readonly data: Uint8Array;
+}
+
+/**
+ * Stage every write beside its target, then rename each into place in order, so a
+ * reader sees a whole file and a failed write changes none. A symlink's target is
+ * replaced, and an existing file keeps its mode.
+ */
+/** Write `data` to `filePath` and `fsync(2)` the descriptor before closing. */
+export const writeFileDurable = Effect.fnUntraced(function* (
+  filePath: string,
+  data: Uint8Array,
+  options?: { readonly mode?: number | undefined },
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const file = yield* fs.open(filePath, {
+        flag: "w",
+        ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+      });
+      yield* file.writeAll(data);
+      yield* file.sync;
+    }),
+  );
+});
+
+/**
+ * Durably stage and atomically replace a batch of files: every file is written
+ * and `fsync`ed before any target is replaced, an existing file keeps its mode,
+ * and every target's parent directory is `fsync`ed afterward.
+ */
+export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
+  writes: ReadonlyArray<FileWrite>,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Scope.Scope
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const staged = yield* Effect.forEach(
+    writes,
+    Effect.fnUntraced(function* ({ data, path }) {
+      const target = yield* canonicalPath(path);
+      const tmp = yield* fs.makeTempFileScoped({
+        directory: pathService.dirname(target),
+        prefix: ".leaf-",
+      });
+      const existing = yield* statIfExists(target);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const file = yield* fs.open(tmp, { flag: "w" });
+          yield* file.writeAll(data);
+          if (existing !== undefined) yield* fs.chmod(tmp, existing.mode & 0o7777);
+          yield* file.sync;
+        }),
+      );
+      return { tmp, target };
+    }),
+  );
+  yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
+    discard: true,
+  });
+  yield* fsyncDirectories(staged.map(({ target }) => pathService.dirname(target)));
+}, Effect.scoped);
 
 /**
  * Canonicalize `targetPath` via `FileSystem.realPath`, following dangling

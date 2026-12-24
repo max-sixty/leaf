@@ -34,11 +34,11 @@ export interface SchemaValidationError {
   readonly message: string;
 }
 
-export interface SchemaReading {
+export type SchemaReading = {
   readonly keyword: string;
   readonly path: ReadonlyArray<SchemaPathSegment>;
   readonly reason: string;
-}
+};
 
 export interface SchemaComplaint {
   readonly field: string;

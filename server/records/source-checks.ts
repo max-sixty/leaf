@@ -13,7 +13,7 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -885,12 +885,13 @@ const refusedErrorToFindings = (
   fallbackCode: string,
 ): ReadonlyArray<CheckFinding> =>
   err.findings !== undefined && err.findings.length > 0
-    ? err.findings
+    ? err.findings.map(toStructuredFinding)
     : [
         {
           code: fallbackCode,
           severity: "error",
           refuses: true,
+          values: {},
           said: err.reason,
           text: err.reason,
         },

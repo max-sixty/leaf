@@ -26,11 +26,6 @@ ANSWER_INSTRUCTION = (
 _NAMES = kernel_registry()["$names"]
 HTML_NAME = _NAMES["html"]
 WIDGET_NAME = _NAMES["widget"]
-# What a refused element name is told, so the author need not read WIDGET_NAME.
-WIDGET_NAME_RULE = (
-    "an element name is `lf-` followed by hyphen-separated words of lowercase "
-    f"letters and digits, such as `lf-merge-film` ({WIDGET_NAME})"
-)
 # The grammars of the names Leaf looks up from a widget's attributes: an element id, a
 # data source and a data contract. Composition writes each into the attributes that
 # hold one (`registry.contract.stamp_grammars`), so no package declaration restates
@@ -542,9 +537,6 @@ RUNTIME_DIRS = ("runtime", "vendor")
 BROWSER_DIRS = ("runtime", *LAYER_DIRS)
 INSTRUCTIONS_DIR = "instructions"
 PACKAGE_DIRS = (*LAYER_DIRS, INSTRUCTIONS_DIR)
-# A package's own command-line tools, run by `leaf package run` from wherever the
-# package is installed or bundled. A page never copies them: they are the agent's.
-SCRIPTS_DIR = "scripts"
 INSTRUCTIONS_FILE = re.compile(rf"{HTML_NAME}\.md")
 # Media the page shows, named by the hash of their bytes (`page media`). They are the
 # page's content, not the layer's, but served like it, and the

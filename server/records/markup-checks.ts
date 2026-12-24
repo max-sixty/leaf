@@ -310,7 +310,7 @@ export const loadSelectableWidgetPackages = Effect.fn(
   const available = yield* selectablePackages();
   const providers = new Map<string, Array<string>>();
 
-  for (const [name, root] of available) {
+  for (const { name, root } of available) {
     if (name === DEFAULT_PACKAGE_NAME) continue;
     const registryPath = pathService.join(root, "registry.json");
     const raw = yield* fs

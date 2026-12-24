@@ -5,25 +5,45 @@
 import { Config, DateTime, Effect, Option, Schema } from "effect";
 import { stdoutStderrApart } from "./fs-ops";
 
+export const SourceFindingSchema = Schema.Struct({
+  code: Schema.String,
+  severity: Schema.Literals(["error", "advice"]),
+  at: Schema.optionalKey(Schema.String),
+  values: Schema.Record(Schema.String, Schema.Unknown),
+  text: Schema.String,
+}).annotate({ identifier: "SourceFinding" });
+export type SourceFinding = typeof SourceFindingSchema.Type;
+
 export const StructuredFindingSchema = Schema.Struct({
   code: Schema.String,
   severity: Schema.Literals(["error", "advice"]),
   refuses: Schema.Boolean,
   at: Schema.optionalKey(Schema.String),
-  values: Schema.optionalKey(Schema.ObjectKeyword),
+  values: Schema.Record(Schema.String, Schema.Unknown),
   samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
   said: Schema.String,
   keeps: Schema.optionalKey(Schema.String),
   text: Schema.String,
-});
+}).annotate({ identifier: "StructuredFinding" });
 
 export type StructuredFinding = typeof StructuredFindingSchema.Type;
+
+export const toStructuredFinding = (
+  finding: SourceFinding | StructuredFinding,
+): StructuredFinding =>
+  "refuses" in finding
+    ? finding
+    : {
+        ...finding,
+        refuses: finding.severity === "error",
+        said: finding.text,
+      };
 
 export const formatFindingText = (said: string, keeps?: string): string =>
   keeps !== undefined ? `${said} (refused so that ${keeps})` : said;
 
 export const findingToJson = (
-  finding: StructuredFinding,
+  finding: StructuredFinding | SourceFinding,
   options?: { readonly text?: boolean },
 ): Record<string, unknown> => {
   const out: Record<string, unknown> = {
@@ -31,7 +51,11 @@ export const findingToJson = (
     severity: finding.severity,
   };
   if (finding.at !== undefined && finding.at.length > 0) out["at"] = finding.at;
-  if (finding.samples !== undefined && finding.samples.length > 0) {
+  if (
+    "samples" in finding &&
+    finding.samples !== undefined &&
+    finding.samples.length > 0
+  ) {
     out["samples"] = [...finding.samples];
   }
   if (finding.values !== undefined && Object.keys(finding.values).length > 0) {
@@ -77,13 +101,27 @@ export class RefusedError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RefusedError", {
   reason: Schema.String,
-  findings: Schema.optional(Schema.Array(StructuredFindingSchema)),
+  findings: Schema.optional(
+    Schema.Array(Schema.Union([StructuredFindingSchema, SourceFindingSchema])),
+  ),
   exitCode: Schema.optional(Schema.Int),
+  cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
     return this.reason;
   }
 }
+
+/**
+ * Quiet non-zero process exit for a command whose output already carried the
+ * result (such as a check report or a package script's own status).
+ */
+export class ExitStatusError extends Schema.TaggedError<
+  ExitStatusError,
+  { readonly brand: unique symbol }
+>()("ExitStatusError", {
+  exitCode: Schema.Int,
+}) {}
 
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,

@@ -3,16 +3,18 @@
  * findings.
  */
 import { Result } from "effect";
-import { type StructuredFinding } from "../platform/refusals";
+import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
   GUARANTEES,
-  type RegistryFindingValues,
+  type RegistryFindingOf,
   registryFinding,
+  type RegistryFindingValues,
 } from "./registry";
 import { extractJsImports } from "./scripts";
 
 export const CAPTURED_KEEPS = GUARANTEES.captured;
+export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
 
@@ -55,12 +57,10 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export type SourceFinding = StructuredFinding;
-
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
-): SourceFinding => registryFinding(code, values);
+): RegistryFindingOf<C> => registryFinding(code, values);
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
@@ -82,7 +82,7 @@ const safeUnquote = (value: string): string =>
  * Normalize a POSIX path without relying on `node:path`, preserving leading
  * `//` so protocol-relative escapes are detected.
  */
-export const posixNormPath = (input: string): string => {
+const posixNormPath = (input: string): string => {
   if (input === "") return ".";
   const leadingSlashes = /^\/+/.exec(input)?.[0].length ?? 0;
   const prefix = leadingSlashes === 2 ? "//" : leadingSlashes > 0 ? "/" : "";
@@ -100,6 +100,13 @@ export const posixNormPath = (input: string): string => {
     }
   }
   return prefix + stack.join("/") || ".";
+};
+
+/** Resolve `target` relative to `importerRel`'s directory as a normalized POSIX path. */
+export const besidePath = (importerRel: string, target: string): string => {
+  const slash = importerRel.lastIndexOf("/");
+  const dir = slash >= 0 ? importerRel.slice(0, slash) : "";
+  return posixNormPath(dir ? `${dir}/${target}` : target);
 };
 
 const encodeImporterPath = (importer: string): string =>
@@ -169,7 +176,7 @@ export const dependencyReference = (
   specifier: string,
   importer: string,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> =>
+): Result.Result<string | null, StructuredFinding> =>
   Result.mapError(resourceReference(specifier, importer, options), (problem) =>
     problem.code === "dependency-url"
       ? captureFinding("dependency-url", {
@@ -185,7 +192,7 @@ export const resolveDependency = (
   importer: string,
   publicModules: ReadonlySet<string>,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> => {
+): Result.Result<string | null, StructuredFinding> => {
   const isModule = options?.module ?? false;
   const ref = dependencyReference(specifier, importer, options);
   if (Result.isFailure(ref) || ref.success === null) return ref;
@@ -215,7 +222,7 @@ export const authoredImports = (
   publicModules: ReadonlySet<string>,
 ): {
   readonly imports: ReadonlyArray<string>;
-  readonly findings: ReadonlyArray<SourceFinding>;
+  readonly findings: ReadonlyArray<StructuredFinding>;
 } => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) {
@@ -224,7 +231,7 @@ export const authoredImports = (
       findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
-  const findings: Array<SourceFinding> = [];
+  const findings: Array<StructuredFinding> = [];
   const imports: Array<string> = [];
   for (const specifier of extractJsImports(decoded.success)) {
     const resolved = resolveDependency(specifier, path, publicModules, {

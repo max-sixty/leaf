@@ -10,7 +10,6 @@ import {
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  formatFindingRefusal,
   formatFindingsRefusal,
   isElementName,
   KERNEL_PROTOCOL,
@@ -500,10 +499,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         }),
       );
       assert.strictEqual(pageLayer.code, "page-layer");
-      assert.include(
-        formatFindingRefusal(pageLayer),
-        "$layer belongs to the selected layer",
-      );
+      assert.include(pageLayer.text, "$layer belongs to the selected layer");
     });
 
     it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
@@ -782,10 +778,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         );
         assert.strictEqual(f.values?.selector, selector);
         assert.strictEqual(f.values?.restates, restates);
-        assert.strictEqual(
-          formatFindingRefusal(f).includes("one of Leaf's idioms"),
-          restates,
-        );
+        assert.strictEqual(f.text.includes("one of Leaf's idioms"), restates);
       }
 
       const missingFacts = makeBaseLayer();
@@ -906,7 +899,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const badBound = makeBaseLayer();
       (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
-      assert.include(formatFindingRefusal(boundFinding), "at `bound`");
+      assert.include(boundFinding.text, "at `bound`");
 
       const missingOwners = makeBaseLayer();
       delete (missingOwners["lf-old"] as RegistryObject)["owners"];

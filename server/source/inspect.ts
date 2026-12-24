@@ -19,6 +19,7 @@ import {
 import {
   LAYER_FILE,
   composePageFromSnapshots,
+  orLayerUnavailable,
   readLayerPackages,
   readPageCandidate,
 } from "./layer";
@@ -332,7 +333,8 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
               pageWidgets,
               layerPath: pathService.join(pageDir, LAYER_FILE),
             });
-            const layerFiles = yield* composeLayerFiles(packages);
+            const layerFiles =
+              yield* composeLayerFiles(packages).pipe(orLayerUnavailable);
             return inspectArtifact(
               artifact,
               layerFiles,
@@ -365,7 +367,9 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
             });
           }
 
-          const layerFiles = yield* composeLayerFiles(candidate.packages);
+          const layerFiles = yield* composeLayerFiles(candidate.packages).pipe(
+            orLayerUnavailable,
+          );
           const document = parseSourceDocument(decodedHtml.success);
           const artifact = yield* captureCandidateArtifact(
             pageDir,

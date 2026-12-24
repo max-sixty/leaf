@@ -4,8 +4,7 @@
  * Keeps raw `node:fs` / `node:os` / `node:util` calls inside `server/platform/`
  * so higher domains use Effect's `FileSystem` and `Path` directly.
  */
-import { Effect, FileSystem, Path, PlatformError, Schema } from "effect";
-import * as crypto from "node:crypto";
+import { Effect, PlatformError, Schema } from "effect";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
@@ -203,95 +202,43 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   });
 });
 
-export interface AtomicReplaceEntry {
-  readonly path: string;
-  readonly data: Uint8Array;
-  readonly preserveMode?: boolean | undefined;
-}
-
-/** Fsync `dirPath` after creating or renaming entries inside it. */
-export const fsyncDirectory = (dirPath: string): Effect.Effect<void> =>
-  Effect.sync(() => {
-    let fd: number | undefined;
-    try {
-      fd = fs.openSync(dirPath, fs.constants.O_RDONLY);
-      fs.fsyncSync(fd);
-    } catch {
-      // Some filesystems disallow fsync on directory fds; ignore EINVAL/EBADF.
-    } finally {
-      if (fd !== undefined) {
-        try {
-          fs.closeSync(fd);
-        } catch {
-          // ignore close failure
-        }
-      }
-    }
-  });
-
-/**
- * Durably replace one or more files via `.leaf-<hex>.tmp` staging + `sync` +
- * `rename` + parent-directory `fsync` using Effect `FileSystem`.
- */
-export const replaceFilesAtomic = Effect.fn("fsOps.replaceFilesAtomic")(function* (
-  entries: ReadonlyArray<AtomicReplaceEntry>,
-): Effect.fn.Return<
-  void,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (entries.length === 0) return;
-  const fsSvc = yield* FileSystem.FileSystem;
-  const pathSvc = yield* Path.Path;
-  const staged: Array<{ readonly tmp: string; readonly target: string }> = [];
-  const parents = new Set<string>();
-
-  yield* Effect.gen(function* () {
-    for (const entry of entries) {
-      const dir = pathSvc.dirname(entry.path);
-      parents.add(dir);
-      let preservedMode: number | undefined;
-      if (entry.preserveMode) {
-        const info = yield* fsSvc
-          .lstat(entry.path)
-          .pipe(Effect.catch(() => Effect.undefined));
-        if (info !== undefined && info.type === "File") {
-          preservedMode = info.mode & 0o7777;
-        }
-      }
-      const tmp = pathSvc.join(
-        dir,
-        `.leaf-${crypto.randomBytes(8).toString("hex")}.tmp`,
-      );
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const file = yield* fsSvc.open(tmp, {
-            flag: "wx",
-            mode: preservedMode ?? 0o666,
-          });
-          staged.push({ tmp, target: entry.path });
-          yield* file.writeAll(entry.data);
-          if (preservedMode !== undefined) {
-            yield* fsSvc.chmod(tmp, preservedMode);
-          }
-          yield* file.sync;
-        }),
-      );
-    }
-    for (const { tmp, target } of staged) {
-      yield* fsSvc.rename(tmp, target);
-    }
-    for (const dir of parents) {
-      yield* fsyncDirectory(dir);
-    }
-  }).pipe(
-    Effect.onError(() =>
-      Effect.forEach(staged, ({ tmp }) =>
-        fsSvc.remove(tmp, { force: true }).pipe(Effect.ignore),
-      ),
-    ),
+/** Synchronously `fsync(2)` a directory descriptor so creates/renames survive a crash. */
+export const fsyncDirectorySync = (dirPath: string): void => {
+  const dirFd = fs.openSync(
+    dirPath,
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
   );
-});
+  try {
+    fs.fsyncSync(dirFd);
+  } finally {
+    try {
+      fs.closeSync(dirFd);
+    } catch {
+      // Descriptor already closed during unwind.
+    }
+  }
+};
+
+/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(
+    new Set(dirPaths),
+    (dirPath) =>
+      Effect.try({
+        try: () => fsyncDirectorySync(dirPath),
+        catch: (cause) =>
+          PlatformError.systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "fsyncDirectory",
+            pathOrDescriptor: dirPath,
+            cause,
+          }),
+      }),
+    { discard: true },
+  );
 
 export interface NoFollowFileStat {
   readonly ino: bigint;

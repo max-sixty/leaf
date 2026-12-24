@@ -16,7 +16,7 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
   judgeDataReading,
@@ -402,7 +402,7 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
         first !== undefined &&
         (first.code === "foreign-layer" || first.code === "newer-layer")
       ) {
-        return Effect.succeed(first);
+        return Effect.succeed(toStructuredFinding(first));
       }
       return Effect.fail(err);
     }),

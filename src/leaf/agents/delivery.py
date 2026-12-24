@@ -1166,7 +1166,7 @@ def receive_batch(
         if not may_receive(page.page_dir, page.claim, session_id):
             raise DeliveryRefused(
                 f"delivery no longer owns its page: {page.page_dir}; another "
-                "session or Leaf version holds it, and `leaf server start "
+                "session or Leaf version holds it, and `leaf page claim "
                 f"{page.page_dir}` in an agent session takes it over"
             )
         if refusal := write_refusal(page.page_dir):

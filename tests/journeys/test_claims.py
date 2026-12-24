@@ -364,23 +364,16 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
 
 
 @pytest.mark.parametrize("then", ["ended", "resumed"])
-def test_a_start_whose_session_ends_meanwhile_leaves_the_page_with_its_holder(
+def test_a_start_whose_session_ends_meanwhile_leaves_the_page_unclaimed(
     page_dir, monkeypatch, then
 ):
+    from leaf.base import harness
     from leaf.base.refusals import Refused
     from leaf.base.service import page_claim, prepare_claim
     from leaf.base.sessions import end_session, ensure_session
     from leaf.pages.hosting import cmd_stop, start_page
 
-    original = preview.PreviewService(
-        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
-    )
-    url = original.start()
-    previous = page_claim(page_dir)
-    # A different harness is the candidate, so ending its session cannot itself end
-    # the original watcher while the candidate is still unpublished.
-    from leaf.base import harness
-
+    url = start_page(page_dir, persistent=True, claim=None)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "candidate")
     try:
         candidate = harness.session_harness()
@@ -389,10 +382,9 @@ def test_a_start_whose_session_ends_meanwhile_leaves_the_page_with_its_holder(
         end_session("candidate")
         if then == "resumed":
             ensure_session("candidate", candidate.owner())
-        with pytest.raises(Refused):
+        with pytest.raises(Refused, match="no longer has a live session"):
             start_page(page_dir, claim=claim)
-        assert page_claim(page_dir) == previous
-        assert not original.ended
+        assert page_claim(page_dir) is None
         assert fetch(url)[0] == 200
     finally:
         cmd_stop(page_dir)

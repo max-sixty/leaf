@@ -20,11 +20,7 @@ import {
 import { schemaComplaint } from "../source/schema";
 import { threadCounts } from "./activity";
 import type { EventRecord } from "./events";
-import {
-  AuthoredOrders,
-  foldedPositions,
-  stateProjection,
-} from "./projection";
+import { AuthoredOrders, foldedPositions, stateProjection } from "./projection";
 import { buildThreads, exchange, turnMessage } from "./threads";
 
 const BOARD_REGISTRY: RegistryObject = {
@@ -65,14 +61,10 @@ describe("tests/rank_cases.json", () => {
 
   test("detailSchema validates valid and invalid ranks", () => {
     const entry = BOARD_REGISTRY["lf-board"] as RegistryObject;
-    const spec = (entry["verbs"] as Record<string, Record<string, unknown>>)[
-      "move"
-    ]!;
+    const spec = (entry["verbs"] as Record<string, Record<string, unknown>>)["move"]!;
     const schema = detailSchema(entry, spec);
     for (const rank of rankFixture.valid) {
-      expect(
-        schemaComplaint(schema, { unit: "c1", value: "todo", rank }),
-      ).toBeNull();
+      expect(schemaComplaint(schema, { unit: "c1", value: "todo", rank })).toBeNull();
     }
     for (const rank of rankFixture.invalid) {
       expect(
@@ -140,11 +132,12 @@ describe("tests/rank_cases.json", () => {
               "lf-board",
               BOARD_REGISTRY["lf-board"] as RegistryObject,
               (
-                (BOARD_REGISTRY["lf-board"] as RegistryObject)[
-                  "verbs"
-                ] as Record<string, Record<string, unknown>>
+                (BOARD_REGISTRY["lf-board"] as RegistryObject)["verbs"] as Record<
+                  string,
+                  Record<string, unknown>
+                >
               )["move"]!,
-            ),
+            ) as never,
           },
           attention: false,
         });
@@ -153,15 +146,14 @@ describe("tests/rank_cases.json", () => {
 
       if (Object.keys(translated).length > 0) {
         events.push({
-          kind: "comment",
+          kind: "activation",
           id: "rev2",
           seq,
           ts: "2026-01-01T00:01:00Z",
-          author: "agent",
+          author: "page",
           revision: 2,
-          text: "Revised",
           activation: "r2-0000000000000000",
-          replaced: { ranks: translated },
+          replaced: { asked: [], ids: [], bindings: {}, ranks: translated },
           attention: false,
         });
       }
@@ -180,14 +172,8 @@ describe("tests/rank_cases.json", () => {
         >
       )["move"]!;
       const orders = AuthoredOrders.read(reading);
-      const folded = foldedPositions(
-        "board",
-        "move",
-        spec.record,
-        orders,
-        projection,
-      );
-      expect(folded).toEqual(foldCase.order);
+      const folded = foldedPositions("board", "move", spec.record, orders, projection);
+      expect(Object.fromEntries(folded)).toEqual(foldCase.order);
     });
   }
 });
@@ -203,21 +189,18 @@ describe("tests/thread_count_cases.json", () => {
 describe("tests/turn_cases.json", () => {
   for (const c of turnFixture) {
     test(c.id, () => {
-      const events: Array<EventRecord> = c.events.map((ev, index) => ({
+      const events = c.events.map((ev, index) => ({
         author: "user",
         revision: 1,
         ts: `2026-01-01T00:00:0${index + 1}Z`,
         attention: true,
         ...ev,
         seq: index + 1,
-      }));
-      const threads = buildThreads(events, {});
-      const [thread] = Object.values(threads);
+      })) as unknown as Array<EventRecord>;
+      const threads = buildThreads(events, new Map());
+      const [thread] = threads.values();
       expect(thread).toBeDefined();
-      const got = exchange(thread!).map((turn) => [
-        String(turn["id"]),
-        turnMessage(turn),
-      ]);
+      const got = exchange(thread!).map((turn) => [turn.id, turnMessage(turn)]);
       expect(got).toEqual(c.turns);
     });
   }

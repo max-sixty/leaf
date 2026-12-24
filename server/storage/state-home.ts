@@ -23,7 +23,7 @@ import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
 
-export const sha256Hex = (input: string): string => {
+export const sha256Hex = (input: string | Uint8Array): string => {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(input);
   return hasher.digest("hex");

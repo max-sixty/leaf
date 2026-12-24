@@ -2,21 +2,19 @@
  * Behavioral unit tests for pure domain folds under `server/records/`:
  * - `standing.ts`: standing helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
- *   `activeSummaries` heap, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
- *   `unlined`, `threadOutlet`
- * - `projection.ts`: `translatedRanks` across revisions, `questionValue`, `canonicalReports`
- *   (effective/outranked/settled), `onceAsked`, `replacedIds`, `replacedBindings`
+ *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
+ *   `unlined`, `threadOutlet`, all-digit ID order preservation
+ * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
+ *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedIds`, `replacedBindings`
  * - `questions.ts`: `applyTaskGates`, `settledByMessage`, `waitingInThread`
- * - `tasks-workflows.ts`: `TaskReading`, `taskFields`, `goalSteps`, `goalLeads` (including
- *   all-digit hex task ids), `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
- * - `activity.ts`: `claimantTurn` transitions, `takesInput`, `nudgeDue`, `sourceHandedOver`,
- *   `canonicalActivity` (running/stalled/waiting/idle + terminal/nudge/reclaim + background),
- *   `workLists` topic joining & done ordering, `viewThreadLeading` quiet reaction chips,
- *   `progressEnds`, `goneElement`, `markedRunning`, `dueOwnTasks`, `turnAnswers`, `answersLeft`,
- *   `runningList`, `ownTaskChoices`, `unansweredSummary`
- * - `facts.ts`: `widgetFacts` (`diffArrays` paragraph diff!), `actionSummary`, `anchorContext`,
- *   `constructedContent`
+ * - `tasks-workflows.ts`: `TaskReading`, `taskFields`, `goalSteps`, `goalLeads`,
+ *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
+ * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
+ *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
+ * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
+ *   `anchorContext`, `constructedContent`
  */
+import { Result } from "effect";
 import { describe, expect, test } from "vitest";
 import { parseSourceDocument } from "../source/html";
 import {
@@ -73,7 +71,7 @@ import {
   workState,
 } from "./activity";
 import { admitEvents, createMemoryPageView } from "./admission";
-import { type EventRecord, UNNAMED_AGENT, agentName } from "./events";
+import { type EventMap, type EventRecord, UNNAMED_AGENT, agentName } from "./events";
 import {
   actionSummary,
   anchorContext,
@@ -86,6 +84,7 @@ import {
 import {
   AuthoredOrders,
   canonicalReports,
+  foldedPositions,
   onceAsked,
   pageReading,
   replacedBindings,
@@ -125,12 +124,15 @@ import {
   progressCompletions,
   sampleEvents,
   settle,
+  threadNames,
   threadOutlet,
   unlined,
 } from "./threads";
-import { Result } from "effect";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
+
+const ev = (record: Record<string, unknown>): EventRecord =>
+  ({ attention: false, ...record }) as unknown as EventRecord;
 
 const BOARD_AND_DRAFT_REG: RegistryObject = {
   "lf-board": {
@@ -244,7 +246,6 @@ describe("standing & events helpers", () => {
     expect(isTask(t)).toBe(true);
     expect(isTask(q)).toBe(false);
     expect(strength(t)).toEqual([4, 0]);
-    // User move outranks agent running task in `leading`
     expect(leading([t, q, doneQ])?.id).toBe("widget:q1");
     expect(leading([doneQ])).toBeNull();
 
@@ -252,7 +253,16 @@ describe("standing & events helpers", () => {
     expect(col.all).toHaveLength(3);
     expect(col.user.map((r) => r.id)).toEqual(["widget:q1"]);
     expect(col.unanswered.map((r) => r.id)).toEqual(["widget:q1", "t1"]);
-    expect(eventReference({ id: "e1", kind: "reply", seq: 5, ts: NOW, author: "agent", extra: 1 })).toEqual({
+    expect(
+      eventReference({
+        id: "e1",
+        kind: "reply",
+        seq: 5,
+        ts: NOW,
+        author: "agent",
+        extra: 1,
+      }),
+    ).toEqual({
       id: "e1",
       kind: "reply",
       seq: 5,
@@ -262,35 +272,185 @@ describe("standing & events helpers", () => {
   });
 });
 
-describe("threads: summaries heap, progress completions, settle, outlets, sampleEvents", () => {
+describe("threads: summaries, progress completions, settle, outlets, sampleEvents, numeric ID order", () => {
   test("overlapping activeSummaries select non-overlapping newest winners", () => {
     const events: Array<EventRecord> = [
-      { kind: "comment", id: "m1", seq: 1, ts: NOW, author: "user", revision: 1, text: "One" },
-      { kind: "reply", id: "m2", seq: 2, ts: NOW, author: "agent", parent: "m1", revision: 1, text: "Two" },
-      { kind: "reply", id: "m3", seq: 3, ts: NOW, author: "user", parent: "m1", revision: 1, text: "Three" },
-      { kind: "reply", id: "m4", seq: 4, ts: NOW, author: "agent", parent: "m1", revision: 1, text: "Four" },
-      { kind: "summary", id: "s1", seq: 5, ts: NOW, author: "agent", thread: "m1", from: "m1", through: "m2", text: "Old 1-2" },
-      { kind: "summary", id: "s2", seq: 6, ts: NOW, author: "agent", thread: "m1", from: "m2", through: "m3", text: "New 2-3" },
-      { kind: "summary", id: "s3", seq: 7, ts: NOW, author: "agent", thread: "m1", from: "m4", through: "m4", text: "Just 4" },
+      ev({
+        kind: "comment",
+        id: "m1",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "One",
+      }),
+      ev({
+        kind: "reply",
+        id: "m2",
+        seq: 2,
+        ts: NOW,
+        author: "agent",
+        parent: "m1",
+        revision: 1,
+        text: "Two",
+      }),
+      ev({
+        kind: "reply",
+        id: "m3",
+        seq: 3,
+        ts: NOW,
+        author: "user",
+        parent: "m1",
+        revision: 1,
+        text: "Three",
+      }),
+      ev({
+        kind: "reply",
+        id: "m4",
+        seq: 4,
+        ts: NOW,
+        author: "agent",
+        parent: "m1",
+        revision: 1,
+        text: "Four",
+      }),
+      ev({
+        kind: "summary",
+        id: "s1",
+        seq: 5,
+        ts: NOW,
+        author: "agent",
+        thread: "m1",
+        from: "m1",
+        through: "m2",
+        text: "Old 1-2",
+        agent: "A",
+        session: "s",
+      }),
+      ev({
+        kind: "summary",
+        id: "s2",
+        seq: 6,
+        ts: NOW,
+        author: "agent",
+        thread: "m1",
+        from: "m2",
+        through: "m3",
+        text: "New 2-3",
+        agent: "A",
+        session: "s",
+      }),
+      ev({
+        kind: "summary",
+        id: "s3",
+        seq: 7,
+        ts: NOW,
+        author: "agent",
+        thread: "m1",
+        from: "m4",
+        through: "m4",
+        text: "Just 4",
+        agent: "A",
+        session: "s",
+      }),
     ];
-    const threads = buildThreads(events, {});
-    const sums = activeSummaries(events, threads)["m1"]!;
-    expect(sums.map((s) => s["id"])).toEqual(["s2", "s3"]);
+    const threads = buildThreads(events, new Map());
+    const sums = activeSummaries(events, threads).get("m1")!;
+    expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  test("preserves exact log insertion order for all-digit 8-hex thread IDs", () => {
+    const events: Array<EventRecord> = [
+      ev({
+        kind: "comment",
+        id: "abcdef01",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "First hex",
+      }),
+      ev({
+        kind: "comment",
+        id: "12345678",
+        seq: 2,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "All digits",
+      }),
+      ev({
+        kind: "comment",
+        id: "00000001",
+        seq: 3,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "Zero-padded",
+      }),
+      ev({
+        kind: "comment",
+        id: "9",
+        seq: 4,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "Single digit",
+      }),
+    ];
+    const threads = buildThreads(events, new Map());
+    expect([...threads.keys()]).toEqual(["abcdef01", "12345678", "00000001", "9"]);
+    expect([...threadNames(events).keys()]).toEqual([
+      "abcdef01",
+      "12345678",
+      "00000001",
+      "9",
+    ]);
   });
 
   test("progressCompletions, settle, threadOutlet, unlined, idSubject, sampleEvents", () => {
     const events: Array<EventRecord> = [
-      { kind: "comment", id: "c1", seq: 1, ts: NOW, author: "user", revision: 1, text: "Help", holds: "w1", anchor: { element: "w1" } },
-      { kind: "reply", id: "p1", seq: 2, ts: NOW, author: "agent", parent: "c1", revision: 1, text: "Checking...", ephemeral: true },
-      { kind: "reply", id: "a1", seq: 3, ts: NOW, author: "agent", parent: "c1", responds: "c1", revision: 1, text: "Fixed!" },
+      ev({
+        kind: "comment",
+        id: "c1",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "Help",
+        holds: "w1",
+        anchor: { element: "w1" },
+      }),
+      ev({
+        kind: "reply",
+        id: "p1",
+        seq: 2,
+        ts: NOW,
+        author: "agent",
+        parent: "c1",
+        revision: 1,
+        text: "Checking...",
+        ephemeral: true,
+      }),
+      ev({
+        kind: "reply",
+        id: "a1",
+        seq: 3,
+        ts: NOW,
+        author: "agent",
+        parent: "c1",
+        responds: "c1",
+        revision: 1,
+        text: "Fixed!",
+      }),
     ];
-    const threads = buildThreads(events, {});
-    const t = threads["c1"]!;
-    expect(progressCompletions(t)["p1"]?.["id"]).toBe("a1");
+    const threads = buildThreads(events, new Map());
+    const t = threads.get("c1")!;
+    expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
     expect(threadOutlet(t)).toBe("w1");
     expect(unlined(t)).toEqual([]);
-    expect(idSubject(events, new Set(["w1"]), {}, {}, "c1")).toEqual({
+    expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
     });
@@ -301,7 +461,37 @@ describe("threads: summaries heap, progress completions, settle, outlets, sample
   });
 });
 
-describe("projection: translatedRanks across revisions, canonicalReports, replaced helpers", () => {
+describe("projection: translatedRanks, numeric card/column IDs, constructor ID, canonicalReports", () => {
+  test("preserves authored order for numeric column/card IDs (25, 7, 18) and handles id='constructor'", () => {
+    const doc = parseSourceDocument(
+      `<main><lf-board id="board">` +
+        `<lf-column id="25"><lf-card id="250">A</lf-card><lf-card id="constructor">Ctor</lf-card></lf-column>` +
+        `<lf-column id="7"><lf-card id="70">B</lf-card></lf-column>` +
+        `<lf-column id="18"><lf-card id="180">C</lf-card></lf-column>` +
+        `</lf-board></main>`,
+    );
+    const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
+    const orders = AuthoredOrders.read(reading);
+    const spec = (
+      (BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject)["verbs"] as Record<
+        string,
+        { readonly record: { readonly kind: "position"; readonly within: string } }
+      >
+    )["move"]!;
+    expect([...orders.of("board", spec.record).keys()]).toEqual(["25", "7", "18"]);
+
+    const projection = stateProjection(
+      [],
+      doc.byId,
+      reading.spoken,
+      BOARD_AND_DRAFT_REG,
+      1,
+    );
+    const folded = foldedPositions("board", "move", spec.record, orders, projection);
+    expect([...folded.keys()]).toEqual(["25", "7", "18"]);
+    expect(folded.get("25")).toEqual(["250", "constructor"]);
+  });
+
   test("translatedRanks preserves relative gap when revision reorders cards", () => {
     const doc1 = parseSourceDocument(
       `<main><lf-board id="b"><lf-column id="col"><lf-card id="a">A</lf-card><lf-card id="b1">B</lf-card><lf-card id="c">C</lf-card></lf-column></lf-board></main>`,
@@ -312,12 +502,11 @@ describe("projection: translatedRanks across revisions, canonicalReports, replac
     const r1 = createSourceReading(doc1, BOARD_AND_DRAFT_REG);
     const r2 = createSourceReading(doc2, BOARD_AND_DRAFT_REG);
 
-    const moveSpec = (BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject)["verbs"] as Record<
-      string,
-      Record<string, unknown>
-    >;
+    const moveSpec = (BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject)[
+      "verbs"
+    ] as Record<string, Record<string, unknown>>;
     const events: Array<EventRecord> = [
-      {
+      ev({
         kind: "action",
         id: "mv1",
         seq: 1,
@@ -331,15 +520,18 @@ describe("projection: translatedRanks across revisions, canonicalReports, replac
           scope: "page",
           unit: "c",
           depends: ["b", "c", "col"],
-          state: stateDefinition("lf-board", BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject, moveSpec["move"]!),
+          state: stateDefinition(
+            "lf-board",
+            BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject,
+            moveSpec["move"]!,
+          ),
         },
-        attention: false,
-      },
+      }),
     ];
     const prevPage = pageReading(r1, events, 1);
     const tr = translatedRanks(prevPage, r2);
-    expect(tr["mv1"]).toBeDefined();
-    expect(tr["mv1"]).not.toBe("0i");
+    expect(tr.get("mv1")).toBeDefined();
+    expect(tr.get("mv1")).not.toBe("0i");
   });
 
   test("canonicalReports classifies effective, outranked, and settled", () => {
@@ -355,13 +547,47 @@ describe("projection: translatedRanks across revisions, canonicalReports, replac
       scope: "page",
       unit: "b",
       depends: ["b"],
-      state: stateDefinition("lf-board", BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject, syncSpec),
+      state: stateDefinition(
+        "lf-board",
+        BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject,
+        syncSpec,
+      ),
     };
     const events: Array<EventRecord> = [
-      { kind: "report", id: "rep1", seq: 1, ts: NOW, author: "agent", revision: 1, widget: "b", verb: "sync", detail: { status: "first" }, meaning, attention: true },
-      { kind: "report", id: "rep2", seq: 2, ts: NOW, author: "agent", revision: 1, widget: "b", verb: "sync", detail: { status: "second" }, meaning, attention: true },
+      ev({
+        kind: "report",
+        id: "rep1",
+        seq: 1,
+        ts: NOW,
+        author: "agent",
+        revision: 1,
+        widget: "b",
+        verb: "sync",
+        detail: { status: "first" },
+        meaning,
+        attention: true,
+      }),
+      ev({
+        kind: "report",
+        id: "rep2",
+        seq: 2,
+        ts: NOW,
+        author: "agent",
+        revision: 1,
+        widget: "b",
+        verb: "sync",
+        detail: { status: "second" },
+        meaning,
+        attention: true,
+      }),
     ];
-    const proj = stateProjection(events, doc.byId, reading.spoken, BOARD_AND_DRAFT_REG, 1);
+    const proj = stateProjection(
+      events,
+      doc.byId,
+      reading.spoken,
+      BOARD_AND_DRAFT_REG,
+      1,
+    );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
       ["rep1", "outranked"],
@@ -371,26 +597,25 @@ describe("projection: translatedRanks across revisions, canonicalReports, replac
 
   test("onceAsked, replacedIds, replacedBindings read activation records", () => {
     const events: Array<EventRecord> = [
-      {
-        kind: "comment",
+      ev({
+        kind: "activation",
         id: "act2",
         seq: 1,
         ts: NOW,
-        author: "agent",
+        author: "page",
         revision: 2,
-        text: "v2",
         activation: "r2-0000000000000000",
         replaced: {
           asked: ["q-old"],
           ids: ["old-el"],
           bindings: { chart1: "old-src" },
+          ranks: {},
         },
-        attention: false,
-      },
+      }),
     ];
     expect(onceAsked(events, 2)).toEqual(new Set(["q-old"]));
     expect(replacedIds(events)).toEqual(new Set(["old-el"]));
-    expect(replacedBindings(events)).toEqual({ chart1: "old-src" });
+    expect(replacedBindings(events)).toEqual(new Map([["chart1", "old-src"]]));
   });
 });
 
@@ -408,23 +633,48 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const ref = answerRef("/tmp/a b!(c)", "inp1", "sess-1");
     expect(ANSWER_REF.test(ref)).toBe(true);
-    // Python urllib.parse.quote escapes `!`, `(`, `)` and space, preserves `/`
     expect(ref.endsWith(":/tmp/a%20b%21%28c%29")).toBe(true);
 
-    // Goal DAG with all-digit 8-char hex task ID ("12345678") and child ("abcd1234")
     const events: Array<EventRecord> = [
-      { kind: "task", id: "12345678", seq: 1, ts: NOW, author: "agent", title: "Parent Goal", subject: { kind: "page" } },
-      { kind: "task", id: "abcd1234", seq: 2, ts: NOW, author: "agent", title: "Child Step", subject: { kind: "page" }, parent_task: "12345678" },
-      { kind: "start", id: "st1", seq: 3, ts: NOW, author: "agent", item: "abcd1234", text: "Building", session: "s1", turn: "t1" },
+      ev({
+        kind: "task",
+        id: "12345678",
+        seq: 1,
+        ts: NOW,
+        author: "agent",
+        title: "Parent Goal",
+        subject: { kind: "page" },
+      }),
+      ev({
+        kind: "task",
+        id: "abcd1234",
+        seq: 2,
+        ts: NOW,
+        author: "agent",
+        title: "Child Step",
+        subject: { kind: "page" },
+        parent_task: "12345678",
+      }),
+      ev({
+        kind: "start",
+        id: "st1",
+        seq: 3,
+        ts: NOW,
+        author: "agent",
+        item: "abcd1234",
+        text: "Building",
+        session: "s1",
+        turn: "t1",
+      }),
     ];
     expect(ownTaskIds(events)).toEqual(new Set(["12345678", "abcd1234"]));
     const tr = new TaskReading(events);
     expect(tr.openOwnTasks).toHaveLength(2);
-    const steps = goalSteps(events, [], {});
-    expect(steps).toEqual({ "12345678": ["abcd1234"] });
+    const steps = goalSteps(events, [], new Map());
+    expect(steps).toEqual(new Map([["12345678", ["abcd1234"]]]));
     const runningChild = { ...tr.openOwnTasks[1]!, state: "running" as const };
     const leads = goalLeads(steps, [tr.openOwnTasks[0]!, runningChild]);
-    expect(leads["12345678"]).toBe("abcd1234");
+    expect(leads.get("12345678")).toBe("abcd1234");
     expect(waitsOnStep({ state: "waiting", leading: "abcd1234" })).toBe(true);
     expect(waitsOnStep({ state: "running", leading: "abcd1234" })).toBe(false);
   });
@@ -433,7 +683,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const now = parseMoment(NOW)!;
     expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00+00:00");
 
-    // 1. Active terminal dialog -> intervention = "terminal"
     const terminalPresent: PresenceReading = {
       session_alive: true,
       listening: false,
@@ -457,7 +706,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
 
-    // 2. Busy after turn closed -> background working
     const bgPresent: PresenceReading = {
       ...terminalPresent,
       turn_closed: "2026-12-24T11:56:00.000+00:00",
@@ -467,7 +715,13 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(bgTurn.running).toBe(false);
     expect(bgTurn.step).toBe(WORKING);
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
-    expect(sourceHandedOver(bgPresent, bgTurn, BigInt(Date.UTC(2026, 11, 24, 12)) * 1_000_000n)).toBe(true);
+    expect(
+      sourceHandedOver(
+        bgPresent,
+        bgTurn,
+        BigInt(Date.UTC(2026, 11, 24, 12)) * 1_000_000n,
+      ),
+    ).toBe(true);
 
     const doc = parseSourceDocument(
       `<main><section id="s"><h2>Choice</h2><lf-options id="q"><lf-option id="a" label="A">A</lf-option></lf-options></section></main>`,
@@ -478,10 +732,39 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       view,
       [],
       [
-        { kind: "comment", id: "c1", author: "user", revision: 1, text: "Please check", anchor: { element: "q" } },
-        { kind: "pickup", id: "pk1", author: "page", phase: "opened", events: ["c1"], session: "s1", turn: "t1" },
-        { kind: "comment", id: "reactThread", author: "agent", agent: "Claude", revision: 1, text: "Done." },
-        { kind: "reply", id: "reactChip", author: "user", parent: "reactThread", revision: 1, emoji: "👍" },
+        {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          text: "Please check",
+          anchor: { element: "q" },
+        },
+        {
+          kind: "pickup",
+          id: "pk1",
+          author: "page",
+          phase: "opened",
+          events: ["c1"],
+          session: "s1",
+          turn: "t1",
+        },
+        {
+          kind: "comment",
+          id: "reactThread",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text: "Done.",
+        },
+        {
+          kind: "reply",
+          id: "reactChip",
+          author: "user",
+          parent: "reactThread",
+          revision: 1,
+          emoji: "👍",
+        },
         { kind: "handover", id: "h1", author: "agent", session: "s1" },
       ],
       { now: "2026-12-24T11:50:00.000+00:00" },
@@ -490,13 +773,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const events = Result.isSuccess(admitted) ? admitted.success : [];
     expect(handover(events)).toEqual({ ts: "2026-12-24T11:50:00.000+00:00" });
 
-    // Background activity
     const work = pageWork(events, reading, 1);
-    const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, {});
+    const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
     expect(bgAct.state).toBe("running");
     expect(bgAct.observed).toBe(BACKGROUND_DETAIL);
 
-    // Terminal dialog activity
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
     expect(termWs.activity.intervention).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
@@ -507,10 +788,21 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(answersLeft(actState).length).toBeGreaterThan(0);
     expect(dueOwnTasks(actState)).toEqual([]);
     expect(markedRunning(actState)).toEqual([]);
-    expect(itemIds(termWs.answers[0] as unknown as Record<string, unknown>).has("c1")).toBe(true);
-    expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p")).toContain("leaf thread reply");
-    expect(unansweredSummary(termWs.answers, "/tmp/p", "acknowledged")).toContain("acknowledged");
-    expect(runningList([{ id: "t1", text: "building", ts: "2026-12-24T11:55:00.000+00:00" }], now)).toContain("5 min");
+    expect(
+      itemIds(termWs.answers[0] as unknown as Record<string, unknown>).has("c1"),
+    ).toBe(true);
+    expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p")).toContain(
+      "leaf thread reply",
+    );
+    expect(unansweredSummary(termWs.answers, "/tmp/p", "acknowledged")).toContain(
+      "acknowledged",
+    );
+    expect(
+      runningList(
+        [{ id: "t1", text: "building", ts: "2026-12-24T11:55:00.000+00:00" }],
+        now,
+      ),
+    ).toContain("5 min");
     expect(
       ownTaskChoices(
         [
@@ -537,9 +829,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       ),
     ).toContain("Ship it");
 
-    // Quiet reaction-only reply chip is suppressed in `viewThreadLeading` while waiting
     const allRecords = [...termWs.durable.questions.all, ...termWs.tasks];
-    const servedThreads = Object.entries(termWs.durable.threads).map(([id, t]) => ({
+    const servedThreads = [...termWs.durable.threads.entries()].map(([id, t]) => ({
       id,
       resolved: t.resolved,
     }));
@@ -549,33 +840,34 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       termWs.durable.threads,
       termWs.workflows,
     );
-    expect(leadingMap["reactThread"]).toBeNull();
-    expect(leadingMap["c1"]).toBe("c1");
+    expect(leadingMap.get("reactThread")).toBeNull();
+    expect(leadingMap.get("c1")).toBe("c1");
 
-    // `workLists` puts open widget question & agent update tasks on the right lists
-    const wl = workLists(termWs.workflows, allRecords, termWs.durable.threads, termWs.durable.within);
+    const wl = workLists(
+      termWs.workflows,
+      allRecords,
+      termWs.durable.threads,
+      termWs.durable.within,
+    );
     expect(wl.tasks.some((r) => r.id === "c1")).toBe(true);
 
-    // `progressEnds` and `goneElement`
-    const rawC1 = termWs.durable.threads["c1"]!;
-    expect(progressEnds(rawC1, null, () => false)).toEqual({});
+    const rawC1 = termWs.durable.threads.get("c1")!;
+    expect(progressEnds(rawC1, null, () => false)).toEqual(new Map());
     expect(goneElement(rawC1, termWs.durable.within)).toBeNull();
-    expect(goneElement(rawC1, {})).not.toBeNull();
+    expect(goneElement(rawC1, new Map())).not.toBeNull();
 
-    // `WorkReading.viewing` shares threads/log when viewing same or different page
     expect(work.viewing(work.page!)).toBe(work);
     const otherPage = pageReading(reading, events, 1);
     const viewed = work.viewing(otherPage);
     expect(viewed.threads).toBe(work.threads);
     expect(viewed.log).toBe(work.log);
 
-    // `settledByMessage` and `waitingInThread`
-    expect(settledByMessage(allRecords)).toEqual({});
+    expect(settledByMessage(allRecords)).toEqual(new Map());
     const waitLookup = waitingInThread(allRecords, termWs.durable.threads);
     expect(waitLookup("c1", 99)).toEqual([]);
   });
 
-  test("widgetFacts computes paragraph diffs via diffArrays, plus actionSummary, anchorContext, constructedContent", () => {
+  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext, constructedContent", () => {
     const doc = parseSourceDocument(
       `<main><section id="sec"><h2>Draft</h2><lf-draft id="d1" label="Memo"><pre>Paragraph one.\n\nParagraph two.\n\nParagraph three.</pre></lf-draft></section></main>`,
     );
@@ -592,7 +884,10 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           revision: 1,
           widget: "d1",
           verb: "edit",
-          detail: { value: "Paragraph one.\n\nParagraph TWO changed.\n\nParagraph three.\n\nParagraph four." },
+          detail: {
+            value:
+              "\x1cParagraph one.\n\x1e\nParagraph TWO changed.\n\nParagraph three.\n\x1f\nParagraph four.\x1d",
+          },
         },
         {
           kind: "comment",
@@ -607,21 +902,16 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     expect(Result.isSuccess(res)).toBe(true);
     const events = Result.isSuccess(res) ? res.success : [];
-    const ed1 = events[0]!;
-    const facts = ed1["facts"] as Record<string, unknown>;
-    expect((facts["names"] as Record<string, string>)["d1"]).toBe("Memo");
-    expect(facts["words"]).toEqual([
-      "Paragraph TWO changed.",
-      "Paragraph four.",
-    ]);
+    const ed1 = events[0]! as EventMap["action"];
+    expect(ed1.facts?.names?.["d1"]).toBe("Memo");
+    expect(ed1.facts?.words).toEqual(["Paragraph TWO changed.", "Paragraph four."]);
 
-    // Direct call to widgetFacts / actionSummary / anchorContext / constructedContent
     const page = pageReading(reading, events, 1);
     const directFacts = widgetFacts(ed1, reading, page.projection, 0);
     expect((directFacts["names"] as Record<string, string>)["d1"]).toBe("Memo");
     expect(actionSummary(ed1)).toEqual({ form: "edit" });
     const threads = buildThreads(events, reading.within);
-    expect(anchorContext(threads["c1"]!)).toBeNull();
+    expect(anchorContext(threads.get("c1")!)).toBeNull();
 
     const constructed = constructedContent({
       document: doc,
@@ -631,7 +921,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       stored: { sources: {} },
       pageDir: "/tmp/p",
       files: {},
-      outcomes: {},
+      outcomes: new Map(),
       retired: new Set(),
       thread: "c1",
     });
@@ -646,7 +936,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     });
     expect(
       inputReadings(
-        doc.byId["d1"]!.attrs,
+        doc.byId.get("d1")!.attrs,
         BOARD_AND_DRAFT_REG["lf-draft"] as RegistryObject,
         { sources: {} },
         "/tmp/p",
@@ -656,11 +946,35 @@ describe("tasks, goals, workflows, activity, and facts", () => {
   });
 
   test("public Stage 2E-2 helpers: revisions, source reading groups, UndoReading, and activity predicates", () => {
-    // Revisions & version descriptors
     const revLog: Array<EventRecord> = [
-      { kind: "activation", id: "a1", seq: 1, ts: NOW, author: "page", revision: 1, activation: "r1-0000000000000000" },
-      { kind: "version", id: "v1", seq: 2, ts: NOW, author: "agent", revision: 1, version: 1, text: "First" },
-      { kind: "activation", id: "a2", seq: 3, ts: NOW, author: "page", revision: 2, activation: "r2-0000000000000000" },
+      ev({
+        kind: "activation",
+        id: "a1",
+        seq: 1,
+        ts: NOW,
+        author: "page",
+        revision: 1,
+        activation: "r1-0000000000000000",
+      }),
+      ev({
+        kind: "version",
+        id: "v1",
+        seq: 2,
+        ts: NOW,
+        author: "agent",
+        revision: 1,
+        version: 1,
+        text: "First",
+      }),
+      ev({
+        kind: "activation",
+        id: "a2",
+        seq: 3,
+        ts: NOW,
+        author: "page",
+        revision: 2,
+        activation: "r2-0000000000000000",
+      }),
     ];
     expect(revisionEvents(revLog).size).toBe(2);
     expect(versionRevisions(revLog).get(1)).toBe(1);
@@ -674,7 +988,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       2: "Draft after v1",
     });
 
-    // Source reading group helpers
     const groupReg: RegistryObject = {
       ...BOARD_AND_DRAFT_REG,
       "lf-group": { "reading-role": "group" },
@@ -684,13 +997,24 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const gReading = createSourceReading(gDoc, groupReg);
     expect(groupTags(groupReg)).toEqual(["lf-group"]);
-    expect(widgetGroups(gDoc, groupReg).some(([el, g]) => el.attrs["id"] === "q1" && g?.attrs["id"] === "g1")).toBe(true);
+    expect(
+      widgetGroups(gDoc, groupReg).some(
+        ([el, g]) => el.attrs["id"] === "q1" && g?.attrs["id"] === "g1",
+      ),
+    ).toBe(true);
     expect(askingIds(gReading.questionSources, groupReg)).toEqual(new Set(["q1"]));
 
-    // UndoReading
     const uEvents: Array<EventRecord> = [
-      { kind: "comment", id: "c1", seq: 1, ts: NOW, author: "user", revision: 1, text: "Hi" },
-      { kind: "undo", id: "u1", seq: 2, ts: NOW, author: "user", undoes: "c1" },
+      ev({
+        kind: "comment",
+        id: "c1",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "Hi",
+      }),
+      ev({ kind: "undo", id: "u1", seq: 2, ts: NOW, author: "user", undoes: "c1" }),
     ];
     const undo = new UndoReading(uEvents);
     expect(undo.withdrawn.has("c1")).toBe(true);
@@ -698,7 +1022,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       "withdrawn-event",
     );
 
-    // Activity predicates: sessionPhase, startHolds, holdingStart, inHand, lined, servedWorkflows, rowList, unreadOpenThreads
     expect(sessionPhase(null)).toBeNull();
     expect(sessionPhase({ ended: NOW })).toBe("ended");
     expect(sessionPhase({ turn_closed: NOW })).toBe("closed");
@@ -720,11 +1043,13 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const owedStub = {
       handed_seq: 1,
       seq: 1,
-      started_by: [{ item: "c1", session: "s1", turn: "t1", seq: 2, ts: NOW, text: "on it" }],
+      started_by: [
+        { item: "c1", session: "s1", turn: "t1", seq: 2, ts: NOW, text: "on it" },
+      ],
     };
     expect(holdingStart(owedStub, livePresent)?.item).toBe("c1");
     expect(inHand(owedStub, livePresent)).toBe(true);
-    expect(lined({})).toEqual({});
+    expect(lined(new Map())).toEqual(new Map());
     expect(servedWorkflows([], () => null, { all: [] })).toEqual([]);
     expect(
       rowList({
@@ -742,6 +1067,5 @@ describe("tasks, goals, workflows, activity, and facts", () => {
   });
 });
 
-// Keep AuthoredOrders / WorkReading exercised
 void AuthoredOrders;
 void WorkReading;

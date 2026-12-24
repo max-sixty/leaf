@@ -4,10 +4,11 @@
  * - `tests/body_text_cases.json` (`preBody` + `bodyText` whitespace contract)
  * - `tests/quote_cases.json` (`pagePassages` + `collapse` + fences/breaks/popovers)
  * - `tests/exhibit_cases.json` (`parseSourceDocument` + `quotedIn`)
- * - `tests/state_definition_cases.json` (`stateDefinition` + `sameStateDefinition`)
+ * - `tests/state_definition_cases.json` (`stateDefinition` + `Equal.equals`)
  * - `tests/markdown_body_cases.json` (`markdownMarkup`)
  * - `tests/message_html_cases.json` (`drawnMarkup` + `parseSourceDocument` fragment)
  */
+import { Equal } from "effect";
 import { describe, expect, test } from "vitest";
 import bodyTextFixture from "../../tests/body_text_cases.json";
 import exhibitFixture from "../../tests/exhibit_cases.json";
@@ -29,15 +30,12 @@ import {
   collapse,
   drawnMarkup,
   elementName,
+  fitted,
   markdownMarkup,
   messageMarkup,
   pagePassages,
 } from "./passages";
-import {
-  type RegistryObject,
-  sameStateDefinition,
-  stateDefinition,
-} from "./registry";
+import { type RegistryObject, stateDefinition } from "./registry";
 
 const findHtmlElementById = (
   nodes: ReadonlyArray<unknown>,
@@ -72,7 +70,7 @@ describe("tests/exhibit_cases.json", () => {
     test(c.id, () => {
       const doc = parseSourceDocument(`<main>${c.markup}</main>`);
       for (const [id, expected] of Object.entries(c.quoted)) {
-        const rec = doc.byId[id];
+        const rec = doc.byId.get(id);
         expect(rec).toBeDefined();
         expect(quotedIn(rec!, reg)).toBe(expected);
       }
@@ -109,7 +107,7 @@ describe("tests/state_definition_cases.json", () => {
         unit: "widget",
         detail: c.after,
       });
-      expect(sameStateDefinition(before, after)).toBe(c.same);
+      expect(Equal.equals(before, after)).toBe(c.same);
     });
   }
 });
@@ -144,6 +142,19 @@ describe("tests/quote_cases.json (server passage parity)", () => {
       }
     });
   }
+
+  test("id='constructor' and numeric IDs work cleanly in pagePassages without prototype collision", () => {
+    const doc = parseSourceDocument(
+      `<main><section id="constructor"><p id="25">First</p><p id="7">Second</p><p id="18">Third</p></section></main>`,
+    );
+    const passages = pagePassages(doc, {});
+    expect(passages.said("constructor")).toBe("First Second Third");
+    expect(passages.said("toString")).toBe("");
+    expect([...passages.enclosing.keys()]).toEqual(["constructor", "25", "7", "18"]);
+    expect(fitted("one\x1ctwo\x1dthree\x1efour\x1ffive", 100)).toBe(
+      "one two three four five",
+    );
+  });
 });
 
 describe("tests/markdown_body_cases.json", () => {
@@ -223,9 +234,9 @@ describe("tests/message_html_cases.json", () => {
       };
       walk(doc.tree.childNodes);
       expect(elements).toEqual(c.elements);
-      expect(words(doc.tree.childNodes).trim().split(/\s+/).filter(Boolean).join(" ")).toBe(
-        c.words,
-      );
+      expect(
+        words(doc.tree.childNodes).trim().split(/\s+/).filter(Boolean).join(" "),
+      ).toBe(c.words);
       expect(drawnMarkup(c.source).length > 0).toBe(c.html);
     });
   }

@@ -15,9 +15,35 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import type {
+  Event as ContractEvent,
+  EventMap,
+  ServedActionWords,
+  ServedAnchor,
+  ServedMessageEdited,
+  ServedMessageWithdrawn,
+} from "../../browser/types/contract";
 
-export type EventRecord = Readonly<Record<string, unknown>> & {
-  readonly seq: number;
+export type { EventMap, ServedActionWords, ServedAnchor };
+
+type WithExtras<T> = T extends unknown ? T & Readonly<Record<string, unknown>> : never;
+
+export type EventRecord = WithExtras<ContractEvent>;
+
+export type FoldedMessage = WithExtras<ContractEvent> & {
+  readonly edited?: ServedMessageEdited;
+  readonly withdrawn?: ServedMessageWithdrawn;
+};
+
+export type FoldedEdit = EventMap["edit"] & { readonly was?: string };
+
+/** Look up `key` in `map`, inserting and returning `create()` when absent. */
+export const getOrInsert = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
+  const existing = map.get(key);
+  if (existing !== undefined) return existing;
+  const created = create();
+  map.set(key, created);
+  return created;
 };
 
 export const UNNAMED_AGENT = "Agent";
@@ -60,12 +86,8 @@ export const requiresAgentAttention = (
 export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
   let cursor = 0;
   for (const event of events) {
-    if (
-      event["kind"] === "ack" &&
-      Predicate.isNumber(event["through"]) &&
-      event["through"] > cursor
-    ) {
-      cursor = event["through"];
+    if (event.kind === "ack" && event.through > cursor) {
+      cursor = event.through;
     }
   }
   return cursor;
@@ -139,7 +161,7 @@ const splitLinesOnLf = (data: Uint8Array): Array<Uint8Array> => {
   return lines;
 };
 
-const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
+export const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
   let count = 0;
   for (let i = 0; i < end; i++) {
     if (data[i] === 0x0a) count++;
@@ -211,9 +233,9 @@ export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRe
   parseJsonlObjects(data, { before }).map(({ line, record }) => {
     if ("context" in record) {
       const { context: _context, ...rest } = record;
-      return { ...rest, seq: line };
+      return { ...rest, seq: line } as unknown as EventRecord;
     }
-    return { ...record, seq: line };
+    return { ...record, seq: line } as unknown as EventRecord;
   });
 
 export interface TailState {

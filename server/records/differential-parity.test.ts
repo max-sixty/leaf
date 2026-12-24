@@ -13,13 +13,16 @@
  * - `questions` (`WorkReading.questions`, `DocumentReading.questions`)
  * - `tasks` (`TaskReading.ownTasks`, `goalSteps`)
  * - `workflows` (`WorkReading.workflows`, `WorkReading.updates`, `attentionReading`)
- * - `activity` & `WorkState` across `here`, `away`, and `gone` presence regimes
+ * - `activity` & `WorkState` across `gone`, `here`, `away`, `terminal`, and `quiet` presence regimes
  * - `workLists` (`questions`, `tasks`, `done`) & `viewThreadLeading`
- * - `history`, `eventFacts`, `unreadContent`, `seenRevision`
+ * - `history`, `eventFacts`, `unreadContent`, `seenRevision`, and `data` source revision hashes
  */
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Path, Predicate, Result } from "effect";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { stateSpecs } from "../source/registry";
+import { latestRevision, listRevisions } from "../source/revisions";
+import { EVENTS_FILE } from "../storage/files";
 import {
   type PresenceReading,
   viewThreadLeading,
@@ -45,9 +48,6 @@ import {
   seenRevision,
   unreadContent,
 } from "./tasks-workflows";
-import { latestRevision } from "../source/revisions";
-import { stateSpecs } from "../source/registry";
-import { EVENTS_FILE } from "../storage/files";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 
@@ -157,7 +157,7 @@ const PRESENCE_REGIMES: Readonly<Record<string, PresenceReading>> = {
 };
 
 const PYTHON_ORACLE = `
-import json, sys, tempfile
+import json, sys
 from pathlib import Path
 from leaf.base.event_reader import read_events
 from leaf.base.files import latest_revision, list_revisions
@@ -174,6 +174,7 @@ from leaf.records.work_state import work_state
 from leaf.records.workflows import attention_reading
 from leaf.serving.served_state.browser import _view_threads
 from leaf.serving.served_state.work_lists import work_lists
+from leaf.source.data import read_contracts, source_reading
 from leaf.source.registry.contract import state_specs
 from leaf.source.revision_artifact import read_revision
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
@@ -195,7 +196,13 @@ for rel in pages:
     source = read_revision(page_dir, rev)
     work = page_work(events, source, rev)
 
-    # Projection summary: folded values, positions, canonical reports, replaced
+    contracts = read_contracts(page_dir)
+    source_revisions = {}
+    for sname in sorted(contracts):
+        sr = source_reading(page_dir, sname, source.registry)
+        if sr is not None:
+            source_revisions[sname] = sr["revision"]
+
     page_proj = work.page.projection
     orders = AuthoredOrders.read(source)
     values = {
@@ -241,7 +248,6 @@ for rel in pages:
             "thread_leading": leading_map,
         }
 
-    # Thread summary (JSON-serializable projection of build_threads)
     threads_summary = {
         tid: {
             "id": t["id"],
@@ -258,6 +264,8 @@ for rel in pages:
     out[rel] = {
         "page_dir": str(page_dir),
         "revision": rev,
+        "contracts": contracts,
+        "source_revisions": source_revisions,
         "threads": threads_summary,
         "memberships": work.memberships,
         "questions": work.questions["all"],
@@ -282,6 +290,8 @@ print(json.dumps(out))
 interface OraclePageResult {
   readonly page_dir: string;
   readonly revision: number;
+  readonly contracts: Record<string, string>;
+  readonly source_revisions: Record<string, string>;
   readonly threads: Record<string, unknown>;
   readonly memberships: Record<string, ReadonlyArray<string>>;
   readonly questions: ReadonlyArray<Record<string, unknown>>;
@@ -315,8 +325,7 @@ let oracle: Record<string, OraclePageResult> = {};
 
 const runEffect = <A, E>(
   eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-): Promise<A> =>
-  Effect.runPromise(eff.pipe(Effect.provide(BunServices.layer)));
+): Promise<A> => Effect.runPromise(eff.pipe(Effect.provide(BunServices.layer)));
 
 describe("Differential parity: TS folds vs Python across real examples/ & docs/", () => {
   beforeAll(async () => {
@@ -379,7 +388,9 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
           const path = yield* Path.Path;
           const raw = yield* fs.readFile(path.join(py.page_dir, EVENTS_FILE));
           const evs = parseEvents(raw);
-          const snapshot = yield* loadPageSnapshotView(py.page_dir, evs);
+          const revs = listRevisions(evs);
+          const needed = revs.length >= 2 ? [revs[revs.length - 2]!] : [];
+          const snapshot = yield* loadPageSnapshotView(py.page_dir, evs, needed);
           return { events: evs, view: snapshot };
         }),
       );
@@ -390,29 +401,43 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
       const source = view.reading(rev!, reg);
       const work = pageWork(events, source, rev!);
 
+      // 0. Data source contracts & exact Python 16-hex valueRevision hashes
+      expect(Object.fromEntries(view.contracts)).toEqual(py.contracts);
+      const tsSourceRevs: Record<string, string> = {};
+      for (const sname of [...view.contracts.keys()].sort()) {
+        const sr = view.source(sname, reg);
+        if (sr !== null) tsSourceRevs[sname] = sr.revision;
+      }
+      expect(tsSourceRevs).toEqual(py.source_revisions);
+
       // 1. Threads & memberships
       const threadsSummary: Record<string, unknown> = {};
-      for (const [tid, t] of Object.entries(work.threads)) {
+      for (const [tid, t] of work.threads) {
         threadsSummary[tid] = {
           id: t.id,
           title: t.title,
-          msg_ids: t.msgs.map((m) => m["id"]),
-          resolved: t.resolved ? t.resolved["id"] : null,
-          answered_by: t.answered_by ? t.answered_by["id"] : null,
+          msg_ids: t.msgs.map((m) => m.id),
+          resolved: t.resolved ? t.resolved.id : null,
+          answered_by: t.answered_by ? t.answered_by.id : null,
           closed_by_user: t.closed_by_user,
           anchor: t.anchor,
         };
       }
       expect(threadsSummary).toEqual(py.threads);
-      expect(work.memberships).toEqual(py.memberships);
+      expect(Object.fromEntries(work.memberships)).toEqual(py.memberships);
 
       // 2. Questions, tasks, goals, updates, attentionReading, unread, seen
       expect(work.questions.all).toEqual(py.questions as never);
       expect(work.log.ownTasks).toEqual(py.own_tasks as never);
-      expect(work.steps).toEqual(py.steps);
+      expect(Object.fromEntries(work.steps)).toEqual(py.steps);
       expect(work.updates.all).toEqual(py.updates as never);
       expect(attentionReading(work)).toEqual(py.attention_reading as never);
-      expect(unreadContent(events, work.threads, work.thread)).toEqual(py.unread);
+      const unreadObj = Object.fromEntries(
+        [...unreadContent(events, work.threads, work.thread).entries()].map(
+          ([tid, per]) => [tid, Object.fromEntries(per)],
+        ),
+      );
+      expect(unreadObj).toEqual(py.unread);
       expect(seenRevision(events)).toBe(py.seen);
 
       // 3. History & eventFacts
@@ -426,7 +451,7 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
       ).toEqual(py.history as never);
 
       const pageProj = work.page!.projection;
-      expect(eventFacts(work, events)).toEqual(py.event_facts);
+      expect(Object.fromEntries(eventFacts(work, events))).toEqual(py.event_facts);
 
       // 4. Projection: foldedValue, foldedPositions, canonicalReports, replaced
       const orders = AuthoredOrders.read(source);
@@ -436,19 +461,15 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
         values[coordinate.join(":")] = v === NO_RECORD ? "__NO_RECORD__" : v;
       }
       const positions: Record<string, Record<string, ReadonlyArray<string>>> = {};
-      for (const [wid, rec] of Object.entries(source.document.byId).sort(([a], [b]) =>
+      for (const [wid, rec] of [...source.document.byId.entries()].sort(([a], [b]) =>
         a < b ? -1 : a > b ? 1 : 0,
       )) {
         const entry = source.registry[rec.tag];
         if (!Predicate.isObject(entry)) continue;
         for (const [verb, spec] of stateSpecs(entry as never)) {
           if (spec.record?.kind === "position") {
-            positions[`${wid}:${verb}`] = foldedPositions(
-              wid,
-              verb,
-              spec.record,
-              orders,
-              pageProj,
+            positions[`${wid}:${verb}`] = Object.fromEntries(
+              foldedPositions(wid, verb, spec.record, orders, pageProj),
             );
           }
         }
@@ -466,20 +487,13 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
         expect(py.replaced).toBeNull();
       }
 
-      // 5. WorkState, activity, workLists, viewThreadLeading across all 3 presence regimes
+      // 5. WorkState, activity, workLists, viewThreadLeading across all 5 presence regimes
       for (const [regimeName, present] of Object.entries(PRESENCE_REGIMES)) {
         const pyRegime = py.regimes[regimeName]!;
-        const ws = workState(
-          py.page_dir,
-          events,
-          source,
-          rev,
-          present,
-          NOW_ISO,
-        );
+        const ws = workState(py.page_dir, events, source, rev, present, NOW_ISO);
         const {
           workflows: _wf,
-          own_tasks: _ot,
+          own_tasks: _ownTasks,
           records: _rec,
           answers: _ans,
           ...headline
@@ -498,46 +512,38 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
           answered: answered(r),
         }));
         const allRecords = [...qRecords, ...tRecords];
-        const servedThreads = Object.entries(ws.durable.threads).map(
-          ([id, t]) => ({ id, resolved: t.resolved }),
-        );
+        const servedThreads = [...ws.durable.threads.entries()].map(([id, t]) => ({
+          id,
+          resolved: t.resolved,
+        }));
         expect(
-          viewThreadLeading(
-            allRecords,
-            servedThreads,
-            ws.durable.threads,
-            ws.workflows,
+          Object.fromEntries(
+            viewThreadLeading(
+              allRecords,
+              servedThreads,
+              ws.durable.threads,
+              ws.workflows,
+            ),
           ),
         ).toEqual(pyRegime.thread_leading);
         expect(
-          workLists(
-            ws.workflows,
-            allRecords,
-            ws.durable.threads,
-            ws.durable.within,
-          ),
+          workLists(ws.workflows, allRecords, ws.durable.threads, ws.durable.within),
         ).toEqual(pyRegime.work_lists as never);
       }
 
       // 6. Re-admit every non-activation event cleanly through TS `admitEvents`
-      // on single-revision pages to verify TS admission derives identical
-      // `meaning`, `facts`, and `attention` as Python!
       if (view.revisions.length === 1) {
-        const nonActivation = events.filter(
-          (e) => !Object.hasOwn(e, "activation"),
-        );
+        const nonActivation = events.filter((e) => !Object.hasOwn(e, "activation"));
         const activations = events.filter((e) => Object.hasOwn(e, "activation"));
         const stripped = nonActivation.map((e) => {
           const { seq: _s, meaning: _m, facts: _f, attention: _a, ...cmd } = e;
           return cmd;
         });
         const reView = createMemoryPageView({
-          revisions: new Map([
-            [1, { document: source.document, registry: reg }],
-          ]),
+          revisions: new Map([[1, { document: source.document, registry: reg }]]),
           contracts: view.contracts,
-          sources: Object.fromEntries(
-            Object.keys(view.contracts).map((name) => [
+          sources: new Map(
+            [...view.contracts.keys()].map((name) => [
               name,
               (r) => view.source(name, r),
             ]),
@@ -548,13 +554,11 @@ describe("Differential parity: TS folds vs Python across real examples/ & docs/"
         });
         expect(Result.isSuccess(reAdmitted)).toBe(true);
         if (Result.isSuccess(reAdmitted)) {
-          const stripSeq = (ev: EventRecord) => {
-            const { seq: _seq, ...rest } = ev;
+          const stripSeq = (event: EventRecord) => {
+            const { seq: _seq, ...rest } = event;
             return rest;
           };
-          expect(reAdmitted.success.map(stripSeq)).toEqual(
-            nonActivation.map(stripSeq),
-          );
+          expect(reAdmitted.success.map(stripSeq)).toEqual(nonActivation.map(stripSeq));
         }
       }
     });

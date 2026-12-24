@@ -1039,37 +1039,6 @@ export const eventSpec = (
   return spec as unknown as VerbSpec;
 };
 
-/** Whether two recorded state definitions, or JSON values in them, are equal. */
-export const sameStateDefinition = (
-  recordedValue: unknown,
-  current: unknown,
-): boolean => {
-  if (Array.isArray(recordedValue) && Array.isArray(current)) {
-    return (
-      recordedValue.length === current.length &&
-      recordedValue.every((item, index) => sameStateDefinition(item, current[index]))
-    );
-  }
-  if (
-    Predicate.isObject(recordedValue) &&
-    Predicate.isObject(current) &&
-    !Array.isArray(recordedValue) &&
-    !Array.isArray(current)
-  ) {
-    const rKeys = Object.keys(recordedValue);
-    const cKeys = Object.keys(current);
-    return (
-      rKeys.length === cKeys.length &&
-      rKeys.every(
-        (key) =>
-          Object.hasOwn(current, key) &&
-          sameStateDefinition(recordedValue[key], current[key]),
-      )
-    );
-  }
-  return typeof recordedValue === typeof current && recordedValue === current;
-};
-
 /** Same fold destination and construction, independent of `detail` payload domain. */
 export const sameStateOperation = (
   recordedValue: unknown,
@@ -1081,7 +1050,7 @@ export const sameStateOperation = (
   for (const [key, value] of Object.entries(current)) {
     if (key === "detail") continue;
     if (!Object.hasOwn(recordedValue, key)) return false;
-    if (!sameStateDefinition(recordedValue[key], value)) return false;
+    if (!Equal.equals(recordedValue[key], value)) return false;
   }
   return true;
 };

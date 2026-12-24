@@ -15,17 +15,8 @@ import {
   sendsForm,
   shownIn,
 } from "./html";
-import {
-  type Passages,
-  type Spoken,
-  elementName,
-  pagePassages,
-} from "./passages";
-import {
-  DATA_SOURCE_NAME,
-  type RegistryObject,
-  matchesWhen,
-} from "./registry";
+import { type Passages, type Spoken, elementName, pagePassages } from "./passages";
+import { DATA_SOURCE_NAME, type RegistryObject, matchesWhen } from "./registry";
 
 const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
 
@@ -36,7 +27,7 @@ interface QuestionPrompt {
 
 export interface QuestionSources {
   readonly asking: ReadonlyArray<readonly [LfElementRecord, boolean]>;
-  readonly prompts: Readonly<Record<string, QuestionPrompt>>;
+  readonly prompts: ReadonlyMap<string, QuestionPrompt>;
 }
 
 /** Whether a widget declaration can originate a question when its predicate holds. */
@@ -65,7 +56,9 @@ export const asks = (record: LfElementRecord, registry: RegistryObject): boolean
 /** The sorted tags declaring `reading-role: "group"` (`question_sources.group_tags`). */
 export const groupTags = (registry: RegistryObject): ReadonlyArray<string> =>
   Object.entries(registry)
-    .filter(([, entry]) => Predicate.isObject(entry) && entry["reading-role"] === "group")
+    .filter(
+      ([, entry]) => Predicate.isObject(entry) && entry["reading-role"] === "group",
+    )
     .map(([tag]) => tag)
     .sort();
 
@@ -84,8 +77,7 @@ export const widgetGroups = (
     if (!Predicate.isObject(entry) || !entryAsks(entry)) continue;
     let group: LfElementRecord | null = null;
     if (entry["inline"] !== true) {
-      group =
-        enclosingWidgets(record).find((held) => groups.has(held.tag)) ?? null;
+      group = enclosingWidgets(record).find((held) => groups.has(held.tag)) ?? null;
     }
     out.push([record, group]);
   }
@@ -103,7 +95,7 @@ export const questionSources = (
   const documents: ReadonlyArray<SourceDocument> =
     "fragments" in source ? [...source.fragments.values()] : [source];
   const asking: Array<readonly [LfElementRecord, boolean]> = [];
-  const prompts: Record<string, QuestionPrompt> = {};
+  const prompts = new Map<string, QuestionPrompt>();
 
   for (const document of documents) {
     for (const [record, group] of widgetGroups(document, registry)) {
@@ -112,10 +104,13 @@ export const questionSources = (
       if (identity !== undefined && identity.length > 0) {
         const owner = group ?? record;
         const node = document.authoring.nodeOf(owner) ?? owner;
-        prompts[identity] = {
+        prompts.set(identity, {
           text: elementName(node, registry),
-          target: (group?.attrs.id && group.attrs.id.length > 0 ? group.attrs.id : undefined) ?? identity,
-        };
+          target:
+            (group?.attrs.id && group.attrs.id.length > 0
+              ? group.attrs.id
+              : undefined) ?? identity,
+        });
       }
     }
   }
@@ -147,12 +142,14 @@ export const askingIds = (
 export const dataDocumentBindings = (
   document: SourceDocument,
   registry: RegistryObject,
-): Record<string, string> => {
-  const bindings: Record<string, string> = {};
+): Map<string, string> => {
+  const bindings = new Map<string, string>();
   for (const sample of document.samples) {
-    Object.assign(bindings, dataDocumentBindings(sample.document, registry));
+    for (const [source, contract] of dataDocumentBindings(sample.document, registry)) {
+      bindings.set(source, contract);
+    }
   }
-  const own: Record<string, string> = {};
+  const own = new Map<string, string>();
   for (const rec of document.lfElements) {
     const entry = registry[rec.tag];
     if (!Predicate.isObject(entry) || !Predicate.isObject(entry["inputs"])) continue;
@@ -162,20 +159,21 @@ export const dataDocumentBindings = (
       const contract = spec["contract"];
       if (!Predicate.isString(sourceAttr) || !Predicate.isString(contract)) continue;
       const source = rec.attrs[sourceAttr];
-      if (source !== undefined && DATA_SOURCE_RE.test(source)) {
-        if (!Object.hasOwn(own, source)) {
-          own[source] = contract;
-        }
+      if (source !== undefined && DATA_SOURCE_RE.test(source) && !own.has(source)) {
+        own.set(source, contract);
       }
     }
   }
-  return { ...bindings, ...own };
+  for (const [source, contract] of own) {
+    bindings.set(source, contract);
+  }
+  return bindings;
 };
 
-const spokenOfPassages = (p: Passages): Readonly<Record<string, Spoken>> => {
-  const out: Record<string, Spoken> = {};
-  for (const [wid, chain] of Object.entries(p.enclosing)) {
-    out[wid] = { words: p.said(wid), within: chain };
+const spokenOfPassages = (p: Passages): ReadonlyMap<string, Spoken> => {
+  const out = new Map<string, Spoken>();
+  for (const [wid, chain] of p.enclosing) {
+    out.set(wid, { words: p.said(wid), within: chain });
   }
   return out;
 };
@@ -184,13 +182,13 @@ export interface SourceReading {
   readonly document: SourceDocument;
   readonly registry: RegistryObject;
   readonly passages: Passages;
-  readonly spoken: Readonly<Record<string, Spoken>>;
-  readonly within: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly spoken: ReadonlyMap<string, Spoken>;
+  readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly questionSources: QuestionSources;
   readonly asks: ReadonlySet<string>;
   readonly decidedPassages: (
-    decided: Readonly<Record<string, string>>,
-    rewrites?: Readonly<Record<string, readonly [string, string]>>,
+    decided: ReadonlyMap<string, string>,
+    rewrites?: ReadonlyMap<string, readonly [string, string]>,
   ) => Passages;
 }
 
@@ -203,7 +201,7 @@ export const createSourceReading = (
   registry: RegistryObject = {},
 ): SourceReading => {
   let cachedPassages: Passages | undefined;
-  let cachedSpoken: Readonly<Record<string, Spoken>> | undefined;
+  let cachedSpoken: ReadonlyMap<string, Spoken> | undefined;
   let cachedQuestionSources: QuestionSources | undefined;
   let cachedAsks: ReadonlySet<string> | undefined;
 
@@ -223,11 +221,11 @@ export const createSourceReading = (
     get passages(): Passages {
       return getPassages();
     },
-    get spoken(): Readonly<Record<string, Spoken>> {
+    get spoken(): ReadonlyMap<string, Spoken> {
       cachedSpoken ??= spokenOfPassages(getPassages());
       return cachedSpoken;
     },
-    get within(): Readonly<Record<string, ReadonlyArray<string>>> {
+    get within(): ReadonlyMap<string, ReadonlyArray<string>> {
       return getPassages().enclosing;
     },
     get questionSources(): QuestionSources {
@@ -239,17 +237,14 @@ export const createSourceReading = (
     },
     decidedPassages: (decided, rewrites) => {
       const enclosing = getPassages().enclosing;
-      const filteredDecided: Record<string, string> = {};
-      let hasDecided = false;
-      for (const [widget, outcome] of Object.entries(decided)) {
-        if (Object.hasOwn(enclosing, widget)) {
-          filteredDecided[widget] = outcome;
-          hasDecided = true;
+      const filteredDecided = new Map<string, string>();
+      for (const [widget, outcome] of decided) {
+        if (enclosing.has(widget)) {
+          filteredDecided.set(widget, outcome);
         }
       }
-      const hasRewrites =
-        rewrites !== undefined && Object.keys(rewrites).length > 0;
-      if (!hasDecided && !hasRewrites) {
+      const hasRewrites = rewrites !== undefined && rewrites.size > 0;
+      if (filteredDecided.size === 0 && !hasRewrites) {
         return getPassages();
       }
       return pagePassages(document, registry, {

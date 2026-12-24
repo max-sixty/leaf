@@ -5,18 +5,13 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { Predicate } from "effect";
+import { Predicate, type Types } from "effect";
 import type { LfElementRecord } from "../source/html";
 import { collapse } from "../source/passages";
 import type { SourceReading } from "../source/reading";
-import {
-  GOAL_ATTRIBUTE,
-  type RegistryObject,
-  kindsDeclaring,
-  verbWriters,
-} from "../source/registry";
+import { GOAL_ATTRIBUTE, type RegistryObject, verbWriters } from "../source/registry";
 import { sessionKey } from "../storage/state-home";
-import type { EventRecord } from "./events";
+import { type EventMap, type EventRecord, getOrInsert } from "./events";
 import { type AdmissionFinding, makeFinding } from "./findings";
 import {
   type PageReading,
@@ -64,8 +59,6 @@ import {
 // ============================================================================
 // Tasks (`src/leaf/records/tasks.py`)
 // ============================================================================
-
-const TERMINAL_STATES: ReadonlySet<string> = new Set(["done", "failed", "dropped"]);
 
 export type TaskSubject =
   | { readonly kind: "page" }
@@ -141,51 +134,50 @@ export const taskFields = (
   return fields;
 };
 
-const opensOwnTask = (event: Readonly<Record<string, unknown>>): boolean =>
-  event["kind"] === "task" ||
-  (event["kind"] === "reply" && Object.hasOwn(event, "task"));
+const opensOwnTask = (event: EventRecord): boolean =>
+  event.kind === "task" || (event.kind === "reply" && event.task !== undefined);
 
 const ownTaskReading = (
   event: EventRecord,
-  threads: Readonly<Record<string, string>>,
-): EventRecord | null => {
-  if (!opensOwnTask(event)) return null;
-  if (event["kind"] === "task") return event;
+  threads: ReadonlyMap<string, string>,
+): EventMap["task"] | null => {
+  if (event.kind === "task") return event;
+  if (event.kind !== "reply" || event.task === undefined) return null;
   const { task, ...rest } = event;
-  const taskObj = Predicate.isObject(task) ? (task as Record<string, unknown>) : {};
   return {
     ...rest,
     kind: "task",
-    subject: { kind: "thread", id: threads[String(event["id"])] ?? "" },
-    ...taskObj,
-  } as EventRecord;
+    subject: { kind: "thread", id: threads.get(event.id) ?? "" },
+    ...task,
+  } as unknown as EventMap["task"];
 };
 
-export const startReading = (event: EventRecord): EventRecord | null => {
-  if (event["kind"] === "start") return event;
-  if (event["kind"] === "reply" && Object.hasOwn(event, "start")) {
-    const startObj = Predicate.isObject(event["start"])
-      ? (event["start"] as Record<string, unknown>)
-      : {};
-    return { ...event, kind: "start", ...startObj } as EventRecord;
+export const startReading = (
+  event: EventRecord | Readonly<Record<string, unknown>>,
+): EventMap["start"] | null => {
+  if (event["kind"] === "start") return event as unknown as EventMap["start"];
+  if (event["kind"] === "reply" && Predicate.isObject(event["start"])) {
+    return {
+      ...event,
+      kind: "start",
+      ...(event["start"] as Record<string, unknown>),
+    } as unknown as EventMap["start"];
   }
   return null;
 };
 
 const itemStarts = (
   events: ReadonlyArray<EventRecord>,
-): Record<string, EventRecord> => {
-  const starts: Record<string, EventRecord> = {};
+): Map<string, EventMap["start"]> => {
+  const starts = new Map<string, EventMap["start"]>();
   for (const event of events) {
     const start = startReading(event);
     if (start !== null) {
-      starts[String(start["item"])] = start;
-    } else if (event["kind"] === "task_status") {
-      delete starts[String(event["item"])];
-    } else if (event["kind"] === "handover") {
-      for (const key of Object.keys(starts)) {
-        delete starts[key];
-      }
+      starts.set(start.item, start);
+    } else if (event.kind === "task_status") {
+      starts.delete(event.item);
+    } else if (event.kind === "handover") {
+      starts.clear();
     }
   }
   return starts;
@@ -198,23 +190,22 @@ export const lastStart = (
   const wanted = session ?? null;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    const evSession = Predicate.isString(event["session"]) ? event["session"] : null;
-    if (evSession === wanted && startReading(event) !== null) {
-      return Predicate.isString(event["ts"]) ? event["ts"] : null;
+    if ((event.session ?? null) === wanted && startReading(event) !== null) {
+      return event.ts ?? null;
     }
   }
   return null;
 };
 
-const runningStart = (start: EventRecord): RunningStart => ({
-  id: String(start["id"]),
-  item: String(start["item"]),
-  text: String(start["text"]),
+const runningStart = (start: EventMap["start"]): RunningStart => ({
+  id: start.id,
+  item: start.item,
+  text: start.text,
   seq: start.seq,
-  ts: String(start["ts"]),
-  agent: Predicate.isString(start["agent"]) ? start["agent"] : null,
-  session: Predicate.isString(start["session"]) ? start["session"] : null,
-  turn: Predicate.isString(start["turn"]) ? start["turn"] : null,
+  ts: start.ts,
+  agent: start.agent ?? null,
+  session: start.session ?? null,
+  turn: start.turn ?? null,
 });
 
 const updateTask = (
@@ -275,11 +266,9 @@ const quotePath = (value: string): string => {
   let out = "";
   for (let i = 0; i < bytes.byteLength; i++) {
     const b = bytes[i]!;
-    if (isPythonQuoteSafe(b)) {
-      out += String.fromCharCode(b);
-    } else {
-      out += `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
-    }
+    out += isPythonQuoteSafe(b)
+      ? String.fromCharCode(b)
+      : `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
   }
   return out;
 };
@@ -298,54 +287,26 @@ const makeTaskEnd = (
 ): Readonly<Record<string, unknown>> => ({
   detail,
   event: {
-    id: event["id"],
+    id: event.id,
     seq: event.seq,
-    ts: event["ts"],
-    author: event["author"],
+    ts: event.ts,
+    author: event.author,
   },
 });
 
-interface MutableOwnTask {
-  id: string;
-  source: {
-    readonly kind: "task";
-    readonly id: string;
-    readonly subject: TaskSubject;
-  };
-  thread: string | null;
-  message: string | null;
-  prompt: { readonly text: string | null; readonly target: string | null };
-  answer: Readonly<Record<string, unknown>> | null;
-  end: Readonly<Record<string, unknown>> | null;
-  next_actor: Actor;
-  state: "waiting" | "running" | "stalled" | "later" | "on_hold" | "ended";
-  reason: string | null;
-  outcome: "done" | "failed" | "dropped" | null;
-  waiting_on: string | null;
-  gates: Array<string>;
-  start: RunningStart | null;
-  seq: number;
-  ts: string;
-  agent: string | null;
-  session: string | null;
-  revision: number | null;
-  [key: string]: unknown;
-}
+type MutableOwnTask = Types.Mutable<OwnTaskRecord>;
 
 export class TaskReading {
   readonly events: ReadonlyArray<EventRecord>;
-  private _starts: Record<string, EventRecord> | undefined;
+  private _starts: Map<string, EventMap["start"]> | undefined;
   private _ownTasks: ReadonlyArray<OwnTaskRecord> | undefined;
 
   constructor(events: ReadonlyArray<EventRecord>) {
     this.events = events;
   }
 
-  get starts(): Readonly<Record<string, EventRecord>> {
-    if (this._starts === undefined) {
-      this._starts = itemStarts(this.events);
-    }
-    return this._starts;
+  get starts(): ReadonlyMap<string, EventMap["start"]> {
+    return (this._starts ??= itemStarts(this.events));
   }
 
   get ownTasks(): ReadonlyArray<OwnTaskRecord> {
@@ -357,44 +318,36 @@ export class TaskReading {
     for (const event of this.events) {
       const opened = ownTaskReading(event, threads);
       if (opened !== null) {
-        const identity = String(opened["id"]);
-        const subject = opened["subject"] as TaskSubject;
-        const start = activeStarts[identity];
-        ownTasks.set(identity, {
-          id: identity,
-          source: { kind: "task", id: identity, subject },
+        const subject = opened.subject;
+        const start = activeStarts.get(opened.id);
+        ownTasks.set(opened.id, {
+          id: opened.id,
+          source: { kind: "task", id: opened.id, subject },
           thread: subject.kind === "thread" ? subject.id : null,
           message: null,
           prompt: {
-            text: Predicate.isString(opened["title"]) ? opened["title"] : null,
+            text: opened.title ?? null,
             target: "id" in subject ? subject.id : null,
           },
           answer: null,
           end: null,
           ...on("agent"),
-          state: Predicate.isString(opened["state"])
-            ? (opened["state"] as MutableOwnTask["state"])
-            : "waiting",
-          waiting_on: Predicate.isString(opened["waiting_on"])
-            ? opened["waiting_on"]
-            : null,
-          gates: Array.isArray(opened["gates"])
-            ? [...(opened["gates"] as ReadonlyArray<string>)]
-            : [],
+          state: opened.state ?? "waiting",
+          waiting_on: opened.waiting_on ?? null,
+          gates: opened.gates !== undefined ? [...opened.gates] : [],
           start: start !== undefined ? runningStart(start) : null,
           seq: opened.seq,
-          ts: String(opened["ts"]),
-          agent: Predicate.isString(opened["agent"]) ? opened["agent"] : null,
-          session: Predicate.isString(opened["session"]) ? opened["session"] : null,
-          revision: Predicate.isNumber(opened["revision"]) ? opened["revision"] : null,
+          ts: opened.ts,
+          agent: opened.agent ?? null,
+          session: opened.session ?? null,
+          revision: opened.revision ?? null,
         });
         continue;
       }
 
       const start = startReading(event);
       if (start !== null) {
-        const identity = String(start["item"]);
-        const task = ownTasks.get(identity);
+        const task = ownTasks.get(start.item);
         if (task !== undefined) {
           task.state = "waiting";
           task.waiting_on = null;
@@ -402,24 +355,21 @@ export class TaskReading {
         continue;
       }
 
-      if (event["kind"] === "task_status") {
-        const identity = String(event["item"]);
-        const task = ownTasks.get(identity);
+      if (event.kind === "task_status") {
+        const task = ownTasks.get(event.item);
         if (task !== undefined) {
-          const target = String(event["state"]);
-          task.waiting_on = Predicate.isString(event["waiting_on"])
-            ? event["waiting_on"]
-            : null;
-          if (TERMINAL_STATES.has(target)) {
-            Object.assign(task, ended(target as "done" | "failed" | "dropped"));
-            task.end = makeTaskEnd(
-              event,
-              Predicate.isString(event["detail"]) ? event["detail"] : null,
-            );
+          task.waiting_on = event.waiting_on ?? null;
+          if (
+            event.state === "done" ||
+            event.state === "failed" ||
+            event.state === "dropped"
+          ) {
+            Object.assign(task, ended(event.state));
+            task.end = makeTaskEnd(event, event.detail ?? null);
           } else {
-            task.state = target as MutableOwnTask["state"];
-            if (Object.hasOwn(event, "gates") && Array.isArray(event["gates"])) {
-              task.gates = [...(event["gates"] as ReadonlyArray<string>)];
+            task.state = event.state;
+            if (Object.hasOwn(event, "gates") && event.gates !== undefined) {
+              task.gates = [...event.gates];
             }
           }
         }
@@ -438,9 +388,7 @@ export class TaskReading {
 export const ownTaskIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
   const ids = new Set<string>();
   for (const event of events) {
-    if (opensOwnTask(event) && Predicate.isString(event["id"])) {
-      ids.add(event["id"]);
-    }
+    if (opensOwnTask(event)) ids.add(event.id);
   }
   return ids;
 };
@@ -462,8 +410,8 @@ export const parentTaskError = (
 export const goalSteps = (
   events: ReadonlyArray<EventRecord>,
   questions: ReadonlyArray<QuestionRecord>,
-  widgets: Readonly<Record<string, LfElementRecord>>,
-): Record<string, Array<string>> => {
+  widgets: ReadonlyMap<string, LfElementRecord>,
+): Map<string, Array<string>> => {
   const asked = new Map<string, Array<string>>();
   const named: Array<readonly [string, string]> = [];
 
@@ -473,48 +421,28 @@ export const goalSteps = (
     if (source.kind === "message") {
       message = source.id;
     } else {
-      const widget = widgets[source.id];
-      const goal = widget?.attrs[GOAL_ATTRIBUTE];
+      const goal = widgets.get(source.id)?.attrs[GOAL_ATTRIBUTE];
       if (goal !== undefined && goal.length > 0) {
         named.push([goal, question.id]);
         continue;
       }
     }
     if (message !== null) {
-      let list = asked.get(message);
-      if (list === undefined) {
-        list = [];
-        asked.set(message, list);
-      }
-      list.push(question.id);
+      getOrInsert(asked, message, () => []).push(question.id);
     }
   }
 
-  const steps: Record<string, Array<string>> = {};
+  const steps = new Map<string, Array<string>>();
   for (const event of events) {
-    if (
-      Object.hasOwn(event, "parent_task") &&
-      Predicate.isString(event["parent_task"])
-    ) {
-      const parentTask = event["parent_task"];
-      const id = String(event["id"]);
-      let list = steps[parentTask];
-      if (list === undefined) {
-        list = [];
-        steps[parentTask] = list;
-      }
-      if (opensOwnTask(event)) list.push(id);
-      const fromMsg = asked.get(id);
+    if (event.parent_task !== undefined) {
+      const list = getOrInsert(steps, event.parent_task, () => []);
+      if (opensOwnTask(event)) list.push(event.id);
+      const fromMsg = asked.get(event.id);
       if (fromMsg !== undefined) list.push(...fromMsg);
     }
   }
   for (const [goal, questionId] of named) {
-    let list = steps[goal];
-    if (list === undefined) {
-      list = [];
-      steps[goal] = list;
-    }
-    list.push(questionId);
+    getOrInsert(steps, goal, () => []).push(questionId);
   }
   return steps;
 };
@@ -522,29 +450,23 @@ export const goalSteps = (
 /**
  * The id of the record under each open goal that speaks for it, for each one
  * that doesn't speak for itself (`goals.goal_leads`).
- *
- * Uses post-order DFS over the acyclic goal DAG so results are invariant even
- * when 8-char hex task ids consist solely of decimal digits (which JS object
- * enumeration orders ahead of non-numeric keys).
  */
 export const goalLeads = (
-  steps: Readonly<Record<string, ReadonlyArray<string>>>,
+  steps: ReadonlyMap<string, ReadonlyArray<string>>,
   records: ReadonlyArray<WorkRecord>,
-): Record<string, string> => {
+): Map<string, string> => {
   const speaks = new Map<string, WorkRecord>();
-  for (const record of records) {
-    speaks.set(record.id, record);
-  }
-  const leads: Record<string, string> = {};
+  for (const record of records) speaks.set(record.id, record);
+  const leads = new Map<string, string>();
   const visited = new Set<string>();
 
   const visit = (goal: string): void => {
     if (visited.has(goal)) return;
     visited.add(goal);
-    const under = steps[goal];
+    const under = steps.get(goal);
     if (under === undefined) return;
     for (const child of under) {
-      if (Object.hasOwn(steps, child)) visit(child);
+      if (steps.has(child)) visit(child);
     }
     const own = speaks.get(goal);
     const candidates: Array<WorkRecord> = [];
@@ -556,14 +478,10 @@ export const goalLeads = (
     const lead = leading(candidates);
     if (lead === null) return;
     speaks.set(goal, lead);
-    if (own !== undefined && lead !== own) {
-      leads[goal] = lead.id;
-    }
+    if (own !== undefined && lead !== own) leads.set(goal, lead.id);
   };
 
-  for (const goal of Object.keys(steps)) {
-    visit(goal);
-  }
+  for (const goal of steps.keys()) visit(goal);
   return leads;
 };
 
@@ -576,29 +494,20 @@ export const waitsOnStep = (
 // Read state (`src/leaf/records/read_state.py`)
 // ============================================================================
 
-const userMessageContent = (event: Readonly<Record<string, unknown>>): boolean =>
-  Predicate.isString(event["kind"]) &&
-  kindsDeclaring("message").has(event["kind"]) &&
-  event["author"] === "agent" &&
-  !event["no_reply"];
+const userMessageContent = (event: EventRecord): boolean =>
+  (event.kind === "comment" || event.kind === "reply") &&
+  event.author === "agent" &&
+  !event.no_reply;
 
 const contentVersions = (
   events: ReadonlyArray<EventRecord>,
 ): Map<string, Set<string>> => {
   const versions = new Map<string, Set<string>>();
   for (const event of events) {
-    if (userMessageContent(event)) {
-      const id = String(event["id"]);
-      versions.set(id, new Set([id]));
-    }
+    if (userMessageContent(event)) versions.set(event.id, new Set([event.id]));
   }
   for (const event of events) {
-    if (event["kind"] === "edit") {
-      const set = versions.get(String(event["message"]));
-      if (set !== undefined) {
-        set.add(String(event["id"]));
-      }
-    }
+    if (event.kind === "edit") versions.get(event.message)?.add(event.id);
   }
   return versions;
 };
@@ -623,26 +532,21 @@ export const readContractError = (
 
 export const unreadContent = (
   events: ReadonlyArray<EventRecord>,
-  threads: Readonly<Record<string, FoldedThread>>,
+  threads: ReadonlyMap<string, FoldedThread>,
   reading: ThreadMarkupReading,
-): Record<string, Record<string, string>> => {
+): Map<string, Map<string, string>> => {
   const marked = new Set<string>();
   const latestMove = new Map<string, number>();
   const withdrawn = reading.structure.withdrawn;
 
   for (const event of events) {
-    if (event["kind"] === "read") {
-      const items = Array.isArray(event["messages"])
-        ? (event["messages"] as ReadonlyArray<Readonly<Record<string, unknown>>>)
-        : [];
-      for (const item of items) {
-        marked.add(`${String(item["message"])}\0${String(item["version"])}`);
+    if (event.kind === "read") {
+      for (const item of event.messages) {
+        marked.add(`${item.message}\0${item.version}`);
       }
       continue;
     }
-    if (event["author"] !== "user" || withdrawn.has(String(event["id"]))) {
-      continue;
-    }
+    if (event.author !== "user" || withdrawn.has(event.id)) continue;
     for (const threadId of eventThreads(
       event,
       reading.threadByName,
@@ -652,27 +556,20 @@ export const unreadContent = (
     }
   }
 
-  const unread: Record<string, Record<string, string>> = {};
-  for (const [threadId, thread] of Object.entries(threads)) {
+  const unread = new Map<string, Map<string, string>>();
+  for (const [threadId, thread] of threads) {
     const moved = latestMove.get(threadId) ?? 0;
-    const perThread: Record<string, string> = {};
+    const perThread = new Map<string, string>();
     for (const message of thread.msgs) {
-      if (!userMessageContent(message) || message["ephemeral"]) continue;
-      const edited = Predicate.isObject(message["edited"])
-        ? (message["edited"] as Record<string, unknown>)
-        : undefined;
-      const effectiveSeq =
-        edited !== undefined && Predicate.isNumber(edited["seq"])
-          ? edited["seq"]
-          : message.seq;
+      if (!userMessageContent(message) || message.ephemeral) continue;
+      const effectiveSeq = message.edited?.seq ?? message.seq;
       if (effectiveSeq <= moved) continue;
       const version = contentVersion(message);
-      const msgId = String(message["id"]);
-      if (!marked.has(`${msgId}\0${version}`)) {
-        perThread[msgId] = version;
+      if (!marked.has(`${message.id}\0${version}`)) {
+        perThread.set(message.id, version);
       }
     }
-    unread[threadId] = perThread;
+    unread.set(threadId, perThread);
   }
   return unread;
 };
@@ -683,14 +580,8 @@ export const seenRevision = (
 ): number | null => {
   let latest: number | null = null;
   for (const event of events) {
-    if (
-      event["kind"] === "seen" &&
-      Predicate.isNumber(event["revision"]) &&
-      event["revision"] < before
-    ) {
-      if (latest === null || event["revision"] > latest) {
-        latest = event["revision"];
-      }
+    if (event.kind === "seen" && event.revision < before) {
+      if (latest === null || event.revision > latest) latest = event.revision;
     }
   }
   return latest;
@@ -730,14 +621,14 @@ export interface WorkflowEvidence {
   readonly session: string | null;
   readonly failure: { readonly id: string; readonly attempt: string | null } | null;
   readonly handed_back: boolean;
-  readonly start: EventRecord | RunningStart | null;
+  readonly start: EventMap["start"] | RunningStart | null;
   readonly started_by: ReadonlyArray<WorkflowStartEntry>;
 }
 
 export interface Handover {
   readonly records: RecordCollection<UpdateTaskRecord>;
   readonly workflows: ReadonlyArray<WorkflowEvidence>;
-  readonly newest: Readonly<Record<string, number>>;
+  readonly newest: ReadonlyMap<string, number>;
 }
 
 const sameSubject = (a: TaskSubject, b: TaskSubject): boolean => {
@@ -769,12 +660,14 @@ export const attentionReading = (work: WorkReading): AttentionReading => {
     }
   }
 
-  const inputs: Array<readonly [EventRecord, Readonly<Record<string, unknown>>]> = [];
+  const inputs: Array<
+    readonly [EventMap["action"], Readonly<Record<string, unknown>>]
+  > = [];
   const projections =
     page !== null ? [page.projection, thread.projection] : [thread.projection];
   for (const projection of projections) {
     for (const { event: source, spec } of projection.actions.values()) {
-      if (source["author"] === "user" && !unsent(source)) {
+      if (source.kind === "action" && source.author === "user" && !unsent(source)) {
         inputs.push([source, spec as unknown as Readonly<Record<string, unknown>>]);
       }
     }
@@ -783,7 +676,7 @@ export const attentionReading = (work: WorkReading): AttentionReading => {
   return {
     requests: inputs
       .filter(([, spec]) => Boolean(spec["attention"]))
-      .map(([source]) => String(source["id"])),
+      .map(([source]) => source.id),
     questions: work.questions.unanswered
       .filter((item) => item.next_actor !== null)
       .map((item) => item.id),
@@ -794,24 +687,21 @@ export const attentionReading = (work: WorkReading): AttentionReading => {
       id: identity,
       inputs: inputs
         .filter(([source]) => {
-          const widget = String(source["widget"]);
-          const threadId = thread.threadByWidget[widget];
+          const threadId = thread.threadByWidget.get(source.widget);
           return (
-            sameSubject(subject, { kind: "widget", id: widget }) ||
+            sameSubject(subject, { kind: "widget", id: source.widget }) ||
             (threadId !== undefined &&
               sameSubject(subject, { kind: "thread", id: threadId }))
           );
         })
-        .map(([source]) => String(source["id"])),
+        .map(([source]) => source.id),
     })),
   };
 };
 
 export const agentInputs = (work: WorkReading): Set<string> => {
   const records = new Map<string, UpdateTaskRecord>();
-  for (const record of work.updates.all) {
-    records.set(record.id, record);
-  }
+  for (const record of work.updates.all) records.set(record.id, record);
   const out = new Set<string>();
   for (const item of work.workflows) {
     if (item.task === null || records.get(item.task)?.next_actor !== "user") {
@@ -829,26 +719,18 @@ const pageActionClocks = (
   const settledWidgetSeq = new Map<string, number>();
 
   for (const event of events) {
-    const kind = event["kind"];
-    if (kind === "task_status" && event["state"] === "done") {
-      const action = byId.get(String(event["item"]));
-      if (
-        action !== undefined &&
-        action["kind"] === "action" &&
-        Predicate.isObject(action["meaning"]) &&
-        (action["meaning"] as Record<string, unknown>)["scope"] === "page"
-      ) {
-        settledWidgetSeq.set(String(action["widget"]), event.seq);
+    if (event.kind === "task_status" && event.state === "done") {
+      const action = byId.get(event.item);
+      if (action?.kind === "action" && action.meaning.scope === "page") {
+        settledWidgetSeq.set(action.widget, event.seq);
       }
       continue;
     }
-    const action = kind === "undo" ? byId.get(String(event["undoes"])) : event;
+    const action = event.kind === "undo" ? byId.get(event.undoes) : event;
     if (
-      action !== undefined &&
-      action["kind"] === "action" &&
-      action["author"] === "user" &&
-      Predicate.isObject(action["meaning"]) &&
-      (action["meaning"] as Record<string, unknown>)["scope"] === "page"
+      action?.kind === "action" &&
+      action.author === "user" &&
+      action.meaning.scope === "page"
     ) {
       coordSeq.set(coordinateKey(eventCoordinate(action)), event.seq);
     }
@@ -857,34 +739,30 @@ const pageActionClocks = (
 };
 
 const pageActionUnsettled = (
-  source: EventRecord,
+  source: EventMap["action"],
   coordSeq: ReadonlyMap<string, number>,
   settledWidgetSeq: ReadonlyMap<string, number>,
 ): boolean =>
   (coordSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
-  (settledWidgetSeq.get(String(source["widget"])) ?? 0);
+  (settledWidgetSeq.get(source.widget) ?? 0);
 
-export const pageActionBatches = (work: WorkReading): Record<string, string> => {
+export const pageActionBatches = (work: WorkReading): Map<string, string> => {
   const pageRecords = new Map<string, string>();
   for (const record of work.updates.all) {
-    if (record.thread === null) {
-      pageRecords.set(record.id, record.source.id);
-    }
+    if (record.thread === null) pageRecords.set(record.id, record.source.id);
   }
-  const batches: Record<string, string> = {};
+  const batches = new Map<string, string>();
   for (const wf of work.workflows) {
     if (wf.task !== null) {
       const head = pageRecords.get(wf.task);
-      if (head !== undefined) {
-        batches[wf.id] = head;
-      }
+      if (head !== undefined) batches.set(wf.id, head);
     }
   }
   return batches;
 };
 
 const handedOver = (params: {
-  readonly threads: Readonly<Record<string, FoldedThread>>;
+  readonly threads: ReadonlyMap<string, FoldedThread>;
   readonly threadReading: ThreadMarkupReading | null;
   readonly page: PageReading | null;
   readonly events: ReadonlyArray<EventRecord>;
@@ -892,25 +770,14 @@ const handedOver = (params: {
   readonly questions: RecordCollection<QuestionRecord>;
 }): Handover => {
   const { threads, threadReading, page, events, taskReading, questions } = params;
-  const deliveries = new Map<string, Record<string, EventRecord>>();
-  const first = new Map<string, EventRecord>();
+  const deliveries = new Map<string, Map<string, EventMap["pickup"]>>();
+  const first = new Map<string, EventMap["pickup"]>();
 
   for (const event of events) {
-    if (event["kind"] !== "pickup") continue;
-    const phase = String(event["phase"]);
-    const ids = Array.isArray(event["events"])
-      ? (event["events"] as ReadonlyArray<string>)
-      : [];
-    for (const eventId of ids) {
-      let byPhase = deliveries.get(eventId);
-      if (byPhase === undefined) {
-        byPhase = {};
-        deliveries.set(eventId, byPhase);
-      }
-      byPhase[phase] = event;
-      if (phase !== "failed" && !first.has(eventId)) {
-        first.set(eventId, event);
-      }
+    if (event.kind !== "pickup") continue;
+    for (const eventId of event.events) {
+      getOrInsert(deliveries, eventId, () => new Map()).set(event.phase, event);
+      if (event.phase !== "failed" && !first.has(eventId)) first.set(eventId, event);
     }
   }
 
@@ -926,21 +793,17 @@ const handedOver = (params: {
   }
 
   const byId = new Map<string, EventRecord>();
-  for (const event of events) {
-    if (Predicate.isString(event["id"])) byId.set(event["id"], event);
-  }
-  const holdingMessage =
-    threadReading !== null ? threadReading.structure.messageByWidget : {};
+  for (const event of events) byId.set(event.id, event);
+  const holdingMessage = threadReading?.structure.messageByWidget;
   const records = new Map<string, UpdateTaskRecord>();
   const workflows: Array<WorkflowEvidence> = [];
   const writers = verbWriters();
 
-  const subjectOf = (source: EventRecord, thread: string | null): TaskSubject => {
-    if (Predicate.isString(source["kind"]) && Object.hasOwn(writers, source["kind"])) {
-      return { kind: "widget", id: String(source["widget"]) };
-    }
-    return { kind: "thread", id: thread ?? "" };
-  };
+  const subjectOf = (source: EventRecord, thread: string | null): TaskSubject =>
+    Object.hasOwn(writers, source.kind) &&
+    (source.kind === "action" || source.kind === "report")
+      ? { kind: "widget", id: source.widget }
+      : { kind: "thread", id: thread ?? "" };
 
   const publish = (
     source: EventRecord,
@@ -953,14 +816,13 @@ const handedOver = (params: {
       subject.kind === "thread"
         ? turnMessage(source)
         : thread !== null && "id" in subject
-          ? (holdingMessage[subject.id] ?? null)
+          ? (holdingMessage?.get(subject.id) ?? null)
           : null;
-    const id = String(source["id"]);
-    const record = updateTask(id, subject, thread, message, {
+    const record = updateTask(source.id, subject, thread, message, {
       nextActor: actor,
       answer,
     });
-    records.set(id, record);
+    records.set(source.id, record);
     return record.id;
   };
 
@@ -971,77 +833,59 @@ const handedOver = (params: {
     failure: EventRecord | null = null,
   ): WorkflowEvidence => {
     const target = subjectOf(source, thread);
-    const sourceId = String(source["id"]);
-    const delivery = deliveries.get(sourceId) ?? {};
-    const opened = delivery["opened"];
-    const queued = delivery["queued"];
+    const delivery = deliveries.get(source.id);
+    const opened = delivery?.get("opened");
+    const queued = delivery?.get("queued");
     const pickup = opened ?? queued;
-    let start: EventRecord | RunningStart | null = taskReading.starts[sourceId] ?? null;
-    const handed = first.get(sourceId);
+    let start: EventMap["start"] | RunningStart | null =
+      taskReading.starts.get(source.id) ?? null;
+    const handed = first.get(source.id);
     if (start === null && target.kind === "widget") {
       const held = widgetStarts.get(target.id);
       const delivered = handed !== undefined ? handed.seq : source.seq;
-      if (held !== undefined && held.seq >= delivered) {
-        start = held;
-      }
+      if (held !== undefined && held.seq >= delivered) start = held;
     }
-    if (failure !== null) {
-      start = null;
-    }
-    const authorRec: Readonly<Record<string, unknown>> =
-      failure ?? (start as Readonly<Record<string, unknown>> | null) ?? {};
+    if (failure !== null) start = null;
+    const authorRec = failure ?? start;
     const tsSource = failure ?? pickup ?? source;
 
     return {
-      id: sourceId,
-      input: sourceId,
+      id: source.id,
+      input: source.id,
       message: target.kind === "thread" ? turnMessage(source) : null,
       seq: source.seq,
-      revision: Predicate.isNumber(source["revision"]) ? source["revision"] : null,
+      revision: source.revision ?? null,
       subject: target,
       coordinate:
-        target.kind === "widget"
+        target.kind === "widget" &&
+        (source.kind === "action" || source.kind === "report")
           ? [...eventCoordinate(source)]
           : ["thread", thread ?? ""],
       task,
       pickup: opened !== undefined ? "opened" : queued !== undefined ? "queued" : null,
-      ts: Predicate.isString(tsSource["ts"]) ? tsSource["ts"] : null,
-      delivery_seq: pickup !== undefined ? pickup.seq : null,
-      delivery_session:
-        pickup !== undefined && Predicate.isString(pickup["session"])
-          ? pickup["session"]
-          : null,
-      delivery_turn:
-        pickup !== undefined && Predicate.isString(pickup["turn"])
-          ? pickup["turn"]
-          : null,
-      handed_seq: handed !== undefined ? handed.seq : null,
-      detail:
-        start !== null && Predicate.isString(start["text"]) ? start["text"] : null,
-      detail_seq: start !== null ? start.seq : null,
-      agent: Predicate.isString(authorRec["agent"]) ? authorRec["agent"] : null,
-      session: Predicate.isString(authorRec["session"]) ? authorRec["session"] : null,
+      ts: tsSource.ts ?? null,
+      delivery_seq: pickup?.seq ?? null,
+      delivery_session: pickup?.session ?? null,
+      delivery_turn: pickup?.turn ?? null,
+      handed_seq: handed?.seq ?? null,
+      detail: start !== null ? start.text : null,
+      detail_seq: start?.seq ?? null,
+      agent: authorRec?.agent ?? null,
+      session: authorRec?.session ?? null,
       failure:
-        failure !== null
-          ? {
-              id: String(failure["id"]),
-              attempt: Predicate.isString(failure["attempt"])
-                ? failure["attempt"]
-                : null,
-            }
-          : null,
+        failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
       handed_back: failure !== null,
       start,
       started_by:
         start !== null
           ? [
               {
-                item: start["item"] ?? null,
-                session: start["session"] ?? null,
-                turn: start["turn"] ?? null,
-                seq: start.seq ?? null,
-                ts: start["ts"] ?? null,
-                text: start["text"] ?? null,
+                item: start.item,
+                session: start.session ?? null,
+                turn: start.turn ?? null,
+                seq: start.seq,
+                ts: start.ts,
+                text: start.text,
               },
             ]
           : [],
@@ -1055,7 +899,7 @@ const handedOver = (params: {
   ): void => {
     const address =
       failure !== null && thread !== null
-        ? byId.get(String(failure["responds"]))!
+        ? byId.get(failure.responds!)!
         : sources[sources.length - 1]!;
     const taskId = publish(address, thread, failure !== null ? "user" : "agent");
     for (const source of sources) {
@@ -1065,20 +909,20 @@ const handedOver = (params: {
 
   const widgetQuestions = new Map<string, QuestionRecord>();
   for (const item of questions.all) {
-    if (item.source.kind === "widget") {
-      widgetQuestions.set(item.source.id, item);
-    }
+    if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
   }
 
   const actions = new Map<
     string,
-    readonly [EventRecord, Readonly<Record<string, unknown>>, boolean]
+    readonly [EventMap["action"], Readonly<Record<string, unknown>>, boolean]
   >();
   for (const doc of [page, threadReading]) {
     if (doc === null) continue;
     const isPage = doc === page;
     for (const [coordKey, { event: source, spec }] of doc.projection.actions) {
-      if (source["author"] !== "user" || unsent(source)) continue;
+      if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
+        continue;
+      }
       const parts = coordKey.split("\0");
       const key = `${parts[0]}\0${parts[1]}`;
       const prev = actions.get(key);
@@ -1096,52 +940,36 @@ const handedOver = (params: {
   let latestRev = 0;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event["kind"] === "version" && Predicate.isNumber(event["revision"])) {
-      latestRev = Math.max(latestRev, event["revision"]);
-    } else if (
-      event["kind"] === "action" &&
-      Predicate.isNumber(event["revision"]) &&
-      latestRev > event["revision"]
-    ) {
-      stamped.add(String(event["id"]));
+    if (event.kind === "version") {
+      latestRev = Math.max(latestRev, event.revision);
+    } else if (event.kind === "action" && latestRev > event.revision) {
+      stamped.add(event.id);
     }
   }
 
   const [coordSeq, settledWidgetSeq] = pageActionClocks(events, byId);
-  const owedPage = new Map<string, Array<EventRecord>>();
+  const owedPage = new Map<string, Array<EventMap["action"]>>();
   const inThread = new Map<
     string | undefined,
-    Array<readonly [EventRecord, boolean]>
+    Array<readonly [EventMap["action"], boolean]>
   >();
 
   for (const [source, spec, onPage] of actions.values()) {
-    const widget = String(source["widget"]);
-    const item = widgetQuestions.get(widget);
+    const item = widgetQuestions.get(source.widget);
     if (item !== undefined && isOpen(item)) continue;
     const owed = item !== undefined && answered(item);
     if (!onPage) {
-      const threadId = threadReading?.threadByWidget[widget];
-      let list = inThread.get(threadId);
-      if (list === undefined) {
-        list = [];
-        inThread.set(threadId, list);
-      }
-      list.push([source, owed]);
+      const threadId = threadReading?.threadByWidget.get(source.widget);
+      getOrInsert(inThread, threadId, () => []).push([source, owed]);
       continue;
     }
-    const unit = String((source["meaning"] as Record<string, unknown>)["unit"]);
     const byIdPage = page!.document.byId;
-    if (!(unit in byIdPage) && !owed && spec["record"]) continue;
+    if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
     if (owed) {
       if (pageActionUnsettled(source, coordSeq, settledWidgetSeq)) {
-        let list = owedPage.get(widget);
-        if (list === undefined) {
-          list = [];
-          owedPage.set(widget, list);
-        }
-        list.push(source);
+        getOrInsert(owedPage, source.widget, () => []).push(source);
       }
-    } else if (widget in byIdPage && !stamped.has(String(source["id"]))) {
+    } else if (byIdPage.has(source.widget) && !stamped.has(source.id)) {
       workflows.push(buildWorkflow(source));
     }
   }
@@ -1149,8 +977,7 @@ const handedOver = (params: {
   for (const waiting of owedPage.values()) {
     waiting.sort((a, b) => a.seq - b.seq);
     const address = waiting[waiting.length - 1]!;
-    let gaveUp: EventRecord | null =
-      deliveries.get(String(address["id"]))?.["failed"] ?? null;
+    let gaveUp: EventRecord | null = deliveries.get(address.id)?.get("failed") ?? null;
     if (
       gaveUp !== null &&
       gaveUp.seq < (coordSeq.get(coordinateKey(eventCoordinate(address))) ?? 0)
@@ -1160,23 +987,20 @@ const handedOver = (params: {
     addBatch(waiting, null, gaveUp);
   }
 
-  const newest: Record<string, number> = {};
-  for (const [threadId, thread] of Object.entries(threads)) {
+  const newest = new Map<string, number>();
+  for (const [threadId, thread] of threads) {
     const walked = settle(thread);
     const inputs = new Map<string, EventRecord>();
     for (const turn of exchange(thread)) {
-      if (turn["author"] !== "agent") {
-        inputs.set(String(turn["id"]), turn);
-      }
+      if (turn.author !== "agent") inputs.set(turn.id, turn);
     }
-    const closing = thread.resolved;
-    const closed = closing !== null ? closing.seq : 0;
-    const agents = thread.turns.filter((turn) => turn["author"] === "agent");
+    const closed = thread.resolved?.seq ?? 0;
+    const agents = thread.turns.filter((turn) => turn.author === "agent");
     let lastMessage = 0;
     for (const turn of agents) {
       if (
-        (turn["kind"] === "comment" || turn["kind"] === "reply") &&
-        !turn["failure"] &&
+        (turn.kind === "comment" || turn.kind === "reply") &&
+        !turn.failure &&
         turn.seq > lastMessage
       ) {
         lastMessage = turn.seq;
@@ -1184,7 +1008,7 @@ const handedOver = (params: {
     }
     for (const [source, owed] of inThread.get(threadId) ?? []) {
       if (owed) {
-        inputs.set(String(source["id"]), source);
+        inputs.set(source.id, source);
       } else if (source.seq > closed && source.seq >= lastMessage) {
         workflows.push(buildWorkflow(source, threadId));
       }
@@ -1193,28 +1017,24 @@ const handedOver = (params: {
     if (inputs.size === 0) continue;
     let maxPlace = 0;
     for (const identity of inputs.keys()) {
-      const place = walked.places[identity] ?? 0;
+      const place = walked.places.get(identity) ?? 0;
       if (place > maxPlace) maxPlace = place;
     }
-    newest[threadId] = maxPlace;
+    newest.set(threadId, maxPlace);
 
     let maxAgentResponds = 0;
     for (const turn of agents) {
-      if (turn["responds"] && turn.seq > maxAgentResponds) {
-        maxAgentResponds = turn.seq;
-      }
+      if (turn.responds && turn.seq > maxAgentResponds) maxAgentResponds = turn.seq;
     }
     const superseded = Math.max(closed, maxPlace, maxAgentResponds);
 
     for (const each of walked.settlements) {
       const response = each.answer;
-      const respondsId = Predicate.isString(response["responds"])
-        ? response["responds"]
-        : "";
-      if (response["failure"] && superseded <= response.seq && inputs.has(respondsId)) {
+      const respondsId = response.responds ?? "";
+      if (response.failure && superseded <= response.seq && inputs.has(respondsId)) {
         const failedTurns: Array<EventRecord> = [];
         for (const t of each.turns) {
-          const inp = inputs.get(String(t["id"]));
+          const inp = inputs.get(t.id);
           if (inp !== undefined) failedTurns.push(inp);
         }
         addBatch(failedTurns, threadId, response);
@@ -1224,41 +1044,35 @@ const handedOver = (params: {
     const answering = thread.answered_by;
     const waiting: Array<EventRecord> = [];
     for (const t of walked.waiting) {
-      const inp = inputs.get(String(t["id"]));
+      const inp = inputs.get(t.id);
       if (
         inp !== undefined &&
-        (answering === null || (t["kind"] === "action" && t.seq > answering.seq))
+        (answering === null || (t.kind === "action" && t.seq > answering.seq))
       ) {
         waiting.push(inp);
       }
     }
-    if (waiting.length > 0) {
-      addBatch(waiting, threadId);
-    }
+    if (waiting.length > 0) addBatch(waiting, threadId);
   }
 
   const threadOf = new Map<string, string>();
-  for (const [threadId, thread] of Object.entries(threads)) {
-    for (const message of thread.msgs) {
-      threadOf.set(String(message["id"]), threadId);
-    }
+  for (const [threadId, thread] of threads) {
+    for (const message of thread.msgs) threadOf.set(message.id, threadId);
   }
   for (const reply of events) {
-    const replyId = String(reply["id"]);
-    const responds = Predicate.isString(reply["responds"]) ? reply["responds"] : "";
     if (
       !isAnswer(reply) ||
-      reply["no_reply"] ||
-      Object.hasOwn(reply, "task") ||
-      !threadOf.has(replyId) ||
-      records.has(responds)
+      reply.kind !== "reply" ||
+      reply.no_reply ||
+      reply.task !== undefined ||
+      !threadOf.has(reply.id) ||
+      reply.responds === undefined ||
+      records.has(reply.responds)
     ) {
       continue;
     }
-    const target = byId.get(responds);
-    if (target !== undefined) {
-      publish(target, threadOf.get(replyId)!, null, reply);
-    }
+    const target = byId.get(reply.responds);
+    if (target !== undefined) publish(target, threadOf.get(reply.id)!, null, reply);
   }
 
   const sortedRecords = [...records.values()].sort(
@@ -1268,16 +1082,14 @@ const handedOver = (params: {
     a.seq !== b.seq ? a.seq - b.seq : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
 
-  return {
-    records: collection(sortedRecords),
-    workflows,
-    newest,
-  };
+  return { records: collection(sortedRecords), workflows, newest };
 };
 
 // ============================================================================
 // WorkReading (`src/leaf/records/work_reading.py`)
 // ============================================================================
+
+const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 export class WorkReading {
   readonly events: ReadonlyArray<EventRecord>;
@@ -1287,15 +1099,15 @@ export class WorkReading {
   private _log: TaskReading | undefined;
   private _structure: ThreadStructure | undefined;
   private _page: PageReading | null | undefined;
-  private _within: Readonly<Record<string, ReadonlyArray<string>>> | undefined;
-  private _threads: Readonly<Record<string, FoldedThread>> | undefined;
+  private _within: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
+  private _threads: ReadonlyMap<string, FoldedThread> | undefined;
   private _thread: ThreadMarkupReading | undefined;
-  private _memberships: Readonly<Record<string, ReadonlyArray<string>>> | undefined;
+  private _memberships: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
   private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
   private _document: DocumentReading | null | undefined;
   private _handover: Handover | undefined;
-  private _steps: Readonly<Record<string, ReadonlyArray<string>>> | undefined;
+  private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 
   constructor(
     events: ReadonlyArray<EventRecord>,
@@ -1308,15 +1120,11 @@ export class WorkReading {
   }
 
   get log(): TaskReading {
-    if (this._log === undefined) this._log = new TaskReading(this.events);
-    return this._log;
+    return (this._log ??= new TaskReading(this.events));
   }
 
   get structure(): ThreadStructure {
-    if (this._structure === undefined) {
-      this._structure = threadStructure(this.events);
-    }
-    return this._structure;
+    return (this._structure ??= threadStructure(this.events));
   }
 
   get page(): PageReading | null {
@@ -1326,11 +1134,8 @@ export class WorkReading {
     return this._page;
   }
 
-  get within(): Readonly<Record<string, ReadonlyArray<string>>> {
-    if (this._within === undefined) {
-      this._within = this.page !== null ? this.page.within : {};
-    }
-    return this._within;
+  get within(): ReadonlyMap<string, ReadonlyArray<string>> {
+    return (this._within ??= this.page !== null ? this.page.within : EMPTY_WITHIN);
   }
 
   viewing(page: PageReading): WorkReading {
@@ -1343,42 +1148,34 @@ export class WorkReading {
     return view;
   }
 
-  get threads(): Readonly<Record<string, FoldedThread>> {
-    if (this._threads === undefined) {
-      this._threads = buildThreads(this.events, this.within, this.structure);
-    }
-    return this._threads;
+  get threads(): ReadonlyMap<string, FoldedThread> {
+    return (this._threads ??= buildThreads(this.events, this.within, this.structure));
   }
 
   get thread(): ThreadMarkupReading {
-    if (this._thread === undefined) {
-      this._thread = threadMarkupReading(this.events, this.registry, this.structure);
-    }
-    return this._thread;
+    return (this._thread ??= threadMarkupReading(
+      this.events,
+      this.registry,
+      this.structure,
+    ));
   }
 
-  get memberships(): Readonly<Record<string, ReadonlyArray<string>>> {
-    if (this._memberships === undefined) {
-      this._memberships = threadMemberships(
-        this.events,
-        this.thread.threadByName,
-        this.thread.threadByWidget,
-        this.within,
-      );
-    }
-    return this._memberships;
+  get memberships(): ReadonlyMap<string, ReadonlyArray<string>> {
+    return (this._memberships ??= threadMemberships(
+      this.events,
+      this.thread.threadByName,
+      this.thread.threadByWidget,
+      this.within,
+    ));
   }
 
   get threadQuestions(): ReadonlyArray<QuestionRecord> {
-    if (this._threadQuestions === undefined) {
-      this._threadQuestions = threadQuestionReadings(
-        this.events,
-        this.registry,
-        this.threads,
-        this.thread,
-      );
-    }
-    return this._threadQuestions;
+    return (this._threadQuestions ??= threadQuestionReadings(
+      this.events,
+      this.registry,
+      this.threads,
+      this.thread,
+    ));
   }
 
   get questions(): RecordCollection<QuestionRecord> {
@@ -1402,17 +1199,14 @@ export class WorkReading {
   }
 
   private get handover(): Handover {
-    if (this._handover === undefined) {
-      this._handover = handedOver({
-        threads: this.threads,
-        threadReading: this.page !== null ? this.thread : null,
-        page: this.page,
-        events: this.events,
-        taskReading: this.log,
-        questions: this.questions,
-      });
-    }
-    return this._handover;
+    return (this._handover ??= handedOver({
+      threads: this.threads,
+      threadReading: this.page !== null ? this.thread : null,
+      page: this.page,
+      events: this.events,
+      taskReading: this.log,
+      questions: this.questions,
+    }));
   }
 
   get workflows(): ReadonlyArray<WorkflowEvidence> {
@@ -1423,16 +1217,18 @@ export class WorkReading {
     return this.handover.records;
   }
 
-  get newestInputs(): Readonly<Record<string, number>> {
+  get newestInputs(): ReadonlyMap<string, number> {
     return this.handover.newest;
   }
 
-  get steps(): Readonly<Record<string, ReadonlyArray<string>>> {
+  get steps(): ReadonlyMap<string, ReadonlyArray<string>> {
     if (this._steps === undefined) {
-      const mergedWidgets: Record<string, LfElementRecord> = {
-        ...this.thread.byId,
-        ...(this.document !== null ? this.document.document.byId : {}),
-      };
+      const mergedWidgets = new Map<string, LfElementRecord>(this.thread.byId);
+      if (this.document !== null) {
+        for (const [id, rec] of this.document.document.byId) {
+          mergedWidgets.set(id, rec);
+        }
+      }
       this._steps = goalSteps(this.events, this.questions.all, mergedWidgets);
     }
     return this._steps;

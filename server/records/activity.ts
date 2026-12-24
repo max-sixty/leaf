@@ -8,7 +8,7 @@
  */
 import { DateTime, Option, Predicate } from "effect";
 import type { SourceReading } from "../source/reading";
-import type { EventRecord } from "./events";
+import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { parseAwareInstant } from "./observations";
 import { answeredInWords, threadTopics } from "./questions";
@@ -247,9 +247,7 @@ export const handover = (
 ): Readonly<{ readonly ts?: string }> => {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event["kind"] === "handover") {
-      return { ts: String(event["ts"]) };
-    }
+    if (event.kind === "handover") return { ts: event.ts };
   }
   return {};
 };
@@ -259,9 +257,7 @@ const replyCommand = (
   pageDir: string,
   mayReceive = true,
 ): string => {
-  if (answer.ref !== undefined) {
-    return `\`leaf thread reply ${answer.ref}\``;
-  }
+  if (answer.ref !== undefined) return `\`leaf thread reply ${answer.ref}\``;
   const claim = mayReceive
     ? ""
     : ` (\`leaf page claim ${pageDir}\` first, since this session does not hold the page)`;
@@ -399,11 +395,7 @@ export const markedRunning = (
     const start = holdingStart(owed, state);
     if (start !== null) {
       const id = String(start.item);
-      items.set(id, {
-        id,
-        text: String(start.text),
-        ts: String(start.ts),
-      });
+      items.set(id, { id, text: String(start.text), ts: String(start.ts) });
     }
   }
   for (const task of state.activity.own_tasks) {
@@ -513,13 +505,7 @@ export const claimantTurn = (
     };
   }
   if (step === TERMINAL) {
-    return {
-      running: true,
-      ended: null,
-      renewed: null,
-      step,
-      step_since: stepSince,
-    };
+    return { running: true, ended: null, renewed: null, step, step_since: stepSince };
   }
   if (said === "idle" && since !== null && since.micros >= opened.micros) {
     return {
@@ -574,10 +560,7 @@ const startLapse = (
   const startSession = Predicate.isString(start.session) ? start.session : null;
   if (startSession !== null && startSession === (present.claim_session ?? null)) {
     return startHolds(
-      {
-        ts: start.ts,
-        turn: Predicate.isString(start.turn) ? start.turn : null,
-      },
+      { ts: start.ts, turn: Predicate.isString(start.turn) ? start.turn : null },
       present,
     )
       ? null
@@ -628,14 +611,22 @@ interface StartInfo {
   readonly turn: string | null;
 }
 
-const toStartInfo = (start: Readonly<Record<string, unknown>>): StartInfo => ({
-  id: String(start["id"]),
-  item: String(start["item"]),
-  text: String(start["text"]),
-  seq: Number(start["seq"]),
-  ts: String(start["ts"]),
-  session: Predicate.isString(start["session"]) ? start["session"] : null,
-  turn: Predicate.isString(start["turn"]) ? start["turn"] : null,
+const toStartInfo = (start: {
+  readonly id: string;
+  readonly item: string;
+  readonly text: string;
+  readonly seq: number;
+  readonly ts: string;
+  readonly session?: string | null | undefined;
+  readonly turn?: string | null | undefined;
+}): StartInfo => ({
+  id: start.id,
+  item: start.item,
+  text: start.text,
+  seq: start.seq,
+  ts: start.ts,
+  session: start.session ?? null,
+  turn: start.turn ?? null,
 });
 
 const standWorkflows = (
@@ -646,7 +637,7 @@ const standWorkflows = (
     readonly held: boolean;
     readonly turn: Turn;
     readonly owed: ReadonlySet<string>;
-    readonly onIt: Readonly<Record<string, string>>;
+    readonly onIt: ReadonlyMap<string, string>;
   },
 ): readonly [
   Array<MutableWorkflowItem>,
@@ -676,7 +667,7 @@ const standWorkflows = (
       reason = "handed_back";
       takenIn = true;
     } else if (start !== null && held) {
-      const info = toStartInfo(start as Readonly<Record<string, unknown>>);
+      const info = toStartInfo(start);
       ts = info.ts;
       takenIn = true;
       reason = startLapse(info, present, now);
@@ -709,9 +700,10 @@ const standWorkflows = (
           reason = "undelivered";
         }
       }
-      if (state === "waiting" && Object.hasOwn(onIt, rest.input)) {
+      const onItTs = onIt.get(rest.input);
+      if (state === "waiting" && onItTs !== undefined) {
         state = "running";
-        ts = onIt[rest.input]!;
+        ts = onItTs;
       }
     }
 
@@ -781,9 +773,7 @@ const standOwnTasks = (
   for (const raw of ownTasks) {
     const task = { ...raw };
     if (task.start !== null && held) {
-      const info = toStartInfo(
-        task.start as unknown as Readonly<Record<string, unknown>>,
-      );
+      const info = toStartInfo(task.start);
       const reason = startLapse(info, present, now);
       if (reason === null) {
         task.state = "running";
@@ -807,14 +797,7 @@ const standRecords = (
 ): Array<UpdateTaskRecord> => {
   const serving = new Map<string, Array<ServedWorkflow>>();
   for (const item of workflows) {
-    if (item.task !== null) {
-      let list = serving.get(item.task);
-      if (list === undefined) {
-        list = [];
-        serving.set(item.task, list);
-      }
-      list.push(item);
-    }
+    if (item.task !== null) getOrInsert(serving, item.task, () => []).push(item);
   }
   return updates.map((record) => {
     const held = serving.get(record.id);
@@ -847,7 +830,7 @@ export const canonicalActivity = (
   work: WorkReading,
   now: ParsedMoment,
   turn: Turn,
-  onIt: Readonly<Record<string, string>>,
+  onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
   const handed = present.handover;
   const updates = work.updates.all;
@@ -887,10 +870,9 @@ export const canonicalActivity = (
 
   const owedAnswer = (item: MutableWorkflowItem): AnswerAddress => {
     const address = answerAddress(owing.get(item.input)!);
-    if (handedOverInputs.has(item.input)) {
-      return { ...address, ref: answerRef(pageDir, item.input, owner) };
-    }
-    return address;
+    return handedOverInputs.has(item.input)
+      ? { ...address, ref: answerRef(pageDir, item.input, owner) }
+      : address;
   };
 
   const inHandStarts = new Map<string, StartInfo>([...starts, ...ownStarts]);
@@ -918,9 +900,7 @@ export const canonicalActivity = (
   }
 
   const leads = goalLeads(work.steps, [...ownTasks, ...work.questions.all]);
-  for (const task of ownTasks) {
-    task.leading = leads[task.id] ?? null;
-  }
+  for (const task of ownTasks) task.leading = leads.get(task.id) ?? null;
 
   const deadlines: Array<ParsedMoment> = [];
   const addDeadline = (moment: ParsedMoment | null, graceUs: bigint): void => {
@@ -1071,30 +1051,25 @@ export const canonicalActivity = (
 // ============================================================================
 
 export const lined = (
-  threads: Readonly<Record<string, FoldedThread>>,
-): Record<string, string> => {
-  const found: Record<string, string> = {};
-  for (const thread of Object.values(threads)) {
+  threads: ReadonlyMap<string, FoldedThread>,
+): Map<string, string> => {
+  const found = new Map<string, string>();
+  for (const thread of threads.values()) {
     const owed = updatesToAnswer(thread);
     if (owed.length === 0) continue;
-    let working: EventRecord | null = null;
+    let working: FoldedMessage | null = null;
     for (const message of thread.msgs) {
       if (
-        message["author"] === "agent" &&
-        message["ephemeral"] &&
-        !Object.hasOwn(message, "withdrawn")
+        message.author === "agent" &&
+        message.ephemeral &&
+        message.withdrawn === undefined
       ) {
-        if (working === null || message.seq > working.seq) {
-          working = message;
-        }
+        if (working === null || message.seq > working.seq) working = message;
       }
     }
     if (working !== null) {
-      const ts = String(working["ts"]);
       for (const turn of owed) {
-        if (turn.seq < working.seq) {
-          found[String(turn["id"])] = ts;
-        }
+        if (turn.seq < working.seq) found.set(turn.id, working.ts);
       }
     }
   }
@@ -1107,9 +1082,7 @@ export const servedWorkflows = (
   records: Readonly<{ readonly all: ReadonlyArray<UpdateTaskRecord> }>,
 ): Array<ServedWorkflow> => {
   const byId = new Map<string, UpdateTaskRecord>();
-  for (const record of records.all) {
-    byId.set(record.id, record);
-  }
+  for (const record of records.all) byId.set(record.id, record);
   const enriched = workflows.map((workflow) => ({
     ...workflow,
     thread: subjectThread(workflow.subject),
@@ -1155,18 +1128,16 @@ export class WorkState {
     return this.activity.answers;
   }
 
-  get answerByInput(): Record<string, AnswerAddress> {
-    const out: Record<string, AnswerAddress> = {};
-    for (const item of this.answers) {
-      out[item.input] = item.answer;
-    }
+  get answerByInput(): Map<string, AnswerAddress> {
+    const out = new Map<string, AnswerAddress>();
+    for (const item of this.answers) out.set(item.input, item.answer);
     return out;
   }
 
   replyOwed(thread: string): (AnswerAddress & { readonly kind: "reply" }) | null {
     const names = this.durable.thread.threadByName;
     for (const item of this.answers) {
-      if (item.answer.kind === "reply" && names[item.answer.parent] === thread) {
+      if (item.answer.kind === "reply" && names.get(item.answer.parent) === thread) {
         return item.answer;
       }
     }
@@ -1205,7 +1176,9 @@ export const workState = (
     durable,
     moment,
     turn,
-    source !== null && present.session_alive === true ? lined(durable.threads) : {},
+    source !== null && present.session_alive === true
+      ? lined(durable.threads)
+      : new Map(),
   );
   const workflows =
     source !== null
@@ -1217,12 +1190,10 @@ export const workState = (
       : activity.workflows;
 
   const stood = new Map<string, OwnTaskRecord>();
-  for (const task of activity.own_tasks) {
-    stood.set(task.id, task);
-  }
+  for (const task of activity.own_tasks) stood.set(task.id, task);
   const ownTasks: Array<OwnTaskRecord> = durable.log.ownTasks.map((task) => ({
     ...(stood.get(task.id) ?? { ...task, leading: null }),
-    steps: durable.steps[task.id] ?? [],
+    steps: durable.steps.get(task.id) ?? [],
     ...(source !== null
       ? { thread: durable.thread.subjectThread(task.source.subject) }
       : {}),
@@ -1260,12 +1231,8 @@ export interface WorkLists {
 const rowSubject = (record: WorkRecord): Readonly<Record<string, unknown>> => {
   const source = record.source;
   if (isTask(record)) return source.subject ?? { kind: "page" };
-  if (source.kind === "message") {
-    return { kind: "thread", id: record.thread };
-  }
-  if (source.kind === "widget") {
-    return { kind: "widget", id: source.id };
-  }
+  if (source.kind === "message") return { kind: "thread", id: record.thread };
+  if (source.kind === "widget") return { kind: "widget", id: source.id };
   return { kind: "page" };
 };
 
@@ -1311,8 +1278,8 @@ export const rowList = (record: WorkRecord): "done" | "questions" | "tasks" | nu
 
 const questionRows = (
   records: ReadonlyArray<WorkRecord>,
-  threads: Readonly<Record<string, FoldedThread>>,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
+  threads: ReadonlyMap<string, FoldedThread>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Array<WorkListRow> => {
   const users = records
     .filter((record) => rowList(record) === "questions")
@@ -1342,22 +1309,20 @@ const questionRows = (
   );
   const asks = new Map<string, MutableWorkListRow>();
   for (const row of rows) {
-    if (row.kind === "question" && row.thread === null) {
-      asks.set(row.id, row);
-    }
+    if (row.kind === "question" && row.thread === null) asks.set(row.id, row);
   }
 
-  const subsetThreads: Record<string, FoldedThread> = {};
+  const subsetThreads = new Map<string, FoldedThread>();
   for (const key of inThread.keys()) {
-    const t = threads[key];
-    if (t !== undefined) subsetThreads[key] = t;
+    const t = threads.get(key);
+    if (t !== undefined) subsetThreads.set(key, t);
   }
   const topics = threadTopics(subsetThreads, pageQuestions, within);
 
   const removed = new Set<MutableWorkListRow>();
   for (const [identity, row] of inThread) {
     let joined: MutableWorkListRow | undefined;
-    for (const record of topics[identity] ?? []) {
+    for (const record of topics.get(identity) ?? []) {
       const target = asks.get(record.id);
       if (target !== undefined) {
         joined = target;
@@ -1375,8 +1340,8 @@ const questionRows = (
 export const workLists = (
   workflows: ReadonlyArray<Readonly<{ readonly task: string | null }>>,
   records: ReadonlyArray<WorkRecord>,
-  threads: Readonly<Record<string, FoldedThread>>,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
+  threads: ReadonlyMap<string, FoldedThread>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
 ): WorkLists => {
   const questions = questionRows(records, threads, within);
   const agents = records.filter((record) => rowList(record) === "tasks");
@@ -1401,9 +1366,7 @@ export const workLists = (
     makeRecordRow(owing.get(id)!, "agent"),
   );
   for (const record of agents) {
-    if (record.source.kind === "task") {
-      tasks.push(makeRecordRow(record, "agent"));
-    }
+    if (record.source.kind === "task") tasks.push(makeRecordRow(record, "agent"));
   }
 
   const endedRecords = records
@@ -1420,9 +1383,7 @@ export const workLists = (
     })
     .sort((a, b) => {
       if (a.hasTime !== b.hasTime) return a.hasTime ? -1 : 1;
-      if (a.hasTime && a.micros !== b.micros) {
-        return a.micros > b.micros ? -1 : 1;
-      }
+      if (a.hasTime && a.micros !== b.micros) return a.micros > b.micros ? -1 : 1;
       return a.index - b.index;
     });
 
@@ -1443,6 +1404,7 @@ export const unreadOpenThreads = <
     readonly unread?:
       | ReadonlyArray<unknown>
       | Readonly<Record<string, unknown>>
+      | ReadonlyMap<string, unknown>
       | null;
   }>,
 >(
@@ -1455,7 +1417,9 @@ export const unreadOpenThreads = <
       thread.unread !== null &&
       (Array.isArray(thread.unread)
         ? thread.unread.length > 0
-        : Object.keys(thread.unread).length > 0),
+        : thread.unread instanceof Map
+          ? thread.unread.size > 0
+          : Object.keys(thread.unread).length > 0),
   );
 
 export const threadCounts = (
@@ -1465,6 +1429,7 @@ export const threadCounts = (
       readonly unread?:
         | ReadonlyArray<unknown>
         | Readonly<Record<string, unknown>>
+        | ReadonlyMap<string, unknown>
         | null;
     }>
   >,
@@ -1476,18 +1441,17 @@ export const threadCounts = (
 export const progressEnds = (
   thread: FoldedThread,
   owedSince: number | null,
-  runs: (message: EventRecord) => boolean,
-): Record<string, string | null> => {
+  runs: (message: FoldedMessage) => boolean,
+): Map<string, string | null> => {
   const superseded = progressCompletions(thread);
-  const ends: Record<string, string | null> = {};
+  const ends = new Map<string, string | null>();
   for (const message of spokenMessages(thread)) {
-    if (!message["ephemeral"]) continue;
-    const id = String(message["id"]);
-    const by = superseded[id];
+    if (!message.ephemeral) continue;
+    const by = superseded.get(message.id);
     if (by !== undefined) {
-      ends[id] = by["no_reply"] ? null : String(by["id"]);
+      ends.set(message.id, by.no_reply ? null : by.id);
     } else if ((owedSince === null || owedSince > message.seq) && !runs(message)) {
-      ends[id] = null;
+      ends.set(message.id, null);
     }
   }
   return ends;
@@ -1495,10 +1459,10 @@ export const progressEnds = (
 
 export const goneElement = (
   thread: FoldedThread,
-  held: Readonly<Record<string, unknown>>,
+  held: ReadonlyMap<string, unknown>,
 ): DescribedElement | null => {
   const about = aboutElement(thread);
-  if (about !== null && Object.hasOwn(held, about)) return null;
+  if (about !== null && held.has(about)) return null;
   return threadElement(thread);
 };
 
@@ -1507,23 +1471,18 @@ export const viewThreadLeading = (
   threads: ReadonlyArray<
     Readonly<{ readonly id: string; readonly resolved?: unknown }>
   >,
-  rawThreads: Readonly<Record<string, FoldedThread>>,
+  rawThreads: ReadonlyMap<string, FoldedThread>,
   workflows: ReadonlyArray<
     Readonly<{
       readonly subject: Readonly<{ readonly kind: string }>;
       readonly task?: string | null;
     }>
   >,
-): Record<string, string | null> => {
+): Map<string, string | null> => {
   const openRecords = new Map<string, Array<WorkRecord>>();
   for (const record of records) {
     if (record.thread !== null && isOpen(record)) {
-      let list = openRecords.get(record.thread);
-      if (list === undefined) {
-        list = [];
-        openRecords.set(record.thread, list);
-      }
-      list.push(record);
+      getOrInsert(openRecords, record.thread, () => []).push(record);
     }
   }
   const widgetUpdates = new Set<string>();
@@ -1537,15 +1496,15 @@ export const viewThreadLeading = (
     }
   }
 
-  const result: Record<string, string | null> = {};
+  const result = new Map<string, string | null>();
   for (const thread of threads) {
     if (thread.resolved) {
-      result[thread.id] = null;
+      result.set(thread.id, null);
       continue;
     }
-    const raw = rawThreads[thread.id];
+    const raw = rawThreads.get(thread.id);
     if (raw === undefined) {
-      result[thread.id] = null;
+      result.set(thread.id, null);
       continue;
     }
     const waitingTurns = updatesToAnswer(raw);
@@ -1563,7 +1522,7 @@ export const viewThreadLeading = (
         ),
     );
     const speaks = leading(candidates);
-    result[thread.id] = speaks !== null ? speaks.id : null;
+    result.set(thread.id, speaks !== null ? speaks.id : null);
   }
   return result;
 };

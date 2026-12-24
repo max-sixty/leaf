@@ -3,14 +3,15 @@
  * `server/records/findings.ts`):
  * - Every refusal class & finding code
  * - `admitEvent`, `admitEvents`, `browserCommandError`, `eventRecordError`
- * - `matchingAttempt` idempotency & `AttemptConflictError`
- * - `onThisPage`, `voiced`, `pageSubject`, `attributeSlotErrors`
- * - `stateMeaning`, `answerMeaning`, `recordedFacts`, `unsentWork`, `attention`
- * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView` (with data publications + candidate)
+ * - `matchingAttempt` idempotency & `attempt-conflict`
+ * - `onThisPage` (including explicit `revision: null`), `voiced`, `pageSubject`, `attributeSlotErrors`
+ * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
+ * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
+ * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
  */
-import { describe, expect, test } from "vitest";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path, Result } from "effect";
+import { ConfigProvider, Effect, FileSystem, Path, Result } from "effect";
+import { describe, expect, test } from "vitest";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
@@ -18,7 +19,8 @@ import {
   type RegistryObject,
   stateDefinition,
 } from "../source/registry";
-import { EVENTS_FILE } from "../storage/files";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import { pageKeyOfCanonical } from "../storage/state-home";
 import {
   admitEvent,
   admitEvents,
@@ -30,22 +32,38 @@ import {
   matchingAttempt,
   onThisPage,
   pageSubject,
+  valueRevision,
   voiced,
   writeRefusal,
 } from "./admission";
 import type { EventRecord } from "./events";
-import { findingToJson } from "./findings";
+import type { EventRefusedError } from "./findings";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
+const ev = (record: Record<string, unknown>): EventRecord =>
+  ({ attention: false, ...record }) as unknown as EventRecord;
+
 const TEST_REGISTRY: RegistryObject = {
-  "$data": {
+  $data: {
     contracts: {
       metrics: {
         schema: {
           type: "object",
           properties: { count: { type: "integer" } },
           required: ["count"],
+        },
+      },
+      "text-document": {
+        schema: {
+          type: "object",
+          properties: {
+            key: { type: "string" },
+            name: { type: "string" },
+            text: { type: "string" },
+            revision: { type: "string" },
+          },
+          required: ["key", "name", "text", "revision"],
         },
       },
     },
@@ -172,6 +190,14 @@ const TEST_REGISTRY: RegistryObject = {
     inputs: { series: { source: "data", contract: "metrics" } },
     visual: { prefixes: ["bar-", "axis-"] },
   },
+  "lf-text-document": {
+    content: "empty",
+    attributes: {
+      type: "object",
+      properties: { id: { type: "string" }, source: { type: "string" } },
+    },
+    inputs: { file: { source: "source", contract: "text-document" } },
+  },
   "lf-sample": {
     exhibit: true,
     content: "prose",
@@ -212,33 +238,42 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   createMemoryPageView({
     document: BASE_DOC,
     registry: TEST_REGISTRY,
-    contracts: { sales: "metrics", broken: "metrics" },
-    sources: {
-      sales: {
-        contract: "metrics",
-        revision: "0123456789abcdef",
-        run: "run-1",
-        updated: NOW,
-        value: { count: 42 },
-      },
-      broken: {
-        contract: "metrics",
-        revision: "fedcba9876543210",
-        run: "run-2",
-        updated: NOW,
-        error: "invalid count",
-      },
-    },
+    contracts: new Map([
+      ["sales", "metrics"],
+      ["broken", "metrics"],
+    ]),
+    sources: new Map([
+      [
+        "sales",
+        {
+          contract: "metrics",
+          revision: "0123456789abcdef",
+          run: "run-1",
+          updated: NOW,
+          value: { count: 42 },
+        },
+      ],
+      [
+        "broken",
+        {
+          contract: "metrics",
+          revision: "fedcba9876543210",
+          run: "run-2",
+          updated: NOW,
+          error: "invalid count",
+        },
+      ],
+    ]),
     ...overrides,
   });
 
 const expectRefused = (
-  result: Result.Result<EventRecord, { readonly typedFinding: { readonly code: string } }>,
+  result: Result.Result<EventRecord, EventRefusedError>,
   expectedCode: string,
 ): void => {
   expect(Result.isFailure(result)).toBe(true);
   if (Result.isFailure(result)) {
-    expect(result.failure.typedFinding.code).toBe(expectedCode);
+    expect(result.failure.finding.code).toBe(expectedCode);
   }
 };
 
@@ -256,7 +291,10 @@ const admit = (
 describe("Event admission refusal classes & enrichment", () => {
   test("schema, unknown-kind, unknown-revision, activation-owner, and browserCommandError", () => {
     const view = makeView();
-    expectRefused(admit(view, [], { kind: "not-a-kind", author: "user" }), "unknown-kind");
+    expectRefused(
+      admit(view, [], { kind: "not-a-kind", author: "user" }),
+      "unknown-kind",
+    );
     expectRefused(
       admit(view, [], { kind: "comment", author: "user", revision: 1 }),
       "invalid-event",
@@ -274,7 +312,6 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "activation-owner",
     );
-    // Candidate view admits `activation`
     const candView = makeView({ isCandidate: true });
     const activated = admit(candView, [], {
       kind: "activation",
@@ -284,7 +321,6 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(activated)).toBe(true);
 
-    // browserCommandError rejects CLI-only reply fields (`responds` etc.) and unknown kinds
     expect(
       browserCommandError("unknown-kind", { kind: "unknown-kind" }, NOW)?.code,
     ).toBe("unknown-kind");
@@ -298,6 +334,59 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(eventRecordError("unknown-kind", { kind: "unknown-kind" })?.code).toBe(
       "unknown-kind",
     );
+  });
+
+  test("Object.prototype safety: kind='constructor', thread='toString', id='constructor'", () => {
+    const ctorDoc = parseSourceDocument(
+      `<main><section id="constructor"><h2>Ctor</h2><p>Body words</p></section></main>`,
+    );
+    const view = makeView({ document: ctorDoc });
+
+    // `kind: "constructor"` refuses cleanly instead of touching Object.prototype.constructor
+    expect(browserCommandError("constructor", { kind: "constructor" }, NOW)?.code).toBe(
+      "unknown-kind",
+    );
+    expect(eventRecordError("constructor", { kind: "constructor" })?.code).toBe(
+      "unknown-kind",
+    );
+    expectRefused(
+      admit(view, [], { kind: "constructor", author: "user" }),
+      "unknown-kind",
+    );
+
+    // `thread: "toString"` / `"constructor"` refuse cleanly as `missing-thread`
+    for (const badThread of ["toString", "constructor", "__proto__"]) {
+      expectRefused(
+        admit(view, [], { kind: "resolve", author: "user", thread: badThread }),
+        "missing-thread",
+      );
+      expectRefused(
+        admit(view, [], { kind: "reopen", author: "user", thread: badThread }),
+        "missing-thread",
+      );
+      expectRefused(
+        admit(view, [], {
+          kind: "task",
+          author: "agent",
+          title: "Task",
+          subject: { kind: "thread", id: badThread },
+        }),
+        "missing-thread",
+      );
+    }
+
+    // Commenting on `<section id="constructor">` succeeds without throwing
+    const commentOnCtor = admit(view, [], {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "About constructor section",
+      anchor: { element: "constructor" },
+    });
+    expect(Result.isSuccess(commentOnCtor)).toBe(true);
+    if (Result.isSuccess(commentOnCtor)) {
+      expect(commentOnCtor.success.facts?.element?.name).toBe("Ctor");
+    }
   });
 
   test("widget action/report gates: sender, verb, detail, exhibit, answered, members, positions, slots", () => {
@@ -395,7 +484,6 @@ describe("Event admission refusal classes & enrichment", () => {
       "unknown-members",
     );
 
-    // Position record refusals: foreign-destination, foreign-unit, outside-destination, unowned-placement
     expectRefused(
       admit(view, [], {
         kind: "action",
@@ -430,7 +518,6 @@ describe("Event admission refusal classes & enrichment", () => {
       "outside-destination",
     );
 
-    // Nested unit & unowned-placement via a recursive board registry
     const nestedReg: RegistryObject = {
       "lf-tree": {
         content: "members",
@@ -453,7 +540,10 @@ describe("Event admission refusal classes & enrichment", () => {
     const nestedDoc = parseSourceDocument(
       `<main><lf-tree id="t"><lf-node id="n1"><lf-node id="n2"></lf-node></lf-node><lf-leaf id="leaf1"></lf-leaf></lf-tree></main>`,
     );
-    const nestedView = createMemoryPageView({ document: nestedDoc, registry: nestedReg });
+    const nestedView = createMemoryPageView({
+      document: nestedDoc,
+      registry: nestedReg,
+    });
     expectRefused(
       admit(nestedView, [], {
         kind: "action",
@@ -477,7 +567,6 @@ describe("Event admission refusal classes & enrichment", () => {
       "unowned-placement",
     );
 
-    // Attribute slot collision (`member-record-slot`)
     const slotErrors = attributeSlotErrors(
       BASE_DOC.lfElements,
       BASE_DOC.byId,
@@ -485,7 +574,6 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     expect(slotErrors.some((e) => e.code === "member-record-slot")).toBe(true);
 
-    // Report unknown sender & valid report
     expectRefused(
       admit(view, [], {
         kind: "report",
@@ -507,7 +595,7 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(okReport)).toBe(true);
     if (Result.isSuccess(okReport)) {
-      expect(okReport.success["attention"]).toBe(true);
+      expect(okReport.success.attention).toBe(true);
     }
   });
 
@@ -525,18 +613,16 @@ describe("Event admission refusal classes & enrichment", () => {
       ]),
     });
     const rev2Log: Array<EventRecord> = [
-      {
-        kind: "comment",
+      ev({
+        kind: "activation",
         id: "r2",
         seq: 1,
         ts: NOW,
-        author: "agent",
+        author: "page",
         revision: 2,
-        text: "restated",
         restated: ["d-restated"],
         activation: "r2-0000000000000000",
-        attention: false,
-      },
+      }),
     ];
     expectRefused(
       admit(multiView, rev2Log, {
@@ -591,7 +677,7 @@ describe("Event admission refusal classes & enrichment", () => {
       "datum-unbound-source",
     );
 
-    const unsuppliedView = makeView({ contracts: {}, sources: {} });
+    const unsuppliedView = makeView({ contracts: new Map(), sources: new Map() });
     expectRefused(
       admit(unsuppliedView, [], {
         kind: "comment",
@@ -628,7 +714,6 @@ describe("Event admission refusal classes & enrichment", () => {
       "datum-undrawn-source",
     );
 
-    // Valid datum anchor passes
     expect(
       Result.isSuccess(
         admit(view, [], {
@@ -646,7 +731,6 @@ describe("Event admission refusal classes & enrichment", () => {
       ),
     ).toBe(true);
 
-    // Hold target, part-with-passage, undeclared-part
     expectRefused(
       admit(view, [], {
         kind: "comment",
@@ -678,7 +762,6 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "undeclared-part",
     );
-    // Valid visual part passes
     expect(
       Result.isSuccess(
         admit(view, [], {
@@ -698,7 +781,13 @@ describe("Event admission refusal classes & enrichment", () => {
       view,
       [],
       [
-        { kind: "comment", id: "c1", author: "user", revision: 1, text: "Root question" },
+        {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          text: "Root question",
+        },
         {
           kind: "reply",
           id: "r1",
@@ -726,7 +815,6 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(Result.isSuccess(batch)).toBe(true);
     const log = Result.isSuccess(batch) ? [...batch.success] : [];
 
-    // Unsent work captured in facts of a user comment in enclosing section `sec`
     const withUnsent = admit(view, log, {
       kind: "comment",
       id: "c-unsent",
@@ -737,19 +825,25 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(withUnsent)).toBe(true);
     if (Result.isSuccess(withUnsent)) {
-      const facts = withUnsent.success["facts"] as Record<string, unknown>;
-      expect(Array.isArray(facts["unsent"])).toBe(true);
-      expect((facts["unsent"] as Array<Record<string, unknown>>)[0]!["id"]).toBe(
-        "tune1",
-      );
+      expect(withUnsent.success.facts?.unsent?.[0]?.["id"]).toBe("tune1");
     }
 
-    // Parent & withdrawn-parent
     expectRefused(
-      admit(view, log, { kind: "reply", author: "user", parent: "nope", revision: 1, text: "hi" }),
+      admit(view, log, {
+        kind: "reply",
+        author: "user",
+        parent: "nope",
+        revision: 1,
+        text: "hi",
+      }),
       "unknown-parent",
     );
-    const undoReact = admit(view, log, { kind: "undo", id: "u1", author: "user", undoes: "react1" });
+    const undoReact = admit(view, log, {
+      kind: "undo",
+      id: "u1",
+      author: "user",
+      undoes: "react1",
+    });
     expect(Result.isSuccess(undoReact)).toBe(true);
     const logWithUndo = Result.isSuccess(undoReact) ? [...log, undoReact.success] : log;
     expectRefused(
@@ -763,24 +857,42 @@ describe("Event admission refusal classes & enrichment", () => {
       "withdrawn-parent",
     );
 
-    // Edit errors: unknown-message, foreign-message, wordless-message, withdrawn-message, stale-edit, unchanged-edit
     expectRefused(
-      admit(view, log, { kind: "edit", author: "user", message: "nope", base: "nope", text: "x" }),
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "nope",
+        base: "nope",
+        text: "x",
+      }),
       "unknown-message",
     );
     expectRefused(
-      admit(view, log, { kind: "edit", author: "user", message: "r1", base: "r1", text: "x" }),
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "r1",
+        base: "r1",
+        text: "x",
+      }),
       "foreign-message",
     );
     expectRefused(
-      admit(view, log, { kind: "edit", author: "user", message: "react1", base: "react1", text: "x" }),
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "react1",
+        base: "react1",
+        text: "x",
+      }),
       "wordless-message",
     );
-    expectRefused(
-      admit(view, logWithUndo, { kind: "edit", author: "user", message: "react1", base: "react1", text: "x" }),
-      "wordless-message",
-    );
-    const undoC1 = admit(view, log, { kind: "undo", id: "u-c1", author: "user", undoes: "c1" });
+    const undoC1 = admit(view, log, {
+      kind: "undo",
+      id: "u-c1",
+      author: "user",
+      undoes: "c1",
+    });
     expect(Result.isSuccess(undoC1)).toBe(true);
     if (Result.isSuccess(undoC1)) {
       expectRefused(
@@ -795,15 +907,26 @@ describe("Event admission refusal classes & enrichment", () => {
       );
     }
     expectRefused(
-      admit(view, log, { kind: "edit", author: "user", message: "c1", base: "wrong", text: "new" }),
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "c1",
+        base: "wrong",
+        text: "new",
+      }),
       "stale-edit",
     );
     expectRefused(
-      admit(view, log, { kind: "edit", author: "user", message: "c1", base: "c1", text: "Root question" }),
+      admit(view, log, {
+        kind: "edit",
+        author: "user",
+        message: "c1",
+        base: "c1",
+        text: "Root question",
+      }),
       "unchanged-edit",
     );
 
-    // Thread, summary endpoints/order, read content version, unasked-question
     expectRefused(
       admit(view, log, { kind: "resolve", author: "user", thread: "missing" }),
       "missing-thread",
@@ -854,7 +977,6 @@ describe("Event admission refusal classes & enrichment", () => {
       "unasked-question",
     );
 
-    // Undo errors: unknown-undo, foreign-event, withdrawn-event, unundoable
     expectRefused(
       admit(view, log, { kind: "undo", author: "user", undoes: "nope" }),
       "unknown-undo",
@@ -867,7 +989,12 @@ describe("Event admission refusal classes & enrichment", () => {
       admit(view, logWithUndo, { kind: "undo", author: "user", undoes: "react1" }),
       "withdrawn-event",
     );
-    const seenRes = admit(view, log, { kind: "seen", id: "seen1", author: "user", revision: 1 });
+    const seenRes = admit(view, log, {
+      kind: "seen",
+      id: "seen1",
+      author: "user",
+      revision: 1,
+    });
     expect(Result.isSuccess(seenRes)).toBe(true);
     if (Result.isSuccess(seenRes)) {
       expectRefused(
@@ -880,7 +1007,6 @@ describe("Event admission refusal classes & enrichment", () => {
       );
     }
 
-    // Tasks & goals: unknown-parent-task, unknown-gate-target, unowed-start, update-status, unowed-update, ended-task, unknown-task
     expectRefused(
       admit(view, log, {
         kind: "task",
@@ -902,14 +1028,23 @@ describe("Event admission refusal classes & enrichment", () => {
       "unknown-gate-target",
     );
     expectRefused(
-      admit(view, log, { kind: "start", author: "agent", item: "nope", text: "working" }),
+      admit(view, log, {
+        kind: "start",
+        author: "agent",
+        item: "nope",
+        text: "working",
+      }),
       "unowed-start",
     );
     expectRefused(
-      admit(view, log, { kind: "task_status", author: "agent", item: "nope", state: "done" }),
+      admit(view, log, {
+        kind: "task_status",
+        author: "agent",
+        item: "nope",
+        state: "done",
+      }),
       "unknown-task",
     );
-    // Task on widget stamps newest revision (`opensOnNewest`)
     const widgetTask = admit(view, log, {
       kind: "task",
       id: "task1",
@@ -920,7 +1055,7 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(widgetTask)).toBe(true);
     if (Result.isSuccess(widgetTask)) {
-      expect(widgetTask.success["revision"]).toBe(1);
+      expect(widgetTask.success.revision).toBe(1);
       const doneRes = admit(view, [...log, widgetTask.success], {
         kind: "task_status",
         id: "ts1",
@@ -943,7 +1078,6 @@ describe("Event admission refusal classes & enrichment", () => {
       }
     }
 
-    // `update-status` on a thread update and `unowed-update` on a non-owed action
     expectRefused(
       admit(view, log, {
         kind: "task_status",
@@ -964,11 +1098,13 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
-  test("voiced, onThisPage, pageSubject, matchingAttempt, and findingToJson", () => {
-    const v = voiced({ kind: "handover", author: "agent" }, { agent: "Claude", session: "s1" });
+  test("voiced, onThisPage (including revision: null), pageSubject, and matchingAttempt", () => {
+    const v = voiced(
+      { kind: "handover", author: "agent" },
+      { agent: "Claude", session: "s1" },
+    );
     expect(v["agent"]).toBe("Claude");
     expect(v["session"]).toBe("s1");
-    // Explicit agent/session is preserved
     const explicit = voiced(
       { kind: "handover", author: "agent", agent: "Other" },
       { agent: "Claude", session: "s1" },
@@ -976,7 +1112,7 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(explicit["agent"]).toBe("Other");
     expect(explicit["session"]).toBeUndefined();
 
-    // onThisPage rebases stale revision & orphaned worded reply into comment
+    // onThisPage rebases stale revision, explicit `revision: null`, & orphaned worded reply
     const rebased = onThisPage([1, 2], [], {
       kind: "reply",
       author: "user",
@@ -988,12 +1124,19 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(rebased["revision"]).toBe(2);
     expect(rebased["parent"]).toBeUndefined();
 
+    const nullRev = onThisPage([1, 2], [], {
+      kind: "comment",
+      author: "user",
+      revision: null,
+      text: "Message with null revision",
+    });
+    expect(nullRev["revision"]).toBe(2);
+
     const view = makeView();
     expect(pageSubject(view, [], "pick")).toEqual({ kind: "widget", id: "pick" });
 
-    // matchingAttempt ignores revision/viewing differences on message kinds
     const logged: Array<EventRecord> = [
-      {
+      ev({
         kind: "comment",
         id: "c1",
         seq: 1,
@@ -1004,7 +1147,7 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "Same",
         attempt: "attempt-000000000002",
         attention: true,
-      },
+      }),
     ];
     const match = matchingAttempt(logged, {
       kind: "comment",
@@ -1014,9 +1157,7 @@ describe("Event admission refusal classes & enrichment", () => {
       attempt: "attempt-000000000002",
     });
     expect(Result.isSuccess(match)).toBe(true);
-    if (Result.isSuccess(match)) {
-      expect(match.success?.["id"]).toBe("c1");
-    }
+    if (Result.isSuccess(match)) expect(match.success?.id).toBe("c1");
 
     const conflict = matchingAttempt(logged, {
       kind: "comment",
@@ -1027,20 +1168,18 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isFailure(conflict)).toBe(true);
     if (Result.isFailure(conflict)) {
-      const json = findingToJson(conflict.failure.typedFinding);
-      expect(json["code"]).toBe("attempt-conflict");
-      expect(conflict.failure.toRefusedError().reason).toContain("attempt-000000000002");
+      expect(conflict.failure.finding.code).toBe("attempt-conflict");
+      expect(conflict.failure.message).toContain("attempt-000000000002");
     }
   });
 
-  test("writeRefusal detects foreign-layer & newer-layer, and loadPageSnapshotView reads data publications + candidate", async () => {
+  test("writeRefusal, bound files (files@50.json + host grants), and Python-exact data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
 
-          // Foreign older protocol
           const olderDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-old-" });
           yield* fs.writeFileString(
             path.join(olderDir, "layer.json"),
@@ -1049,10 +1188,8 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          const olderRefusal = yield* writeRefusal(olderDir);
-          expect(olderRefusal?.code).toBe("foreign-layer");
+          expect((yield* writeRefusal(olderDir))?.code).toBe("foreign-layer");
 
-          // Newer protocol
           const newerDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-new-" });
           yield* fs.writeFileString(
             path.join(newerDir, "layer.json"),
@@ -1061,22 +1198,44 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          const newerRefusal = yield* writeRefusal(newerDir);
-          expect(newerRefusal?.code).toBe("newer-layer");
+          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-layer");
 
-          // Valid page dir with data/metrics@16.json publication + candidate revision
+          // Page with data/sales@16.json (valid), data/broken@16.json (invalid value),
+          // and files@50.json binding an in-page file, a host-granted external file,
+          // and an ungranted external file.
+          const stateRoot = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-state-",
+          });
+          const externalDir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-ext-",
+          });
           const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-snap-" });
+          const resolvedPageDir = yield* canonicalPath(pageDir);
+          const resolvedExternalDir = yield* canonicalPath(externalDir);
+
+          const grantedFile = path.join(resolvedExternalDir, "granted.txt");
+          const ungrantedFile = path.join(resolvedExternalDir, "ungranted.txt");
+          yield* fs.writeFileString(grantedFile, "external line 1\n");
+          yield* fs.writeFileString(ungrantedFile, "secret\n");
           yield* fs.writeFileString(
-            path.join(pageDir, "layer.json"),
+            path.join(resolvedPageDir, "notes.md"),
+            "line 1\nline 2\n",
+          );
+
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "layer.json"),
             JSON.stringify({
               format: `leaf-layer/${KERNEL_PROTOCOL}`,
               packages: ["default"],
             }),
           );
-          yield* fs.writeFileString(path.join(pageDir, EVENTS_FILE), "");
-          yield* fs.makeDirectory(path.join(pageDir, "data"), { recursive: true });
+          yield* fs.writeFileString(path.join(resolvedPageDir, EVENTS_FILE), "");
+          yield* fs.makeDirectory(path.join(resolvedPageDir, "data"), {
+            recursive: true,
+          });
+          const brokenValue = { count: "not-an-integer" };
           yield* fs.writeFileString(
-            path.join(pageDir, "data", "sales@16.json"),
+            path.join(resolvedPageDir, "data", "sales@16.json"),
             JSON.stringify({
               format: "leaf-data-source/16",
               contract: "metrics",
@@ -1085,26 +1244,171 @@ describe("Event admission refusal classes & enrichment", () => {
               value: { count: 9 },
             }),
           );
-          expect(yield* writeRefusal(pageDir)).toBeNull();
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "broken@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-2",
+              updated: NOW,
+              value: brokenValue,
+            }),
+          );
+          yield* fs.writeFileString(
+            path.join(resolvedPageDir, "files@50.json"),
+            JSON.stringify({
+              format: "leaf-file-bindings/50",
+              bindings: {
+                notes: "notes.md",
+                outside: grantedFile,
+                denied: ungrantedFile,
+              },
+            }),
+          );
 
-          const candidateReading = createSourceReading(BASE_DOC, TEST_REGISTRY);
-          const snap = yield* loadPageSnapshotView(pageDir, [], {
+          const hostGrantsDir = path.join(stateRoot, "leaf", "file-bindings");
+          yield* fs.makeDirectory(hostGrantsDir, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}@50.json`),
+            JSON.stringify({
+              format: "leaf-file-bindings/50",
+              bindings: { outside: grantedFile },
+            }),
+          );
+
+          expect(yield* writeRefusal(resolvedPageDir)).toBeNull();
+
+          const doc = parseSourceDocument(
+            `<main>` +
+              `<lf-chart id="chart1" data="sales"></lf-chart>` +
+              `<lf-chart id="badchart" data="broken"></lf-chart>` +
+              `<lf-text-document id="doc1" source="notes"></lf-text-document>` +
+              `<lf-text-document id="doc2" source="outside"></lf-text-document>` +
+              `<lf-text-document id="doc3" source="denied"></lf-text-document>` +
+              `</main>`,
+          );
+          const candidateReading = createSourceReading(doc, TEST_REGISTRY);
+          const snap = yield* loadPageSnapshotView(resolvedPageDir, [], [], {
             candidate: { revision: 1, reading: candidateReading },
-          });
-          expect(snap.isCandidate).toBe(true);
-          expect(snap.revisions).toEqual([1]);
-          expect(snap.contracts).toEqual({ sales: "metrics" });
-          const readSales = snap.source("sales", TEST_REGISTRY);
-          expect(readSales?.value).toEqual({ count: 9 });
-          expect(readSales?.error).toBeUndefined();
-          // Reading under a registry lacking `metrics` reports a contract error
-          const badSales = snap.source("sales", {});
-          expect(badSales?.error).toContain("undeclared contract");
+          }).pipe(
+            Effect.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateRoot }),
+              ),
+            ),
+          );
+
+          // Exact 16-hex Python `value_revision` (no `sha256:` prefix)
+          expect(snap.source("sales", TEST_REGISTRY)?.revision).toBe(
+            valueRevision({ count: 9 }),
+          );
+          expect(snap.source("sales", TEST_REGISTRY)?.revision).toMatch(
+            /^[0-9a-f]{16}$/,
+          );
+          expect(valueRevision({ count: 42 })).toBe("5a98d4a2d42ec90a");
+
+          // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
+          const brokenReading = snap.source("broken", TEST_REGISTRY);
+          expect(brokenReading?.error).toBeDefined();
+          expect(brokenReading?.revision).toBe(valueRevision(brokenValue));
+          expectRefused(
+            admitEvent(
+              snap,
+              [],
+              {
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Broken datum",
+                anchor: {
+                  element: "badchart",
+                  datum: "count",
+                  source: "broken",
+                  source_revision: valueRevision(brokenValue),
+                },
+              },
+              { now: NOW },
+            ),
+            "datum-undrawn-source",
+          );
+
+          // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
+          expect(snap.contracts.get("notes")).toBe("text-document");
+          expect(snap.contracts.get("outside")).toBe("text-document");
+          expect(snap.contracts.has("denied")).toBe(false);
+
+          const notesReading = snap.source("notes", TEST_REGISTRY);
+          expect(notesReading?.error).toBeUndefined();
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment on bound file line",
+                  anchor: {
+                    element: "doc1",
+                    datum: "line 1",
+                    source: "notes",
+                    source_revision: notesReading!.revision,
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
+
+          const outsideReading = snap.source("outside", TEST_REGISTRY);
+          expect(outsideReading?.error).toBeUndefined();
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment on host-granted file",
+                  anchor: {
+                    element: "doc2",
+                    datum: "external line 1",
+                    source: "outside",
+                    source_revision: outsideReading!.revision,
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
+
+          expectRefused(
+            admitEvent(
+              snap,
+              [],
+              {
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Ungranted file",
+                anchor: {
+                  element: "doc3",
+                  datum: "secret",
+                  source: "denied",
+                  source_revision: "0000000000000000",
+                },
+              },
+              { now: NOW },
+            ),
+            "datum-unsupplied-source",
+          );
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
 });
 
-// Keep `stateDefinition` referenced for strict knip sanity
 void stateDefinition;

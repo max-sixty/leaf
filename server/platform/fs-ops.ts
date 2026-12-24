@@ -101,52 +101,14 @@ const fdSystemError = (
     cause,
   });
 
-/**
- * Read the entire file behind an open descriptor from position 0 without
- * advancing its seek offset.
- */
-export const readFdAll = Effect.fn("fsOps.readFdAll")(function* (
+/** Read a freshly opened, locked descriptor from its start. */
+export const readFdAll = (
   fd: number,
-): Effect.fn.Return<Uint8Array, PlatformError.PlatformError> {
-  return yield* Effect.try({
-    try: () => {
-      const size = fs.fstatSync(fd).size;
-      if (size === 0) return new Uint8Array(0);
-      const chunks: Array<Uint8Array> = [];
-      let total = 0;
-      let pos = 0;
-      const initial = new Uint8Array(size);
-      while (pos < size) {
-        const n = fs.readSync(fd, initial, pos, size - pos, pos);
-        if (n === 0) break;
-        pos += n;
-      }
-      if (pos < size) {
-        return initial.subarray(0, pos);
-      }
-      chunks.push(initial);
-      total = pos;
-      // Handle rare growth beyond initial stat size while reading.
-      const extra = new Uint8Array(8192);
-      while (true) {
-        const n = fs.readSync(fd, extra, 0, extra.byteLength, pos);
-        if (n === 0) break;
-        chunks.push(extra.slice(0, n));
-        pos += n;
-        total += n;
-      }
-      if (chunks.length === 1) return chunks[0]!;
-      const merged = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) {
-        merged.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return merged;
-    },
+): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => fs.readFileSync(fd),
     catch: (cause) => fdSystemError("read", fd, cause),
   });
-});
 
 export interface AtomicAppendIo {
   readonly writeSync?: (
@@ -194,38 +156,10 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
         }
         fsyncSync(fd);
       } catch (cause) {
-        try {
-          ftruncateSync(fd, offset);
-        } catch {
-          // Best-effort rollback on failed write/fsync.
-        }
+        ftruncateSync(fd, offset);
         throw cause;
       }
     },
     catch: (cause) => fdSystemError("append", fd, cause),
   });
 });
-
-const NEWLINE_BYTE = new Uint8Array([0x0a]);
-
-/**
- * Append a trailing LF byte at `existing.byteLength` on an already-locked
- * descriptor when `existing` is non-empty and does not end with LF, returning
- * the repaired byte buffer without re-reading the file.
- */
-export const ensureTrailingNewlineFd = Effect.fn("fsOps.ensureTrailingNewlineFd")(
-  function* (
-    fd: number,
-    existing: Uint8Array,
-    io?: AtomicAppendIo,
-  ): Effect.fn.Return<Uint8Array, PlatformError.PlatformError> {
-    if (existing.byteLength === 0 || existing[existing.byteLength - 1] === 0x0a) {
-      return existing;
-    }
-    yield* appendFdAtomic(fd, NEWLINE_BYTE, existing.byteLength, io);
-    const repaired = new Uint8Array(existing.byteLength + 1);
-    repaired.set(existing, 0);
-    repaired[existing.byteLength] = 0x0a;
-    return repaired;
-  },
-);

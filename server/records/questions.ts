@@ -5,12 +5,17 @@
  *
  * Pure TypeScript functions with zero I/O or global caches.
  */
-import { Predicate } from "effect";
+import { Predicate, type Types } from "effect";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, enclosingOf } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import type { RegistryObject, VerbSpec } from "../source/registry";
-import type { EventRecord } from "./events";
+import {
+  type EventRecord,
+  type FoldedMessage,
+  type ServedAnchor,
+  getOrInsert,
+} from "./events";
 import { ownWords } from "./facts";
 import {
   AuthoredOrders,
@@ -43,39 +48,22 @@ export interface QuestionRecord extends WorkRecord {
     | { readonly kind: "message"; readonly id: string };
 }
 
-interface MutableQuestionRecord {
-  id: string;
-  source:
-    | { readonly kind: "widget"; readonly id: string; readonly tag: string }
-    | { readonly kind: "message"; readonly id: string };
-  thread: string | null;
-  message: string | null;
-  prompt: { readonly text: string | null; readonly target: string | null };
-  answer: Readonly<Record<string, unknown>> | null;
-  end: Readonly<Record<string, unknown>> | null;
-  next_actor: "user" | "agent" | null;
-  state: "waiting" | "running" | "stalled" | "later" | "on_hold" | "ended";
-  reason: string | null;
-  outcome: "done" | "failed" | "dropped" | null;
-  [key: string]: unknown;
-}
+type MutableQuestionRecord = Types.Mutable<QuestionRecord>;
 
-const questionIds = (
-  message: Readonly<Record<string, unknown>>,
-): ReadonlyArray<string> => {
-  const asked = message["question"];
-  if (asked === true) return [`message:${String(message["id"])}`];
-  return Array.isArray(asked) ? (asked as ReadonlyArray<string>) : [];
+const questionIds = (message: EventRecord): ReadonlyArray<string> => {
+  const asked = message.question;
+  if (asked === true) return [`message:${message.id}`];
+  return Array.isArray(asked) ? asked : [];
 };
 
 export const questionsInWords = (
   events: ReadonlyArray<EventRecord>,
-  names: Readonly<Record<string, string>>,
+  names: ReadonlyMap<string, string>,
   thread: string,
 ): Set<string> => {
   const out = new Set<string>();
   for (const event of events) {
-    if (event["question"] && names[String(event["id"])] === thread) {
+    if (event.question !== undefined && names.get(event.id) === thread) {
       for (const q of questionIds(event)) out.add(q);
     }
   }
@@ -84,66 +72,57 @@ export const questionsInWords = (
 
 const settleByWords = (
   record: MutableQuestionRecord,
-  answer: EventRecord | null,
+  answer: FoldedMessage | null,
 ): void => {
   if (answer === null) return;
   Object.assign(record, ended("done"));
   const value: Record<string, unknown> = {};
-  if (Object.hasOwn(answer, "text")) value["text"] = answer["text"];
-  if (Object.hasOwn(answer, "emoji")) value["emoji"] = answer["emoji"];
-  record.answer = {
-    value,
-    event: eventReference(answer),
-  };
+  if (Object.hasOwn(answer, "text")) value["text"] = answer.text;
+  if (Object.hasOwn(answer, "emoji")) value["emoji"] = answer.emoji;
+  record.answer = { value, event: eventReference(answer) };
 };
 
 export const actionAnswers = (
   events: ReadonlyArray<EventRecord>,
   projection: StateProjection,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
   revision: number | null,
-): Record<string, boolean> => {
+): Map<string, boolean> => {
   const widgetOf = new Map<string, string>();
-  const said: Record<string, boolean> = {};
+  const said = new Map<string, boolean>();
   const askedAgain = new Map<string, { floor: number; since: Set<string> }>();
 
   for (const event of events) {
-    const kind = String(event["kind"]);
-    const hasRestated = Array.isArray(event["restated"]);
-    if ((kind === "action" || hasRestated) && revision !== null) {
-      if (Number(event["revision"]) > revision) continue;
+    const hasRestated = event.restated !== undefined;
+    if ((event.kind === "action" || hasRestated) && revision !== null) {
+      if ((event.revision ?? 0) > revision) continue;
     }
-    if (kind === "action") {
-      const id = String(event["id"]);
-      if (!projection.classified.has(id)) continue;
-      const widget = String(event["widget"]);
-      widgetOf.set(id, widget);
-      const entry = askedAgain.get(widget);
+    if (event.kind === "action") {
+      if (!projection.classified.has(event.id)) continue;
+      widgetOf.set(event.id, event.widget);
+      const entry = askedAgain.get(event.widget);
       const floor = entry?.floor ?? 0;
-      const current = floor <= Number(event["revision"]);
-      if (current && entry !== undefined) {
-        entry.since.add(id);
+      const current = floor <= event.revision;
+      if (current && entry !== undefined) entry.since.add(event.id);
+      if (Object.hasOwn(event, "answered") && projection.inForce.has(event.id)) {
+        said.set(event.widget, Boolean(event.answered) && current);
       }
-      if (Object.hasOwn(event, "answered") && Object.hasOwn(projection.inForce, id)) {
-        said[widget] = Boolean(event["answered"]) && current;
-      }
-    } else if (kind === "undo") {
-      const undoes = String(event["undoes"]);
-      const widget = widgetOf.get(undoes);
+    } else if (event.kind === "undo") {
+      const widget = widgetOf.get(event.undoes);
       if (widget === undefined) continue;
       const entry = askedAgain.get(widget);
-      entry?.since.delete(undoes);
+      entry?.since.delete(event.undoes);
       if (Object.hasOwn(event, "answered")) {
-        said[widget] =
-          Boolean(event["answered"]) && (entry === undefined || entry.since.size > 0);
+        said.set(
+          widget,
+          Boolean(event.answered) && (entry === undefined || entry.since.size > 0),
+        );
       }
-    } else if (hasRestated) {
-      const rev = Number(event["revision"]);
-      for (const identity of event["restated"] as ReadonlyArray<string>) {
-        const chain = within[identity] ?? [identity];
-        for (const element of chain) {
-          said[element] = false;
-          askedAgain.set(element, { floor: rev, since: new Set() });
+    } else if (hasRestated && event.revision !== undefined) {
+      for (const identity of event.restated!) {
+        for (const element of within.get(identity) ?? [identity]) {
+          said.set(element, false);
+          askedAgain.set(element, { floor: event.revision, since: new Set() });
         }
       }
     }
@@ -151,16 +130,18 @@ export const actionAnswers = (
   return said;
 };
 
+type LiveAnchor = NonNullable<ServedAnchor>;
+
 const anchorsWithAgent = (
-  threads: Readonly<Record<string, FoldedThread>>,
-): Array<Readonly<Record<string, unknown>>> => {
-  const out: Array<Readonly<Record<string, unknown>>> = [];
-  for (const thread of Object.values(threads)) {
+  threads: ReadonlyMap<string, FoldedThread>,
+): Array<LiveAnchor> => {
+  const out: Array<LiveAnchor> = [];
+  for (const thread of threads.values()) {
     if (
       updatesToAnswer(thread).length > 0 &&
       thread.anchor !== null &&
-      Predicate.isString(thread.anchor["element"]) &&
-      thread.anchor["element"].length > 0
+      Predicate.isString(thread.anchor.element) &&
+      thread.anchor.element.length > 0
     ) {
       out.push(thread.anchor);
     }
@@ -172,44 +153,26 @@ const NARROW_ANCHOR_KEYS = ["quote", "datum", "part", "name"] as const;
 
 const discussedBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
-): ((anchor: Readonly<Record<string, unknown>>) => Array<T>) => {
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+): ((anchor: LiveAnchor) => Array<T>) => {
   const items = new Map<string, Array<T>>();
   const grouped = new Map<string, Array<T>>();
   const enclosed = new Map<string, Array<T>>();
 
   for (const record of records) {
     const sourceId = record.source.id;
-    let itemList = items.get(sourceId);
-    if (itemList === undefined) {
-      itemList = [];
-      items.set(sourceId, itemList);
+    getOrInsert(items, sourceId, () => []).push(record);
+    if (record.prompt.target !== null) {
+      getOrInsert(grouped, record.prompt.target, () => []).push(record);
     }
-    itemList.push(record);
-
-    const target = record.prompt.target;
-    if (target !== null) {
-      let groupList = grouped.get(target);
-      if (groupList === undefined) {
-        groupList = [];
-        grouped.set(target, groupList);
-      }
-      groupList.push(record);
-    }
-
-    for (const around of new Set(within[sourceId] ?? [])) {
-      let encList = enclosed.get(around);
-      if (encList === undefined) {
-        encList = [];
-        enclosed.set(around, encList);
-      }
-      encList.push(record);
+    for (const around of new Set(within.get(sourceId) ?? [])) {
+      getOrInsert(enclosed, around, () => []).push(record);
     }
   }
 
   return (anchor) => {
-    const element = String(anchor["element"]);
-    const chain = within[element] ?? [];
+    const element = String(anchor.element);
+    const chain = within.get(element) ?? [];
     let matched: Array<T> | undefined;
     for (let i = chain.length - 1; i >= 0; i--) {
       const hit = items.get(chain[i]!);
@@ -238,17 +201,19 @@ const discussedBy = <T extends WorkRecord>(
 };
 
 export const threadTopics = <T extends WorkRecord>(
-  threads: Readonly<Record<string, FoldedThread>>,
+  threads: ReadonlyMap<string, FoldedThread>,
   records: ReadonlyArray<T>,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
-): Record<string, Array<T>> => {
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+): Map<string, Array<T>> => {
   const about = discussedBy(records, within);
-  const out: Record<string, Array<T>> = {};
-  for (const [identity, thread] of Object.entries(threads)) {
-    out[identity] =
+  const out = new Map<string, Array<T>>();
+  for (const [identity, thread] of threads) {
+    out.set(
+      identity,
       thread.anchor !== null && Object.hasOwn(thread.anchor, "element")
         ? about(thread.anchor)
-        : [];
+        : [],
+    );
   }
   return out;
 };
@@ -258,15 +223,13 @@ export const answeredInWords = (record: WorkRecord): boolean =>
 
 const markDiscussed = (
   records: ReadonlyArray<MutableQuestionRecord>,
-  anchors: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  within: Readonly<Record<string, ReadonlyArray<string>>>,
+  anchors: ReadonlyArray<LiveAnchor>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
 ): void => {
   const about = discussedBy(records, within);
   for (const anchor of anchors) {
     for (const record of about(anchor)) {
-      if (record.next_actor === "user") {
-        (record as MutableQuestionRecord).next_actor = "agent";
-      }
+      if (record.next_actor === "user") record.next_actor = "agent";
     }
   }
 };
@@ -296,8 +259,8 @@ export const applyTaskGates = (
 const reduceQuestions = (params: {
   readonly sources: QuestionSources;
   readonly projection: StateProjection;
-  readonly byId: Readonly<Record<string, LfElementRecord>>;
-  readonly spoken: Readonly<Record<string, Spoken>>;
+  readonly byId: ReadonlyMap<string, LfElementRecord>;
+  readonly spoken: ReadonlyMap<string, Spoken>;
   readonly registry: RegistryObject;
   readonly dropped: ReadonlySet<string>;
   readonly settledAway: ReadonlySet<string>;
@@ -328,22 +291,14 @@ const reduceQuestions = (params: {
     const exists = !(dropped.has(unit) || shown);
     const localAsks = asks(record, registry);
     const local = exists && localAsks;
-    const isAnswered = answers[unit] ?? false;
+    const isAnswered = answers.get(unit) ?? false;
 
-    const owned = projection.actionsByOwner.get(unit);
     if (!exists && !(settledAway.has(unit) && isAnswered)) continue;
 
-    let hasAnswerMeaning = false;
-    if (owned !== undefined) {
-      for (const held of owned.values()) {
-        const m = held.event["meaning"];
-        if (Predicate.isObject(m) && Object.hasOwn(m, "answer")) {
-          hasAnswerMeaning = true;
-          break;
-        }
-      }
-    }
-    const registered = localAsks || asked.has(unit) || hasAnswerMeaning;
+    const answering = (projection.actionsByOwner.get(unit) ?? []).filter(({ event }) =>
+      Object.hasOwn(event.meaning, "answer"),
+    );
+    const registered = localAsks || asked.has(unit) || answering.length > 0;
     if (!registered) continue;
 
     const entry = registry[record.tag] as RegistryObject;
@@ -362,31 +317,20 @@ const reduceQuestions = (params: {
       isAnswered,
     );
 
-    let latestValueSeq = 0;
-    if (owned !== undefined) {
-      for (const held of owned.values()) {
-        if (held.coordinate[2] === valueVerb && held.event.seq > latestValueSeq) {
-          latestValueSeq = held.event.seq;
-        }
-      }
-    }
-    let provenance: EventRecord | null = null;
-    if (owned !== undefined) {
-      for (const held of owned.values()) {
-        const m = held.event["meaning"];
-        if (
-          held.event.seq >= latestValueSeq &&
-          Predicate.isObject(m) &&
-          Object.hasOwn(m, "answer") &&
-          (provenance === null || held.event.seq > provenance.seq)
-        ) {
-          provenance = held.event;
-        }
-      }
-    }
-    const heldValue = owned?.get(coordinateKey([unit, unit, valueVerb]));
+    const latestValueSeq = Math.max(
+      0,
+      ...(projection.actionsByOwner.get(unit) ?? [])
+        .filter((held) => held.coordinate[2] === valueVerb)
+        .map((held) => held.event.seq),
+    );
+    const provenance =
+      answering
+        .map((held) => held.event)
+        .filter((event) => event.seq >= latestValueSeq)
+        .sort((a, b) => b.seq - a.seq)[0] ?? null;
+    const heldValue = projection.actions.get(coordinateKey([unit, unit, valueVerb]));
     const words = heldValue !== undefined ? ownWords(heldValue.event) : [];
-    const prompt = sources.prompts[unit]!;
+    const prompt = sources.prompts.get(unit)!;
 
     records.push({
       id: `widget:${unit}`,
@@ -411,12 +355,12 @@ const reduceQuestions = (params: {
 const pageQuestionReadings = (params: {
   readonly sources: QuestionSources;
   readonly projection: StateProjection;
-  readonly byId: Readonly<Record<string, LfElementRecord>>;
-  readonly spoken: Readonly<Record<string, Spoken>>;
+  readonly byId: ReadonlyMap<string, LfElementRecord>;
+  readonly spoken: ReadonlyMap<string, Spoken>;
   readonly registry: RegistryObject;
   readonly dropped: ReadonlySet<string>;
-  readonly threads: Readonly<Record<string, FoldedThread>>;
-  readonly within: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly threads: ReadonlyMap<string, FoldedThread>;
+  readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly settledAway?: ReadonlySet<string>;
   readonly revision?: number | null;
   readonly events?: ReadonlyArray<EventRecord>;
@@ -437,7 +381,7 @@ const pageQuestionReadings = (params: {
 };
 
 class ThreadAnswers {
-  readonly messages: ReadonlyArray<EventRecord>;
+  readonly messages: ReadonlyArray<FoldedMessage>;
   readonly position: ReadonlyMap<string, number>;
   readonly said: ReadonlyArray<number>;
   readonly owed: EventRecord | null;
@@ -448,12 +392,8 @@ class ThreadAnswers {
     const said: Array<number> = [];
     for (let i = 0; i < this.messages.length; i++) {
       const m = this.messages[i]!;
-      position.set(String(m["id"]), i);
-      if (
-        m["author"] === "user" &&
-        Boolean(m["text"] || m["emoji"]) &&
-        !m["ephemeral"]
-      ) {
+      position.set(m.id, i);
+      if (m.author === "user" && Boolean(m.text || m.emoji) && !m.ephemeral) {
         said.push(i);
       }
     }
@@ -466,24 +406,17 @@ class ThreadAnswers {
     return this.messages[this.position.get(messageId)!]!.seq;
   }
 
-  firstAnswer(messageId: string): EventRecord | null {
+  firstAnswer(messageId: string): FoldedMessage | null {
     const pos = this.position.get(messageId)!;
-    // bisect_right in `this.said`
-    let lo = 0;
-    let hi = this.said.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (this.said[mid]! <= pos) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo < this.said.length ? this.messages[this.said[lo]!]! : null;
+    const at = this.said.find((index) => index > pos);
+    return at !== undefined ? this.messages[at]! : null;
   }
 }
 
 export const threadQuestionReadings = (
   events: ReadonlyArray<EventRecord>,
   registry: RegistryObject,
-  threads: Readonly<Record<string, FoldedThread>>,
+  threads: ReadonlyMap<string, FoldedThread>,
   reading: ThreadMarkupReading,
 ): Array<QuestionRecord> => {
   const records = reduceQuestions({
@@ -500,19 +433,17 @@ export const threadQuestionReadings = (
 
   for (const record of records) {
     const source = record.source.id;
-    record.thread = reading.threadByWidget[source] ?? null;
-    record.message = reading.structure.messageByWidget[source] ?? null;
+    record.thread = reading.threadByWidget.get(source) ?? null;
+    record.message = reading.structure.messageByWidget.get(source) ?? null;
   }
 
   const first = new Map<string, string>();
-  const newest = new Map<string, readonly [string, EventRecord]>();
-  for (const [identity, thread] of Object.entries(threads)) {
+  const newest = new Map<string, readonly [string, FoldedMessage]>();
+  for (const [identity, thread] of threads) {
     for (const message of thread.msgs) {
-      if (message["question"]) {
+      if (message.question !== undefined) {
         for (const question of questionIds(message)) {
-          if (!first.has(question)) {
-            first.set(question, String(message["text"] ?? ""));
-          }
+          if (!first.has(question)) first.set(question, message.text ?? "");
           newest.set(question, [identity, message]);
         }
       }
@@ -527,7 +458,7 @@ export const threadQuestionReadings = (
         id: question.startsWith("message:") ? question.slice(8) : question,
       },
       thread: identity,
-      message: String(message["id"]),
+      message: message.id,
       prompt: { text: first.get(question) ?? "", target: null },
       answer: null,
       end: null,
@@ -538,20 +469,14 @@ export const threadQuestionReadings = (
   const readings = new Map<string, ThreadAnswers>();
   for (const record of records) {
     const tid = record.thread!;
-    const thread = threads[tid]!;
-    let answers = readings.get(tid);
-    if (answers === undefined) {
-      answers = new ThreadAnswers(thread);
-      readings.set(tid, answers);
-    }
+    const thread = threads.get(tid)!;
+    const answers = getOrInsert(readings, tid, () => new ThreadAnswers(thread));
     const inWords = answeredInWords(record);
     const asked = answers.seq(record.message!);
     let closed: number | null = null;
     for (const closing of thread.closings) {
       const place = Predicate.isNumber(closing.seq) ? closing.seq : Infinity;
-      if (place > asked && (closed === null || place < closed)) {
-        closed = place;
-      }
+      if (place > asked && (closed === null || place < closed)) closed = place;
     }
     if (isOpen(record) && inWords) {
       const answer = answers.firstAnswer(record.message!);
@@ -572,16 +497,18 @@ export const threadQuestionReadings = (
 
 export const settledByMessage = (
   records: ReadonlyArray<WorkRecord>,
-): Record<string, Array<{ readonly id: string; readonly text: string | null }>> => {
-  const settled: Record<
+): Map<string, Array<{ readonly id: string; readonly text: string | null }>> => {
+  const settled = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
-  > = {};
+  >();
   for (const record of records) {
     if (answeredInWords(record) && answered(record)) {
       const ev = record.answer?.["event"] as Readonly<Record<string, unknown>>;
-      const msgId = String(ev["id"]);
-      (settled[msgId] ??= []).push({ id: record.id, text: record.prompt.text });
+      getOrInsert(settled, String(ev["id"]), () => []).push({
+        id: record.id,
+        text: record.prompt.text,
+      });
     }
   }
   return settled;
@@ -589,7 +516,7 @@ export const settledByMessage = (
 
 export const waitingInThread = (
   records: ReadonlyArray<WorkRecord>,
-  threads: Readonly<Record<string, FoldedThread>>,
+  threads: ReadonlyMap<string, FoldedThread>,
 ): ((
   thread: string,
   before: number,
@@ -598,30 +525,22 @@ export const waitingInThread = (
     string,
     Array<readonly [number, { readonly id: string; readonly text: string }]>
   >();
-  const messagesByThread = new Map<string, Map<string, EventRecord>>();
+  const messagesByThread = new Map<string, Map<string, FoldedMessage>>();
 
   for (const record of records) {
     if (record.source.kind !== "widget" || !isOpen(record)) continue;
     if (record.thread === null || record.next_actor === null) continue;
-    let msgMap = messagesByThread.get(record.thread);
-    if (msgMap === undefined) {
-      msgMap = new Map();
-      for (const m of threads[record.thread]!.msgs) {
-        msgMap.set(String(m["id"]), m);
-      }
-      messagesByThread.set(record.thread, msgMap);
-    }
+    const msgMap = getOrInsert(messagesByThread, record.thread, () => {
+      const m = new Map<string, FoldedMessage>();
+      for (const msg of threads.get(record.thread!)!.msgs) m.set(msg.id, msg);
+      return m;
+    });
     const message = msgMap.get(record.message!)!;
-    let list = asked.get(record.thread);
-    if (list === undefined) {
-      list = [];
-      asked.set(record.thread, list);
-    }
-    list.push([
+    getOrInsert(asked, record.thread, () => []).push([
       message.seq,
       {
         id: record.id,
-        text: record.prompt.text || String(message["text"] ?? ""),
+        text: record.prompt.text || message.text || "",
       },
     ]);
   }
@@ -636,19 +555,19 @@ export interface DocumentReading {
   readonly document: SourceDocument;
   readonly projection: StateProjection;
   readonly questions: ReadonlyArray<QuestionRecord>;
-  readonly within: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
 export const readDocument = (
   page: PageReading,
-  threads: Readonly<Record<string, FoldedThread>>,
+  threads: ReadonlyMap<string, FoldedThread>,
 ): DocumentReading => {
   const passages = page.reading.decidedPassages(
     retirementOutcomes(page.projection.actions),
   );
   const dropped = new Set<string>([
-    ...Object.keys(passages.retired),
-    ...Object.keys(passages.gone),
+    ...passages.retired.keys(),
+    ...passages.gone.keys(),
   ]);
   const questions = pageQuestionReadings({
     sources: page.reading.questionSources,
@@ -659,7 +578,7 @@ export const readDocument = (
     dropped,
     threads,
     within: page.within,
-    settledAway: new Set(Object.keys(passages.gone)),
+    settledAway: new Set(passages.gone.keys()),
     revision: page.revision,
     events: page.events,
   });

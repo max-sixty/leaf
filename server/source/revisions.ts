@@ -18,6 +18,8 @@ import { RefusedError } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
   EVENTS_FILE,
+  REVISION_NAME_RE,
+  REVISIONS_DIR,
   canonicalPath,
   isAbsentError,
   isWithinDir,
@@ -32,11 +34,7 @@ import {
   scriptKind,
   sha256Digest,
 } from "./html";
-import {
-  LAYER_FILE,
-  composePageFromSnapshots,
-  readLayerPackages,
-} from "./layer";
+import { LAYER_FILE, composePageFromSnapshots, readLayerPackages } from "./layer";
 import type { LayerFileResource } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
 import {
@@ -55,8 +53,6 @@ import {
 } from "./urls";
 
 export const PAGE_DECLARATIONS = "/page/registry.json";
-const REVISIONS_DIR = "revisions";
-const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 export const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
 
 const textEncoder = new TextEncoder();
@@ -108,15 +104,13 @@ export const revisionEvents = (
 ): ReadonlyMap<number, EventRecord> => {
   const byRev = new Map<number, EventRecord>();
   for (const event of events) {
-    const activation = event["activation"];
-    const revision = event["revision"];
     if (
-      Predicate.isString(activation) &&
-      REVISION_NAME_RE.test(activation) &&
-      Predicate.isNumber(revision) &&
-      Number.isInteger(revision)
+      event.activation !== undefined &&
+      REVISION_NAME_RE.test(event.activation) &&
+      event.revision !== undefined &&
+      Number.isInteger(event.revision)
     ) {
-      byRev.set(revision, event);
+      byRev.set(event.revision, event);
     }
   }
   return byRev;
@@ -128,9 +122,7 @@ export const listRevisions = (
 ): ReadonlyArray<number> => [...revisionEvents(events).keys()];
 
 /** The newest revision number recorded in `events`, or `null` when none exists. */
-export const latestRevision = (
-  events: ReadonlyArray<EventRecord>,
-): number | null => {
+export const latestRevision = (events: ReadonlyArray<EventRecord>): number | null => {
   let latest: number | null = null;
   for (const rev of revisionEvents(events).keys()) {
     if (latest === null || rev > latest) latest = rev;
@@ -144,12 +136,8 @@ export const versionRevisions = (
 ): ReadonlyMap<number, number> => {
   const map = new Map<number, number>();
   for (const event of events) {
-    if (
-      event["kind"] === "version" &&
-      Predicate.isNumber(event["version"]) &&
-      Predicate.isNumber(event["revision"])
-    ) {
-      map.set(event["version"], event["revision"]);
+    if (event.kind === "version") {
+      map.set(event.version, event.revision);
     }
   }
   return map;
@@ -161,12 +149,8 @@ export const stampedVersion = (
   revision: number,
 ): number | null => {
   for (const event of events) {
-    if (
-      event["kind"] === "version" &&
-      event["revision"] === revision &&
-      Predicate.isNumber(event["version"])
-    ) {
-      return event["version"];
+    if (event.kind === "version" && event.revision === revision) {
+      return event.version;
     }
   }
   return null;
@@ -194,12 +178,8 @@ export const revisionLabels = (
 ): Readonly<Record<number, string>> => {
   const stamps: Array<readonly [number, number]> = [];
   for (const event of events) {
-    if (
-      event["kind"] === "version" &&
-      Predicate.isNumber(event["revision"]) &&
-      Predicate.isNumber(event["version"])
-    ) {
-      stamps.push([event["revision"], event["version"]]);
+    if (event.kind === "version") {
+      stamps.push([event.revision, event.version]);
     }
   }
   stamps.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -215,25 +195,14 @@ export const revisionLabels = (
     newest.push(runningMax);
   }
 
-  const bisectLeft = (target: number): number => {
-    let lo = 0;
-    let hi = stampedRevisions.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (stampedRevisions[mid]! < target) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
-
   const labels: Record<number, string> = {};
   for (const rev of revisions) {
     const version = stamped.get(rev);
     if (version !== undefined) {
       labels[rev] = `v${version}`;
     } else {
-      const earlier = bisectLeft(rev);
-      labels[rev] = earlier > 0 ? `Draft after v${newest[earlier - 1]!}` : "Draft";
+      const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
+      labels[rev] = earlier >= 0 ? `Draft after v${newest[earlier]!}` : "Draft";
     }
   }
   return labels;
@@ -679,16 +648,11 @@ export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
       parseEvents(
         yield* fs
           .readFile(pathService.join(pageDir, EVENTS_FILE))
-          .pipe(
-            Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0))),
-          ),
+          .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0)))),
       );
 
     const revEvent = revisionEvents(events).get(revision);
-    const activationName =
-      revEvent !== undefined && Predicate.isString(revEvent["activation"])
-        ? revEvent["activation"]
-        : undefined;
+    const activationName = revEvent?.activation;
     if (activationName === undefined) {
       return yield* new RefusedError({ reason: `unknown revision r${revision}` });
     }
@@ -779,7 +743,7 @@ export const loadRevision = Effect.fn("revisions.loadRevision")(function* (
         .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0)))),
     );
   const revEvent = revisionEvents(events).get(revision);
-  if (revEvent === undefined || !Predicate.isString(revEvent["activation"])) {
+  if (revEvent === undefined || revEvent.activation === undefined) {
     return yield* new RefusedError({ reason: `unknown revision r${revision}` });
   }
   const artifact = yield* readRevisionArtifact(pageDir, revision, events);
@@ -817,8 +781,8 @@ export const loadRevision = Effect.fn("revisions.loadRevision")(function* (
   const document = parseSourceDocument(htmlDecoded.success);
   return {
     revision,
-    name: revEvent["activation"],
-    activatedAt: Predicate.isString(revEvent["ts"]) ? revEvent["ts"] : "",
+    name: revEvent.activation,
+    activatedAt: revEvent.ts ?? "",
     artifact,
     reading: createSourceReading(document, composed.registry),
   };

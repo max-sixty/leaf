@@ -295,12 +295,14 @@ export const drawnMarkup = (text: string): string => {
 export const collapse = (text: string): string =>
   text.replace(COLLAPSE_RE, " ").replace(/^ +| +$/g, "");
 
+const PY_WS_RE = /[\s\x1c-\x1f\x85]+/;
+
 /**
  * Put `words` on one line, cut at a word boundary to fit `limit` characters,
  * ending in `…` when cut (`passages.fitted`).
  */
 export const fitted = (words: string, limit: number): string => {
-  const line = words.trim().split(/\s+/).filter(Boolean).join(" ");
+  const line = words.split(PY_WS_RE).filter(Boolean).join(" ");
   if (line.length <= limit) return line;
   const prefix = line.slice(0, Math.max(0, limit - 1));
   const lastSpace = prefix.lastIndexOf(" ");
@@ -327,17 +329,17 @@ export interface Passages {
   readonly text: string;
   readonly owner: ReadonlyArray<ReadonlyArray<string>>;
   readonly fences: ReadonlySet<number>;
-  readonly retired: Readonly<Record<string, string>>;
-  readonly gone: Readonly<Record<string, string>>;
-  readonly enclosing: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly retired: ReadonlyMap<string, string>;
+  readonly gone: ReadonlyMap<string, string>;
+  readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly breaks: ReadonlySet<number>;
-  readonly spans: Readonly<Record<string, readonly [number, number]>>;
+  readonly spans: ReadonlyMap<string, readonly [number, number]>;
   readonly said: (identity: string) => string;
 }
 
 export interface PagePassagesOptions {
-  readonly decided?: Readonly<Record<string, string>> | undefined;
-  readonly rewrites?: Readonly<Record<string, readonly [string, string]>> | undefined;
+  readonly decided?: ReadonlyMap<string, string> | undefined;
+  readonly rewrites?: ReadonlyMap<string, readonly [string, string]> | undefined;
   readonly popoversOpen?: boolean | undefined;
 }
 
@@ -356,6 +358,9 @@ interface PassageContext {
   readonly readsText: boolean;
 }
 
+const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
+const EMPTY_REWRITES_MAP: ReadonlyMap<string, readonly [string, string]> = new Map();
+
 /**
  * Read a `SourceDocument`'s passages, containment, fences, retired slots, and
  * empty decided wrappers (`src/leaf/source/passages.py:page_passages`).
@@ -365,18 +370,18 @@ export const pagePassages = (
   registry: RegistryObject = {},
   options?: PagePassagesOptions,
 ): Passages => {
-  const decided = options?.decided ?? {};
-  const rewrites = options?.rewrites ?? {};
+  const decided = options?.decided ?? EMPTY_STRING_MAP;
+  const rewrites = options?.rewrites ?? EMPTY_REWRITES_MAP;
   const popoversOpen = options?.popoversOpen ?? false;
 
   const runs: Array<string> = [];
   const owner: Array<ReadonlyArray<string>> = [];
-  const spans: Record<string, [number, number]> = {};
+  const spans = new Map<string, [number, number]>();
   const fences = new Set<number>();
   const breaks = new Set<number>();
-  const retired: Record<string, string> = {};
-  const gone: Record<string, string> = {};
-  const enclosing: Record<string, ReadonlyArray<string>> = {};
+  const retired = new Map<string, string>();
+  const gone = new Map<string, string>();
+  const enclosing = new Map<string, ReadonlyArray<string>>();
   const bearing = new Set<string>();
 
   let last: PassageContext | undefined;
@@ -417,9 +422,9 @@ export const pagePassages = (
     }
     const end = owner.length;
     for (const wid of context.ids) {
-      const existing = spans[wid];
+      const existing = spans.get(wid);
       if (existing === undefined) {
-        spans[wid] = [start, end];
+        spans.set(wid, [start, end]);
       } else {
         existing[1] = end;
       }
@@ -444,7 +449,7 @@ export const pagePassages = (
     let ids = parent !== undefined ? parent.ids : [];
     if (wid !== undefined) {
       ids = [...ids, wid];
-      enclosing[wid] = ids;
+      enclosing.set(wid, ids);
     }
 
     if (VOID_TAGS.has(tag)) {
@@ -482,12 +487,12 @@ export const pagePassages = (
       retiredBy === undefined &&
       entry["retired-when"] !== undefined &&
       parentId !== undefined &&
-      decided[parentId] === entry["retired-when"]
+      decided.get(parentId) === entry["retired-when"]
     ) {
       retiredBy = parentId;
     }
     if (retiredBy !== undefined && wid !== undefined) {
-      retired[wid] = retiredBy;
+      retired.set(wid, retiredBy);
     }
 
     const silenced =
@@ -508,7 +513,8 @@ export const pagePassages = (
     const withheld =
       (Boolean(parent?.withheld) && !member) ||
       (opaque && bodyIsData(entry as Readonly<Record<string, unknown>>));
-    const sub = !silenced && !popover && wid !== undefined ? rewrites[wid] : undefined;
+    const sub =
+      !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
 
     let context: PassageContext = {
       node,
@@ -552,11 +558,11 @@ export const pagePassages = (
     }
     if (
       wid !== undefined &&
-      Object.hasOwn(decided, wid) &&
+      decided.has(wid) &&
       context.readsText &&
       !bearing.has(wid)
     ) {
-      gone[wid] = decided[wid]!;
+      gone.set(wid, decided.get(wid)!);
     }
   };
 
@@ -565,9 +571,9 @@ export const pagePassages = (
   }
 
   const text = runs.join("");
-  const finalSpans: Record<string, readonly [number, number]> = {};
-  for (const [wid, [lo, hi]] of Object.entries(spans)) {
-    finalSpans[wid] = [lo, hi];
+  const finalSpans = new Map<string, readonly [number, number]>();
+  for (const [wid, [lo, hi]] of spans) {
+    finalSpans.set(wid, [lo, hi]);
   }
 
   return {
@@ -580,7 +586,7 @@ export const pagePassages = (
     breaks,
     spans: finalSpans,
     said: (identity: string): string => {
-      const span = finalSpans[identity];
+      const span = finalSpans.get(identity);
       if (span === undefined) return "";
       return text.slice(span[0], span[1]).trim();
     },
@@ -595,11 +601,11 @@ export interface Spoken {
 export const EMPTY_SPOKEN: Spoken = { words: "", within: [] };
 
 export const enclosingOf = (
-  spoken: Readonly<Record<string, Spoken>>,
-): Record<string, ReadonlyArray<string>> => {
-  const out: Record<string, ReadonlyArray<string>> = {};
-  for (const [wid, said] of Object.entries(spoken)) {
-    out[wid] = said.within;
+  spoken: ReadonlyMap<string, Spoken>,
+): Map<string, ReadonlyArray<string>> => {
+  const out = new Map<string, ReadonlyArray<string>>();
+  for (const [wid, said] of spoken) {
+    out.set(wid, said.within);
   }
   return out;
 };
@@ -607,8 +613,7 @@ export const enclosingOf = (
 /** Where every id sits in `document` with no vocabulary loaded (`passages.enclosing_ids`). */
 export const enclosingIds = (
   document: SourceDocument,
-): Readonly<Record<string, ReadonlyArray<string>>> =>
-  pagePassages(document, {}).enclosing;
+): ReadonlyMap<string, ReadonlyArray<string>> => pagePassages(document, {}).enclosing;
 
 // --- Element naming (`passages.element_name`) ---
 

@@ -9,6 +9,8 @@ import { RefusedError } from "../platform/refusals";
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
+export const REVISIONS_DIR = "revisions";
+export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 

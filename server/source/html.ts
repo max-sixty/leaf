@@ -11,8 +11,11 @@ import { Predicate, Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sha256Hex } from "../storage/state-home";
 import { exhibits, type RegistryObject } from "./registry";
 import { MEDIA_DIR, resourceReference } from "./urls";
+
+export { sha256Hex };
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
@@ -87,9 +90,6 @@ const OPENS: ReadonlySet<string> = new Set([
 ]);
 
 const textEncoder = new TextEncoder();
-
-export const sha256Hex = (data: Uint8Array): string =>
-  new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
@@ -378,8 +378,8 @@ export interface SourceDocument {
   readonly restated: ReadonlySet<string>;
   readonly overruled: ReadonlySet<string>;
   readonly lfElements: ReadonlyArray<LfElementRecord>;
-  readonly byId: Readonly<Record<string, LfElementRecord>>;
-  readonly holders: Readonly<Record<string, LfElementRecord | null>>;
+  readonly byId: ReadonlyMap<string, LfElementRecord>;
+  readonly holders: ReadonlyMap<string, LfElementRecord | null>;
   readonly authoring: DocumentAuthoring;
   readonly inlineScripts: ReadonlyArray<InlineScriptRecord>;
   readonly externalScripts: ReadonlyArray<AttrRecord>;
@@ -538,8 +538,8 @@ export const parseSourceDocument = (
   const restated = new Set<string>();
   const overruled = new Set<string>();
   const lfElements: Array<MutableLfElementRecord> = [];
-  const byId: Record<string, LfElementRecord> = {};
-  const holders: Record<string, LfElementRecord | null> = {};
+  const byId = new Map<string, LfElementRecord>();
+  const holders = new Map<string, LfElementRecord | null>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
   const controls: Array<HtmlElement> = [];
   const forms = new Map<string, HtmlElement>();
@@ -622,7 +622,7 @@ export const parseSourceDocument = (
       if (tag.startsWith("lf-") || (identity !== undefined && identity.length > 0)) {
         if (identity !== undefined && identity.length > 0) {
           allIds.push(identity);
-          holders[identity] = holder;
+          holders.set(identity, holder);
           if ("restated" in attrs) {
             restated.add(identity);
           }
@@ -648,8 +648,8 @@ export const parseSourceDocument = (
           lfElements.push(record);
           recordByElement.set(element, record);
           if (identity !== undefined && identity.length > 0) {
-            holders[identity] = record;
-            byId[identity] = record;
+            holders.set(identity, record);
+            byId.set(identity, record);
             if ("overruled" in attrs) {
               overruled.add(identity);
             }

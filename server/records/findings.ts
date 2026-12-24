@@ -6,7 +6,6 @@
  * cloning Python's 2,400-line central `findings.py`.
  */
 import { Schema } from "effect";
-import { RefusedError } from "../platform/refusals";
 
 const GUARANTEES = {
   admits: "each logged event fits its kind and names only what the page holds",
@@ -343,7 +342,6 @@ export interface AdmissionFinding {
   readonly severity: "error";
   readonly at?: string;
   readonly values?: Readonly<Record<string, unknown>>;
-  readonly said: string;
   readonly text: string;
 }
 
@@ -353,15 +351,12 @@ export const makeFinding = (
   at = "",
 ): AdmissionFinding => {
   const template = ADMISSION_TEMPLATES[code];
-  const said = template.say(at, values);
-  const text = `${said} (refused so that ${template.keeps})`;
   return {
     code,
     severity: "error",
     ...(at.length > 0 ? { at } : {}),
     ...(Object.keys(values).length > 0 ? { values: { ...values } } : {}),
-    said,
-    text,
+    text: `${template.say(at, values)} (refused so that ${template.keeps})`,
   };
 };
 
@@ -371,86 +366,21 @@ export const withFindingValues = (
 ): AdmissionFinding =>
   makeFinding(finding.code, { ...(finding.values ?? {}), ...extra }, finding.at ?? "");
 
-export const findingToJson = (
-  finding: AdmissionFinding,
-): Readonly<Record<string, unknown>> => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(finding.at !== undefined ? { at: finding.at } : {}),
-  ...(finding.values !== undefined ? { values: finding.values } : {}),
-  text: finding.text,
-});
-
 export class EventRefusedError extends Schema.TaggedError<
   EventRefusedError,
   { readonly brand: unique symbol }
 >()("EventRefusedError", {
-  finding: Schema.Unknown,
-  reason: Schema.String,
-  final: Schema.Literal(true),
+  finding: Schema.declare((_: unknown): _ is AdmissionFinding => true),
 }) {
-  get typedFinding(): AdmissionFinding {
-    return this.finding as AdmissionFinding;
-  }
-
   override get message(): string {
-    return this.reason;
-  }
-
-  toRefusedError(): RefusedError {
-    return new RefusedError({
-      reason: this.reason,
-      findings: [findingToJson(this.typedFinding)],
-    });
-  }
-}
-
-export class AttemptConflictError extends Schema.TaggedError<
-  AttemptConflictError,
-  { readonly brand: unique symbol }
->()("AttemptConflictError", {
-  finding: Schema.Unknown,
-  reason: Schema.String,
-  final: Schema.Literal(true),
-}) {
-  get typedFinding(): AdmissionFinding {
-    return this.finding as AdmissionFinding;
-  }
-
-  override get message(): string {
-    return this.reason;
-  }
-
-  toRefusedError(): RefusedError {
-    return new RefusedError({
-      reason: this.reason,
-      findings: [findingToJson(this.typedFinding)],
-    });
+    return this.finding.text;
   }
 }
 
 export const eventRefused = (
   finding: AdmissionFinding,
   event: Readonly<Record<string, unknown>>,
-): EventRefusedError => {
-  const stamped = withFindingValues(finding, { kind: event["kind"] });
-  return new EventRefusedError({
-    finding: stamped,
-    reason: stamped.text,
-    final: true,
+): EventRefusedError =>
+  new EventRefusedError({
+    finding: withFindingValues(finding, { kind: event["kind"] }),
   });
-};
-
-export const attemptConflict = (
-  attempt: string,
-  event: Readonly<Record<string, unknown>>,
-): AttemptConflictError => {
-  const stamped = withFindingValues(makeFinding("attempt-conflict", { attempt }), {
-    kind: event["kind"],
-  });
-  return new AttemptConflictError({
-    finding: stamped,
-    reason: stamped.text,
-    final: true,
-  });
-};

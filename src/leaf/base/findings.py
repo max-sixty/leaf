@@ -849,7 +849,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (

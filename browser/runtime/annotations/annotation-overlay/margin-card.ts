@@ -52,7 +52,8 @@
    in view with the turn it answers, and its top stays where it stood, so a shorter thread
    brings it back down. Above, the window's head holds it over its subject's top, as over a
    screenshot that fills the window, so the answer shows whole rather than in a transcript
-   scrolling inside the room above the subject. While the user writes words in its
+   scrolling inside the room above the subject. Below a subject that leaves the window no
+   room for a card clear of it, the card rises over it for the same reason. While the user writes words in its
    reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
@@ -67,8 +68,8 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down. Below its subject the card keeps its top even while
-   the user writes, so it never grows up over the words it is about. Over its subject it
+   as well, so the rewrite grows down. Below a subject it has room to stand clear of, the
+   card keeps its top even while the user writes, so it never grows up over it. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
    card fills the room above those words, the draft takes its room from the transcript. A
    card that already covers those words, as where the window's head holds it over a section
@@ -1166,7 +1167,9 @@ export function createMarginCard({
                     const line = seat.adopted ? attachedEdge(side) : kept.line;
                     const rises =
                       !seat.adopted &&
-                      (line === "top" ? kept.beside : line === "foot" && !kept.writing);
+                      (line === "top"
+                        ? kept.beside || seat.cramped
+                        : line === "foot" && !kept.writing);
                     keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
                     const { reference, placement, middleware, plane } = seat.options(
                       ui,

@@ -108,7 +108,7 @@ test("where the page can make the same room on both sides, the one that shows mo
   assert.equal(side(block(40, 1240, 90, 790)), "bottom");
 });
 
-test("a touch screen takes under wherever the page can make a surface's least room", () => {
+test("a card on a touch screen takes under wherever the page can make its least room", () => {
   // At the document's foot, only what shows under the paragraph is room there: 847, the
   // boundary's foot, less the card's 16 from the words, less the paragraph's foot.
   const under = (room) => block(40, 1240, 847 - 16 - room - 200, 847 - 16 - room);
@@ -126,7 +126,6 @@ test("a submitted frame survives supersession until it lands, then follows scrol
     row: clear.top,
     element: subject,
     scroller: scroller(1000),
-    coarse: false,
   };
   const editor = commentPlacement();
   const original = editor.choose(input);
@@ -179,7 +178,6 @@ test("a page scroll that moves a region's shown bounds keeps the side", () => {
     row: clear.top,
     element: subject,
     scroller: scroller(1000),
-    coarse: false,
   };
   const card = commentPlacement();
   assert.equal(card.choose({ ...input, boundary: region(58, 597) }).fresh, true);
@@ -221,7 +219,6 @@ test("beside, clearing a margin row never costs the card width", async () => {
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     return seat.options(ui, {
       clear,
@@ -333,7 +330,6 @@ test("zoom clearance reaches the solver through the floating driver", async () =
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     const { reference, placement, middleware, plane } = seat.options(ui, {
       clear,
@@ -399,7 +395,6 @@ test("a carried surface stands where it was dropped, past the attachment limit",
         boundary,
         element: subject,
         scroller: scroller(1000),
-        coarse: false,
       };
       assert.equal(rule.choose(input).side, side);
       rule.adopt({ box: dropped, placement: { ...rule.capture(), moved } });
@@ -448,7 +443,6 @@ test("held in at the window's foot, a card may grow back to the tallest it stood
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
@@ -507,7 +501,6 @@ test("a rising card has the window's height and keeps the top it stood at", asyn
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
@@ -564,7 +557,6 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
@@ -635,7 +627,6 @@ test("a box beside the room's corner stands inside the room, in the window's pla
     boundary,
     element: subject,
     scroller: scroller(1000),
-    coarse: false,
   });
   assert.equal(seat.side, "right");
   const { reference, placement, middleware, plane } = seat.options(ui, {
@@ -668,7 +659,6 @@ test("a surface stands by the edge facing its subject, or the end of its place n
       boundary,
       element: subject,
       scroller: scroller(100),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
@@ -730,7 +720,6 @@ test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT 
       boundary: room,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
@@ -807,7 +796,6 @@ test("a surface under words near a line's end crosses a sideways scroll with the
       boundary,
       element: subject,
       scroller: scroller(100),
-      coarse: false,
     });
     const { reference, placement, middleware } = seat.options(ui, {
       clear: wide,
@@ -856,7 +844,6 @@ test("the card Send opens holds the edge its comment box held", async () => {
     boundary,
     element: subject,
     scroller: scroller(100),
-    coarse: false,
   });
   const { reference, placement, middleware } = seat.options(ui, {
     clear: wide,
@@ -893,7 +880,6 @@ test("a carried surface whose words scrolled past the room is no wider than the 
     boundary,
     element: subject,
     scroller: scroller(100),
-    coarse: false,
   });
   const seat = surface.choose({
     clear: wide,
@@ -902,7 +888,6 @@ test("a carried surface whose words scrolled past the room is no wider than the 
     boundary,
     element: subject,
     scroller: scroller(100),
-    coarse: false,
   });
   let width = null;
   const { reference, placement, middleware } = seat.options(ui, {
@@ -941,7 +926,6 @@ test("a surface carried left of its subject widens away from the left edge it ho
     boundary,
     element: subject,
     scroller: scroller(100),
-    coarse: false,
   });
   let width = null;
   const { reference, placement, middleware } = seat.options(ui, {
@@ -979,7 +963,6 @@ test("chrome beside a card's columns leaves it the window's height", async () =>
       boundary: rowed,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     let offered = null;
     const { reference, placement, middleware } = seat.options(ui, {
@@ -1026,7 +1009,6 @@ test("a surface stands clear of chrome across the columns it may widen into", as
     boundary: paneled,
     element: subject,
     scroller: scroller(1000),
-    coarse: false,
   });
   let offered = null;
   const { reference, placement, middleware } = seat.options(ui, {
@@ -1231,7 +1213,6 @@ test("growing over its text pins the top edge, and scrolling or shrinking releas
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     assert.equal(seat.side, "top");
     const { reference, placement, middleware } = seat.options(ui, {
@@ -1293,7 +1274,6 @@ test("growing near the foot pins the foot edge, while a clamped card still regro
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     assert.equal(seat.side, "right");
     const { reference, placement, middleware } = seat.options(ui, {
@@ -1344,7 +1324,6 @@ test("growing near the foot pins the foot edge, while a clamped card still regro
       boundary,
       element: subject,
       scroller: scroller(1000),
-      coarse: false,
     });
     assert.equal(seat.side, "bottom");
     const { reference, placement, middleware } = seat.options(ui, {
@@ -1393,7 +1372,6 @@ test("hiding or restoring a quoted passage keeps its seated surface in place", a
         boundary,
         element: subject,
         scroller: scroller(1000),
-        coarse: false,
       });
       let offeredWidth = null;
       const { reference, placement, middleware } = seat.options(ui, {
@@ -1828,7 +1806,6 @@ test("commentBoundary bounds a bounded pane's header and footer to its host whil
       width: 320,
       scroller: grid,
       element: shortPane.footChild,
-      coarse: false,
     }),
     "top",
   );

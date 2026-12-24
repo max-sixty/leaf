@@ -4,21 +4,7 @@ import itertools
 import re
 
 import pytest
-from browser.navigation.test_comment_marks import (
-    MARKED_PAGE,
-    OWN_COLOURS,
-    OWN_COLOURS_PAGE,
-    PASSAGES,
-    SEEN_APART,
-    UNMARKED_KEYWORD,
-    UNMARKED_STRING,
-    WORDS_BOX,
-    _apart,
-    _comment_on,
-    _contrast,
-    _drawn,
-    _point_at,
-)
+from browser.navigation import SEEN_APART, WORDS_BOX, _apart, _drawn
 from in_page import focus
 from playwright.sync_api import expect
 from render_cases_navigation import (
@@ -26,11 +12,81 @@ from render_cases_navigation import (
     wait_current_location,
     wait_for_pending_mark,
 )
-from render_harness import CHROME_ROOT, open_page, select
+from render_harness import CHROME_ROOT, leaf_page, open_page, select
 
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+MARKED_PAGE = leaf_page(
+    "marked",
+    """
+<h1 id="t">Marked</h1>
+<p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
+<p id="aimed">A line of prose the pointer comes to rest on.</p>
+<p id="stood">A line of prose whose thread the user opens.</p>
+<p id="drafted">A line of prose the user starts a comment on and then stops.</p>
+<p id="quiet">A line of prose nobody has said anything about.</p>
+""",
+)
+PASSAGES = {
+    "mark": ("said", "a link someone commented on"),
+    "pointed at": ("aimed", "the pointer comes to rest on"),
+    "open thread": ("stood", "whose thread the user opens"),
+    "draft": ("drafted", "the user starts a comment on"),
+    "unmarked": ("quiet", "nobody has said anything about"),
+}
+_STEPS = "\n".join(
+    [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
+    + ['message = "resend now"', 'fallback = "retry later"']
+)
+OWN_COLOURS_PAGE = leaf_page(
+    "own colours",
+    f"""
+<h1 id="t">Own colours</h1>
+<p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
+<pre id="snippet"><code class="language-python">def send():
+    return True
+    yield False
+</code></pre>
+<lf-text-document id="doc" label="steps.py"><pre><code class="language-python">{_STEPS}</code></pre></lf-text-document>
+""",
+)
+OWN_COLOURS = {
+    "link": PASSAGES["mark"],
+    "keyword": ("snippet", "return"),
+    "string": ("doc", '"resend now"'),
+}
+UNMARKED_KEYWORD = ("snippet", "yield")
+UNMARKED_STRING = ("doc", '"retry later"')
+
+
+def _contrast(one, other):
+    def luminance(colour):
+        linear = [
+            v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            for v in (channel / 255 for channel in colour)
+        ]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    light, dark = sorted((luminance(one), luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _point_at(page, passage):
+    box = page.evaluate(WORDS_BOX, list(passage))["box"]
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _comment_on(passage, **fields):
+    section, quote = passage
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "anchor": {"element": section, "quote": quote},
+        **fields,
+    }
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

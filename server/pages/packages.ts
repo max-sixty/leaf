@@ -52,6 +52,7 @@ import {
   WIDGET_NAME,
 } from "../source/registry";
 import { collectSetProperties, type PropertySet } from "../source/styles";
+import { isVendorPath } from "../source/urls";
 import {
   atomicReplaceFiles,
   canonicalPath,
@@ -184,7 +185,7 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
       if (entry === undefined) continue;
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
-        if (!entry.rel.split("/").includes("vendor")) nonVendorCss.push(entry.text);
+        if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);
         if (entry.rel === "layouts.css") layoutsCss = entry.text;
       } else {
         sources.push({ kind: "js", text: entry.text });
@@ -698,10 +699,16 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
         const target = pathService.join(staged, relPath);
         const parentDir = pathService.dirname(target);
         yield* fs.makeDirectory(parentDir, { recursive: true });
-        dirsToSync.add(parentDir);
+        for (
+          let dir = parentDir;
+          isWithinDir(dir, staged) && !dirsToSync.has(dir);
+          dir = pathService.dirname(dir)
+        ) {
+          dirsToSync.add(dir);
+        }
         yield* writeFileDurable(target, data, options);
       }
-      yield* fsyncDirectories(dirsToSync);
+      yield* fsyncDirectories([...dirsToSync].sort((a, b) => b.length - a.length));
 
       const snapshot = yield* fs.makeTempDirectory({ directory: snapshots });
       const published = pathService.join(snapshot, pkg.name);

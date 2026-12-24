@@ -41,7 +41,12 @@ import {
   suggestionControl,
   tabOnto,
 } from "./helpers.ts";
-import { QUESTIONS_PAGE, serveQuestions } from "../../harness/pages.ts";
+import {
+  HELD_WIDGET,
+  HELD_WIDGET_MODULE,
+  QUESTIONS_PAGE,
+  serveQuestions,
+} from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -119,12 +124,6 @@ const LIVE_KEYS_APPARATUS_REWRITTEN = LIVE_KEYS_APPARATUS.replace(
   "<title>Live keys first</title>",
   "<title>Live keys rewritten</title>",
 ).replace(LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replaceAll("?", ", now the costs are in?"));
-
-const HELD_WIDGET =
-  '<section id="held-queue"><p>Queued.</p></section>' +
-  '<lf-tally id="held-tally" for="held-queue"></lf-tally>';
-
-const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
 
 const ARRIVAL_FILLER = Array.from(
   { length: 18 },

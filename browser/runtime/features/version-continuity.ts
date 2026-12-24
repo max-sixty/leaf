@@ -48,6 +48,7 @@ import {
 import type { PreparationPhase } from "../base/rendering.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -82,11 +83,13 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
+import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
   hasLandmark,
   pageReadingBlock,
+  passageUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
@@ -173,7 +176,9 @@ export function createVersionContinuity({
   // (features/thread-routes.js, passive moves).
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
+    const input = draftEditing?.input;
     return {
+      inputInView: input && seenRect(input, new Map()) ? input : null,
       draftEditing: draftEditing?.mirrored ? null : draftEditing,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
@@ -197,7 +202,8 @@ export function createVersionContinuity({
     currentIntent: UserIntent,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, questionCurrentLocation } = continuity;
+    const { inputInView, draftEditing, questionCurrentLocation } = continuity;
+    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -326,6 +332,23 @@ export function createVersionContinuity({
         if (scroller) recordPlaces([scroller], { currentLocation: located });
       }
     });
+  }
+
+  // An arrival's view can name words the page's own script has yet to draw, as one that
+  // fetches its data first does. Each change of the page's size until they stand looks
+  // for them, and the reader's own input ends the wait.
+  function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
+    restoreView(view, currentIntent);
+    const { page } = view;
+    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    if (!undrawn()) return;
+    const drawing = sizeObserver(() => {
+      if (undrawn()) return;
+      drawing.disconnect();
+      if (currentIntent()) restoreView(view, currentIntent);
+    });
+    drawing.observe(pageDocument());
+    whileOpen(() => drawing.disconnect());
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two
@@ -1242,13 +1265,13 @@ export function createVersionContinuity({
         owesWords = false;
         delivered();
         if (!currentIntent()) return;
-        await returnToRecord(restoreView);
+        await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
-          restoreView(savedView, currentIntent);
+          restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });
     return {

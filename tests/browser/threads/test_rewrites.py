@@ -760,7 +760,7 @@ def test_a_package_feed_keeps_a_rewrite_where_a_card_would(browser, serve):
     The Edit control opens it there, Save sends it, and words kept through the page's
     going come back under Resume writing on the next visit, on the message where Feed
     draws it, the reader staying in Feed. (A reload returns the user to the rewrite
-    itself: tests/browser/navigation/test_arrival_record.py.)"""
+    itself: tests/e2e/browser/navigation/arrival-record.spec.ts.)"""
     page, workspace, message = _rewrite_surface(browser, serve, "feed")
     mine = message.get_attribute("data-lf-event")
     feed = workspace.get_by_role("button", name="Feed", exact=True)

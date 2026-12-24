@@ -1,7 +1,6 @@
 """Playgrounds: first paint from authored defaults, the working state and contributor
 drafts, sending a choice, quoted playgrounds, and their layout in a workspace."""
 
-import io
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -10,10 +9,9 @@ from html import escape
 import pytest
 from in_page import reading_regions, widgets_playgrounds, work_lists
 from interact_support import append_command, freeze_events, leaf, state_json, wait_for
-from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import MARK, token_colour
+from render_cases_layout import mark_edges, token_colour
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
@@ -37,7 +35,6 @@ from render_harness import (
     rendered,
     reported_browser_errors,
     resized,
-    rgb_pixel,
     round_trip,
     scroll_settled,
     sending,
@@ -2557,33 +2554,21 @@ def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, se
     expect(dark).to_have_css("outline-style", "solid")
     expect(dark.locator("input")).to_have_css("outline-style", "none")
 
-    # The options meet, so each one's mark is whole only where the next one's ground
-    # leaves it alone: here the ring, and the brackets of the option pointed at before it.
+    # The options meet, so a mark reaching past one's edge would lose that side to the
+    # next one's ground. The outer rows read may fall in a mark's round corners.
     light.hover()
     page.keyboard.down("Alt")
     expect(light).to_have_attribute("data-lf-aimed", "")
     rendered(page)
-    shot = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-    for option, ink in ((light, "--lf-mark-ink"), (dark, "--lf-ok")):
-        colour = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, ink)))
-        mark = option.evaluate(MARK)
-        middle = (mark["ring"]["top"] + mark["ring"]["bottom"]) / 2
-        for side, inward in (("left", 1), ("right", -1)):
-            edge = mark["ring"][side]
-            band = [
-                rgb_pixel(shot, (int(edge + inward * step), int(middle)))
-                for step in (0.5, 1.5)
-            ]
-            assert any(
-                max(abs(seen - want) for seen, want in zip(pixel, colour, strict=True))
-                <= 60
-                for pixel in band
-            ), f"the {side} side of {ink} is covered: {band}, not {colour}"
-        corners = option.evaluate(
+    for ident, token in (("pal-light", "--lf-mark-ink"), ("pal-dark", "--lf-ok")):
+        ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, token)))
+        sides = mark_edges(page, ident, ink)
+        assert max(sides["left"]) and max(sides["right"]), (ident, sides)
+        corners = page.locator(f"#{ident}").evaluate(
             "box => ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight']"
             ".map(corner => getComputedStyle(box)[`border${corner}Radius`])"
         )
-        assert len(set(corners)) == 1, f"{ink} has corners of two shapes: {corners}"
+        assert len(set(corners)) == 1, (ident, corners)
     page.keyboard.up("Alt")
 
 

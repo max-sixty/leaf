@@ -2,11 +2,13 @@
  *
  * The author writes an ordinary form and puts `<lf-playground>` round it and whatever
  * should follow its values. The form keeps its meaning on the web:
- * - The form with a submit button is the one sent: its values are recorded, asked for on
- *   On Me and undone from the same button. The server reads the same fact off the markup
+ * - The form with a submit button is the one sent: its values are asked for on On Me and
+ *   undone from the same button. The server reads the same fact off the markup
  *   (`awaits.submits`, `../registry.json`).
- * - A form with no submit button, or with `method="dialog"`, sends nothing. Its values
- *   still reach the preview, so an explorer is a playground whose forms all lack one.
+ * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
+ *   values still reach the preview, so an explorer is a playground whose forms all lack
+ *   one.
+ * - What the user sets in either is recorded (`tune`), which wakes nobody.
  * - The browser decides when a form submits (Enter, constraint validation,
  *   `formnovalidate`, `form=`), which button did it, what a disabled field leaves out
  *   and what `type="reset"` restores. This module hears the `submit` and `reset` events.
@@ -35,9 +37,8 @@
  * - What a person set or typed is theirs, and an author's value fills only a control they
  *   never touched. A control put back to the author's value counts as untouched,
  *   unless they last sent another value for it.
- * - What the log doesn't hold lives in `Kept` (`kept: ["unsent"]`), shared across mounted
- *   copies and surviving a reload: edits until the log's `tune` holds them, and the
- *   settings of a form that isn't sent. */
+ * - Edits live in `Kept` (`kept: ["unsent"]`), shared across mounted copies and surviving a
+ *   reload, until the log's `tune` holds them. */
 import {
   Atom,
   AtomRegistry,
@@ -463,7 +464,7 @@ type ParsedForms = Readonly<{
   resets: ReadonlyMap<SourceElement, readonly string[]>;
   presets: ReadonlyMap<SourceElement, ParsedPreset>;
   output: SourceElement | undefined;
-  /** The tag of each field the form that is sent leaves out, for want of a name. */
+  /** The tag of each field left unrecorded, for want of a name. */
   nameless: readonly string[];
 }>;
 
@@ -668,8 +669,8 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
       tagged("lf-playground-preset").map((node) => [node, parsePreset(node, fields)]),
     ),
     output,
-    nameless: owned.flatMap(({ node, form }) =>
-      form === sent && holdsValue(node) && !node.attrs.name
+    nameless: owned.flatMap(({ node }) =>
+      holdsValue(node) && !node.attrs.name
         ? [
             `<${node.tag}${["id", "type"]
               .filter((name) => node.attrs[name])
@@ -879,23 +880,14 @@ const fieldsOf = (
       : field;
   });
 
-const sentNames = (props: Props, model: Model) =>
-  fieldsOf(props, model).flatMap(({ name, sent }) => (sent ? [name] : []));
+const namesOf = (props: Props, model: Model) =>
+  fieldsOf(props, model).map(({ name }) => name);
 
-// What the log doesn't hold: the edits waiting to be recorded, and what the user set in a
-// form that isn't sent.
+// The edits waiting to be recorded.
 const unrecorded = (props: Props, model: Model) =>
   picked(
     model.values,
-    fieldsOf(props, model).flatMap(({ name, sent }) =>
-      (
-        sent
-          ? Object.hasOwn(model.retained, name)
-          : !same(model.values[name], model.defaults[name])
-      )
-        ? [name]
-        : [],
-    ),
+    namesOf(props, model).filter((name) => Object.hasOwn(model.retained, name)),
   );
 
 const keepUnsent = (props: Props, model: Model) => {
@@ -913,15 +905,14 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 // What the undo notice calls the choice.
 const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
-/** The model with these fields set by the user, those the form sends waiting to be
- *  recorded. */
+/** The model with these fields set by the user, waiting to be recorded. */
 const edited = (props: Props, model: Model, set: Configuration): Model => ({
   ...model,
   values: { ...model.values, ...set },
   retained: {
     ...model.retained,
     ...Object.fromEntries(
-      sentNames(props, model).flatMap((name) =>
+      namesOf(props, model).flatMap((name) =>
         Object.hasOwn(set, name) ? [[name, true]] : [],
       ),
     ),
@@ -934,8 +925,7 @@ const fieldDefaults = (fields: readonly Field[]): Configuration =>
 function restore(model: Model, props: Props) {
   const fields = fieldsOf(props, model);
   const defaults = fieldDefaults(fields);
-  const sent = fields.filter((field) => field.sent).map(({ name }) => name);
-  const recorded = { ...picked(defaults, sent), ...tuneValues(props.state) };
+  const recorded = { ...defaults, ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
@@ -944,8 +934,7 @@ function restore(model: Model, props: Props) {
   // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
   const needsSend = (name: string) => adopted || model.retained[name] === true;
   const edits = Object.entries(adopted ? kept : local).filter(
-    ([name, value]) =>
-      !(sent.includes(name) && needsSend(name) && same(recorded[name], value)),
+    ([name, value]) => !(needsSend(name) && same(recorded[name], value)),
   );
   // One put back to the page's value follows the author, even while the log still holds
   // what the user had set, unless they last sent another.
@@ -961,7 +950,9 @@ function restore(model: Model, props: Props) {
     ),
   };
   const retained = Object.fromEntries(
-    edits.flatMap(([name]) => (sent.includes(name) ? [[name, needsSend(name)]] : [])),
+    edits.flatMap(([name]) =>
+      Object.hasOwn(defaults, name) ? [[name, needsSend(name)]] : [],
+    ),
   );
   const values = Object.fromEntries(
     fields.map((field) => [field.name, fitted(field, candidate[field.name])]),
@@ -971,7 +962,7 @@ function restore(model: Model, props: Props) {
 
 function commit(props: Props, model: Model) {
   const stop = Command.interrupt(Pause);
-  const names = sentNames(props, model);
+  const names = namesOf(props, model);
   const held = picked(model.values, names);
   const recorded = tuneValues(props.state) ?? {};
   // What the user set: a value the page hasn't, one they changed after sending another, or
@@ -1883,7 +1874,7 @@ export const Show = Mount.makeStream(
     // The author reads a console warning as advice (`leaf page check`).
     if (args.nameless.length)
       console.warn(
-        `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't send ${args.nameless.join(", ")}, which has no name. Give a field a name to send it, or form="" to leave it out of the form.`,
+        `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't record ${args.nameless.join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
       );
     return host.hasAttribute("controls")
       ? Stream.merge(shown, measuring(host, changes))

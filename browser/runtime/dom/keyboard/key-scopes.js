@@ -4,7 +4,7 @@
    `KeyScopeRows` beside the element that carries the scope's name (`KEY_SCOPE`), and hears
    a press as an ordinary event, `Pressed`, in the same `update` its controls send to. A
    scope the page may hold many of, such as a thread or an option group, is drawn with
-   `KeyScopeHere`, which reports only while the user is in it.
+   `KeyScopeHere`, which reports from when the user is first in it.
 
    Both read two shared keys, which the document's root provides (keyboard.ts), and so does
    each root a view of Leaf's chrome still has to itself (outside-keys.ts): one collects the
@@ -143,25 +143,42 @@ export const KeyScopeRows = Html.component({
   view: (h) => contents(h, []),
 });
 
-/** `KeyScopeRows` for a scope the page may hold many of: it reports only while the user is
- *  in the element carrying the scope's name, so a focus move reports the scopes entered
- *  and left and no other. */
+const HereMessage = UiSchema.TaggedEnum({
+  Moved: {},
+  Heard: { pressed: KeyScopeEvents },
+});
+/** `KeyScopeRows` for a scope the page may hold many of: it reports from when the user is
+ *  first in the element carrying the scope's name, so a key reaches only the scopes the
+ *  user has been in. It then goes on reporting, since taking the reporter out and putting
+ *  it back would swap an empty text node each time, which Firefox answers by restyling the
+ *  first element after it, as large as a whole widget. */
 export const KeyScopeHere = Html.component({
   name: "KeyScopeHere",
   props: KeyScopeProps,
-  model: Schema.Null,
-  message: KeyScopeEvents,
+  // Whether the user has come or gone.
+  model: Schema.Boolean,
+  message: HereMessage,
   events: KeyScopeEvents,
   reads: {
-    here: { provider: InKeyScope, select: (_model, { scope }) => scope.scope },
+    here: {
+      provider: InKeyScope,
+      select: (_model, { scope }) => scope.scope,
+      onChange: () => HereMessage.Moved(),
+    },
   },
 }).make({
-  init: () => null,
-  update: ($, pressed) => $.emit(pressed),
-  view: (h) =>
+  init: () => false,
+  update: {
+    Moved: () => true,
+    Heard: ($, { pressed }) => $.emit(pressed),
+  },
+  view: (h, moved) =>
     contents(h, [
-      h.reads.here
-        ? KeyScopeRows(h, { props: h.props, onEmit: { Pressed: (pressed) => pressed } })
+      moved || h.reads.here
+        ? KeyScopeRows(h, {
+            props: h.props,
+            onEmit: { Pressed: (pressed) => HereMessage.Heard({ pressed }) },
+          })
         : null,
     ]),
 });

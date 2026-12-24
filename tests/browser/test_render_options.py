@@ -2729,7 +2729,9 @@ def test_done_after_a_changed_pick_sends_it_and_keeps_the_answer(browser, serve)
     def answers():
         events = events_model.read_events(serve.page_dir)
         assert not [event for event in events if event["kind"] == "undo"]
-        return [e["detail"]["value"] for e in events if e.get("verb") == "answer"]
+        return [
+            sorted(e["detail"]["value"]) for e in events if e.get("verb") == "answer"
+        ]
 
     with sending(page, "the first pick"):
         page.locator("#job-mounts").click()
@@ -2745,7 +2747,7 @@ def test_done_after_a_changed_pick_sends_it_and_keeps_the_answer(browser, serve)
         done.click()
     expect(done).to_have_attribute("aria-pressed", "true")
     expect_questions_answered(page, "1/3")
-    assert answers() == [["job-mounts"], ["job-mounts", "job-camera"]]
+    assert answers() == [["job-mounts"], ["job-camera", "job-mounts"]]
 
     # Going back to the picks Done sent leaves nothing for it to send.
     with sending(page, "the second pick dropped"):

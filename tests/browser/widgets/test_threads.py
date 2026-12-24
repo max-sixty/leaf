@@ -24,6 +24,7 @@ from render_harness import (
     resized,
     round_trip,
     select,
+    sending,
     stamp_page,
     told,
     undo,
@@ -34,7 +35,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -262,7 +263,7 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
         thread = page.locator(PANEL_THREAD)
         box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     if reader == "on-me":
-        page.locator(".lf-fp-leaf").click()
+        open_on_me(page)
         panel_settled(page, view="on-list")
         mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
     else:
@@ -528,6 +529,38 @@ def test_a_suggestion_an_agent_sent_accepts_and_undoes_in_its_thread(browser, se
     expect(old).to_be_visible()
     expect(new).to_be_visible()
     assert page.locator("#ms-when").get_attribute("data-lf-state") is None
+
+
+def test_undo_names_a_suggestion_accepted_on_another_device(browser, serve):
+    """Undo on a page that never drew the thread says which of its suggestions it takes
+    back."""
+    url = serve(REPLY_HOST_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-wording",
+            "author": "agent",
+            "revision": 1,
+            "text": (
+                "Reads fall back "
+                '<lf-suggestion id="ms-when"><lf-old>daily</lf-old>'
+                "<lf-new>weekly</lf-new></lf-suggestion> and drop "
+                '<lf-suggestion id="ms-what"><lf-old>rows</lf-old>'
+                "<lf-new>tables</lf-new></lf-suggestion>."
+            ),
+        },
+    )
+    laptop = open_page(browser, url)
+    open_panel_thread(laptop, "c-wording")
+    with sending(laptop, "the accept"):
+        laptop.locator(
+            "[data-lf-margin-for='ms-when'] [data-lf-margin-entry-key=accept]"
+        ).click()
+
+    phone = open_page(browser, url)
+    undo(phone)
+    expect(phone.locator(".lf-live")).to_contain_text("“daily → weekly”")
 
 
 def test_a_thread_on_a_widget_an_agent_sent_stands_in_its_message(

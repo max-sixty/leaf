@@ -38,6 +38,7 @@ import {
   syncRailOrder,
   toggleParked,
   waitingChanged,
+  waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
 
@@ -148,8 +149,8 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     BASE,
   );
 
-  // `presence: "here"` (rank 7) sorts ahead of exited stranded pages (rank 8),
-  // while `buildRailSections` places the `stranded` band ahead of `quiet`.
+  // `presence: "here"` (rank 7) sorts ahead of a page no session holds (rank 8), while
+  // `buildRailSections` places the `stranded` band ahead of `quiet`.
   assert.deepEqual(
     pages.map((p) => [p.page_key, p.band]),
     [
@@ -171,6 +172,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     strandedOpen: false,
     parkedOpen: false,
     sessions: [],
+    agent: null,
     sessionsOpen: false,
   });
   assert.deepEqual(
@@ -248,14 +250,16 @@ test("a session's pages make one entry, standing where its most urgent page woul
   // what waits on the user in any of its pages changes.
   const drawn = buildRailSections(railEntries(pages), {
     ...OPTIONS,
+    agent: "fleet",
     sessions: [
       ...running,
       { harness: "codex", session: "other", name: "Other", cwd: null },
+      { harness: "claude-code", session: "fleet", name: "Fleet", cwd: null },
     ],
   });
   // A one-page session's row is its page's.
   assert.deepEqual(railRows(drawn), ["s1", "asks", "builds", "idle", "solo"]);
-  // Sessions holding no page listed stand folded at the foot.
+  // Sessions holding no page listed stand folded at the foot, less Fleet's own.
   assert.deepEqual(drawn.map((section) => [section.id, section.open]).at(-1), [
     "sessions",
     false,
@@ -293,6 +297,7 @@ const OPTIONS = {
   strandedOpen: false,
   parkedOpen: false,
   sessions: [],
+  agent: null,
   sessionsOpen: false,
 };
 
@@ -414,6 +419,8 @@ test("a new row places at once; another move waits while the move is held", () =
       ["quiet", ["b"], 0],
     ],
   );
+  // Quiet is folded, and still draws `b`, which has come to need the user.
+  assert.deepEqual(railRows(heldSections), ["a", "c", "b"]);
   // A filter shows the rows it matches where they stand.
   assert.deepEqual(
     sections(next, held.order, {}, "page one").map((s) => [s.id, keys(s)]),
@@ -436,6 +443,7 @@ test("a new row places at once; another move waits while the move is held", () =
       ["quiet", ["a"]],
     ],
   );
+  assert.deepEqual(railRows(sections(next, released.order)), ["c", "b"]);
 });
 
 test("waitingChanged answers the cases order.py answers too", () => {
@@ -496,6 +504,32 @@ test("a row shows the agent's reason until what waits on the user there changes"
     BASE,
   );
   assert.equal(rowSubtitle(terminal, "attention", "Unblocks the push").tone, "danger");
+});
+
+test("what waits is named by its first question, or else its first unread thread", () => {
+  const unread = [{ id: "t1", title: "Which tide table?", last_unread: "m1" }];
+  const [asking, reading] = normalizePages(
+    [
+      livePage({ page_key: "a", unread_threads: unread }),
+      livePage({
+        page_key: "b",
+        on_user_items: [
+          { id: "w:1", kind: "widget", title: "", target: "w1", thread: null },
+          {
+            id: "w:2",
+            kind: "widget",
+            title: "Pick a port",
+            target: "w2",
+            thread: null,
+          },
+        ],
+      }),
+    ],
+    BASE,
+  );
+  assert.equal(waitingTitle([reading, asking]), "Pick a port");
+  assert.equal(waitingTitle([reading]), "Which tide table?");
+  assert.equal(waitingTitle(normalizePages([livePage()], BASE)), null);
 });
 
 test("standing words are the panel's, a silence dated by the page's live age", () => {
@@ -632,8 +666,8 @@ test("priorityCounter counts only what waits on the user, never unread threads",
     title: "1 On Me",
   });
   assert.equal(
-    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }).kind,
-    "stranded",
+    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }),
+    null,
   );
   // Answering the last question leaves no number, rather than one counting unread.
   assert.equal(counter(unread), null);
@@ -670,7 +704,7 @@ test("intervention changes unpark a parked page and stalled nudges need attentio
   assert.equal(isParked(terminal, parked), false);
 });
 
-test("the collapsed bar counts live questions and terminal waits, else unheld ones", () => {
+test("the collapsed bar counts questions and terminal waits, never an unheld page's", () => {
   const ask = (id) => ({ id, kind: "widget", title: id, target: id, thread: null });
   const pages = normalizePages(
     [
@@ -687,15 +721,12 @@ test("the collapsed bar counts live questions and terminal waits, else unheld on
     ],
     BASE,
   );
-  assert.deepEqual(onMeTotal(pages, new Set()), { count: 3, stranded: false });
+  assert.equal(onMeTotal(pages, new Set()), 3);
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
   let parked = toggleParked(entries, {}, entry("live")).parked;
   parked = toggleParked(entries, parked, entry("term")).parked;
-  assert.deepEqual(onMeTotal(pages, parkedPages(entries, parked)), {
-    count: 1,
-    stranded: true,
-  });
+  assert.equal(onMeTotal(pages, parkedPages(entries, parked)), 0);
 });
 
 test("a Sweep stops at each terminal wait and question on unparked live pages", () => {
@@ -769,15 +800,9 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   const parkedAll = toggleParked(entries, parkedA, entry("t")).parked;
   assert.equal(nextSweepStop(stops, 0, 1, parkedPages(entries, parkedAll)), null);
 
-  // With nothing waiting on a live page, the unheld pages' questions are the stops.
-  const unheld = sweepStops(
-    pages.filter((page) => page.page_key === "g"),
-    new Set(),
-  );
-  assert.deepEqual(
-    unheld.map((stop) => stop.item),
-    ["g1"],
-  );
+  // An unheld page's question is no stop, even with nothing else waiting.
+  const unheld = pages.filter((page) => page.page_key === "g");
+  assert.deepEqual(sweepStops(unheld, new Set()), []);
 });
 
 test("parking the shown page shows the next one that needs attention", () => {

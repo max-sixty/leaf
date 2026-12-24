@@ -1069,15 +1069,21 @@ def test_two_codex_hooks_at_once_hand_a_comment_over_once(
     assert not capsys.readouterr().out
 
 
-def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
+def test_a_stop_a_later_step_overtakes_leaves_its_reminder_for_the_next(
     page_dir, task, capsys, monkeypatch
 ):
     """A tool call's hook can finish while Stop is about to hand over a comment. That
-    hook hands it over, Stop says nothing, and the check Stop would have made on the
-    agent's running item is still made as the turn ends."""
+    hook hands it over, Stop says nothing, and the reminder Stop would have given of the
+    agent's waiting task is still given as the turn ends."""
     begin(task)
-    declare_work(
-        page_dir, "reading the traces", session="codex-thread", turn="user-turn"
+    waiting = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Read the traces",
+        },
     )
     comment(page_dir)
     freeze = hook_transport_model.record_delivery
@@ -1097,7 +1103,7 @@ def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
     task.rollout.hooked(handed)
 
     hook("Stop")
-    assert "reading the traces" in hook_context(capsys.readouterr().out)
+    assert f"{waiting['id']} (Read the traces)" in hook_context(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(

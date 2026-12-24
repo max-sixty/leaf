@@ -866,10 +866,10 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, any of these continues it: an unanswered update the agent hasn't started, a task of the agent's own that is waiting or stalled, or an item marked running that Leaf hasn't yet asked about. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, either of these continues it: an unanswered update the agent hasn't started, or a task of the agent's own that is waiting or stalled. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
-  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, a task waiting or stalled,&lt;br/&gt;or one running and not yet asked about&lt;br/&gt;Name it; continue"]
+  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, or a task waiting or stalled&lt;br/&gt;Name it; continue"]
   Watching["Page open, no watcher&lt;br/&gt;Arrange delivery; continue"]
   End([End turn])
   New --&gt;|otherwise| Extended
@@ -891,11 +891,9 @@ flowchart TD
                         >A turn may end once the agent has started its updates.</strong
                       >
                       Long work runs in background workers whose results start a later
-                      turn. The first time a turn ends with an update under way, Leaf
-                      asks what carries the work past the turn, and asks once. The
-                      update reads “On it”, with the agent's line beside it, until the
-                      agent answers it or says otherwise, and each later prompt lists it
-                      with its age.
+                      turn. The update reads “On it”, with the agent's line beside it,
+                      until the agent answers it or says otherwise, and each later
+                      prompt lists it with its age.
                     </li>
                     <li id="turn-end-watch">
                       <strong
@@ -3615,8 +3613,7 @@ flowchart TD
                     item, hands the page over by starting <code>leaf wait</code>, or
                     ends its session. Another session’s start ends after 15 minutes, or
                     as soon as a session takes the page. So that a forgotten start
-                    doesn’t stand for ever, each prompt lists the items marked running,
-                    and after a turn ends Leaf asks once what is still working on each.
+                    doesn’t stand for ever, each prompt lists the items marked running.
                   </li>
                 </ul>
                 <p id="updates-believed">

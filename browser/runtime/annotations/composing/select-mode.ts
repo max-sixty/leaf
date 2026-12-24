@@ -125,7 +125,7 @@ const NEXT_MATCH = Object.freeze({
 });
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
-// chosen target; `/` opens the page's text search directly or from that map. The Leaf icon
+// chosen target; `/` opens the page's text search directly or from that map. The Leaf
 // menu's Annotations → Select mode opens this same picker. A choice
 // in Design mode keeps that mode's design intent; Draw reserves the page for ink and
 // offers no picker. Capture area also claims the page until it ends. While the picker

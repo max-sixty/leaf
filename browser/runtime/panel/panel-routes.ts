@@ -28,19 +28,12 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 } as const);
 
-// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+// The On view's tabs, each a view of its own.
 export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
   "menu",
   "on-list",
   "threads",
 ]);
-
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "On Me",
-  threads: "Threads",
-} as const);
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
@@ -61,7 +54,7 @@ export const tabLabel = (tab: OnListTab, agent: string) =>
   onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
-export type PanelDoor = "menu" | "threads" | OnListTab | "versions";
+export type PanelDoor = "threads" | OnListTab | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }

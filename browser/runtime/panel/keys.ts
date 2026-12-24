@@ -134,7 +134,7 @@ export function createPanelKeys(
   }
 
   // The doors to the panel's views and lists, as Go-to's named destinations reach them
-  // (page-keys/go-to-sequence.js), each the door the Leaf icon opens where its marks point
+  // (page-keys/go-to-sequence.js), each pressed as the Leaf icon presses Threads'
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
   // has no key of its own on the page: `through` names Go-to's. On Me's door is turned the
   // other way for On <agent>: A for the agent, whatever its name.
@@ -198,14 +198,14 @@ export function createPanelKeys(
     ];
   }
   // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does:
-  // the list its marks point at, or the menu, or puts away the On view standing. The user
-  // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
-  // On view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g M` and `g A`
-  // open each list by name. Folding to the Leaf icon is the page's command, so it has a
-  // key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a view
-  // already folds it, so the menu leaves the row out. While a page mode holds the row up
-  // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
-  // the panel go, or come back, which nothing else says to them.
+  // it opens Threads, or puts away the On view standing. The user asked for keys that
+  // reach On Me and On <agent> and move through them: ← and → turn the On view's tabs
+  // from there, and Go-to's `g M` and `g A` open each list by name. Folding to the Leaf icon
+  // is the page's command, so it has a key and a row in the menu. While `<lf-leaf-icon>`
+  // seats the panel, closing a view already folds it, so the menu leaves the row out.
+  // While a page mode holds the row up to name it (`panelRow`), the fold waits for the
+  // mode to end. A listener hears the panel go, or come back, which nothing else says to
+  // them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
     return [

@@ -701,7 +701,8 @@ export class StateFeed extends Context.Service                             ()(
               ),
             );
             const lookWhileHidden = Effect.sync(() => {
-              if (!pageIsVisible() && serverClient.sessionIsActive()) item();
+              if (!inSample && !pageIsVisible() && serverClient.sessionIsActive())
+                item();
             });
             runClock(
               Effect.all(
@@ -749,6 +750,9 @@ export class StateFeed extends Context.Service                             ()(
 // what the agent is doing.
 const TICK_MS = 2000;
 
+// How often a hidden page, which holds no news stream, asks for state, so its title can
+// say that a question waits. Chrome runs a page's timers once a minute at most from five
+// minutes after it was hidden.
 const HIDDEN_LOOK_MS = 30_000;
 
 // How long the news stream may say nothing, not even the comment line its server says

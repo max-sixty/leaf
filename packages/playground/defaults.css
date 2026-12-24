@@ -525,17 +525,21 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* Settings that run on under the finish fade into it. */
+/* Settings that run on under the finish fade into it: the footer, or on a phone the strip
+ * that holds its buttons. */
 @media screen {
-  lf-playground[controls]
-    > form[data-lf-more-below]
-    :is(footer, .lf-playground-sends)::before {
-    content: "";
-    position: absolute;
-    inset: auto 0 calc(100% + 1px);
-    block-size: var(--lf-sp-5);
-    background: linear-gradient(transparent, var(--lf-ground));
-    pointer-events: none;
+  lf-playground[controls] > form[data-lf-more-below] {
+    & > footer::before,
+    & .lf-playground-sends::before {
+      position: absolute;
+      inset: auto 0 calc(100% + 1px);
+      block-size: var(--lf-sp-5);
+      background: linear-gradient(transparent, var(--lf-ground));
+      pointer-events: none;
+    }
+    & > footer::before {
+      content: "";
+    }
   }
 }
 
@@ -564,11 +568,26 @@ lf-playground[controls="rail"] {
  * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
+    /* One track lies under every row, where each option's own would round its corners
+     * in the middle of an edge. A fieldset's box starts below its legend. */
     :where(:scope fieldset:has(> label > input[type="radio"])) {
+      position: relative;
+      isolation: isolate;
       inline-size: 100%;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: var(--lf-r);
+        background: var(--lf-radio-track);
+      }
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
+      border-radius: var(--lf-r);
+      background: none;
     }
     :where(legend) {
       flex: 1 0 100%;
@@ -631,6 +650,14 @@ lf-playground[controls="rail"] {
         & * {
           scroll-margin-block-end: var(--lf-bottom);
         }
+      }
+    }
+    lf-playground[controls] > form[data-lf-more-below] {
+      & > footer::before {
+        content: none;
+      }
+      & .lf-playground-sends::before {
+        content: "";
       }
     }
     /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with

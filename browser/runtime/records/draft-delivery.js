@@ -273,12 +273,17 @@ export function sendMessage(
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
 // settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands.
+// Resume writing goes to their end, wherever the box stands. A sent message's or answer's
+// words, where they are alone in the box, come back `selected`: the user may have
+// forgotten them, and words typed without a look replace them rather than join them.
 export function giveBackWords(
   ctx        ,
   text        ,
   payload               ,
-  under                = null,
+  {
+    under = null,
+    selected = false,
+  }                                                = {},
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -295,7 +300,11 @@ export function giveBackWords(
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+  keepWritingPlace({
+    context: ctx,
+    selection: selected && words === text ? [0, words.length] : atEnd(ctx),
+    generation: randomId(),
+  });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's

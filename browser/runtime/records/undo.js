@@ -511,7 +511,7 @@ function settleActionWords(
   const lost = wrote.filter((said) => !held.includes(said));
   if (lost.length) {
     const words = lost.join("\n\n");
-    if (over === null) giveBackWords(ctx, words);
+    if (over === null) giveBackWords(ctx, words, undefined, { selected: true });
     else if (!moveEditOver(ctx, words, over)) giveBackWords(ctx, words, { over });
     return;
   }
@@ -934,14 +934,13 @@ export function createUndo({
           written &&
           !(event.kind === "edit" && moveEditOver(written.ctx, event.id, event.base))
         )
-          giveBackWords(
-            written.ctx,
-            written.text,
-            written.payload,
-            written.under && !threadNamed(event.id, readAtom(threadStateAtom))
-              ? written.under
-              : null,
-          );
+          giveBackWords(written.ctx, written.text, written.payload, {
+            under:
+              written.under && !threadNamed(event.id, readAtom(threadStateAtom))
+                ? written.under
+                : null,
+            selected: event.kind !== "edit",
+          });
         if (event.attempt) {
           const kept = new Map(gestures.peek());
           kept.delete(event.attempt);

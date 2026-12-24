@@ -8545,7 +8545,7 @@ def test_focusing_page_field_closes_open_tabbed_view_and_reply_symbol_sits_in_he
         question=True,
     )
     page = floating(browser, url)
-    on_view = open_questions(page)
+    questions_view = open_questions(page)
 
     # Reply stands beside Show on the same line in `.lf-fp-work-head`, above the fold.
     card = questions_view.locator(

@@ -10,6 +10,7 @@ import {
   GroupPageFacts,
   Options,
   ReachField,
+  StandOnQuestion,
   ReadUnsent,
   StandOnPick,
 } from "../../packages/default/widgets/lf-options.js";
@@ -120,8 +121,12 @@ test("words sent on a question taking one answer replace the pick, and a pick re
   tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
     s
       .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
-      .expectExact(chose([], "Answered “Ship half”", ["Ship half"], "a".repeat(32)))
-      .resolve(RecordAction, Component.noop),
+      .expectExact(
+        chose([], "Answered “Ship half”", ["Ship half"], "a".repeat(32)),
+        StandOnQuestion.make(),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(StandOnQuestion, Component.noop),
   );
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
@@ -135,14 +140,17 @@ test("words sent on a question taking one answer replace the pick, and a pick re
 test("a press on the circle beside the field answers with the words in it, or reaches the empty field", () => {
   tell({}, (s) =>
     s
-      .send({ _tag: "PressedCircle", text: "Ship half" })
-      .expectExact(ReachField.make(), chose([], "Answered “Ship half”", ["Ship half"]))
-      .resolve(ReachField, Component.noop)
-      .resolve(RecordAction, Component.noop),
+      .send({ _tag: "Sent", text: "Ship half" })
+      .expectExact(
+        chose([], "Answered “Ship half”", ["Ship half"]),
+        StandOnQuestion.make(),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(StandOnQuestion, Component.noop),
   );
   tell({}, (s) =>
     s
-      .send({ _tag: "PressedCircle", text: "" })
+      .send({ _tag: "Sent", text: "" })
       .expectExact(ReachField.make())
       .resolve(ReachField, Component.noop),
   );
@@ -155,8 +163,10 @@ test("words sent on a question taking several stand beside its picks and earlier
       .send({ _tag: "Sent", text: "Ask Ana", attempt: "a".repeat(32) })
       .expectExact(
         chose(["ship"], "Answered “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
+        ReachField.make(),
       )
-      .resolve(RecordAction, Component.noop),
+      .resolve(RecordAction, Component.noop)
+      .resolve(ReachField, Component.noop),
   );
   tell({ multiple: true, state }, (s) =>
     s

@@ -108,10 +108,11 @@ only the changed file.
 
 Where the page has no theme, choose the type, colours and spacing that suit this subject,
 in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
-in the browser's black Times. A theme gives ordinary HTML a look that page styles
-override. Leaf’s widgets, classes and panel keep their styling
-either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
-those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
+in the browser's black Times, and a picture shows at its own size however narrow its box.
+A theme gives ordinary HTML a look that page styles override. Leaf’s widgets, classes
+and panel keep their styling either way: an unlayered page rule for a bare control
+(`button`, `a`, `summary`) stops at those Leaf draws, in a widget as in its panel and
+thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own
 controls a class and name it (`.card .action`), or name a widget’s id to restyle that
 widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,

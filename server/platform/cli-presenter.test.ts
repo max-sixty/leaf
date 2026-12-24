@@ -7,12 +7,13 @@ import {
   Path,
   Schema,
   Stdio,
+  Stream,
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
-import { resultCommand } from "./command-result";
+import { linesCommand, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -284,17 +285,23 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       }),
   );
 
-  it.effect("ends --help with the fields of the result a command declares", () =>
+  it.effect("ends --help with the fields of what a command declares it prints", () =>
     Effect.gen(function* () {
-      const Who = Schema.Struct({ id: Schema.String }).annotate({ identifier: "Who" });
+      const Reply = Schema.Struct({ ref: Schema.String }).annotate({
+        identifier: "Reply",
+      });
+      const Status = Schema.Struct({
+        action: Schema.Literals(["done", "failed"]),
+      }).annotate({ identifier: "Status" });
       const show = resultCommand(
         "show",
         {},
         Schema.Struct({
           rows: Schema.Array(
             Schema.Struct({
-              by: Schema.NullOr(Who).annotateKey({ description: "null once it ends" }),
-              state: Schema.Literals(["open", "ended"]),
+              answer: Schema.NullOr(Schema.Union([Reply, Status])).annotateKey({
+                description: "null once it ends",
+              }),
               ids: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
               counts: Schema.Record(Schema.String, Schema.Int),
             }),
@@ -302,27 +309,47 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         }),
         () => Effect.succeed({ rows: [] }),
       );
-      const stdoutLines: Array<string> = [];
-      const run = (args: ReadonlyArray<string>) =>
-        runLeafCommand(
-          Command.make("leaf").pipe(Command.withSubcommands([show])),
-          args,
-          {
-            version: "test",
-            writeStdout: (line) => Effect.sync(() => void stdoutLines.push(line)),
-          },
-        );
-      yield* run(["show", "--help"]);
+      const either = resultCommand("either", {}, Schema.Union([Reply, Status]), () =>
+        Effect.succeed({ ref: "a" }),
+      );
+      const tail = linesCommand(
+        "tail",
+        {},
+        Schema.StructWithRest(Schema.Struct({ seq: Schema.Int }), [
+          Schema.Record(Schema.String, Schema.Unknown),
+        ]),
+        () => Stream.empty,
+      );
+      const leaf = Command.make("leaf").pipe(
+        Command.withSubcommands([show, either, tail]),
+      );
+      const helpOf = Effect.fnUntraced(function* (name: string) {
+        const lines: Array<string> = [];
+        yield* runLeafCommand(leaf, [name, "--help"], {
+          version: "test",
+          writeStdout: (line) => Effect.sync(() => void lines.push(line)),
+        });
+        return lines.join("\n").replace(/^.*?\n(?=RESULT|EACH LINE)/s, "");
+      });
+      const types = `
+
+TYPES
+  Reply: object
+    ref: string
+  Status: object
+    action: "done" | "failed"`;
       assert.strictEqual(
-        stdoutLines[0]!.slice(stdoutLines[0]!.indexOf("RESULT")),
+        yield* helpOf("show"),
         `RESULT
   rows: object[]
-    by: Who | null — null once it ends
-    state: "open" | "ended"
+    answer: Reply | Status | null — null once it ends
     ids?: (string | null)[]
-    counts: {[key]: integer}
-  Who:
-    id: string`,
+    counts: {[key]: integer}${types}`,
+      );
+      assert.strictEqual(yield* helpOf("either"), `RESULT\n  Reply | Status${types}`);
+      assert.strictEqual(
+        yield* helpOf("tail"),
+        "EACH LINE\n  seq: integer\n  [key]: any",
       );
     }).pipe(Effect.provide(CliEnvLayer)),
   );

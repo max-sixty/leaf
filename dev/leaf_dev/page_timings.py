@@ -93,15 +93,15 @@ from leaf.log.events import (
 )
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
-from leaf.records.reply_phases import (
+from leaf.records.tasks import start_reading
+from leaf.source.registry.kernel import kinds_declaring
+from leaf_dev.reply_phases import (
     claude_code_records,
     claude_code_transcript,
     leaf_commands_ms,
     pickup_wait,
     reply_breakdown,
 )
-from leaf.records.tasks import start_reading
-from leaf.source.registry.kernel import kinds_declaring
 
 
 def visible_feedback(
@@ -196,42 +196,34 @@ def transcript_of(milestone: dict) -> list[dict] | None:
     return session_records(milestone["session"])
 
 
-# The observation types `page_timings` reads from `read_observations`.
-TIMING_OBSERVATIONS = (
-    "event",
-    "event_submit",
-    "reply_visible",
-    "run_context",
-    "leaf_command",
-    "watch",
-    "fork_outcome",
-)
-
-
 def page_timings(
     page: Path,
     *,
     since: datetime | None,
     until: datetime,
     records: Records = transcript_of,
-    observations: list[dict] | None = None,
 ) -> dict:
     """Measure exact inputs and their feedback from recorded events.
 
     Events follow admission order even under wall-clock skew. Context declarations
     use host time; browser feedback uses its tab's clock. Every attention-bearing
     input version stays in the denominator, including missing feedback. `records`
-    reads the session records the reply breakdown and pickup wait need. When
-    `observations` is supplied, it must already be bounded by `until` and include
-    every type in `TIMING_OBSERVATIONS`.
+    reads the session records the reply breakdown and pickup wait need.
     """
     page = page.resolve()
-    if observations is None:
-        observations = read_observations(
-            page,
-            until=until,
-            types=TIMING_OBSERVATIONS,
-        )
+    observations = read_observations(
+        page,
+        until=until,
+        types=(
+            "event",
+            "event_submit",
+            "reply_visible",
+            "run_context",
+            "leaf_command",
+            "watch",
+            "fork_outcome",
+        ),
+    )
     contexts = [
         row
         for row in observations

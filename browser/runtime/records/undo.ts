@@ -821,14 +821,33 @@ export const UndoKeys = Html.component({
 });
 
 // What the user did that the log hadn't answered for as the page went, kept by this
-// browser until the page next opens here, which says how much of it was never sent. An
+// browser until the page next opens here, which names each one the log doesn't hold. An
 // act and its undo cancel out, and words come back as a draft instead
 // (records/drafts.js, `tellUnsent`).
-const Unsent = Schema.Struct({
-  attempts: Schema.Array(Schema.String),
-  words: Schema.String,
-});
+const Unsent = Schema.Array(
+  Schema.Struct({
+    attempt: Schema.String,
+    widget: Schema.optional(Schema.String),
+    words: Schema.String,
+  }),
+);
 const UNSENT = "lf-unsent-acts";
+type Unresolved = ReturnType<typeof readApplication>["unresolved"][number];
+const undoes = ({ event }: Unresolved) => (event.kind === "undo" ? event.undoes : null);
+const notSent = (get: AtomRead, one: Unresolved) => {
+  const undone = undoes(one);
+  const act = undone
+    ? get(runtimeAtoms.state)?.events.find(({ id }) => id === undone)
+    : { ...one.event, id: one.localId, ts: one.timestamp };
+  if (!act) return null;
+  const what = inlineText(said(get, act));
+  const where = act.widget ? inlineText(widgetNamed(get, act.widget)) : "";
+  return {
+    attempt: one.event.attempt,
+    widget: act.widget,
+    words: `${undone ? "Not undone" : "Not sent"}: ${what}${what.includes(where) ? "" : ` in ${where}`}`,
+  };
+};
 const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     if (offlineInteractive) return;
@@ -846,30 +865,20 @@ const unsentLayer = Layer.effectDiscard(
 
     let kept = false;
     const keep = () => {
-      const { unresolved, authoritative } = readApplication();
-      const undoes = ({ event }: (typeof unresolved)[number]) =>
-        event.kind === "undo" ? event.undoes : null;
-      const acts = unresolved.filter(
-        (one) =>
-          !fromDraft(one.event.attempt) &&
-          !unresolved.some(
-            (other) => undoes(other) === one.localId || undoes(one) === other.localId,
-          ),
-      );
-      const last = acts.at(-1);
-      const undone = last && undoes(last);
-      const act = undone
-        ? authoritative?.events.find(({ id }) => id === undone)
-        : last && { ...last.event, id: last.localId, ts: last.timestamp };
-      if (act) {
-        const did = inlineText(said((atom) => registry.get(atom), act));
-        const acted = {
-          attempts: acts.map(({ event }) => event.attempt),
-          words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
-        };
-        run(Effect.ignore(browser.set(UNSENT, acted)));
-      } else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
-      kept = Boolean(act);
+      const { unresolved } = readApplication();
+      const acts = unresolved.flatMap((one) => {
+        const cancelled = unresolved.some(
+          (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+        );
+        const act =
+          cancelled || fromDraft(one.event.attempt)
+            ? null
+            : notSent((atom) => registry.get(atom), one);
+        return act ? [act] : [];
+      });
+      if (acts.length) run(Effect.ignore(browser.set(UNSENT, acts)));
+      else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
+      kept = acts.length > 0;
     };
     yield* registered(() => {
       const onVisibility = () => document.visibilityState === "hidden" && keep();
@@ -888,9 +897,6 @@ const unsentLayer = Layer.effectDiscard(
         { cache: "no-store" },
         "what the log holds",
       );
-    const lost = (events: Immutable<ServedState["events"]> = []) =>
-      left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
-        .length;
     yield* Effect.gen(function* () {
       const state = yield* firstReading((get) => get(runtimeAtoms.state));
       // leaf.page's published page isn't the user's own until they ask it for
@@ -899,21 +905,22 @@ const unsentLayer = Layer.effectDiscard(
         ? state
         : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
       yield* browser.remove(UNSENT);
-      const more = lost(own.events) - 1;
-      if (more < 0) return;
-      // The user's next act clears the error, which would seem to speak of that one. A
-      // message leaves it standing, since one that came back may be sent first.
-      const over = (get: AtomRead) =>
-        get(runtimeAtoms.unresolved).some(
-          ({ event }) => !("text" in event && event.text),
-        ) ||
-        !lost(get(runtimeAtoms.state)?.events) ||
-        null;
       void afterPresentation(() => {
-        const { clear } = errors.raiseError(
-          more ? `${left.words} and ${more} more` : left.words,
-        );
-        void until(over).then(clear);
+        for (const { attempt, widget, words } of left) {
+          if (own.events.some((event) => event.attempt === attempt)) continue;
+          const { clear } = errors.raiseError(words);
+          // The log can take it late, and the user can do it again.
+          const over = (get: AtomRead) =>
+            get(runtimeAtoms.state)?.events.some(
+              (event) => event.attempt === attempt,
+            ) ||
+            get(runtimeAtoms.unresolved).some((one) => {
+              const again = notSent(get, one);
+              return again?.widget === widget && again?.words === words;
+            }) ||
+            null;
+          void until(over).then(clear);
+        }
       });
     }).pipe(Effect.ignore, Effect.forkScoped);
   }),

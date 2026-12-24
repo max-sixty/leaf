@@ -1,5 +1,5 @@
 export default {
   test: {
-    setupFiles: ["server/platform/vitest-setup.ts"],
+    globalSetup: ["server/platform/vitest-setup.ts"],
   },
 };

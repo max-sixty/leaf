@@ -155,7 +155,8 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
           const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
           // Keep `serving.lock` held in the server's Scope once orphan status is
-          // confirmed so no concurrent claim can slip in before shutdown finishes.
+          // confirmed so shutdown runs under it; reverse finalizer order releases
+          // `serving.lock` just before `server.lock`.
           const lockScope = yield* Scope.make();
           const acquired = yield* fileLock
             .acquire(servingLockPath, { deadline: "0 millis" })

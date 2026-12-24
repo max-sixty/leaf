@@ -65,23 +65,11 @@ export const CommandPath = Context.Reference<string>(
   { defaultValue: () => "" },
 );
 
-export type AdviceDeliverer = (
+type AdviceDeliverer = (
   command: string,
   record: Readonly<Record<string, unknown>>,
   findings: ReadonlyArray<StructuredFinding>,
 ) => Effect.Effect<boolean>;
-
-/**
- * Ambient agent step-queue deliverer (`tellAgent`) provided by `LiveAgentsLayer`.
- * `resultCommand` checks both any deliverer registered inside `handler` (via
- * `registerAdviceQueue`, when `LiveAgentsLayer` is provided inside the handler)
- * and this ambient `Context.Reference` (when `LiveAgentsLayer` is already
- * provided outside `runLeafCommand`).
- */
-export const AdviceQueue = Context.Reference<AdviceDeliverer | undefined>(
-  "leaf/server/platform/AdviceQueue",
-  { defaultValue: () => undefined },
-);
 
 interface AdviceCollectorState {
   readonly notes: ReadonlyArray<StructuredFinding>;
@@ -169,12 +157,11 @@ export const resultCommand = <
         Effect.provideService(AdviceCollector, Option.some(adviceRef)),
       );
       const { deliver, notes } = yield* Ref.get(adviceRef);
-      const effectiveDeliver = deliver ?? (yield* AdviceQueue);
       const exitCode = options?.exitCode?.(value) ?? 0;
       const commandPath = (yield* CommandPath) || name;
       const queued =
-        notes.length > 0 && exitCode === 0 && effectiveDeliver !== undefined
-          ? yield* effectiveDeliver(commandPath, value, notes)
+        notes.length > 0 && exitCode === 0 && deliver !== undefined
+          ? yield* deliver(commandPath, value, notes)
           : false;
       const emitted =
         notes.length > 0 && !queued

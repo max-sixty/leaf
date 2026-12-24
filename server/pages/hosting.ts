@@ -6,7 +6,6 @@
  * and unified `@1` `PageServices`, `Claims`, and `Leases`.
  */
 import {
-  Config,
   Duration,
   Effect,
   FileSystem,
@@ -810,13 +809,6 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
-  const [stateHomeOpt, configHomeOpt, renderPassOpt] = yield* Effect.all([
-    Config.option(Config.String("XDG_STATE_HOME")),
-    Config.option(Config.String("XDG_CONFIG_HOME")),
-    Config.option(Config.String("LEAF_RENDER_PASS")),
-  ]).pipe(
-    Effect.orElseSucceed(() => [Option.none(), Option.none(), Option.none()] as const),
-  );
   const spec = leafServerSpawnSpec(rootDir, pathService, [
     "server",
     "_serve",
@@ -827,14 +819,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
     command: spec.command,
     args: spec.args,
     cwd: canonicalDir,
-    env: {
-      ...SCRUBBED_IDENTITY_OVERLAY,
-      ...(Option.isSome(stateHomeOpt) ? { XDG_STATE_HOME: stateHomeOpt.value } : {}),
-      ...(Option.isSome(configHomeOpt) ? { XDG_CONFIG_HOME: configHomeOpt.value } : {}),
-      ...(Option.isSome(renderPassOpt)
-        ? { LEAF_RENDER_PASS: renderPassOpt.value }
-        : {}),
-    },
+    env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
     answerSchema: SpawnAnswerSchema,

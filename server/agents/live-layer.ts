@@ -1,13 +1,13 @@
 /**
- * Live Effect `Layer` graph wiring agent services and `AdviceQueue` over
- * ambient `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
+ * Live Effect `Layer` graph wiring agent services and command advice queueing
+ * over ambient `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
  *
  * Keeps `ServingRuntime` out of this graph so hooks, `wait`, and page/thread
  * commands never hash browser assets on startup.
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { AdviceQueue, registerAdviceQueue } from "../platform/command-result";
+import { registerAdviceQueue } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
@@ -58,30 +58,24 @@ const DeliveryLayer = Delivery.layer.pipe(
   Layer.provideMerge(PresenceAndInferenceLayer),
 );
 
-const AdviceQueueLayer = Layer.effect(
-  AdviceQueue,
+const AdviceQueueLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const harnesses = yield* Harnesses;
     const claims = yield* Claims;
     const sessions = yield* Sessions;
-    const deliver = (
-      command: string,
-      record: Readonly<Record<string, unknown>>,
-      findings: Parameters<typeof tellAgent>[2],
-    ) =>
+    yield* registerAdviceQueue((command, record, findings) =>
       tellAgent(command, record, findings).pipe(
         Effect.provideService(Harnesses, harnesses),
         Effect.provideService(Claims, claims),
         Effect.provideService(Sessions, sessions),
         Effect.orElseSucceed(() => false),
-      );
-    yield* registerAdviceQueue(deliver);
-    return deliver;
+      ),
+    );
   }),
 );
 
 /**
- * Agent services + `AdviceQueue` (without `ServingRuntime` or `ServerControl`).
+ * Agent services + command advice queueing (without `ServingRuntime` or `ServerControl`).
  */
 export const LiveAgentsLayer = Layer.mergeAll(
   Wake.layer,

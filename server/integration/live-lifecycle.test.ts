@@ -11,6 +11,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
+  Config,
   ConfigProvider,
   Deferred,
   Effect,
@@ -131,7 +132,7 @@ const rootWithThread = Command.make("leaf").pipe(
   Command.withSubcommands([threadCommand]),
 );
 
-const runCliLines = (args: ReadonlyArray<string>) =>
+const runCliLines = (args: ReadonlyArray<string>, env: Record<string, string>) =>
   Effect.gen(function* () {
     const stdout: Array<string> = [];
     const stderr: Array<string> = [];
@@ -145,7 +146,7 @@ const runCliLines = (args: ReadonlyArray<string>) =>
       stdout: stdout.join("\n"),
       stderr: stderr.join("\n"),
     };
-  });
+  }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))));
 
 describe("integration/live-lifecycle", () => {
   it.live(
@@ -157,8 +158,8 @@ describe("integration/live-lifecycle", () => {
         const tmpRoot = yield* fs.realPath(
           yield* fs.makeTempDirectoryScoped({ prefix: "leaf-live-lifecycle-" }),
         );
-        const stateHome = pathService.join(tmpRoot, "state");
-        const configHome = pathService.join(tmpRoot, "config");
+        const stateHome = yield* Config.String("XDG_STATE_HOME");
+        const configHome = yield* Config.String("XDG_CONFIG_HOME");
         const claudeConfig = pathService.join(tmpRoot, "claude");
         const claudeSessions = pathService.join(claudeConfig, "sessions");
         const pageDir = pathService.join(tmpRoot, "page");
@@ -202,51 +203,48 @@ describe("integration/live-lifecycle", () => {
           LEAF_RENDER_PASS: "off",
         };
         const layer = makeRealServingLayer(env);
+        const liveCtx = yield* Layer.build(layer);
+        const inLive = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+          eff.pipe(Effect.provide(liveCtx));
 
-        yield* Effect.gen(function* () {
-          // 1. Initialize & activate real page with bundled `default` package.
-          yield* cmdInit(pageDir, { selected: ["default"] });
-          const canonDir = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(
-            pathService.join(canonDir, "index.html"),
-            PAGE_HTML,
-          );
-          yield* activateSource(canonDir);
+        // 1. Initialize & activate real page with bundled `default` package, write peer session, and claim.
+        const canonDir = yield* inLive(
+          Effect.gen(function* () {
+            yield* cmdInit(pageDir, { selected: ["default"] });
+            const canon = yield* canonicalPath(pageDir);
+            yield* fs.writeFileString(pathService.join(canon, "index.html"), PAGE_HTML);
+            yield* activateSource(canon);
 
-          // Write real Claude Code peer session registry & key file for this process.
-          const nowMs = yield* Clock.currentTimeMillis;
-          yield* fs.writeFileString(
-            pathService.join(claudeSessions, `${process.pid}.json`),
-            JSON.stringify({
-              sessionId,
-              pid: process.pid,
-              statusUpdatedAt: nowMs,
-              status: "idle",
-              name: "Live Lifecycle Session",
-              cwd: canonDir,
-              messagingSocketPath: socketPath,
-            }),
-          );
-          yield* fs.writeFileString(
-            pathService.join(claudeSessions, `${process.pid}.peer.key`),
-            JSON.stringify({ peerToken }),
-          );
+            const nowMs = yield* Clock.currentTimeMillis;
+            yield* fs.writeFileString(
+              pathService.join(claudeSessions, `${process.pid}.json`),
+              JSON.stringify({
+                sessionId,
+                pid: process.pid,
+                statusUpdatedAt: nowMs,
+                status: "idle",
+                name: "Live Lifecycle Session",
+                cwd: canon,
+                messagingSocketPath: socketPath,
+              }),
+            );
+            yield* fs.writeFileString(
+              pathService.join(claudeSessions, `${process.pid}.peer.key`),
+              JSON.stringify({ peerToken }),
+            );
 
-          const claims = yield* Claims;
-          const sessions = yield* Sessions;
-          const delivery = yield* Delivery;
-          const thread = yield* Thread;
-          const hooks = yield* Hooks;
-          const pageServices = yield* PageServices;
+            const claimed = yield* cmdClaim(canon);
+            assert.strictEqual(claimed.session, sessionId);
+            assert.strictEqual(claimed.questions, 0);
+            assert.strictEqual(claimed.tasks, 0);
+            return canon;
+          }),
+        );
 
-          // 2. Claim the page via `cmdClaim` and close the opening turn so new input wakes the session.
-          const claimed = yield* cmdClaim(canonDir);
-          assert.strictEqual(claimed.session, sessionId);
-          assert.strictEqual(claimed.questions, 0);
-          assert.strictEqual(claimed.tasks, 0);
-
-          // Before any hook has run (`turnTakesInput` = false), command advice stays in stdout JSON.
-          const unhookedThread = yield* runCliLines([
+        // 2. Run CLI outside the pre-provided layer so it builds `LiveLayer` via the single production path.
+        // Before any hook has run (`turnTakesInput` = false), command advice stays in stdout JSON.
+        const unhookedThread = yield* runCliLines(
+          [
             "thread",
             "create",
             canonDir,
@@ -256,136 +254,156 @@ describe("integration/live-lifecycle", () => {
             "Nowhere on page",
             "--text",
             "Checking fallback output",
-          ]);
-          assert.strictEqual(unhookedThread.exitCode, 0);
-          const unhookedJson = JSON.parse(unhookedThread.stdout) as {
-            readonly findings?: ReadonlyArray<Readonly<Record<string, unknown>>>;
-          };
-          assert.isTrue(
-            Array.isArray(unhookedJson.findings) &&
-              unhookedJson.findings.some((f) => f["code"] === "unplaced-quote"),
-            "advice must stay in command output when no hook has run yet",
-          );
-          assert.deepStrictEqual(yield* queuedAgentLines(sessionId), []);
+          ],
+          env,
+        );
+        assert.strictEqual(unhookedThread.exitCode, 0);
+        const unhookedJson = JSON.parse(unhookedThread.stdout) as {
+          readonly findings?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+        };
+        assert.isTrue(
+          Array.isArray(unhookedJson.findings) &&
+            unhookedJson.findings.some((f) => f["code"] === "unplaced-quote"),
+          "advice must stay in command output when no hook has run yet",
+        );
 
-          yield* sessions.promptTurn(sessionId, "turn-open-1");
-          yield* sessions.closeTurn(sessionId, { turnId: "turn-open-1" });
+        // 3–6. Start live PageServer, POST comment, await Unix socket wake, and deliver via real hook.
+        const livePhase = yield* inLive(
+          Effect.gen(function* () {
+            assert.deepStrictEqual(yield* queuedAgentLines(sessionId), []);
 
-          // 3. Start ONE real managed live PageServer (bound to 127.0.0.1:0).
-          const serverScope = yield* Scope.make();
-          const managed = yield* startManagedPageServer(canonDir, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            lifetime: "session",
-          }).pipe(Effect.provideService(Scope.Scope, serverScope));
+            const sessions = yield* Sessions;
+            const hooks = yield* Hooks;
+            const pageServices = yield* PageServices;
 
-          const endFiber = yield* Effect.forkScoped(
-            managed.waitUntilEnded.pipe(
-              Effect.ensuring(Scope.close(serverScope, Exit.void)),
-            ),
-          );
+            yield* sessions.promptTurn(sessionId, "turn-open-1");
+            yield* sessions.closeTurn(sessionId, { turnId: "turn-open-1" });
 
-          const pageRes = yield* Effect.promise(() => fetch(managed.url));
-          assert.strictEqual(pageRes.status, 200);
-          assert.isDefined(yield* pageServices.runningServer(canonDir));
+            const serverScope = yield* Scope.make();
+            const managed = yield* startManagedPageServer(canonDir, {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              lifetime: "session",
+            }).pipe(Effect.provideService(Scope.Scope, serverScope));
 
-          // Connect live SSE /api/news stream and consume initial reading frame.
-          const sse = yield* openSseStream(
-            `${managed.origin}${managed.pageRoot}/api/news?t=${managed.token}`,
-          );
-          const initialFrame = yield* sse.nextFrame();
-          assert.isNotNull(initialFrame);
-          assert.strictEqual(initialFrame!.event, "news");
-          const initialReading = (
-            JSON.parse(initialFrame!.data) as { readonly reading: string }
-          ).reading;
+            const endFiber = yield* Effect.forkScoped(
+              managed.waitUntilEnded.pipe(
+                Effect.ensuring(Scope.close(serverScope, Exit.void)),
+              ),
+            );
 
-          // 4. POST a real user comment via HTTP /api/event.
-          const postRes = yield* Effect.promise(() =>
-            fetch(`${managed.origin}${managed.pageRoot}/api/event?t=${managed.token}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                kind: "comment",
-                revision: 1,
-                text: "Can we ship this checklist today?",
-                anchor: { element: "intro" },
-              }),
-            }),
-          );
-          assert.strictEqual(postRes.status, 200);
-          const postBody = (yield* Effect.promise(() => postRes.json())) as {
-            readonly ok: boolean;
-            readonly event: { readonly id: string; readonly seq: number };
-          };
-          assert.isTrue(postBody.ok);
-          const commentId = postBody.event.id;
+            const pageRes = yield* Effect.promise(() => fetch(managed.url));
+            assert.strictEqual(pageRes.status, 200);
+            assert.isDefined(yield* pageServices.runningServer(canonDir));
 
-          // 5. Real WakeNotifier.liveLayer -> Wake.wakePage -> Claude Code Unix socket fired!
-          const wakePayload = yield* Deferred.await(wakeReceived);
-          const wakeFrames = wakePayload
-            .trim()
-            .split("\n")
-            .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
-          assert.strictEqual(wakeFrames.length, 2);
-          assert.strictEqual(wakeFrames[0]!["type"], "auth");
-          assert.strictEqual(wakeFrames[0]!["token"], peerToken);
-          assert.strictEqual(wakeFrames[1]!["type"], "user");
-          assert.strictEqual(wakeFrames[1]!["session_id"], sessionId);
-          const wakeMsg = wakeFrames[1]!["message"] as Readonly<
-            Record<string, unknown>
-          >;
-          assert.include(
-            String(wakeMsg["content"]),
-            "Can we ship this checklist today?",
-          );
+            const sse = yield* openSseStream(
+              `${managed.origin}${managed.pageRoot}/api/news?t=${managed.token}`,
+            );
+            const initialFrame = yield* sse.nextFrame();
+            assert.isNotNull(initialFrame);
+            assert.strictEqual(initialFrame!.event, "news");
+            const initialReading = (
+              JSON.parse(initialFrame!.data) as { readonly reading: string }
+            ).reading;
 
-          // 6. Deliver the user comment through the REAL Claude Code `UserPromptSubmit` hook path!
-          const hookOut: Array<string> = [];
-          yield* hooks.cmdHook(
-            "claude-code",
-            {
-              hook_event_name: "UserPromptSubmit",
-              session_id: sessionId,
-              cwd: canonDir,
-              prompt: "Please answer the checklist comment.",
-            },
-            {
-              emit: (line) => Effect.sync(() => void hookOut.push(line)),
-            },
-          );
-          assert.isAbove(hookOut.length, 0);
-          const hookPayload = JSON.parse(hookOut[0]!) as {
-            readonly hookSpecificOutput?: { readonly additionalContext?: string };
-          };
-          const deliveredText = hookPayload.hookSpecificOutput?.additionalContext ?? "";
-          assert.include(deliveredText, "Can we ship this checklist today?");
+            const postRes = yield* Effect.promise(() =>
+              fetch(
+                `${managed.origin}${managed.pageRoot}/api/event?t=${managed.token}`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    kind: "comment",
+                    revision: 1,
+                    text: "Can we ship this checklist today?",
+                    anchor: { element: "intro" },
+                  }),
+                },
+              ),
+            );
+            assert.strictEqual(postRes.status, 200);
+            const postBody = (yield* Effect.promise(() => postRes.json())) as {
+              readonly ok: boolean;
+              readonly event: { readonly id: string; readonly seq: number };
+            };
+            assert.isTrue(postBody.ok);
+            const commentId = postBody.event.id;
 
-          // Parse the inline delivery emitted by the real hook and verify it
-          // carries real registry `handling` clauses and `answer.ref`!
-          const parsedInline = inlineDelivery(deliveredText);
-          assert.isDefined(parsedInline, "hook output must carry an inline delivery");
-          const [deliveredPayload] = parsedInline!;
-          const batches = deliveredPayload["batches"] as ReadonlyArray<
-            Readonly<Record<string, unknown>>
-          >;
-          assert.strictEqual(batches.length, 1);
-          const readBatch = batches[0]!;
-          const handling = readBatch["handling"];
-          assert.isTrue(
-            Predicate.isObject(handling) && Object.keys(handling).length > 0,
-            "hook delivery batch must carry real registry handling clauses",
-          );
-          const batchEvents = readBatch["events"] as ReadonlyArray<
-            Readonly<Record<string, unknown>>
-          >;
-          const deliveredComment = batchEvents.find((e) => e["id"] === commentId);
-          assert.isDefined(deliveredComment);
+            const wakePayload = yield* Deferred.await(wakeReceived);
+            const wakeFrames = wakePayload
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
+            assert.strictEqual(wakeFrames.length, 2);
+            assert.strictEqual(wakeFrames[0]!["type"], "auth");
+            assert.strictEqual(wakeFrames[0]!["token"], peerToken);
+            assert.strictEqual(wakeFrames[1]!["type"], "user");
+            assert.strictEqual(wakeFrames[1]!["session_id"], sessionId);
+            const wakeMsg = wakeFrames[1]!["message"] as Readonly<
+              Record<string, unknown>
+            >;
+            assert.include(
+              String(wakeMsg["content"]),
+              "Can we ship this checklist today?",
+            );
 
-          // Now that the Claude Code hook ran (`turnTakesInput` = true) and the session
-          // holds an active claim, `resultCommand` queues advisory notes via `tellAgent`
-          // instead of appending them to JSON stdout!
-          const hookedThread = yield* runCliLines([
+            const hookOut: Array<string> = [];
+            yield* hooks.cmdHook(
+              "claude-code",
+              {
+                hook_event_name: "UserPromptSubmit",
+                session_id: sessionId,
+                cwd: canonDir,
+                prompt: "Please answer the checklist comment.",
+              },
+              {
+                emit: (line) => Effect.sync(() => void hookOut.push(line)),
+              },
+            );
+            assert.isAbove(hookOut.length, 0);
+            const hookPayload = JSON.parse(hookOut[0]!) as {
+              readonly hookSpecificOutput?: { readonly additionalContext?: string };
+            };
+            const deliveredText =
+              hookPayload.hookSpecificOutput?.additionalContext ?? "";
+            assert.include(deliveredText, "Can we ship this checklist today?");
+
+            const parsedInline = inlineDelivery(deliveredText);
+            assert.isDefined(parsedInline, "hook output must carry an inline delivery");
+            const [deliveredPayload] = parsedInline!;
+            const batches = deliveredPayload["batches"] as ReadonlyArray<
+              Readonly<Record<string, unknown>>
+            >;
+            assert.strictEqual(batches.length, 1);
+            const readBatch = batches[0]!;
+            const handling = readBatch["handling"];
+            assert.isTrue(
+              Predicate.isObject(handling) && Object.keys(handling).length > 0,
+              "hook delivery batch must carry real registry handling clauses",
+            );
+            const batchEvents = readBatch["events"] as ReadonlyArray<
+              Readonly<Record<string, unknown>>
+            >;
+            const deliveredComment = batchEvents.find((e) => e["id"] === commentId);
+            assert.isDefined(deliveredComment);
+
+            return {
+              managed,
+              endFiber,
+              sse,
+              initialReading,
+              commentId,
+              deliveredPayload,
+              deliveredComment: deliveredComment!,
+            };
+          }),
+        );
+
+        // Now that the Claude Code hook ran (`turnTakesInput` = true) and the session
+        // holds an active claim, `resultCommand` queues advisory notes via `tellAgent`
+        // (through `registerAdviceQueue` inside `LiveLayer`) instead of JSON stdout!
+        const hookedThread = yield* runCliLines(
+          [
             "thread",
             "create",
             canonDir,
@@ -395,133 +413,162 @@ describe("integration/live-lifecycle", () => {
             "Still nowhere on page",
             "--text",
             "Checking queued advice",
-          ]);
-          assert.strictEqual(hookedThread.exitCode, 0);
-          const hookedJson = JSON.parse(hookedThread.stdout) as {
-            readonly id: string;
-            readonly findings?: ReadonlyArray<unknown>;
-          };
-          assert.isUndefined(
-            hookedJson.findings,
-            "queued command advice must be omitted from JSON output",
-          );
-          const queuedLines = yield* queuedAgentLines(sessionId);
-          assert.isTrue(
-            queuedLines.some(
-              (line) =>
-                line.includes(`\`leaf thread create\` (${hookedJson.id})`) &&
-                line.includes("finds 'Still nowhere on page' nowhere"),
-            ),
-            "tellAgent must queue the command note for the agent's next step",
-          );
+          ],
+          env,
+        );
+        assert.strictEqual(hookedThread.exitCode, 0);
+        const hookedJson = JSON.parse(hookedThread.stdout) as {
+          readonly id: string;
+          readonly findings?: ReadonlyArray<unknown>;
+        };
+        assert.isUndefined(
+          hookedJson.findings,
+          "queued command advice must be omitted from JSON output",
+        );
 
-          // Before delivery ack (Claude Code confirms via transcript/ack), `page close` refuses on unacknowledged input.
-          const closeUnacked = yield* cmdClose(canonDir).pipe(Effect.flip);
-          assert.strictEqual(closeUnacked._tag, "RefusedError");
-          assert.include(closeUnacked.message, "not acknowledged");
+        // 7–9. Verify queued advice, `page close` refusals, reply -> SSE push, SIGTERM exit, and claim settlement.
+        yield* inLive(
+          Effect.gen(function* () {
+            const claims = yield* Claims;
+            const delivery = yield* Delivery;
+            const thread = yield* Thread;
+            const pageServices = yield* PageServices;
+            const {
+              managed,
+              endFiber,
+              sse,
+              initialReading,
+              commentId,
+              deliveredPayload,
+              deliveredComment,
+            } = livePhase;
 
-          // Acknowledge the hook's delivery -> `page close` now refuses because the update still owes an answer.
-          const deliveryId = String(deliveredPayload["id"]);
-          yield* delivery.cmdDeliveryAck(deliveryId);
-          const closeWhileOwed = yield* cmdClose(canonDir).pipe(Effect.flip);
-          assert.strictEqual(closeWhileOwed._tag, "RefusedError");
-          assert.include(closeWhileOwed.message, "with no answer");
-
-          // Drain the SSE frame produced before posting the reply.
-          let readingBeforeReply = initialReading;
-          const postCommentFrame = yield* sse.nextFrame();
-          assert.isNotNull(postCommentFrame);
-          if (postCommentFrame!.event === "news") {
-            readingBeforeReply = (
-              JSON.parse(postCommentFrame!.data) as { readonly reading: string }
-            ).reading;
-          }
-
-          // 7. Post agent answer (`thread reply --done`) using delivered `answer.ref`, and observe live SSE push!
-          const deliveredAnswer = deliveredComment!["answer"] as
-            | Readonly<{ readonly ref?: string }>
-            | undefined;
-          assert.isTrue(
-            typeof deliveredAnswer?.ref === "string" && deliveredAnswer.ref.length > 0,
-            "delivered comment must include answer.ref",
-          );
-          const replyEvent = yield* thread.postAnswer(deliveredAnswer!.ref!, {
-            done: true,
-            text: "Yes — checklist is signed off!",
-          });
-          assert.strictEqual(replyEvent.kind, "reply");
-          assert.strictEqual(replyEvent["responds"], commentId);
-
-          let sawReplyOnState = false;
-          for (let attempt = 0; attempt < 20; attempt++) {
-            const frame = yield* sse.nextFrame();
-            assert.isNotNull(frame);
-            if (frame!.event !== "news") continue;
-            const reading = (JSON.parse(frame!.data) as { readonly reading: string })
-              .reading;
-            if (reading === readingBeforeReply) continue;
-            const stateRes = yield* Effect.promise(() =>
-              fetch(
-                `${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`,
+            const queuedLines = yield* queuedAgentLines(sessionId);
+            assert.isTrue(
+              queuedLines.some(
+                (line) =>
+                  line.includes(`\`leaf thread create\` (${hookedJson.id})`) &&
+                  line.includes("finds 'Still nowhere on page' nowhere"),
               ),
+              "tellAgent must queue the command note for the agent's next step",
             );
-            assert.strictEqual(stateRes.status, 200);
-            const served = (yield* Effect.promise(() => stateRes.json())) as {
-              readonly browser: {
-                readonly views: Readonly<
-                  Record<
-                    string,
-                    {
-                      readonly thread: {
-                        readonly threads: ReadonlyArray<{
-                          readonly id: string;
-                          readonly msgs: ReadonlyArray<
-                            Readonly<Record<string, unknown>>
-                          >;
-                        }>;
-                      };
-                    }
-                  >
-                >;
-              };
-              readonly activity: { readonly answers: ReadonlyArray<unknown> };
-            };
-            const viewThreads = served.browser.views["1"]?.thread.threads ?? [];
-            const foundReply = viewThreads
-              .flatMap((t) => t.msgs)
-              .find(
-                (msg) =>
-                  msg["id"] === replyEvent.id &&
-                  msg["text"] === "Yes — checklist is signed off!",
-              );
-            if (foundReply !== undefined) {
-              assert.strictEqual(served.activity.answers.length, 0);
-              sawReplyOnState = true;
-              break;
+
+            // Before delivery ack (Claude Code confirms via transcript/ack), `page close` refuses on unacknowledged input.
+            const closeUnacked = yield* cmdClose(canonDir).pipe(Effect.flip);
+            assert.strictEqual(closeUnacked._tag, "RefusedError");
+            assert.include(closeUnacked.message, "not acknowledged");
+
+            // Acknowledge the hook's delivery -> `page close` now refuses because the update still owes an answer.
+            const deliveryId = String(deliveredPayload["id"]);
+            yield* delivery.cmdDeliveryAck(deliveryId);
+            const closeWhileOwed = yield* cmdClose(canonDir).pipe(Effect.flip);
+            assert.strictEqual(closeWhileOwed._tag, "RefusedError");
+            assert.include(closeWhileOwed.message, "with no answer");
+
+            // Drain the SSE frame produced before posting the reply.
+            let readingBeforeReply = initialReading;
+            const postCommentFrame = yield* sse.nextFrame();
+            assert.isNotNull(postCommentFrame);
+            if (postCommentFrame!.event === "news") {
+              readingBeforeReply = (
+                JSON.parse(postCommentFrame!.data) as { readonly reading: string }
+              ).reading;
             }
-          }
-          assert.isTrue(sawReplyOnState, "SSE stream should notify after agent reply");
 
-          // 8. Interrupting `waitUntilEnded` (SIGTERM path) records a `server_exit` observation with reason `"signal"`.
-          yield* Fiber.interrupt(endFiber);
-          const exitObs = yield* readObservations(canonDir, { types: ["server_exit"] });
-          assert.isTrue(
-            exitObs.some((obs) => obs["reason"] === "signal" && obs["status"] === 143),
-            "SIGTERM interrupt must record server_exit with reason 'signal'",
-          );
-          assert.isUndefined(yield* pageServices.runningServer(canonDir));
+            // 7. Post agent answer (`thread reply --done`) using delivered `answer.ref`, and observe live SSE push!
+            const deliveredAnswer = deliveredComment["answer"] as
+              | Readonly<{ readonly ref?: string }>
+              | undefined;
+            assert.isTrue(
+              typeof deliveredAnswer?.ref === "string" &&
+                deliveredAnswer.ref.length > 0,
+              "delivered comment must include answer.ref",
+            );
+            const replyEvent = yield* thread.postAnswer(deliveredAnswer!.ref!, {
+              done: true,
+              text: "Yes — checklist is signed off!",
+            });
+            assert.strictEqual(replyEvent.kind, "reply");
+            assert.strictEqual(replyEvent["responds"], commentId);
 
-          // 9. Settle claim via `page close` and verify `page claim` + `page release` round-trip.
-          const closed = yield* cmdClose(canonDir);
-          assert.strictEqual(closed.session, sessionId);
-          assert.isNull(yield* claims.read(canonDir));
+            let sawReplyOnState = false;
+            for (let attempt = 0; attempt < 20; attempt++) {
+              const frame = yield* sse.nextFrame();
+              assert.isNotNull(frame);
+              if (frame!.event !== "news") continue;
+              const reading = (JSON.parse(frame!.data) as { readonly reading: string })
+                .reading;
+              if (reading === readingBeforeReply) continue;
+              const stateRes = yield* Effect.promise(() =>
+                fetch(
+                  `${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`,
+                ),
+              );
+              assert.strictEqual(stateRes.status, 200);
+              const served = (yield* Effect.promise(() => stateRes.json())) as {
+                readonly browser: {
+                  readonly views: Readonly<
+                    Record<
+                      string,
+                      {
+                        readonly thread: {
+                          readonly threads: ReadonlyArray<{
+                            readonly id: string;
+                            readonly msgs: ReadonlyArray<
+                              Readonly<Record<string, unknown>>
+                            >;
+                          }>;
+                        };
+                      }
+                    >
+                  >;
+                };
+                readonly activity: { readonly answers: ReadonlyArray<unknown> };
+              };
+              const viewThreads = served.browser.views["1"]?.thread.threads ?? [];
+              const foundReply = viewThreads
+                .flatMap((t) => t.msgs)
+                .find(
+                  (msg) =>
+                    msg["id"] === replyEvent.id &&
+                    msg["text"] === "Yes — checklist is signed off!",
+                );
+              if (foundReply !== undefined) {
+                assert.strictEqual(served.activity.answers.length, 0);
+                sawReplyOnState = true;
+                break;
+              }
+            }
+            assert.isTrue(
+              sawReplyOnState,
+              "SSE stream should notify after agent reply",
+            );
 
-          yield* cmdClaim(canonDir);
-          assert.isNotNull(yield* claims.read(canonDir));
-          const released = yield* cmdRelease(canonDir);
-          assert.strictEqual(released.session, sessionId);
-          assert.isNull(yield* claims.read(canonDir));
-        }).pipe(Effect.provide(layer));
+            // 8. Interrupting `waitUntilEnded` (SIGTERM path) records a `server_exit` observation with reason `"signal"`.
+            yield* Fiber.interrupt(endFiber);
+            const exitObs = yield* readObservations(canonDir, {
+              types: ["server_exit"],
+            });
+            assert.isTrue(
+              exitObs.some(
+                (obs) => obs["reason"] === "signal" && obs["status"] === 143,
+              ),
+              "SIGTERM interrupt must record server_exit with reason 'signal'",
+            );
+            assert.isUndefined(yield* pageServices.runningServer(canonDir));
+
+            // 9. Settle claim via `page close` and verify `page claim` + `page release` round-trip.
+            const closed = yield* cmdClose(canonDir);
+            assert.strictEqual(closed.session, sessionId);
+            assert.isNull(yield* claims.read(canonDir));
+
+            yield* cmdClaim(canonDir);
+            assert.isNotNull(yield* claims.read(canonDir));
+            const released = yield* cmdRelease(canonDir);
+            assert.strictEqual(released.session, sessionId);
+            assert.isNull(yield* claims.read(canonDir));
+          }),
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -534,8 +581,8 @@ describe("integration/live-lifecycle", () => {
         const tmpRoot = yield* fs.realPath(
           yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-page-" }),
         );
-        const stateHome = pathService.join(tmpRoot, "state");
-        const configHome = pathService.join(tmpRoot, "config");
+        const stateHome = yield* Config.String("XDG_STATE_HOME");
+        const configHome = yield* Config.String("XDG_CONFIG_HOME");
         const claudeConfig = pathService.join(tmpRoot, "claude");
         const claudeSessions = pathService.join(claudeConfig, "sessions");
         const pageA = pathService.join(tmpRoot, "page-a");
@@ -594,7 +641,7 @@ describe("integration/live-lifecycle", () => {
           const harness1 = yield* harnesses.fromEnv;
           assert.isNotNull(harness1);
 
-          // Start detached `_serve` on A using `startPage` (must inherit isolated `stateHome`!).
+          // Start detached `_serve` on A using `startPage` (inherits Vitest globalSetup's XDG homes).
           const claimA = yield* claims.prepare(harness1!, canonA, canonA);
           const startedA = yield* Effect.acquireRelease(
             startPage(canonA, { claim: claimA, harness: harness1 }),

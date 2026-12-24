@@ -136,7 +136,7 @@ test.describe("as the rows move", () => {
     serve,
   }) => {
     const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
-    const pages = sessionPages(new URL(served.url).origin, {
+    const pages: Record<string, unknown>[] = sessionPages(new URL(served.url).origin, {
       "Cut the film": { questions: 1 },
       "Fit the baffles": { questions: 1 },
       "Mount the poles": { questions: 1 },

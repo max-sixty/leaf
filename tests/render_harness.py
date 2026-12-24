@@ -1344,18 +1344,6 @@ def hide_and_show(page):
     }}""")
 
 
-def prefer_rest(page, rest):
-    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
-    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
-    again."""
-    page.evaluate(
-        "(rest) => { document.cookie = "
-        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
-        rest,
-    )
-    page.reload()
-
-
 def preferred_rest(page):
     """The reader's choice of where the panel rests, from the host's cookie, or None
     where the reader has made none."""
@@ -3777,6 +3765,20 @@ def preview_parts(target, route="pointer"):
 def preview_text(target):
     """The words `target`'s tooltip shows a resting pointer, run together."""
     return "".join(preview_parts(target))
+
+
+def wheel_to(page, selector, top):
+    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
+    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
+    node = page.locator(selector)
+    page.mouse.wheel(
+        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
+    )
+    page.wait_for_function(
+        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
+        arg=[node.element_handle(), top],
+    )
+    scroll_settled(page)
 
 
 def resized(page, width, height):

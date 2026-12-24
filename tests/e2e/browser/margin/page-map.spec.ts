@@ -17,7 +17,6 @@ import {
   REPORT_PAGE,
 } from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   addressCode,
   closePanelMenu,
@@ -43,6 +42,7 @@ import {
   claimPage,
   commentOn,
   contributions,
+  loadAxeSource,
   dispatchResizes,
   openNewPage,
   openPageMap,
@@ -108,21 +108,6 @@ const REWORDED_PAGE = leafPage(
   '<h2 id="topic">Alpha plan</h2><p>The plan\'s first step.</p>',
 );
 
-let axeScript: string | undefined;
-function findAxeScript(): string {
-  if (axeScript !== undefined) return axeScript;
-  const libDir = path.join(REPO_ROOT, ".venv", "lib");
-  for (const entry of fs.readdirSync(libDir)) {
-    const p = path.join(
-      libDir,
-      entry,
-      "site-packages/axe_playwright_python/axe.min.js",
-    );
-    if (fs.existsSync(p)) return (axeScript = fs.readFileSync(p, "utf8"));
-  }
-  throw new Error(`axe.min.js not found under ${libDir}`);
-}
-
 const mapButton = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("button", { name, exact: true });
 const mapSearch = (dialog: Locator) =>
@@ -148,7 +133,7 @@ async function openMapDialog(page: Page): Promise<Locator> {
 }
 
 async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(findAxeScript());
+  await page.evaluate(loadAxeSource());
   return page.evaluate(async () => {
     type AxeRun = (
       ctx: Document,

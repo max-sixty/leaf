@@ -37,6 +37,7 @@ import {
   type Html,
   type HtmlSubscription,
 } from "/vendor/effect-ui.js";
+import { composingKey } from "../lib/keys.js";
 
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
 type Hearer = (press: Press, heard: () => void) => void;
@@ -75,7 +76,7 @@ export const pressOf = (event: KeyboardEvent): Press => ({
   ctrl: event.ctrlKey,
   alt: event.altKey,
   meta: event.metaKey,
-  composing: event.isComposing,
+  composing: composingKey(event),
   repeat: event.repeat,
   editable: false,
   selectionStart: null,

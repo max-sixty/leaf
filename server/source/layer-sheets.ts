@@ -1,6 +1,6 @@
 /**
- * Composed layer stylesheet and served-file assembly over Stage 2D's validated
- * `PackageSnapshot`s (`src/leaf/source/layer.py`, `src/leaf/source/package.py`).
+ * Composed layer stylesheet and served-file assembly over validated
+ * `PackageSnapshot`s.
  *
  * Reads widget, vendor, icon, and stylesheet bytes lazily only for callers that
  * need served layer files (`leaf page inspect` and future server delivery),
@@ -275,8 +275,7 @@ const composeLayerSheets = Effect.fnUntraced(function* (
 
 /**
  * Load served layer files (`/theme.css`, `/shadow.css`, `/chrome.css`,
- * `/widgets/*`, `/vendor/*`, `/icon.svg`) from already-validated
- * `PackageSnapshot`s (`src/leaf/source/layer.py:selected_layer`).
+ * `/widgets/*`, `/vendor/*`, `/icon.svg`) from validated `PackageSnapshot`s.
  */
 export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(function* (
   packages: ReadonlyArray<PackageSnapshot>,

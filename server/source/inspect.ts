@@ -1,7 +1,6 @@
 /**
  * Pure-JS page inspection, candidate artifact capture, and stored revision
- * materialization (`src/leaf/serving/page_inspection.py`,
- * `src/leaf/source/revision_artifact.py`).
+ * materialization.
  *
  * Uses Effect's `FileSystem`, `Path`, `Schema`, and `FileLock` directly with
  * zero `node:*` imports. Never loads the serving browser runtime or compiled
@@ -581,10 +580,7 @@ const readRevisionArtifact = Effect.fn("inspect.readRevisionArtifact")(function*
   };
 });
 
-/**
- * Pure static source inventory for one revision or candidate artifact
- * (`src/leaf/serving/page_inspection.py:inspect_artifact`).
- */
+/** Pure static source inventory for one revision or candidate artifact. */
 const inspectArtifact = (
   artifact: RevisionArtifact,
   layerFiles: ReadonlyMap<string, LayerFileResource>,
@@ -831,7 +827,7 @@ const inspectArtifact = (
 
 /**
  * Inspect saved page source, or an explicitly named captured revision, under
- * the page directory lock (`src/leaf/serving/page_inspection.py:cmd_inspect`).
+ * the page directory lock.
  */
 export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   pageDir: string,

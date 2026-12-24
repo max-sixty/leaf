@@ -629,11 +629,12 @@ def _bun_command(group: click.Group, name: str, short_help: str) -> None:
         add_help_option=False,
         context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
     )
-    def _handoff() -> None:
+    @click.pass_context
+    def _handoff(ctx: click.Context) -> None:
         import os
 
         target = str(launcher())
-        os.execv(target, [target, *sys.argv[1:]])
+        os.execv(target, [target, "page", name, *ctx.args])
 
 
 _bun_command(page, "inspect", "Count a page's words and list its CSS and scripts.")

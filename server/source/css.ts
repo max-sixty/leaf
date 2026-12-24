@@ -1,8 +1,6 @@
 /**
  * Pure-JS CSS Syntax Level 3 readers over `@csstools/css-tokenizer` and
- * `@csstools/css-parser-algorithms` (`src/leaf/source/styles.py`,
- * `src/leaf/source/package.py`, `src/leaf/source/layer.py:chrome_restyle`,
- * `src/leaf/serving/page_inspection.py:_css_counts`).
+ * `@csstools/css-parser-algorithms`.
  *
  * All parsing and analysis stay plain TypeScript functions with exact 1-based
  * `(row, column)` source locations derived from token offsets and zero `node:*`

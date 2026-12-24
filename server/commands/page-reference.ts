@@ -1,6 +1,5 @@
 /**
- * `leaf page reference PAGE` CLI command
- * (`src/leaf/commands/cli.py:reference`, `src/leaf/source/vocabulary.py:cmd_reference`).
+ * `leaf page reference PAGE` CLI command.
  *
  * Prints the candidate vocabulary PAGE/index.html is checked against (elements,
  * CSS selector idioms, `$` layer facts including `$data.contracts`, and

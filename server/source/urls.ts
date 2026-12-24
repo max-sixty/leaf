@@ -1,8 +1,6 @@
 /**
  * Pure-JS resource URL resolution, MIME typing, UTF-8 decoding, and capture
- * findings (`src/leaf/source/resource_urls.py`,
- * `src/leaf/source/capture_refusals.py`,
- * `src/leaf/source/revision_artifact.py:resource_type`).
+ * findings.
  */
 import { Result } from "effect";
 import { type CaptureFindingCode, formatFindingRefusal } from "./registry";

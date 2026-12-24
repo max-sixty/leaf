@@ -1,7 +1,6 @@
 /// <reference path="../../browser/types/markdown-it-task-lists.ts" />
 /**
- * Pure-JS passage reading and page word counting
- * (`src/leaf/source/passages.py`, `src/leaf/serving/page_inspection.py:_words`).
+ * Pure-JS passage reading and page word counting.
  *
  * Uses a single `parse5` parse walked once for arrival and once for all
  * content, with `markdown-it` + `markdown-it-task-lists` keeping only the
@@ -138,8 +137,7 @@ interface WalkContext {
 
 /**
  * Count prose words (`shown` on arrival, `collapsed` in closed `<details>`,
- * `[hidden]`, or `[popover]`) and `scanned` words in shorter blocks
- * (`src/leaf/serving/page_inspection.py:_words`).
+ * `[hidden]`, or `[popover]`) and `scanned` words in shorter blocks.
  */
 export const countPageWords = (markup: string, registry: PageRegistryMap) => {
   const tree = parse5.parse(markup, { scriptingEnabled: true });

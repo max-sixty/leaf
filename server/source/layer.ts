@@ -1,7 +1,6 @@
 /**
  * Layer package snapshot reading, `layer.json` record resolution, and candidate
- * page vocabulary / `leaf page reference` composition
- * (`src/leaf/source/{package,layer,vocabulary}.py`, `src/leaf/source/registry/storage.py`).
+ * page vocabulary / `leaf page reference` composition.
  *
  * Uses Effect `FileSystem` and `Path` directly (zero `node:*` imports).
  * `readPackage` reads only vocabulary inputs (`registry.json`, `widgets/`, and
@@ -50,9 +49,9 @@ export interface LayerRecord {
 }
 
 /**
- * Validated package inventory (`src/leaf/source/package.py:Package`).
- * Records present relative paths in deterministic order and reads text only for
- * composition inputs (`registry.json` and `instructions/<audience>.md`).
+ * Validated package inventory recording present relative paths in deterministic
+ * order and reading text only for composition inputs (`registry.json` and
+ * `instructions/<audience>.md`).
  */
 export interface PackageSnapshot {
   readonly root: string;
@@ -393,7 +392,7 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
 
-/** Resolve package selection strings in order (`src/leaf/source/layer.py:resolve_packages`). */
+/** Resolve package selection strings in order. */
 export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
   selected: ReadonlyArray<string>,
   baseDir: string,
@@ -564,7 +563,7 @@ const parsePackageDeclarations = (
  * Shared composition boundary over resolved `PackageSnapshot`s plus raw authored
  * page declarations and widget paths (zero filesystem I/O, no candidate-only
  * `unnamed-module` check), reusable by both live candidate reads and stored-
- * revision inspection (Stage 2C).
+ * revision inspection.
  */
 export const composePageFromSnapshots = (options: {
   readonly packages: ReadonlyArray<PackageSnapshot>;
@@ -623,8 +622,8 @@ export const composePageFromSnapshots = (options: {
 
 /**
  * Read the page's live candidate vocabulary, its own declarations, and its
- * layer instructions from one resolved snapshot (`src/leaf/source/vocabulary.py`),
- * enforcing the candidate-only `unnamed-module` check on `page/widgets/lf-*.js`.
+ * layer instructions from one resolved snapshot, enforcing the candidate-only
+ * `unnamed-module` check on `page/widgets/lf-*.js`.
  */
 export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* (
   pageDir: string,
@@ -710,7 +709,7 @@ export type PageReferenceResult = typeof PageReferenceResult.Type;
 /**
  * The candidate vocabulary with the layer's shared package instructions under
  * `$instructions` (audience -> package -> Markdown in layer precedence order),
- * resolved from one snapshot (`src/leaf/source/vocabulary.py:cmd_reference`).
+ * resolved from one snapshot.
  */
 export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   pageDir: string,

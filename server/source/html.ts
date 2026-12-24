@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5` (`src/leaf/source/structure.py`).
+ * Pure-JS HTML source reader built on `parse5`.
  *
  * Extracts the document digest, inline and external scripts, stylesheets, inline
  * styles, resource references, `<template data-sample>` child documents, and

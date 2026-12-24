@@ -1,7 +1,5 @@
 /**
- * `leaf page inspect PAGE [--revision N]` CLI command
- * (`src/leaf/commands/cli.py:inspect_page`,
- * `src/leaf/serving/page_inspection.py:cmd_inspect`).
+ * `leaf page inspect PAGE [--revision N]` CLI command.
  *
  * Prints one JSON inventory object to stdout counting prose words (`shown`,
  * `collapsed`, `scanned`) and listing CSS stylesheets, inline styles, scripts,

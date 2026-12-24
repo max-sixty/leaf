@@ -356,12 +356,24 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
 
     refusal = write_refusal(claimed)
     assert refusal is not None and refusal.code == "newer-layer"
-    for command in ("check", "init", "state", "reference"):
+    for command in ("check", "init", "state"):
         refused = leaf("page", command, claimed)
         assert refused.exit_code != 0, command
         assert "Use a newer Leaf" in refused.output, command
         assert "leaf page init" not in refused.output, command
         assert path.read_bytes() == recorded, command
+
+    ref_refused = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(claimed)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    ref_output = ref_refused.stdout + ref_refused.stderr
+    assert ref_refused.returncode != 0
+    assert "Use a newer Leaf" in ref_output
+    assert "leaf page init" not in ref_output
+    assert path.read_bytes() == recorded
 
 
 def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):

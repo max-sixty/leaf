@@ -556,7 +556,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         assert.include(badPkgJson.error, "leaf page init");
         assert.strictEqual(badPkgJson.findings[0]?.code, "layer-unavailable");
 
-        // Invalid page/registry.json refuses with structured registry findings from Stage 2D.
+        // Invalid page/registry.json refuses with structured registry findings.
         yield* fs.writeFileString(
           pathService.join(uninitDir, "layer.json"),
           JSON.stringify({

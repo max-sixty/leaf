@@ -1,6 +1,5 @@
 /**
- * Pure layer registry contract, merging, completion, validation, and stamping
- * (`src/leaf/source/registry/{contract,kernel,layer,page,state,validation,widgets}.py`).
+ * Pure layer registry contract, merging, completion, validation, and stamping.
  *
  * Pure synchronous TypeScript backed by `@cfworker/json-schema@4.2.0`
  * (`server/source/schema.ts`), with zero filesystem I/O and zero `node:*` imports.

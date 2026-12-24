@@ -24,7 +24,10 @@ Python-to-TypeScript test bridge.
 - **Cutover invariant:** a command switches in `bin/leaf` only when its full dependency
   graph, the chosen installed payload, and its replacement CI checks are all live
   together. Each stage ships a live consumer and ports the behavioral tests of the
-  owner it replaces; Python modules are deleted once their last caller moves.
+  owner it replaces; Python modules are deleted once their last caller moves. One-way
+  Python -> finished TypeScript (`bin/leaf`) subprocess calls are allowed during the
+  transition so large Python owners (such as render check) can be deleted immediately;
+  TypeScript -> Python calls remain strictly banned.
 - Record formats keep their current `since` numbers during the transition so Bun and
   Python processes share `events.jsonl`, `revisions/`, `@<since>` records, and kernel
   `flock(2)` locks directly on disk without an RPC layer.
@@ -224,44 +227,9 @@ verified 4.2.1 platform details are listed here.
 Track Python quirks, bugs, and overly convoluted internal APIs encountered during the
 migration so we simplify or fix them instead of carrying them into TypeScript.
 
-### Fixed directly in TypeScript
-
-- **`FileChanges` condition-variable observer (`src/leaf/log/file_changes.py`):**
-  Replaced in `leaf page events --follow` with `FileSystem.watch(logPath)` merged with
-  `Stream.tick("1 second")` and `Stream.mapAccumEffect` (~38 lines), keeping ~2 ms
-  append latency on macOS even when `fseventsd` directory streams are exhausted.
-- **`mcp_tool.py` grandchild pipe hang and stdin backpressure deadlock:** Fixed in
-  `server/agents/mcp.ts` by jointly bounding child exit and stdout/stderr drains under
-  the Codex deadline via Effect `ChildProcessSpawner`, so background grandchildren
-  holding stdout open cannot outlive the tool timeout. `src/leaf/agents/mcp_tool.py`
-  and Python's `mcp` CLI subcommand are deleted.
-- **Bun 1.4.5 detached starter exit-0 hang:** Fixed by calling
-  `process.exit(code || undefined)` after teardown in `server/platform/run-main.ts`.
-  (Loopback `NO_PROXY=127.0.0.1` moves into `bin/leaf` when `page list` cuts over.)
-- **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
-  scoped caching only when a live serving consumer measures a need.
-- **`observation_log.py` error handling and filter bugs:** Fixed in
-  `server/records/observations.ts` and `server/commands/page-observations.ts`:
-  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`,
-  reject `24:00:00` and empty `--since ""` instead of accepting or ignoring them, and
-  skip malformed JSON rows rather than crashing mid-stream.
-- **`page list` / harness discovery quirks (`claims.py`, `sessions.py`, `harnesses/`):**
-  Fixed in `server/storage/state-home.ts`, `server/storage/records.ts`,
-  `server/agents/{sessions,harnesses,claims}.ts`, and `server/commands/page-list.ts`:
-  bounded Antigravity HTTP response body reads under timeout, recovered from
-  unreadable `claims/` directories (`PermissionDenied`), stripped unused legacy
-  fields via minimal Effect `Schema.Struct` decoders, and cached per-process harness
-  lookups via `Effect.cached` / `Cache.make` instead of repeating subprocess/SQLite
-  probes per page.
-
-### Marked to fix at cutover or later stages
-
-- **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks:** Python's
-  `FormatChecker()` accidentally registered `idn-email` and `idn-hostname` only because
-  `httpx` pulled `idna`, fell back to Draft 3 naive `time`, and checked `email` as
-  `"@" in s`. Replaced in Stage 2 (`server/source/schema.ts`) with
-  `@cfworker/json-schema@4.2.0` and an explicit 9-format `LEAF_FORMATS` allowlist (RFC
-  3339 `time`, real `email`, strict `date-time`, WHATWG `uri`, Unicode `regex`).
+- **Sandbox bridge and `NO_PROXY`:** Never set `NO_PROXY=localhost,127.0.0.1` in
+  `bin/leaf`; Claude Code's sandbox bridge must tunnel loopback over `HTTP_PROXY`
+  `CONNECT` instead.
 - **`tests/in_page/*.py` (142 generated Python caller stubs) and monolithic browser
   fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
   a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
@@ -271,9 +239,8 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
   Bun's file watch for its 100 ms cross-process append SLA.
 - **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
-  stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
-  caller relies on exit `2` for bare command groups, or drop Click's exit-2 quirk and
-  keep exit `0` + help.
+  stdout in `effect/cli`):** Audit whether any caller relies on exit `2` for bare
+  command groups, or drop Click's exit-2 quirk and keep exit `0` + help.
 - **Integers `> 2^53` in `page events` JSON lines:** JS `JSON.parse`/`JSON.stringify`
   rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
@@ -285,64 +252,60 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   normalizer.
 - **`bridge.py` custom binary framing (`struct.Struct(">cI")` + heartbeat threads):**
   Since `KEY` hashes the bridge file itself, replace the custom wire framing with a
-  simpler Effect stream protocol in Stage 1E rather than porting `>cI` verbatim.
+  simpler Effect stream protocol when hooks and sandbox dispatch cut over.
 - **`state.schema.json` vs generated TS types:** Unify into one Effect `Schema` in
   Stage 3 once its Python consumers (`tests/interact_support.py`, `dev/leaf_dev/docs.py`)
   move.
 - **Multi-record session/claim/service locking complexity (`sessions.py`, `claims.py`,
-  `service.py`):** While porting Stage 1D–Stage 3, flag any record split or lock dance
-  that exists only because of Python's threading/process layout and simplify once
-  Python no longer shares those records.
+  `service.py`):** Simplify in one clean Stage 3 cut once Python no longer shares those
+  records.
 
 ## Staged plan
 
 **Landing rule:** A server change lands on `main` when it switches its command in
 `bin/leaf` and deletes the Python it replaces (where no other caller remains), in the
-same PR. Before cutting any owner over, reconcile intervening commits to its `src/leaf/`
-counterpart since implementation began, and count direct Python callers that bypass
-`bin/leaf` (`bridge.py`, `handover_pass.py`, and the container's `/usr/local/bin/leaf`)
-before deleting a module. Track **commands switched in `bin/leaf`** and **Python lines
-deleted** per stage.
+same PR. Every cutover PR states the exact **commands switched in `bin/leaf`** and
+**Python lines freed**. Keep differential parity against Python as a one-time cutover
+verification, never a standing CI test in `test:server`. Before cutting any owner over,
+reconcile intervening commits to its `src/leaf/` counterpart since implementation began,
+and count direct Python callers that bypass `bin/leaf` (`bridge.py`, `handover_pass.py`,
+and the container's `/usr/local/bin/leaf`) before deleting a module.
 
 ### Stage 1 — Storage, leases, harnesses, log, and first shipped commands
 
-1. **Landed live commands (`leaf page events`, `leaf mcp`, `leaf page observations`,
-   `leaf page list`):**
+1. **Landed live commands (`leaf --root`, `leaf mcp`, `leaf page events`,
+   `leaf page observations`):**
    - `leaf page events` and `leaf mcp`: `FileSystem.watch` +
      `Stream.tick("1 second")` + `Stream.mapAccumEffect` over `FileSystem.File`-backed
      `readTail`, and `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
      deadline.
-   - `leaf page observations` and `leaf page list`: `StateHome` `Context.Service`,
-     `@<since>` typed `Record` readers, `HarnessReaders` (`Effect.cached` +
-     `Cache.make`), sessions/claims readers, and `ObservationLog` archive/gzip tailing.
+   - `leaf page observations`: `StateHome` `Context.Service`, `@<since>` typed `Record`
+     readers, `HarnessReaders` (`Effect.cached` + `Cache.make`), and `ObservationLog`
+     archive/gzip tailing.
+   - `leaf page list` is implemented in `server/commands/page-list.ts` but held off
+     `bin/leaf` until Stage 3B switches sessions, claims, and hooks together.
 2. **Remaining Stage 1 streams:**
-   - `#11300` (session/claim/harness writes: `leaf session set`, `leaf session list`,
-     `leaf session-end`, `leaf --root`) and `page list`'s cutover are held until the
-     simplified session/claim/service model is settled: `Sessions` and `Claims` as
-     `Context.Service`s, a typed `Schema.Union` session owner, per-harness modules, and
-     a `Schema`-derived MCP tool contract.
+   - `#11300` (session/claim/harness writes) and `page list`'s cutover wait for Stage 3B's
+     simplified session/claim/service model (`Sessions` and `Claims` as
+     `Context.Service`s, a typed `Schema.Union` session owner, and per-harness modules).
    - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file;
      lands when hooks and sandbox dispatch cut over).
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
-     idempotency land with Stage 2 admission when their first switched command consumes
+     idempotency land with Stage 2/3 admission when their first switched command consumes
      them.
 3. **Distribution (Option A2) and first `bin/leaf` cutover (landed):**
-   - Leaf's server runs from committed `server/*.ts` on host `bun >= 1.4.5` via
-     Third-party code ships as generated, tree-shaken bundles under `server/vendor/`
-     (`effect.js`, `parse5.js`, `tsconfig.json`, and `.LICENSES.txt`), built and
-     verified by `build:browser` / `check:browser` and `dependency-bundles.mjs`. No
-     first-party bundle is committed.
+   - Leaf's server runs from committed `server/*.ts` on host `bun >= 1.4.5` with
+     generated, tree-shaken bundles under `server/vendor/` (`tsconfig.json`, `*.js`,
+     and `.LICENSES.txt`), built and verified by `build:browser` / `check:browser` and
+     `dependency-bundles.mjs`. No first-party bundle is committed.
    - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, bootstraps
-     `.venv` via `uv sync` on first `--root` or `mcp` run, and dispatches `--root`,
-     `mcp`, `page events`, and `page observations` (before `SANDBOX_RUNTIME`) to Bun.
-     `src/leaf/agents/mcp_tool.py` and Python's `mcp` CLI subcommand are deleted;
-     `page list` stays on Python until the unified session/claim/harness stage, and
-     Python's `page events` and `page observations` handlers remain until container
-     and Python test callers move.
+     `.venv` via `uv sync` on first `--root` or `mcp` run, and dispatches switched
+     commands before `SANDBOX_RUNTIME`. `src/leaf/agents/mcp_tool.py` and Python's
+     `mcp` CLI subcommand are deleted; Python's `page events` and `page observations`
+     handlers remain until container and Python test callers move.
 
-### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
+### Stage 2 & Stage 3 — Ordered cutover sequence
 
-- **Settle first:** event admission `meaning` / `facts` contract.
 - **Landed live commands (`leaf page reference`, `leaf page inspect`):**
   - Switched `bin/leaf` onto Bun (`server/main.ts` + `server/vendor/tsconfig.json`) for
     `page reference` and `page inspect`, both declared with `resultCommand` (6 commands
@@ -357,37 +320,34 @@ deleted** per stage.
     `cmd_inspect` (`src/leaf/serving/page_inspection.py`, keeping `inspect_artifact` for
     `http_routes.py`), and `tests/{model,process}/test_page_inspection.py` (keeping thin
     Click stubs in `cli.py` that hand off to `bin/leaf`).
-- **Remaining Stage 2 scope:** Layer provenance (`archived.txt` and `.gitattributes`),
-  writable revision capture and activation (only `inspect`'s read-only revision capture
-  exists so far), file bindings, runtime bundling (reconciling
-  `build/runtime-bundle.mjs` and `#11020`), data contracts (JMESPath), pure domain
-  folds, event admission, and static checks (reconciling `#11235`). Import `rank.ts`
-  from `browser/runtime/lib/`. For `#10097`, the already-installed `playwright@1.66.0`
-  ships `playwright/test` on Node 22+ with zero new dependencies.
-- **Live consumers, CI, and exit checks:** Start the TypeScript Playwright test harness
-  (`#10097`) wired into `.github/workflows/ci.yaml` (carrying test tiers, changed-test
-  selection, flake tooling, and typed in-page module calls), running against both
-  servers while serving ports. Port model tests for source, registry, admission, folds,
-  and static checks; verify differential parity against Python across `examples/` and
-  `docs/`. Leave `page init` and write commands on Python until Stage 3 supplies
-  vendoring, hosting, agents, and render checks.
-
-### Stage 3 — Serving, agents, hosting, vendoring, render check, and full CLI cutover
-
-- **Settle first:** `PageSource`, served-state schema contract (serving both TS types
-  and existing schema/doc consumers), transaction and publication ordering (what runs
-  under the lock, what persists before acknowledgement, what survives request
-  cancellation), and `hook --watch` taking over `hooks/scripts/background-watch.py`.
-- **Scope:** HTTP/SSE serving (`HttpApi`/`HttpRouter`, security middleware,
-  `/api/news`, drafts, media, connections, samples, handover pass, listing publisher,
-  lifetime), agent delivery/wake/queue/presence/Codex/LLM/thread workflows, page
-  hosting, vendoring and layer renewal, package operations, export (with
-  `static-export.js`), native JS Playwright render check (with `render-probes/*.js`),
-  and all remaining CLI commands (`page init`, write commands, hooks).
-- **Live consumers, CI, and exit checks:** Cut over every remaining `bin/leaf` command,
-  retire `hooks/scripts/background-watch.py`, switch `build/browser/contract-types.mjs`
-  off `uv run python`, port corresponding model and process tests into CI, and verify
-  all harness journeys (Claude Code, Codex, Pi, Antigravity).
+- **Next ordered streams (after Stage 2C+2D lands):**
+  1. **Effect polish on `server/source/registry.ts`:** derive declarations from one
+     Effect `Schema`, return typed finding arrays instead of throw/catch
+     `RegistryError`, and represent findings as a tagged union.
+  2. **Stage 3C-1 — Native Playwright render check (`~−3,926` Python lines):** port
+     render check (with `render-probes/*.js`) to TypeScript/Bun and delete Python's
+     render check immediately by letting remaining Python callers invoke `bin/leaf`
+     one-way.
+  3. **Stage 2G+2H — Package CLI & static linters (`~−2,150` Python lines):** port
+     layer provenance (`archived.txt` and `.gitattributes`), `package init/install/check`,
+     and static CSS/JS/markup checks (reconciling `#11235`).
+  4. **Stage 2E+3A+3B — Unified serving, hooks, and folds cutover:** settle the event
+     admission `meaning`/`facts` contract, `PageSource`, served-state schema contract,
+     transaction/publication ordering, and `hook --watch` (replacing
+     `hooks/scripts/background-watch.py`); port writable revision capture and activation
+     (only `inspect`'s read-only revision capture exists so far), file bindings, runtime
+     bundling (reconciling `build/runtime-bundle.mjs` and `#11020`), data contracts
+     (JMESPath), pure domain folds (`rank.ts` imported from `browser/runtime/lib/`),
+     HTTP/SSE serving (`HttpApi`/`HttpRouter`), simplified sessions/claims/service
+     records (unlocking `page list` and `#11300`), agent delivery/wake/queue/presence,
+     hosting, vendoring/renewal, export (`static-export.js`), and all remaining CLI
+     commands. Verify all harness journeys (Claude Code, Codex, Pi, Antigravity), and
+     switch `build/browser/contract-types.mjs` off `uv run python`.
+- **TypeScript Playwright harness (`#10097`):** Runs in parallel across Stages 2–4 on
+  the already-installed `playwright@1.66.0` (`playwright/test` on Node 22+, zero new
+  dependencies), wired into `.github/workflows/ci.yaml`. Keep differential parity
+  against Python as a one-time cutover check rather than a standing CI test in
+  `test:server`.
 
 ### Stage 4 — Hosted website (`worker/server/`) and Python retirement
 

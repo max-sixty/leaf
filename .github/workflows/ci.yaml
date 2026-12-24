@@ -103,7 +103,9 @@ jobs:
         run: pnpm run test:server
 
       - name: Run Playwright E2E tests
-        run: pnpm run test:e2e --project=browser ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1 --pass-with-no-tests' || '' }}
+        run: >-
+          pnpm run test:e2e --project=browser --project=firefox-main
+          ${{ github.event_name == 'pull_request' && '--project=journeys --only-changed=HEAD^1' || github.event_name == 'push' && '' || '--project=journeys' }}
 
       - uses: actions/cache@v6
         with:
@@ -436,7 +438,7 @@ jobs:
 
       - name: Run Playwright E2E tests
         if: ${{ !inputs.flake }}
-        run: pnpm run test:e2e --project=browser
+        run: pnpm run test:e2e --project=browser --project=journeys
 
       # A suite that overruns is interrupted before the six-hour job deadline, which
       # would cancel the run and never summon tend. pytest stops at one interrupt and
@@ -507,7 +509,7 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       - name: Run Playwright E2E tests in Firefox
-        run: pnpm run test:e2e --project=browser-firefox
+        run: pnpm run test:e2e --project=browser-firefox --project=journeys-firefox
 
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails

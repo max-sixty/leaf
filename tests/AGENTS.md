@@ -30,8 +30,9 @@ claimed as passing.
 
 ## Run what the change needs
 
-Run `wt setup` before testing. Run one test by node id or `-k` with `-n0`, and the Node
-tests with `pnpm run test:runtime [file]`.
+Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`, Node
+runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
+`pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
@@ -45,7 +46,10 @@ a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.
   `network`; daily and on dispatch.
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
-and `process/` by its subject, and move one earlier by making it cheaper.
+and `process/` by its subject, and put new browser and journey tests in
+`tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
+`tests/journeys/` ("Put each assertion at the boundary that owns it"). Move a test
+earlier by making it cheaper.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change
@@ -98,6 +102,13 @@ its tests or what the gates run.
 Put a new test in the module whose docstring names the behavior it protects, starting
 one where none does.
 
+- New browser and journey tests go in `tests/e2e/browser/` or `tests/e2e/journeys/`
+  (TypeScript Playwright, run with
+  `pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main`) rather
+  than Python `tests/browser/` or `tests/journeys/`. Keep Python `tests/browser/` and
+  `tests/journeys/` only for existing unmigrated tests until `#10097` retires them. Tag
+  a Firefox-specific regression with `{ tag: "@firefox" }` so `firefox-main` runs it on
+  every push to `main` and changed-file pull request.
 - One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.

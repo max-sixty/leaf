@@ -23,7 +23,7 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
-import { boxOf, expectAcceptAll } from "./helpers.ts";
+import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -57,26 +57,6 @@ const SHORT_SUGGESTION = leafPage(
 <p id="after">The backoff is unchanged either way.</p>
 </section>`,
 );
-
-const HOLD_MOTION = `
-  window.__lfHeld = [];
-  const inner = Element.prototype.animate;
-  Element.prototype.animate = function (...args) {
-    const motion = inner.apply(this, args);
-    if (
-      motion.timeline !== document.timeline ||
-      motion.effect?.getComputedTiming().endTime === Infinity
-    ) return motion;
-    motion.pause();
-    motion.currentTime = 0;
-    window.__lfHeld.push(motion);
-    motion.finished.then(() => {
-      const at = window.__lfHeld.indexOf(motion);
-      if (at >= 0) window.__lfHeld.splice(at, 1);
-    }, () => {});
-    return motion;
-  };
-`;
 
 interface PaintedWord {
   readonly left: number;

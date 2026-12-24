@@ -18,8 +18,8 @@ Take 25 minutes at most.
    there. Everything the person uses runs from that copy. Your own branch holds only
    pictures and reports.
 2. Learn what this person knows: `skills/leaf/SOUL.md`, `docs/using.html`, and the list
-   that `?` opens on a page. Leave code, commit messages and `AGENTS.md` files unread
-   until the day is over, because knowing how something works tells you what to forgive.
+   that `?` opens on a page. Leave code and commit messages unread until
+   the day is over, because knowing how something works tells you what to forgive.
 3. Start a real, interactive `claude` in `tmux` with that copy as its plugin
    (`--plugin-dir`), as `notes/cloud-machine.md` says for a `claude` you start yourself.
    Ask it for each page in this person's words. Where a page lacks something the job
@@ -57,18 +57,17 @@ person would wait seconds with nothing on the screen saying why.
 
 ## Send each fault as you meet it
 
-Push a commit for each, with its body holding the steps, what they saw and expected, how
+Try each once more from a fresh page, then push a commit for it, with its body holding the steps, what they saw and expected, how
 often in how many tries, the browser and window size, and the picture's path:
 
-- `lost: <what the person sees>` for lost words, answers, comments or place. Push it
-  within minutes, before looking for the cause.
+- `lost: <what the person sees>` for lost words, answers, comments or place, pushed
+  before you look for the cause.
 - `fault: <what the person sees>` for the rest.
 - `fault: one finding to pass on in private`, and nothing more, where someone could do or
   reach what they shouldn't.
 
-Try each again from a fresh page before calling it a fault, and try what went worst in a
-second browser. If a later try shows that your script caused it, push
-`lost, withdrawn: …`.
+Try what went worst in a second browser too. If a later try shows that your script caused
+a fault, push `lost, withdrawn: …`.
 
 ## Find the causes, last
 
@@ -83,7 +82,8 @@ probably nothing to build.
 ## Rules
 
 Everything you push is public. Use invented data, and keep out home paths, account names,
-credentials, logs, transcripts and page links with their key (`?t=`). Check the pictures
+credentials, logs, transcripts, links to your own session and page links with their key
+(`?t=`). Check the pictures
 for these too, terminals above all. Pictures are JPEG, under 8 MB in all. Push at least
 every 20 minutes, open no pull request, and never force-push.
 

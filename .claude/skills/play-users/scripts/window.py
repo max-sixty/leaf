@@ -40,7 +40,7 @@ def run(code: str, names: dict) -> str:
             exec(compile(tree, "<do>", "exec"), names)
             if last:
                 value = eval(compile(ast.Expression(last.value), "<do>", "eval"), names)
-                if value is not None:
+                if value is not None and not isinstance(value, bytes):
                     print(value)
         except Exception:
             traceback.print_exc(limit=-2, file=out)
@@ -57,6 +57,7 @@ def hold(args: argparse.Namespace) -> None:
         context = browser.new_context(
             viewport={"width": width, "height": height}, has_touch=args.touch
         )
+        context.set_default_timeout(5000)
         stand_for_person(context)
         errors: list[str] = []
         context.on("weberror", lambda e: errors.append(str(e.error)))

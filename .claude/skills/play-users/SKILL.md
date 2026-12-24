@@ -10,13 +10,16 @@ person with a job to do, uses real pages with a real agent session on the other 
 reports where Leaf lost their work, misled them, kept them waiting without a reason or
 annoyed them. Load `/developing-leaf` for repository work.
 
-Two kinds of play, each with instructions that the player reads itself:
+Each way of playing has instructions that the player reads itself:
 
 - [`references/day.md`](references/day.md): someone who already knows Leaf, at work for
   a day. It finds lost words and answers, and state that goes wrong over time.
 - [`references/first-session.md`](references/first-session.md): someone who has never
   seen Leaf, making a first request in a real project. It finds pages that miss the
   request, false statements, waits, and questions nobody could answer.
+- [`references/probes.md`](references/probes.md): no person, but one of Leaf's promises
+  tested across a hundred or more cases by script. It finds what no single person would
+  reach, such as an answer the agent was told wrongly.
 
 ## Choose the people
 
@@ -49,9 +52,9 @@ adds only what differs:
 - **Already known**: open issues, pull requests on the way, earlier rounds' faults, and
   behavior the maintainer has decided. Without this list a player spends its time finding
   them again.
-- **When to finish**, as a clock time, with a time for the first sitting to end. Getting
-  ready takes about 25 minutes, so a second sitting by the same player costs less than
-  another player.
+- **When to finish**: what to cover, such as two sittings and every interruption on the
+  list, with a clock time as the limit. A player gets through a day's work in 35 minutes
+  to two hours, of which getting ready takes about 25 minutes.
 
 ## While they play
 

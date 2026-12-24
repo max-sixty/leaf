@@ -190,6 +190,21 @@ const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot             ) =>
   listenEvents                     ((send, signal) => {
     // Leaf brings in no revision under the reader's hand.
     let release = () => {};
+    const cancel = () => {
+      release();
+      send(Message.Cancelled());
+    };
+    // A finger down, until it has gone 8px. The browser takes one that goes up or down to
+    // scroll the page, but Safari can end a quick scroll with a pointerup, as it ends a tap.
+    let finger                      = null;
+    const scrolls = ({ clientX, clientY }              ) => {
+      if (!finger) return false;
+      const across = Math.abs(clientX - finger.clientX);
+      const down = Math.abs(clientY - finger.clientY);
+      if (Math.max(across, down) < 8) return false;
+      finger = null;
+      return down > across;
+    };
     const at = ({ clientX }              ) => {
       const { left, width } = plot.getBoundingClientRect();
       return Math.min(1, Math.max(0, (clientX - left) / width));
@@ -205,6 +220,7 @@ const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot             ) =>
       if (event.button !== 0 || !(event.target instanceof HTMLElement)) return;
       plot.setPointerCapture(event.pointerId);
       release = hold(plot);
+      finger = event.pointerType === "touch" ? event : null;
       const { lfEnd: end } = event.target.dataset;
       send(
         Message.Pressed({
@@ -213,17 +229,17 @@ const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot             ) =>
         }),
       );
     });
-    on("pointermove", (event) => send(Message.Pointed({ at: at(event) })));
+    on("pointermove", (event) => {
+      if (scrolls(event)) cancel();
+      else send(Message.Pointed({ at: at(event) }));
+    });
     on("pointerleave", () => send(Message.Pointed({ at: null })));
-    on("pointerup", () => {
+    on("pointerup", (event) => {
+      if (scrolls(event)) return cancel();
       release();
       send(Message.Released());
     });
-    // The browser takes a finger that moves up or down to scroll the page.
-    on("pointercancel", () => {
-      release();
-      send(Message.Cancelled());
-    });
+    on("pointercancel", cancel);
     return () => release();
   }),
 );

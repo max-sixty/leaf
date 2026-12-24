@@ -97,39 +97,64 @@ const lineStart = (data: Uint8Array, skipLines: number): number => {
   return offset;
 };
 
+export interface ParsedJsonlObject {
+  readonly line: number;
+  readonly record: Readonly<Record<string, unknown>>;
+}
+
 /**
- * Parse events from raw log bytes as application readings consume them:
- * strips private session `context`, numbers each event by its 1-based line
- * (`before + i + 1`), splits strictly on LF (`0x0a`), decodes UTF-8 fatally
- * per line so torn multi-byte sequences or torn JSON fragments are skipped
- * without breaking surrounding `seq`s, and preserves unrecognized event kinds
- * and extra fields.
+ * Decode LF-delimited JSON object lines from raw bytes, skipping blank lines,
+ * torn UTF-8 sequences, invalid JSON, and non-object values while retaining
+ * 1-based physical line numbers (`before + i + 1`). When `prefilter` is given,
+ * raw lines failing it skip `JSON.parse`.
  */
-export const parseEvents = (
+export const parseJsonlObjects = (
   data: Uint8Array,
-  before = 0,
-): ReadonlyArray<EventRecord> => {
+  options?: {
+    readonly before?: number | undefined;
+    readonly prefilter?: RegExp | undefined;
+  },
+): Array<ParsedJsonlObject> => {
+  const before = options?.before ?? 0;
+  const prefilter = options?.prefilter;
   const lines = splitLinesOnLf(data);
-  const events: Array<EventRecord> = [];
+  const objects: Array<ParsedJsonlObject> = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (isBlankLine(line)) continue;
-    let parsed: unknown;
+    let text: string;
     try {
-      parsed = JSON.parse(utf8FatalDecoder.decode(line));
+      text = utf8FatalDecoder.decode(line);
     } catch {
       continue;
     }
-    if (!Predicate.isObject(parsed)) continue;
-    if ("context" in parsed) {
-      const { context: _context, ...rest } = parsed;
-      events.push({ ...rest, seq: before + i + 1 });
-    } else {
-      events.push({ ...parsed, seq: before + i + 1 });
+    if (prefilter !== undefined && !prefilter.test(text)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (Predicate.isObject(parsed)) {
+      objects.push({ line: before + i + 1, record: parsed });
     }
   }
-  return events;
+  return objects;
 };
+
+/**
+ * Parse events from raw log bytes as application readings consume them:
+ * strips private session `context`, numbers each event by its 1-based line
+ * (`before + i + 1`), and preserves unrecognized event kinds and extra fields.
+ */
+export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
+  parseJsonlObjects(data, { before }).map(({ line, record }) => {
+    if ("context" in record) {
+      const { context: _context, ...rest } = record;
+      return { ...rest, seq: line };
+    }
+    return { ...record, seq: line };
+  });
 
 export interface TailState {
   readonly inode: bigint | undefined;

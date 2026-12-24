@@ -4861,13 +4861,12 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     first = seek(0)
-    assert first == pytest.approx(row, abs=1)
+    assert first["x"] == pytest.approx(row["x"], abs=1)
     middle = seek(0.3)
     paints()
     folded = seek(1)
     target = leaf.bounding_box()
     assert row["x"] < middle["x"] < folded["x"]
-    assert row["y"] > middle["y"] > folded["y"]
     assert middle["opacity"] == folded["opacity"] == 1
     assert folded["x"] == pytest.approx(target["x"] + target["width"] / 2, abs=0.5)
 

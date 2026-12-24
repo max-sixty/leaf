@@ -2525,7 +2525,11 @@ def test_words_typed_after_the_server_restarts_are_still_saved(
     """A server restarted under another Leaf goes on taking the user's words while the
     reload waits for them to leave the box, so a browser that dies there loses none, also
     where the old server took a save and stopped before it answered."""
-    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    page = open_page(
+        browser,
+        serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")),
+        init_script=ROW_STANDS,
+    )
     field = page.locator(".lf-fp-field leaf-text")
     write(field, "Hello")
     assert stored_draft_text(page, "general") == "Hello"

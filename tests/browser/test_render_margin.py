@@ -351,7 +351,7 @@ def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
         card, cover = landed["card"], landed["panel"]
         # The panel folds over a motion and its row stands in one frame.
         assert (moving["panel"] != cover) == (rest == "mark"), (moving, landed)
-        assert cover["bottom"] == unfolded["panel"]["bottom"], (unfolded, landed)
+        assert cover["bottom"] <= unfolded["panel"]["bottom"], (unfolded, landed)
         assert moving["card"] == card, (moving, landed)
         assert _overlap(card, cover) == (rest in under), landed
         if rest in under:

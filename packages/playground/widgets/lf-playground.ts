@@ -318,6 +318,8 @@ const FormArgs = Schema.Struct({
   acted: Schema.Boolean,
   /** The last reading the Model has taken in. */
   seen: Schema.Number,
+  /** Whether something in a live sample of the preview has focus. */
+  sampleFocused: Schema.Boolean,
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -483,7 +485,9 @@ const reading = (
             at &&
             at !== host &&
             host.contains(at) &&
-            !at.closest("form"),
+            !at.closest("form") &&
+            // A sample whose page has nothing focused holds no one there.
+            (args.sampleFocused || !at.matches("lf-sample iframe")),
           );
         };
         host.addEventListener(
@@ -976,6 +980,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   WentBack: { form: Schema.Number },
   /** The keys, which press a button of the form that is sent, or reset it. */
   PressedKey: { button: Schema.NullOr(Schema.Number) },
+  /** Whether something in a live sample has focus, as the samples report it. */
+  SampleFocused: { focused: Schema.Boolean },
   MeasuredDeck: { height: Schema.Number },
 });
 const Message = PlaygroundMessage;
@@ -1010,6 +1016,7 @@ const Model = Schema.Struct({
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
   deck: Schema.NullOr(Schema.Number),
+  sampleFocused: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -1122,23 +1129,28 @@ export const AgentName = UiAtom.share(Atom.make(agentName), {
   name: "Playground.agent",
 });
 
-const SampleHeard = UiSchema.TaggedEnum({ Focused: {} });
 // Each value reaches the live samples of the preview as it reaches the tag.
 const SampleHost = Html.component({
   name: "SampleHost",
   props: SampleHostState,
   model: Schema.Null,
-  message: SampleHeard,
+  message: Message,
+  events: Message,
   shares: {
     key: SampleHostShare,
     schema: SampleHostState,
     value: ({ props }) => props,
     collects: {
       schema: SampleFocusReport,
-      onChange: () => SampleHeard.Focused(),
+      onChange: (reports) =>
+        Message.SampleFocused({ focused: reports.some((each) => each.focusedSample) }),
     },
   },
-}).make({ init: () => null, update: { Focused: ($) => $ }, parts: () => ({}) });
+}).make({
+  init: () => null,
+  update: ($, message) => $.emit(message),
+  parts: () => ({}),
+});
 
 // Whether a value stands as one declaration in a style attribute, so that a semicolon or
 // an open bracket in it neither ends it early nor takes in the author's own after it.
@@ -1157,6 +1169,7 @@ export const Playground = Html.component({
     return {
       fields: [],
       seen: 0,
+      sampleFocused: false,
       needs: false,
       buttons: [],
       mine: isRecord(unsent) ? unsent : tunedIn(props.state),
@@ -1331,6 +1344,7 @@ export const Playground = Html.component({
       verbOf($.props.state, "choose")?.undoable
         ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
         : $,
+    SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, { height }) => $.evolve({ deck: height }),
   },
@@ -1527,8 +1541,8 @@ export const Playground = Html.component({
           : Message.PressedKey({ button: null }),
       });
 
-    const { mine, acted, seen } = model;
-    const args = { interactive, children, mine, acted, seen };
+    const { mine, acted, seen, sampleFocused } = model;
+    const args = { interactive, children, mine, acted, seen, sampleFocused };
     return drawRoot(h, (root) => {
       const box = root
         .ref(Root)
@@ -1550,6 +1564,7 @@ export const Playground = Html.component({
               appearance: { attributes, properties },
               restoreSampleFocus: 0,
             },
+            onEmit: (message) => message,
             view: () =>
               contents(h, [
                 ...children.map(draw),

@@ -90,11 +90,11 @@ The one condition would be: **a version waits while a page mode is taking someth
 the page.** Each mode says when that is, as an optional `takes` reading on its
 `PageMode` value:
 
-| Mode | When it takes something |
-| --- | --- |
+| Mode                                   | When it takes something                               |
+| -------------------------------------- | ----------------------------------------------------- |
 | Select mode, page search, Capture area | As long as it stands, since each lasts for one choice |
-| Draw | While a stroke is down (`liveStroke`) |
-| Design, Changes | Never |
+| Draw                                   | While a stroke is down (`liveStroke`)                 |
+| Design, Changes                        | Never                                                 |
 
 `page-modes.ts` would offer one reading, `pageModeTakes(get)`, and `midComposition` would
 ask only that in place of its two named modes. About 10 lines more in all.
@@ -120,11 +120,11 @@ Capture area does, because that would also stop two fingers from scrolling (#386
 I tried this in Chromium on a plain page with one slider, the claim's pointer listeners and
 Draw mode's `touch-action`:
 
-| What the page cancels | Slider after a finger drag | Two-finger scroll begun on the page |
-| --- | --- | --- |
-| Pointer events, as today | Moved to 67 | Works |
-| Pointer events, and every touch as it starts | Stayed at 0 | **Stops working** |
-| Pointer events, and a touch that starts on the slider | Stayed at 0 | Works |
+| What the page cancels                                 | Slider after a finger drag | Two-finger scroll begun on the page |
+| ----------------------------------------------------- | -------------------------- | ----------------------------------- |
+| Pointer events, as today                              | Moved to 67                | Works                               |
+| Pointer events, and every touch as it starts          | Stayed at 0                | **Stops working**                   |
+| Pointer events, and a touch that starts on the slider | Stayed at 0                | Works                               |
 
 So Draw mode's claim should also take a touch that starts on a range input, in
 `pointer-claim.ts`, by the listener Capture area already has: about 6 lines. A range input
@@ -146,14 +146,14 @@ It keeps **no picture**. `leaf page picture` makes one for the agent on request,
 the old revision in a browser on the agent's machine. The thread says only "Drawing
 comment". Nothing compares the comment's revision with the one shown.
 
-| | A. Only on its own revision, with a picture in the thread | B. Until a version changes the thing, with a way back to the old version | C. Always, but marked as old |
-| --- | --- | --- | --- |
-| **On the page** | The ink goes with the next version, even one that changed something else. The thread's marker stays | The ink stays through versions that leave its element as it was, and goes with the first that changes it | The ink stays, faint or dashed, once its element has changed |
-| **In the thread** | A picture of the ink and what was under it | "Drawing comment" becomes a press that opens the version it was drawn on, with the ink in place | As in B |
-| **The strike through a row** | Gone from the new row | Gone from the new row | Still across the wrong row, but faint |
-| **What was lost before** | Always visible in the thread | One press away. The page leaves the latest version to show it | One press away |
-| **What it needs** | The page drawn to a picture as the comment is sent, by the renderer Capture area uses, then uploaded and kept beside the log. It must also settle what happens when the drawing fails, or the person is offline | The server compares the element's source as a version goes live and records the drawings it ends. `moved` on the same event already does this for threads whose words went | B's record, and a second look for ink |
-| **Cost, my estimate** | 120 to 180 lines, and a change to the logged comment | 60 to 90 lines, and a field on the logged version | 70 to 100 lines |
+|                              | A. Only on its own revision, with a picture in the thread                                                                                                                                                       | B. Until a version changes the thing, with a way back to the old version                                                                                                   | C. Always, but marked as old                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **On the page**              | The ink goes with the next version, even one that changed something else. The thread's marker stays                                                                                                             | The ink stays through versions that leave its element as it was, and goes with the first that changes it                                                                   | The ink stays, faint or dashed, once its element has changed |
+| **In the thread**            | A picture of the ink and what was under it                                                                                                                                                                      | "Drawing comment" becomes a press that opens the version it was drawn on, with the ink in place                                                                            | As in B                                                      |
+| **The strike through a row** | Gone from the new row                                                                                                                                                                                           | Gone from the new row                                                                                                                                                      | Still across the wrong row, but faint                        |
+| **What was lost before**     | Always visible in the thread                                                                                                                                                                                    | One press away. The page leaves the latest version to show it                                                                                                              | One press away                                               |
+| **What it needs**            | The page drawn to a picture as the comment is sent, by the renderer Capture area uses, then uploaded and kept beside the log. It must also settle what happens when the drawing fails, or the person is offline | The server compares the element's source as a version goes live and records the drawings it ends. `moved` on the same event already does this for threads whose words went | B's record, and a second look for ink                        |
+| **Cost, my estimate**        | 120 to 180 lines, and a change to the logged comment                                                                                                                                                            | 60 to 90 lines, and a field on the logged version                                                                                                                          | 70 to 100 lines                                              |
 
 All three change a logged event, so each needs a new page protocol number.
 
@@ -170,7 +170,7 @@ All three change a logged event, so each needs a new page protocol number.
 - **C** still points at the wrong thing, only more quietly. I'd leave it out.
 
 A and B can be joined later: B decides when the ink leaves the page, and A's picture would
-replace B's press. Whichever is chosen, `at` and the parked ink of an *unsent* drawing stay
+replace B's press. Whichever is chosen, `at` and the parked ink of an _unsent_ drawing stay
 as they are, since those are the person's words in progress.
 
 ## What I would build

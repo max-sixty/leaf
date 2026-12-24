@@ -155,7 +155,12 @@ class Changes:
             else:
                 show = ["--path-format=absolute", "--show-toplevel", "--git-common-dir"]
                 path, repository, head, ref = git(
-                    directory, "rev-parse", *show, "HEAD", "--symbolic-full-name", "HEAD"
+                    directory,
+                    "rev-parse",
+                    *show,
+                    "HEAD",
+                    "--symbolic-full-name",
+                    "HEAD",
                 ).splitlines()
                 refs = self.refs(repository, branch)
                 default = refs[0]

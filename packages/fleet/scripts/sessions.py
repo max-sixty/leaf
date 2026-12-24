@@ -254,9 +254,7 @@ def cmd_watch(page: Path) -> int:
             if moved:
                 listed = json.loads(leaf("session", "list"))["sessions"]
                 named = {entry["session"]: entry for entry in listed}
-            where = {
-                session["session"]: places(session, named) for session in sessions
-            }
+            where = {session["session"]: places(session, named) for session in sessions}
             found = changes.read(
                 [place for held in where.values() for place in held],
                 {place for session in moved for place in where[session]},

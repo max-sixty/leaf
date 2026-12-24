@@ -146,7 +146,14 @@
                           "type": "boolean"
                         }
                       },
-                      "required": ["path", "repository", "branch", "added", "removed", "landed"],
+                      "required": [
+                        "path",
+                        "repository",
+                        "branch",
+                        "added",
+                        "removed",
+                        "landed"
+                      ],
                       "additionalProperties": false
                     }
                   }

@@ -68,8 +68,8 @@ from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
-from leaf.agents import thread as thread_model
 from leaf.agents import session_changes as session_changes_model
+from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
 from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model

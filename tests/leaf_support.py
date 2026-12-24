@@ -370,31 +370,9 @@ def init_page(page_dir: Path, selected: Sequence[str] | None = None) -> dict:
 
 
 def stop_page(page_dir: Path) -> bool:
-    """Stop `page_dir`'s server through `bin/leaf server stop`.
-
-    When `events.jsonl` is already gone (for example during teardown of a torn-down or
-    uninitialized directory), `leaf server stop` refuses the path; stop any running
-    server directly via its service record and `server.lock` instead of aborting.
-    """
-    page_dir = Path(page_dir)
-    if (page_dir / EVENTS_FILE).is_file():
-        completed = run_leaf("server", "stop", page_dir, check=False)
-        if completed.returncode == 0:
-            return bool(json.loads(completed.stdout)["stopped"])
-    server_lock = page_dir / "server.lock"
-    if not server_lock.exists():
-        return False
-    ran = lock_is_held(server_lock)
-    for service_path in page_dir.glob("service*.json"):
-        if service_path.name == SERVICE_FILE or service_path.name.startswith(
-            "service@"
-        ):
-            if isinstance(service := read_json(service_path), dict):
-                write_json(service_path, {**service, "enabled": False, "server_id": ""})
-    if ran:
-        with flocked(server_lock):
-            return True
-    return False
+    """Stop `page_dir`'s server through `bin/leaf server stop`."""
+    completed = run_leaf("server", "stop", page_dir)
+    return bool(json.loads(completed.stdout)["stopped"])
 
 
 def export_page(page_dir: Path, output: Path) -> dict:

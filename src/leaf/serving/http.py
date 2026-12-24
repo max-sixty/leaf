@@ -74,9 +74,12 @@ from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
     SAMPLE_POLICY,
+    STRICT,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
+    key_cookie_name,
+    key_cookies,
     sample_cors_headers,
 )
 from leaf.serving.revision_delivery import Delivery
@@ -227,6 +230,8 @@ class PageEndpoint:
         self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
+        # Set by `authorized` when the Strict cookie alone opened the page.
+        self.typed = False
         # Set by `authorized` when the request carried the page's key, as only the
         # keyed local server's requests do (`http_assets.serve_file_beside`).
         self.keyed = False
@@ -297,6 +302,17 @@ class PageEndpoint:
                 headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
+                if self.set_cookie:
+                    assert self.token is not None
+                    for cookie in key_cookies(
+                        self.token, self.headers, self.request.url.scheme
+                    ):
+                        headers.append("Set-Cookie", cookie)
+                if self.typed:
+                    # No user types an address into a frame.
+                    headers.setdefault(
+                        "Content-Security-Policy", "frame-ancestors 'none'"
+                    )
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
                     headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
@@ -447,16 +463,23 @@ class PageEndpoint:
         bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
-        to use the cookie."""
+        to use the cookie.
+
+        Which cookie counts depends on what else shows that the user sent the request
+        (`validation.md`, "Delivery policy"). None opens a tab at another page's
+        address, such as one still open on the page this port served before."""
         assert self.token is not None
+        cookie = key_cookie_name(self.token)
+        if self._opens_a_tab() and not (self.addressed or self.sent_by_page):
+            names_no_page = self.path == self.request.scope["path"]
+            by_user = self.headers.get("Sec-Fetch-Site", "none") == "none"
+            cookie = cookie + STRICT if names_no_page and by_user else None
         ok, set_cookie = check_key_authorization(
-            self.token,
-            self.query.get("t", [""])[0],
-            self.request.cookies,
-            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
+            self.token, self.query.get("t", [""])[0], self.request.cookies, cookie
         )
         if not ok:
             return False
+        self.typed = not set_cookie and cookie != key_cookie_name(self.token)
         if set_cookie or (self.method == "GET" and self.path == "/"):
             self.set_cookie = True
         self.keyed = True
@@ -471,14 +494,10 @@ class PageEndpoint:
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
             path=self.path,
-            headers=self.headers,
             response_layer=self.response_layer,
             server_id=self.server.server_id,
             release=self.release,
-            token=self.token,
-            set_cookie=self.set_cookie,
             body_unread=self.body_unread,
-            scheme=self.request.url.scheme,
         )
 
     def content(self, status: int, ctype: str, body: bytes) -> Response:

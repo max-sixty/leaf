@@ -29,6 +29,7 @@ from leaf.base.schema import (
     CONTENT_TYPES,
     MEDIA_DIR,
     MEDIA_TYPES,
+    PAGE_RESOURCE,
     REVISION_NAME,
     SERVED_PATH,
 )
@@ -261,19 +262,22 @@ def _document_revision(endpoint: RouteEndpoint) -> int | None:
     )
 
 
-def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
+def _serve_page_file(endpoint: RouteEndpoint, logical: str) -> Response | None:
     """A file the page ships, at the path the page names it by (`/page/…`).
 
     Delivery sends each reference it can read, such as a link or an import, to the
     file's address under its revision. An address a page's script builds, as for a
     `fetch` or an image it draws, reaches the server as written, so the file is found
-    here in the revision of the document that asked."""
+    here in the revision of the document that asked. A script written for a page that
+    stands beside its files leaves out `/page`, so `handle_get` looks here for any
+    address that isn't one of Leaf's own. From a version's or a revision's own address,
+    such a path resolves below `/versions/` or `/revisions/` and finds nothing."""
     revision = _document_revision(endpoint)
     if revision is None:
         return None
     return endpoint.revision_resource(
         endpoint.source.artifact(revision),
-        endpoint.path,
+        logical,
         assets_root(
             endpoint.page_root,
             execution_for_revision(endpoint.page_dir, endpoint.source, revision),
@@ -286,7 +290,7 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
     page ships. An execution's resources are answered before (`serve_artifact_resource`)."""
     path = endpoint.path
     if path.startswith("/page/"):
-        return _serve_page_file(endpoint)
+        return _serve_page_file(endpoint, path)
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
         mapping = version_revisions(endpoint.source.events())
@@ -433,6 +437,13 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             ].startswith(MEDIA_TYPES[".svg"]):
                 served.headers["Content-Security-Policy"] = "sandbox"
             return served
+    elif (
+        not PAGE_RESOURCE.match(path)
+        # A worker registered from the page root would answer Leaf's own requests too.
+        and "Service-Worker" not in endpoint.headers
+        and (served := _serve_page_file(endpoint, f"/page{path}"))
+    ):
+        return served
     return endpoint.json({"error": "not found"}, 404)
 
 

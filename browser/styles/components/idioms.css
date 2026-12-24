@@ -302,10 +302,13 @@
    * duplicate package CSS. */
   fieldset.lf-radio-group {
     --lf-radio-group: 1;
+    position: relative;
+    isolation: isolate;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: stretch;
     gap: 0;
+    inline-size: fit-content;
     min-inline-size: 0;
     max-inline-size: 100%;
     margin: 0;

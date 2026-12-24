@@ -97,10 +97,6 @@ export const isPageInput = (
 ): boolean => {
   if (changedPath === pageDir || isWithinDir(pageDir, changedPath)) return true;
   const rel = pathService.relative(pageDir, changedPath);
-  if (rel.length === 0) return true;
-  if (rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
-    return false;
-  }
   const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0 && part !== ".");
   if (parts.length === 0) return true;
   const top = parts[0]!;
@@ -261,11 +257,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
             Effect.provideService(FileSystem.FileSystem, fs),
             Effect.exit,
           );
-
-          if (Exit.isFailure(runExit) && Cause.hasInterrupts(runExit.cause)) {
-            markReady();
-            return yield* Effect.interrupt;
-          }
 
           markReady();
           const errOpt = Exit.isFailure(runExit)

@@ -7,6 +7,7 @@
  */
 import { BunHttpPlatform, BunHttpServer } from "@effect/platform-bun";
 import {
+  Cause,
   Clock,
   Context,
   Deferred,
@@ -88,7 +89,7 @@ const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 
-type RouteServices =
+export type PageRouteServices =
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -107,10 +108,10 @@ type SourceServices =
   | RevisionCache
   | Presence;
 
-type PageRouterEffect = Effect.Effect<
+export type PageRouterEffect = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   HttpServerError.HttpServerError | PageSourceError,
-  PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | RouteServices
+  PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | PageRouteServices
 >;
 
 const compressNonLoopback = HttpMiddleware.compression({
@@ -120,7 +121,7 @@ const compressNonLoopback = HttpMiddleware.compression({
 });
 
 /** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
-const isHousekeepingRoute = (method: string, path: string): boolean => {
+export const isHousekeepingRoute = (method: string, path: string): boolean => {
   if (method === "POST") {
     return path === "/api/reader" || path === "/api/interaction";
   }
@@ -146,7 +147,7 @@ const isHousekeepingRoute = (method: string, path: string): boolean => {
   );
 };
 
-const resolveNamedLayer = Effect.fnUntraced(function* (
+export const resolveNamedLayer = Effect.fnUntraced(function* (
   source: PageSource,
   searchParams: URLSearchParams,
   headers: Headers.Headers,
@@ -180,7 +181,56 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
   );
 };
 
-const bindBunServer = (hostname: string, port: number) =>
+/**
+ * Shared `PageRoutesLayer` route dispatcher stamping `Leaf-Layer` when absent
+ * and mapping `RouteNotFound` / faults cleanly.
+ */
+export const makePageRouteDispatcher =
+  (
+    app: PageRouterEffect,
+    routeContext: Context.Context<PageRouteServices>,
+    onCause?: (
+      cause: Cause.Cause<unknown>,
+    ) => Effect.Effect<HttpServerResponse.HttpServerResponse>,
+  ): PageRequestContext["dispatch"] =>
+  (routeCtx, routeReq) =>
+    Effect.gen(function* () {
+      const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
+      const response = yield* app.pipe(
+        Effect.scoped,
+        Effect.provideService(PageRequest, routeCtx),
+        Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
+        Effect.provideContext(routeContext),
+      );
+      if (
+        !routePath.startsWith("/revisions/") &&
+        shouldCarryDeliveryHeaders(routePath) &&
+        response.headers["leaf-layer"] === undefined
+      ) {
+        const layerIdentity = yield* resolveNamedLayer(
+          routeCtx.source,
+          routeCtx.requestUrl.searchParams,
+          routeReq.headers,
+        );
+        if (layerIdentity !== undefined) {
+          return HttpServerResponse.setHeader(response, "Leaf-Layer", layerIdentity);
+        }
+      }
+      return response;
+    }).pipe(
+      Effect.catchReason("HttpServerError", "RouteNotFound", () => {
+        const closeConn =
+          routeReq.method === "POST" &&
+          (routeReq.headers["content-length"] !== undefined ||
+            routeReq.headers["transfer-encoding"] !== undefined);
+        return closeConn ? jsonError("not found", 404, true) : notFound;
+      }),
+      onCause !== undefined
+        ? Effect.catchCause(onCause)
+        : Effect.catch((error) => jsonError(errorMessage(error), 500)),
+    );
+
+export const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({ hostname, port }).pipe(
     Effect.catchDefect((cause) =>
       Effect.fail(new HttpServerError.ServeError({ cause })),
@@ -201,7 +251,7 @@ const pageMiddleware =
     readonly fallbackHost: string;
     readonly shutdownSignal: Deferred.Deferred<void>;
     readonly onAdmitted: Effect.Effect<void> | undefined;
-    readonly routeContext: Context.Context<RouteServices>;
+    readonly routeContext: Context.Context<PageRouteServices>;
   }) =>
   (
     app: PageRouterEffect,
@@ -423,44 +473,7 @@ const pageMiddleware =
           return yield* jsonError(`unsupported method ${method}`, 501, true);
         }
 
-        const dispatch: PageRequestContext["dispatch"] = (routeCtx, routeReq) =>
-          Effect.gen(function* () {
-            const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
-            const response = yield* app.pipe(
-              Effect.scoped,
-              Effect.provideService(PageRequest, routeCtx),
-              Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
-              Effect.provideContext(options.routeContext),
-            );
-            if (
-              !routePath.startsWith("/revisions/") &&
-              shouldCarryDeliveryHeaders(routePath) &&
-              response.headers["leaf-layer"] === undefined
-            ) {
-              const layerIdentity = yield* resolveNamedLayer(
-                routeCtx.source,
-                routeCtx.requestUrl.searchParams,
-                routeReq.headers,
-              );
-              if (layerIdentity !== undefined) {
-                return HttpServerResponse.setHeader(
-                  response,
-                  "Leaf-Layer",
-                  layerIdentity,
-                );
-              }
-            }
-            return response;
-          }).pipe(
-            Effect.catchReason("HttpServerError", "RouteNotFound", () => {
-              const closeConn =
-                routeReq.method === "POST" &&
-                (routeReq.headers["content-length"] !== undefined ||
-                  routeReq.headers["transfer-encoding"] !== undefined);
-              return closeConn ? jsonError("not found", 404, true) : notFound;
-            }),
-            Effect.catch((error) => jsonError(errorMessage(error), 500)),
-          );
+        const dispatch = makePageRouteDispatcher(app, options.routeContext);
 
         const routedRequest = request.modify({
           url: `${encodedPagePath}${rawUrl.search}`,
@@ -562,7 +575,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   const scope = yield* Scope.Scope;
   const runtime = yield* ServingRuntime;
   const fullContext = yield* Effect.context<
-    SourceServices | RouteServices | Scope.Scope
+    SourceServices | PageRouteServices | Scope.Scope
   >();
   const sourceContext = Context.omit(Scope.Scope)(fullContext);
   const routeContext = Context.omit(Scope.Scope)(fullContext);
@@ -609,6 +622,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
       publication: options.publication,
+      release: options.release,
     });
   }
 

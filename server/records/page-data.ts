@@ -12,11 +12,14 @@ import {
   DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
+  type StoredData,
   authoredReadings,
   dataBindingInventory,
   dataDocumentReadings,
+  dataOf,
   mergeDataDocumentReadings,
   payloadError,
+  readData,
   readSource,
   sourceFilePath,
   writeData,
@@ -132,6 +135,25 @@ const pageBindings = (
   }
   return { bindings, conflicts: conflicts.map(conflictToCheckFinding) };
 };
+
+/**
+ * Read the page's data filtered to sources bound by its revisions or messages,
+ * excluding unbound file grants or unactivated candidate sources.
+ */
+export const boundData = Effect.fn("pageData.boundData")(function* (
+  pageDir: string,
+  registry: ComposedRegistry,
+  events: ReadonlyArray<EventRecord>,
+): Effect.fn.Return<
+  StoredData,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const documents = yield* pageDataDocumentReadings(pageDir, events, registry);
+  const { bindings } = pageBindings(events, documents);
+  const all = yield* readData(pageDir, registry);
+  return dataOf(all, new Set(bindings.keys()));
+});
 
 /**
  * Current producer bindings and their consumers across messages and the live

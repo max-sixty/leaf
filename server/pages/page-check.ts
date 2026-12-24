@@ -1,11 +1,13 @@
 /**
- * In-process browser-backed `page check [--render]`, `HandoverRunnerLiveLayer`,
- * and `package check --render` wired directly onto `server/render/` and Wave 3's
- * ephemeral loopback `PageServer`.
+ * Browser-backed `page check [--render]`, isolated `HandoverRunnerLiveLayer`
+ * (delegating to `leaf page _read`), `InProcessHandoverRunnerLayer`, and
+ * `package check --render` wired onto `server/render/` and Wave 3's ephemeral
+ * loopback `PageServer`.
  */
 import {
   Bytes,
   Config,
+  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -713,7 +715,8 @@ export const HandoverRunnerLiveLayer = Layer.effect(
                 extendEnv: true,
                 stdin: "ignore",
                 stdout: "ignore",
-                stderr: "ignore",
+                stderr: "inherit",
+                forceKillAfter: Duration.seconds(5),
               }),
             );
             const status = yield* child.exitStatus;

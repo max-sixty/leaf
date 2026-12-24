@@ -104,8 +104,6 @@ dev = [
   "unidiff>=1",
   # The developer tooling package in `dev/`.
   "leaf-dev",
-  # The Python server behind leaf.page, in `worker/`.
-  "leaf-website",
   "ty>=0.0.94",
   "ruff>=0.17.3",
   "datamodel-code-generator>=0.87.0",
@@ -125,11 +123,10 @@ dev = [
 # lock's (and `uv run --script` on bundled `packages/*/scripts/*.py` walks up to
 # this file too), so an index without upload times would exclude every release.
 [tool.uv.workspace]
-members = ["dev", "worker"]
+members = ["dev"]
 
 [tool.uv.sources]
 leaf-dev = { workspace = true }
-leaf-website = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -165,7 +162,7 @@ preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.isort]
-known-first-party = ["leaf", "leaf_dev", "leaf_website"]
+known-first-party = ["leaf", "leaf_dev"]
 
 # No code outside the CLI, the commands and the tests imports a `leaf-dev` command
 # module (dev/AGENTS.md).
@@ -223,7 +220,7 @@ faulthandler_exit_on_timeout = true
 # protocol fixes. A new framework gets its pattern here; a definition only a
 # removed caller used gets deleted.
 [tool.vulture]
-paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests", "worker"]
+paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests"]
 # The callers build/typescript.mjs writes beside each in-page module bind every export,
 # those only another in-page module imports included.
 exclude = ["vendor/", "node_modules/", "*/in_page/[!_]*.py"]

@@ -7,7 +7,7 @@ leaves the edge for a private container when it activates (`activation_url`,
 `activation_read`); `agent_session` opens a user session whose container serves a
 release, waiting while the edge still serves another release or activation loses its
 connection. On this machine,
-`local_adapter` builds the site and serves it with the website's Python server,
+`local_adapter` builds the site and serves it with the website's Bun server,
 sharing the host's login, and `local_worker` serves the site `leaf-dev site build`
 last wrote (`SITE`) through `wrangler dev`: the Worker and its page container. A build
 writes its asset tree and the website's installation beside its output (`asset_site`,
@@ -24,6 +24,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import select
 import shutil
 import subprocess
@@ -33,7 +34,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +65,27 @@ from leaf_dev.arms import copy_working, environment, run_directory
 from leaf_dev.browser import stand_for_person
 from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.startup import observe_startup as record_startup
-from leaf_website import SITE_MANIFEST
+
+# Canonical constants shared with `worker/server/{manifest,agent}.ts`.
+SITE_MANIFEST = "_leaf/site.json"
+SITE_ORIGIN = "https://leaf.page"
+HOSTED_PACKAGE = "worker/hosted-agent"
+WEBSITE_AGENT = "Agent"
+AGENT_START_PATH = "/_leaf/agent/start"
+CROWDED = "The demo is busy, so your answer will take longer."
+HOSTED_TURN_RECORDS = {
+    "terminal": "turn_stream_completed",
+    "following": "turn_following_ended",
+}
+FAILURE_ANSWERS = {
+    "startup_failed": "The agent could not be started. Send it again to retry.",
+    "rate_limited": (
+        "This public demo is busy right now. Wait a minute, then send it again."
+    ),
+    "turn_failed": (
+        "The agent's turn ended without an answer. Send it again to retry."
+    ),
+}
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
@@ -79,7 +100,7 @@ def asset_site(out: Path) -> Path:
 
 
 def install_tree(out: Path) -> Path:
-    """The website's sibling installation: a prepared Leaf and `leaf_website` beside it.
+    """The website's sibling installation: a prepared Leaf and `worker/server` beside it.
 
     The build runs its `leaf`, and the container image and `local_adapter` install it
     as the website's server."""
@@ -91,22 +112,122 @@ def site_lock(out: Path) -> Path:
     return out.with_name(f"{out.name}.lock")
 
 
-def serve_site(install: Path) -> list[str]:
-    """The website's Python server as its container runs it: `leaf_website` in the
-    installation a site build wrote (`install_tree`)."""
+def website_server_command(install: Path = ROOT) -> list[str]:
+    """Run the website's Bun server CLI from `install` against its vendored tsconfig."""
     return [
-        "uv",
-        "run",
-        "--project",
-        str(install),
-        "--package",
-        "leaf-website",
-        "--no-dev",
-        "--frozen",
-        "python",
-        "-m",
-        "leaf_website",
+        "bun",
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={install / 'server' / 'vendor' / 'tsconfig.json'}",
+        str(install / "worker" / "server" / "main.ts"),
     ]
+
+
+def serve_site(install: Path = ROOT) -> list[str]:
+    """The website's Bun server as its container runs it, in the installation a site
+    build wrote (`install_tree`)."""
+    return [*website_server_command(install), "serve"]
+
+
+def hosted_model(install: Path = ROOT) -> str:
+    """The canonical hosted model read from `server/agents/inference/types.ts`."""
+    source = (install / "server" / "agents" / "inference" / "types.ts").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'^export const CODEX_MODEL = "([^"]+)";$', source, re.MULTILINE)
+    if match is None:
+        raise RuntimeError(f"CODEX_MODEL not found in {install}")
+    return match.group(1)
+
+
+def initial_state(
+    page_dir: Path,
+    release: str,
+    view_revision: int | None = None,
+    *,
+    install: Path = ROOT,
+) -> dict:
+    """Build the canonical pre-mutation state reading through `worker/server/main.ts`."""
+    command = [
+        *website_server_command(install),
+        "initial-state",
+        "--page-dir",
+        str(page_dir),
+        "--release",
+        release,
+    ]
+    if view_revision is not None:
+        command.extend(["--revision", str(view_revision)])
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RuntimeError(
+            f"website initial-state failed ({done.returncode}):\n{done.stderr}{done.stdout}"
+        )
+    return json.loads(done.stdout)
+
+
+def write_live_shell(
+    page_dir: Path,
+    destination: Path,
+    *,
+    readings: Mapping[int, dict],
+    page_root: str = "",
+    server_id: str = "published",
+    release_id: str | None = None,
+    asset_root: str | None = None,
+    head: str = "",
+    metadata: Mapping[str, object] | None = None,
+    install: Path = ROOT,
+) -> None:
+    """Materialize the immutable HTTP live shell through `worker/server/main.ts`."""
+    with tempfile.TemporaryDirectory(prefix="leaf-live-shell-") as scratch:
+        scratch_dir = Path(scratch)
+        readings_file = scratch_dir / "readings.json"
+        readings_file.write_text(
+            json.dumps({str(rev): state for rev, state in readings.items()}),
+            encoding="utf-8",
+        )
+        command = [
+            *website_server_command(install),
+            "live-shell",
+            "--page-dir",
+            str(page_dir),
+            "--destination",
+            str(destination),
+            "--readings-file",
+            str(readings_file),
+            "--server-id",
+            server_id,
+        ]
+        if page_root:
+            command.extend(["--page-root", page_root])
+        if release_id is not None:
+            command.extend(["--release-id", release_id])
+        if asset_root is not None:
+            command.extend(["--asset-root", asset_root])
+        if head:
+            head_file = scratch_dir / "head.html"
+            head_file.write_text(head, encoding="utf-8")
+            command.extend(["--head-file", str(head_file)])
+        if metadata is not None:
+            command.extend(
+                [
+                    "--metadata-json",
+                    json.dumps(
+                        {
+                            "title": metadata["title"],
+                            "description": metadata["description"],
+                            "image": metadata["image"],
+                        }
+                    ),
+                ]
+            )
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
+        if done.returncode:
+            raise RuntimeError(
+                f"website live-shell failed ({done.returncode}):\n{done.stderr}{done.stdout}"
+            )
 
 
 class AgentSession(NamedTuple):

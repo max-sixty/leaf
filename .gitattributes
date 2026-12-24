@@ -34,7 +34,6 @@ dev/leaf_dev/in_page/[!_]*.py linguist-generated=true
 /server/**/*.test.ts export-ignore
 /server/tsconfig.json export-ignore
 /worker/** export-ignore
-/worker/pyproject.toml -export-ignore
 
 # The archive's commit and date (`leaf.source.layer.payload_provenance`).
 /src/leaf/source/archived.txt export-subst

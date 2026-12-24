@@ -12,7 +12,7 @@ The pieces this runbook names:
 | -------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `worker/src/index.ts`                              | The Cloudflare Worker: edge pages, routing to containers, the edge's log records |
 | `worker/src/agent.ts`, `worker/src/model-proxy.ts` | The hosted agent's dispatch and its outbound OpenAI handler                      |
-| `worker/leaf_website/`                             | The Python adapter each container runs in front of Leaf's server                 |
+| `worker/server/`                                   | The Bun/Effect adapter each container runs in front of Leaf's server             |
 | `worker/wrangler.toml`                             | Production (`leaf-website`) and the `dev` environment (`leaf-website-dev`)       |
 | `worker/Dockerfile`                                | The container image                                                              |
 | `.github/workflows/publish-site.yaml`              | The only production deploy                                                       |
@@ -380,8 +380,8 @@ The records to read first:
 | `container_continuation_failure_answered`                                | The container wrote `startup_failed` for a waiting message it could not start, and whether that settled it                                                                   |
 | `thread_title_generated`, `thread_title_skipped`, `thread_title_failed`  | The title request for an untitled thread                                                                                                                                     |
 | `page_fault`                                                             | The adapter answered `500`: route, method, page path, exception class, and `detail`                                                                                          |
-| `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/leaf_website/stalls.py`)                          |
-| `container_unresponsive`                                                 | The adapter ran, but its server took `durationMs` to answer a health check, with the serving thread's frames (`worker/leaf_website/stalls.py`)                               |
+| `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/server/stalls.ts`)                                |
+| `container_unresponsive`                                                 | The adapter ran, but its server took `durationMs` to answer a health check (Bun worker stall logs omit main-thread stack frames; `worker/server/stalls.ts`)                  |
 
 The `http_error` record of a `leaf-container` says in `source` where a 5xx response came
 from (`HttpFailure` in `worker/src/index.ts`). Read it beside the container's
@@ -394,7 +394,7 @@ containing user text.
 ## Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
-(`worker/leaf_website/server.py`) at low reasoning effort. The per-user container is
+(`worker/server/agent.ts`) at low reasoning effort. The per-user container is
 the agent's sandbox, and Codex runs with `danger-full-access` because the container's
 kernel does not permit Codex's nested bubblewrap namespaces. Internet access is off,
 and the model can reach no durable filesystem and no other user's. The container holds

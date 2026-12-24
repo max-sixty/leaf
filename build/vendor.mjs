@@ -1246,7 +1246,7 @@ export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 const isThirdPartySpecifier = (specifier) =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
 
-const SERVER_VENDOR_ENTRIES = ["server/main.ts"];
+const SERVER_VENDOR_ENTRIES = ["server/main.ts", "worker/server/main.ts"];
 
 /**
  * Tree-shaken server vendor outputs under `server/vendor/`: bundles the server

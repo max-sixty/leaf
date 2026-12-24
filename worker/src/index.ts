@@ -382,7 +382,7 @@ export class VisitorSession extends DurableObject<Env> {
   }
 
   // Resolve once the container's server answers its health route
-  // (`_select_page` in `worker/leaf_website`), which `start` returns before; reject
+  // (`worker/server/http.ts`), which `start` returns before; reject
   // with the runtime's reason once the container has stopped.
   private readyEffect(): Effect.Effect<void, unknown> {
     const container = this.ctx.container!;

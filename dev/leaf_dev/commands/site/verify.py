@@ -34,6 +34,7 @@ from leaf_dev.browser import go_to_threads, headless_shell, panel_view
 from leaf_dev.startup import startup_line, startup_profile, startup_reading
 from leaf_dev.website import (
     SITE,
+    SITE_MANIFEST,
     AgentSession,
     LocalWorker,
     activation_read,
@@ -47,7 +48,6 @@ from leaf_dev.website import (
     user_session,
     wait_for_host_network,
 )
-from leaf_website import SITE_MANIFEST
 
 PAGES = (
     ("/", True),
@@ -383,12 +383,11 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
 # Runs only in a verifier-owned container. Admission is the same Python owner HTTP and
 # the hosted agent use, and the container's server publishes what the fixture writes,
 # as it publishes the agent's writes; no fake state or model is involved.
-SAVED_STATE_PAGE = """
+SAVED_STATE_PAGE = f"""
 import json, os
 from pathlib import Path
-from leaf_website import SITE_MANIFEST
 root = Path(os.environ["LEAF_SITE_ROOT"])
-manifest = json.loads((root / SITE_MANIFEST).read_text())
+manifest = json.loads((root / {SITE_MANIFEST!r}).read_text())
 page = root / manifest["pages"]["/examples/heat-loss"]["directory"]
 """
 SAVED_STATE_FIXTURE = (

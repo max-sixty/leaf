@@ -162,7 +162,11 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
   return yield* Effect.gen(function* () {
     const artifact = yield* ctx.source.executingFor(revision);
 
-    const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+    const customAssetRoot =
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
+    const assetRoot =
+      customAssetRoot ??
+      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
     const shareUrl =
       !ctx.isSample && ctx.token.length > 0
         ? `${ctx.requestUrl.origin}${ctx.pageRoot}/?t=${encodeURIComponent(ctx.token)}`
@@ -214,6 +218,9 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
             heldDataVersion: request.headers["leaf-data-version"],
           });
         } else {
+          if (ctx.onFault !== undefined) {
+            yield* ctx.onFault(stateRes.failure);
+          }
           status = 500;
           body = { error: errorMessage(stateRes.failure) };
         }
@@ -221,6 +228,8 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       answerBlock = {
         status,
         headers: {
+          ...(ctx.extraDeliveryHeaders ?? {}),
+          ...(ctx.release !== null ? { "Leaf-Release": ctx.release } : {}),
           "Leaf-Layer": artifact.layerIdentity,
           "Leaf-Server": ctx.serverId,
           ...(ctx.release === null ? { "Leaf-Runtime": ctx.runtime.identity } : {}),
@@ -238,7 +247,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       registry: artifact.registry,
       delivery: {
         ...baseDelivery,
-        head: draftsTag,
+        head: `${draftsTag}${ctx.extraHead ?? ""}`,
         holdsPreviousPage: ctx.requestUrl.searchParams.has("_leaf-revision"),
         htmlAttributes: {
           ...(baseDelivery.htmlAttributes ?? {}),
@@ -309,7 +318,11 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
   if (revision === null) return yield* notFound;
   return yield* Effect.gen(function* () {
     const artifact = yield* ctx.source.executingFor(revision);
-    const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+    const customAssetRoot =
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
+    const assetRoot =
+      customAssetRoot ??
+      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
     const resource = deliveredResource(
       artifact,
       logicalPath,

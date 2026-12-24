@@ -52,6 +52,9 @@
       "markdown-it-task-lists": [
         "./markdown-it-task-lists.js"
       ],
+      "modern-tar": [
+        "./effect.js"
+      ],
       "parse5": [
         "./parse5.js"
       ],

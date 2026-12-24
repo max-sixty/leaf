@@ -16,14 +16,21 @@ import {
   Predicate,
   Result,
 } from "effect";
-import type { ServedState, ServedViewResponse } from "../../browser/types/contract";
+import type {
+  ServedReading,
+  ServedState,
+  ServedViewResponse,
+} from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, localNowIso } from "../platform/refusals";
 import { workState } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import { pageReading as foldPageReading } from "../records/projection";
-import { withPageTransaction } from "../records/transaction";
-import { noDrafts } from "../serving/drafts";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
+import { type DraftsReading, noDrafts } from "../serving/drafts";
 import { joinReading } from "../serving/page-inputs";
 import type { SnapshotSourceInput } from "../serving/page-source";
 import {
@@ -38,6 +45,7 @@ import {
 } from "../serving/served-page";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
+import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import {
   type PayloadProvenance,
@@ -74,6 +82,13 @@ export interface CapturePageSnapshotOptions {
   readonly data?: StoredData | undefined;
   readonly events?: ReadonlyArray<EventRecord> | undefined;
   readonly producer?: PayloadProvenance | undefined;
+  readonly tx?: PageTransactionHandle | undefined;
+  readonly publication?: ServedReading["publication"] | undefined;
+  readonly preview?: ServedReading["preview"] | undefined;
+  readonly release?: string | undefined;
+  readonly drafts?: DraftsReading | undefined;
+  readonly files?: Readonly<Record<string, GrantedFileEntry>> | undefined;
+  readonly sourceError?: string | null | undefined;
 }
 
 export interface CapturedPageSnapshot {
@@ -148,16 +163,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     options.producer ??
     (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
 
-  const {
-    events,
-    allEventRevisions,
-    revisionNamesMap,
-    data,
-    present,
-    observedAt,
-    taken,
-    selected,
-  } = yield* withPageTransaction(canonicalDir, {}, (tx) =>
+  const readInTx = (tx: PageTransactionHandle) =>
     Effect.gen(function* () {
       const rawEvents = options.events ?? tx.events;
       let exec = options.executing;
@@ -192,8 +198,21 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         taken: nowMs / 1000,
         selected: exec,
       };
-    }),
-  );
+    });
+
+  const {
+    events,
+    allEventRevisions,
+    revisionNamesMap,
+    data,
+    present,
+    observedAt,
+    taken,
+    selected,
+  } =
+    options.tx !== undefined
+      ? yield* readInTx(options.tx)
+      : yield* withPageTransaction(canonicalDir, {}, readInTx);
 
   // Freeze media referenced by current data values.
   const dataMediaUrls = new Set<string>();
@@ -223,11 +242,12 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     });
   }
 
+  const storedRevEvent = revisionEvents(events).get(revision);
   const activeReading = createSourceReading(document, selected.registry);
   const activeLoaded: LoadedRevision = {
     revision,
-    name: artifactName(revision, selected.artifact),
-    activatedAt: observedAt,
+    name: storedRevEvent?.activation ?? artifactName(revision, selected.artifact),
+    activatedAt: storedRevEvent?.ts ?? observedAt,
     htmlRelPath: `revisions/${document.digest.slice("sha256:".length)}.html`,
     executable: selected.executable,
     artifact: selected.artifact,
@@ -288,7 +308,10 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         viewRevision !== undefined && allEventRevisions.has(viewRevision)
           ? viewRevision
           : revision;
-      const wanted = neededRevisions(events, revision, { viewRevision: shown });
+      const wanted = neededRevisions(events, revision, {
+        viewRevision: shown,
+        publication: options.publication,
+      });
       const loadedRevs = new Map<number, LoadedRevision>();
       loadedRevs.set(revision, activeLoaded);
       for (const rev of wanted) {
@@ -313,8 +336,11 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         revisions: loadedRevs,
         work,
         data,
-        files: {},
+        files: options.files ?? {},
         presence: present,
+        preview: options.preview,
+        publication: options.publication,
+        sourceError: options.sourceError ?? null,
         viewRevision: shown,
       });
       const shownExec = yield* artifactFor(shown);
@@ -330,6 +356,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           next_transition_at: null,
         },
         reading: readingToken,
+        ...(options.release !== undefined ? { release: options.release } : {}),
       };
     });
 
@@ -361,7 +388,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     stampedVersions,
     reading: readingToken,
     candidate: selected,
-    drafts: {
+    drafts: options.drafts ?? {
       store: noDrafts().store,
       version: 0,
       drafts: {},

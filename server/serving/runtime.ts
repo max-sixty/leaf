@@ -8,7 +8,9 @@
  * documents.
  */
 import {
+  Cache,
   Context,
+  Data,
   Effect,
   FileSystem,
   Layer,
@@ -29,6 +31,7 @@ import {
   composePageFromSnapshots,
   LAYER_FILE,
   type PackageSnapshot,
+  packageStamp,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -420,6 +423,12 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   },
 );
 
+class ExecCacheKey extends Data.Class<{
+  readonly canonicalDir: string;
+  readonly digest: string;
+  readonly pkgStamp: string;
+}> {}
+
 export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
@@ -429,6 +438,10 @@ export interface ServingRuntimeService {
     artifact: RevisionArtifact,
     pageDir: string,
   ) => Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError>;
+  readonly executingByIdentity: (
+    pageDir: string,
+    identity: string,
+  ) => Effect.Effect<ExecutingArtifact | undefined>;
   readonly layerMetadata: (
     pageDir: string,
     packages: ReadonlyArray<string>,
@@ -579,16 +592,15 @@ export class ServingRuntime extends Context.Service<
         eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
       ): Effect.Effect<A, E> => Effect.provideContext(eff, fsCtx);
 
-      const executing = Effect.fn("ServingRuntime.executing")(function* (
+      const computeExecuting = Effect.fnUntraced(function* (
         artifact: RevisionArtifact,
-        pageDir: string,
+        canonicalDir: string,
       ): Effect.fn.Return<
         ExecutingArtifact,
         RefusedError | PlatformError.PlatformError
       > {
         return yield* provideFs(
           Effect.gen(function* () {
-            const canonicalDir = yield* canonicalPath(pageDir);
             const packages = yield* readLayerPackages(
               { packages: artifact.packages },
               canonicalDir,
@@ -685,6 +697,66 @@ export class ServingRuntime extends Context.Service<
         );
       });
 
+      // Bounded execution cache shared across every page source, snapshot
+      // capture, live shell, and prewarm on this serving runtime.
+      const pendingArtifacts = new Map<string, RevisionArtifact>();
+      const execCache = yield* Cache.make({
+        capacity: 64,
+        lookup: (key: ExecCacheKey) => {
+          const artifact = pendingArtifacts.get(key.digest);
+          if (artifact === undefined) {
+            return Effect.fail(
+              new RefusedError({
+                reason: `missing artifact for cache key ${key.digest}`,
+              }),
+            );
+          }
+          return computeExecuting(artifact, key.canonicalDir);
+        },
+      });
+
+      const executing = Effect.fn("ServingRuntime.executing")(function* (
+        artifact: RevisionArtifact,
+        pageDir: string,
+      ): Effect.fn.Return<
+        ExecutingArtifact,
+        RefusedError | PlatformError.PlatformError
+      > {
+        const canonicalDir = yield* provideFs(canonicalPath(pageDir));
+        const pkgStamp = yield* provideFs(
+          packageStamp(artifact.packages, canonicalDir),
+        );
+        const key = new ExecCacheKey({
+          canonicalDir,
+          digest: artifact.digest,
+          pkgStamp,
+        });
+        pendingArtifacts.set(artifact.digest, artifact);
+        return yield* Cache.get(execCache, key).pipe(
+          Effect.tapError(() => Cache.invalidate(execCache, key)),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (pendingArtifacts.size > 128) pendingArtifacts.clear();
+            }),
+          ),
+        );
+      });
+
+      const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (
+        pageDir,
+        identity,
+      ) =>
+        Cache.values(execCache).pipe(
+          Effect.map((cached) => {
+            for (const artifact of cached) {
+              if (artifact.pageDir === pageDir && artifact.identity === identity) {
+                return artifact;
+              }
+            }
+            return undefined;
+          }),
+        );
+
       const layerMetadata: ServingRuntimeService["layerMetadata"] = Effect.fn(
         "ServingRuntime.layerMetadata",
       )(function* (pageDir, packageNames) {
@@ -711,6 +783,7 @@ export class ServingRuntime extends Context.Service<
         probes,
         publicModules,
         executing,
+        executingByIdentity,
         layerMetadata,
       });
     }),

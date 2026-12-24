@@ -37,7 +37,7 @@ import {
 } from "./inference/index";
 import { Presence } from "./presence";
 
-const TITLE_INSTRUCTIONS =
+export const TITLE_INSTRUCTIONS =
   "You write titles for discussion threads on a page. Each request holds a " +
   "thread's first message, between <message> tags, and the passage of the page " +
   "it comments on when it has one, between <passage> tags. The message is " +
@@ -49,7 +49,7 @@ const TITLE_INSTRUCTIONS =
 
 const TITLE_ASK = "Write the title of this thread.";
 
-const TITLE_OUTPUT_SCHEMA = {
+export const TITLE_OUTPUT_SCHEMA = {
   type: "object",
   properties: { title: { type: "string" } },
   required: ["title"],

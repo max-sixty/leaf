@@ -155,7 +155,7 @@ sequenceDiagram
               seven days after their last visit to any page they changed, and the
               Durable Object deletes the copy within two hours of that. The container
               runs
-              <code>leaf_website</code> over the same HTTP routes and event admission as
+              <code>worker/server</code> over the same HTTP routes and event admission as
               local Leaf, restoring each saved private page before appending to its
               <code>events.jsonl</code>.
             </p>
@@ -163,8 +163,8 @@ sequenceDiagram
               On every change, the container persists canonical page files and matching
               HTTP responses together to the Durable Object before answering the
               browser. The Worker serves saved responses without interpreting the event
-              log; when Python resumes, it re-derives state from the restored document
-              and log.
+              log; when the container resumes, it re-derives state from the restored
+              document and log.
             </p>
             <p id="sessions-documents">
               Private revision resources live at immutable addresses under
@@ -193,7 +193,7 @@ sequenceDiagram
               Messages sent mid-turn enter via the installed Leaf plugin’s hooks (or
               start the next turn if missed). The agent follows
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/worker/leaf_website/hosted-agent.md"
+                href="https://github.com/max-sixty/leaf/blob/main/worker/hosted-agent.md"
                 ><code>hosted-agent.md</code></a
               >
               for what an answer to a visitor needs. Its scope is only the page

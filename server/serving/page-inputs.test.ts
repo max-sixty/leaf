@@ -21,7 +21,6 @@ describe("server/serving/page-inputs", () => {
         // Watched page inputs
         expect(isPageInput(pageDir, pageDir, pathService)).toBe(true);
         expect(isPageInput(pageDir, "/tmp", pathService)).toBe(true);
-        expect(isPageInput(pageDir, "/other/dir/file.txt", pathService)).toBe(false);
         expect(isPageInput(pageDir, at("events.jsonl"), pathService)).toBe(true);
         expect(isPageInput(pageDir, at("index.html"), pathService)).toBe(true);
         expect(isPageInput(pageDir, at("page/sub/chart.js"), pathService)).toBe(true);

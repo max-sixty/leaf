@@ -7,10 +7,8 @@
  * change feeds fed by `openWatchFeed`.
  */
 import {
-  Cache,
   Clock,
   type Context,
-  Data,
   Effect,
   FileSystem,
   Path,
@@ -49,7 +47,6 @@ import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
 import {
   type PayloadProvenance,
-  packageStamp,
   payloadProvenance,
   readLayerRecord,
 } from "../source/layer";
@@ -57,7 +54,6 @@ import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
   type LoadedRevision,
   RevisionCache,
-  type RevisionArtifact,
   latestRevision,
   listRevisions,
   revisionEvents,
@@ -70,7 +66,7 @@ import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presence";
 import { threadCounts } from "../records/activity";
-import { type DraftsReading, readDrafts } from "./drafts";
+import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
@@ -89,6 +85,7 @@ import { makeTailStore } from "./tail";
 
 export type PageSourceError =
   | RefusedError
+  | DraftsHostError
   | RecordCorruptError
   | EventRefusedError
   | DuplicateEventIdError
@@ -170,12 +167,6 @@ export interface PageSource {
   ) => Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
 
-class ExecCacheKey extends Data.Class<{
-  readonly revision: number;
-  readonly digest: string;
-  readonly pkgStamp: string;
-}> {}
-
 const revisionNamesMap = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, string> => {
@@ -212,6 +203,7 @@ export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly producer?: PayloadProvenance | undefined;
+  readonly release?: string | undefined;
 }
 
 /**
@@ -282,20 +274,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const listingsChangeBus = yield* PubSub.sliding<void>(1);
 
-  // Bounded execution cache keyed by (revision, artifactDigest, packageStamp)
-  // so `leaf package install` / stylesheet edits invalidate cleanly.
-  const execCache = yield* Cache.make({
-    capacity: 32,
-    lookup: (key: ExecCacheKey) =>
-      provideAll(
-        Effect.gen(function* () {
-          const events = yield* readEvents(canonicalDir);
-          const loaded = yield* revisionCache.load(canonicalDir, key.revision, events);
-          return yield* runtime.executing(loaded.artifact, canonicalDir);
-        }),
-      ),
-  });
-
   const pageFeed = yield* openWatchFeed({
     pageDirs: [canonicalDir],
     extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
@@ -315,25 +293,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       .awaitChange()
       .pipe(Effect.andThen(PubSub.publish(listingsChangeBus, undefined))),
   ).pipe(Effect.forkIn(scope));
-
-  const executingForArtifact = (
-    revision: number,
-    artifact: RevisionArtifact,
-  ): Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const pkgStamp = yield* packageStamp(artifact.packages, canonicalDir);
-        const key = new ExecCacheKey({
-          revision,
-          digest: artifact.digest,
-          pkgStamp,
-        });
-        return yield* Cache.get(execCache, key).pipe(
-          Effect.tapError(() => Cache.invalidate(execCache, key)),
-        );
-      }),
-    );
-
   const executingFor = (
     revision: number,
   ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
@@ -341,7 +300,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       Effect.gen(function* () {
         const events = yield* readEvents(canonicalDir);
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* executingForArtifact(revision, loaded.artifact);
+        return yield* runtime.executing(loaded.artifact, canonicalDir);
       }),
     );
 
@@ -350,9 +309,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        for (const cached of yield* Cache.values(execCache)) {
-          if (cached.identity === identity) return cached;
-        }
+        const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
+        if (cached !== undefined) return cached;
         const events = yield* readEvents(canonicalDir);
         const revs = [...listRevisions(events)].sort((a, b) => b - a);
         for (const rev of revs) {
@@ -483,9 +441,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         }
         const shownExec =
           base.shown !== null
-            ? yield* executingForArtifact(
-                base.shown,
+            ? yield* runtime.executing(
                 base.loadedRevs.get(base.shown)!.artifact,
+                canonicalDir,
               )
             : null;
         const layerInfo =
@@ -497,10 +455,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             : yield* layerFor(null);
         const activeRegistry =
           base.activeLoaded !== null
-            ? (yield* executingForArtifact(
-                base.activeLoaded.revision,
-                base.activeLoaded.artifact,
-              )).registry
+            ? (yield* runtime.executing(base.activeLoaded.artifact, canonicalDir))
+                .registry
             : EMPTY_COMPOSED_REGISTRY;
         const data = yield* readData(canonicalDir, activeRegistry);
         const filesMap = yield* grantedFiles(canonicalDir);
@@ -527,6 +483,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           layer: { ...layerInfo, producer },
           ...reading,
           reading: joinReading(base.files, presenceFingerprint(base.present)),
+          ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
     );
@@ -609,7 +566,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       withPageTransaction(canonicalDir, {}, (tx) =>
         Effect.gen(function* () {
           const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events);
-          const exec = yield* executingForArtifact(revision, loaded.artifact);
+          const exec = yield* runtime.executing(loaded.artifact, canonicalDir);
           const data = yield* readData(canonicalDir, exec.registry);
           return { executing: exec, events: tx.events, data };
         }),

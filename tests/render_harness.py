@@ -1599,6 +1599,13 @@ _MODULE_LOAD_FAILED = re.compile(
     r'\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”'
 )
 
+# How Firefox words its own request for a site icon from a tab with an opaque origin, as a
+# sample opened in one has. The page server answers with no icon, and nothing shows.
+_ICON_BLOCKED = re.compile(
+    r'\[JavaScript Warning: "A resource is blocked by OpaqueResponseBlocking, .*'
+    r'\{file: "[^"]*/favicon\.ico"'
+)
+
 # How Firefox words its refusal of a module for its type, where the answer came from
 # the network: a request a test's route answers draws no such error.
 _MODULE_TYPE_REFUSED = re.compile(
@@ -1901,6 +1908,8 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
             failed_loads.add(response.url)
 
     def console_message(message):
+        if _ICON_BLOCKED.match(message.text):
+            return
         problem = render_check_model.console_finding(message)
         if refused := _MODULE_TYPE_REFUSED.match(message.text):
             type_refused.add(refused[1])

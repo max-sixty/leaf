@@ -141,8 +141,11 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "Implement checkout alerts for region us-east-1."
     )
     field.press("ArrowLeft")
-    playground.get_by_role("radio", name="Billing", exact=True).click()
-    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_focused()
+    billing = playground.get_by_role("radio", name="Billing", exact=True)
+    # The radio is a dot at its option's corner; a user presses the words.
+    option = playground.locator("#stream-billing")
+    option.click()
+    expect(billing).to_be_focused()
     expect(field).to_have_value("us-east-1")
     assert _values(playground)["filters"]["region"] == "us-east-1"
 
@@ -156,7 +159,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     }
 
     playground.get_by_role("button", name="Undo preset").click()
-    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_checked()
+    expect(billing).to_be_checked()
     expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(field).to_have_value("eu-west-1")
@@ -241,8 +244,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         },
     )
     expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
-    billing = playground.get_by_role("radio", name="Billing", exact=True)
-    billing.click()
+    option.click()
     expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     round_trip(page)
     undo(page)

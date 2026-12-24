@@ -943,6 +943,13 @@ _TEXT = {
             f"{v['sheet']} syntax error at {v['row']}:{v['column']}: {v['message']}"
         ),
     ),
+    "js-syntax": _refuses(
+        _CAPTURED,
+        lambda at, v: (
+            f"{v['file']}:{v['line']}:{v['column']}: JavaScript syntax error:"
+            f" {v['message']}"
+        ),
+    ),
     "css-dropped": lambda at, v: (
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"

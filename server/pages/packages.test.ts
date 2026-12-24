@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { selectablePackages } from "../source/layer";
 import { StateHome } from "../storage/state-home";
@@ -576,6 +576,55 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.isTrue(defaultEntry!.installed);
         assert.isTrue(defaultEntry!.always);
         assert.deepStrictEqual(defaultEntry!.entries, ["lf-custom-default"]);
+
+        // 5. Staging happens under `<store>/tmp/` (never `snapshots/`), so a failed
+        //    write during staging leaves `snapshots/` untouched and cleans up `tmp/`.
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(storeDir, "tmp")),
+          [],
+        );
+        const failState = pathService.join(tmp, "fail-state");
+        const failStore = pathService.join(failState, "leaf", "packages");
+        const stagedOpens: Array<string> = [];
+        const failingFs = Layer.succeed(FileSystem.FileSystem, {
+          ...fs,
+          open: (targetPath, options) => {
+            if (
+              targetPath.includes(
+                `${pathService.sep}tmp${pathService.sep}leaf-install-`,
+              )
+            ) {
+              stagedOpens.push(targetPath);
+              if (stagedOpens.length >= 2) {
+                return Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "Unknown",
+                    module: "FileSystem",
+                    method: "open",
+                    pathOrDescriptor: targetPath,
+                    description: "simulated write error during staging",
+                  }),
+                );
+              }
+            }
+            return fs.open(targetPath, options);
+          },
+        });
+        const failEnv = withStateHome(failState).pipe(Layer.provideMerge(failingFs));
+        const stagedFail = yield* cmdPackageInstall(defaultSrc).pipe(
+          Effect.provide(failEnv),
+          Effect.flip,
+        );
+        assert.strictEqual(stagedFail._tag, "PlatformError");
+        assert.isAtLeast(stagedOpens.length, 2);
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(failStore, "snapshots")),
+          [],
+        );
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(failStore, "tmp")),
+          [],
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

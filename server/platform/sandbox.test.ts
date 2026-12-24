@@ -119,9 +119,16 @@ describe("platform/sandbox", () => {
           );
           assert.isUndefined(reachable);
         } finally {
+          // `probeTcpConnect` destroys its client socket on connect, so `server.close`
+          // finishes immediately instead of hanging on an open TCP connection.
           yield* Effect.callback<void>((resume) => {
             server.close(() => resume(Effect.void));
-          });
+          }).pipe(
+            Effect.timeoutOrElse({
+              duration: "2 seconds",
+              orElse: () => Effect.die("server.close hung on leaked socket"),
+            }),
+          );
         }
 
         // Now that the server is closed, connection fails -> Antigravity sandbox remedy.

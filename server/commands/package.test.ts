@@ -395,6 +395,27 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
         const bareRes = yield* runMainCli(["package", "check", barePkg]);
         assert.strictEqual(bareRes.exitCode, 0, bareRes.stdout);
+
+        // 6. Unparsable JS in a widget module fails `package check` with `status: 1` and `js-syntax`.
+        const badJsPkg = pathService.join(tmp, "bad-js-pkg");
+        yield* runMainCli(["package", "init", badJsPkg, "--widget", "lf-broken"]);
+        yield* fs.writeFileString(
+          pathService.join(badJsPkg, "widgets", "lf-broken.js"),
+          "h.div.children(...items);\nexport const broken = ;\n",
+        );
+        const badJsRes = yield* runMainCli(["package", "check", badJsPkg]);
+        assert.strictEqual(badJsRes.exitCode, 1, badJsRes.stdout);
+        assert.strictEqual(badJsRes.stderr, "");
+        const badJsJson = JSON.parse(badJsRes.stdout.trim()) as {
+          status: number;
+          findings: ReadonlyArray<{ code: string; severity: string; text: string }>;
+          browser: null;
+        };
+        assert.strictEqual(badJsJson.status, 1);
+        assert.strictEqual(badJsJson.browser, null);
+        assert.strictEqual(badJsJson.findings[0]?.code, "js-syntax");
+        assert.strictEqual(badJsJson.findings[0]?.severity, "error");
+        assert.include(badJsJson.findings[0]!.text, "JavaScript syntax error");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -22,6 +22,7 @@ import {
   readPackageCss,
   restyleChromeCss,
 } from "./css";
+import { jsSyntaxFinding } from "./js-lint";
 import {
   layerWidgets,
   packageLayer,
@@ -39,7 +40,7 @@ import {
   tryRegistry,
   WIDGET_NAME,
 } from "./registry";
-import { extractJsImports } from "./scripts";
+import { extractJsImports, parseProgramResult } from "./scripts";
 import {
   besidePath,
   captureFinding,
@@ -509,6 +510,21 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
       return yield* refuseFinding(captureFinding("script-not-utf8", modulePath));
+    }
+    if (!rel.split("/").includes("vendor")) {
+      const parsed = parseProgramResult(decoded.success);
+      if (parsed.error !== undefined) {
+        const finding = jsSyntaxFinding(
+          modulePath,
+          parsed.error.line,
+          parsed.error.column,
+          parsed.error.message,
+        );
+        return yield* new RefusedError({
+          reason: finding.text,
+          findings: [finding],
+        });
+      }
     }
     for (const specifier of extractJsImports(decoded.success)) {
       const target = yield* Effect.fromResult(

@@ -13,7 +13,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
-import { homeDir } from "../platform/fs-ops";
+import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
@@ -59,6 +59,7 @@ import {
   lstatIfExists,
   pluginRoot,
   statIfExists,
+  writeFileDurable,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 
@@ -563,7 +564,8 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       ...unsetProperties(pkg, composition.files, browserFacts.runtimeProperties),
       ...lintPackage(pkg, browserFacts, declarations),
     ];
-    return { status: 0, findings, browser: null };
+    const status = findings.some((f) => f.severity === "error") ? 1 : 0;
+    return { status, findings, browser: null };
   }).pipe(
     Effect.catchTag("RefusedError", (error) =>
       Effect.succeed({
@@ -672,23 +674,46 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   const { packagesDir } = yield* StateHome;
   const names = pathService.join(packagesDir, "names");
   const snapshots = pathService.join(packagesDir, "snapshots");
+  const stagingRoot = pathService.join(packagesDir, "tmp");
   yield* fs.makeDirectory(names, { recursive: true });
   yield* fs.makeDirectory(snapshots, { recursive: true });
-  const snapshot = yield* fs.makeTempDirectory({ directory: snapshots });
-  const published = pathService.join(snapshot, pkg.name);
-  return yield* Effect.gen(function* () {
-    const files = [...pkg.bytes].map(([relPath, data]) => ({ relPath, data }));
-    for (const { data, relPath, ...options } of [...files, ...scripts]) {
-      const target = pathService.join(published, relPath);
-      yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-      yield* fs.writeFile(target, data, options);
-    }
-    const pointer = pathService.join(snapshot, ".selection");
-    yield* fs.symlink(pathService.relative(names, published), pointer);
-    yield* fs.rename(pointer, pathService.join(names, pkg.name));
-    return { package: published };
-  }).pipe(
-    Effect.onError(() => Effect.ignore(fs.remove(snapshot, { recursive: true }))),
+  yield* fs.makeDirectory(stagingRoot, { recursive: true });
+
+  // Stage and fsync outside `snapshots/` so an interrupted or failed install
+  // never leaves a partial directory among published snapshots.
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const staging = yield* fs.makeTempDirectoryScoped({
+        directory: stagingRoot,
+        prefix: "leaf-install-",
+      });
+      const staged = pathService.join(staging, pkg.name);
+      yield* fs.makeDirectory(staged);
+      const dirsToSync = new Set<string>([staged]);
+      const files = [...pkg.bytes].map(([relPath, data]) => ({ relPath, data }));
+      for (const { data, relPath, ...options } of [...files, ...scripts]) {
+        const target = pathService.join(staged, relPath);
+        const parentDir = pathService.dirname(target);
+        yield* fs.makeDirectory(parentDir, { recursive: true });
+        dirsToSync.add(parentDir);
+        yield* writeFileDurable(target, data, options);
+      }
+      yield* fsyncDirectories(dirsToSync);
+
+      const snapshot = yield* fs.makeTempDirectory({ directory: snapshots });
+      const published = pathService.join(snapshot, pkg.name);
+      return yield* Effect.gen(function* () {
+        yield* fs.rename(staged, published);
+        const pointer = pathService.join(staging, ".selection");
+        yield* fs.symlink(pathService.relative(names, published), pointer);
+        const destination = pathService.join(names, pkg.name);
+        yield* fs.rename(pointer, destination);
+        yield* fsyncDirectories([snapshots, snapshot, names]);
+        return { package: published };
+      }).pipe(
+        Effect.onError(() => Effect.ignore(fs.remove(snapshot, { recursive: true }))),
+      );
+    }),
   );
 });
 

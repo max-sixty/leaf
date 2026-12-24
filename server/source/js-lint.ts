@@ -10,7 +10,7 @@
  * Pure TypeScript functions: zero Effect, zero `node:*`.
  */
 import { buildLineIndex } from "./css";
-import { astChildren, type AstNode, isAstNode, parseProgram } from "./scripts";
+import { astChildren, type AstNode, isAstNode, parseProgramResult } from "./scripts";
 import type { SourceFinding } from "./urls";
 
 const VENDOR_IMPORT_RE = /(?:^|\/)vendor\/[^/]+\.js$/;
@@ -353,6 +353,7 @@ const childVisitMode = (
 // --- Finding formatting ---
 
 type JsLintCode =
+  | "js-syntax"
   | "js-placement"
   | "js-scroll-write"
   | "js-rendering-global"
@@ -371,6 +372,8 @@ const formatJsLintText = (
   const file = String(v["file"]);
   const line = String(v["line"]);
   switch (code) {
+    case "js-syntax":
+      return `${file}:${line}:${String(v["column"])}: JavaScript syntax error: ${String(v["message"])}`;
     case "js-placement": {
       const kind = String(v["kind"]);
       if (kind === "scroll-into-view") {
@@ -432,14 +435,40 @@ interface WalkFrame {
   readonly inPattern: boolean;
 }
 
+/** Canonical `js-syntax` error finding for an unparsable JavaScript module. */
+export const jsSyntaxFinding = (
+  file: string,
+  line: number,
+  column: number,
+  message: string,
+): SourceFinding => {
+  const values = { file, line, column, message };
+  return {
+    code: "js-syntax",
+    severity: "error",
+    values,
+    text: formatJsLintText("js-syntax", values),
+  };
+};
+
 /** Run Leaf's canonical JS rules on one module. */
 export const lintJs = (
   source: string,
   file: string,
   options?: JsLintOptions,
 ): Array<SourceFinding> => {
-  const program = parseProgram(source);
-  if (program === undefined) return [];
+  const parsed = parseProgramResult(source);
+  if (parsed.error !== undefined) {
+    return [
+      jsSyntaxFinding(
+        file,
+        parsed.error.line,
+        parsed.error.column,
+        parsed.error.message,
+      ),
+    ];
+  }
+  const { program } = parsed;
 
   const {
     allowFocus = false,

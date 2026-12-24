@@ -203,4 +203,22 @@ describe("source/js-lint", () => {
     );
     assert.deepStrictEqual(js('input.addEventListener("keydown", fn);'), []);
   });
+
+  it("reports a js-syntax error instead of returning [] on unparsable JS", () => {
+    const found = js("h.div.children(...items);\nexport const broken = ;\n");
+    assert.strictEqual(found.length, 1);
+    assert.strictEqual(found[0]!.code, "js-syntax");
+    assert.strictEqual(found[0]!.severity, "error");
+    assert.strictEqual(found[0]!.values["line"], 2);
+    assert.include(found[0]!.text, "JavaScript syntax error");
+
+    // Syntax errors surface even when `onlyRules` filters to a subset of lint rules.
+    const filtered = js("h.div.children(...items);\nexport const broken = ;\n", {
+      onlyRules: new Set(["js-children-spread"]),
+    });
+    assert.deepStrictEqual(
+      filtered.map((f) => [f.code, f.severity]),
+      [["js-syntax", "error"]],
+    );
+  });
 });

@@ -24,24 +24,59 @@ export const isAstNode = (value: unknown): value is AstNode =>
 const isStringLiteral = (node: unknown): node is AstNode & { readonly value: string } =>
   isAstNode(node) && node.type === "Literal" && typeof node.value === "string";
 
-export const parseProgram = (source: string): AstNode | undefined => {
+interface JsParseError {
+  readonly line: number;
+  readonly column: number;
+  readonly message: string;
+}
+
+type ParseProgramResult =
+  | { readonly program: AstNode; readonly error?: undefined }
+  | { readonly program?: undefined; readonly error: JsParseError };
+
+const acornErrorInfo = (error: unknown): JsParseError => {
+  const loc =
+    typeof error === "object" &&
+    error !== null &&
+    "loc" in error &&
+    typeof (error as { loc?: unknown }).loc === "object" &&
+    (error as { loc?: unknown }).loc !== null
+      ? (error as { loc: { line?: unknown; column?: unknown } }).loc
+      : undefined;
+  const line =
+    typeof loc?.line === "number" && Number.isInteger(loc.line) && loc.line >= 1
+      ? loc.line
+      : 1;
+  const column =
+    typeof loc?.column === "number" && Number.isInteger(loc.column) && loc.column >= 0
+      ? loc.column + 1
+      : 1;
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const message = rawMessage.replace(/\s*\(\d+:\d+\)$/, "");
+  return { line, column, message };
+};
+
+export const parseProgramResult = (source: string): ParseProgramResult => {
   const options: acorn.Options = {
     ecmaVersion: "latest",
     sourceType: "module",
     allowHashBang: true,
     allowReturnOutsideFunction: true,
   };
-  let parsed: unknown;
+  let moduleError: unknown;
   try {
-    parsed = acorn.parse(source, options);
-  } catch {
-    try {
-      parsed = acorn.parse(source, { ...options, sourceType: "script" });
-    } catch {
-      return undefined;
-    }
+    const parsed: unknown = acorn.parse(source, options);
+    if (isAstNode(parsed)) return { program: parsed };
+  } catch (error) {
+    moduleError = error;
   }
-  return isAstNode(parsed) ? parsed : undefined;
+  try {
+    const parsed: unknown = acorn.parse(source, { ...options, sourceType: "script" });
+    if (isAstNode(parsed)) return { program: parsed };
+  } catch {
+    // Report the module parse error since Leaf browser modules are ES modules.
+  }
+  return { error: acornErrorInfo(moduleError ?? new Error("syntax error")) };
 };
 
 /** Direct AST child entries (`[fieldKey, childNode]`) of `node` in document order. */
@@ -68,7 +103,7 @@ export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> =>
  * to the browser.
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
-  const program = parseProgram(source);
+  const { program } = parseProgramResult(source);
   if (program === undefined) return [];
 
   const found: Array<readonly [number, number, string]> = [];

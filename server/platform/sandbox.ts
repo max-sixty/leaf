@@ -35,9 +35,13 @@ const probeTcpConnect = (
 ): Effect.Effect<string | undefined> =>
   Effect.callback<string | undefined>((resume) => {
     const socket = net.createConnection({ host, port, timeout: timeoutMs });
-    socket.once("connect", () => resume(Effect.undefined));
-    socket.once("timeout", () => resume(Effect.succeed("timed out")));
-    socket.once("error", (error) => resume(Effect.succeed(error.message)));
+    const done = (result: Effect.Effect<string | undefined>) => {
+      socket.destroy();
+      resume(result);
+    };
+    socket.once("connect", () => done(Effect.undefined));
+    socket.once("timeout", () => done(Effect.succeed("timed out")));
+    socket.once("error", (error) => done(Effect.succeed(error.message)));
     return Effect.sync(() => socket.destroy());
   });
 

@@ -1317,6 +1317,8 @@ export default [
       // the browser/packages Babel ESLint config below.
       "hooks/**/*.ts",
       "worker/**/*.ts",
+      "server/**/*.ts",
+      "tests/ts/**/*.ts",
       "oxfmt.config.ts",
       ...compiledJs,
     ],

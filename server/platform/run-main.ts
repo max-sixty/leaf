@@ -9,7 +9,7 @@
 import { Context, Runtime } from "effect";
 import * as os from "node:os";
 
-export const TERMINATION_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const TERMINATION_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export type TerminationSignal = (typeof TERMINATION_SIGNALS)[number];
 
 export const signalExitCode = (signal: TerminationSignal): number =>

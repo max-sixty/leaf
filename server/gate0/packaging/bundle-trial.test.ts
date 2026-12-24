@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, Console, Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { chromium } from "playwright";
 
 class PackagingTrialError extends Schema.TaggedError<
   PackagingTrialError,
@@ -293,9 +294,15 @@ describe("Outside-the-repo packaging trial (Bun.build, --no-install, Playwright,
           fullNoLaunchTimings.push(run.elapsedMs);
         }
 
-        // Launch system Chrome via Playwright `channel: "chrome"` AND explicit macOS path
-        // from the isolated directory with zero `node_modules` and zero sidecar files.
+        // Launch system Chrome (macOS) or installed Chromium (Linux CI) from the
+        // isolated directory with zero `node_modules` and zero sidecar files.
         const hasMacChrome = yield* fs.exists(MACOS_CHROME_PATH);
+        const fallbackChromium = chromium.executablePath();
+        const browserExecPath = hasMacChrome
+          ? MACOS_CHROME_PATH
+          : (yield* fs.exists(fallbackChromium))
+            ? fallbackChromium
+            : undefined;
         let chromeChannelMs = 0;
         let chromeExecMs = 0;
         if (hasMacChrome) {
@@ -320,7 +327,8 @@ describe("Outside-the-repo packaging trial (Bun.build, --no-install, Playwright,
           assert.isTrue(channelOut.chrome.evaluated);
           assert.isAbove(channelOut.chrome.screenshotBytes, 1000);
           assert.isTrue(channelOut.chrome.hasCommandLine);
-
+        }
+        if (browserExecPath !== undefined) {
           const byExec = yield* runSubprocess(
             "bun",
             [
@@ -328,7 +336,7 @@ describe("Outside-the-repo packaging trial (Bun.build, --no-install, Playwright,
               isolatedFullBundle,
               "--launch-chrome",
               "--executable-path",
-              MACOS_CHROME_PATH,
+              browserExecPath,
             ],
             isolated,
           );
@@ -365,10 +373,12 @@ describe("Outside-the-repo packaging trial (Bun.build, --no-install, Playwright,
           fullBinTimings.push(run.elapsedMs);
         }
 
-        if (hasMacChrome) {
+        if (browserExecPath !== undefined) {
           const binChrome = yield* runSubprocess(
             compiledFullBin,
-            ["--launch-chrome"],
+            hasMacChrome
+              ? ["--launch-chrome"]
+              : ["--launch-chrome", "--executable-path", browserExecPath],
             isolated,
           );
           assert.strictEqual(binChrome.exitCode, 0, binChrome.stderr);

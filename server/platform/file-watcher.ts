@@ -50,7 +50,7 @@ import {
 } from "effect";
 import * as fs from "node:fs";
 
-export const DEFAULT_REFUSED_LOOK: Duration.Input = "1 second";
+const DEFAULT_REFUSED_LOOK: Duration.Input = "1 second";
 
 export class FileWatcherError extends Schema.TaggedError<
   FileWatcherError,
@@ -61,7 +61,7 @@ export class FileWatcherError extends Schema.TaggedError<
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
-export type WatchLimitKind = "EMFILE" | "ENOSPC";
+type WatchLimitKind = "EMFILE" | "ENOSPC";
 
 export interface WatchDirectoryOptions {
   readonly recursive?: boolean | undefined;

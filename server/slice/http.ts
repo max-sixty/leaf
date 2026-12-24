@@ -86,7 +86,7 @@ export const SliceApiHandlersNoDeps = HttpApiBuilder.group(
   }),
 );
 
-export const SliceHttpConfig = Context.Reference<{
+const SliceHttpConfig = Context.Reference<{
   readonly heartbeatInterval: Duration.Input;
 }>("leaf/server/slice/SliceHttpConfig", {
   defaultValue: () => ({ heartbeatInterval: Duration.seconds(15) }),
@@ -252,7 +252,7 @@ const errorResponse = (
   );
 };
 
-export const SliceDocumentRoutes = HttpRouter.use(
+const SliceDocumentRoutes = HttpRouter.use(
   Effect.fn(function* (router) {
     const store = yield* PageStore;
     const shutdown = yield* ShutdownSignal;
@@ -331,7 +331,7 @@ export const SliceDocumentRoutes = HttpRouter.use(
   }),
 );
 
-export const SliceApiRoutesNoDeps = HttpApiBuilder.layer(SliceApi).pipe(
+const SliceApiRoutesNoDeps = HttpApiBuilder.layer(SliceApi).pipe(
   Layer.provide(SliceApiHandlersNoDeps),
 );
 

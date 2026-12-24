@@ -34,9 +34,6 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import * as fs from "node:fs";
-
-export const STDERR_APART_ENV = "LEAF_STDERR_APART";
 
 export interface PassthroughRule {
   /** Subcommand path under the root command, e.g. `["package", "run"]`. */
@@ -62,7 +59,7 @@ export class RefusedError extends Schema.TaggedError<
   }
 }
 
-export interface JsonRefusal {
+interface JsonRefusal {
   readonly error: string;
   readonly findings: ReadonlyArray<unknown>;
   readonly usage?: string | undefined;
@@ -77,28 +74,9 @@ export interface CliRunResult {
  * Trimmed built-in flags matching Leaf's CLI surface (`--help` and `--version`
  * only; removes Effect CLI's `--wizard`, `--completions`, and `--log-level`).
  */
-export const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
+const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
   builtIns: [GlobalFlag.Help, GlobalFlag.Version],
 });
-
-/**
- * Whether stderr goes somewhere stdout does not (`output_streams.py:stderr_apart`).
- */
-export const detectStderrApart = (
-  env: Readonly<Record<string, string | undefined>>,
-): boolean => {
-  const relayed = env[STDERR_APART_ENV];
-  if (relayed !== undefined) {
-    return relayed === "1";
-  }
-  try {
-    const outStat = fs.fstatSync(1, { bigint: true });
-    const errStat = fs.fstatSync(2, { bigint: true });
-    return outStat.dev !== errStat.dev || outStat.ino !== errStat.ino;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Inserts `"--"` after the fixed positional arguments of any matching

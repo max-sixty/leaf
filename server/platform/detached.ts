@@ -32,8 +32,8 @@ import * as fs from "node:fs";
 import type { StartLock } from "./file-lock";
 import { Posix, type PosixError } from "./posix";
 
-export const STARTER_ANSWER_FD = 3;
-export const STARTER_LOCK_FD = 4;
+const STARTER_ANSWER_FD = 3;
+const STARTER_LOCK_FD = 4;
 
 export class StillStartingError extends Schema.TaggedError<
   StillStartingError,
@@ -71,10 +71,6 @@ export interface DetachedStartOptions {
   readonly logPath?: string | undefined;
   readonly deadline?: Duration.Input | undefined;
 }
-
-/** Backoff ladder shared by retrying detached processes (`detached.py:retry_delay`). */
-export const retryDelaySeconds = (failures: number): number =>
-  Math.min(30, 2 ** Math.min(Math.max(failures - 1, 0), 5));
 
 const closeFdQuiet = (fd: number): void => {
   try {

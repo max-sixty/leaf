@@ -13,8 +13,8 @@ export const LOCK_EX = 2;
 export const LOCK_NB = 4;
 export const LOCK_UN = 8;
 
-export const F_SETFD = 2;
-export const FD_CLOEXEC = 1;
+const F_SETFD = 2;
+const FD_CLOEXEC = 1;
 
 export const PROC_PIDTBSDINFO = 3;
 export const PROC_BSDINFO_SIZE = 136;
@@ -40,7 +40,7 @@ export interface PosixErrnoConstants {
   readonly EWOULDBLOCK: number;
 }
 
-export const DARWIN_ERRNO: PosixErrnoConstants = {
+const DARWIN_ERRNO: PosixErrnoConstants = {
   EPERM: 1,
   ESRCH: 3,
   EINTR: 4,
@@ -69,7 +69,7 @@ export class PosixError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export interface DarwinProcessPrimitives {
+interface DarwinProcessPrimitives {
   readonly procPidInfo: (
     pid: number,
     flavor: number,

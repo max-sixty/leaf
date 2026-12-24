@@ -25,12 +25,6 @@ export class SettingsError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const SETTINGS_TYPES = {
-  host: "string",
-  instructions: "string",
-  full_trace: "boolean",
-} as const;
-
 /** Parse TOML text with the exact contract of `src/leaf/base/machine.py:settings`. */
 export const parseSettings = Effect.fn("tomlTrial.parseSettings")(function* (
   text: string,
@@ -108,5 +102,3 @@ export function userInstructions(settings: LeafSettings): Option.Option<string> 
   const trimmed = settings.instructions?.trim() ?? "";
   return trimmed.length > 0 ? Option.some(trimmed) : Option.none();
 }
-
-export const KNOWN_SETTING_KEYS = Object.keys(SETTINGS_TYPES);

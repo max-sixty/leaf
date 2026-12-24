@@ -13,10 +13,10 @@ export const LAYER_FORMAT = `leaf-layer/${KERNEL_PROTOCOL}` as const;
 
 export const CLOSED_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 
-export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-export const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
-export const AttemptId = Schema.String.check(
+const AttemptId = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_-]{16,128}$/, {
     message: "attempt must be 16-128 URL-safe base64/identifier characters",
   }),
@@ -78,11 +78,10 @@ export type CommentEvent = typeof CommentEvent.Type;
 /**
  * `layer.json` record (`src/leaf/source/registry/storage.py`).
  */
-export const LayerRecord = Schema.Struct({
+const LayerRecord = Schema.Struct({
   format: Schema.NonEmptyString,
   packages: Schema.Array(Schema.NonEmptyString),
 });
-export type LayerRecord = typeof LayerRecord.Type;
 
 /**
  * Browser submission body for `POST /api/events`.
@@ -124,7 +123,7 @@ export const PostCommentResponse = Schema.Struct({
 });
 export type PostCommentResponse = typeof PostCommentResponse.Type;
 
-export const DraftsCursor = Schema.Struct({
+const DraftsCursor = Schema.Struct({
   store: Schema.String,
   version: NonNegativeInt,
 });
@@ -132,12 +131,11 @@ export const DraftsCursor = Schema.Struct({
 /**
  * SSE `event: news` data payload (`src/leaf/serving/news.py`).
  */
-export const NewsPayload = Schema.Struct({
+const NewsPayload = Schema.Struct({
   reading: Schema.NonEmptyString,
   event_seq: NonNegativeInt,
   drafts: DraftsCursor,
 });
-export type NewsPayload = typeof NewsPayload.Type;
 
 export class AttemptConflictError extends Schema.TaggedError<
   AttemptConflictError,
@@ -198,13 +196,6 @@ export class PageStorageError extends Schema.TaggedError<
   },
   { httpApiStatus: 500 },
 ) {}
-
-export type SliceError =
-  | AttemptConflictError
-  | InvalidEventError
-  | PageNotInitializedError
-  | IncompatibleProtocolError
-  | PageStorageError;
 
 // Reusable codecs compiled once at module load.
 export const decodeStoredCommentResult = Schema.decodeUnknownResult(StoredCommentEvent);

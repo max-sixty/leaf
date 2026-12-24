@@ -115,7 +115,7 @@ export function buildThreads(
 /**
  * Pure deterministic reading token derived from protocol, revision, and log tip.
  */
-export function computeReadingToken(
+function computeReadingToken(
   protocol: number,
   revision: number,
   events: ReadonlyArray<CommentEvent>,

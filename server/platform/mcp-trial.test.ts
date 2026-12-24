@@ -293,7 +293,7 @@ describe("McpServer.layerStdio + McpServer.toolkit trial", () => {
         const proc = yield* ProcessInfo;
         const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-mcp-dl-" });
         const session = yield* startMcpSession(dir, {
-          deadlineMs: 500,
+          deadlineMs: 1500,
           graceMs: 300,
         });
 
@@ -307,7 +307,7 @@ describe("McpServer.layerStdio + McpServer.toolkit trial", () => {
           .map((b) => b.text)
           .join("\n");
         assert.include(text, "started-wait");
-        assert.include(text, "leaf ended this command after 0.5 s");
+        assert.include(text, "leaf ended this command after 1.5 s");
 
         const leaderPid = yield* waitForPidFile(path.join(dir, "leader.pid"));
         const grandchildPid = yield* waitForPidFile(path.join(dir, "grandchild.pid"));

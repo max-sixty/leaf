@@ -3,7 +3,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, FileSystem, Layer, Scope } from "effect";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { DetachedRefusedError, DetachedStarter, StillStartingError } from "./detached";
+import {
+  answering,
+  DetachedRefusedError,
+  DetachedStarter,
+  StillStartingError,
+} from "./detached";
 import { FileLock } from "./file-lock";
 import { Posix } from "./posix";
 import { ProcessInfo } from "./process-info";
@@ -289,5 +294,36 @@ describe("DetachedStarter (#11232 contract)", () => {
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live("(f) answering writes JSON to answer fd and closes lock fd", () =>
+    Effect.gen(function* () {
+      const posix = yield* Posix;
+      const [answerRead, answerWrite] = yield* posix.pipeCloexec;
+      const [lockRead, lockWrite] = yield* posix.pipeCloexec;
+      yield* Effect.gen(function* () {
+        yield* answering(answerWrite, lockWrite, (ready) => ready({ ok: true }));
+        const buf = Buffer.alloc(64);
+        const bytesRead = fs.readSync(answerRead, buf, 0, buf.length, null);
+        assert.deepStrictEqual(
+          JSON.parse(buf.subarray(0, bytesRead).toString("utf8").trim()),
+          { ok: true },
+        );
+        // `lockWrite` was closed by `ready`, so `lockRead` sees immediate EOF.
+        assert.strictEqual(fs.readSync(lockRead, buf, 0, buf.length, null), 0);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            for (const fd of [answerRead, lockRead]) {
+              try {
+                fs.closeSync(fd);
+              } catch {
+                // Already closed.
+              }
+            }
+          }),
+        ),
+      );
+    }).pipe(Effect.provide(TestLayer)),
   );
 });

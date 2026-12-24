@@ -13,7 +13,7 @@ import { Effect, Option, Predicate, Schema } from "effect";
 export type JsonSchemaObject = Readonly<Record<string, unknown>>;
 export type JsonSchema = JsonSchemaObject | boolean;
 
-export const SUPPORTED_FORMATS = ["date-time", "regex", "uri"] as const;
+const SUPPORTED_FORMATS = ["date-time", "regex", "uri"] as const;
 const SUPPORTED_FORMAT_SET: ReadonlySet<string> = new Set(SUPPORTED_FORMATS);
 const SIMPLE_TYPES: ReadonlySet<string> = new Set([
   "array",
@@ -230,7 +230,7 @@ function forEachChildSubschema(
 }
 
 /** Walk every Draft 2020-12 subschema position, skipping `const`, `enum`, `default`, `examples`. */
-export function walkSubschemas(
+function walkSubschemas(
   root: unknown,
   visitor: (schema: JsonSchemaObject, pointer: string) => void,
   pointer = "",

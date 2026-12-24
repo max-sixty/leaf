@@ -33,7 +33,7 @@ import {
   tokenize,
 } from "@csstools/css-tokenizer";
 
-export interface CssLocation {
+interface CssLocation {
   readonly line: number;
   readonly column: number;
 }
@@ -107,7 +107,7 @@ export interface CssReading {
 }
 
 /** Precompute 0-based start offsets of every line, matching CSS Syntax L3 newlines. */
-export function buildLineIndex(source: string): ReadonlyArray<number> {
+function buildLineIndex(source: string): ReadonlyArray<number> {
   const starts: Array<number> = [0];
   for (let i = 0; i < source.length; i++) {
     const ch = source.charCodeAt(i);
@@ -121,10 +121,7 @@ export function buildLineIndex(source: string): ReadonlyArray<number> {
 }
 
 /** Convert a 0-based UTF-16 offset to a 1-based `(line, column)` location. */
-export function locationAt(
-  lineStarts: ReadonlyArray<number>,
-  offset: number,
-): CssLocation {
+function locationAt(lineStarts: ReadonlyArray<number>, offset: number): CssLocation {
   const clamped = Math.max(0, offset);
   let lo = 0;
   let hi = lineStarts.length - 1;
@@ -653,7 +650,7 @@ export function extractCssUrls(
 }
 
 /** Serialize a CSS string value, replacing NUL and lone surrogates with U+FFFD. */
-export function serializeCssString(value: string): string {
+function serializeCssString(value: string): string {
   const safe = value.toWellFormed();
   let out = "";
   for (let i = 0; i < safe.length; i++) {

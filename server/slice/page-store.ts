@@ -41,7 +41,7 @@ import {
   type StoredCommentEvent,
 } from "./schema.ts";
 
-export const DEFAULT_SLICE_HTML = `<!doctype html>
+const DEFAULT_SLICE_HTML = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -67,10 +67,9 @@ const storageError =
   (error: { readonly message: string }): PageStorageError =>
     new PageStorageError({ operation, message: error.message });
 
-export class PageConfig extends Context.Service<
-  PageConfig,
-  { readonly pageDir: string }
->()("leaf/server/slice/PageConfig") {
+class PageConfig extends Context.Service<PageConfig, { readonly pageDir: string }>()(
+  "leaf/server/slice/PageConfig",
+) {
   static readonly layer = (pageDir: string): Layer.Layer<PageConfig> =>
     Layer.succeed(PageConfig, { pageDir });
 }

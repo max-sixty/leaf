@@ -123,11 +123,12 @@ verified 4.2.1 platform details are listed here.
   (`libproc` + `sysctl(KERN_PROCARGS2)` or an existing binding) inside the Seatbelt
   sandbox alongside Linux `/proc`.
 - **File watching:** Start from Effect's `FileSystem.watch` (and `WatchBackend` if
-  needed) before building a custom observer. Gate 0 must verify install-before-observe,
-  retained writes during observation, inode-replacement detection on Linux (where
-  `fs.watch` reports nothing when a directory is replaced at the same path), exhausted
-  watch limits (`EMFILE`/`ENOSPC`), and the split between canonical-file followers and
-  collecting preview watches.
+  needed) before building a custom observer. Gate 0 verified install-before-observe
+  (`onReady`), directory inode pinning (`fstat` vs `stat`), and two Bun 1.3.5 macOS
+  gaps: `fs.watch(dir)` misses in-place file appends (use `fs.watch(file)` alongside
+  directory watches) and silently drops directory events when `fseventsd` exhausts its
+  client cap (Stage 1/3 needs a macOS `FileSystem.WatchBackend` or kqueue/FSEventStream
+  check to detect watch-limit exhaustion).
 - **Schemas and validation:**
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`.
@@ -142,18 +143,20 @@ verified 4.2.1 platform details are listed here.
     with `additionalProperties: true`). Emit the normalized schema `protocol.mjs`
     expects without bumping `since`, re-seeding `protocol-baseline.json` once if only
     schema spelling changes.
-  - Evaluate a Draft 2020-12 JS validator (`ajv/dist/2020` vs `@cfworker/json-schema`)
-    against `leaf:` property `$ref`s, `unevaluatedProperties`, unknown formats, absolute
-    browser URLs, timezone-aware instants, ECMAScript Unicode regexes, and invalid
-    package inputs.
+  - Use `@cfworker/json-schema` (zero dependencies, native Unicode `RegExp`, no
+    `eval`/`new Function`) for dynamic Draft 2020-12 widget and data-contract schemas
+    plus `leaf:` `$ref` resolution (`ajv@8.20.0` was disqualified in Gate 0 by an
+    upstream `unevaluatedProperties` bug under `dependentSchemas`/`anyOf` that rejected
+    normal comment events in `state.schema.json`).
 - **Parsers and packaging:** Bundling `lightningcss` and `oxc-parser` with `bun build`
   leaves native binary lookups that fail outside the repo, and `lightningcss` does not
-  expose source line/column locations required by `css_lint.py`. Use pure-JS parsers
-  (`acorn`, already in `package.json`, and a pure-JS CSS parser such as `css-tree`
-  verified for `tinycss2` recovery and line/column parity) alongside `parse5` and
-  `markdown-it`. Trial `effect/encoding/Toml` before keeping `smol-toml`. Pass
-  `--no-install` to Bun and pin a minimum Bun version (Bun 1.3.5 segfaulted on a
-  bundled script with no `node_modules` and auto-install enabled).
+  expose source line/column locations required by `css_lint.py`. Use pure-JS parsers:
+  `acorn` (JS), `@csstools/css-tokenizer` + `@csstools/css-parser-algorithms` (CSS
+  Syntax L3; `css-tree` failed five Leaf contracts), `parse5` (HTML), `markdown-it`
+  (Markdown), and `effect/encoding/Toml` (config). A 10-line `Bun.build` plugin
+  inlines `playwright-core`'s `package.json` and `browsers.json` and strips build-host
+  `__dirname`, making both the JS bundle and compiled binary self-contained with system
+  Chrome. Pass `--no-install` to Bun and pin a minimum Bun version.
 - **HTTP, SSE, MCP, and CLI:**
   - Use `effect/http-api` (`HttpApi`, tested via `HttpApiTest`) for JSON endpoints that
     benefit from typed contracts and `effect/http` `HttpRouter` (tested via
@@ -299,33 +302,33 @@ TypeScript Playwright workflow before fanning out any builders:
 
 ## Waiting on maintainer
 
-- **Python package scripts (`leaf package run`):** `packages/{diff,fleet,playwright}/scripts/`
-  ships eight PEP 723 `.py` scripts run via `uv`, and package instructions expose
-  `leaf package run` as a public package feature. Porting the eight bundled scripts to
-  TypeScript lets a default install run without Python; deciding whether third-party
-  packages may still ship PEP 723 Python scripts (via optional host `uv`) or whether
-  that capability is removed is a maintainer decision.
-- **Distribution and host runtime (decide after Gate 0 packaging trial):** Choose
-  between a bundled pure-JS entrypoint run by host `bun` vs per-platform compiled
-  binaries (`bun build --compile`) once Gate 0 proves what a clean marketplace
-  installation outside the repo actually needs (including `playwright` + system
-  Chrome and plugin payload packaging).
+- **Distribution and host runtime (Gate 0 packaging trial complete):** Choose between
+  (A) a bundled pure-JS entrypoint run by host `bun --no-install` (`907 KiB` pure-JS
+  core / `4.62 MiB` with lazily loaded Playwright, `~61 ms` steady-state cold start,
+  zero build-host leaks or sidecar files) vs (B) per-platform compiled binaries via
+  `bun build --compile` (`58–62 MiB`, `~59 ms` steady-state cold start, `~600–800 ms`
+  first-run macOS Gatekeeper hit, requires external release hosting).
 - **Scope of `dev/leaf_dev/` migration:** Port all of `dev/leaf_dev/` to TypeScript so
   the repository drops Python, or move only product-coupled tools and keep standalone
   analysis/eval scripts in Python calling `bin/leaf`.
+
+**Settled:** Keep `leaf package run` supporting PEP 723 Python scripts (via optional
+host `uv`) and leave generalizing it to arbitrary executables or TypeScript scripts for
+Stage 3–4. Keep one server process per page.
 
 ## How the work runs
 
 - **One overview session and concurrent builders:** Builders run concurrently on
   independent streams within a stage only after that stage's shared contracts land.
   No two builders edit one owner or unsettled contract.
-- **Stop and ask the maintainer when** a change would remove a shipped feature (such as
-  Python package scripts), change user-visible behavior or process isolation, add a
-  native binary dependency or workaround for Effect/Bun, weaken or drop behavioral
-  test coverage without an explicit replacement, or need a second try at the same fault.
+- **Stop and ask the maintainer when** a change would remove a shipped feature, change
+  user-visible behavior or process isolation, add a native binary dependency or
+  workaround for Effect/Bun, weaken or drop behavioral test coverage without an
+  explicit replacement, or need a second try at the same fault.
 - **Cross-harness direction audits:** At Gate 0, after Stage 2, after Stage 3, and
-  roughly every $1,500 of spend, fresh Opus (Claude Code) and Astra (Codex) reviewers
-  inspect the goal, merged diffs, and one end-to-end user trace without this session's
-  narrative, answering whether the code is idiomatic Effect v4 and which inherited
-  constraints or abstractions to drop. Drift pauses new builder dispatch until
-  resolved.
+  every 3–4 hours of active work, a fresh Opus (Claude Code) or Astra (Codex) reviewer
+  receives only the maintainer's original goal, brief pointers to past Effect UI
+  off-track mistakes (without overfitting), and the repository state and merged diffs
+  (no plan narrative). It checks that the code is idiomatic Effect v4 and not drifting
+  into arbitrary constraints, and adjusts this plan if drift appears. Drift pauses new
+  builder dispatch until resolved.

@@ -42,8 +42,13 @@ export default {
     // (dev/leaf_dev/in_page/__init__.py).
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
-    // Programs Node, the Workers runtime and the harnesses run.
+    // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
+    "server/**/*.test.ts",
+    "server/gate0/packaging/bundle-entry-*.ts",
+    "server/platform/mcp-trial.ts",
+    "tests/ts/**/*.test.ts",
+    "tests/ts/in-page/*.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
     "sidecars/*/{main.mjs,app.js}",

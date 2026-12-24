@@ -281,7 +281,6 @@ def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
     page = open_page(
         request.getfixturevalue(engine), live_url(serve(source, packages=("table",)))
     )
-    page.keyboard.press(".")
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     done = page.get_by_role("button", name="Done", exact=True)
     with sending(page, "a first answer"):

@@ -9,6 +9,7 @@ from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
 from render_harness import (
     REPLY_HOST_PAGE,
+    ROW_STANDS,
     close_panel_menu,
     consume_browser_errors,
     holding,
@@ -1009,7 +1010,7 @@ def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
     """The user opens a version without the section whose draft they are editing. Their
     words are under Drafts until the section comes back, and its editor opens on them;
     saving or discarding them there leaves none under Drafts."""
-    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    page = open_page(browser, live_url(serve(CREW_PAGE)), init_script=ROW_STANDS)
     editor = page.locator("#crew-note leaf-text")
     for revision, words, ending in (
         (2, "Three on deck in winter.", "save"),
@@ -1034,7 +1035,7 @@ def test_a_press_on_an_edit_whose_section_is_gone_puts_it_in_the_page_comment(
     browser, serve
 ):
     """Pressed under Drafts, the words move to the page's comment box, to read or copy."""
-    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    page = open_page(browser, live_url(serve(CREW_PAGE)), init_script=ROW_STANDS)
     listed = drop_crew_while_editing(page, serve, "Four on deck.", 2)
     listed.click()
     expect(panel_field(page)).to_have_js_property("value", "Four on deck.")
@@ -1044,7 +1045,7 @@ def test_words_saved_into_a_section_that_has_gone_stay_the_users(browser, serve)
     """The agent's version without the section arrives as the user writes there, and they
     save. The page says the save didn't take, keeps their words in the editor, and once
     they open the new version has them under Drafts."""
-    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    page = open_page(browser, live_url(serve(CREW_PAGE)), init_script=ROW_STANDS)
     page.locator("#crew-note").hover()
     press_draft_control(page, "edit", "crew-note")
     editor = page.locator("#crew-note leaf-text")

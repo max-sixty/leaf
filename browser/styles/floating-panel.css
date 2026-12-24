@@ -1183,7 +1183,7 @@
         grid-area: 3 / 1;
         margin-block-start: 3px;
         min-width: 0;
-        height: auto;
+        height: var(--lf-fp-count);
         padding: 0;
         background: none;
         color: var(--lf-ok-ink);

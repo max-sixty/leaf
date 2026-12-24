@@ -73,8 +73,7 @@ Leaf asks five things of page code:
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. Declared page widgets give Leaf's command reference their shortcuts with
-  `withKeys` (`extending-leaf.md`, "Commands and keyboard routes").
+  boxes.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as
@@ -99,9 +98,6 @@ document. The others are Leaf's own and change without notice.
 
 Keep controls and content still and the same size while text or preview states change.
 
-A page widget showing questions and tasks in its own layout reads them with
-`readWork(get, regionId)` and issues `Navigate` from `update` (`extending-leaf.md`).
-
 `leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
@@ -109,17 +105,15 @@ check --render`, which exercises every widget control (`extending-leaf.md`, "Che
 before handoff"). Exercise narrow widths and custom gesture- or timer-triggered paths
 yourself unless the task excludes them, to confirm controls and content don't shift.
 
-Override or extend declarations per page in `page/registry.json` and widget modules in
-`page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when
-reused across pages. External `http(s)://` assets work online only; copy static assets
-under `page/`. Keep values that change apart from the page, such as a running system's
-readings, in `data/` sources that a process outside the conversation replaces with
-`leaf data set`, so the values reach the page without passing through your context
-(`extending-leaf.md`, "State, data, and coordination"). Draw them with a selected
-package's widget where its data contract fits them, as the monitoring package's
-`lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
-of your own only where no package's fits. Read typed data and media through Leaf or
-browser APIs without turning their contents into source code or markup.
+External `http(s)://` assets work online only; copy static assets under `page/`. Keep
+values that change apart from the page, such as a running system's readings, in `data/`
+sources that a process outside the conversation replaces with `leaf data set`, so the
+values reach the page without passing through your context (`extending-leaf.md`, "State,
+data, and coordination"). Draw them with a selected package's widget where its data
+contract fits them, as the monitoring package's `lf-metric` draws a reading's number,
+bar or sparkline, and declare a contract or widget of your own only where no package's
+fits. Read typed data and media through Leaf or browser APIs without turning their
+contents into source code or markup.
 
 ## Follow widget state
 

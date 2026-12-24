@@ -72,17 +72,14 @@ as pointed at.
 
 A harness waits for its tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
-folds its pages only for input past a cursor (`new_input`), a status check coming
-due or a line Leaf queued for the agent (`step_waits`). Under Claude Code the session's
-pages follower asks that as its pages change, and the module runs the hook only on a
-yes (`hooks.cmd_pages`). This module imports the page
-model only where a hook folds a page. An update the cursor has passed that its owner
+folds its pages only for input past a cursor (`new_input`) or a line Leaf queued for
+the agent (`step_waits`). Under Claude Code the session's pages follower asks that as
+its pages change, and the module runs the hook only on a yes (`hooks.cmd_pages`). This
+module imports the page model only where a hook folds a page. An update the cursor has passed that its owner
 has not been handed (`delivery.deliverable`) reaches the turn only where a hook folds
 the pages:
 
 - a boundary with new input or a queued line beside it;
-- a boundary whose status check is due, every `STATUS_RENEWAL` and at a session's
-  first boundary;
 - a Stop no watch follows;
 - otherwise the prompt of the turn the watch wakes once this one ends.
 
@@ -114,21 +111,6 @@ index.html now fails. A page this Leaf cannot write, because its renewal failed
 or a newer Leaf initialized it, offers no input (`delivery.deliverable`), so the hook
 names the refusal and records no pickup there.
 
-While the agent works, the page's status shows the line it last started. Each
-`STATUS_RENEWAL`, a tool boundary (`PostToolBatch`, or Codex's
-`PostToolUse`) checks the session's pages and reminds the agent of any status
-line that has stood that long to restate it, in new words where its work has
-moved on (`status_reminders`). A restatement renews the line even where its
-words stay, so while the agent runs tools a status line is never much more
-than two intervals old. Checking on a clock rather than at each boundary keeps
-Codex's tool hook, which runs after every call, from reading its pages each time
-(`sessions.take_status_check`). Only a status line, at a tool boundary, is
-reminded: a turn waiting
-on the user or between turns runs none, and a closed or ready page shows no
-line to renew. Whether the work has moved on is the agent's judgement; the hook only
-says how long the line has stood. This was the user's choice over
-Leaf reading the turn's liveness, or its current step, from the hooks itself.
-
 The prompt hook and a tool boundary also carry the lines Leaf queued for the agent's
 next step (`agent_queue.queued`), and take them off the queue once printed
 (`agent_queue.heard`). Stop carries none: the turn-end check forks only after the turn
@@ -144,7 +126,7 @@ interrupted just after they start leave their updates Delivered.
 import json
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from leaf.agents.agent_queue import heard, queued
@@ -166,52 +148,15 @@ from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.sessions import (
-    STATUS_RENEWAL,
     note_pointed,
     pointed_pages,
     session_lock_path,
     session_record,
-    status_check_due,
-    take_status_check,
     turn_open,
 )
 from leaf.base.state import flocked
 from leaf.log.observation_log import note_pages
 from leaf.records.transaction import PageTransaction, held_pages, reading_page
-
-
-def status_reminders(plans: list["PagePlan"]) -> list[str]:
-    """A line for each page whose status line has stood `STATUS_RENEWAL`. A
-    page working with no line from the agent is reminded only while the agent
-    owes it an update: the harness's word that the session is busy reaches every
-    page the session holds, and an open own task may be one the agent left for
-    later while it works elsewhere."""
-    now = datetime.now().astimezone()
-    lines = []
-    for plan in plans:
-        activity = plan.state["activity"]
-        if activity["state"] != "running" or not activity["ts"]:
-            continue
-        stood = now - datetime.fromisoformat(activity["ts"])
-        if stood < STATUS_RENEWAL:
-            continue
-        minutes = int(stood / timedelta(minutes=1))
-        source = activity["detail_source"]
-        if source:
-            lines.append(
-                f"Leaf: your status on {plan.page} has read "
-                f'"{activity["detail"]}" for {minutes} min. Restate it with '
-                f'`leaf task status {plan.page} {source["item"]} running --text "<what you '
-                'are doing now>"`, in new words if your work has moved on.'
-            )
-        elif activity["answers"]:
-            lines.append(
-                f"Leaf: {plan.page} has shown no status line from you for {minutes} "
-                f"min while you work on its updates. Say what you are doing with "
-                f'`leaf task status {plan.page} <update id> running --text "<what you are '
-                'doing>"`.'
-            )
-    return lines
 
 
 @dataclass(frozen=True)
@@ -268,12 +213,8 @@ def new_input(session_id: str) -> bool:
 
 def step_waits(session_id: str) -> bool:
     """Whether a tool boundary of the session has anything to carry: a line Leaf queued
-    for the agent, a status check that has come due, or new input."""
-    return (
-        bool(queued(session_id))
-        or status_check_due(session_id)
-        or new_input(session_id)
-    )
+    for the agent, or new input."""
+    return bool(queued(session_id)) or new_input(session_id)
 
 
 def read_plans(
@@ -680,7 +621,6 @@ def carry_turn(
     # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if boundary or event == "UserPromptSubmit" else []
-    due = boundary and take_status_check(sid, deadline=deadline)
     # A watch between turns wakes a fresh turn for pending input and reminders, the
     # running check among them, so Stop lets the turn end on its answer; every other
     # wake mode carries pending input into the continuing turn.
@@ -719,16 +659,15 @@ def carry_turn(
             item["seq"] <= through.get(str(plan.page), 0) for item in plan.pending
         )
     ]
-    renewals = status_reminders(plans) if due else []
-    if boundary and not batches and not renewals and not told:
+    if boundary and not batches and not told:
         return False
     if event == "Stop" and not stop_continues(
         plans, batches, repeated=repeated, reminds=watches
     ):
         return True
-    # A tool boundary carries only new input and a status line gone unrenewed;
-    # response-debt and housekeeping reminders belong to prompt and Stop. It
-    # neither reopens nor ends a turn.
+    # A tool boundary carries only new input and what Leaf queued; response-debt and
+    # housekeeping reminders belong to prompt and Stop. It neither reopens nor ends a
+    # turn.
     reminding = [] if boundary else plans
     reasons = [
         *((str(found), None) for found in unserved),
@@ -750,7 +689,7 @@ def carry_turn(
         if reasons
         else []
     )
-    attention = [*attention, *renewals, *told]
+    attention = [*attention, *told]
     if batches:
         assert event is not None and expected is not None
         message = _delivery_message(

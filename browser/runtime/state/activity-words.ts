@@ -186,8 +186,7 @@ function statusWords({
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
-  // the agent keeps the sentence current, reminded by its hooks when it goes unrenewed
-  // (`hook_transport.status_reminders`), and a sentence the server stops believing
+  // the agent keeps the sentence current, and a sentence the server stops believing
   // becomes a stall, which dates itself. The disclosure says how long ago it was
   // written. Rejected: a row dated by the sentence's age, which can read
   // "3m ago" for most of a turn while the session is visibly moving.

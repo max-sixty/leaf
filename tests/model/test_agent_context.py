@@ -38,7 +38,6 @@ from leaf.base import schema as schema_model
 from leaf.base import state as state_model
 from leaf.base.harness import hook_harness
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.sessions import STATUS_RENEWAL
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
@@ -58,7 +57,6 @@ def _plan(
     page: Path,
     harness,
     *,
-    activity: dict | None = None,
     owed: list[dict] | None = None,
     due_own_tasks: list[dict] | None = None,
     running: list[dict] | None = None,
@@ -74,7 +72,6 @@ def _plan(
         lifecycle={},
         harness=harness,
         state={
-            "activity": activity or {},
             "listening": listening,
             "status": {"state": status_state},
             "turn": "turn-1",
@@ -530,34 +527,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "summary": "The page says the rollout ships dark, but your turn shipped it behind a flag.",
         "quote": "Shipped the rollout behind the new flag.",
     }
-    long_ago = (
-        _FixedDatetime.now(UTC) - STATUS_RENEWAL - timedelta(minutes=2)
-    ).isoformat()
-    plan_with_line = _plan(
-        page,
-        claude,
-        activity={
-            "state": "running",
-            "reason": None,
-            "ts": long_ago,
-            "detail": "Running integration tests",
-            "detail_source": {"item": "u1"},
-            "answers": [],
-        },
-    )
-    plan_without_line = _plan(
-        page,
-        claude,
-        activity={
-            "state": "running",
-            "reason": None,
-            "ts": long_ago,
-            "detail": None,
-            "detail_source": None,
-            "answers": [{"id": "u1"}],
-        },
-    )
-
     config_path = machine_model.settings_path()
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("instructions = 'Load the leaf-preferences skill.'\n")
@@ -643,12 +612,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             {"thread": "t1", "from": "m1", "through": "m4"},
             "fork timed out",
         ),
-        "status_reminder_with_line": hook_transport.status_reminders([plan_with_line])[
-            0
-        ],
-        "status_reminder_without_line": hook_transport.status_reminders(
-            [plan_without_line]
-        )[0],
     }
 
     # 4. Stop / prompt remedies across harnesses.

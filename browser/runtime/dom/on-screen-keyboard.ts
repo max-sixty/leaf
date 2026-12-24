@@ -15,7 +15,7 @@ import { declareCover, layoutWindow, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let following = false;
-  let stated = 0;
+  let stated: number | null = null;
   let least = Infinity;
   let across = 0;
   // About a second after the keyboard rises, iOS 27.2 gives the height above it again as if
@@ -39,15 +39,17 @@ export function watchOnScreenKeyboard() {
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
   // `scroll` on the visible viewport can take this loop's place.
   const follow = () => {
-    const keyboard = layoutWindow().bottom - above();
-    following = keyboard > 0;
+    const height = above();
+    following = height < layoutWindow().bottom;
     if (following) nextAnimation(follow);
-    const covered = Math.max(0, Math.round(keyboard - visualViewport.offsetTop));
-    if (covered === stated) return;
-    stated = covered;
+    const foot = following ? Math.round(height + visualViewport.offsetTop) : null;
+    if (foot === stated) return;
+    stated = foot;
     const root = document.documentElement;
-    if (covered) setRuntimeRootStyle(root, "--lf-keyboard", `${covered}px`);
-    else removeRuntimeRootStyle(root, "--lf-keyboard");
+    if (foot === null) removeRuntimeRootStyle(root, "--lf-keyboard");
+    // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
+    // window `dvh` gives, while `clientHeight` stays the shorter one.
+    else setRuntimeRootStyle(root, "--lf-keyboard", `max(0px, 100dvh - ${foot}px)`);
   };
   visualViewport.addEventListener("resize", () => {
     if (!following) follow();

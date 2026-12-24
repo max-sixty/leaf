@@ -2003,6 +2003,34 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     page.wait_for_function(f"({foot})() > 600")
 
 
+def test_a_box_stays_above_the_keyboard_with_safaris_toolbar_folded(iphone, serve):
+    """Safari folds its toolbar as the page scrolls, and `clientHeight` stays what it was
+    with the toolbar open. A box being typed in still stands above the keyboard."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 754})
+    page.evaluate(
+        """Object.defineProperty(document.documentElement, "clientHeight", {
+          get: () => 714,
+        })"""
+    )
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(370)")
+    page.wait_for_function(
+        """() => {
+          const { bottom } = document.querySelector(".lf-floating-panel")
+            .getBoundingClientRect();
+          return bottom > 360 && bottom <= 384;
+        }"""
+    )
+
+
 @pytest.mark.parametrize(
     "surface, scheme",
     [

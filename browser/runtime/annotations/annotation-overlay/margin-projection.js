@@ -153,7 +153,12 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
+
+import {
+  addressedFocus,
+  standsIn,
+  visualAt,
+} from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -1088,7 +1093,7 @@ export function createMarginProjection({
     {
       always = false,
       from = focused(readAtom),
-      onto = null,
+      onto = [],
     }
 
 
@@ -1101,10 +1106,14 @@ export function createMarginProjection({
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rowNamed(opener.entry) ? opener : null;
-    const place =
-      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : onto;
+    const places =
+      to === "entry" && opener?.outlet ? [markControl(null, opener.outlet)] : onto;
     Atom.batch(() => {
-      card.close(held && !back ? { places: place ? [place] : [], from, intent } : null);
+      card.close(
+        held && !back
+          ? { places: places.filter((place) => place !== null), from, intent }
+          : null,
+      );
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -1134,7 +1143,8 @@ export function createMarginProjection({
   // goes on from there, so into a target's own controls, such as an ask's options,
   // with the card coming back beside them, and a walk resumes from that thread. A target
   // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
-  // the user back while it is in view, so those keys go on.
+  // the user back while it is in view, so those keys go on, a chart from the point the
+  // thread is about.
   // One press is on trial, while the user tries it in use. Rejected:
   // a middle step out onto the target with the card still up, which only the focus
   // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1214,11 +1224,14 @@ export function createMarginProjection({
       out: () => {
         const from = besideTarget();
         const keyed =
-          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map());
+          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map())
+            ? from
+            : null;
+        const part = selected.item.thread.anchor?.part;
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
           from,
-          onto: keyed ? from : null,
+          onto: keyed ? [part ? addressedFocus(keyed, part) : null, keyed] : [],
         });
       },
     };

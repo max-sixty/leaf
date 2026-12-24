@@ -461,62 +461,68 @@
           <form>
             <fieldset>
               <legend>Presets</legend>
-              <button id="preset-soft" commandfor="focus-playground" command="--set" value="model=soft-ring&amp;offset=tight&amp;accent=blue">Blue ring</button>
-              <button id="preset-brackets" commandfor="focus-playground" command="--set" value="model=brackets&amp;offset=airy&amp;accent=teal">Teal brackets</button>
-              <button id="preset-contrast" commandfor="focus-playground" command="--set" value="model=solid-ink&amp;offset=tight&amp;accent=amber">Amber outline</button>
+              <button id="preset-soft" commandfor="focus-playground" command="--set"
+                value="model=soft-ring&amp;offset=tight&amp;accent=blue">Blue ring</button>
+              <button id="preset-brackets" commandfor="focus-playground" command="--set"
+                value="model=brackets&amp;offset=airy&amp;accent=teal">Teal brackets</button>
+              <button id="preset-contrast" commandfor="focus-playground" command="--set"
+                value="model=solid-ink&amp;offset=tight&amp;accent=amber">Amber outline</button>
             </fieldset>
 
-            <fieldset id="focus-model">
-              <legend>Indicator</legend>
-              <label id="focus-model-soft"
-                ><input type="radio" name="model" value="soft-ring" checked /> Soft ring
-                <small
-                  >Translucent 3px halo; lowest visual weight (3 CSS lines).</small
-                ></label
-              ><label id="focus-model-solid"
-                ><input type="radio" name="model" value="solid-ink" /> Crisp solid
-                <small
-                  >2px solid accent outline with subtle fill; highest contrast (2 CSS
-                  lines).</small
-                ></label
-              ><label id="focus-model-brackets"
-                ><input type="radio" name="model" value="brackets" /> Corner brackets
-                <small
-                  >Four accent corner ticks leaving borders clear (10 CSS lines).</small
-                ></label
-              ><label id="focus-model-underline"
-                ><input type="radio" name="model" value="underline" /> Ink bar
-                <small
-                  >Bottom accent bar plus quiet fill; minimal chrome (4 CSS
-                  lines).</small
-                ></label
+            <fieldset>
+              <legend>Choices</legend>
+              <fieldset id="focus-model">
+                <legend>Indicator</legend>
+                <label id="focus-model-soft"
+                  ><input type="radio" name="model" value="soft-ring" checked /> Soft ring
+                  <small
+                    >Translucent 3px halo; lowest visual weight (3 CSS lines).</small
+                  ></label
+                ><label id="focus-model-solid"
+                  ><input type="radio" name="model" value="solid-ink" /> Crisp solid
+                  <small
+                    >2px solid accent outline with subtle fill; highest contrast (2 CSS
+                    lines).</small
+                  ></label
+                ><label id="focus-model-brackets"
+                  ><input type="radio" name="model" value="brackets" /> Corner brackets
+                  <small
+                    >Four accent corner ticks leaving borders clear (10 CSS lines).</small
+                  ></label
+                ><label id="focus-model-underline"
+                  ><input type="radio" name="model" value="underline" /> Ink bar
+                  <small
+                    >Bottom accent bar plus quiet fill; minimal chrome (4 CSS
+                    lines).</small
+                  ></label
+                >
+              </fieldset>
+
+              <fieldset id="focus-offset">
+                <legend>Offset</legend>
+                <label id="focus-offset-tight"
+                  ><input type="radio" name="offset" value="tight" checked /> Tight (2px)
+                  <small
+                    >Sits close to the control edge; safe in dense toolbars.</small
+                  ></label
+                ><label id="focus-offset-airy"
+                  ><input type="radio" name="offset" value="airy" /> Airy (4px)
+                  <small
+                    >Extra breathing gap around rounded buttons and cards.</small
+                  ></label
+                >
+              </fieldset>
+
+              <label id="focus-accent"
+                >Accent
+                <select name="accent">
+                  <option value="blue" selected>Leaf blue</option>
+                  <option value="teal">Teal</option>
+                  <option value="amber">Amber</option>
+                  <option value="plum">Plum</option>
+                </select></label
               >
             </fieldset>
-
-            <fieldset id="focus-offset">
-              <legend>Offset</legend>
-              <label id="focus-offset-tight"
-                ><input type="radio" name="offset" value="tight" checked /> Tight (2px)
-                <small
-                  >Sits close to the control edge; safe in dense toolbars.</small
-                ></label
-              ><label id="focus-offset-airy"
-                ><input type="radio" name="offset" value="airy" /> Airy (4px)
-                <small
-                  >Extra breathing gap around rounded buttons and cards.</small
-                ></label
-              >
-            </fieldset>
-
-            <label id="focus-accent"
-              >Accent
-              <select name="accent">
-                <option value="blue" selected>Leaf blue</option>
-                <option value="teal">Teal</option>
-                <option value="amber">Amber</option>
-                <option value="plum">Plum</option>
-              </select></label
-            >
             <footer>
               <output name="summary"
                 >Apply the <output for="model"></output> focus indicator with
@@ -529,28 +535,31 @@
           </form>
 
           <form id="focus-scene">
-            <fieldset id="scene-axis">
-              <legend>Control</legend>
-              <label id="scene-button"
-                ><input type="radio" name="scene" value="button" checked />
-                Button</label
-              ><label id="scene-input"
-                ><input type="radio" name="scene" value="input" /> Text input</label
-              ><label id="scene-card"
-                ><input type="radio" name="scene" value="card" /> Selectable card</label
-              ><label id="scene-toolbar"
-                ><input type="radio" name="scene" value="toolbar" /> Toolbar row</label
-              >
-            </fieldset>
+            <fieldset>
+              <legend>Scene</legend>
+              <fieldset id="scene-axis">
+                <legend>Control</legend>
+                <label id="scene-button"
+                  ><input type="radio" name="scene" value="button" checked />
+                  Button</label
+                ><label id="scene-input"
+                  ><input type="radio" name="scene" value="input" /> Text input</label
+                ><label id="scene-card"
+                  ><input type="radio" name="scene" value="card" /> Selectable card</label
+                ><label id="scene-toolbar"
+                  ><input type="radio" name="scene" value="toolbar" /> Toolbar row</label
+                >
+              </fieldset>
 
-            <fieldset id="palette-axis">
-              <legend>Palette</legend>
-              <label id="palette-light"
-                ><input type="radio" name="palette" value="light" checked />
-                Light</label
-              ><label id="palette-dark"
-                ><input type="radio" name="palette" value="dark" /> Dark</label
-              >
+              <fieldset id="palette-axis">
+                <legend>Palette</legend>
+                <label id="palette-light"
+                  ><input type="radio" name="palette" value="light" checked />
+                  Light</label
+                ><label id="palette-dark"
+                  ><input type="radio" name="palette" value="dark" /> Dark</label
+                >
+              </fieldset>
             </fieldset>
           </form>
 
@@ -666,18 +675,21 @@
             </fieldset>
           </form>
           <form id="explore-controls">
-            <fieldset id="explore-viewport">
-              <legend>Viewport</legend>
-              <label id="explore-viewport-desktop"
-                ><input type="radio" name="viewport" value="desktop" checked /> Desktop
-                (100%)</label
-              ><label id="explore-viewport-sidecar"
-                ><input type="radio" name="viewport" value="sidecar" /> Sidecar
-                (620px)</label
-              ><label id="explore-viewport-phone"
-                ><input type="radio" name="viewport" value="phone" /> Phone
-                (360px)</label
-              >
+            <fieldset>
+              <legend>Scene</legend>
+              <fieldset id="explore-viewport">
+                <legend>Viewport</legend>
+                <label id="explore-viewport-desktop"
+                  ><input type="radio" name="viewport" value="desktop" checked /> Desktop
+                  (100%)</label
+                ><label id="explore-viewport-sidecar"
+                  ><input type="radio" name="viewport" value="sidecar" /> Sidecar
+                  (620px)</label
+                ><label id="explore-viewport-phone"
+                  ><input type="radio" name="viewport" value="phone" /> Phone
+                  (360px)</label
+                >
+              </fieldset>
             </fieldset>
           </form>
 

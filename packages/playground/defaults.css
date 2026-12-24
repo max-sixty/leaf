@@ -9,9 +9,7 @@ lf-playground {
 /* A field changed since the choice was sent, and what a preset under the pointer or the
  * keys would change. A radio wears either on its option. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible),
-label:has(
-  > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
-) {
+label:has(> [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)) {
   z-index: 1;
   outline: 2px dotted var(--lf-accent);
   outline-offset: 0;
@@ -72,25 +70,29 @@ lf-playground[controls] {
   }
   & > :not(form) {
     isolation: isolate;
-    --lf-top: calc(
-      var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px)
-    );
+    --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
   }
   & > form {
     --lf-ground: var(--lf-card);
     --lf-holds-edge: 1;
     --lf-radio-group: 1;
     --lf-playground-heading: var(--lf-muted);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    /* The buttons stand beside every section, and the last row takes what they add. */
-    grid-template-rows: repeat(9, auto) 1fr;
-    column-gap: var(--lf-sp-4);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--lf-sp-2) 14px;
     padding: var(--lf-sp-3) var(--lf-playground-pad);
     background: var(--lf-ground);
     color: var(--lf-ink-2);
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
+  }
+  /* Sections stand one under another, and the buttons beside them all, whose last row
+   * takes what the buttons add. */
+  & > form:has(> fieldset > :is(fieldset, label)) {
+    display: grid;
+    grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
+    gap: 0 var(--lf-sp-4);
   }
   /* The form that is sent. A setting of the scene changes no answer, so the one that
    * holds there wears the page's ink. */
@@ -146,10 +148,12 @@ lf-playground[controls="rail"] {
 
 /* What the author wrote in either form, at no specificity so that a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
-  /* Anything but the buttons takes the form's first column, one under another. */
   :where(:scope > *) {
     grid-column: 1;
     min-inline-size: 0;
+  }
+  :where(:scope > :is(fieldset:has(> button), footer)) {
+    flex: 1 1 100%;
   }
   /* A section, or a fieldset of tick boxes. */
   :where(fieldset:not(:has(> label > input[type="radio"]))) {
@@ -183,9 +187,7 @@ lf-playground[controls="rail"] {
     align-items: center;
   }
   :where(
-    label:has(
-      > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-    )
+    label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
   ) {
     display: inline-grid;
     grid-template-columns: minmax(0, auto);
@@ -244,7 +246,7 @@ lf-playground[controls="rail"] {
     gap: var(--lf-sp-2);
     max-inline-size: 17rem;
 
-    & > button:not([type="reset"]) {
+    & > [data-lf-playground-submit] {
       flex: 0 1 auto;
       white-space: normal;
     }
@@ -365,6 +367,9 @@ lf-playground[controls="rail"] {
     :where(:scope > fieldset:has(fieldset, label)) {
       gap: var(--lf-sp-3);
     }
+    :where(:scope > fieldset > legend) {
+      margin-block-end: var(--lf-sp-2);
+    }
     :where(fieldset fieldset, fieldset > label) {
       flex: 1 1 100%;
       max-inline-size: none;
@@ -385,7 +390,7 @@ lf-playground[controls="rail"] {
       border-block-start: 1px solid var(--lf-rule);
       background: var(--lf-ground);
 
-      & > button:not([type="reset"]) {
+      & > [data-lf-playground-submit] {
         flex: 1 1 0;
         min-inline-size: min-content;
       }

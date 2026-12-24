@@ -456,7 +456,7 @@ def test_a_playground_sends_its_instruction_with_its_blocks(browser, serve):
     )
     with sending(page, "the authored configuration"):
         playground.get_by_role("button", name="Use these settings").click()
-    assert actions(serve.page_dir)[-1]["detail"]["instruction"] == instruction
+    assert actions(serve.page_dir)[-1]["detail"]["says"]["summary"] == instruction
 
 
 def test_playground_select_keeps_the_same_working_configuration(browser, serve):
@@ -507,7 +507,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
         if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"]["stream"] == "billing"
-    assert choice["detail"]["instruction"] == (
+    assert choice["detail"]["says"]["summary"] == (
         "Implement billing alerts for region eu-west-1."
     )
     undo(page)
@@ -1231,7 +1231,7 @@ value="{shelves}"></label><label for="wood" class="said">{words}</label>
     round_trip(page)
     with sending(page, "the shelves"):
         page.locator("#shelves button").click()
-    assert actions(serve.page_dir)[-1]["detail"]["instruction"] == said
+    assert actions(serve.page_dir)[-1]["detail"]["says"]["summary"] == said
     page.locator("[name=count]").press("ArrowRight")
     says(6 if saved else 4)
 
@@ -4205,7 +4205,7 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
             f'<label>Setting {n} <input type="range" name="s{n}" value="5" max="9"></label>'
             for n in range(24)
         )
-        + "<footer><output name="summary">Set <output for='s0'></output> then "
+        + "<footer><output name='summary'>Set <output for='s0'></output> then "
         + ", ".join(f"<output for='s{n}'></output>" for n in range(1, 24))
         + ".</output><button>Use these settings</button>"
         + "<button type='reset'>Reset</button></footer></form><div>"

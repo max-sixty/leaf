@@ -484,7 +484,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": action["detail"]["instruction"],
+        "instruction": action["detail"]["says"]["summary"],
         "changed": ["chosen"],
         "values": {
             "chosen": "B",
@@ -789,7 +789,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "title": "Checkout needs attention",
         "tone": "urgent",
     }
-    assert action["detail"]["instruction"] == (
+    assert action["detail"]["says"]["summary"] == (
         "Build it as deployment-notification.html, test it in a browser with 4 releases "
         "at once, then show me the source here."
     )

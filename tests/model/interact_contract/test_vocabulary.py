@@ -920,7 +920,7 @@ def test_an_answer_the_page_no_longer_offers_brings_back_none_it_replaced(page_d
         )
 
     def offer(*offered):
-        value["enum"] = offered
+        value["enum"] = [*offered]
         authored.write_text(json.dumps({"lf-local": declaration}))
         activated = revisioning_model.activate_source(page_dir)
         assert activated.error is None

@@ -40,9 +40,27 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
       .find(({ command }) => command === "history.undo")?.does;
   };
   try {
-    assert.notEqual(await undoes(), "runs");
+    assert.equal(await undoes(), "pending");
+    const pressed = new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    assert.equal(document.body.dispatchEvent(pressed), false);
     stateApplying.set(false);
     assert.equal(await undoes(), "runs");
+    // With nothing of Leaf's to take back, the key is the browser's.
+    applicationState.adopt(
+      servedState({
+        taken: 1,
+        browser: {
+          basis: { through_seq: 2 },
+          views: { 1: { basis: { through_seq: 2 }, undo: [] } },
+        },
+      }),
+    );
+    assert.equal(await undoes(), "unavailable");
   } finally {
     stateApplying.set(false);
     applicationState.adopt(servedState());

@@ -412,15 +412,16 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
   };
 }
 
-// A package's draft: the words widget `widget` writes for its verb `verb`, kept where
-// Leaf names them (`widgetDraft`), with the functions above bound to them, which the
-// package API exports in their place (widget-api.js). The widget sends a generation by
-// recording the verb with its attempt (host/leaf-services.js, `RecordAction`), and
-// taking that action back gives the words the verb declares back here
-// (records/undo.js). Its types offer none of what only Leaf's own boxes pass: a reply
-// the draft holds (`held`), and a mirror's options.
-export const draft = (widget: string, verb: string) => {
-  const ctx = widgetDraft(widget, verb);
+// A package's draft: the words widget `widget` writes for its verb `verb`, and for one
+// `unit` where the verb keeps a state for each, kept where Leaf names them
+// (`widgetDraft`), with the functions above bound to them, which the package API exports
+// in their place (widget-api.js). The widget sends a generation by recording the verb
+// with its attempt (host/leaf-services.js, `RecordAction`), and taking that action back
+// gives the words the verb declares back here (records/undo.js). Its types offer none of
+// what only Leaf's own boxes pass: a reply the draft holds (`held`), and a mirror's
+// options.
+export const draft = (widget: string, verb: string, unit?: string) => {
+  const ctx = widgetDraft(widget, verb, unit);
   return {
     read: () => loadDraft(ctx),
     save: (text: string, payload?: DraftPayload) => saveDraft(ctx, text, payload),

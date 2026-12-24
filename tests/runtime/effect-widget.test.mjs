@@ -2180,6 +2180,7 @@ test("a widget whose view throws while the user types in it shows their draft in
     box.focus();
     box.value = "Unsent words";
     box.dispatchEvent(new Event("input", { bubbles: true }));
+    draft(id, "say", "row 2").save("Unsent words on a row");
 
     // The view throws while the user's words stand in its box, which goes with it.
     await pushData({ [id]: "bad" });
@@ -2192,7 +2193,12 @@ test("a widget whose view throws while the user types in it shows their draft in
     // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
     const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
-    assert.equal(shown()?.textContent, "Unsent words");
+    assert.deepEqual(
+      [...widget().querySelectorAll(".lf-error pre.lf-unsent")].map(
+        (/** @type {Element} */ pre) => pre.textContent,
+      ),
+      ["Unsent words", "Unsent words on a row"],
+    );
     assert.equal(shown()?.closest("[inert]"), null);
     assert.equal(
       widget().querySelector(".lf-error-draft-label")?.textContent,

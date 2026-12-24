@@ -1,4 +1,4 @@
-/* Compiled from drafts_reading_place.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/drafts/test_reading_place.py reads inside the page. */
+/* Compiled from drafts_reading_place.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/drafts/reading-place.spec.ts reads inside the page. */
 import { seenRect, shownBox } from "/runtime/check-api.js";
 
 /** How much of `node` the user sees (dom/geometry.ts, `seenRect`): the height they see,

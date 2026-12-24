@@ -1604,7 +1604,7 @@ export const WidgetField = <M>(
   h: Html.H<M>,
   {
     key,
-    props: { widget, verb, ...props },
+    props: { widget, verb, unit, ...props },
     onEmit,
   }: {
     key: string;
@@ -1612,6 +1612,7 @@ export const WidgetField = <M>(
       Partial<Pick<CommentFieldProps, "refusesMedia" | "busy" | "cornerAtRest">> & {
         widget: string;
         verb: string;
+        unit?: string;
       };
     onEmit: {
       Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
@@ -1621,7 +1622,7 @@ export const WidgetField = <M>(
     };
   },
 ) => {
-  const draft = widgetDraft(widget, verb);
+  const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
     props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },

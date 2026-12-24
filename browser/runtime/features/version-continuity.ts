@@ -83,13 +83,13 @@ import {
 } from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
-  blocksOnScreen,
   capturePlace,
   hasLandmark,
   pageReadingBlock,
   placeNode,
   placeOffset,
   rawOffsetFits,
+  readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
@@ -331,10 +331,10 @@ export function createVersionContinuity({
     if (recent) return recent;
     return candidates
       .flatMap((region) => {
-        const measured = blocksOnScreen(region).next().value;
-        return measured ? [{ region, rect: measured[1] }] : [];
+        const block = readingBlock(region);
+        return block ? [{ region, top: block.getBoundingClientRect().top }] : [];
       })
-      .sort((a, b) => a.rect.top - b.rect.top)[0]?.region;
+      .sort((a, b) => a.top - b.top)[0]?.region;
   };
 
   // ---------- the user's place in each scroller, across layout changes ----------

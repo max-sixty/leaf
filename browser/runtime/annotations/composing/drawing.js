@@ -41,7 +41,7 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
-import { clippedContents } from "../../dom/geometry.js";
+import { clippedContents, seenRect } from "../../dom/geometry.js";
 import { clamp, overlaps } from "../../lib/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/words.js";
@@ -52,7 +52,6 @@ import {
   pageRuns,
   quoteFrom,
 } from "../../readings/passages.js";
-import { mayShow } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
@@ -134,8 +133,10 @@ function wordsUnder(ink                                        ) {
   };
   const clips            = new Map();
   const range = document.createRange();
-  // The ink is on screen, so only the parts of the page's reading that may show there.
-  const segments = pageRuns(mayShow).flatMap((run) => run.segments);
+  // The ink is on screen, so only the blocks that show there.
+  const segments = pageRuns()
+    .filter(({ block }) => !block || seenRect(block, clips))
+    .flatMap((run) => run.segments);
   let span
 
 

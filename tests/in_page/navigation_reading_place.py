@@ -4,7 +4,7 @@
 from leaf_dev.in_page import InPage
 
 block_read = InPage("tests/in_page/navigation_reading_place.js", "blockRead")
-blocks_on_screen_read = InPage("tests/in_page/navigation_reading_place.js", "blocksOnScreenRead")
+sections_in_view_read = InPage("tests/in_page/navigation_reading_place.js", "sectionsInViewRead")
 place_read = InPage("tests/in_page/navigation_reading_place.js", "placeRead")
 jump_then_read = InPage("tests/in_page/navigation_reading_place.js", "jumpThenRead")
 relayout = InPage("tests/in_page/navigation_reading_place.js", "relayout")

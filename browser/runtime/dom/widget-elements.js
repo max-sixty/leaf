@@ -43,6 +43,7 @@ import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
+import { nextFrame } from "../lib/frame-pass.js";
 import {
   closestAcross,
   closings,
@@ -100,13 +101,27 @@ const widgetsDrawn = (elements                    ) =>
 let openedUnder = -1;
 export const openedThisInput = () => openedUnder === inputCount();
 
-export function reveal(el                , mayReveal               ) {
+const chainOf = (el                ) => {
   const chain            = [];
+  for (let at = el; at; at = renderedParent(at)) chain.push(at);
+  return chain.reverse();
+};
+
+/** Settles once the widgets holding `el` have drawn what the browser opened in them, as
+ *  it opens what holds a place whose link it follows. By the next frame a widget has
+ *  heard of that, by `beforematch` or `toggle`, and claimed its region. */
+export async function browserRevealed(el                ) {
+  const chain = chainOf(el);
+  if (!chain.some(isWidgetHost)) return;
+  await new Promise      ((resolve) => nextFrame(() => resolve()));
+  await widgetsDrawn(chain);
+}
+
+export function reveal(el                , mayReveal               ) {
+  const chain = chainOf(el);
   const settling = new Set                      ();
   // Whether a widget holding the target draws what the reveal opened.
   let widgetDraws = false;
-  for (let a = el; a; a = renderedParent(a)) chain.push(a);
-  chain.reverse();
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     const owners = chain.slice(0, at + 1);

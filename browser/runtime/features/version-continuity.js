@@ -39,6 +39,7 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
   afterSettling,
   observePreparations,
@@ -83,13 +84,14 @@ import {
 } from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
-  blocksOnScreen,
   capturePlace,
   hasLandmark,
   pageReadingBlock,
+  passageUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
+  readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
 
@@ -218,6 +220,14 @@ export function createVersionContinuity({
   // (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
 
+  // Behind a modal dialog the page answers no hit test (readings/reading-place.js), so the
+  // place recorded before it opened stands until the reader scrolls.
+  const behindModal = (region                      ) =>
+    !nativeModalAdmits(region?.body ?? pageDocument());
+  const standing = (region                      ) =>
+    (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
+    capturePlace(region);
+
   function captureView()               {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
@@ -228,11 +238,11 @@ export function createVersionContinuity({
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
-      const reading = capturePlace(region);
+      const reading = standing(region);
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: capturePlace(null),
+      page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
@@ -319,6 +329,23 @@ export function createVersionContinuity({
     });
   }
 
+  // An arrival's view can name words the page's own script has yet to draw, as one that
+  // fetches its data first does. Each change of the page's size until they stand looks
+  // for them, and the reader's own input ends the wait.
+  function restoreOnceDrawn(view              , currentIntent            ) {
+    restoreView(view, currentIntent);
+    const { page } = view;
+    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    if (!undrawn()) return;
+    const drawing = sizeObserver(() => {
+      if (undrawn()) return;
+      drawing.disconnect();
+      if (currentIntent()) restoreView(view, currentIntent);
+    });
+    drawing.observe(pageDocument());
+    whileOpen(() => drawing.disconnect());
+  }
+
   // A whole view's restore puts back the region the user works first, so that a box two
   // regions share lands where that one left it. Focus names a region only while it is
   // where the user is (readings/user-place.js, `focusPlace`): a pane the reader scrolled away
@@ -331,10 +358,10 @@ export function createVersionContinuity({
     if (recent) return recent;
     return candidates
       .flatMap((region) => {
-        const measured = blocksOnScreen(region).next().value;
-        return measured ? [{ region, rect: measured[1] }] : [];
+        const block = readingBlock(region);
+        return block ? [{ region, top: block.getBoundingClientRect().top }] : [];
       })
-      .sort((a, b) => a.rect.top - b.rect.top)[0]?.region;
+      .sort((a, b) => a.top - b.top)[0]?.region;
   };
 
   // ---------- the user's place in each scroller, across layout changes ----------
@@ -541,9 +568,9 @@ export function createVersionContinuity({
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
       const acted =
-        currentLocation ||
         readerChose(box, before?.choices ?? 0) ||
-        inputSince(box, before?.inputs ?? 0);
+        (!behindModal(region) &&
+          (currentLocation || inputSince(box, before?.inputs ?? 0)));
       if (before && !acted) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
@@ -1233,13 +1260,13 @@ export function createVersionContinuity({
         owesWords = false;
         delivered();
         if (!currentIntent()) return;
-        await returnToRecord(restoreView);
+        await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
-          restoreView(savedView, currentIntent);
+          restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });
     return {

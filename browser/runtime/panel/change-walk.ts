@@ -52,7 +52,9 @@ const arriveAt = Effect.fnUntraced(function* (change: Change) {
     yield* Effect.promise(async () => reveal(at, intent).ready);
     if (!intent()) return false;
   }
-  focusDestination(blocks[0] ?? removalProxy(change) ?? at, "move");
+  // A new version can have replaced the change while its place was opened.
+  const place = blocks[0] ?? removalProxy(change);
+  if (!place?.isConnected || !focusDestination(place, "move")) return false;
   if (blocks.length && !alreadyShown(at, { block: "start" }))
     scrollIntoView(at, { block: "start", walk: !openedThisInput() });
   return true;

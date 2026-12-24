@@ -12,10 +12,11 @@
    direction (`stepFrom`).
 
    Focus can't say two things, and each is an atom that only `Walks` writes:
-   - `flight`: the stop an arrival is on its way to. A repeat of the walk's keys goes on
-     from it, and any other input ends that, except for a walk a control steps, whose
-     press is an input like any other. A newer step of any walk interrupts the
-     arrival, whose end clears it.
+   - `flight`: the stop an arrival is on its way to, and those its chain of steps has
+     left. A repeat of the walk's keys goes on from it, and any other input ends the
+     arrival, as it ends the intent the arrival lands under, except for a walk a control
+     steps, whose press is an input like any other. A newer step of any walk takes the
+     arrival's place.
    - `parked`: what the user last let go of. It stands until they arrive somewhere, or
      press, wheel or touch the page, so Escape and the walk again return to the stop
      they left. A thread with no place on the page is kept until the user scrolls. */
@@ -28,13 +29,11 @@ import {
   FiberHandle,
   Layer,
   ListNavigation,
-  Option,
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { pressOf } from "../base/field-keys.js";
 import type { WorkingPlace } from "../base/held-place.js";
-import { objectIds } from "../base/ids.js";
 import { eventSource } from "../base/pointer.js";
 import {
   createStateAtom,
@@ -169,7 +168,7 @@ type Parked = Readonly<{
   thread: string | null;
   question: string | null;
 }>;
-type Flight = Readonly<{ walk: Walk; key: string; chains: boolean }>;
+type Flight = Readonly<{ walk: Walk; key: string; left: readonly (string | null)[] }>;
 const parked = createStateAtom<Parked | null>(null);
 const flight = createStateAtom<Flight | null>(null);
 
@@ -197,11 +196,10 @@ function parkingAt(get: AtomRead, node: Element): Parked | null | undefined {
 const scrollSettled = invalidation();
 const resized = eventInvalidation(window, "resize");
 
-// What the user is parked at, while they still see it. A walk going on from its stop in
-// flight doesn't ask.
+// What the user is parked at, while they still see it.
 function parkedOrigin(get: AtomRead): WalkOrigin | null {
   const at = get(parked.atom);
-  if (!at || get(flight.atom)?.chains) return null;
+  if (!at) return null;
   get(scrollSettled);
   get(resized);
   const { thread, question } = at;
@@ -312,10 +310,10 @@ export type Walk<S extends Stop = Stop> = Readonly<{
   stands?(get: AtomRead, at: WalkOrigin | null): boolean;
   /** Whether the user arrived. */
   arrive(stop: S): Effect.Effect<boolean>;
-  landed?(stop: S): void;
+  /** Hears that they did, with the keys of the stops their chain of steps left, null for
+   *  a start on none. */
+  landed?(stop: S, left: readonly (string | null)[]): void;
 }>;
-
-const walkNumber = objectIds();
 
 // Whether the walk's pips stay while the user is on no stop: its arrival is on the way,
 // or they let go of a stop and are at nothing else.
@@ -342,7 +340,7 @@ export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
       const label = labelled && name(get);
       return label ? { ...mark, label } : mark;
     }),
-    destination: (index) => `${walkNumber(walk)}:${stops[index]!.key}`,
+    destination: (index) => stops[index]!.key,
   };
 }
 
@@ -383,14 +381,13 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
       yield* registered(() =>
         onLetGo((node) => {
           const at = parkingAt(read, node);
-          if (at === undefined) endChain();
-          else parked.set(at);
+          if (at !== undefined) parked.set(at);
         }),
       );
       yield* registered(() =>
         onCurrentLocation((node) => {
           if (
-            !read(flight.atom)?.chains &&
+            !read(flight.atom) &&
             node &&
             (placeOf(read, node) || closestAcross(node, PLACELESS))
           )
@@ -411,13 +408,9 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
             event.type === "keydown" &&
             (MODIFIER_KEYS.includes(event.key) ||
               walking.walk.keys.some((key) => answers(key, pressOf(event))));
-          if (!goesOn) endChain();
+          if (!goesOn) run(Effect.succeed(false));
         }),
       );
-      function endChain() {
-        const walking = read(flight.atom);
-        if (walking?.chains) flight.set({ ...walking, chains: false });
-      }
 
       const facts = (walk: Walk) => ({
         press: walk.press,
@@ -436,29 +429,34 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
         const index = stops.findIndex(({ key }) => key === stop.key);
         const at =
           begin(walk) ?? walkPositionLabel(noun, index + 1, stops.length, qualifier);
-        const name = inlineText(stop.name(read));
-        notifications.announce(
-          name && name !== noun ? `${at}, ${excerptWords(name, LISTED_NAME)}` : at,
-        );
+        const name = excerptWords(inlineText(stop.name(read)), LISTED_NAME);
+        // A stop that left the walk as the user reached it has no place to say.
+        if (index < 0) notifications.announce(name);
+        else notifications.announce(name && name !== noun ? `${at}, ${name}` : at);
       }
-      function land(walk: Walk, stop: Stop) {
+      function land(walk: Walk, stop: Stop, left: Flight["left"] = []) {
         parked.set(null);
-        walk.landed?.(stop);
+        walk.landed?.(stop, left);
         report(walk, stop);
       }
 
-      // The arrival under way ends before the next is noted, so its end never clears a
-      // newer one's flight. An arrival starts in the press's own task.
+      // An arrival starts in the press's own task, and takes the place of the one under
+      // way, whose end leaves the newer flight standing.
       function go(walk: Walk, stop: Stop): Promise<boolean> {
-        Option.map(FiberHandle.getUnsafe(arrival), (under) => under.interruptUnsafe());
+        const under = read(flight.atom);
+        const left =
+          under?.walk === walk
+            ? [...under.left, under.key]
+            : [walk.on(read, currentLocationOrigin(read))];
+        const own: Flight = { walk, key: stop.key, left };
+        flight.set(own);
         return new Promise((resolve) => {
           run(
-            Effect.sync(() => flight.set({ walk, key: stop.key, chains: true })).pipe(
-              Effect.andThen(walk.arrive(stop)),
+            walk.arrive(stop).pipe(
               Effect.onExit((exit) =>
                 Effect.sync(() => {
-                  flight.set(null);
-                  if (Exit.isSuccess(exit) && exit.value) land(walk, stop);
+                  if (read(flight.atom) === own) flight.set(null);
+                  if (Exit.isSuccess(exit) && exit.value) land(walk, stop, left);
                 }),
               ),
               Effect.tapCause((cause) =>
@@ -479,8 +477,7 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
               : stops[ListNavigation.step(index, stops.length - 1, dir)]!;
           };
           const pending = read(flight.atom);
-          const ahead =
-            pending?.walk === walk && pending.chains ? neighbour(pending.key) : null;
+          const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
           if (ahead) return go(walk, ahead);
           if (from && "stop" in from) {
             const next = neighbour(from.stop);

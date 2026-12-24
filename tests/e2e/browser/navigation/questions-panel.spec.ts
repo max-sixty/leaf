@@ -783,6 +783,74 @@ test("repeated presses of a tally's Next question move on one each", async ({
   await expect(page.locator("#first-decision")).toBeFocused();
 });
 
+/** Five questions under a tally that stays in view, `apart` in height each. */
+const talliedPage = (apart: string) => {
+  const groups = [1, 2, 3, 4, 5].map(
+    (n) =>
+      `<lf-group id="q${n}" label="Pick ${n}"><h2 id="q${n}-h">Pick ${n}</h2>` +
+      `<lf-options id="o${n}"><lf-option id="a${n}">Alpha</lf-option></lf-options></lf-group>`,
+  );
+  return leafPage(
+    "A tallied queue",
+    `<style>#queue lf-group { min-height: ${apart} }</style>` +
+      '<header style="position: sticky; top: 0; z-index: 1"><lf-tally id="left" for="queue" next></lf-tally></header>' +
+      `<h1>Queue</h1><section id="queue">${groups.join("")}</section>`,
+  );
+};
+const nextButton = (page: Page) =>
+  page.locator("#left").getByRole("button", { name: "Next question" });
+
+for (const [says, apart] of [
+  ["in view of the first", "0"],
+  ["scrolled past the first", "90vh"],
+] as const)
+  test(`a tally goes on from a question let go of, ${says}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(talliedPage(apart));
+    await openPage(page, served.url);
+    await page.keyboard.press("q");
+    await expect(page.locator("#q1")).toBeFocused();
+    await page.locator("#q4").scrollIntoViewIfNeeded();
+    await scrollSettled(page);
+    await page.locator("#a4 .lf-pick").focus();
+    await page.keyboard.press("Escape");
+    // By the pointer alone, since a locator's click can scroll the page to its target.
+    const box = (await nextButton(page).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator("#q5")).toBeFocused();
+  });
+
+test("a tally starts from what the window shows once its last question is out of sight", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(talliedPage("90vh"));
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#q1")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.locator("#q4").evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await scrollSettled(page);
+  const box = (await nextButton(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("#q4")).toBeFocused();
+});
+
+test("a tally pressed from the keyboard moves on one question a press", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(talliedPage("90vh"));
+  await openPage(page, served.url);
+  for (const n of [1, 2, 3, 4, 5, 1]) {
+    await nextButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(`#q${n}`)).toBeFocused();
+  }
+});
+
 test("a tally's widening count leaves Next question in place", async ({
   page,
   serve,

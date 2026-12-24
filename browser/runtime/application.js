@@ -435,8 +435,7 @@ export function applicationLayer({
         openPageThread,
         sourceControls,
       });
-      const questionWalk = createQuestionWalk({
-        walks: yield* Walks,
+      const questionWalk = yield* createQuestionWalk({
         notifications,
         arriveAtRecord: questions.arriveAtRecord,
         openPageThread,

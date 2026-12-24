@@ -18,7 +18,7 @@ const routedPages = new WeakSet<Page>();
 const armedPages = new WeakSet<Page>();
 
 /** Verify Chromium request interception is live before relying on routes. */
-async function armInterception(page: Page): Promise<void> {
+export async function armInterception(page: Page): Promise<void> {
   if (armedPages.has(page)) return;
   armedPages.add(page);
   const caught = new Set<string>();
@@ -140,7 +140,7 @@ interface InPageModule<Mod> {
     ...rest: Parameters<Fn<Mod, K>> extends []
       ? [options?: WaitForOptions]
       : [args: Parameters<Fn<Mod, K>>, options?: WaitForOptions]
-  ): Promise<JSHandle<ReturnType<Fn<Mod, K>>>>;
+  ): Promise<void>;
 }
 
 function isPageOrFrame(target: Page | Frame | Locator): target is Page | Frame {
@@ -232,7 +232,7 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
           { read: reader, args: fnArgs },
           waitOptions,
         );
-        return handle as never;
+        await handle.dispose();
       } finally {
         await reader.dispose();
       }

@@ -96,7 +96,10 @@ export function pageRange(sel: Selection) {
   const range = document.createRange();
   range.setStart(ends.startContainer, ends.startOffset);
   range.setEnd(ends.endContainer, ends.endOffset);
-  if (isCaret(sel, outer)) range.collapse(true);
+  // Words selected in a native field are the field's own, and Chromium reports them as a
+  // range round the field: Tab into one selects all it holds.
+  if (isCaret(sel, outer) || soleElement(ends)?.matches("input, textarea"))
+    range.collapse(true);
   return range;
 }
 
@@ -118,12 +121,12 @@ const declaredRootAt = (node: Node, offset: number, end: boolean) => {
 // element to just after it. The platform's type alone can't say it: Firefox also reports
 // "Caret" for a drag that runs from the page into a shadow tree, or over one.
 function isCaret(selection: Selection, range: AbstractRange) {
-  if (selection.type !== "Caret") return false;
-  const host = edgeAt(range.startContainer, range.startOffset, false);
-  return (
-    range.collapsed ||
-    (!!host && host === edgeAt(range.endContainer, range.endOffset, true))
-  );
+  return selection.type === "Caret" && (range.collapsed || soleElement(range) !== null);
+}
+// The element `range` runs from just before to just after, or null.
+function soleElement(range: AbstractRange) {
+  const element = edgeAt(range.startContainer, range.startOffset, false);
+  return element === edgeAt(range.endContainer, range.endOffset, true) ? element : null;
 }
 
 // Where the user's caret stands, or null with no selection. The caret is the

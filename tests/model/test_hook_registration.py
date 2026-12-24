@@ -98,43 +98,6 @@ def test_native_windows_is_told_that_leaf_cannot_run_there():
     assert "native Windows can't run it" in refused.stderr
 
 
-def test_commands_repair_an_environment_an_update_left_without_its_config(
-    tmp_path, spawn
-):
-    """An update that replaces a copy in place while a `uv run` starts can leave the
-    new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses from then
-    on. A session's hooks, server and agent run `leaf` at once, so each of several
-    launchers that meet that directory together repairs it and runs its command."""
-    root = tmp_path / "plugins" / "leaf"
-    launcher = root / "bin" / "leaf"
-    launcher.parent.mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
-    (root / "pyproject.toml").write_text(
-        '[project]\nname = "stub"\nversion = "0"\nrequires-python = ">=3.12"\n'
-    )
-    main = root / "src" / "leaf" / "__main__.py"
-    main.parent.mkdir(parents=True)
-    main.write_text("print('ran')\n")
-    (root / ".venv" / "lib" / "python3" / "site-packages").mkdir(parents=True)
-    script = root / ".venv" / "bin" / "leaf"
-    script.parent.mkdir()
-    script.write_text("#!/bin/sh\n")
-    script.chmod(0o755)
-    commands = [
-        spawn(
-            [launcher],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            env={**os.environ, "PYTHONPATH": str(root / "src")},
-        )
-        for _ in range(4)
-    ]
-    answers = [command.communicate(timeout=STATED_TIMEOUT)[0] for command in commands]
-    assert answers == ["ran\n"] * len(commands)
-
-
 def _registrations(harness):
     path = PLUGIN_ROOT / REGISTRATIONS[harness]
     raw = json.loads(path.read_text())

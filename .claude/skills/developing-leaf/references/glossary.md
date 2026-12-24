@@ -208,7 +208,7 @@ composition and the layer record.
 |---|---|---|---|
 | **Page** | The document the user reads and acts on | `PAGE` | |
 | **Page directory** | The directory holding a page's files | `PAGE` | |
-| **Page listing** | The record a serving page publishes for its neighbours (`base/page_listings.py`) | `page-listings/`, `LivePage`, `page list` | *row* |
+| **Page listing** | The record a serving page publishes for its neighbours (`agents/page_listings.py`) | `page-listings/`, `LivePage`, `page list` | *row* |
 | **Package** | One composable directory of declarations and their files; a unit of reuse, not a sandbox | `layer.packages`, `leaf package`, `--package` | |
 | **Leaf layer** | One checked composition of the packages a page selects | `layer`, `page reference` | |
 | **Registry entry** | One keyed record of a layer's registry: an element type's, or an idiom's under its CSS selector | | |

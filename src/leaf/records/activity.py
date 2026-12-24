@@ -706,16 +706,8 @@ def canonical_activity(
     # question such as the Stop hook's still asks for the lease.
     # Nor is the agent away where the nudge the next input gets starts a turn
     # (`Harness.input_wakes`).
-    # An update that the last wake didn't bring the agent isn't reaching it, though a
-    # watch may run or a nudge be possible.
-    woken = _moment(present["unanswered_wake"])
-    missed = woken is not None and any(
-        not item["taken_in"] and _quiet(item["ts"], woken, timedelta())
-        for item in answers
-    )
-    taking_input = not missed and (
-        takes_input(present, turn)
-        or (nudge_due(present, turn) and present["input_wakes"])
+    taking_input = takes_input(present, turn) or (
+        nudge_due(present, turn) and present["input_wakes"]
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}

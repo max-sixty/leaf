@@ -62,6 +62,9 @@ so that a Leaf which would misread it doesn't try.
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
   protocol moves no `since` but `layer.json`'s, which is the protocol.
+- **A page's listing** (`agents/page_listings.py`), which every Leaf writes to the same
+  file. No number moves, because a reader takes the fields it can and shows a default for
+  each other one.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. Neither number moves, because no older reader
   meets it. Public package APIs don't move one either while Leaf is in alpha, even where

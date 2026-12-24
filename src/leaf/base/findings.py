@@ -1050,13 +1050,9 @@ _TEXT = {
             " Firefox searches the whole box for the subject each time any element joins"
             " or leaves it"
         ),
-        "scope-bare-has": (
-            "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
-            " bare `:has()`"
-        ),
         "scope-unkeyed-has": (
-            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
-            " rather than a type alone"
+            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute,"
+            " not by a type or `:has()` alone"
         ),
         "root-has": (
             "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
@@ -1435,6 +1431,18 @@ _TEXT = {
         f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
+    ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
@@ -2418,7 +2426,6 @@ _USER = {
     "stale-decision": "The agent has rewritten this; try again on the latest version",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
-    "unknown-parent": "Thread gone",
     "withdrawn-parent": "The message this answers was deleted",
     "withdrawn-message": "The message was deleted",
     "missing-thread": "The comment that started this thread was deleted",

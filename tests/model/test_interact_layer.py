@@ -73,9 +73,9 @@ from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.records.revisioning import activate_source
 from leaf.serving.http_assets import page_delivery
+from leaf.source import css_lint, runtime_selection
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
-from leaf.source import runtime_selection
 from leaf.source import structure as structure_model
 from leaf.source import styles as styles_model
 from leaf.source import vocabulary as vocabulary_model
@@ -1240,43 +1240,9 @@ _FACE = frozenset(
 )
 
 
-def _split_top(text, separators):
-    """Split at separators outside parentheses, brackets and strings."""
-    parts, depth, start, quote = [], 0, 0, None
-    for at, char in enumerate(text):
-        if quote:
-            quote = None if char == quote else quote
-        elif char in "\"'":
-            quote = char
-        elif char in "([":
-            depth += 1
-        elif char in ")]":
-            depth -= 1
-        elif not depth and char in separators:
-            parts.append(text[start:at])
-            start = at + 1
-    parts.append(text[start:])
-    return [part.strip() for part in parts if part.strip()]
-
-
-def _selector_list(prelude, parent=()):
-    """The complex selectors in a prelude, split on the commas separating them, and a
-    nested rule's composed with the rule it stands in.
-
-    `str.split` cannot do it: the commas inside `:is(button, [role="button"])` separate
-    that function's arguments rather than the rule's subjects. A nested selector reads
-    `&` as its parent, or stands after it as a descendant when it names no `&`."""
-    written = _split_top(" ".join(tinycss2.serialize(prelude).split()), ",")
-    if not parent:
-        return written
-    outer = (
-        parent[0]
-        if len(parent) == 1 and len(_split_top(parent[0], " >+~")) == 1
-        else f":is({', '.join(parent)})"
-    )
-    return [
-        one.replace("&", outer) if "&" in one else f"{outer} {one}" for one in written
-    ]
+def _compounds(selector):
+    """The text of each compound of a selector's tree."""
+    return ["".join(part.text for part in each.parts) for each in selector]
 
 
 # The at-rules whose contents are style rules that match elements. An animation's
@@ -1349,7 +1315,7 @@ def _style_rules(sheet, *, whole=False):
             if tinycss2.serialize(rule.prelude).strip() == _CHROME_BLOCK:
                 yield from visit(items, conditions, enclosing | {"scope"}, parent)
                 continue
-            selectors = _selector_list(rule.prelude, parent)
+            selectors = css_lint._expanded(rule.prelude, parent)
             declarations = declared(items)
             for selector in selectors:
                 yield conditions, enclosing, selector, declarations
@@ -1584,8 +1550,8 @@ def _face_overrides(sheets, faces, placed, homes):
                     )
             elif token.type == "function" and token.lower_name in ("is", "where"):
                 options = []
-                for each in _split_top(tinycss2.serialize(token.arguments), ","):
-                    *held, last = _split_top(each, " >+~")
+                for each in css_lint._selectors(token.arguments):
+                    *held, last = _compounds(each)
                     options += [
                         (c, n, t, bool(held) or h) for c, n, t, h in alternatives(last)
                     ]
@@ -1621,7 +1587,7 @@ def _face_overrides(sheets, faces, placed, homes):
     refused = []
     for sheet in sheets:
         for _conditions, enclosing, selector, declarations in _style_rules(sheet):
-            *context, subject = _split_top(selector, " >+~")
+            *context, subject = _compounds(css_lint.selector_tree(selector))
             glyph = "::" in subject and any(
                 name in ("mask", "mask-image", "-webkit-mask", "-webkit-mask-image")
                 and re.search(r"url\(|gradient\(", value)

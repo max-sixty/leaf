@@ -8,7 +8,9 @@ from contextlib import contextmanager
 
 import pytest
 from in_page import tab_drafts
+from interact_support import append_event
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
     SHOW_AS,
@@ -26,6 +28,7 @@ from render_harness import (
     restarting,
     round_trip,
     sending,
+    stamp_page,
     stored_draft_text,
     stored_drafts,
     take_browser_errors,
@@ -158,8 +161,8 @@ def test_words_written_while_the_server_was_gone_come_back_unsent(serve, user, s
 def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, user):
     """The tab comes back at the address of a thread that only the page that sent the
     comment knew, though that page ended without hearing it was going. It says once that
-    the comment wasn't sent, and never, however often it reloads, that the thread is
-    gone."""
+    the comment wasn't sent, and never, however often it reloads, that the page has no
+    such thread."""
     url = serve(NOTED_PAGE)
     page = open_page(None, url, context=user, init_script=ENDED)
     with server_gone(serve, page):
@@ -177,7 +180,7 @@ def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, us
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(page.locator(BOX)).to_have_js_property("value", FIRST)
-    expect(page.locator(".lf-live")).not_to_contain_text("Thread gone")
+    expect(page.locator(".lf-live")).not_to_contain_text("no such thread")
     expect(page.locator(".lf-live")).not_to_contain_text(NOT_SENT)
 
 
@@ -619,6 +622,23 @@ def test_a_pick_left_as_the_page_closes_is_named(serve, user):
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “North”")
     assert acts(serve) == []
+
+
+def test_a_change_made_meanwhile_leaves_what_was_not_sent_named(serve, user):
+    """The agent changed the page after it closed with a pick unsent. The news of the
+    change leaves the pick named, since nothing else on the page says it was lost."""
+    url = live_url(serve(TRIP_PAGE))
+    append_event(serve.page_dir, {"kind": "seen", "author": "user", "revision": 1})
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "north")
+
+    left_behind(user, serve, "North")
+    changed = TRIP_PAGE.replace("<h1>Trip</h1>", "<h1>Trips</h1>")
+    stamp_page(serve.page_dir, changed, "renamed")
+    page = open_page(None, url, context=user)
+    expect(page.locator(".lf-live")).to_have_text(re.compile("^1 change since"))
+    expect_panel_says(page, "Not sent: Chose “North”")
 
 
 def test_several_acts_the_server_never_took_are_counted(serve, user):

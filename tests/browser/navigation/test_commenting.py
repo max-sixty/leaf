@@ -839,6 +839,40 @@ def test_the_box_waits_for_the_press_with_no_room_beside_its_target(browser, ser
     expect(page.locator(".lf-response-control")).to_be_focused()
 
 
+def test_the_box_waits_beside_a_control_with_another_to_its_right(browser, serve):
+    """A block wider than the prose holds controls past the column's edge. The box at
+    rest beside one of them would lie on the next, so only the block's last one has the
+    margin beside it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Versions",
+                '<h1>Versions</h1><p id="words"><a href="#versions">Words</a></p>'
+                '<fieldset id="versions" data-width="wide" style="display: grid;'
+                ' grid-template-columns: repeat(5, 1fr); border: 0; margin: 0; padding: 0">'
+                + "".join(
+                    f'<label id="v{n}"><input type="radio" name="v"> Version {n}</label>'
+                    for n in range(5)
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    resized(page, 1900, 900)
+    rest = page.locator(".lf-anchored-comment-box-rest")
+    versions = page.locator("#versions label")
+    column = page.locator("#words").bounding_box()
+    fourth = versions.nth(3).bounding_box()
+    assert fourth["x"] + fourth["width"] > column["x"] + column["width"]
+    for n in range(4):
+        versions.nth(n).click()
+        rendered(page)
+        expect(rest).to_be_hidden()
+    versions.nth(4).click()
+    expect(rest).to_be_visible()
+
+
 A_PARAGRAPH = leaf_page(
     "A paragraph",
     '<h1>A paragraph</h1><p id="words">The words a comment is about.</p>',

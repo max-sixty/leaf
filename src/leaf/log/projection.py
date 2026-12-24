@@ -94,6 +94,9 @@ class StateProjection:
     a standing move to (`translated_ranks`); every other move stands at the rank it
     names.
 
+    `unsent` lists what the user has changed on each widget and not sent since
+    (`events.InForce.unsent`).
+
     `in_force` holds every action that survives, neither taken back nor taken out by
     a revision, by id, each as it stands (`events.InForce`): where a revision rewrote a
     member of a set it records, the set without that member. `actions` is the newest
@@ -112,6 +115,7 @@ class StateProjection:
     classified: dict
     in_force: dict
     ranks: dict = field(default_factory=dict)
+    unsent: list = field(default_factory=list)
 
     @cached_property
     def actions_by_owner(self) -> dict[str, dict]:
@@ -324,6 +328,7 @@ def state_projection(
         classified,
         in_force.standing(),
         ranks,
+        in_force.unsent(),
     )
 
 

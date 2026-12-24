@@ -8,7 +8,7 @@ import { counted } from "../lib/words.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
-import { onUserCountAtom } from "../state/on-list-api.js";
+import { questionsCountAtom } from "../state/work-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { isNews } from "../state/thread/model.js";
 import { passing,                  } from "./field.js";
@@ -31,7 +31,7 @@ export function createLeaf(field                                ) {
     const agent = get(agentAtom);
     const hidden = panelRow(get).folded && hasFieldDraft(get);
     return {
-      onUser: get(onUserCountAtom),
+      questions: get(questionsCountAtom),
       news: news.length,
       newsOnUser: news.some((thread) => threadLeading(thread, agent)?.turn === "user"),
       kept: news.length ? 0 : get(putAwayDraftsAtom).length + (hidden ? 1 : 0),
@@ -49,7 +49,7 @@ export function createLeaf(field                                ) {
   // it, and stays away while a notice stands at the folded icon's side.
   function face(get          ) {
     const { anchored, folded } = panelRow(get);
-    const { onUser, news, kept } = get(marks);
+    const { questions, news, kept } = get(marks);
     const status = panelStatus(get);
     // In the row, whose view stands with its tabs, the icon keeps its name over an open
     // view, since `expanded` says it is open.
@@ -60,7 +60,7 @@ export function createLeaf(field                                ) {
       : kept
         ? `${counted(kept, "draft")} unsent`
         : "";
-    const counts = [onUser && `${onUser} waiting on me`, dot]
+    const counts = [questions && counted(questions, "question"), dot]
       .filter(Boolean)
       .join(", ");
     return {

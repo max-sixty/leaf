@@ -742,7 +742,7 @@ def page_list() -> dict:
     `session_cwd`; `session_alive` says whether that session still exists, which it can
     with no process running, since a reply on the page resumes it. A session on an older
     Leaf can read as not alive while it works. A served page also has the number of
-    items On Me (`on_user`) and its open and unread `threads`."""
+    items in Questions (`questions`) and its open and unread `threads`."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}
@@ -782,7 +782,7 @@ def state(
 
     `active` names the live revision and its HTML `file`; `source` has the saved source's
     `digest`, and its `error` where it can't go live. `state` holds the widget actions in
-    force and `reports` the workers' reports. `on_lists`, `questions` and `tasks`
+    force and `reports` the workers' reports. `work_lists`, `questions` and `tasks`
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
@@ -1011,7 +1011,7 @@ def claim(page_dir: Path, alongside: bool) -> dict:
     The user's updates there then come to this session. A session that held PAGE loses it
     without being asked, so first see in `leaf page list` whether that session is alive
     (`session_alive`). Activates the saved source, and prints how many items wait on the user
-    (`on_user`) and on you (`on_agent`), and why the saved source can't go live
+    (`questions`) and on you (`tasks`), and why the saved source can't go live
     (`source_error`). Refuses while this session holds another page, unless --alongside.
     """
     from leaf.base.findings import note
@@ -1360,7 +1360,6 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
@@ -1377,22 +1376,23 @@ def start(
     restarts only where one of those or --lifetime persistent changes how it serves, or
     where another Leaf started it.
 
-    This session claims the page as `leaf page claim` does, taking it from a session that
-    holds it, and the same counts and `source_error` are printed. With --lifetime
-    persistent it takes no claim, so also run `leaf page claim` for the page's updates to
-    reach you. A claim it already has stands until `leaf page release`.
+    Refuses to take a page from another live session, which `leaf page claim` does.
+    Otherwise this session claims the page, and the counts and `source_error` that `leaf
+    page claim` prints are printed. With --lifetime persistent it takes no claim, so also
+    run `leaf page claim` for the page's updates to reach you. A claim it already has
+    stands until `leaf page release`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import handoff_page, start_page, started_server
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, since this refuses a page the session's hooks couldn't read.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     url = start_page(
         page_dir,
@@ -1409,7 +1409,6 @@ def start(
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> None:
@@ -1424,14 +1423,14 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     from leaf.base.leases import release_on_termination
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import cmd_serve_temporary, run_page
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     release_on_termination()
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, as for `server start`.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":
@@ -1582,7 +1581,7 @@ def _check_reply_options(given: set[str]) -> None:
 @click.option(
     "--question",
     is_flag=True,
-    help="put the message On Me until the user answers it",
+    help="keep the message in Questions until the user answers it",
 )
 @parent_option("with --question: the task of yours that needs the answer")
 def thread_create(
@@ -1671,7 +1670,7 @@ def thread_create(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with --task: keep widget ID's question off On Me until the task ends; "
+    help="with --task: keep widget ID's question out of Questions until the task ends; "
     "repeat for more",
 )
 @click.option(
@@ -1687,8 +1686,8 @@ def thread_create(
     flag_value="",
     callback=_asked_questions,
     help=(
-        "answer: the reply asks the user something, and stays On Me until they answer "
-        "it; with the ID of a question their reply left standing, ask that again, "
+        "answer: the reply asks the user something, and stays in Questions until "
+        "they answer it; with the ID of a question their reply left standing, ask that again, "
         "repeated for more. Write it after the arguments, or it takes the next one as ID"
     ),
 )
@@ -1810,11 +1809,11 @@ def thread_edit(
 def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in.
 
-    This takes the questions asked in it off On Me, as where the user answered one
-    elsewhere, and drops any answer you owe there, until the thread is reopened.
-    The user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
-    thread current", says when you may. To add a last word in the same step, use `leaf
-    thread reply --resolve` instead.
+    This takes the questions asked in it out of Questions, as where the user answered
+    one elsewhere, and drops any answer you owe there, until the thread is reopened. The
+    user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
+    thread current", says when you may. To add a last word in the same step, use
+    `leaf thread reply --resolve` instead.
     """
     from leaf.agents.thread import cmd_resolve
 
@@ -1900,11 +1899,11 @@ def session_end_stated(session_id: str) -> dict:
 def task() -> None:
     """Create tasks and update the status of tasks on your list.
 
-    Your list, On <your name>, holds each update you owe an answer and each task you
+    Your list, Tasks, holds each update you owe an answer and each task you
     opened. What waits on the user is a question, never a task: ask it with `leaf thread
     create --question` or a widget. A write prints the record it appended. The Leaf skill's
-    references/conversation-loop.md, "Long-running work" and "The On lists", says when to use
-    each."""
+    references/conversation-loop.md, "Long-running work" and "Questions and Tasks", says
+    when to use each."""
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
@@ -1937,7 +1936,8 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="keep widget ID's question off On Me until this task ends; repeat for more",
+    help="keep widget ID's question out of Questions until this task ends; "
+    "repeat for more",
 )
 @parent_option("the task of yours this one is a step of")
 def task_create(
@@ -1970,17 +1970,6 @@ def task_create(
     )
 
 
-@task.command("show", short_help="Read one task, including its outcome.")
-@page_argument(renew=False)
-@click.argument("item", metavar="ID")
-def task_show(page_dir: Path, item: str) -> dict:
-    """Print one task by ID, ended or not, with its `state` and `outcome`. This only reads,
-    so it works on a page another session holds."""
-    from leaf.commands.tasks import cmd_show
-
-    return cmd_show(page_dir, item)
-
-
 @task.command("status", short_help="Update a task's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
@@ -1999,24 +1988,17 @@ def task_show(page_dir: Path, item: str) -> dict:
     ),
 )
 @click.option(
-    "--follow",
-    type=(str, str),
-    metavar="PAGE ID",
-    help="with on_hold: the task it waits on, by its page's directory and id, saved unchecked",
-)
-@click.option(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with waiting, later, or on_hold: keep widget ID's question off On Me until the "
-    "task ends, in place of any named before; repeat for more",
+    help="with running, waiting, later, or on_hold: keep widget ID's question out of "
+    "Questions until the task ends, in place of any named before; repeat for more",
 )
 def task_status(
     page_dir: Path,
     item: str,
     status: str,
     detail: str | None,
-    follow: tuple[str, str] | None,
     gates: tuple[str, ...],
 ) -> dict:
     """Say where task ID stands.
@@ -2035,19 +2017,8 @@ def task_status(
     from leaf.commands.tasks import cmd_status
 
     _task_text(status, detail)
-    following = None
-    if follow:
-        if status != "on_hold":
-            raise click.UsageError("--follow is only used with on_hold")
-        # A pasted browser URL could persist its access key in the log and deliveries.
-        if any("://" in part for part in follow):
-            raise click.UsageError(
-                "--follow takes a directory from `leaf page list` and a task id, not a URL"
-            )
-        page, task_id = follow
-        following = {"page": str(page_path(page)), "task": task_id}
-    if gates and status not in {"waiting", "later", "on_hold"}:
+    if gates and status not in {"running", "waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with waiting, later, or on_hold, not {status}"
+            f"--gates is only used with running, waiting, later, or on_hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
+    return cmd_status(page_dir, item, status, detail, gates=gates)

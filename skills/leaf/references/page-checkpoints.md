@@ -20,17 +20,14 @@ screen each. Open the ones at the sizes that count, and the other colour scheme'
 try the reader's task from the first screen, by pointer and by keyboard. What takes
 hunting, scrolling back or remembering? Can they tell what an action did, and still see
 what they need for their next move? For what waits on the user, look at the first eight
-`m` stops (`authoring-on-me.md`, "On the page"). Check the page against the request and
+`q` stops (`authoring-questions.md`, "On the page"). Check the page against the request and
 its evidence. After a fix, reopen only the captures it could change.
 
-What you press on the user's page is logged as theirs. To try a control that records,
-run `leaf page init` with the same packages in a fresh directory, copy the authored
-files there and [serve that copy with a persistent
-lifetime](serving-pages.md#page-lifetime), so that your session doesn't claim it, and
-stop its server afterwards. Leaf's Python environment includes Playwright (`"$(leaf
---root)/.venv/bin/python" -I`). A visible served page holds a request open for its
-updates, so a `networkidle` wait times out; wait for the element you are checking
-instead.
+Try controls on a copy of the page (`SKILL.md`, "Check and review"), adding `--port` with
+a free port once the page itself has been served. Leaf's Python environment includes
+Playwright (`"$(leaf --root)/.venv/bin/python" -I`). A visible served page holds a request
+open for its updates, so a `networkidle` wait times out; wait for the element you are
+checking instead.
 
 A fresh reader given just the request, the captures and the working page can spot what
 your own knowledge fills in. Use one for a durable record, a shared page, or an argument

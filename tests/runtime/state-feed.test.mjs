@@ -926,7 +926,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
     session_cwd: null,
     agent: "Claude",
     activity: {},
-    on_user_items: [],
+    questions: [],
     threads: { open: 0, unread: 0 },
     unread_threads: [],
   });

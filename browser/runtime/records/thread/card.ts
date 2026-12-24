@@ -684,13 +684,10 @@ const CardWork = Mount.makeStream(
                   // No reading brings the draw that shows what the thread held, so an
                   // arrival on a control in the card, as a press into its reply box or a
                   // Tab into its reply row, takes the hold a reading takes, which keeps
-                  // that control where it stood (readings/user-place.js,
-                  // `holdUserPlace`). An arrival on the card itself takes none: the hold
-                  // would keep its reply box still, and so move what they arrived on up
-                  // by the news.
+                  // what they arrived on where it stood (readings/user-place.js,
+                  // `holdUserPlace`).
                   keepPlace?.();
-                  keepPlace =
-                    at !== node && current.shown?.held ? holdUserPlace() : null;
+                  keepPlace = current.shown?.held ? holdUserPlace() : null;
                   if (cause !== "press") return release();
                   remeasure();
                 }),

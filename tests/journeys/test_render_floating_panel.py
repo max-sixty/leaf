@@ -997,7 +997,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     settled(page)
 
     panel = page.locator(".lf-floating-panel")
-    on_page = page.locator(".lf-fp-head .lf-fp-on-page")
+    on_page = page.locator(".lf-fp-head .lf-fp-work-page")
     head_expand = page.locator(".lf-fp-head-expand")
     row_expand = page.locator(".lf-fp-expand")
     resolve = page.locator(".lf-fp-head").get_by_role("button", name="Resolve thread")

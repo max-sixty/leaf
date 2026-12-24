@@ -215,7 +215,7 @@ def page_list() -> list[dict]:
     is actively restarting. A page nothing claimed is otherwise found only while it
     serves.
 
-    The counts a listing carries (`on_user`, `threads`) are a serving page's; a page
+    The counts a listing carries (`questions`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`
     reads it whole. Its title is its latest revision's, or its directory's name where
     this Leaf can't read that revision."""
@@ -244,12 +244,12 @@ def page_list() -> list[dict]:
                 title = latest_title(page)[1] or page.name
             except PageUnreadable:
                 title = page.name
-            on_user = None
+            questions = None
             threads = None
         else:
             title = listing["title"]
             url = listing["url"]
-            on_user = len(listing["on_user_items"])
+            questions = len(listing["questions"])
             threads = listing["threads"]
         alive = claim_is_active(claim) if claim else None
         # Another Leaf holds the session's record, and the page's own server reads it.
@@ -261,7 +261,7 @@ def page_list() -> list[dict]:
                 "page_key": page_key(page),
                 "title": title,
                 "url": url,
-                "on_user": on_user,
+                "questions": questions,
                 "threads": threads,
                 "restarting": restarting,
                 "harness": claim["harness"] if claim else None,

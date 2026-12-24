@@ -2400,7 +2400,7 @@ SURFACES = {
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
     "threads view": (["g", "Shift+t"], None),
-    "on me view": (["g", "Shift+m"], None),
+    "questions view": (["g", "Shift+q"], None),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
     "draw mode": (["w"], None),

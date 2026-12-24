@@ -235,7 +235,7 @@ export function quoteReading(get          , thread              ) {
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
 // work, which is the request's state (a start, `tasks.py`), so they agree with the
-// page's status and the agent's On count. The work is read from the thread's workflows
+// page's status and the Tasks count. The work is read from the thread's workflows
 // and the agent's own tasks, not from whose turn the thread is, since the agent can be
 // working on one message while a question in the same thread waits on the user. A
 // message's work speaks before an own task's, and a proactive progress message, which
@@ -381,7 +381,7 @@ export function threadReading(thread              , agent        )              
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js), unless it is a goal that only waits on one of
+  // task's row in Tasks (messages.js), unless it is a goal that only waits on one of
   // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions

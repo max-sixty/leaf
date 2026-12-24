@@ -41,10 +41,10 @@ const WorkPlanReading = UiAtom.share(
     const { phase, work, unanswered } = readWork(get);
     const gates = get(gatingTasks);
     const tasks = new Map(
-      [...work.on_agent, ...work.finished].map((row) => [row.record.id, row]),
+      [...work.tasks, ...work.finished].map((row) => [row.record.id, row]),
     );
     const updates = new Map(
-      work.on_agent.flatMap((row) =>
+      work.tasks.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
@@ -144,7 +144,7 @@ const WorkPlanReading = UiAtom.share(
     }));
     const goals = get(goalNames);
     const other = [
-      ...work.on_user.flat(),
+      ...work.questions.flat(),
       ...unanswered.filter(
         (q) => q.source.kind === "widget" && q.next_actor === "agent",
       ),

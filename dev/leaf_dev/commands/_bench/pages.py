@@ -129,7 +129,7 @@ def history_sections(_n: int) -> str:
 
 
 def decks(n: int) -> str:
-    """Each deck has two questions, so the On Me walk reveals its second card."""
+    """Each deck has two questions, so the question walk reveals its second card."""
     return page(
         "Decks",
         "".join(

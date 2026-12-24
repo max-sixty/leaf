@@ -58,7 +58,7 @@ import { retainUserIntent,                 } from "./user-intent.js";
 // The modes standing, outermost first.
 const standing = createStateAtom                     ([]);
 // Where the last mode the user backed out of hands them, until a mode next stands.
-const handBack = createStateAtom
+const owed = createStateAtom
 
 
           (null);
@@ -69,7 +69,7 @@ export const pageModeStands = (get          , id            ) =>
 /** Whether any page mode stands. */
 export const pageModesStand = (get          ) => get(standing.atom).length > 0;
 /** The hand-back a view owes the user once it has drawn the mode gone. */
-export const pageModeHandBack = handBack.atom;
+export const pageModeHandBack = owed.atom;
 
 
 
@@ -95,11 +95,11 @@ export class PageModes extends Context.Service                             ()(
     return PageModes.of({
       enter: (mode) => {
         if (standing.peek().at(-1)?.mode.id === mode.id) return;
-        handBack.set(null);
+        owed.set(null);
         const at = focused(readAtom);
         const givesWay = ({ mode: { id } }          ) =>
           id !== mode.id && !mode.nestsIn?.includes(id);
-        for (let last; (last = standing.peek().findLast(givesWay)); ) end(last);
+        for (let last; (last = standing.peek().findLast(givesWay));) end(last);
         if (!pageModeStands(readAtom, mode.id)) {
           const scope = Scope.makeUnsafe();
           standing.set([
@@ -114,10 +114,10 @@ export class PageModes extends Context.Service                             ()(
         const ended = standing.peek().find(({ mode }) => mode.id === id);
         if (!ended) return;
         end(ended);
-        if (back) handBack.set({ opener: ended.opener, intent: retainUserIntent() });
+        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent() });
       },
       leaveAll: () => {
-        for (let last; (last = standing.peek().at(-1)); ) end(last);
+        for (let last; (last = standing.peek().at(-1));) end(last);
         yields?.({ views: false });
       },
       onYield: (hear) => {

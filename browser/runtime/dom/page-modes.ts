@@ -58,7 +58,7 @@ type Standing = Readonly<{
 // The modes standing, outermost first.
 const standing = createStateAtom<readonly Standing[]>([]);
 // Where the last mode the user backed out of hands them, until a mode next stands.
-const handBack = createStateAtom<Readonly<{
+const owed = createStateAtom<Readonly<{
   opener: Element | null;
   intent: UserIntent;
 }> | null>(null);
@@ -69,7 +69,7 @@ export const pageModeStands = (get: AtomRead, id: PageModeId) =>
 /** Whether any page mode stands. */
 export const pageModesStand = (get: AtomRead) => get(standing.atom).length > 0;
 /** The hand-back a view owes the user once it has drawn the mode gone. */
-export const pageModeHandBack = handBack.atom;
+export const pageModeHandBack = owed.atom;
 
 export type PageModesService = Readonly<{
   /** Stands `mode`. Entering the innermost mode again does nothing. */
@@ -95,11 +95,11 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
     return PageModes.of({
       enter: (mode) => {
         if (standing.peek().at(-1)?.mode.id === mode.id) return;
-        handBack.set(null);
+        owed.set(null);
         const at = focused(readAtom);
         const givesWay = ({ mode: { id } }: Standing) =>
           id !== mode.id && !mode.nestsIn?.includes(id);
-        for (let last; (last = standing.peek().findLast(givesWay)); ) end(last);
+        for (let last; (last = standing.peek().findLast(givesWay));) end(last);
         if (!pageModeStands(readAtom, mode.id)) {
           const scope = Scope.makeUnsafe();
           standing.set([
@@ -114,10 +114,10 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
         const ended = standing.peek().find(({ mode }) => mode.id === id);
         if (!ended) return;
         end(ended);
-        if (back) handBack.set({ opener: ended.opener, intent: retainUserIntent() });
+        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent() });
       },
       leaveAll: () => {
-        for (let last; (last = standing.peek().at(-1)); ) end(last);
+        for (let last; (last = standing.peek().at(-1));) end(last);
         yields?.({ views: false });
       },
       onYield: (hear) => {

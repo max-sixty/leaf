@@ -96,7 +96,12 @@ import {
 } from "../../state/page-search.js";
 import { Notifications, type FieldPress } from "../../transport/notifications.js";
 import { raiseSelection } from "./page-selection.js";
-import { pickerMeasureLayer, selectDoor, selectKeys, SelectMode } from "./select-mode.js";
+import {
+  pickerMeasureLayer,
+  selectDoor,
+  selectKeys,
+  SelectMode,
+} from "./select-mode.js";
 
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
@@ -143,9 +148,7 @@ export const PageSearch: UiAtom.Shared<"PageSearch", PageSearchState> = UiAtom.s
     if (!pageSearchOpen(get)) return EMPTY_PAGE_SEARCH;
     const { query, finding, active, ranges } = get(search.atom);
     return { open: true, query, finding: finding !== null, active, matches: ranges };
-  }).pipe(
-    Atom.withEquality<PageSearchState>(sameFields),
-  ),
+  }).pipe(Atom.withEquality<PageSearchState>(sameFields)),
   { name: "PageSearch" },
 );
 const searchStands = (get: AtomRead) => {
@@ -268,9 +271,7 @@ export const searchMarksLayer = Layer.effectDiscard(
       const was = painted;
       const from = was?.found.length ?? 0;
       const extended = was && found[0] === was.found[0] && found.length >= from;
-      const all = extended
-        ? was.all
-        : Object.assign(new Highlight(), { priority: 4 });
+      const all = extended ? was.all : Object.assign(new Highlight(), { priority: 4 });
       if (extended) mark(all, found.slice(from));
       else {
         CSS.highlights.set(SEARCH_MATCH, all);
@@ -573,7 +574,9 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             ranges = Object.freeze([...ranges, ...slice.map(matchRange)]);
           }
           if (ended && !landed && at < 0)
-            at = lands!.was ? Math.min(lands!.index, found.length - 1) : found.length && 0;
+            at = lands!.was
+              ? Math.min(lands!.index, found.length - 1)
+              : found.length && 0;
           const landing = !landed && (at >= 0 || ended);
           if (landed || landing || !lands!.was)
             change({
@@ -603,7 +606,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const refresh = () => {
         const { query, reading, found, active, finding, waits } = search.peek();
         const open = pageSearchOpen(readAtom);
-        if (!query || !(open || finding) || (finding ?? reading) === wholePage()) return;
+        if (!query || !(open || finding) || (finding ?? reading) === wholePage())
+          return;
         if (!open && !waits) {
           runFinding(Effect.void);
           return change({ finding: null });
@@ -748,9 +752,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             Effect.gen(function* () {
               refresh();
               const moves = yield* settled(({ found, active }) =>
-                direction > 0
-                  ? active >= 0 && active + 1 < found.length
-                  : active > 0,
+                direction > 0 ? active >= 0 && active + 1 < found.length : active > 0,
               );
               const { found, active } = search.peek();
               if (moves && found.length)

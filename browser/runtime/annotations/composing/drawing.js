@@ -194,7 +194,7 @@ let session                            = null;
 // The draft the latest stroke went to, which the undo row's `when` reads through `get`.
 const lastDrawn = createStateAtom                           (null);
 
-export const drawMode           = {
+const drawMode           = {
   id: "draw",
   stand: registered(() => () => {
     session = null;

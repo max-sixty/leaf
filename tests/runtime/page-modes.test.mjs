@@ -76,7 +76,10 @@ test("a nested mode keeps the ones it nests in, and all end innermost first", (t
   enter(search);
   said();
   enter(select);
-  assert.deepEqual(said(), ["page-search ends in [design,select-mode]", "views, boxes"]);
+  assert.deepEqual(said(), [
+    "page-search ends in [design,select-mode]",
+    "views, boxes",
+  ]);
   enter(search);
   said();
   enter(mode("draw"));

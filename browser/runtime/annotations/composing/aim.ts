@@ -2,7 +2,14 @@
  * picker, together with their synchronous aim and crosshair paint and what the Design
  * label names (`inspected`; annotations/design.js). Each claims a complete press before
  * authored controls can act on it. */
-import { Atom, AtomRegistry, type Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  type Context,
+  Effect,
+  Equal,
+  Layer,
+} from "/vendor/effect-ui.js";
 import { designName } from "../../base/design-readings.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {

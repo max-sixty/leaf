@@ -303,9 +303,13 @@ lf-trace-bookmark {
   background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 .lf-trace-label > span[data-lf-current] {
-  border-color: var(--lf-accent);
   background: var(--lf-accent);
   color: var(--lf-ground);
+}
+.lf-trace-lane-moments .lf-trace-label > span[data-lf-current] {
+  border-color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
 }
 .lf-trace-playhead {
   inset-block: 0;

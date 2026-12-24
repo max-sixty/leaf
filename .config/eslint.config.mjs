@@ -1400,6 +1400,7 @@ export default [
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
       "dev/leaf_dev/animations.js",
+      "dev/leaf_dev/person.js",
     ],
     languageOptions: { globals: globals.browser },
   },

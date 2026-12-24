@@ -685,6 +685,21 @@ test(
     }
     expect(await page.evaluate(() => history.length)).toBe(beforeHistory);
 
+    // Saving changed files alongside index.html re-fetches them too.
+    fs.writeFileSync(
+      path.join(filesDir, "rows.css"),
+      "p { line-height: 30px; }",
+      "utf8",
+    );
+    fs.writeFileSync(path.join(filesDir, "dot.svg"), dot(80), "utf8");
+    await saveSource(served, page, source("After"));
+    await expect(page).toHaveTitle("After");
+    await expect(words("styled")).toHaveCSS("line-height", "30px");
+    for (const pic of ["picture", "source"]) {
+      await expect(page.locator(`#${pic}`)).toHaveJSProperty("naturalWidth", 80);
+    }
+    expect(await page.evaluate(() => history.length)).toBe(beforeHistory);
+
     await page.locator("#lazy").scrollIntoViewIfNeeded();
     await expect(words("lazy")).toHaveText("tight rows");
     await expect(typed).toHaveValue("typed");

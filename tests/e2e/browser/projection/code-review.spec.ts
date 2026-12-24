@@ -182,6 +182,7 @@ test("page state and browser share accepted decisions and bound source revisions
     await runLeaf(["page", "state", served.pageDir], isolatedSession.env),
   ) as {
     state: readonly { widget: string; verb: string; detail: unknown }[];
+    data: { dir: string };
     data_bindings: Record<string, { consumers: readonly { widget: string }[] }>;
   };
   const decisions = inspection.state.filter((entry) => entry.widget === "change");
@@ -191,6 +192,8 @@ test("page state and browser share accepted decisions and bound source revisions
     { outcome: "accept" },
   ]);
 
+  expect(inspection.data.dir).toBe("data");
+  const dataDir = path.join(served.pageDir, inspection.data.dir);
   for (const [identity, source, value, rev] of [
     ["current", "instructions", "Current instructions.\n", currentRev],
     ["reviewed", "reviewed-instructions", "Reviewed instructions.\n", reviewedRev],
@@ -198,6 +201,18 @@ test("page state and browser share accepted decisions and bound source revisions
     expect(inspection.data_bindings[source]?.consumers.map((c) => c.widget)).toEqual([
       identity,
     ]);
+    const matching = fs
+      .readdirSync(dataDir)
+      .filter(
+        (name) =>
+          name === `${source}.json` ||
+          (name.startsWith(`${source}@`) && name.endsWith(".json")),
+      );
+    expect(matching).toHaveLength(1);
+    const stored = JSON.parse(
+      fs.readFileSync(path.join(dataDir, matching[0]!), "utf8"),
+    ) as { value: unknown };
+    expect(stored.value).toBe(value);
     const widget = page.locator(`#${identity}`);
     await expect(widget.locator("code")).toHaveText(value);
     const datum = widget.locator("[data-lf-datum]");
@@ -605,23 +620,27 @@ test("call locations link only into lines the patch holds, including compared an
           '<lf-call-diff id="calls-compared" source="calls-data" for="patch-compared"></lf-call-diff>' +
           '<lf-diff id="patch-compared" before="old" after="new"></lf-diff>' +
           '<lf-call-diff id="calls-written" source="calls-data" for="patch-written"></lf-call-diff>' +
-          '<lf-diff id="patch-written"><pre>\ndiff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-before()\n+after()\n</pre></lf-diff>',
+          '<lf-diff id="patch-written"><pre>\ndiff --git a/written.py b/written.py\n--- a/written.py\n+++ b/written.py\n@@ -1 +1 @@\n-before()\n+after_written()\n</pre></lf-diff>',
       ),
       { packages: ["diff"] },
     );
-    await served.setData("old", { text: "before()\n", name: "app.py" });
-    await served.setData("new", { text: "after()\n", name: "app.py" });
-    await served.setData("calls-data", callDiff(callNode("after()", "app.py", 1)));
+    await served.setData("old", { text: "before()\n", name: "compared.py" });
+    await served.setData("new", { text: "after_compared()\n", name: "compared.py" });
+    await served.setData(
+      "calls-data",
+      callDiff(
+        callNode("after_compared()", "compared.py", 1),
+        callNode("after_written()", "written.py", 1),
+      ),
+    );
     await openPage(page, served.url);
 
     for (const id of ["compared", "written"]) {
-      await page
-        .locator(`#calls-${id}`)
-        .getByRole("link", { name: "app.py:1" })
-        .click();
+      const target = `${id}.py:1`;
+      await page.locator(`#calls-${id}`).getByRole("link", { name: target }).click();
       await expect(page.locator(`#patch-${id} :focus`)).toHaveCount(1);
       await expect(page.locator(".lf-live")).toHaveText(
-        "Opened app.py:1 in the exact patch",
+        `Opened ${target} in the exact patch`,
       );
     }
   });

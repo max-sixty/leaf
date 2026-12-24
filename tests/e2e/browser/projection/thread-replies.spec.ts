@@ -135,6 +135,9 @@ async function holdGestures(page: Page) {
   };
   await page.route("**/api/event", handler);
   return {
+    get pending(): number {
+      return queued.length;
+    },
     next(): Promise<Route> {
       const ready = queued.shift();
       if (ready) return Promise.resolve(ready);
@@ -582,8 +585,18 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     await expect(done).not.toHaveAttribute("aria-busy", "true");
     await expect(done).toBeEnabled();
     await expect(done).toHaveAttribute("aria-pressed", "true");
+    await oneFrame(page);
+    expect(gestures.pending).toBe(0);
 
+    const firstAttempt = (first.request().postDataJSON() as { attempt: string })
+      .attempt;
+    const nextRequest = page.waitForRequest(
+      (request) =>
+        isGestureRequest(request) &&
+        (request.postDataJSON() as { attempt?: unknown }).attempt !== firstAttempt,
+    );
     await refuseAttempt(first);
+    await nextRequest;
     const second = await gestures.next();
     await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
     await expect(done).toHaveAttribute("aria-pressed", "true");

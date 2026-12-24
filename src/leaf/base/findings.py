@@ -2431,7 +2431,7 @@ _TEXT = {
 _USER = {
     "stale-move": "The page changed while I moved this; move it again",
     "stale-decision": "The agent has rewritten this; try again on the latest version",
-    "left-out-widget": "The agent has taken this off the page",
+    "left-out-widget": "No longer on the page",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
     "unknown-parent": "Thread gone",

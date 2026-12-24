@@ -4,20 +4,7 @@ import type { Frame } from "playwright/test";
 import { openPanelThread, postUserEvent } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
-import { LINUX_FONTCONFIG } from "../../harness/session.ts";
 import { openPage, rendered, resized } from "../../harness/waits.ts";
-
-function linuxLaunchEnv(): Record<string, string> | undefined {
-  if (process.platform !== "linux") return undefined;
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) env[key] = value;
-  }
-  env["FONTCONFIG_FILE"] = LINUX_FONTCONFIG;
-  return env;
-}
-
-const launchEnv = linuxLaunchEnv();
 
 // Classic scrollbars require Chromium without `--hide-scrollbars` and `::-webkit-scrollbar`.
 test.skip(
@@ -28,9 +15,8 @@ test.skip(
 // The test sizes the scroller itself, which moves what stands in it.
 test.use({
   watchShifts: false,
-  launchOptions: {
-    ignoreDefaultArgs: ["--hide-scrollbars"],
-    ...(launchEnv ? { env: launchEnv } : {}),
+  launchOptions: async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"] });
   },
 });
 

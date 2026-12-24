@@ -4148,7 +4148,7 @@ def test_the_key_notice_gives_a_command_that_prints_a_working_link(
     assert key not in notice
     assert "evil.test" not in notice
     assert server_model.page_root(page_dir, key) not in notice
-    shown = re.search("<pre>(.*)</pre>", notice)
+    shown = re.search("<code>(.*)</code>", notice)
     assert shown is not None
     printed = subprocess.run(
         ["sh", "-c", html.unescape(shown[1])],

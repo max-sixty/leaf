@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionWalk from "../../../in_page/navigation_question_walk.ts";
@@ -19,12 +19,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { NOTED_PAGE, regionsSideBySide, serveQuestions } from "../../harness/pages.ts";
+import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   heldFrames,
   openPage,
+  paneScrollBehavior,
   panelSettled,
   rendered,
   resized,
@@ -37,13 +39,10 @@ import { expectQuestionsAnswered, suggestionControl } from "../projection/helper
 import {
   expectKeyFaces,
   expectWalkPosition,
-  NOTED_PAGE,
-  paneScrollBehavior,
-  readMarkBox,
-  regionsSideBySide,
   solidPng,
   userComment,
   walkPosition,
+  wheelTo,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -73,6 +72,20 @@ main > header { grid-column: 1 / -1; }
     overflow: auto; }
 }
 </style>`;
+
+const STICKY_TRACK_BODY = Array.from(
+  { length: 120 },
+  (_, n) => `<p>Body paragraph ${n} of the review, long enough to fill a line.</p>`,
+).join("");
+
+function stickyTrackPage(title: string, asideContent: string): string {
+  return leafPage(
+    title,
+    `<header><h1>Release review</h1></header><article>${STICKY_TRACK_BODY}</article>` +
+      `<aside id="track">${asideContent}</aside>`,
+    { head: KEPT_IN_VIEW, layout: null },
+  );
+}
 
 const BEFORE_PNG = solidPng(600, 300, [210, 220, 235]);
 const AFTER_PNG = solidPng(600, 300, [235, 215, 205]);
@@ -129,7 +142,11 @@ async function seedShipReview(served: ServedPage): Promise<void> {
       );
     }
     served.appendEvent(
-      next as { kind: string; author: "user" | "agent" | "page"; [key: string]: unknown },
+      next as {
+        kind: string;
+        author: "user" | "agent" | "page";
+        [key: string]: unknown;
+      },
     );
   }
 }
@@ -186,8 +203,8 @@ const QUESTION_THREAD_PAGE = leafPage(
 );
 
 const TALL_QUESTION_THREAD_PAGE = QUESTION_THREAD_PAGE.replace(
-  "<h2>Which cache should we keep?</h2>",
-  "<h2>Which cache should we keep?</h2>" +
+  '<h2 id="cache-ask-h">Which cache should we keep?</h2>',
+  '<h2 id="cache-ask-h">Which cache should we keep?</h2>' +
     "<p>Compare the memory and disk constraints carefully.</p>".repeat(14),
 );
 
@@ -268,6 +285,17 @@ function focusedThreadId(page: Page): Promise<string | null> {
   });
 }
 
+async function settledScrollY(page: Page): Promise<number> {
+  await scrollSettled(page);
+  return page.evaluate(() => scrollY);
+}
+
+async function ringGeometry(locator: Locator) {
+  const [mark, box] = await Promise.all([readMark(locator), locator.boundingBox()]);
+  const grow = mark!.offset + mark!.width;
+  return { ...mark!, ringTop: box!.y - grow, ringLeft: box!.x - grow };
+}
+
 for (const [nestedSource, reduced] of [
   [false, true],
   [true, false],
@@ -307,12 +335,14 @@ for (const [nestedSource, reduced] of [
     });
 
     const landingTop = (target: string) =>
-      page.locator(`#ask-${target}`).evaluate(
-        (ask) =>
-          Number.parseFloat(
-            getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-          ) + Number.parseFloat(getComputedStyle(ask).scrollMarginTop),
-      );
+      page
+        .locator(`#ask-${target}`)
+        .evaluate(
+          (ask) =>
+            Number.parseFloat(
+              getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+            ) + Number.parseFloat(getComputedStyle(ask).scrollMarginTop),
+        );
 
     const startTrace = () =>
       page.evaluate(() => {
@@ -383,8 +413,7 @@ for (const [nestedSource, reduced] of [
     await expect(
       page.locator('#views > .lf-tabstrip [aria-controls="first"]'),
     ).toHaveAttribute("aria-selected", "true");
-    await scrollSettled(page);
-    let after = await page.evaluate(() => scrollY);
+    let after = await settledScrollY(page);
     let trace = await finishTrace();
     expect(after - before).toBeGreaterThan(1000);
     expect(
@@ -412,8 +441,7 @@ for (const [nestedSource, reduced] of [
         .locator("#views > .lf-tabstrip")
         .getByRole("tab", { name: tab, exact: true });
       await expect(selected).toHaveAttribute("aria-selected", "true");
-      await scrollSettled(page);
-      after = await page.evaluate(() => scrollY);
+      after = await settledScrollY(page);
       trace = await finishTrace();
       expect(Math.abs(after - before)).toBeGreaterThan(1000);
       const edge = await landingTop(target);
@@ -428,18 +456,14 @@ for (const [nestedSource, reduced] of [
     await page.mouse.move(400, 400);
     await page.mouse.wheel(0, 1100);
     await expect(page.locator("#ask-first")).not.toBeInViewport();
-    await scrollSettled(page);
-    const reading = await page.evaluate(() => scrollY);
+    const reading = await settledScrollY(page);
     await page.keyboard.press("q");
     await expect(page.locator("#ask-second")).toBeFocused();
     await scrollSettled(page);
     await page.goBack();
-    await page.waitForFunction(
-      () => (window as QuestionWalkWindow).navigation?.transition === null,
-    );
+    await page.waitForFunction(() => navigation.transition === null);
     const returned = await page.evaluate(() => ({
       scroll: scrollY,
-      fragment: location.hash,
       selected: document
         .querySelector('#views > .lf-tabstrip [aria-selected="true"]')!
         .getAttribute("aria-controls"),
@@ -727,9 +751,9 @@ test("a selected tab activates digits for a single question only", async ({
 test("a question's digits are drawn whole", async ({ page, serve }) => {
   const served = await serve(BINDING_BADGE_PAGE);
   await openPage(page, served.url);
-  const seats: Record<"card" | "row", Map<number, string[]>> = {
-    card: new Map(),
-    row: new Map(),
+  const seats: Record<"card" | "row", Set<number>> = {
+    card: new Set(),
+    row: new Set(),
   };
 
   for (const [options, sitting] of [
@@ -744,9 +768,7 @@ test("a question's digits are drawn whole", async ({ page, serve }) => {
       const cut = await chip.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const up = (n: Node): Element | null =>
-          (n as Element).parentElement ??
-          (n.getRootNode() as ShadowRoot).host ??
-          null;
+          (n as Element).parentElement ?? (n.getRootNode() as ShadowRoot).host ?? null;
         for (let p = up(el); p; p = up(p)) {
           const s = getComputedStyle(p);
           if (s.overflow === "visible" && s.clipPath === "none") continue;
@@ -811,10 +833,7 @@ test("a question's digits are drawn whole", async ({ page, serve }) => {
       expect(sits.opens).toBeGreaterThan(sits.ends);
       const level = sitting === "card" ? sits.first : sits.level;
       expect(Math.abs(level)).toBeLessThanOrEqual(1);
-      const seatKey = Math.round(sits.x * 10) / 10;
-      const bucket = seats[sitting].get(seatKey) ?? [];
-      bucket.push(id);
-      seats[sitting].set(seatKey, bucket);
+      seats[sitting].add(Math.round(sits.x * 10) / 10);
       expect(sits.past).toBeLessThanOrEqual(0);
 
       const onWords = await chip.evaluate((el, optionId: string) => {
@@ -846,6 +865,7 @@ test("a question's digits are drawn whole", async ({ page, serve }) => {
 });
 
 test("thread widget question walk orders by page passage and leaves its card on Escape", async ({
+  browser,
   page,
   serve,
 }) => {
@@ -866,12 +886,14 @@ test("thread widget question walk orders by page passage and leaves its card on 
   });
 
   await test.step("materialized thread source keeps authored page order after opening Threads", async () => {
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+t");
-    await panelSettled(page, true, "threads");
-    await page.locator("h1").focus();
-    await page.keyboard.press("q");
-    await expect(page.locator(`${CARD} lf-group[data-lf-question]`)).toBeFocused();
+    const second = await browser.newPage();
+    await openPage(second, served.url);
+    await second.keyboard.press("g");
+    await second.keyboard.press("Shift+t");
+    await panelSettled(second, true, "threads");
+    await second.locator("h1").focus();
+    await second.keyboard.press("q");
+    await expect(second.locator(`${CARD} lf-group[data-lf-question]`)).toBeFocused();
   });
 });
 
@@ -1032,35 +1054,26 @@ test(
     await expect(page.locator("#left .lf-key-badge")).toBeVisible();
 
     const root = page.locator(":root");
-    await page.mouse.move(2, 300);
-    await rendered(page);
-    const startDown = await root.evaluate((box) => box.scrollTop);
-    await navigationQuestionWalk.call("scrollBox", root, 2600, GESTURE_FRAMES);
-    await rendered(page);
-    expect(
-      Math.abs((await root.evaluate((box) => box.scrollTop)) - (startDown + 2600)),
-    ).toBeLessThanOrEqual(1);
-    await page.evaluate(() => {
-      (window as QuestionWalkWindow).lfWrites = null;
-    });
-    await expect(page.locator("#right")).not.toBeInViewport();
+    const scroll = async (by: number) => {
+      await page.mouse.move(2, 300);
+      await rendered(page);
+      const start = await root.evaluate((box) => box.scrollTop);
+      const samples = await navigationQuestionWalk.call(
+        "rightChoiceWearsItsDigit",
+        root,
+        by,
+        GESTURE_FRAMES,
+      );
+      await rendered(page);
+      expect(
+        Math.abs((await root.evaluate((box) => box.scrollTop)) - (start + by)),
+      ).toBeLessThanOrEqual(1);
+      return samples;
+    };
 
-    await page.mouse.move(2, 300);
-    await rendered(page);
-    const startUp = await root.evaluate((box) => box.scrollTop);
-    const samples = await navigationQuestionWalk.call(
-      "rightChoiceWearsItsDigit",
-      root,
-      -1200,
-      GESTURE_FRAMES,
-    );
-    await rendered(page);
-    expect(
-      Math.abs((await root.evaluate((box) => box.scrollTop)) - (startUp - 1200)),
-    ).toBeLessThanOrEqual(1);
-    await page.evaluate(() => {
-      (window as QuestionWalkWindow).lfWrites = null;
-    });
+    await scroll(2600);
+    await expect(page.locator("#right")).not.toBeInViewport();
+    const samples = await scroll(-1200);
     const seen = samples
       .map((s) => s.read)
       .filter((read): read is NonNullable<typeof read> => Boolean(read?.seen));
@@ -1091,11 +1104,6 @@ test("keys pressed while the page moves act as if it had landed", async ({
   );
   await openPage(page, served.url);
   const first = page.locator("#ask-1");
-
-  const settled = async () => {
-    await scrollSettled(page);
-    return page.evaluate(() => scrollY);
-  };
   const fromTheTop = async () => {
     await focusInPage.call("releaseFocus", page);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
@@ -1104,62 +1112,60 @@ test("keys pressed while the page moves act as if it had landed", async ({
 
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
-  const landing = await settled();
+  const landing = await settledScrollY(page);
   await page.keyboard.press("u");
-  const paged = await settled();
+  const paged = await settledScrollY(page);
 
   await fromTheTop();
   await page.keyboard.press("q");
   await page.keyboard.press("u");
-  expect(Math.abs((await settled()) - paged)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - paged)).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await page.keyboard.press("d");
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
-  expect(Math.abs((await settled()) - landing)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - landing)).toBeLessThanOrEqual(2);
 
   await page.keyboard.press("q");
   await page.keyboard.press("Shift+q");
   await expect(first).toBeFocused();
-  expect(Math.abs((await settled()) - landing)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - landing)).toBeLessThanOrEqual(2);
 
   await page.keyboard.press("k");
   await page.keyboard.press("k");
-  const above = await settled();
+  const above = await settledScrollY(page);
   await focusInPage.call("releaseFocus", page);
   await page.keyboard.press("j");
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
-  expect(Math.abs((await settled()) - (above + 60))).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - (above + 60))).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
   await page.keyboard.press("q");
   await expect(page.locator("#ask-2")).toBeFocused();
-  await settled();
-  await page.waitForFunction(
-    () => (window as QuestionWalkWindow).navigation?.transition === null,
-  );
+  await settledScrollY(page);
+  await page.waitForFunction(() => navigation.transition === null);
   await page.goBack();
-  await page.waitForFunction(
-    () => (window as QuestionWalkWindow).navigation?.transition === null,
-  );
+  await page.waitForFunction(() => navigation.transition === null);
   await expect(first).toBeFocused();
-  expect(Math.abs((await settled()) - landing)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - landing)).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await page.keyboard.press("PageDown");
-  const pagedDown = await settled();
+  const pagedDown = await settledScrollY(page);
   await fromTheTop();
   await page.keyboard.press("d");
-  const step = await settled();
+  const step = await settledScrollY(page);
 
   await fromTheTop();
   await page.keyboard.press("PageDown");
   await page.keyboard.press("d");
-  expect(Math.abs((await settled()) - (pagedDown + step))).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((await settledScrollY(page)) - (pagedDown + step)),
+  ).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await page.keyboard.press("PageDown");
@@ -1171,14 +1177,16 @@ test("keys pressed while the page moves act as if it had landed", async ({
       ),
   );
   await page.keyboard.press("d");
-  expect(Math.abs((await settled()) - (pagedDown + 2 * step))).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((await settledScrollY(page)) - (pagedDown + 2 * step)),
+  ).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await page.keyboard.press("PageDown");
   await page.waitForFunction(() => scrollY > 0);
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
-  expect(Math.abs((await settled()) - landing)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await settledScrollY(page)) - landing)).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await heldFrames(page, async () => {
@@ -1186,7 +1194,9 @@ test("keys pressed while the page moves act as if it had landed", async ({
     await page.keyboard.press("PageDown");
     await page.keyboard.press("d");
   });
-  expect(Math.abs((await settled()) - (2 * step + pagedDown))).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((await settledScrollY(page)) - (2 * step + pagedDown)),
+  ).toBeLessThanOrEqual(2);
 
   await fromTheTop();
   await heldFrames(page, async () => {
@@ -1194,7 +1204,7 @@ test("keys pressed while the page moves act as if it had landed", async ({
     await page.keyboard.press("Home");
   });
   await rendered(page);
-  expect(await settled()).toBe(0);
+  expect(await settledScrollY(page)).toBe(0);
 });
 
 test("q after repeated steps uses the current view", async ({ page, serve }) => {
@@ -1227,52 +1237,45 @@ test("q after repeated steps uses the current view", async ({ page, serve }) => 
     await page.keyboard.press("q");
     await scrollSettled(page);
     reached.push(
-      await page.evaluate(
-        () => document.activeElement?.closest("lf-group")?.id,
-      ),
+      await page.evaluate(() => document.activeElement?.closest("lf-group")?.id),
     );
   }
+  expect(reached[0]).toBeTruthy();
   expect(reached[0]).toBe(reached[1]);
 });
+
+const STICKY_ASK =
+  '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>' +
+  '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>' +
+  '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>';
 
 test(
   "q after d sees the ask that stayed in a sticky track",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    const paragraphs = Array.from(
-      { length: 120 },
-      (_, n) => `<p>Body paragraph ${n} of the review, long enough to fill a line.</p>`,
-    ).join("");
-    const source = leafPage(
-      "An ask in the track",
-      `<header><h1>Release review</h1></header><article>${paragraphs}</article>` +
-        '<aside id="track">' +
-        '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>' +
-        '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>' +
-        '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>' +
-        "<p>Notes beside the ask.</p></aside>",
-      { head: KEPT_IN_VIEW, layout: null },
+    const served = await serve(
+      stickyTrackPage(
+        "An ask in the track",
+        `${STICKY_ASK}<p>Notes beside the ask.</p>`,
+      ),
     );
-    const served = await serve(source);
     await openPage(page, served.url);
     await resized(page, 1400, 700);
     const ask = page.locator("#ask");
     const trackTop = () =>
-      page.evaluate(() => document.getElementById("track")!.getBoundingClientRect().top);
-    const settled = async () => {
-      await scrollSettled(page);
-      return page.evaluate(() => scrollY);
-    };
+      page.evaluate(
+        () => document.getElementById("track")!.getBoundingClientRect().top,
+      );
 
     const standing = await trackTop();
     await page.keyboard.press("d");
-    const paged = await settled();
+    const paged = await settledScrollY(page);
     const stuck = await trackTop();
     expect(standing - stuck).toBeGreaterThan(1);
     expect(standing - stuck).toBeLessThan(paged);
     await page.keyboard.press("q");
     await expect(ask).toBeFocused();
-    expect(Math.abs((await settled()) - paged)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await settledScrollY(page)) - paged)).toBeLessThanOrEqual(2);
 
     await focusInPage.call("releaseFocus", page);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
@@ -1283,7 +1286,7 @@ test(
       await step();
     });
     await expect(ask).toBeFocused();
-    expect(Math.abs((await settled()) - paged)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await settledScrollY(page)) - paged)).toBeLessThanOrEqual(2);
   },
 );
 
@@ -1291,29 +1294,15 @@ test(
   "q after g g reveals the ask carried down by its released track",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    const paragraphs = Array.from(
-      { length: 120 },
-      (_, n) => `<p>Body paragraph ${n} of the review, long enough to fill a line.</p>`,
-    ).join("");
-    const source = leafPage(
-      "An ask a released track carries",
-      `<header><h1>Release review</h1></header><article>${paragraphs}</article>` +
-        '<aside id="track">' +
-        '<div id="before" style="height: 300px"></div>' +
-        '<lf-group id="ask" label="Which route?"><h2 id="ask-h">Which route?</h2>' +
-        '<lf-options id="routes"><lf-option id="left">Take the left route</lf-option>' +
-        '<lf-option id="right">Take the right route</lf-option></lf-options></lf-group>' +
-        "</aside>",
-      { head: KEPT_IN_VIEW, layout: null },
+    const served = await serve(
+      stickyTrackPage(
+        "An ask a released track carries",
+        `<div id="before" style="height: 300px"></div>${STICKY_ASK}`,
+      ),
     );
-    const served = await serve(source);
     await openPage(page, served.url);
     await resized(page, 1400, 700);
     const ask = page.locator("#ask");
-    const settled = async () => {
-      await scrollSettled(page);
-      return page.evaluate(() => scrollY);
-    };
     const footGap = () =>
       page.evaluate(
         () =>
@@ -1322,26 +1311,26 @@ test(
       );
 
     await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settled();
+    await settledScrollY(page);
     const initialGap = await footGap();
     await page.evaluate((gap: number) => {
       const before = document.getElementById("before")!;
       before.style.height = `${before.offsetHeight + gap - 12}px`;
     }, initialGap);
-    await settled();
+    await settledScrollY(page);
     expect(Math.abs((await footGap()) - 12)).toBeLessThanOrEqual(1);
     await page.keyboard.press("g");
     await page.keyboard.press("g");
-    expect(await settled()).toBe(0);
+    expect(await settledScrollY(page)).toBe(0);
     expect(await footGap()).toBeLessThan(0);
     await page.keyboard.press("q");
     await expect(ask).toBeFocused();
-    const slowly = await settled();
+    const slowly = await settledScrollY(page);
     expect(await footGap()).toBeGreaterThanOrEqual(0);
 
     await focusInPage.call("releaseFocus", page);
     await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settled();
+    await settledScrollY(page);
     await heldFrames(page, async (step) => {
       await page.keyboard.press("g");
       await page.keyboard.press("g");
@@ -1349,7 +1338,7 @@ test(
       await step();
     });
     await expect(ask).toBeFocused();
-    expect(Math.abs((await settled()) - slowly)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await settledScrollY(page)) - slowly)).toBeLessThanOrEqual(2);
   },
 );
 
@@ -1396,29 +1385,18 @@ test("the question walk uses the visible reading after its focus is released", a
   expect(
     await page.evaluate(
       () =>
-        document.activeElement === document.body &&
-        getSelection()?.focusNode === null,
+        document.activeElement === document.body && getSelection()?.focusNode === null,
     ),
   ).toBe(true);
 
   const third = page.locator("#question-3 h2");
   const goal = await page.evaluate(
     () =>
-      Number.parseFloat(
-        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-      ) + 8,
+      Number.parseFloat(getComputedStyle(document.scrollingElement!).scrollPaddingTop) +
+      8,
   );
   await page.mouse.move(220, 450);
-  await page.mouse.wheel(0, (await third.boundingBox())!.y - goal);
-  await page.waitForFunction(
-    (targetGoal: number) =>
-      Math.abs(
-        document.querySelector("#question-3 h2")!.getBoundingClientRect().top -
-          targetGoal,
-      ) < 2,
-    goal,
-  );
-  await scrollSettled(page);
+  await wheelTo(page, third, goal);
   await expect(third).toBeInViewport();
 
   await page.keyboard.press("q");
@@ -1469,29 +1447,15 @@ test("the question walk reaches a question in view whatever its words", async ({
   await expect(page.locator("#ask-0")).toBeFocused();
   await page.keyboard.press("Escape");
 
-  const options = page.locator("#routes-2");
   await page.mouse.move(220, 450);
-  await page.mouse.wheel(0, (await options.boundingBox())!.y - 40);
-  await page.waitForFunction(
-    () =>
-      Math.abs(document.querySelector("#routes-2")!.getBoundingClientRect().top - 40) <
-      2,
-  );
-  await scrollSettled(page);
+  await wheelTo(page, page.locator("#routes-2"), 40);
   await expect(page.locator("#ask-2-h")).not.toBeInViewport();
   await expect(page.locator("#ask-3-h")).toBeInViewport();
   await page.keyboard.press("q");
   await expect(page.locator("#ask-2")).toBeFocused();
   await page.keyboard.press("Escape");
 
-  const columns = page.locator("#columns");
-  await page.mouse.wheel(0, (await columns.boundingBox())!.y - 80);
-  await page.waitForFunction(
-    () =>
-      Math.abs(document.querySelector("#columns")!.getBoundingClientRect().top - 80) <
-      2,
-  );
-  await scrollSettled(page);
+  await wheelTo(page, page.locator("#columns"), 80);
   await expect(page.locator("#beside-ask")).toBeInViewport();
   const read = (await page.locator("#read").boundingBox())!;
   await page.mouse.move(read.x + read.width / 2, read.y + 4);
@@ -1505,7 +1469,9 @@ test("letting go of a question on screen leaves the user beside it", async ({
 }) => {
   const asks = [1, 2, 3]
     .map(
-      (index) => `<lf-group id="ask-${index}" label="Question ${index}"><h2 id="ask-${index}-h">Question ${index}</h2>
+      (
+        index,
+      ) => `<lf-group id="ask-${index}" label="Question ${index}"><h2 id="ask-${index}-h">Question ${index}</h2>
 <lf-options id="pick-${index}">
   <lf-option id="pick-${index}-yes">Yes</lf-option>
   <lf-option id="pick-${index}-no">No</lf-option>
@@ -1721,7 +1687,9 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(item).toHaveAttribute("data-lf-question", "1");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
   await page.keyboard.press("q");
   await expect(item).toBeFocused();
   await expect(questionThread).toBeVisible();
@@ -2039,14 +2007,14 @@ test("a question landed in a pane keeps its ring inside the pane", async ({
     .evaluate((pane) => pane.scrollTop);
   expect(focused).toBe("pane-decision");
   expect(scrolled).toBeLessThan(landed);
-  const ring = (await readMarkBox(item))!;
+  const ring = await ringGeometry(item);
   const paneTop = await item.evaluate((ask) => {
     const body = ask
       .closest("lf-pane")!
       .querySelector(":scope > :not(header, footer)")!;
     return body.getBoundingClientRect().top + body.clientTop;
   });
-  expect(ring.ring.top).toBeGreaterThanOrEqual(paneTop - 0.5);
+  expect(ring.ringTop).toBeGreaterThanOrEqual(paneTop - 0.5);
 });
 
 test("the ring round a question stands clear of its words", async ({
@@ -2075,8 +2043,8 @@ test("the ring round a question stands clear of its words", async ({
   let question = page.locator("#rollout");
   await expect(question).toBeFocused();
   await expect(question).toHaveAttribute("data-lf-question", "1");
-  let ring = (await readMarkBox(question))!;
-  expect(ring.ring.left + ring.width).toBeLessThan(await askWordsLeft(page));
+  let ring = await ringGeometry(question);
+  expect(ring.ringLeft + ring.width).toBeLessThan(await askWordsLeft(page));
   const regionGap = await page.evaluate(() =>
     Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue(
@@ -2096,11 +2064,11 @@ test("the ring round a question stands clear of its words", async ({
   question = workspacePage.locator("#rollout");
   await expect(question).toBeFocused();
   await expect(question).toHaveAttribute("data-lf-question", "1");
-  ring = (await readMarkBox(question))!;
+  ring = await ringGeometry(question);
   expect(ring.offset).toBeGreaterThan(0);
-  expect(ring.ring.top).toBeGreaterThanOrEqual(0);
-  expect(ring.ring.left).toBeGreaterThanOrEqual(0);
-  expect(ring.ring.left + ring.width).toBeLessThan(await askWordsLeft(workspacePage));
+  expect(ring.ringTop).toBeGreaterThanOrEqual(0);
+  expect(ring.ringLeft).toBeGreaterThanOrEqual(0);
+  expect(ring.ringLeft + ring.width).toBeLessThan(await askWordsLeft(workspacePage));
 });
 
 for (const where of ["margin", "panel"] as const) {
@@ -2137,21 +2105,18 @@ for (const where of ["margin", "panel"] as const) {
     await page.keyboard.press("q");
     await expect.poll(() => focusedThreadId(page)).not.toBeNull();
     const first = (await focusedThreadId(page))!;
-    await page.waitForFunction(
-      () => (window as QuestionWalkWindow).navigation?.transition === null,
-    );
+    await page.waitForFunction(() => navigation.transition === null);
     const entries = await page.evaluate(() => history.length);
     await page.keyboard.press("q");
     await expect
       .poll(async () => (await focusedThreadId(page)) ?? first)
       .not.toBe(first);
     expect(threads).toContain(await focusedThreadId(page));
-    await page.waitForFunction(
-      () => (window as QuestionWalkWindow).navigation?.transition === null,
-    );
+    await page.waitForFunction(() => navigation.transition === null);
     expect(await page.evaluate(() => history.length)).toBe(entries + 1);
     const left = await page.evaluate(() => {
-      const entry = window.navigation.entries()[window.navigation.currentEntry!.index - 1]!;
+      const entry =
+        window.navigation.entries()[window.navigation.currentEntry!.index - 1]!;
       return new URL(entry.url!).searchParams.get("thread");
     });
     expect(left).toBe(first);

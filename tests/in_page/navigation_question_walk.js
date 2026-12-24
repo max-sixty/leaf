@@ -5,11 +5,6 @@ import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollGesture } from "./scrolling.js";
 import { fail, underWay } from "./widget_preparation.js";
 
-/** Scroll `box` by `by` over `frames` frames (`scrollGesture`), sampling nothing. */
-export function scrollBox(box         , by        , frames        ) {
-  return scrollGesture(box, by, frames);
-}
-
 /** Scroll `box` as `scrollGesture` does, reading on each frame whether `#right` stands
  *  in the window's top half and whether it wears its digit, 2. */
 export function rightChoiceWearsItsDigit(box         , by        , frames        ) {

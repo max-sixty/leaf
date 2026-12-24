@@ -698,11 +698,64 @@ export async function panelMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Open the Leaf menu and return its visible control row `key`. */
-export async function panelControl(page: Page, key: string): Promise<Locator> {
-  const control = (await panelMenu(page)).locator(`.lf-fp-item[data-lf-row="${key}"]`);
+/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+export async function panelControl(
+  page: Page,
+  key: string,
+  at?: "annotate" | "navigate",
+): Promise<Locator> {
+  const menu = await panelMenu(page);
+  let scope = menu;
+  if (at !== undefined) {
+    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+    await panelSettled(page, true, "group");
+    scope = page.locator(panelView("group"));
+  }
+  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
+}
+
+/** Wait until `pane`'s body overflows as `"bounded"` or `"flow"`. */
+export async function paneScrollBehavior(
+  pane: Locator,
+  behavior: "bounded" | "flow",
+): Promise<void> {
+  await expect
+    .poll(() =>
+      pane.evaluate((node) => {
+        const body = [...node.children].find((c) => !c.matches("header, footer"));
+        if (!body) return null;
+        return /auto|scroll/.test(getComputedStyle(body).overflowY)
+          ? "bounded"
+          : "flow";
+      }),
+    )
+    .toBe(behavior);
+}
+
+/** Return the go-to hint code drawn for `(kind, target, marginEntry?)`. */
+export async function addressCode(
+  page: Page,
+  kind: string,
+  target: string,
+  marginEntry?: string,
+): Promise<string> {
+  const selector = await page.evaluate(
+    (pairs) =>
+      ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]" +
+      pairs.map(([k, v]) => `[${k}="${CSS.escape(v)}"]`).join(""),
+    [
+      ["data-lf-go-to-kind", kind],
+      ["data-lf-go-to-target", target],
+      ...(marginEntry ? [["data-lf-go-to-margin-entry", marginEntry]] : []),
+    ] as [string, string][],
+  );
+  const chip = page.locator(selector);
+  await expect(chip).toHaveCount(1);
+  const code = await chip.getAttribute("data-lf-hint-code");
+  if (!code) throw new Error(`missing data-lf-hint-code on ${selector}`);
+  return code;
 }
 
 /** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */

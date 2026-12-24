@@ -16,27 +16,12 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { FOLDING_PAGE, PANEL_PAGE } from "../../harness/pages.ts";
+import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
-);
-
-const FOLDING_PAGE = leafPage(
-  "a folded pin",
-  '<h1 id="t">Notes</h1>' +
-    // Justified to 300px, every line but the last ends 324px into a 390px window, which
-    // leaves room right of the column for one 44px control but not for a pair.
-    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north ' +
-    "field, the south field and the orchard, and found the same two dead zones in " +
-    "each of them over the three weeks it ran. The status column is the " +
-    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
-    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
-    ", and the rest of the release is internal work that nobody should see at all, " +
-    "so the notes say nothing about it beyond the one line in the changelog that " +
-    "links the pull request for anyone who wants to read the diff.</p>",
 );
 
 async function tap(page: Page, at: readonly [number, number]): Promise<void> {

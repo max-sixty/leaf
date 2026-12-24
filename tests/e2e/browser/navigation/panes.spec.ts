@@ -2,13 +2,14 @@
  *  scroll behaviors, drags and revisions. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
 import { openPanelThread, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -16,6 +17,7 @@ import {
   holdRoutes,
   marginsLaidOut,
   openPage,
+  paneScrollBehavior,
   panelSettled,
   panelView,
   rendered,
@@ -33,9 +35,8 @@ import {
   anchoredComment,
   commentNote,
   pageAtRest,
-  paneScrollBehavior,
   READING_REGIONS_PAGE,
-  regionsSideBySide,
+  wheelTo,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -47,7 +48,6 @@ const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
 );
 
 interface PaneWindow extends Window {
-  __read?: Element | null;
   lineShown?: boolean;
 }
 
@@ -60,20 +60,32 @@ const WT_MERGE_PACKAGES = JSON.parse(
 ) as readonly string[];
 const WT_MERGE_PAGE_DIR = path.join(REPO_ROOT, "examples", "wt-merge.page");
 
+const FIXTURE_PAGES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
 const REVIEW_QUEUE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "pages", "review-queue.html"),
+  path.join(FIXTURE_PAGES_DIR, "review-queue.html"),
   "utf8",
 );
 const COMPARISON_HTML = fs.readFileSync(
-  path.join(
-    REPO_ROOT,
-    "tests",
-    "fixtures",
-    "pages",
-    "current-proposed-comparison.html",
-  ),
+  path.join(FIXTURE_PAGES_DIR, "current-proposed-comparison.html"),
   "utf8",
 );
+
+async function seedActionLog(served: ServedPage, filename: string): Promise<void> {
+  const lines = fs
+    .readFileSync(path.join(FIXTURE_PAGES_DIR, filename), "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  for (const line of lines) {
+    const {
+      id: _id,
+      author: _author,
+      ts: _ts,
+      ...payload
+    } = JSON.parse(line) as Record<string, unknown>;
+    await served.postEvent(payload);
+  }
+}
 
 const NESTED_PROPOSAL_PAGE = leafPage(
   "nested proposal",
@@ -110,6 +122,16 @@ const BOUNDED_LOG_FILLER = Array.from(
   (_, n) => `<p>Filler paragraph ${n}, long enough to occupy a line of reading.</p>`,
 ).join("");
 
+const askGroup = (name: string) =>
+  `<lf-group id="${name}" label="Decide ${name}"><h3 id="${name}-h">Decide ${name}</h3>` +
+  `<lf-options id="${name}-o"><lf-option id="${name}-a">Yes</lf-option>` +
+  `<lf-option id="${name}-b">No</lf-option></lf-options></lf-group>`;
+
+const DECISION_WORDS = Array.from(
+  { length: 7 },
+  (_, n) => `<p style="min-height: 200px">Paragraph ${n} between the decisions.</p>`,
+).join("");
+
 function boundedLogPage(named: boolean): string {
   const entries = Array.from(
     { length: 60 },
@@ -124,6 +146,57 @@ function boundedLogPage(named: boolean): string {
   );
 }
 
+function scrolledPast(
+  page: Page,
+  selector: string,
+  prev: number,
+  dir: ">" | "<" = ">",
+) {
+  return page.waitForFunction(
+    ({ sel, bound, moved }: { sel: string; bound: number; moved: ">" | "<" }) => {
+      const now = document.querySelector(sel)!.scrollTop;
+      return moved === ">" ? now > bound : now < bound;
+    },
+    { sel: selector, bound: prev, moved: dir },
+  );
+}
+
+async function stepped(
+  page: Page,
+  key: string,
+  selector: string,
+  dir: ">" | "<" = ">",
+): Promise<void> {
+  const before = await page.locator(selector).evaluate((el) => el.scrollTop);
+  await page.keyboard.press(key);
+  await scrolledPast(page, selector, before, dir);
+  await scrollSettled(page, selector === "html" ? null : selector);
+}
+
+async function centreLog(page: Page, log: Locator): Promise<number> {
+  await log.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    document.scrollingElement!.scrollBy({
+      top: at.top + at.height / 2 - innerHeight / 2,
+      behavior: "instant",
+    });
+  });
+  await scrollSettled(page);
+  return page.evaluate(() => document.scrollingElement!.scrollTop);
+}
+
+function readStepBelow(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const band =
+      Number.parseFloat(
+        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+      ) || 0;
+    return (
+      document.querySelector("[data-read-step]")!.getBoundingClientRect().top - band
+    );
+  });
+}
+
 async function waitForPendingMark(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
@@ -132,7 +205,10 @@ async function waitForPendingMark(page: Page): Promise<void> {
   );
 }
 
-async function leftStartBelow(page: Page, line: string = "left-start"): Promise<number> {
+async function leftStartBelow(
+  page: Page,
+  line: string = "left-start",
+): Promise<number> {
   const box = (await page.locator(`#${line}`).boundingBox())!;
   const band = await landingInPage.call("band", page);
   return box.y - band.top;
@@ -148,7 +224,7 @@ async function cutShort(page: Page): Promise<number> {
   const box = (await page.locator("#left-start").boundingBox())!;
   await page.mouse.move(box.x + 10, box.y + 5);
   await page.mouse.wheel(0, 60);
-  await page.waitForFunction(() => document.scrollingElement!.scrollTop > 0);
+  await scrolledPast(page, "html", 0);
   await scrollSettled(page);
   await rendered(page);
   const read = await leftStartBelow(page);
@@ -159,13 +235,7 @@ async function cutShort(page: Page): Promise<number> {
   return read;
 }
 
-async function onlyThread(served: ServedPage): Promise<string> {
-  const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments).toHaveLength(1);
-  return String(comments[0]!["id"]);
-}
-
-async function travelToPassage(page: Page, threadId: string): Promise<void> {
+async function goToPassage(page: Page, threadId: string): Promise<void> {
   await openPanelThread(page, threadId);
   await page
     .locator(".lf-fp-head")
@@ -184,59 +254,51 @@ test("reading keys chain at a document bound but stop at a task boundary", async
     '</div><div style="height:1500px"></div>';
 
   for (const workspace of [false, true] as const) {
-    await test.step(workspace ? "workspace task boundary" : "document bound", async () => {
-      const source = workspace
-        ? leafPage(
-            "A bounded task",
-            `<header><h1>Task</h1></header><lf-pane id="task" label="Task"><div>${content}</div></lf-pane>`,
-            { layout: "workspace" },
-          )
-        : leafPage("A bounded document reader", `<h1>Reader</h1>${content}`);
-      const served = await serve(source);
-      const current = workspace ? await browser.newPage() : page;
-      await openPage(current, served.url);
-      const reader = current.locator("#reader");
-      const outerSelector = workspace ? "#task > :not(header, footer)" : "html";
-      const outer = current.locator(outerSelector);
-      expect(await reader.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(
-        true,
-      );
-      await reader.focus();
-      await reader.evaluate((box) => {
-        box.scrollTop = box.scrollHeight;
-      });
-      let before = await outer.evaluate((box) => box.scrollTop);
-      await current.keyboard.press("d");
-      await current.waitForFunction(
-        ({ selector, prev }: { selector: string; prev: number }) =>
-          document.querySelector(selector)!.scrollTop > prev,
-        { selector: outerSelector, prev: before },
-      );
-      await scrollSettled(current, outerSelector);
-      before = await outer.evaluate((box) => box.scrollTop);
-      await reader.evaluate((box) => {
-        box.scrollTop = 0;
-      });
-      await current.keyboard.press("u");
-      await current.waitForFunction(
-        ({ selector, prev }: { selector: string; prev: number }) =>
-          document.querySelector(selector)!.scrollTop < prev,
-        { selector: outerSelector, prev: before },
-      );
-      if (workspace) {
-        await outer.evaluate((box) => {
-          box.scrollTop = box.scrollHeight;
-        });
+    await test.step(
+      workspace ? "workspace task boundary" : "document bound",
+      async () => {
+        const source = workspace
+          ? leafPage(
+              "A bounded task",
+              `<header><h1>Task</h1></header><lf-pane id="task" label="Task"><div>${content}</div></lf-pane>`,
+              { layout: "workspace" },
+            )
+          : leafPage("A bounded document reader", `<h1>Reader</h1>${content}`);
+        const served = await serve(source);
+        const current = workspace ? await browser.newPage() : page;
+        await openPage(current, served.url);
+        const reader = current.locator("#reader");
+        const outerSelector = workspace ? "#task > :not(header, footer)" : "html";
+        const outer = current.locator(outerSelector);
+        expect(
+          await reader.evaluate((box) => box.scrollHeight > box.clientHeight),
+        ).toBe(true);
+        await reader.focus();
         await reader.evaluate((box) => {
           box.scrollTop = box.scrollHeight;
         });
-        await current.keyboard.press("d");
-        await scrollSettled(current, outerSelector);
-        expect(
-          await current.evaluate(() => document.scrollingElement!.scrollTop),
-        ).toBe(0);
-      }
-    });
+        await stepped(current, "d", outerSelector);
+        const before = await outer.evaluate((box) => box.scrollTop);
+        await reader.evaluate((box) => {
+          box.scrollTop = 0;
+        });
+        await current.keyboard.press("u");
+        await scrolledPast(current, outerSelector, before, "<");
+        if (workspace) {
+          await outer.evaluate((box) => {
+            box.scrollTop = box.scrollHeight;
+          });
+          await reader.evaluate((box) => {
+            box.scrollTop = box.scrollHeight;
+          });
+          await current.keyboard.press("d");
+          await scrollSettled(current, outerSelector);
+          expect(
+            await current.evaluate(() => document.scrollingElement!.scrollTop),
+          ).toBe(0);
+        }
+      },
+    );
   }
 });
 
@@ -248,7 +310,9 @@ test("a focused reading surface preserves its passage on reflow", async ({
     { length: 12 },
     (_, number) =>
       `<p id="passage-${number}">Paragraph ${number}. ` +
-      "The current passage stays readable when the viewport changes width. ".repeat(10) +
+      "The current passage stays readable when the viewport changes width. ".repeat(
+        10,
+      ) +
       "</p>",
   ).join("");
   const source = leafPage(
@@ -266,8 +330,9 @@ test("a focused reading surface preserves its passage on reflow", async ({
   await rendered(page);
   const landmark = await body.evaluate((el) => {
     const top = el.getBoundingClientRect().top;
-    return [...el.querySelectorAll("p")].find((p) => p.getBoundingClientRect().top >= top)!
-      .id;
+    return [...el.querySelectorAll("p")].find(
+      (p) => p.getBoundingClientRect().top >= top,
+    )!.id;
   });
   expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await resized(page, 390, 900);
@@ -307,8 +372,10 @@ for (const workspace of [true, false] as const) {
         ),
       ).toBe(true);
     }
-    const left = page.locator("#left-reading > :not(header, footer)");
-    const right = page.locator("#right-reading > :not(header, footer)");
+    const leftSel = "#left-reading > :not(header, footer)";
+    const rightSel = "#right-reading > :not(header, footer)";
+    const left = page.locator(leftSel);
+    const right = page.locator(rightSel);
     const ranges = await page.evaluate(() =>
       Object.fromEntries(
         ["left-reading", "right-reading"].map((id) => {
@@ -320,36 +387,21 @@ for (const workspace of [true, false] as const) {
     expect(Math.min(...Object.values(ranges))).toBeGreaterThan(300);
 
     await page.locator("#left-head").focus();
-    await page.keyboard.press("d");
-    await page.waitForFunction(
-      () =>
-        document.querySelector("#left-reading > :not(header, footer)")!.scrollTop > 0,
-    );
-    await scrollSettled(page, "#left-reading > :not(header, footer)");
+    await stepped(page, "d", leftSel);
     await scrollSettled(page);
     expect(await right.evaluate((el) => el.scrollTop)).toBe(0);
     expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
     const leftPosition = await left.evaluate((el) => el.scrollTop);
 
     await page.locator("#right-head").focus();
-    await page.keyboard.press("d");
-    await page.waitForFunction(
-      () =>
-        document.querySelector("#right-reading > :not(header, footer)")!.scrollTop > 0,
-    );
-    await scrollSettled(page, "#right-reading > :not(header, footer)");
+    await stepped(page, "d", rightSel);
     await scrollSettled(page);
     expect(await left.evaluate((el) => el.scrollTop)).toBe(leftPosition);
     expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
 
     await page.locator("#left-foot").focus();
     await page.keyboard.press(workspace ? "u" : "k");
-    await page.waitForFunction(
-      (prev: number) =>
-        document.querySelector("#left-reading > :not(header, footer)")!.scrollTop <
-        prev,
-      leftPosition,
-    );
+    await scrolledPast(page, leftSel, leftPosition, "<");
     expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
   });
 }
@@ -359,6 +411,7 @@ test("a click on a pane's words makes it the subject of every scroll key", async
   serve,
 }) => {
   const leftBody = "#left-reading > :not(header, footer)";
+  const rightBody = "#right-reading > :not(header, footer)";
   const served = await serve(READING_REGIONS_PAGE);
   await openPage(page, served.url);
   const readTops = () =>
@@ -369,41 +422,22 @@ test("a click on a pane's words makes it the subject of every scroll key", async
     );
 
   await page.locator("#left-start").click();
-  await page.keyboard.press("j");
-  await page.waitForFunction(
-    () =>
-      document.querySelector("#left-reading > :not(header, footer)")!.scrollTop > 0,
-  );
-  await scrollSettled(page, leftBody);
-  const [stepped] = await readTops();
-  await page.keyboard.press("PageDown");
-  await page.waitForFunction(
-    (prev: number) =>
-      document.querySelector("#left-reading > :not(header, footer)")!.scrollTop > prev,
-    stepped!,
-  );
-  await scrollSettled(page, leftBody);
+  await stepped(page, "j", leftBody);
+  await stepped(page, "PageDown", leftBody);
   const [left, rightInit] = await readTops();
   expect(rightInit).toBe(0);
 
   await page.locator("#right-start").click();
-  await page.keyboard.press("d");
-  await page.waitForFunction(
-    () =>
-      document.querySelector("#right-reading > :not(header, footer)")!.scrollTop > 0,
-  );
-  await scrollSettled(page, "#right-reading > :not(header, footer)");
+  await stepped(page, "d", rightBody);
   expect((await readTops())[0]).toBe(left);
 
   await page.locator("#left-head").focus();
   await page.keyboard.press("Escape");
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  await page.keyboard.press("u");
-  await page.waitForFunction(
-    (prev: number) =>
-      document.querySelector("#left-reading > :not(header, footer)")!.scrollTop < prev,
-    left!,
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
   );
+  await page.keyboard.press("u");
+  await scrolledPast(page, leftBody, left!, "<");
   const [, right] = await readTops();
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+g");
@@ -472,10 +506,7 @@ test("a walk from a pane reaches a question in view ahead of its words", async (
   const box = (await page.locator(detail).boundingBox())!;
   await page.mouse.move(box.x + 300, box.y + 200);
   await page.mouse.wheel(0, 20);
-  await page.waitForFunction(
-    (sel: string) => document.querySelector(sel)!.scrollTop > 0,
-    detail,
-  );
+  await scrolledPast(page, detail, 0);
   await scrollSettled(page, detail);
   await expect(page.locator("#first-o")).toBeInViewport();
   await page.keyboard.press("q");
@@ -488,14 +519,6 @@ test("a wheel or a press on words gives a pane the reading keys and the walk", a
 }) => {
   const rail = "#rail > :not(header, footer)";
   const detail = "#detail > :not(header, footer)";
-  const ask = (name: string) =>
-    `<lf-group id="${name}" label="Decide ${name}"><h3 id="${name}-h">Decide ${name}</h3>` +
-    `<lf-options id="${name}-o"><lf-option id="${name}-a">Yes</lf-option>` +
-    `<lf-option id="${name}-b">No</lf-option></lf-options></lf-group>`;
-  const words = Array.from(
-    { length: 7 },
-    (_, n) => `<p style="min-height: 200px">Paragraph ${n} between the decisions.</p>`,
-  ).join("");
   const served = await serve(
     leafPage(
       "a rail beside its detail",
@@ -503,7 +526,7 @@ test("a wheel or a press on words gives a pane the reading keys and the walk", a
         '<lf-pane id="rail" label="Rail"><div><a href="#top">Top</a>' +
         '<p id="rail-words" style="min-height: 6000px">The words of the rail.</p>' +
         '</div></lf-pane><lf-pane id="detail" label="Detail"><div>' +
-        `${ask("first")}${words}${ask("second")}` +
+        `${askGroup("first")}${DECISION_WORDS}${askGroup("second")}` +
         "<div style='height: 1400px'></div></div></lf-pane></div>",
       { head: regionsSideBySide("regions", "1fr 3fr"), layout: "workspace" },
     ),
@@ -514,27 +537,15 @@ test("a wheel or a press on words gives a pane the reading keys and the walk", a
 
   const top = (selector: string) =>
     page.locator(selector).evaluate((el) => el.scrollTop);
-  const stepped = async (key: string, selector: string) => {
-    const before = await top(selector);
-    await page.keyboard.press(key);
-    await page.waitForFunction(
-      ({ sel, prev }: { sel: string; prev: number }) =>
-        document.querySelector(sel)!.scrollTop > prev,
-      { sel: selector, prev: before },
-    );
-    await scrollSettled(page, selector);
-  };
-
   const box = (await page.locator(detail).boundingBox())!;
   await page.mouse.move(box.x + 300, box.y + 300);
   await page.mouse.wheel(0, 900);
-  await page.waitForFunction(
-    (sel: string) => document.querySelector(sel)!.scrollTop > 0,
-    detail,
-  );
+  await scrolledPast(page, detail, 0);
   await scrollSettled(page, detail);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  await stepped("j", detail);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+  await stepped(page, "j", detail);
   expect(await top(rail)).toBe(0);
   const first = (await page.locator("#first").boundingBox())!;
   const detailBox = (await page.locator(detail).boundingBox())!;
@@ -546,7 +557,7 @@ test("a wheel or a press on words gives a pane the reading keys and the walk", a
   await page.locator("#rail-words").click();
   await expect(page.locator(rail)).toBeFocused();
   const at = await top(detail);
-  await stepped("j", rail);
+  await stepped(page, "j", rail);
   expect(await top(detail)).toBe(at);
 });
 
@@ -577,12 +588,7 @@ test("a press on a formula in a pane gives that pane the reading keys", async ({
   const box = (await math.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator(rail)).toBeFocused();
-  await page.keyboard.press("j");
-  await page.waitForFunction(
-    (sel: string) => document.querySelector(sel)!.scrollTop > 0,
-    rail,
-  );
-  await scrollSettled(page, rail);
+  await stepped(page, "j", rail);
   expect(await page.locator(detail).evaluate((el) => el.scrollTop)).toBe(0);
 });
 
@@ -593,14 +599,6 @@ test("the page hands a step it cannot take to its largest pane and takes it back
   const rail = "#rail > :not(header, footer)";
   const short = "#short > :not(header, footer)";
   const long = "#long > :not(header, footer)";
-  const ask = (name: string) =>
-    `<lf-group id="${name}" label="Decide ${name}"><h3 id="${name}-h">Decide ${name}</h3>` +
-    `<lf-options id="${name}-o"><lf-option id="${name}-a">Yes</lf-option>` +
-    `<lf-option id="${name}-b">No</lf-option></lf-options></lf-group>`;
-  const words = Array.from(
-    { length: 7 },
-    (_, n) => `<p style="min-height: 200px">Paragraph ${n} between the decisions.</p>`,
-  ).join("");
   const served = await serve(
     leafPage(
       "a rail, two panes and a footer",
@@ -610,7 +608,7 @@ test("the page hands a step it cannot take to its largest pane and takes it back
         '<lf-pane id="short" label="Short"><div><a href="#long">Long</a>' +
         '<p style="min-height: 1200px">The words of the short pane.</p></div>' +
         '</lf-pane><lf-pane id="long" label="Long"><div>' +
-        `${ask("first")}${words}${ask("second")}` +
+        `${askGroup("first")}${DECISION_WORDS}${askGroup("second")}` +
         "<div style='height: 1400px'></div></div></lf-pane></div>",
       { head: regionsSideBySide("regions", "1fr 2fr 2fr"), layout: "workspace" },
     ).replace("</main>", "</main><footer><p>A site footer.</p></footer>"),
@@ -621,18 +619,6 @@ test("the page hands a step it cannot take to its largest pane and takes it back
 
   const top = (selector: string) =>
     page.locator(selector).evaluate((el) => el.scrollTop);
-  const stepped = async (key: string, selector: string, dir: ">" | "<" = ">") => {
-    const before = await top(selector);
-    await page.keyboard.press(key);
-    await page.waitForFunction(
-      ({ sel, prev, moved }: { sel: string; prev: number; moved: ">" | "<" }) => {
-        const now = document.querySelector(sel)!.scrollTop;
-        return moved === ">" ? now > prev : now < prev;
-      },
-      { sel: selector, prev: before, moved: dir },
-    );
-    await scrollSettled(page, selector);
-  };
   const still = async () => {
     expect([await top(rail), await top(short)]).toEqual([0, 0]);
   };
@@ -641,7 +627,7 @@ test("the page hands a step it cannot take to its largest pane and takes it back
   const longBox = (await page.locator(long).boundingBox())!;
   expect(Math.abs(shortBox.width - longBox.width)).toBeLessThanOrEqual(1);
   expect(await top("html")).toBe(0);
-  await stepped("d", "html");
+  await stepped(page, "d", "html");
   const atEnd = await top("html");
   expect(
     await page.evaluate((end: number) => {
@@ -651,18 +637,18 @@ test("the page hands a step it cannot take to its largest pane and takes it back
   ).toBe(true);
   expect(await top(long)).toBe(0);
 
-  await stepped("d", long);
+  await stepped(page, "d", long);
   await still();
   const read = await top(long);
-  await stepped("u", "html", "<");
+  await stepped(page, "u", "html", "<");
   expect(await top("html")).toBe(0);
   expect(await top(long)).toBe(read);
-  await stepped("u", long, "<");
+  await stepped(page, "u", long, "<");
   await still();
 
-  await stepped("d", "html");
-  await stepped("d", long);
-  await stepped("d", long);
+  await stepped(page, "d", "html");
+  await stepped(page, "d", long);
+  await stepped(page, "d", long);
   await still();
   const first = (await page.locator("#first").boundingBox())!;
   expect(first.y + first.height).toBeLessThanOrEqual(
@@ -693,13 +679,7 @@ test("of two panes the same size on screen the one with more to scroll takes the
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await paneScrollBehavior(page.locator("#long"), "bounded");
-  await page.keyboard.press("j");
-  const long = "#long > :not(header, footer)";
-  await page.waitForFunction(
-    (sel: string) => document.querySelector(sel)!.scrollTop > 0,
-    long,
-  );
-  await scrollSettled(page, long);
+  await stepped(page, "j", "#long > :not(header, footer)");
   expect(
     await page.evaluate(() =>
       [
@@ -777,17 +757,12 @@ for (const shape of [
 
     await page.keyboard.press("k");
     if (workspace) {
-      await page.waitForFunction(
-        (limit: number) => document.getElementById("log")!.scrollTop < limit - 2,
-        end,
-      );
+      await scrolledPast(page, "#log", end - 2, "<");
       await scrollSettled(page, "#log");
       expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
       return;
     }
-    await page.keyboard.press("j");
-    await page.waitForFunction(() => document.scrollingElement!.scrollTop > 0);
-    await scrollSettled(page);
+    await stepped(page, "j", "html");
     await scrollSettled(page, "#log");
     expect(
       Math.abs((await log.evaluate((el) => el.scrollTop)) - end),
@@ -804,7 +779,9 @@ test("a closed threads panel hands the page back where the user was reading", as
     (_, n) =>
       `<p id="p${n}" style="min-height: 12rem">Paragraph ${n} has <a href="#p${n}">a link</a>.</p>`,
   ).join("");
-  const served = await serve(leafPage("A long page", `<h1>A long page</h1>${paragraphs}`));
+  const served = await serve(
+    leafPage("A long page", `<h1>A long page</h1>${paragraphs}`),
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await page.locator("#p8").evaluate((p) => p.scrollIntoView({ block: "start" }));
@@ -830,10 +807,7 @@ test("a closed threads panel hands the page back where the user was reading", as
   await panelSettled(page, false);
   const top = await page.evaluate(() => document.scrollingElement!.scrollTop);
   await page.keyboard.press("d");
-  await page.waitForFunction(
-    (prev: number) => document.scrollingElement!.scrollTop > prev,
-    top,
-  );
+  await scrolledPast(page, "html", top);
 });
 
 test("a let-go never lands in a closed fold", async ({ page, serve }) => {
@@ -861,7 +835,9 @@ test("a let-go never lands in a closed fold", async ({ page, serve }) => {
   await expect(page.locator(panelView("threads"))).toBeFocused();
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
 });
 
 test("a pane body's ring is drawn whole against the workspace edges", async ({
@@ -914,7 +890,9 @@ test("a restored place holds for the return until someone else moves the box", a
         await page.evaluate(() => {
           document
             .querySelector("#right-reading > div")!
-            .append(Object.assign(document.createElement("p"), { textContent: "More." }));
+            .append(
+              Object.assign(document.createElement("p"), { textContent: "More." }),
+            );
         });
         await rendered(page);
         expect(
@@ -1003,37 +981,26 @@ test("a passage read in a flowing pane returns after the panes scroll alone", as
   await page.mouse.move(box.x + 40, Math.min(box.y + 120, 700));
   const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
   await page.mouse.wheel(0, 300);
-  await page.waitForFunction(
-    (prev: number) => document.scrollingElement!.scrollTop > prev,
-    before,
-  );
+  await scrolledPast(page, "html", before);
   await scrollSettled(page);
   await rendered(page);
-  const below = await page.evaluate(() => {
+  await page.evaluate(() => {
     const band =
       Number.parseFloat(
         getComputedStyle(document.scrollingElement!).scrollPaddingTop,
       ) || 0;
-    const block = [...document.querySelectorAll<HTMLElement>("#merge-steps-pane p")].find(
-      (p) => p.getBoundingClientRect().top >= band,
-    )!;
+    const block = [
+      ...document.querySelectorAll<HTMLElement>("#merge-steps-pane p"),
+    ].find((p) => p.getBoundingClientRect().top >= band)!;
     block.dataset["readStep"] = "";
-    (window as PaneWindow).__read = block;
-    return block.getBoundingClientRect().top - band;
   });
+  const below = await readStepBelow(page);
   await expect(page.locator("[data-read-step]")).toBeInViewport();
   for (const width of [1200, 390] as const) {
     await resized(page, width, 800);
     await rendered(page);
   }
-  const measured = await page.evaluate(() => {
-    const band =
-      Number.parseFloat(
-        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-      ) || 0;
-    return (window as PaneWindow).__read!.getBoundingClientRect().top - band;
-  });
-  expect(Math.abs(measured - below)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await readStepBelow(page)) - below)).toBeLessThanOrEqual(2);
 });
 
 for (const overscroll of ["auto", "contain"] as const) {
@@ -1067,13 +1034,13 @@ for (const overscroll of ["auto", "contain"] as const) {
     await log.scrollIntoViewIfNeeded();
     await page.mouse.move(600, 400);
     await page.mouse.wheel(0, 900);
-    await page.waitForFunction(() => document.scrollingElement!.scrollTop > 0);
+    await scrolledPast(page, "html", 0);
     await scrollSettled(page);
     await rendered(page);
     const box = (await log.boundingBox())!;
     await page.mouse.move(box.x + 30, box.y + 60);
     await page.mouse.wheel(0, 600);
-    await page.waitForFunction(() => document.getElementById("log")!.scrollTop > 0);
+    await scrolledPast(page, "#log", 0);
     await scrollSettled(page);
     await rendered(page);
     if (overscroll === "contain") {
@@ -1092,20 +1059,15 @@ for (const overscroll of ["auto", "contain"] as const) {
     }
     const read = await page.evaluate(() => {
       const rect = document.getElementById("log")!.getBoundingClientRect();
-      const line = [...document.querySelectorAll("#log p")].find(
+      return [...document.querySelectorAll("#log p")].find(
         (p) => p.getBoundingClientRect().top >= rect.top,
-      )!;
-      (window as PaneWindow).__read = line;
-      return line.id;
+      )!.id;
     });
     const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
     await page.evaluate(() => {
       document.getElementById("room")!.style.height = "0px";
     });
-    await page.waitForFunction(
-      (prev: number) => document.scrollingElement!.scrollTop < prev,
-      before,
-    );
+    await scrolledPast(page, "html", before, "<");
     await scrollSettled(page);
     await rendered(page);
     await resized(page, 390, 800);
@@ -1182,12 +1144,13 @@ test("a tall local comment survives its pane's scroll behavior and return", asyn
   const siblingBefore = await readSibling();
   const draft = Array.from(
     { length: 20 },
-    (_, i) =>
-      `Line ${i + 1}: keep this unsent pane comment available through reflow.`,
+    (_, i) => `Line ${i + 1}: keep this unsent pane comment available through reflow.`,
   ).join("\n");
   await writeField(field, draft);
   await expect(field).toHaveJSProperty("value", draft);
-  await expect(page.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Comment", exact: true }),
+  ).toBeVisible();
   expect(await readSibling()).toEqual(siblingBefore);
   await rendered(page);
   expect(
@@ -1201,7 +1164,9 @@ test("a tall local comment survives its pane's scroll behavior and return", asyn
   await paneScrollBehavior(page.locator("#left-reading"), "flow");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", draft);
-  await expect(page.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Comment", exact: true }),
+  ).toBeVisible();
 
   await resized(page, 1200, 900);
   await paneScrollBehavior(page.locator("#left-reading"), "bounded");
@@ -1229,15 +1194,12 @@ test("a key pressed with nothing focused keeps the place read in a pane", async 
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   await paneScrollBehavior(page.locator("#left-reading"), "bounded");
-  const body = page.locator("#left-reading > :not(header, footer)");
-  const box = (await body.boundingBox())!;
+  const leftSel = "#left-reading > :not(header, footer)";
+  const box = (await page.locator(leftSel).boundingBox())!;
   await page.mouse.move(box.x + 50, box.y + 50);
   await page.mouse.wheel(0, 240);
-  await page.waitForFunction(
-    () =>
-      document.querySelector("#left-reading > :not(header, footer)")!.scrollTop > 0,
-  );
-  await scrollSettled(page, "#left-reading > :not(header, footer)");
+  await scrolledPast(page, leftSel, 0);
+  await scrollSettled(page, leftSel);
   const landmark = page.locator("#left-landmark");
   const read = (await landmark.boundingBox())!.y;
 
@@ -1245,9 +1207,9 @@ test("a key pressed with nothing focused keeps the place read in a pane", async 
   await resized(page, 520, 900);
   await paneScrollBehavior(page.locator("#left-reading"), "flow");
   await rendered(page);
-  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(
-    0,
-  );
+  expect(
+    await page.evaluate(() => document.scrollingElement!.scrollTop),
+  ).toBeGreaterThan(0);
   expect(Math.abs((await landmark.boundingBox())!.y - read)).toBeLessThanOrEqual(3);
 });
 
@@ -1274,16 +1236,7 @@ test("a wheel reading without focus becomes the bounded pane subject", async ({
   const goal = await page.evaluate(
     () => -document.querySelector("#right-start")!.getBoundingClientRect().height - 10,
   );
-  await page.mouse.wheel(0, (await start.boundingBox())!.y - goal);
-  await page.waitForFunction(
-    (targetGoal: number) =>
-      Math.abs(
-        document.querySelector("#right-start")!.getBoundingClientRect().top -
-          targetGoal,
-      ) < 2,
-    goal,
-  );
-  await scrollSettled(page);
+  await wheelTo(page, start, goal);
   const hidden = await page.evaluate(
     () => document.querySelector("#right-start")!.getBoundingClientRect().bottom,
   );
@@ -1318,10 +1271,10 @@ test("a pane comment stays in its reading region", async ({ page, serve }) => {
     '<footer><button id="left-foot">',
     '<footer style="min-height: 220px"><button id="left-foot">',
   );
+  const root = "pane-comment";
   const served = await serve(source, {
-    events: [anchoredComment("left-start", "enough words to preserve")],
+    events: [anchoredComment("left-start", "enough words to preserve", root)],
   });
-  const root = await onlyThread(served);
   served.appendEvent({
     kind: "reply",
     author: "agent",
@@ -1424,7 +1377,8 @@ for (const [install, gesture] of [
     const served = await serve(source);
     await openPage(page, served.baseUrl);
     await page.locator("#reading-draft").fill("kept draft");
-    const left = page.locator("#left-reading > :not(header, footer)");
+    const leftSel = "#left-reading > :not(header, footer)";
+    const left = page.locator(leftSel);
     await left.evaluate((el) => {
       el.scrollTop = 300;
     });
@@ -1463,18 +1417,10 @@ for (const [install, gesture] of [
       if (gesture === "wheel") {
         await left.hover();
         await page.mouse.wheel(0, 220);
-        await page.waitForFunction(
-          () =>
-            document.querySelector("#left-reading > :not(header, footer)")!.scrollTop >
-            150,
-        );
+        await scrolledPast(page, leftSel, 150);
         if (install === "patch") {
-          await page.waitForFunction(
-            () =>
-              document.querySelector("#left-reading > :not(header, footer)")!.scrollTop >
-              300,
-          );
-          await scrollSettled(page, "#left-reading > :not(header, footer)");
+          await scrolledPast(page, leftSel, 300);
+          await scrollSettled(page, leftSel);
         }
       } else if (gesture === "focus") {
         await page.locator("#right-head").click();
@@ -1565,9 +1511,7 @@ test("revision carries apparatus when an arriving element takes focus", async ({
   await expect(page.locator("#reading-draft")).toHaveValue("kept draft");
   await expect(page.locator("#reading-flag")).toBeChecked();
   await expect(page.locator("#reading-detail")).toHaveAttribute("open", "");
-  expect(
-    await page.locator("#reading-inner").evaluate((el) => el.scrollTop),
-  ).toBe(220);
+  expect(await page.locator("#reading-inner").evaluate((el) => el.scrollTop)).toBe(220);
 });
 
 for (const named of [false, true] as const) {
@@ -1688,6 +1632,7 @@ test("review queue links are its only navigator and keep both readings", async (
   serve,
 }) => {
   const served = await serve(REVIEW_QUEUE_HTML);
+  await seedActionLog(served, "review-queue.jsonl");
   await openPage(page, served.url);
   await resized(page, 1100, 640);
   await paneScrollBehavior(page.locator("#review-detail"), "bounded");
@@ -1722,14 +1667,18 @@ for (const named of [true, false] as const) {
     page,
     serve,
   }) => {
+    const thread = "log-comment";
     const served = await serve(boundedLogPage(named), {
       events: [
-        anchoredComment("deploy", "the deploy copied shard 3 to the new key format"),
+        anchoredComment(
+          "deploy",
+          "the deploy copied shard 3 to the new key format",
+          thread,
+        ),
       ],
     });
     await openPage(page, served.url);
     await resized(page, 1400, 900);
-    const thread = await onlyThread(served);
     const log = page.locator(".log");
     const isPlaced = () =>
       page.evaluate(() => {
@@ -1751,17 +1700,9 @@ for (const named of [true, false] as const) {
         );
       });
 
-    await log.evaluate((el) => {
-      const at = el.getBoundingClientRect();
-      document.scrollingElement!.scrollBy({
-        top: at.top + at.height / 2 - innerHeight / 2,
-        behavior: "instant",
-      });
-    });
-    await scrollSettled(page);
+    const before = await centreLog(page, log);
     expect(await isPlaced()).toBe(false);
-    const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
-    await travelToPassage(page, thread);
+    await goToPassage(page, thread);
     await scrollSettled(page, ".log");
     await scrollSettled(page);
     expect(await isPlaced()).toBe(true);
@@ -1774,7 +1715,7 @@ for (const named of [true, false] as const) {
     await page.evaluate(() => document.scrollingElement!.scrollTo(0, 0));
     await scrollSettled(page);
     expect(await isPlaced()).toBe(false);
-    await travelToPassage(page, thread);
+    await goToPassage(page, thread);
     await scrollSettled(page, ".log");
     await scrollSettled(page);
     expect(await isPlaced()).toBe(true);
@@ -1821,7 +1762,8 @@ test("reading keys page the bounded log the user stands in", async ({
 }) => {
   const entries = Array.from(
     { length: 60 },
-    (_, n) => `<p>Entry ${n}: <a href="#t">shard ${n}</a> copied to the new key format.</p>`,
+    (_, n) =>
+      `<p>Entry ${n}: <a href="#t">shard ${n}</a> copied to the new key format.</p>`,
   ).join("");
   const served = await serve(
     leafPage(
@@ -1833,26 +1775,12 @@ test("reading keys page the bounded log the user stands in", async ({
   await openPage(page, served.url);
   await resized(page, 1280, 900);
   const log = page.locator("#log");
-  await log.evaluate((el) => {
-    const at = el.getBoundingClientRect();
-    document.scrollingElement!.scrollBy({
-      top: at.top + at.height / 2 - innerHeight / 2,
-      behavior: "instant",
-    });
-  });
-  await scrollSettled(page);
-  const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
+  const before = await centreLog(page, log);
   await log.locator("a").first().focus();
   await page.keyboard.press("d");
-  await page.waitForFunction(() => document.getElementById("log")!.scrollTop > 100);
+  await scrolledPast(page, "#log", 100);
   await scrollSettled(page, "#log");
-  const paged = await log.evaluate((el) => el.scrollTop);
-  await page.keyboard.press("u");
-  await page.waitForFunction(
-    (prev: number) => document.getElementById("log")!.scrollTop < prev,
-    paged,
-  );
-  await scrollSettled(page, "#log");
+  await stepped(page, "u", "#log", "<");
   const after = await page.evaluate(() => document.scrollingElement!.scrollTop);
   expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
 });
@@ -1881,16 +1809,7 @@ test("the question walk lands a question in a bounded log at the log top", async
   );
   await openPage(page, served.url);
   await resized(page, 1280, 900);
-  const log = page.locator("#log");
-  await log.evaluate((el) => {
-    const at = el.getBoundingClientRect();
-    document.scrollingElement!.scrollBy({
-      top: at.top + at.height / 2 - innerHeight / 2,
-      behavior: "instant",
-    });
-  });
-  await scrollSettled(page);
-  const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
+  const before = await centreLog(page, page.locator("#log"));
   await focusInPage.call("releaseFocus", page);
   await page.keyboard.press("q");
   await expect(page.locator("#q")).toBeFocused();
@@ -1914,6 +1833,7 @@ test("current and proposed results share one review and flow in order", async ({
   serve,
 }) => {
   const served = await serve(COMPARISON_HTML);
+  await seedActionLog(served, "current-proposed-comparison.jsonl");
   await openPage(page, served.url);
   const current = page.locator("#comparison-current");
   const proposed = page.locator("#comparison-proposed");
@@ -1922,24 +1842,18 @@ test("current and proposed results share one review and flow in order", async ({
   await paneScrollBehavior(current, "bounded");
   await expect(current).toBeVisible();
   await expect(proposed).toBeVisible();
-  let boxes = [
-    await current.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect),
-    await proposed.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect),
-  ] as const;
-  expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].x + 1);
+  let curBox = (await current.boundingBox())!;
+  let propBox = (await proposed.boundingBox())!;
+  expect(curBox.x + curBox.width).toBeLessThanOrEqual(propBox.x + 1);
   expect(await page.locator("lf-options").count()).toBe(1);
 
   await resized(page, 420, 900);
   await paneScrollBehavior(current, "flow");
-  boxes = [
-    await current.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect),
-    await proposed.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect),
-  ] as const;
-  const decision = await page
-    .locator("#comparison-policy-decision")
-    .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
-  expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].y + 1);
-  expect(boxes[1].bottom).toBeLessThanOrEqual(decision.y + 1);
+  curBox = (await current.boundingBox())!;
+  propBox = (await proposed.boundingBox())!;
+  const decision = (await page.locator("#comparison-policy-decision").boundingBox())!;
+  expect(curBox.y + curBox.height).toBeLessThanOrEqual(propBox.y + 1);
+  expect(propBox.y + propBox.height).toBeLessThanOrEqual(decision.y + 1);
 });
 
 test("a nested pane footer travels in the outer region that contains it", async ({
@@ -1989,7 +1903,10 @@ test("a choice inside a proposal survives its undo", async ({
   await roundTrip(page);
   await suggestionControl(page, "nested-change", "accept").click();
   await roundTrip(page);
-  await expect(page.locator("#nested-change")).toHaveAttribute("data-lf-state", "accept");
+  await expect(page.locator("#nested-change")).toHaveAttribute(
+    "data-lf-state",
+    "accept",
+  );
   await expect(old).toBeHidden();
 
   await suggestionControl(page, "nested-change", "undo").click();

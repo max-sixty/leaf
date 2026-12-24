@@ -4,23 +4,14 @@ import type { Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
-import { rendered } from "../../harness/waits.ts";
+import { rendered, scrollSettled } from "../../harness/waits.ts";
 
 export const PANEL = ".lf-floating-panel";
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
-
-export function regionsSideBySide(
-  regions: string,
-  columns: string = "1fr 1fr",
-): string {
-  return `<style>
-#${regions} { display: grid; grid-template-columns: ${columns}; }
-@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
-</style>`;
-}
 
 export const READING_REGIONS_PAGE = leafPage(
   "reading region navigation",
@@ -51,17 +42,6 @@ export const READING_REGIONS_PAGE = leafPage(
   </div>
 `,
   { head: regionsSideBySide("reading-split"), layout: "workspace" },
-);
-
-export const NOTED_PAGE = leafPage(
-  "noted",
-  `<h1 id="t">Noted</h1>
-<p id="p1">The first passage under discussion, with words
-enough for two separate remarks to land in it.</p>
-<p id="p2">A short second passage.</p>
-<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
-aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>`,
 );
 
 export const INLINE_PAGE = leafPage(
@@ -98,8 +78,12 @@ export function userComment(
   };
 }
 
-export function anchoredComment(element: string, quote: string) {
-  return userComment("About this bit.", { element, quote });
+export function anchoredComment(element: string, quote: string, id?: string) {
+  return userComment(
+    "About this bit.",
+    { element, quote },
+    id === undefined ? undefined : { id },
+  );
 }
 
 export function walkPosition(page: Page): Promise<string | null> {
@@ -111,23 +95,6 @@ export async function expectWalkPosition(
   text: string | null,
 ): Promise<void> {
   await walkWords.waitFor("positionIs", page, [text], { polling: PROBE_POLL_MS });
-}
-
-export async function paneScrollBehavior(
-  pane: Locator,
-  behavior: "bounded" | "flow",
-): Promise<void> {
-  await expect
-    .poll(() =>
-      pane.evaluate((node) => {
-        const body = [...node.children].find((c) => !c.matches("header, footer"));
-        if (!body) return null;
-        return /auto|scroll/.test(getComputedStyle(body).overflowY)
-          ? "bounded"
-          : "flow";
-      }),
-    )
-    .toBe(behavior);
 }
 
 /** Assert each badge shows its expected `data-lf-key-face` (or none when `""`). */
@@ -160,50 +127,24 @@ export async function pageAtRest(page: Page): Promise<void> {
   await rendered(page);
 }
 
-export interface MarkBox {
-  readonly style: string;
-  readonly width: number;
-  readonly offset: number;
-  readonly color: string;
-  readonly brackets: boolean;
-  readonly box: {
-    readonly left: number;
-    readonly top: number;
-    readonly right: number;
-    readonly bottom: number;
-  };
-  readonly ring: {
-    readonly left: number;
-    readonly top: number;
-    readonly right: number;
-    readonly bottom: number;
-  };
-}
-
-/** Read computed outline mark geometry and outer ring rect off a box (`element-marks.css`). */
-export function readMarkBox(locator: Locator): Promise<MarkBox | null> {
-  return locator.evaluate((box) => {
-    const s = getComputedStyle(box);
-    if (s.outlineStyle === "none") return null;
-    const width = Number.parseFloat(s.outlineWidth) || 0;
-    const offset = Number.parseFloat(s.outlineOffset) || 0;
-    const r = box.getBoundingClientRect();
-    const grow = offset + width;
-    return {
-      style: s.outlineStyle,
-      width,
-      offset,
-      color: s.outlineColor,
-      brackets: s.clipPath !== "none",
-      box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-      ring: {
-        left: r.left - grow,
-        top: r.top - grow,
-        right: r.right + grow,
-        bottom: r.bottom + grow,
-      },
-    };
-  });
+/** Wheel the document until `target`'s top edge lands within 2px of `goal` and settles. */
+export async function wheelTo(
+  page: Page,
+  target: Locator,
+  goal: number,
+): Promise<void> {
+  await page.mouse.wheel(0, (await target.boundingBox())!.y - goal);
+  const handle = await target.elementHandle();
+  try {
+    await page.waitForFunction(
+      ([el, y]: readonly [Element, number]) =>
+        Math.abs(el.getBoundingClientRect().top - y) < 2,
+      [handle!, goal] as const,
+    );
+  } finally {
+    await handle?.dispose();
+  }
+  await scrollSettled(page);
 }
 
 function pngChunk(tag: string, data: Uint8Array): Buffer {

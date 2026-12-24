@@ -7,7 +7,7 @@ import type * as NavigationCommandReference from "../../../in_page/navigation_co
 import { openPanelThread, openThreads, PANEL_THREAD } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
@@ -23,7 +23,7 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { NOTED_PAGE, userComment } from "./helpers.ts";
+import { userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -57,19 +57,6 @@ interface ReferenceWindow extends Window {
   pushed?: boolean;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function commandReferenceRows(page: Page, heading: string): Promise<Locator> {
-  const headingId = await page
-    .locator(".lf-command-reference h3")
-    .filter({ hasText: new RegExp(`^${escapeRegExp(heading)}$`) })
-    .getAttribute("id");
-  expect(headingId).toBeTruthy();
-  return page.locator(`[role=group][aria-labelledby="${headingId}"]`);
-}
-
 async function nestScopes(page: Page): Promise<void> {
   await page.evaluate(() => {
     const outer = document.createElement("div");
@@ -83,21 +70,6 @@ async function nestScopes(page: Page): Promise<void> {
   });
   await navigationCommandReference.call("giveOuterBox", page.locator("#outer"));
   await navigationCommandReference.call("giveInnerControl", page.locator("#inner"));
-}
-
-function listedCommands(page: Page): Promise<[string, string][]> {
-  return page.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        ".lf-command-reference [role=option][data-lf-command]",
-      ),
-    ]
-      .filter((row) => !row.closest("[hidden]"))
-      .map((row) => [
-        row.dataset["lfCommand"]!,
-        [...row.querySelectorAll("kbd")].map((key) => key.textContent ?? "").join(" "),
-      ]),
-  );
 }
 
 async function recordingControl(page: Page): Promise<void> {
@@ -146,7 +118,11 @@ test("first keyboard opening wires close, tab stops, and disabled browser option
 
   await test.step("only controls and overflowing boxes take a tab stop", async () => {
     const stops = await page.evaluate(() =>
-      [...document.querySelector(".lf-command-reference")!.querySelectorAll<HTMLElement>("*")]
+      [
+        ...document
+          .querySelector(".lf-command-reference")!
+          .querySelectorAll<HTMLElement>("*"),
+      ]
         .filter((e) => e.tabIndex >= 0)
         .map((e) => ({
           tag: e.tagName,
@@ -282,81 +258,28 @@ test("the reference enters named go-to destinations and versions from the leaf",
   const served = await serveQuestions(serve, { comments: 2 });
   await openPage(page, served.url);
 
-  const destinations = [
-    ["navigation.panel.user", "Q", panelView("work-list")],
-    ["navigation.page-map", "P", ".lf-page-map-dialog"],
-    ["version.open", "V", panelView("versions")],
-  ] as const;
-
-  for (const [command, suffix, surface] of destinations) {
-    await test.step(`go-to destination ${command}`, async () => {
-      const destination = page.locator(surface);
-      if (suffix === "Q") {
-        const firstTab = await panelTab(page, "Questions");
-        await expect(firstTab).toBeVisible();
-        await firstTab.click();
-        await expect(destination).toBeVisible();
-        await page.keyboard.press("g");
-        await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
-        await expect(destination).toBeHidden();
-        const tab = await panelTab(page, "Questions");
-        await expect(tab).toBeVisible();
-        await tab.press("Enter");
-        await expect(destination).toBeVisible();
-        await expect(tab).toBeFocused();
-        await page.keyboard.press("g");
-        await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
-        await expect(destination).toBeHidden();
-      }
-      await page.keyboard.press("g");
-      await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
-      await expect(destination).toBeVisible();
-      await page.waitForFunction(
-        (selector: string) =>
-          document.querySelector(selector)?.contains(document.activeElement) ?? false,
-        surface,
-      );
-      if (suffix === "Q") {
-        await page.keyboard.press("g");
-        await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
-      } else {
-        await page.keyboard.press("Escape");
-      }
-      await expect(destination).toBeHidden();
-      if (suffix === "V") {
-        await expect(page.locator(".lf-fp-search")).toBeFocused();
-        await page.keyboard.press("Escape");
-      }
-
-      await page.keyboard.press("?");
-      const reference = page.locator(".lf-command-reference");
-      await expect(reference).toBeVisible();
-      await page.getByRole("combobox", { name: "Search commands" }).fill(command);
-      const row = reference.locator(`[role=option][data-lf-command="${command}"]`);
-      await expect(row.locator(".lf-binding-sequence > kbd")).toHaveText(["g", suffix]);
-      await row.click();
-      await expect(reference).toBeHidden();
-      await expect(destination).toBeVisible();
-      await page.waitForFunction(
-        (selector: string) =>
-          document.querySelector(selector)?.contains(document.activeElement) ?? false,
-        surface,
-      );
-
-      // Clean up open surface before the next destination step.
-      if (suffix === "Q") {
-        await page.keyboard.press("g");
-        await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
-      } else {
-        await page.keyboard.press("Escape");
-        if (suffix === "V") {
-          await expect(page.locator(".lf-fp-search")).toBeFocused();
-          await page.keyboard.press("Escape");
-        }
-      }
-      await expect(destination).toBeHidden();
-    });
-  }
+  const goTo = async (suffix: "Q" | "P" | "V") => {
+    await page.keyboard.press("g");
+    await page.keyboard.press(`Shift+${suffix.toLowerCase()}`);
+  };
+  const expectFocusInside = (surface: string) =>
+    page.waitForFunction(
+      (selector: string) =>
+        document.querySelector(selector)?.contains(document.activeElement) ?? false,
+      surface,
+    );
+  const closeSurface = async (suffix: "Q" | "P" | "V", destination: Locator) => {
+    if (suffix === "Q") {
+      await goTo("Q");
+    } else {
+      await page.keyboard.press("Escape");
+    }
+    await expect(destination).toBeHidden();
+    if (suffix === "V") {
+      await expect(page.locator(".lf-fp-search")).toBeFocused();
+      await page.keyboard.press("Escape");
+    }
+  };
 
   await test.step("versions press enters the menu from the leaf", async () => {
     const leaf = page.locator(".lf-fp-leaf");
@@ -370,7 +293,48 @@ test("the reference enters named go-to destinations and versions from the leaf",
     const versions = page.locator(panelView("versions"));
     await expect(versions).toBeVisible();
     await expect(versions).toBeFocused();
+    await closeSurface("V", versions);
   });
+
+  const destinations = [
+    ["navigation.panel.user", "Q", panelView("work-list")],
+    ["navigation.page-map", "P", ".lf-page-map-dialog"],
+    ["version.open", "V", panelView("versions")],
+  ] as const;
+
+  for (const [command, suffix, surface] of destinations) {
+    await test.step(`go-to destination ${command}`, async () => {
+      const destination = page.locator(surface);
+      if (suffix === "Q") {
+        await (await panelTab(page, "Questions")).click();
+        await expect(destination).toBeVisible();
+        await goTo("Q");
+        await expect(destination).toBeHidden();
+        const tab = await panelTab(page, "Questions");
+        await tab.press("Enter");
+        await expect(destination).toBeVisible();
+        await expect(tab).toBeFocused();
+        await goTo("Q");
+        await expect(destination).toBeHidden();
+      }
+      await goTo(suffix);
+      await expect(destination).toBeVisible();
+      await expectFocusInside(surface);
+      await closeSurface(suffix, destination);
+
+      await page.keyboard.press("?");
+      const reference = page.locator(".lf-command-reference");
+      await expect(reference).toBeVisible();
+      await page.getByRole("combobox", { name: "Search commands" }).fill(command);
+      const row = reference.locator(`[role=option][data-lf-command="${command}"]`);
+      await expect(row.locator(".lf-binding-sequence > kbd")).toHaveText(["g", suffix]);
+      await row.click();
+      await expect(reference).toBeHidden();
+      await expect(destination).toBeVisible();
+      await expectFocusInside(surface);
+      await closeSurface(suffix, destination);
+    });
+  }
 });
 
 test("the reference keeps its top and search still when filtering", async ({
@@ -537,13 +501,8 @@ test("opening the reference inside a scope promotes it above on this page", asyn
   await page.keyboard.press("?");
   const reference = page.locator(".lf-command-reference");
   await expect(reference).toBeVisible();
-  const readHeadings = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll(".lf-command-reference h3")].map(
-        (h) => h.textContent,
-      ),
-    );
-  const headings = await readHeadings();
+  const headingsLocator = reference.locator("h3");
+  const headings = await headingsLocator.allTextContents();
   expect(headings.slice(0, 3)).toEqual([
     "In the options",
     "On a section heading",
@@ -557,13 +516,13 @@ test("opening the reference inside a scope promotes it above on this page", asyn
 
   const quick = reference.getByRole("checkbox", { name: "Quick keyboard shortcuts" });
   await quick.uncheck();
-  expect(await readHeadings()).toEqual(headings);
+  expect(await headingsLocator.allTextContents()).toEqual(headings);
   await expect(choose.locator("kbd")).toHaveCount(0);
   await expect(
     reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
   ).toHaveText(/^(⌥|Alt) click$/);
   await quick.check();
-  expect(await readHeadings()).toEqual(headings);
+  expect(await headingsLocator.allTextContents()).toEqual(headings);
   await expect(choose.locator("kbd")).toHaveText("2");
   await page.keyboard.press("Escape");
 
@@ -575,7 +534,7 @@ test("opening the reference inside a scope promotes it above on this page", asyn
   await page.keyboard.press("t");
   await page.keyboard.press("?");
   await expect(reference).toBeVisible();
-  const threadHeadings = await readHeadings();
+  const threadHeadings = await headingsLocator.allTextContents();
   expect(threadHeadings[0]).toBe("In a thread");
   expect(threadHeadings.indexOf("In a thread")).toBeLessThan(
     threadHeadings.indexOf("On this page"),
@@ -585,19 +544,13 @@ test("opening the reference inside a scope promotes it above on this page", asyn
 test("the reference reads the same way twice", async ({ browser, page, serve }) => {
   const served = await serve(CONTROL_LABEL_PAGE);
   const second = await browser.newPage();
-  const seen: (string | null)[][] = [];
+  const seen: string[][] = [];
   for (const current of [page, second]) {
     await openPage(current, served.url);
     await current.getByRole("tab", { name: "Winter feeders" }).focus();
     await current.keyboard.press("?");
     await expect(current.locator(".lf-command-reference")).toBeVisible();
-    seen.push(
-      await current.evaluate(() =>
-        [...document.querySelectorAll(".lf-command-reference h3")].map(
-          (h) => h.textContent,
-        ),
-      ),
-    );
+    seen.push(await current.locator(".lf-command-reference h3").allTextContents());
   }
   expect(seen[0]).toEqual(seen[1]);
   expect(seen[0]![0]).toBe("On a tab");
@@ -675,7 +628,9 @@ test("the reference keeps its count line whole above the results", async ({
   const buttons = page.locator(".lf-command-reference-command");
   const count = await buttons.count();
   expect(count).toBeGreaterThan(10);
-  const lastCommand = await buttons.last().evaluate((b) => (b as HTMLElement).dataset["lfCommand"]);
+  const lastCommand = await buttons
+    .last()
+    .evaluate((b) => (b as HTMLElement).dataset["lfCommand"]);
   const before = await page.evaluate(() => scrollY);
   await search.press("ArrowUp");
   await rendered(page);
@@ -820,9 +775,9 @@ test("the reference lists only what works where it opened", async ({ page, serve
   await expect(reference).toBeVisible();
   await expect(headings.first()).toHaveText("In a thread");
   await expect(
-    (await commandReferenceRows(page, "In a thread")).getByText("Resolve", {
-      exact: true,
-    }),
+    reference
+      .getByRole("group", { name: "In a thread", exact: true })
+      .getByText("Resolve", { exact: true }),
   ).toHaveCount(1);
   await sending(page, "the resolve", () => resolve.click());
   await expect(reference).toBeHidden();
@@ -837,6 +792,7 @@ test("nested scopes list each key where it lands and open from both menu routes"
   const served = await serve(NOTED_PAGE);
   await openPage(page, served.url);
   await nestScopes(page);
+  const reference = page.locator(".lf-command-reference");
 
   await test.step("each key is listed where its press lands", async () => {
     for (const key of ["x", "y", "z", "F8"]) {
@@ -850,17 +806,20 @@ test("nested scopes list each key where it lands and open from both menu routes"
     ]);
 
     await page.keyboard.press("?");
-    await expect(page.locator(".lf-command-reference")).toBeVisible();
-    const listed = Object.fromEntries(await listedCommands(page));
-    expect(listed["test.inner"]).toBe("x z");
-    expect(listed["test.outer"]).toBe("y");
-    expect(listed["test.shared"]).toBe("F8");
-    expect("test.outer.note" in listed).toBe(false);
-    const headings = await page.evaluate(() =>
-      [...document.querySelectorAll(".lf-command-reference h3:not([hidden])")].map(
-        (h) => h.textContent,
-      ),
-    );
+    await expect(reference).toBeVisible();
+    await expect(
+      reference.locator('[role=option][data-lf-command="test.inner"] kbd'),
+    ).toHaveText(["x", "z"]);
+    await expect(
+      reference.locator('[role=option][data-lf-command="test.outer"] kbd'),
+    ).toHaveText(["y"]);
+    await expect(
+      reference.locator('[role=option][data-lf-command="test.shared"] kbd'),
+    ).toHaveText(["F8"]);
+    await expect(
+      reference.locator('[role=option][data-lf-command="test.outer.note"]:visible'),
+    ).toHaveCount(0);
+    const headings = await reference.locator("h3:not([hidden])").allTextContents();
     expect(headings[0]).toBe("In the outer box");
     await page.getByRole("option", { name: /^Run shared\b/ }).click();
     expect(await navigationCommandReference.call("ran", page)).toEqual([
@@ -873,9 +832,10 @@ test("nested scopes list each key where it lands and open from both menu routes"
   });
 
   await test.step("both menu routes open the reference where the user stood", async () => {
-    const reference = page.locator(".lf-command-reference");
     await page.locator("#inner").focus();
-    await (await panelMenu(page))
+    await (
+      await panelMenu(page)
+    )
       .locator('.lf-fp-item[data-lf-row="keyboard"]')
       .click();
     await expect(reference.locator('[data-lf-command="test.inner"]')).toHaveCount(1);
@@ -1075,6 +1035,8 @@ test("the reference lists what the user is on then the page then the browser", a
     ),
   );
   const heads = order.filter((item) => item.startsWith("# "));
+  expect(heads).toContain("# On a disclosure");
+  expect(heads).toContain("# On this page");
   expect(heads.indexOf("# On a disclosure")).toBeLessThan(
     heads.indexOf("# On this page"),
   );
@@ -1090,9 +1052,12 @@ test("the reference lists what the user is on then the page then the browser", a
     "browser.history.back",
     "browser.history.forward",
   ];
-  expect(Math.max(...runs.map((id) => own.indexOf(id)))).toBeLessThan(
-    Math.min(...browserRows.map((id) => own.indexOf(id))),
-  );
+  const runIndexes = runs.map((id) => own.indexOf(id));
+  const browserIndexes = browserRows.map((id) => own.indexOf(id));
+  for (const idx of [...runIndexes, ...browserIndexes]) {
+    expect(idx).toBeGreaterThanOrEqual(0);
+  }
+  expect(Math.max(...runIndexes)).toBeLessThan(Math.min(...browserIndexes));
   expect(own.at(-1)).toBe("navigation.release");
 });
 
@@ -1122,10 +1087,7 @@ test("a keycap shows only the keys that work where it opened", async ({
     "giveOuterKeycaps",
     page.locator("#arrows-outer"),
   );
-  await navigationCommandReference.call(
-    "giveInnerLeft",
-    page.locator("#arrows-inner"),
-  );
+  await navigationCommandReference.call("giveInnerLeft", page.locator("#arrows-inner"));
   await page.keyboard.press("F7");
   expect(await navigationCommandReference.call("ran", page)).toEqual(["F7"]);
   await page.keyboard.press("?");
@@ -1232,7 +1194,9 @@ test("masked keys, browser escape, and labels in custom scopes", async ({
       button.focus();
     });
     await navigationCommandReference.call("giveLabelled", page.locator("#labelled"));
-    const keys = reference.locator('[role=option][data-lf-command="test.labelled"] kbd');
+    const keys = reference.locator(
+      '[role=option][data-lf-command="test.labelled"] kbd',
+    );
     await page.keyboard.press("?");
     await expect(keys).toHaveText(["z / F9"]);
     await page.getByRole("checkbox", { name: "Quick keyboard shortcuts" }).uncheck();
@@ -1240,7 +1204,9 @@ test("masked keys, browser escape, and labels in custom scopes", async ({
     await page.keyboard.press("Escape");
     await expect(reference).toBeHidden();
     await page.locator("#labelled").focus();
-    await (await panelMenu(page))
+    await (
+      await panelMenu(page)
+    )
       .locator('.lf-fp-item[data-lf-row="keyboard"]')
       .click();
     await expect(reference).toBeVisible();

@@ -16,7 +16,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { JOURNEY_V1 } from "../../harness/pages.ts";
+import { JOURNEY_V1, NOTED_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   closePanelMenu,
@@ -38,7 +38,6 @@ import {
   blurActive,
   BOX,
   chooseCommentTarget,
-  NOTED_PAGE,
   postDraftEdit,
   press,
   selectWords,

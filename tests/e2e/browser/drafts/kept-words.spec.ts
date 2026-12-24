@@ -15,6 +15,7 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
   type ServedPage,
@@ -40,7 +41,6 @@ import {
   expectPanelSays,
   heardDraft,
   heardDraftSettled,
-  NOTED_PAGE,
   pageComment,
   press,
   restarting,

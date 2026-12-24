@@ -81,7 +81,6 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.log import thread_context as thread_context_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
@@ -159,8 +158,21 @@ def composed_sheet(path: Path, root: Path) -> str:
 def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
     """The package at `root` and the layer it composes, as `package check` hands them to
     its render check."""
-    package = packages_model.existing_package(root)
-    return package, packages_model.check_package(package)
+    package = read_package(root.expanduser().resolve()).sound()
+    return package, layer_model.compose_layer(layer_model.package_layer(package))
+
+
+def run_leaf(*args: object, check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
+    completed = subprocess.run(
+        [str(cleanup_model.launcher()), *(str(arg) for arg in args)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check:
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+    return completed
 
 
 def leaf(*args: object, **options) -> Result:
@@ -813,8 +825,8 @@ def check_findings(d) -> tuple[int, list[Finding]]:
 
 
 def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check`, in-process: its exit status and what it found, as records."""
-    report = json.loads(leaf("package", "check", package).stdout)
+    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
+    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
@@ -2784,8 +2796,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     a module that draws nothing of its own (`authored-wrapper.ts` in WIDGET_FIXTURES).
     A test specializes the declaration in `registry.json` and rewrites the module
     where its subject needs behavior of its own."""
-    created = leaf("package", "init", package)
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", package)
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())
     declaration = element_declaration(tag, upgrade=upgrade)

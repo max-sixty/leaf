@@ -92,3 +92,41 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
     return false;
   }
 });
+
+/** Synchronously `fsync(2)` a directory descriptor so creates/renames survive a crash. */
+export const fsyncDirectorySync = (dirPath: string): void => {
+  const dirFd = fs.openSync(
+    dirPath,
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
+  );
+  try {
+    fs.fsyncSync(dirFd);
+  } finally {
+    try {
+      fs.closeSync(dirFd);
+    } catch {
+      // Descriptor already closed during unwind.
+    }
+  }
+};
+
+/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(
+    new Set(dirPaths),
+    (dirPath) =>
+      Effect.try({
+        try: () => fsyncDirectorySync(dirPath),
+        catch: (cause) =>
+          PlatformError.systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "fsyncDirectory",
+            pathOrDescriptor: dirPath,
+            cause,
+          }),
+      }),
+    { discard: true },
+  );

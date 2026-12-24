@@ -8,11 +8,18 @@ lf-playground {
 
 /* A field changed since the choice was sent, and what a preset under the pointer or the
  * keys would change. A radio wears either on its option. */
-[data-lf-playground-changed]:not([type="hidden"], :focus-visible),
-label:has(> [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)) {
-  z-index: 1;
+[data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
-  outline-offset: 0;
+  outline-offset: var(--lf-focus-ring-gap);
+}
+@container style(--lf-radio-group: 1) {
+  fieldset
+    > label:has(
+      > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
+    ) {
+    z-index: 1;
+    outline: 2px dotted var(--lf-accent);
+  }
 }
 [data-lf-playground-aimed],
 label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
@@ -148,15 +155,13 @@ lf-playground[controls="rail"] {
 /* What the author wrote in either form, at no specificity so that a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
   :where(:scope > *) {
+    grid-column: 1;
     min-inline-size: 0;
   }
   :where(
-    :scope
-      > :is(
-        fieldset:has(> :is(button, fieldset, label:not(:has([type="radio"])))),
-        footer
-      )
-  ) {
+    :scope > fieldset:has(> :is(button, fieldset, label:not(:has([type="radio"]))))
+  ),
+  :where(:scope > footer) {
     flex: 1 1 100%;
   }
   /* A section, or a fieldset of tick boxes. */
@@ -170,7 +175,9 @@ lf-playground[controls="rail"] {
     padding: 0;
     border: 0;
   }
-  :where(:scope > fieldset:not(:has(> label > input[type="radio"]))) {
+  :where(
+    :scope > fieldset:has(button, label):not(:has(> label > input[type="radio"]))
+  ) {
     padding-inline-start: var(--lf-playground-gutter);
 
     & > legend {
@@ -201,11 +208,14 @@ lf-playground[controls="rail"] {
     flex: 1 1 11rem;
     max-inline-size: 20rem;
   }
-  :where(input:not([type="checkbox"], [type="radio"]), select) {
+  :where(input:not([type="checkbox"], [type="radio"])),
+  :where(select) {
     inline-size: 100%;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
-  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  :where(input:not([type="checkbox"], [type="radio"])),
+  :where(select),
+  :where(textarea) {
     box-sizing: border-box;
     margin: 0;
     color: var(--lf-ink);
@@ -295,8 +305,7 @@ lf-playground[controls="rail"] {
 /* Wide enough for headings beside the settings, in one column down the playground, and for
  * the buttons beside the sections, whose last row takes what the buttons add. */
 @container (width >= 44rem) {
-  lf-playground[controls="top"] > form,
-  lf-playground[controls="rail"] > form ~ form {
+  lf-playground[controls] > form:where(:not([controls="rail"] > :first-of-type)) {
     --lf-playground-gutter: 5.75rem;
 
     &:has(> fieldset > fieldset) {
@@ -304,9 +313,6 @@ lf-playground[controls="rail"] {
       grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
       gap: 0 var(--lf-sp-4);
 
-      & > * {
-        grid-column: 1;
-      }
       & > * + fieldset {
         margin-block-start: var(--lf-sp-2);
       }
@@ -318,12 +324,14 @@ lf-playground[controls="rail"] {
       }
     }
 
-    & > fieldset:not(:has(> label > input[type="radio"])) > legend {
+    & > fieldset:has(button, label):not(:has(> label > input[type="radio"])) > legend {
       position: absolute;
       inset: 0 auto auto 0;
     }
     /* Beside the one row of buttons rather than over it. */
-    & > fieldset:not(:has(> label > input[type="radio"])):has(> button) > legend {
+    &
+      > fieldset:has(button):not(:has(> label > input[type="radio"])):has(> button)
+      > legend {
       inset-block-start: var(--lf-sp-2);
     }
   }

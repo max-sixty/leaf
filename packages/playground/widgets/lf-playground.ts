@@ -229,7 +229,7 @@ const copies = (controls: readonly Control[]) => {
   for (const copy of own) copy.removeAttribute("form");
   form.append(...own);
   // A field may be named as one of its form's own members, which it then hides.
-  HTMLFormElement.prototype.reset.call(form);
+  window.HTMLFormElement.prototype.reset.call(form);
   return own;
 };
 
@@ -288,7 +288,7 @@ const sentForm = (host: Element) =>
 const elementsOf = (form: HTMLFormElement) =>
   [
     ...(Reflect.get(
-      HTMLFormElement.prototype,
+      window.HTMLFormElement.prototype,
       "elements",
       form,
     ) as HTMLFormControlsCollection),
@@ -1036,7 +1036,7 @@ export const PressForm = Command.make(
       const buttons = host ? ownIn<HTMLButtonElement>(host, `[${STANDING}]`) : [];
       const form = buttons[0]?.form;
       if (button !== null) buttons[button]?.click();
-      else if (form) HTMLFormElement.prototype.reset.call(form);
+      else if (form) window.HTMLFormElement.prototype.reset.call(form);
       return Component.noop;
     }),
 );
@@ -1124,6 +1124,10 @@ function wayBack(props: Props, model: Model, form: number): Values | null {
 }
 
 // ---------- Playground component ----------
+
+/** An author's button as drawn, which may still take events. */
+const asButton = (drawn: ReturnType<typeof drawSource<Msg>>) =>
+  drawn as PressButton<Msg>;
 
 export const AgentName = UiAtom.share(Atom.make(agentName), {
   name: "Playground.agent",
@@ -1413,23 +1417,25 @@ export const Playground = Html.component({
     const drawReset = (node: SourceElement, form: number) => {
       const undoes = wayBack(props, model, form) !== null;
       const name = undoes ? "Undo" : sourceText(node).trim() || "Reset";
-      const button = drawSource(h, node, {
-        attrs: {
-          type: undoes ? "button" : "reset",
-          ...(node.tag === "input" && undoes && { value: name }),
-          ...(laidOut && {
-            class: actionClass("symbol", node.attrs.class),
-            "aria-label": name,
+      const button = asButton(
+        drawSource(h, node, {
+          attrs: {
+            type: undoes ? "button" : "reset",
+            ...(node.tag === "input" && undoes && { value: name }),
+            ...(laidOut && {
+              class: actionClass("symbol", node.attrs.class),
+              "aria-label": name,
+            }),
+          },
+          ...(node.tag === "button" && {
+            children: laidOut
+              ? iconSvg(h, actionIcon(undoes ? "undo" : "reset"), "lf-action-icon")
+              : undoes
+                ? name
+                : drawSource(h, node.children),
           }),
-        },
-        ...(node.tag === "button" && {
-          children: laidOut
-            ? iconSvg(h, actionIcon(undoes ? "undo" : "reset"), "lf-action-icon")
-            : undoes
-              ? name
-              : drawSource(h, node.children),
         }),
-      }) as PressButton<Msg>;
+      );
       // The press draws it a reset button again before the browser would act on it.
       const pressed = undoes
         ? button.on("click", Message.WentBack({ form }), {
@@ -1441,17 +1447,19 @@ export const Playground = Html.component({
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
       const settings = Object.entries(settingsOf(query, model.fields));
-      const button = drawSource(h, node, {
-        attrs: {
-          // In a form, the browser leaves a button that names a command and no type idle.
-          type: "button",
-          class: actionClass("word", node.attrs.class),
-          "aria-pressed": String(
-            settings.length > 0 &&
-              settings.every(([name, value]) => same(values[name], value)),
-          ),
-        },
-      }) as PressButton<Msg>;
+      const button = asButton(
+        drawSource(h, node, {
+          attrs: {
+            // In a form, the browser leaves a button that names a command and no type idle.
+            type: "button",
+            class: actionClass("word", node.attrs.class),
+            "aria-pressed": String(
+              settings.length > 0 &&
+                settings.every(([name, value]) => same(values[name], value)),
+            ),
+          },
+        }),
+      );
       return button
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedPreset({ query }),
@@ -1587,12 +1595,14 @@ export const Playground = Html.component({
 
 const leaving = Subscription.make(
   "PlaygroundLeave",
-  Stream.merge(
-    Stream.fromEventListener(window, "pagehide"),
-    Stream.fromEventListener(document, "visibilitychange").pipe(
-      Stream.filter(() => document.visibilityState === "hidden"),
-    ),
-  ).pipe(Stream.map(() => Message.Paused())),
+  Stream.suspend(() =>
+    Stream.merge(
+      Stream.fromEventListener(window, "pagehide"),
+      Stream.fromEventListener(document, "visibilitychange").pipe(
+        Stream.filter(() => document.visibilityState === "hidden"),
+      ),
+    ).pipe(Stream.map(() => Message.Paused())),
+  ),
 );
 
 export default defineWidget("lf-playground", Playground, {

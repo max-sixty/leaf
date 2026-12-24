@@ -230,10 +230,11 @@ export const SyncCommand = Command.make("SyncCommand", {}, () =>
     return [readAtom(1), held.peek(), documentRuntime.registry.get(1)];
   }),
 );
-export const EffectCommand = Command.make("EffectCommand", {}, () =>
+class EffectCommand extends Command.Service<EffectCommand>()("EffectCommand", {}) {}
+export const EffectCommandLayer = EffectCommand.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    return registry.get(1);
+    return () => Effect.sync(() => registry.get(1));
   }),
 );
 export const ImperativeLayer = Layer.effect(

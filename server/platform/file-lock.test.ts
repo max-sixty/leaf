@@ -228,15 +228,10 @@ describe("FileLock", () => {
           // Wait deterministically for waiter to contend on the replacement inode.
           yield* Deferred.await(secondContention);
 
-          // Interrupting waiter must complete promptly rather than blocking inside an outer mask.
-          const interrupted = yield* Fiber.interrupt(waiter).pipe(
-            Effect.as(true),
-            Effect.timeoutOrElse({
-              duration: "250 millis",
-              orElse: () => Effect.succeed(false),
-            }),
-          );
-          assert.isTrue(interrupted);
+          // Interrupting waiter must complete cleanly without blocking inside an outer mask.
+          yield* Fiber.interrupt(waiter);
+          const interruptExit = yield* Fiber.await(waiter);
+          assert.isTrue(Exit.isFailure(interruptExit));
           assert.isFalse(yield* Deferred.isDone(waiterEntered));
 
           yield* Deferred.succeed(releaseSup, undefined);

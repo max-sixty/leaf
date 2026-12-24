@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta
@@ -68,6 +69,7 @@ from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
+from leaf.agents import session_changes as session_changes_model
 from leaf.agents import wake as wake_model
 from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model
@@ -2512,6 +2514,38 @@ def test_a_compaction_sends_the_agent_back_to_the_skill(claimed, capsys):
         fallback = start_context("compact")
         assert skill in fallback
         assert str(config) not in fallback
+
+
+def test_a_prompt_names_a_worktree_the_sessions_list_leaves_out_once(
+    claimed, capsys, monkeypatch, tmp_path
+):
+    """A session that has named its worktrees and then moves to another is told, since
+    its work there would show nowhere. One that has named none is not."""
+    home, named, new = (tmp_path / name for name in ("home", "named", "new"))
+    for repository in (home, named, new):
+        subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    (new / "src").mkdir()
+
+    def prompt(cwd):
+        hooks_model.cmd_hook(
+            "claude-code",
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1",
+                "cwd": str(cwd),
+            },
+        )
+        return capsys.readouterr().out
+
+    assert "leaf session set" not in prompt(new)
+    monkeypatch.chdir(home)
+    session_changes_model.cmd_set((named,), ())
+    # It ran `set` in `home`, so it left that out on purpose.
+    for known in (home, named, tmp_path):
+        assert "leaf session set" not in prompt(known)
+    said = prompt(new / "src")
+    assert "leaf session set" in said and str(new) in said
+    assert "leaf session set" not in prompt(new)
 
 
 def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot):

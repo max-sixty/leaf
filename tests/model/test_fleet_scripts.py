@@ -795,18 +795,36 @@ def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
 ) -> None:
     bin_dir = tmp_path / "bin"
     agents = [
-        {"sessionId": "cc-1", "name": "Fix the bench", "cwd": "/w/bench"},
+        {
+            "sessionId": "cc-1",
+            "name": "Fix the bench",
+            "cwd": "/w/bench",
+            "pid": 7,
+            "status": "idle",
+        },
+        {"sessionId": "cc-2", "name": "Work", "cwd": "/w/w", "status": "busy"},
         {"sessionId": "fleet-agent", "name": "Fleet", "cwd": "/w/leaf"},
     ]
     fake(bin_dir, "claude", f"print(json.dumps({agents!r}))\n")
+    registry = tmp_path / "claude" / "sessions"
+    registry.mkdir(parents=True)
+    (registry / "7.json").write_text('{"statusUpdatedAt": 1200}', encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     chats = [
         {
             "id": "chat-1",
             "name": None,
             "preview": "Survey the logs\nthen",
             "cwd": "/w/l",
+            "updatedAt": 1100,
         },
-        {"id": "chat-2", "name": "Named chat", "preview": "Hello", "cwd": "/w/n"},
+        {
+            "id": "chat-2",
+            "name": "Named chat",
+            "preview": "Hello",
+            "cwd": "/w/n",
+            "updatedAt": 1000,
+        },
     ]
     codex = fake(
         bin_dir,
@@ -857,6 +875,7 @@ for line in sys.stdin:
             "id": "conversation-1",
             "metadata": {"projectId": "project-1", "environmentId": "environment-1"},
             "annotations": {"title": "Poles"},
+            "state": {"updateTime": "2026-12-03T23:24:45Z"},
         },
         {"id": "conversation-2", "metadata": {"projectId": "project-1"}},
     ]
@@ -870,17 +889,27 @@ for line in sys.stdin:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "fleet-agent")
         listed = sessions.running_sessions()
 
-    def session(harness, session, name, cwd):
-        return {"harness": harness, "session": session, "name": name, "cwd": cwd}
+    def session(harness, session, name, cwd, acted):
+        return {
+            "harness": harness,
+            "session": session,
+            "name": name,
+            "cwd": cwd,
+            "acted": acted,
+        }
 
     # Each harness's sessions, in its own order by name, with no Leaf asked, and the
     # session running the script left out.
     assert listed == [
-        session("antigravity", "conversation-2", "", "/w/aviary"),
-        session("antigravity", "conversation-1", "Poles", "/w/aviary.poles"),
-        session("claude-code", "cc-1", "Fix the bench", "/w/bench"),
-        session("codex", "chat-2", "Named chat", "/w/n"),
-        session("codex", "chat-1", "Survey the logs", "/w/l"),
+        session("antigravity", "conversation-2", "", "/w/aviary", None),
+        session(
+            *("antigravity", "conversation-1", "Poles", "/w/aviary.poles"),
+            "2026-12-03T23:24:45Z",
+        ),
+        session("claude-code", "cc-1", "Fix the bench", "/w/bench", 1200),
+        session("claude-code", "cc-2", "Work", "/w/w", "busy"),
+        session("codex", "chat-2", "Named chat", "/w/n", 1000),
+        session("codex", "chat-1", "Survey the logs", "/w/l", 1100),
     ]
     assert [run["argv"] for run in runs(bin_dir, "claude")] == [["agents", "--json"]]
 
@@ -888,10 +917,11 @@ for line in sys.stdin:
 def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     tmp_path: Path, monkeypatch, sessions
 ) -> None:
-    monkeypatch.setenv("LEAF_BIN", str(fake(tmp_path / "bin", "leaf", "")))
+    leaf = fake(tmp_path / "bin", "leaf", "print('{\"sessions\": []}')\n")
+    monkeypatch.setenv("LEAF_BIN", str(leaf))
     page = tmp_path / "fleet"
-    one = [{"harness": "codex", "session": "chat-1", "name": "", "cwd": None}]
-    readings = iter([one, one, []])
+    chat = {"harness": "codex", "session": "chat-1", "name": "", "cwd": None}
+    readings = iter([[{**chat, "acted": 1}], [{**chat, "acted": 2}], []])
     monkeypatch.setattr(sessions, "running_sessions", lambda: next(readings))
     pauses = []
 
@@ -907,11 +937,235 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     written = [
         (run["argv"][:5], json.loads(run["argv"][-1]))
         for run in runs(tmp_path / "bin", "leaf")
+        if run["argv"][0] == "data"
     ]
     # The page's own `<lf-fleet sessions="fleet-sessions">` binds the source, so a
     # page without it refuses the write and the watcher says so.
     data_set = ["data", "set", str(page), "fleet-sessions", "--text"]
+    one = [{**chat, "changes": []}]
     assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
+
+
+class Work:
+    """A clone at `proj` of a repository whose `origin` holds one file of 20 lines, the
+    worktrees made beside it, and a watcher whose passes read `sessions`."""
+
+    def __init__(self, tmp_path: Path, monkeypatch, sessions):
+        self.root, self.bin = tmp_path / "work", tmp_path / "bin"
+        self.root.mkdir()
+        # The git the watcher runs counts its calls; the test's own is the real one.
+        self.real = shutil.which("git") or "/usr/bin/git"
+        fake(self.bin, "git", f"os.execv({self.real!r}, ['git', *sys.argv[1:]])\n")
+        self.git(self.root, "init", "-q", "--bare", "-b", "main", "origin.git")
+        self.git(self.root, "clone", "-q", "origin.git", "proj")
+        self.proj = self.root / "proj"
+        self.commit(self.proj, "a.txt", "".join(f"{n}\n" for n in range(20)))
+        self.git(self.proj, "push", "-q", "origin", "HEAD:main")
+        self.git(self.proj, "remote", "set-head", "origin", "main")
+        self.listed: list[dict] = []
+        self.named: list[dict] = []
+        self.sessions = sessions
+        monkeypatch.setattr(
+            sessions, "running_sessions", lambda: [dict(s) for s in self.listed]
+        )
+        leaf = "print(open(os.environ['NAMED']).read())\n"
+        monkeypatch.setenv("LEAF_BIN", str(fake(self.bin, "leaf", leaf)))
+        monkeypatch.setenv("NAMED", str(tmp_path / "named.json"))
+        self.names = tmp_path / "named.json"
+
+    def git(self, cwd: Path, *args: str) -> None:
+        name = ["-c", "user.name=Test", "-c", "user.email=test@example.test"]
+        subprocess.run(
+            [self.real, *name, "-c", "commit.gpgsign=false", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+        )
+
+    def commit(self, where: Path, name: str, text: str) -> None:
+        (where / name).write_text(text, encoding="utf-8")
+        self.git(where, "add", name)
+        self.git(where, "commit", "-qm", f"Write {name}")
+
+    def worktree(self, branch: str) -> Path:
+        at = self.root / f"proj.{branch}"
+        self.git(self.proj, "worktree", "add", "-q", "-b", branch, str(at))
+        return at
+
+    def squash(self, branch: str) -> None:
+        """Squash-merge `branch` on `origin` and fetch, as a pull request lands."""
+        other = self.root / f"landing-{branch}"
+        self.git(self.root, "clone", "-q", "origin.git", other.name)
+        self.git(self.proj, "push", "-q", str(other), f"{branch}:refs/heads/{branch}")
+        self.git(other, "merge", "-q", "--squash", branch)
+        self.git(other, "commit", "-qm", "Land")
+        self.git(other, "push", "-q", "origin", "main")
+        self.git(self.proj, "fetch", "-q")
+
+    def session(self, name: str, cwd: Path | None, acted: object) -> dict:
+        where = str(cwd) if cwd else None
+        base = {"harness": "claude-code", "session": name, "name": name}
+        return {**base, "cwd": where, "acted": acted}
+
+    def watch(self, monkeypatch, *steps) -> list[tuple[dict, list[str]]]:
+        """Run one pass, then one after each of `steps`, and give each pass's changes by
+        session and the Git subcommands it ran."""
+        page = self.root / "fleet"
+        stages = iter(steps)
+        passes = []
+
+        def pause(_seconds):
+            written = [r for r in runs(self.bin, "leaf") if r["argv"][0] == "data"]
+            value = json.loads(written[-1]["argv"][-1])
+            calls = [r["argv"][5] for r in runs(self.bin, "git")]
+            passes.append(
+                ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
+            )
+            (self.bin / "git.jsonl").unlink(missing_ok=True)
+            step = next(stages, None)
+            if step is None:
+                self.sessions.watcher_file(page).write_text("1", encoding="utf-8")
+            else:
+                step()
+                self.names.write_text(json.dumps({"sessions": self.named}))
+
+        self.names.write_text(json.dumps({"sessions": self.named}))
+        monkeypatch.setattr(self.sessions.time, "sleep", pause)
+        assert self.sessions.cmd_watch(page) == 0
+        return passes
+
+
+@pytest.fixture
+def work(tmp_path: Path, monkeypatch, sessions) -> Work:
+    return Work(tmp_path, monkeypatch, sessions)
+
+
+def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
+    work: Work, monkeypatch
+) -> None:
+    fix = work.worktree("fix")
+    behind = work.worktree("behind")
+    work.listed = [work.session("s1", fix, 1), work.session("s2", behind, 1)]
+
+    def act(change) -> None:
+        change()
+        work.listed[0]["acted"] += 1
+
+    def edit() -> None:
+        (fix / "a.txt").write_text("".join(f"{n}\n" for n in range(1, 21)))
+        (fix / "new.txt").write_text("one\ntwo", encoding="utf-8")
+
+    def commit() -> None:
+        work.git(fix, "add", ".")
+        work.git(fix, "commit", "-qm", "Fix")
+
+    read = [
+        (changes["s1"], changes["s2"])
+        for changes, _ in work.watch(
+            monkeypatch,
+            lambda: act(edit),
+            lambda: act(commit),
+            # Both sessions are idle as the merge lands.
+            lambda: work.squash("fix"),
+            lambda: act(lambda: (fix / "later.txt").write_text("more\n")),
+        )
+    ]
+
+    def at(path: Path, branch: str, added: int, removed: int, landed: bool):
+        return [
+            {
+                "path": str(path),
+                "repository": "proj",
+                "branch": branch,
+                "added": added,
+                "removed": removed,
+                "landed": landed,
+            }
+        ]
+
+    # `behind` has no commits of its own, so nothing of it has landed.
+    still = at(behind, "behind", 0, 0, False)
+    assert read == [
+        (at(fix, "fix", 0, 0, False), still),
+        (at(fix, "fix", 3, 1, False), still),
+        (at(fix, "fix", 3, 1, False), still),
+        (at(fix, "fix", 3, 1, True), still),
+        (at(fix, "fix", 4, 1, False), still),
+    ]
+
+
+def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
+    work: Work, monkeypatch
+) -> None:
+    fix = work.worktree("fix")
+    work.commit(fix, "b.txt", "b\n")
+    # Two sessions share the worktree.
+    work.listed = [work.session("s1", fix, "busy"), work.session("s2", fix, 1)]
+
+    def stop() -> None:
+        work.listed[0]["acted"] = 5
+
+    first, stopped, idle, moved = [
+        calls
+        for _, calls in work.watch(
+            monkeypatch, stop, lambda: None, lambda: work.squash("fix")
+        )
+    ]
+    assert first == stopped
+    assert first.count("status") == 1
+    # One look at the repository's refs, and none at the worktree.
+    assert idle == ["for-each-ref"]
+    assert "diff" in moved and moved.count("for-each-ref") == 1
+    asked = [run for run in runs(work.bin, "leaf") if run["argv"][0] == "session"]
+    assert len(asked) == 2
+
+
+def test_an_agent_s_list_replaces_the_worktree_the_session_works_in(
+    work: Work, monkeypatch
+) -> None:
+    fix, gone = work.worktree("fix"), work.worktree("gone")
+    work.listed = [
+        work.session("s1", work.proj, 1),
+        work.session("s2", work.proj, 1),
+        work.session("s3", work.root, 1),
+    ]
+    branch = {"repository": str(work.proj / ".git"), "branch": "cloud"}
+    work.named = [
+        {
+            "session": "s1",
+            "worktrees": [str(gone), str(fix)],
+            "branches": [branch, {**branch, "branch": "never"}],
+        },
+        {"session": "s2", "worktrees": [], "branches": []},
+    ]
+
+    def push() -> None:
+        """A cloud machine's push, which something here fetches, and no worktree."""
+        cloud = work.root / "cloud"
+        work.git(work.root, "clone", "-q", "origin.git", "cloud")
+        work.commit(cloud, "c.txt", "c\n")
+        work.git(cloud, "push", "-q", "origin", "HEAD:cloud")
+        work.git(work.proj, "fetch", "-q")
+
+    def delete() -> None:
+        shutil.rmtree(gone)
+        work.git(work.proj, "update-ref", "-d", "refs/remotes/origin/cloud")
+
+    def shown(changes: list[dict]) -> list[tuple]:
+        return [(c["path"], c["branch"], c["added"], c["landed"]) for c in changes]
+
+    passes = [
+        {session: shown(changes) for session, changes in found.items()}
+        for found, _ in work.watch(monkeypatch, push, delete)
+    ]
+    here = (str(fix), "fix", 0, False)
+    there = (str(gone), "gone", 0, False)
+    # `s3` works outside Git.
+    assert passes == [
+        {"s1": [there, here], "s2": [], "s3": []},
+        {"s1": [there, here, (None, "cloud", 1, False)], "s2": [], "s3": []},
+        {"s1": [here], "s2": [], "s3": []},
+    ]
 
 
 def test_send_reaches_each_harness_as_it_takes_a_message(

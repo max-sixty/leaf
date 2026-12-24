@@ -32,7 +32,6 @@ from interact_support import (
     answer_refs,
     append_carried_log_record,
     append_command,
-    declare_work,
     delivered,
     delivered_ref,
     fresh_imports,

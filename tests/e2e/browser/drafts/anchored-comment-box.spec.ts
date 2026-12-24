@@ -1147,6 +1147,33 @@ for (const keyboard of ["desktop", "touch", "android"] as const) {
   });
 }
 
+test("letters typed on a slow Android phone stay in order", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Android's text input (EditContext) is Chromium's",
+  );
+  const served = await serve(LONG_PAGE);
+  const page = await openPage(
+    await browser.newPage({ ...devices["Pixel 7"] }),
+    served.url,
+  );
+  // A phone takes a while over a box as it takes focus, so the editor hears of the
+  // caret that focus placed long after.
+  await page.evaluate(() =>
+    addEventListener("focusin", () => {
+      const until = performance.now() + 400;
+      while (performance.now() < until);
+    }),
+  );
+  const editor = await pageComment(page);
+  await page.keyboard.type("Which days?");
+  await expect(editor).toHaveJSProperty("value", "Which days?");
+});
+
 test("a placeholder keeps its label whole and off its actions", async ({
   browser,
   serve,

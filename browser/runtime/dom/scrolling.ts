@@ -228,7 +228,9 @@ export const chosenSince = (box: Element, count: number) =>
   (chosen.get(box) ?? 0) > count;
 const chooseScroll = (box: Element) => chosen.set(box, ++choices);
 // The latest choice made by an input, a drag or a Leaf landing, rather than by a page's
-// script or a screen reader, which each move a box in one jump.
+// script or a screen reader, which each move a box in one jump. One that glides instead,
+// as on a page that sets `scroll-behavior: smooth`, counts as the reader's, since nothing
+// tells it from a drag of the scrollbar.
 const steered = createStateAtom(0);
 /** Whether the reader has scrolled anything themselves after the `count`th choice. */
 export const steeredSince = (count: number) => steered.peek() > count;

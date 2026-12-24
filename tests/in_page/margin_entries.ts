@@ -282,7 +282,7 @@ export function offerMovers(): void {
     carried.textContent = "A carried target";
   }
   const home = byId("h");
-  home.after(carried);
+  if (carried.previousElementSibling !== home) home.after(carried);
   moverPlaces = { page: home, thread, elsewhere: byId("insert"), carried };
   moverAt = "page";
   moverNext = false;

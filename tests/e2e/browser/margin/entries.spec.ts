@@ -542,8 +542,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
           order: ["b", "a"],
         });
 
-        const [ix, iy] = await centre(actionA);
-        await page.mouse.move(ix, iy);
+        const [x, y] = await centre(actionA);
+        await page.mouse.move(x, y);
         await page.mouse.down();
         await marginEntries.call("changeInline", page);
         await expect(actionA).toHaveAccessibleName("Inline A now");

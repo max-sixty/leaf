@@ -20,7 +20,6 @@ import {
   openPage,
   panelSettled,
   panelView,
-  previewParts,
   rendered,
   resized,
   select,
@@ -668,7 +667,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
 
   const marker = rowFor(page, "bracket").locator(":scope > .lf-margin-marker");
   await rendered(page);
-  expect((await previewParts(marker)).at(-1)).toContain("Still to do");
+  await expect(marker).toHaveAttribute("title", /Still to do/);
   await expect(marker).toHaveAttribute("aria-label", /^Thread, Still to do,/);
 
   await page.locator("#feed .lf-activity-news").click();

@@ -299,6 +299,11 @@ const FleetModel = Schema.Struct({
   sessionsOpen: Schema.Boolean,
   popoverKey: Schema.NullOr(Schema.String),
   popoverSection: Schema.NullOr(Schema.String),
+  // The running sessions as the open menu found them, so that no line of their changes
+  // arrives to move the menu's actions from under the pointer.
+  popoverRunning: Schema.declare((value): value is readonly FleetSession[] =>
+    Array.isArray(value),
+  ),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
   pointerInRail: Schema.Boolean,
@@ -1450,7 +1455,10 @@ function renderUnpaged(
     menu.trigger,
     menu.box.children(
       menuHead(h, name, [place], null),
-      menuChanges(h, session),
+      menuChanges(
+        h,
+        options.running.find((each) => sessionKey(each) === key),
+      ),
       h.div.class("lf-fleet-pop-foot").children(
         menuAct(
           h,
@@ -1874,6 +1882,7 @@ const Fleet = Html.component({
     sessionsOpen: props.kept?.sessionsOpen === true,
     popoverKey: null,
     popoverSection: null,
+    popoverRunning: [],
     railOrder: {},
     railSeq: 0,
     pointerInRail: false,
@@ -2056,6 +2065,7 @@ const Fleet = Html.component({
       return $.evolve({
         popoverKey: sectionId !== null ? key : null,
         popoverSection: sectionId,
+        popoverRunning: runningSessions($.props),
       });
     },
     TogglePark: ($, { key }) => {
@@ -2454,7 +2464,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests,
-        running: runningSessions(h.props),
+        running: popoverOpen ? model.popoverRunning : runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);

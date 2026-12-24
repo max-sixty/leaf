@@ -7,12 +7,12 @@ session holding several pages has a row of its own over a row for each, whose En
 session asks Fleet's agent to end the session, and each page's Close page to close that
 page alone, while a session holding one page ends from its page's row; Sessions without
 a page lists the running sessions holding no page Fleet lists, each of which Ask for a
-page asks Fleet's agent to get one; and each request leaves the list where the user
-pressed for it.
+page asks Fleet's agent to get one; a session's menu lists what it has changed; and each
+request leaves the list where the user pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
-(`serving/news.py`)."""
+(`serving/news.py`), and with the news of Fleet's own page."""
 
 import json
 import re
@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
 from playwright.sync_api import expect
-from render_harness import sending
+from render_harness import sending, told
 
 from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
@@ -78,8 +78,8 @@ def _listed(origin, key, title, *, questions=(), session=None, name=None, **acti
 
 def _listing(browser, pages):
     """A tab whose Fleet reads `pages` as the machine's other live pages. The stream
-    ends after the list, and the page asks again a tick later and hears `pages` as it
-    then stands."""
+    ends after the list and Fleet's own news, and the page asks again a tick later and
+    hears both as they then stand."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
 
     def news(route):
@@ -87,9 +87,14 @@ def _listing(browser, pages):
             route.continue_()
             return
         listing = json.dumps({"reading": pages_reading(pages), "pages": pages})
-        route.fulfill(
-            body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
-        )
+        body = f"event: pages\ndata: {listing}\n\n"
+        url = urlsplit(route.request.url)
+        api = f"{url.scheme}://{url.netloc}/api"
+        reading = page.request.get(f"{api}/state").json()["reading"]
+        drafts = page.request.get(f"{api}/drafts").json()
+        own = json.dumps({"reading": reading, "drafts": drafts})
+        body += f"event: news\ndata: {own}\n\n"
+        route.fulfill(body=body, content_type="text/event-stream")
 
     page.route("**/api/news*", news)
     page.route(
@@ -504,15 +509,21 @@ def test_a_session_s_menu_lists_what_it_has_changed(browser, serve):
     )
     page.keyboard.press("Escape")
 
-    # A session holding one page has its lines in that page's menu, which stays open
-    # with its focus as they arrive.
-    solo = menu(page.locator(".lf-fleet-row-shell", has_text="Survey notes"), "Survey")
+    # A session holding one page has its lines in that page's menu. Those that arrive
+    # while it is open leave it, its focus and the place of its actions as they are, and
+    # show once it opens again.
+    survey = page.locator(".lf-fleet-row-shell", has_text="Survey notes")
+    solo = menu(survey, "Survey")
     expect(solo.get_by_role("list")).to_have_count(0)
     park = solo.get_by_role("button", name="Park")
     park.focus()
     report(launch=launch, solo=[change("survey", 3, 1)])
-    expect(solo.get_by_role("listitem")).to_have_text([re.compile(r"^survey\+3 −1")])
+    told(page)
+    assert solo.get_by_role("list").count() == 0
     expect(park).to_be_focused()
+    page.keyboard.press("Escape")
+    menu(survey, "Survey")
+    expect(solo.get_by_role("listitem")).to_have_text([re.compile(r"^survey\+3 −1")])
 
 
 def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):

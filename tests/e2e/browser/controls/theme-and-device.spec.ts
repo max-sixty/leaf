@@ -221,7 +221,7 @@ for (const touch of [false, true]) {
     const baselines = await page
       .getByRole("group", { name: "Detail" })
       .evaluate((group) =>
-        (window as Window & { lfUnwatched?: <T>(fn: () => T) => T }).lfUnwatched!(() =>
+        window.lfUnwatched(() =>
           [...group.querySelectorAll("span")].map((span) => {
             const marker = span.appendChild(document.createElement("i"));
             marker.style.display = "inline-block";

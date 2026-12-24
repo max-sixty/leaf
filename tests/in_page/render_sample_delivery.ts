@@ -1,8 +1,9 @@
-/* What tests/browser/test_render_sample_delivery.py and its journeys namesake run
-   inside a live sample's page: the command its host sends it to show a thread
-   (host/sample-child.ts, `registerSampleCommand`) over the sample's private port
-   (base/sample-protocol.ts), the page's record of what the user did
-   (transport/interaction-log.ts), and the state its server serves it. */
+/* What tests/e2e/browser/render-sample-delivery.spec.ts and
+   tests/journeys/test_render_sample_delivery.py run inside a live sample's page: the
+   command its host sends it to show a thread (host/sample-child.ts,
+   `registerSampleCommand`) over the sample's private port (base/sample-protocol.ts),
+   the page's record of what the user did (transport/interaction-log.ts), and the state
+   its server serves it. */
 import {
   type ChildMessage,
   type ParentMessage,

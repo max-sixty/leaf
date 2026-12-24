@@ -60,6 +60,33 @@ export function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
 }
 
+/** The anchored selection-comment editor inside the floating panel's field. */
+export function selectionField(page: Page): Locator {
+  return page.locator(
+    '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]',
+  );
+}
+
+/** Replace a text field's value the way typing would, supporting `leaf-text`'s
+ *  closed shadow root in both Chromium and Firefox. */
+export async function writeField(box: Locator, text: string): Promise<void> {
+  await expect(box).toBeVisible();
+  await box.focus();
+  await box.evaluate((el) => {
+    (el as HTMLInputElement & { select(): void }).select();
+  });
+  // Firefox's driver inserts words as an IME composition, and the field commits a
+  // replacement in two steps, so clear any standing value before inserting text.
+  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
+  const hasValue = await box.evaluate((el) => Boolean((el as HTMLInputElement).value));
+  if ((!text || isFirefox) && hasValue) {
+    await box.page().keyboard.press("Delete");
+  }
+  if (text) {
+    await box.page().keyboard.insertText(text);
+  }
+}
+
 export async function openThreads(page: Page): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) === "threads") return;
@@ -87,26 +114,6 @@ export async function openQuestions(page: Page): Promise<void> {
   }
   await page.locator(panelView("work-list")).waitFor();
   await panelSettled(page, true, "work-list");
-}
-
-/** Replace a text field's value the way typing would, supporting `leaf-text`'s
- *  closed shadow root in both Chromium and Firefox. */
-export async function writeField(box: Locator, text: string): Promise<void> {
-  await expect(box).toBeVisible();
-  await box.focus();
-  await box.evaluate((el) => {
-    (el as HTMLInputElement & { select(): void }).select();
-  });
-  // Firefox's driver inserts words as an IME composition, and the field commits a
-  // replacement in two steps, so clear any standing value before inserting text.
-  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
-  const hasValue = await box.evaluate((el) => Boolean((el as HTMLInputElement).value));
-  if ((!text || isFirefox) && hasValue) {
-    await box.page().keyboard.press("Delete");
-  }
-  if (text) {
-    await box.page().keyboard.insertText(text);
-  }
 }
 
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and

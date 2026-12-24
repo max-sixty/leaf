@@ -7,11 +7,12 @@
  * - Captures implicit `HelpDoc` via `CliOutput.Presenter` without printing so
  *   invalid invocations emit one JSON refusal on stdout (never raw help text),
  *   while explicit `--help`, `--version`, and bare command groups emit plain text.
- * - Routes `printsItself` refusals to stderr without re-parsing argv: `ShowHelp`
- *   supplies `error.commandPath`, and domain handlers set `printsItself` on
- *   `RefusedError`.
+ * - Routes `printsItself` refusals to stderr from one declaration on the command
+ *   (`printsItself`): `Command.annotate` flows into `HelpDoc.annotations` for
+ *   usage errors, and `Command.provideEffectDiscard` marks active execution for
+ *   any domain `RefusedError` raised by shared helpers.
  */
-import { Console, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Console, Context, Effect, Layer, Option, Ref, Schema } from "effect";
 import {
   CliConfig,
   CliError,
@@ -28,7 +29,6 @@ export class RefusedError extends Schema.TaggedError<
   reason: Schema.String,
   findings: Schema.optional(Schema.Array(Schema.Unknown)),
   exitCode: Schema.optional(Schema.Int),
-  printsItself: Schema.optional(Schema.Boolean),
 }) {
   override get message(): string {
     return this.reason;
@@ -48,25 +48,44 @@ export interface CliRunResult {
 
 export interface RunLeafCommandOptions {
   readonly version: string;
-  /** Space-joined subcommand paths (excluding root name) whose invalid invocations print to stderr. */
-  readonly printsItself?: ReadonlySet<string> | undefined;
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
 }
 
+const PrintsItselfAnnotation = Context.Reference<boolean>(
+  "leaf/server/platform/PrintsItselfAnnotation",
+  { defaultValue: () => false },
+);
+
+const PrintsItselfTracker = Context.Reference<Option.Option<Ref.Ref<boolean>>>(
+  "leaf/server/platform/PrintsItselfTracker",
+  { defaultValue: () => Option.none() },
+);
+
+/**
+ * Marks a command that owns stdout directly (such as a hook or event stream)
+ * so both usage refusals and domain `RefusedError` failures route to stderr.
+ */
+export const printsItself = <const Name extends string, Input, E, R, ContextInput>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+): Command.Command<Name, Input, ContextInput, E, R> =>
+  command.pipe(
+    Command.annotate(PrintsItselfAnnotation, true),
+    Command.provideEffectDiscard(
+      Effect.gen(function* () {
+        const tracker = yield* PrintsItselfTracker;
+        if (Option.isSome(tracker)) {
+          yield* Ref.set(tracker.value, true);
+        }
+      }),
+    ),
+  );
+
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
   builtIns: [GlobalFlag.Help, GlobalFlag.Version],
 });
-
-const isPrintsItselfPath = (
-  commandPath: ReadonlyArray<string>,
-  printsItself: ReadonlySet<string> | undefined,
-): boolean => {
-  if (printsItself === undefined || printsItself.size === 0) return false;
-  return printsItself.has(commandPath.slice(1).join(" "));
-};
 
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
@@ -81,6 +100,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
+    const activePrintsItselfRef = yield* Ref.make(false);
 
     const presenter: CliOutput.Presenter = {
       present: Effect.fnUntraced(function* (event) {
@@ -107,10 +127,10 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
 
     const emitRefusal = Effect.fnUntraced(function* (
       refusal: JsonRefusal,
-      printsItself: boolean,
+      toStderr: boolean,
     ) {
       const jsonLine = JSON.stringify(refusal);
-      if (printsItself) {
+      if (toStderr) {
         yield* writeStderr(jsonLine);
         return;
       }
@@ -126,6 +146,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       LeafCliConfigLayer,
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
+      Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
     );
 
     return yield* Command.runWith(command, {
@@ -145,26 +166,27 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               return { exitCode: 0 };
             }
             const usage = Option.isSome(captured) ? captured.value.usage : undefined;
+            const toStderr =
+              Option.isSome(captured) &&
+              Context.get(captured.value.annotations, PrintsItselfAnnotation);
             const refusal: JsonRefusal = {
               error: error.errors.map((e) => e.message).join("; "),
               findings: [],
               ...(usage !== undefined ? { usage } : {}),
             };
-            yield* emitRefusal(
-              refusal,
-              isPrintsItselfPath(error.commandPath, options.printsItself),
-            );
+            yield* emitRefusal(refusal, toStderr);
             return { exitCode: 2, refusal };
           });
         }
 
         if (error instanceof RefusedError) {
           return Effect.gen(function* () {
+            const toStderr = yield* Ref.get(activePrintsItselfRef);
             const refusal: JsonRefusal = {
               error: error.reason,
               findings: error.findings ?? [],
             };
-            yield* emitRefusal(refusal, error.printsItself === true);
+            yield* emitRefusal(refusal, toStderr);
             return { exitCode: error.exitCode ?? 1, refusal };
           });
         }

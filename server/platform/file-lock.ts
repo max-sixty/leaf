@@ -124,6 +124,27 @@ const fsyncDirectory = (dirPath: string): void => {
   }
 };
 
+export const writeAllSync = (
+  fd: number,
+  bytes: Uint8Array,
+  writeFn: (
+    fd: number,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number,
+  ) => number = fs.writeSync,
+): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = writeFn(fd, bytes, offset, bytes.byteLength - offset, offset);
+    if (written <= 0) {
+      throw new Error("short write returned 0 bytes");
+    }
+    offset += written;
+  }
+};
+
 class Contended extends Schema.TaggedError<
   Contended,
   { readonly brand: unique symbol }
@@ -154,7 +175,6 @@ export class FileLock extends Context.Service<
       filePath: string,
       content?: Uint8Array | string,
     ): Effect.Effect<HeldLock, FileLockError, Scope.Scope>;
-    stillNamed(lock: HeldLock | StartLock): Effect.Effect<boolean, FileLockError>;
   }
 >()("leaf/server/platform/FileLock") {
   static readonly layerNoDeps: Layer.Layer<FileLock, never, Posix> = Layer.effect(
@@ -284,10 +304,7 @@ export class FileLock extends Context.Service<
                 stillNamed: checkStillNamed(fd, filePath),
               } as Tag extends "HeldLock" ? HeldLock : StartLock;
               return Option.some(lock);
-            }).pipe(
-              Effect.onError(() => Scope.close(attemptScope, Exit.void)),
-              Effect.onInterrupt(() => Scope.close(attemptScope, Exit.void)),
-            );
+            }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
           });
 
           const loop = Effect.gen(function* () {
@@ -300,37 +317,6 @@ export class FileLock extends Context.Service<
           if (options?.deadline === undefined) {
             return yield* loop;
           }
-          // Try once before applying a zero/expired deadline so a free lock still succeeds.
-          const immediate = yield* Effect.gen(function* () {
-            const attemptScope = yield* Scope.make();
-            return yield* Effect.gen(function* () {
-              const fd = yield* openScoped(filePath, flags, unlockOnRelease).pipe(
-                Scope.provide(attemptScope),
-              );
-              const locked = yield* tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
-                Effect.as(true),
-                Effect.catchTag("Contended", () => Effect.succeed(false)),
-              );
-              if (!locked || !(yield* checkStillNamed(fd, filePath))) {
-                yield* Scope.close(attemptScope, Exit.void);
-                return Option.none<Tag extends "HeldLock" ? HeldLock : StartLock>();
-              }
-              yield* Scope.addFinalizer(
-                callerScope,
-                Scope.close(attemptScope, Exit.void),
-              );
-              return Option.some({
-                _tag: tag,
-                fd,
-                path: filePath,
-                stillNamed: checkStillNamed(fd, filePath),
-              } as Tag extends "HeldLock" ? HeldLock : StartLock);
-            }).pipe(
-              Effect.onError(() => Scope.close(attemptScope, Exit.void)),
-              Effect.onInterrupt(() => Scope.close(attemptScope, Exit.void)),
-            );
-          });
-          if (Option.isSome(immediate)) return immediate.value;
 
           return yield* loop.pipe(
             Effect.timeoutOrElse({
@@ -417,10 +403,7 @@ export class FileLock extends Context.Service<
               Effect.catchTag("Contended", () => Effect.succeed(false)),
             );
             return gotSh ? ("retry" as const) : ("busy" as const);
-          }).pipe(
-            Effect.onError(() => Scope.close(attemptScope, Exit.void)),
-            Effect.onInterrupt(() => Scope.close(attemptScope, Exit.void)),
-          );
+          }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
 
           if (typeof outcome === "number") {
             yield* Scope.addFinalizer(
@@ -475,14 +458,14 @@ export class FileLock extends Context.Service<
         const fd = yield* Effect.gen(function* () {
           const opened = yield* openScoped(
             stagedPath,
-            fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_TRUNC,
+            fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL,
             true,
           ).pipe(Scope.provide(attemptScope));
           yield* waitExclusive(opened, stagedPath, DEFAULT_POLL_INTERVAL);
           yield* Effect.try({
             try: () => {
               if (bytes.byteLength > 0) {
-                fs.writeSync(opened, bytes, 0, bytes.byteLength, 0);
+                writeAllSync(opened, bytes);
               }
               fs.fsyncSync(opened);
               fs.renameSync(stagedPath, filePath);
@@ -515,21 +498,6 @@ export class FileLock extends Context.Service<
               ),
             ),
           ),
-          Effect.onInterrupt(() =>
-            Scope.close(attemptScope, Exit.void).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  if (!renamed) {
-                    try {
-                      fs.unlinkSync(stagedPath);
-                    } catch {
-                      // Best-effort cleanup of staged file.
-                    }
-                  }
-                }),
-              ),
-            ),
-          ),
         );
 
         yield* Scope.addFinalizer(callerScope, Scope.close(attemptScope, Exit.void));
@@ -541,12 +509,6 @@ export class FileLock extends Context.Service<
         };
       });
 
-      const stillNamed = Effect.fn("FileLock.stillNamed")(function* (
-        lock: HeldLock | StartLock,
-      ) {
-        return yield* checkStillNamed(lock.fd, lock.path);
-      });
-
       return FileLock.of({
         acquire,
         withLock,
@@ -554,7 +516,6 @@ export class FileLock extends Context.Service<
         takeLease,
         probeHeld,
         supersede,
-        stillNamed,
       });
     }),
   );

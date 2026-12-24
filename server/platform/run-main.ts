@@ -29,7 +29,10 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
   fiber.addObserver((exit) => {
     removeListeners();
     teardown(exit, (code) => {
-      if (receivedSignal !== undefined || code !== 0) {
+      if (receivedSignal !== undefined) {
+        process.exit(signalExitCode(receivedSignal));
+      }
+      if (code !== 0) {
         process.exit(code);
       }
     });

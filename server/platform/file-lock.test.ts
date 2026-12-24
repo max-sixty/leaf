@@ -13,174 +13,236 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { FileLock, LockTimeoutError } from "./file-lock";
+import { FileLock, LockTimeoutError, writeAllSync } from "./file-lock";
+import { LOCK_EX, LOCK_NB, Posix } from "./posix";
 
 const TestLayer = Layer.mergeAll(FileLock.layer, BunServices.layer);
+const CONTENDED = new Set([os.constants.errno.EWOULDBLOCK, os.constants.errno.EAGAIN]);
+
+const layerWithFlockSpy = (onFlock: (fd: number, op: number, err: number) => void) =>
+  FileLock.layerNoDeps.pipe(
+    Layer.provide(
+      Layer.effect(
+        Posix,
+        Effect.gen(function* () {
+          const base = yield* Posix;
+          return Posix.of({
+            ...base,
+            flock: (fd, op) => {
+              const err = base.flock(fd, op);
+              onFlock(fd, op, err);
+              return err;
+            },
+          });
+        }),
+      ).pipe(Layer.provide(Posix.layer)),
+    ),
+    Layer.merge(BunServices.layer),
+  );
 
 describe("FileLock", () => {
   it.live(
     "serializes concurrent fibers via kernel flock without an in-process Semaphore",
     () =>
       Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-" });
-        const lockPath = path.join(dir, "purpose.lock");
+        const waiterContended = yield* Deferred.make<void>();
+        const spyLayer = layerWithFlockSpy((_fd, op, err) => {
+          if (op === (LOCK_EX | LOCK_NB) && CONTENDED.has(err)) {
+            Deferred.doneUnsafe(waiterContended, Exit.void);
+          }
+        });
 
-        const holderAcquired = yield* Deferred.make<void>();
-        const releaseHolder = yield* Deferred.make<void>();
-        const trace: Array<string> = [];
+        yield* Effect.gen(function* () {
+          const locks = yield* FileLock;
+          const efs = yield* FileSystem.FileSystem;
+          const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-" });
+          const lockPath = path.join(dir, "purpose.lock");
 
-        const holder = yield* Effect.forkChild(
-          locks.withLock(lockPath, () =>
-            Effect.gen(function* () {
-              trace.push("holder:enter");
-              yield* Deferred.succeed(holderAcquired, undefined);
-              yield* Deferred.await(releaseHolder);
-              trace.push("holder:exit");
-            }),
-          ),
-        );
+          const holderAcquired = yield* Deferred.make<void>();
+          const releaseHolder = yield* Deferred.make<void>();
+          const trace: Array<string> = [];
 
-        yield* Deferred.await(holderAcquired);
-        assert.isTrue(yield* locks.probeHeld(lockPath));
-
-        const waiter = yield* Effect.forkChild(
-          locks.withLock(
-            lockPath,
-            () =>
-              Effect.sync(() => {
-                trace.push("waiter:enter");
+          const holder = yield* Effect.forkChild(
+            locks.withLock(lockPath, () =>
+              Effect.gen(function* () {
+                trace.push("holder:enter");
+                yield* Deferred.succeed(holderAcquired, undefined);
+                yield* Deferred.await(releaseHolder);
+                trace.push("holder:exit");
               }),
-            { pollInterval: "5 millis" },
-          ),
-        );
+            ),
+          );
 
-        // Give waiter time to hit contention; it must not enter while holder owns the lock.
-        yield* Effect.sleep("40 millis");
-        assert.deepStrictEqual(trace, ["holder:enter"]);
+          yield* Deferred.await(holderAcquired);
+          assert.isTrue(yield* locks.probeHeld(lockPath));
 
-        yield* Deferred.succeed(releaseHolder, undefined);
-        yield* Fiber.join(holder);
-        yield* Fiber.join(waiter);
+          const waiter = yield* Effect.forkChild(
+            locks.withLock(
+              lockPath,
+              () =>
+                Effect.sync(() => {
+                  trace.push("waiter:enter");
+                }),
+              { pollInterval: "5 millis" },
+            ),
+          );
 
-        assert.deepStrictEqual(trace, ["holder:enter", "holder:exit", "waiter:enter"]);
-        assert.isFalse(yield* locks.probeHeld(lockPath));
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+          // Wait deterministically for waiter to observe EWOULDBLOCK contention.
+          yield* Deferred.await(waiterContended);
+          assert.deepStrictEqual(trace, ["holder:enter"]);
+
+          yield* Deferred.succeed(releaseHolder, undefined);
+          yield* Fiber.join(holder);
+          yield* Fiber.join(waiter);
+
+          assert.deepStrictEqual(trace, [
+            "holder:enter",
+            "holder:exit",
+            "waiter:enter",
+          ]);
+          assert.isFalse(yield* locks.probeHeld(lockPath));
+        }).pipe(Effect.scoped, Effect.provide(spyLayer));
+      }),
   );
 
   it.live(
     "interrupts immediately while waiting on a contended lock without releasing holder",
     () =>
       Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-int-" });
-        const lockPath = path.join(dir, "contended.lock");
+        const waiterContended = yield* Deferred.make<void>();
+        const spyLayer = layerWithFlockSpy((_fd, op, err) => {
+          if (op === (LOCK_EX | LOCK_NB) && CONTENDED.has(err)) {
+            Deferred.doneUnsafe(waiterContended, Exit.void);
+          }
+        });
 
-        const holderReady = yield* Deferred.make<void>();
-        const releaseHolder = yield* Deferred.make<void>();
+        yield* Effect.gen(function* () {
+          const locks = yield* FileLock;
+          const efs = yield* FileSystem.FileSystem;
+          const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-int-" });
+          const lockPath = path.join(dir, "contended.lock");
 
-        const holder = yield* Effect.forkChild(
-          locks.withLock(lockPath, () =>
-            Effect.gen(function* () {
-              yield* Deferred.succeed(holderReady, undefined);
-              yield* Deferred.await(releaseHolder);
+          const holderReady = yield* Deferred.make<void>();
+          const releaseHolder = yield* Deferred.make<void>();
+
+          const holder = yield* Effect.forkChild(
+            locks.withLock(lockPath, () =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(holderReady, undefined);
+                yield* Deferred.await(releaseHolder);
+              }),
+            ),
+          );
+
+          yield* Deferred.await(holderReady);
+
+          const waiterEntered = yield* Deferred.make<void>();
+          const waiter = yield* Effect.forkChild(
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
+              pollInterval: "50 millis",
             }),
-          ),
-        );
+          );
 
-        yield* Deferred.await(holderReady);
+          yield* Deferred.await(waiterContended);
+          yield* Fiber.interrupt(waiter);
+          const interruptExit = yield* Fiber.await(waiter);
+          assert.isTrue(Exit.isFailure(interruptExit));
+          // Holder must still own the lock, and waiter never entered.
+          assert.isTrue(yield* locks.probeHeld(lockPath));
+          assert.isFalse(yield* Deferred.isDone(waiterEntered));
 
-        const waiterEntered = yield* Deferred.make<void>();
-        const waiter = yield* Effect.forkChild(
-          locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-            pollInterval: "50 millis",
-          }),
-        );
-
-        yield* Effect.sleep("20 millis");
-        yield* Fiber.interrupt(waiter);
-        const interruptExit = yield* Fiber.await(waiter);
-        assert.isTrue(Exit.isFailure(interruptExit));
-        // Holder must still own the lock, and waiter never entered.
-        assert.isTrue(yield* locks.probeHeld(lockPath));
-        assert.isFalse(yield* Deferred.isDone(waiterEntered));
-
-        yield* Deferred.succeed(releaseHolder, undefined);
-        yield* Fiber.join(holder);
-        assert.isFalse(yield* locks.probeHeld(lockPath));
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+          yield* Deferred.succeed(releaseHolder, undefined);
+          yield* Fiber.join(holder);
+          assert.isFalse(yield* locks.probeHeld(lockPath));
+        }).pipe(Effect.scoped, Effect.provide(spyLayer));
+      }),
   );
 
   it.live(
     "cancels immediately after an inode replacement followed by contention on the replacement",
     () =>
       Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({
-          prefix: "leaf-lock-repl-int-",
+        const firstContention = yield* Deferred.make<number>();
+        const secondContention = yield* Deferred.make<void>();
+        let firstWaiterIno: bigint | undefined;
+
+        const spyLayer = layerWithFlockSpy((fd, op, err) => {
+          if (op !== (LOCK_EX | LOCK_NB) || !CONTENDED.has(err)) return;
+          const ino = fs.fstatSync(fd, { bigint: true }).ino;
+          if (firstWaiterIno === undefined) {
+            firstWaiterIno = ino;
+            Deferred.doneUnsafe(firstContention, Exit.succeed(fd));
+          } else if (ino !== firstWaiterIno) {
+            Deferred.doneUnsafe(secondContention, Exit.void);
+          }
         });
-        const lockPath = path.join(dir, "replaced.lock");
 
-        const firstReady = yield* Deferred.make<void>();
-        const releaseFirst = yield* Deferred.make<void>();
-        const firstHolder = yield* Effect.forkChild(
-          locks.withLock(lockPath, () =>
-            Effect.gen(function* () {
-              yield* Deferred.succeed(firstReady, undefined);
-              yield* Deferred.await(releaseFirst);
+        yield* Effect.gen(function* () {
+          const locks = yield* FileLock;
+          const efs = yield* FileSystem.FileSystem;
+          const dir = yield* efs.makeTempDirectoryScoped({
+            prefix: "leaf-lock-repl-int-",
+          });
+          const lockPath = path.join(dir, "replaced.lock");
+
+          const firstReady = yield* Deferred.make<void>();
+          const releaseFirst = yield* Deferred.make<void>();
+          const firstHolder = yield* Effect.forkChild(
+            locks.withLock(lockPath, () =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(firstReady, undefined);
+                yield* Deferred.await(releaseFirst);
+              }),
+            ),
+          );
+          yield* Deferred.await(firstReady);
+
+          // Start a waiter on the original inode and wait for EWOULDBLOCK on it.
+          const waiterEntered = yield* Deferred.make<void>();
+          const waiter = yield* Effect.forkChild(
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
+              pollInterval: "10 millis",
             }),
-          ),
-        );
-        yield* Deferred.await(firstReady);
+          );
+          yield* Deferred.await(firstContention);
 
-        // Start a waiter on the original inode.
-        const waiterEntered = yield* Deferred.make<void>();
-        const waiter = yield* Effect.forkChild(
-          locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-            pollInterval: "10 millis",
-          }),
-        );
-        yield* Effect.sleep("25 millis");
+          // Replace lockPath with a newly locked inode (supersede), then release
+          // the original holder so waiter sees stillNamed=false and retries onto the new inode.
+          const supReady = yield* Deferred.make<void>();
+          const releaseSup = yield* Deferred.make<void>();
+          const superseder = yield* Effect.forkChild(
+            Effect.scoped(
+              Effect.gen(function* () {
+                yield* locks.supersede(lockPath, "v2");
+                yield* Deferred.succeed(supReady, undefined);
+                yield* Deferred.await(releaseSup);
+              }),
+            ),
+          );
+          yield* Deferred.await(supReady);
+          yield* Deferred.succeed(releaseFirst, undefined);
+          yield* Fiber.join(firstHolder);
 
-        // Replace the file at lockPath with a newly locked inode (supersede),
-        // then release the original holder so the waiter sees stillNamed=false,
-        // retries on the new inode, and contends on the superseder.
-        const supReady = yield* Deferred.make<void>();
-        const releaseSup = yield* Deferred.make<void>();
-        const superseder = yield* Effect.forkChild(
-          Effect.scoped(
-            Effect.gen(function* () {
-              yield* locks.supersede(lockPath, "v2");
-              yield* Deferred.succeed(supReady, undefined);
-              yield* Deferred.await(releaseSup);
+          // Wait deterministically for waiter to contend on the replacement inode.
+          yield* Deferred.await(secondContention);
+
+          // Interrupting waiter must complete promptly rather than blocking inside an outer mask.
+          const interrupted = yield* Fiber.interrupt(waiter).pipe(
+            Effect.as(true),
+            Effect.timeoutOrElse({
+              duration: "250 millis",
+              orElse: () => Effect.succeed(false),
             }),
-          ),
-        );
-        yield* Deferred.await(supReady);
-        yield* Deferred.succeed(releaseFirst, undefined);
-        yield* Fiber.join(firstHolder);
+          );
+          assert.isTrue(interrupted);
+          assert.isFalse(yield* Deferred.isDone(waiterEntered));
 
-        // Let waiter observe inode mismatch and enter retry contention on the new inode.
-        yield* Effect.sleep("30 millis");
-
-        // Interrupting waiter must complete promptly rather than blocking inside an outer mask.
-        const interrupted = yield* Fiber.interrupt(waiter).pipe(
-          Effect.as(true),
-          Effect.timeoutOrElse({
-            duration: "250 millis",
-            orElse: () => Effect.succeed(false),
-          }),
-        );
-        assert.isTrue(interrupted);
-        assert.isFalse(yield* Deferred.isDone(waiterEntered));
-
-        yield* Deferred.succeed(releaseSup, undefined);
-        yield* Fiber.join(superseder);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+          yield* Deferred.succeed(releaseSup, undefined);
+          yield* Fiber.join(superseder);
+        }).pipe(Effect.scoped, Effect.provide(spyLayer));
+      }),
   );
 
   it.live(
@@ -271,50 +333,77 @@ describe("FileLock", () => {
     "follows a replaced path so waiters always enter on the currently named inode",
     () =>
       Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-ren-" });
-        const lockPath = path.join(dir, "shared.lock");
+        const waiterContended = yield* Deferred.make<void>();
+        const spyLayer = layerWithFlockSpy((_fd, op, err) => {
+          if (op === (LOCK_EX | LOCK_NB) && CONTENDED.has(err)) {
+            Deferred.doneUnsafe(waiterContended, Exit.void);
+          }
+        });
 
-        const holderReady = yield* Deferred.make<void>();
-        const releaseHolder = yield* Deferred.make<void>();
+        yield* Effect.gen(function* () {
+          const locks = yield* FileLock;
+          const efs = yield* FileSystem.FileSystem;
+          const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-ren-" });
+          const lockPath = path.join(dir, "shared.lock");
 
-        const holder = yield* Effect.forkChild(
-          locks.withLock(lockPath, () =>
-            Effect.gen(function* () {
-              yield* Deferred.succeed(holderReady, undefined);
-              yield* Deferred.await(releaseHolder);
-            }),
-          ),
-        );
-        yield* Deferred.await(holderReady);
+          const holderReady = yield* Deferred.make<void>();
+          const releaseHolder = yield* Deferred.make<void>();
 
-        const waiter = yield* Effect.forkChild(
-          locks.withLock(
-            lockPath,
-            (lock) =>
+          const holder = yield* Effect.forkChild(
+            locks.withLock(lockPath, () =>
               Effect.gen(function* () {
-                const named = yield* lock.stillNamed;
-                const contended = yield* locks.takeLease(lockPath).pipe(Effect.scoped);
-                return { named, contendedIsNone: Option.isNone(contended) };
+                yield* Deferred.succeed(holderReady, undefined);
+                yield* Deferred.await(releaseHolder);
               }),
-            { pollInterval: "5 millis" },
-          ),
-        );
+            ),
+          );
+          yield* Deferred.await(holderReady);
 
-        // Let waiter open the prior holder's inode and spin on contention.
-        yield* Effect.sleep("25 millis");
-        // Replace the path while the prior holder still holds the old inode.
-        fs.renameSync(lockPath, path.join(dir, "former.lock"));
-        fs.writeFileSync(lockPath, "");
-        yield* Deferred.succeed(releaseHolder, undefined);
+          const waiter = yield* Effect.forkChild(
+            locks.withLock(
+              lockPath,
+              (lock) =>
+                Effect.gen(function* () {
+                  const named = yield* lock.stillNamed;
+                  const contended = yield* locks
+                    .takeLease(lockPath)
+                    .pipe(Effect.scoped);
+                  return { named, contendedIsNone: Option.isNone(contended) };
+                }),
+              { pollInterval: "5 millis" },
+            ),
+          );
 
-        yield* Fiber.join(holder);
-        const result = yield* Fiber.join(waiter);
-        assert.isTrue(result.named);
-        assert.isTrue(result.contendedIsNone);
-        assert.isFalse(yield* locks.probeHeld(lockPath));
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+          // Wait deterministically for waiter to contend on the prior holder's inode.
+          yield* Deferred.await(waiterContended);
+          // Replace the path while the prior holder still holds the old inode.
+          fs.renameSync(lockPath, path.join(dir, "former.lock"));
+          fs.writeFileSync(lockPath, "");
+          yield* Deferred.succeed(releaseHolder, undefined);
+
+          yield* Fiber.join(holder);
+          const result = yield* Fiber.join(waiter);
+          assert.isTrue(result.named);
+          assert.isTrue(result.contendedIsNone);
+          assert.isFalse(yield* locks.probeHeld(lockPath));
+        }).pipe(Effect.scoped, Effect.provide(spyLayer));
+      }),
+  );
+
+  it.effect("writeAllSync loops until all bytes are written across short writes", () =>
+    Effect.sync(() => {
+      const payload = new TextEncoder().encode("protocol-42");
+      const out = new Uint8Array(payload.byteLength);
+      let calls = 0;
+      writeAllSync(99, payload, (_fd, buf, offset, length, position) => {
+        calls++;
+        const chunk = Math.min(2, length);
+        out.set(buf.subarray(offset, offset + chunk), position);
+        return chunk;
+      });
+      assert.strictEqual(new TextDecoder().decode(out), "protocol-42");
+      assert.strictEqual(calls, 6);
+    }),
   );
 
   it.live("supersede displaces a live holder atomically with durable content", () =>

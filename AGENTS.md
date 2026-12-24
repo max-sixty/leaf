@@ -235,7 +235,7 @@ The repository root is the plugin root harnesses install: `bin/leaf` is its laun
 sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
-it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
+it: `src/`, `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 

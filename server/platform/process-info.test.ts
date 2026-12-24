@@ -226,6 +226,7 @@ describe("ProcessInfo", () => {
       };
       const links: Record<string, string> = {
         "/proc/100/exe": "/opt/bin/very-long-executable (deleted)",
+        "/proc/50/exe": "/opt/bin/codex-x86_64-unknown-linux-musl",
       };
       const notFound = (p: string) =>
         PlatformError.systemError({

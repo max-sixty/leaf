@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Stdio, Terminal } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
-import { RefusedError, runLeafCommand } from "./cli-presenter";
+import { printsItself, RefusedError, runLeafCommand } from "./cli-presenter";
 
 const CliEnvLayer = Layer.mergeAll(
   FileSystem.layerNoop({}),
@@ -25,6 +25,16 @@ const CliEnvLayer = Layer.mergeAll(
   ),
 );
 
+const requireInitializedPage = (page: string) =>
+  page === "broken"
+    ? Effect.fail(
+        new RefusedError({
+          reason: "page is not initialized",
+          findings: [{ code: "not-initialized", page }],
+        }),
+      )
+    : Effect.succeed(page);
+
 const makeTestCli = (stdoutLines: Array<string>) => {
   const pageState = Command.make(
     "state",
@@ -34,19 +44,24 @@ const makeTestCli = (stdoutLines: Array<string>) => {
     },
     ({ all, page }) =>
       Effect.gen(function* () {
-        if (page === "broken") {
-          return yield* new RefusedError({
-            reason: "page is not initialized",
-            findings: [{ code: "not-initialized", page }],
-          });
-        }
-        stdoutLines.push(JSON.stringify({ page, all }));
+        const resolved = yield* requireInitializedPage(page);
+        stdoutLines.push(JSON.stringify({ page: resolved, all }));
       }),
   ).pipe(Command.withDescription("Print where the page stands."));
 
+  const pageEvents = Command.make(
+    "events",
+    { page: Argument.String("page") },
+    ({ page }) =>
+      Effect.gen(function* () {
+        const resolved = yield* requireInitializedPage(page);
+        stdoutLines.push(JSON.stringify({ seq: 1, page: resolved }));
+      }),
+  ).pipe(printsItself, Command.withDescription("Print the page's event log."));
+
   const pageGroup = Command.make("page").pipe(
     Command.withDescription("Create, check, and read pages."),
-    Command.withSubcommands([pageState]),
+    Command.withSubcommands([pageState, pageEvents]),
   );
 
   const hookHidden = Command.make(
@@ -55,14 +70,11 @@ const makeTestCli = (stdoutLines: Array<string>) => {
     ({ harness }) =>
       Effect.gen(function* () {
         if (harness === "unsupported") {
-          return yield* new RefusedError({
-            reason: "unknown harness",
-            printsItself: true,
-          });
+          return yield* new RefusedError({ reason: "unknown harness" });
         }
         stdoutLines.push(`raw-hook-output:${harness}`);
       }),
-  ).pipe(Command.unlisted);
+  ).pipe(Command.unlisted, printsItself);
 
   return Command.make("leaf").pipe(
     Command.withDescription("Build and run interactive pages."),
@@ -81,7 +93,6 @@ const runCli = (
 
     const result = yield* runLeafCommand(cli, args, {
       version: "0.1.0-test",
-      printsItself: new Set(["hook"]),
       stderrApart: options?.stderrApart ?? false,
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
@@ -201,16 +212,44 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       }),
   );
 
-  it.effect("renders domain RefusedError as Leaf JSON refusal with findings", () =>
-    Effect.gen(function* () {
-      const { result, stdout } = yield* runCli(["page", "state", "broken"]);
-      assert.strictEqual(result.exitCode, 1);
-      assert.strictEqual(stdout.length, 1);
-      const parsed = JSON.parse(stdout[0]!) as Record<string, unknown>;
-      assert.strictEqual(parsed.error, "page is not initialized");
-      assert.deepStrictEqual(parsed.findings, [
-        { code: "not-initialized", page: "broken" },
-      ]);
-    }),
+  it.effect(
+    "renders domain RefusedError on stdout for normal commands and stderr for printsItself commands",
+    () =>
+      Effect.gen(function* () {
+        const stateRun = yield* runCli(["page", "state", "broken"]);
+        assert.strictEqual(stateRun.result.exitCode, 1);
+        assert.strictEqual(stateRun.stdout.length, 1);
+        assert.strictEqual(stateRun.stderr.length, 0);
+        const stateParsed = JSON.parse(stateRun.stdout[0]!) as Record<string, unknown>;
+        assert.strictEqual(stateParsed.error, "page is not initialized");
+        assert.deepStrictEqual(stateParsed.findings, [
+          { code: "not-initialized", page: "broken" },
+        ]);
+
+        // Same shared helper called from a printsItself subcommand routes refusal to stderr.
+        const eventsRun = yield* runCli(["page", "events", "broken"]);
+        assert.strictEqual(eventsRun.result.exitCode, 1);
+        assert.strictEqual(eventsRun.stdout.length, 0);
+        assert.strictEqual(eventsRun.stderr.length, 1);
+        const eventsParsed = JSON.parse(eventsRun.stderr[0]!) as Record<
+          string,
+          unknown
+        >;
+        assert.strictEqual(eventsParsed.error, "page is not initialized");
+        assert.deepStrictEqual(eventsParsed.findings, [
+          { code: "not-initialized", page: "broken" },
+        ]);
+
+        // Usage error on a printsItself subcommand also routes to stderr via HelpDoc.annotations.
+        const eventsUsage = yield* runCli(["page", "events", "--bogus"]);
+        assert.strictEqual(eventsUsage.result.exitCode, 2);
+        assert.strictEqual(eventsUsage.stdout.length, 0);
+        assert.strictEqual(eventsUsage.stderr.length, 1);
+        const usageParsed = JSON.parse(eventsUsage.stderr[0]!) as Record<
+          string,
+          unknown
+        >;
+        assert.include(usageParsed.error as string, "--bogus");
+      }),
   );
 });

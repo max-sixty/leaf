@@ -16,7 +16,7 @@ const effectEntryPath = path.resolve(
   "../../node_modules/effect/dist/index.js",
 );
 
-const makeSignalChildScript = (finalizerDelayMs: number) => `
+const makeSignalChildScript = (finalizerDelayMs: number, failFinalizer: boolean) => `
 import { Effect } from ${JSON.stringify(effectEntryPath)};
 import * as fs from "node:fs";
 import { FileLock } from ${JSON.stringify(fileLockPath)};
@@ -39,6 +39,9 @@ const program = Effect.scoped(
             yield* Effect.sleep("${finalizerDelayMs} millis");
           }
           fs.writeFileSync(sentinelPath, "cleaned-up");
+          if (${failFinalizer}) {
+            return yield* Effect.die(new Error("simulated finalizer failure"));
+          }
         })
     );
     yield* Effect.never;
@@ -50,7 +53,11 @@ runMain(program, { disableErrorReporting: true });
 
 const runSignalScenario = (
   signal: TerminationSignal,
-  options?: { readonly sendDuplicate?: boolean; readonly finalizerDelayMs?: number },
+  options?: {
+    readonly sendDuplicate?: boolean;
+    readonly finalizerDelayMs?: number;
+    readonly failFinalizer?: boolean;
+  },
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -60,7 +67,13 @@ const runSignalScenario = (
     const scriptPath = path.join(dir, "child.ts");
     const lockPath = path.join(dir, "lease.lock");
     const sentinelPath = path.join(dir, "finalized.txt");
-    fs.writeFileSync(scriptPath, makeSignalChildScript(options?.finalizerDelayMs ?? 0));
+    fs.writeFileSync(
+      scriptPath,
+      makeSignalChildScript(
+        options?.finalizerDelayMs ?? 0,
+        options?.failFinalizer ?? false,
+      ),
+    );
 
     const handle = yield* spawner.spawn(
       ChildProcess.make(
@@ -117,5 +130,9 @@ describe("runMain (SIGINT / SIGTERM / SIGHUP)", () => {
 
   it.live("unwinds Scope finalizers and exits 128 + SIGINT (130) on SIGINT", () =>
     runSignalScenario("SIGINT"),
+  );
+
+  it.live("exits 143 on SIGTERM even when a finalizer fails during cleanup", () =>
+    runSignalScenario("SIGTERM", { failFinalizer: true }),
   );
 });

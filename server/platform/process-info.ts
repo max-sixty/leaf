@@ -146,7 +146,14 @@ const restoreTruncatedName = (
   executablePath: string | undefined,
   basename: (p: string) => string,
 ): string => {
-  if (executablePath === undefined || executablePath.length === 0) {
+  // Only expand names that hit the kernel's 15-byte `comm` truncation limit
+  // (Linux `TASK_COMM_LEN - 1`, Darwin `MAXCOMLEN - 1`), so a short symlink
+  // name such as `codex` -> `codex-x86_64-unknown-linux-musl` stays `codex`.
+  if (
+    kernelName.length < 15 ||
+    executablePath === undefined ||
+    executablePath.length === 0
+  ) {
     return kernelName;
   }
   const cleaned = executablePath.endsWith(" (deleted)")

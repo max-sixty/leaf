@@ -99,11 +99,12 @@ verified 4.2.1 platform details are listed here.
 - **POSIX `FileLock`:** `FileSystem.File` has no raw descriptor for `flock(2)`, so
   `server/platform/` provides a narrow `bun:ffi` `flock(2)` adapter (capturing `errno`
   immediately at the FFI boundary for Darwin vs Linux values). Because
-  `Effect.acquireRelease` runs acquisition uninterruptibly by default, open and
-  register FD cleanup first, wait interruptibly on `LOCK_EX | LOCK_NB` contention using
-  `Schedule` so the Bun event loop never blocks and terminating watches stay
-  cancellable, and keep only the final `stillNamed` check and ownership transfer
-  uninterruptible. Separate the two release constructors in types: ordinary locks call
+  `Effect.acquireRelease` runs acquisition uninterruptibly by default, each attempt
+  opens its descriptor inside a child `Scope` via `Effect.acquireRelease`, waits
+  interruptibly on `LOCK_EX | LOCK_NB` contention using `Schedule.spaced`, verifies
+  `stillNamed`, transfers the child scope to the caller's `Scope`, and closes the child
+  scope on error or interruption so cancellation never blocks. Separate the two release
+  constructors in types: ordinary locks call
   `flock(LOCK_UN)` before `close()` (preventing forked children from holding a released
   lock until `exec`), while start-handoff locks only `close()` in the parent so the
   child's lock stays held. Never create `events.jsonl` on lock acquisition. Start
@@ -113,9 +114,12 @@ verified 4.2.1 platform details are listed here.
   and inherited lock descriptor (`--starter ANSWER LOCK`). Implement this directly with
   Effect's `ChildProcess.make` (`detached: true`, numeric `additionalFds` for the
   answer pipe and lock FD, and `handle.unref`). Do not clear `FD_CLOEXEC` globally in
-  the parent. Verify child answer, child refusal, child crash before answering, and
-  starter deadline (`StillStarting`, where the child still finishes and releases the
-  lock) on both macOS and Linux.
+  the parent, and never bind variadic C `fcntl(fd, F_SETFD, FD_CLOEXEC)` as a fixed
+  3-int `bun:ffi` signature (on Apple Silicon arm64 that ABI mismatch silently left
+  `0/200` pipes with `FD_CLOEXEC` unset; use an ABI-correct non-variadic binding or
+  `pipe2` on Linux and assert `F_GETFD` directly). Verify child answer, child refusal,
+  child crash before answering, and starter deadline (`StillStarting`, where the child
+  still finishes and releases the lock) on both macOS and Linux.
 - **`ProcessInfo`:** Must supply `pidAlive` (distinguishing macOS Seatbelt `EPERM` on
   this user's PID from another user's recycled PID), parentage, executable identity,
   and `argv` (needed by `codex.CodexHarness.owner` and
@@ -159,9 +163,12 @@ verified 4.2.1 platform details are listed here.
   build-host `__dirname`; inlining `playwright-core`'s `package.json` and
   `browsers.json` removes host path leaks. Pin one Bun version across local setup,
   `@types/bun`, CI, and distribution, pass `--no-install`, and test the actual
-  installed payload (including FFI, lazy Playwright launch, and detached parent exit —
-  note Bun 1.4.5 kept a timed-out starter alive on `StillStarting` where Bun 1.3.5
-  exited promptly) before asking the maintainer to settle distribution.
+  installed payload (including FFI, lazy Playwright launch, and detached parent exit)
+  before asking the maintainer to settle distribution. Both tested Bun versions have
+  known shutdown edge cases to guard against: Bun 1.3.5 hangs on server shutdown if an
+  open stream is not closed by an explicit shutdown signal (Bun 1.4.5 closes at the
+  timeout), whereas Bun 1.4.5 kept a timed-out detached starter alive on
+  `StillStarting` where Bun 1.3.5 exited promptly.
 - **HTTP, SSE, MCP, and CLI:**
   - Use `effect/http-api` (`HttpApi`, tested via `HttpApiTest`) for JSON endpoints
     (including `HttpApiSchema.StreamSse({ events, keepAlive })` where SSE shares the
@@ -203,10 +210,13 @@ before deleting a module.
 ### Stage 1 — Storage, leases, harnesses, log, and first shipped commands
 
 **Landing rule (from Gate 0 review):** A `server/` module lands on `main` with its
-first live caller; throwaway trials stay on their branch and only their conclusions
-land here. Gate 0 proved `FileLock`, `ProcessInfo`, `Runtime.makeRunMain`, and
-`CliOutput.Presenter` on macOS and Linux CI; its toy vertical slice did not prove log
-sharing, real pages, drafts, or the real browser runtime and was kept off `main`.
+first live consumer — a real Leaf CLI command or test harness exercising real Leaf
+behavior, even before `bin/leaf` switches callers onto it. Throwaway trials stay on
+their branch and only their conclusions land here. Gate 0's `server/platform/` modules
+(`posix`, `file-lock`, `process-info`, `run-main`, `cli-presenter`) are the one
+foundation exception, already proved on macOS and Linux CI and consumed directly by
+Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, or the
+real browser runtime and was kept off `main`.
 
 1. **First live command (`leaf page events [--follow] [--after SEQ]`):** Build and test
    this single live consumer first to settle every shared Stage 1 contract before
@@ -218,8 +228,9 @@ sharing, real pages, drafts, or the real browser runtime and was kept off `main`
      unrecognized fields or kinds.
    - Unified refusal schema (`{ error, findings }`) with HTTP status/finality, CLI
      exit code, and MCP `isError` rendering.
-   - `RecordStore`: typed `@<since>` constructor, atomic `replaceBytes` +
-     `fsyncParents`, permissions, missing/corrupt reads, and baseline export.
+   - `RecordStore` and shared persisted record schemas (`SESSION`, `SESSION_RUNTIME`,
+     `CLAIM`): typed `@<since>` constructor, atomic `replaceBytes` + `fsyncParents`,
+     permissions, missing/corrupt reads, and baseline export.
    - `kernel` facts, `page_inputs`, and a scoped watch backend covering macOS
      `fseventsd` limit detection and Linux directory replacement.
 2. **Parallel Stage 1 streams (after the contracts above land):** Atomic durable
@@ -238,10 +249,14 @@ sharing, real pages, drafts, or the real browser runtime and was kept off `main`
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
 - **Settle first:** Dynamic Draft 2020-12 validator parity on the real Leaf corpus,
-  Playwright's built-in test runner (`playwright test` with `--only-changed`,
-  `--repeat-each`, `--shard`, `--fail-on-flaky-tests`) vs Vitest for `#10097`,
   `SourceDocument` (`parse5` node shape and offsets), `LayerComposition`, and event
-  admission `meaning` / `facts` contract.
+  admission `meaning` / `facts` contract. (For `#10097`, the already-installed
+  `playwright@1.66.0` directly ships `playwright/test` on Node 22+ with zero new
+  dependencies, worker-scoped browsers, projects, traces, `--only-changed`,
+  `--repeat-each`, `--shard`, and `--fail-on-flaky-tests`; start the real browser test
+  migration with `tests/browser/drafts/test_keys.py`, which exercises real authoring,
+  keyboard/pointer interactions, `events.jsonl` persistence, Chromium + Firefox parity,
+  and four `tests/in_page/*.ts` modules with zero Python internals.)
 - **Scope:** Pure-JS HTML/CSS/JS/Markdown/URL/passage readers, layer composition and
   provenance (with `archived.txt` and `.gitattributes`), revision capture, file
   bindings, runtime bundling (reconciling `build/runtime-bundle.mjs` and `#11020`),

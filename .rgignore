@@ -1,6 +1,7 @@
 # Generated vendor bundles and styles (build/browser/build.mjs).
 /browser/vendor/
 /packages/*/vendor/
+/server/vendor/
 /browser/styles/vendor/
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).

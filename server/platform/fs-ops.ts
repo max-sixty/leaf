@@ -31,8 +31,9 @@ export const homeDir = (): string => os.homedir();
  * Write one UTF-8 line directly to fd 1 (stdout) or fd 2 (stderr), flushing
  * immediately and surfacing `EPIPE` as `BrokenPipeError`.
  *
- * Bun 1.3.5 silently swallows `EPIPE` on `process.stdout` whereas Bun 1.4.5
- * reports it; this helper can go once the Bun pin moves.
+ * Synchronous fd writes stay required because `runMain` exits explicitly via
+ * `process.exit`, which truncates buffered `process.stdout` writes past 64 KiB
+ * on Bun; they also surface `EPIPE` uniformly across Bun 1.3.5 and 1.4.5.
  */
 export const writeFdLine = Effect.fnUntraced(function* (
   fd: 1 | 2,

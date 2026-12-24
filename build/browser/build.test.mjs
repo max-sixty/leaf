@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "esbuild";
-import { adapt } from "../vendor.mjs";
+import { parseSync } from "oxc-parser";
+import { adapt, serverVendorOutputs } from "../vendor.mjs";
 import { checkOutputs, compilerPaths } from "./build.mjs";
 import { bundledPackages, checkModule } from "./shipped.mjs";
 
@@ -186,6 +187,32 @@ test("the shipped notices include Effect", async () => {
     "utf8",
   );
   assert.ok(notices.includes("===== effect "));
+});
+
+test("server vendor bundles are deterministic, carry notices, and import only builtins", async () => {
+  const [first, second] = await Promise.all([
+    serverVendorOutputs(),
+    serverVendorOutputs(),
+  ]);
+  assert.deepEqual([...first.keys()].sort(), [...second.keys()].sort());
+  for (const [file, bytes] of first) {
+    assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
+    if (file.endsWith(".js")) {
+      const parsed = parseSync(file, bytes.toString());
+      assert.deepEqual(parsed.errors, []);
+      for (const imp of parsed.module.staticImports)
+        assert.match(
+          imp.moduleRequest.value,
+          /^(?:bun|(?:node|bun):)/,
+          `unexpected non-builtin import ${imp.moduleRequest.value} in ${file}`,
+        );
+    }
+  }
+  const effectNotices = first.get("server/vendor/effect.LICENSES.txt").toString();
+  assert.ok(effectNotices.includes("===== effect "));
+  assert.ok(effectNotices.includes("===== @effect/platform-bun "));
+  const parse5Notices = first.get("server/vendor/parse5.LICENSES.txt").toString();
+  assert.ok(parse5Notices.includes("===== parse5 "));
 });
 
 test("checking stale output refuses it without changing any bytes", async (context) => {

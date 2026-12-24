@@ -1379,6 +1379,13 @@ function landmarkOf(view: ReadingPlace) {
     ? { node: section, top: () => shownBox(section).top }
     : null;
 }
+// Whether the page has yet to draw the passage a place names, which only its section
+// stands for meanwhile.
+export const passageUndrawn = (view: ReadingPlace) =>
+  Boolean(view.quote) &&
+  !focusedPlace(view) &&
+  !drawnPlace(view) &&
+  !drawnQuote(view).length;
 export const placeNode = (view: ReadingPlace) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.
 export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = null) {

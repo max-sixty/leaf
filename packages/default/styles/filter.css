@@ -6,7 +6,7 @@ lf-filter {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--lf-sp-2);
+  gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
 .lf-filter-search {
@@ -43,7 +43,7 @@ lf-filter {
   padding: var(--lf-sp-1) 0;
   min-inline-size: 14rem;
   max-inline-size: min(20rem, calc(100vw - 24px));
-  max-block-size: min(22rem, 60vh);
+  max-block-size: 60vh;
   overflow: auto;
   font: var(--lf-font-ui);
 }
@@ -224,7 +224,6 @@ lf-filter {
   block-size: 20px;
   color: var(--lf-muted);
   cursor: ew-resize;
-  touch-action: none;
 }
 .lf-filter-knob[data-lf-end="to"] {
   inset-inline-start: calc(100% * var(--to));
@@ -273,13 +272,27 @@ lf-filter {
     opacity: 0;
   }
 }
-/* Under a finger the range is set in a field's larger type, so it takes its own line. */
+/* Under a finger the range is set in a field's larger type, so it takes its own line,
+   and each number has a rule under it and takes presses from the room around it. */
 @media (pointer: coarse) {
   .lf-filter-head {
     flex-direction: column;
+    row-gap: 4px;
   }
   .lf-filter-range {
+    position: relative;
     font: var(--lf-font-ui);
+  }
+  .lf-filter-range > label {
+    padding-block: 8px 4px;
+  }
+  .lf-filter-range > label:first-child {
+    padding-inline-start: 18px;
+    margin-inline-start: -18px;
+  }
+  .lf-filter-end {
+    text-decoration: underline 1px var(--lf-border);
+    text-underline-offset: 3px;
   }
   .lf-filter-knob::before {
     inset-inline-start: -20px;

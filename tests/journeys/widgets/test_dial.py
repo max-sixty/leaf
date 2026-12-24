@@ -1,11 +1,16 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_dial import depth
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, preview_parts
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def depth(page, label):
+    """Press a depth with the pointer where it stands, as the reader does."""
+    box = page.locator("lf-dial .lf-dial-depth", has_text=label).bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
 
 def test_a_section_without_a_gist_folds_whole(browser, serve):

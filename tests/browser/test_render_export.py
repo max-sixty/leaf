@@ -20,6 +20,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     PREVIEW,
+    export_bundle,
     file_requests,
     leaf_page,
     open_page,
@@ -1295,14 +1296,7 @@ def test_an_export_draws_the_widgets_its_markup_names_and_brings_no_others(
     )
     out = tmp_path / "reachable.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
-    html = out.read_text(encoding="utf-8")
-    match = re.search(
-        r'<script type="application/json" data-lf-export>(.*?)</script>',
-        html,
-        re.DOTALL,
-    )
-    assert match is not None
-    composed = json.loads(match[1])["document"]
+    composed = export_bundle(out.read_text(encoding="utf-8"))["document"]
     match_2 = re.search(
         r'<script type="importmap"[^>]*>(.*?)</script>', composed, re.DOTALL
     )

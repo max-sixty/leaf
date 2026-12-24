@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from contextlib import contextmanager
 
 from click.testing import CliRunner
 from interact_support import WIDGET_FIXTURES
@@ -16,12 +15,9 @@ from render_cases_layout import (
 )
 from render_harness import (
     leaf_page,
-    told,
     write,
 )
 
-from leaf.base import leases as leases_model
-from leaf.base import service as service_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
@@ -57,25 +53,6 @@ def call_diff(*roots, to="feature", message=None):
     if message is not None:
         result["message"] = message
     return result
-
-
-# `<lf-held-fold>`, a widget that folds its children until found and draws what a
-# reveal opens only once the page calls `window.__drawFold()`, as a diff highlights a
-# file it opens (fixtures/widgets/held-fold.ts): `serve`'s `layer_registry` and
-# `layer_widgets`.
-HELD_FOLD = {
-    "layer_registry": {
-        "lf-held-fold": {
-            "description": "Folds its children and draws them once the page lets it.",
-            "attributes": {"properties": {}, "required": ["id"]},
-            "content": "markup",
-            "example": '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
-        }
-    },
-    "layer_widgets": {
-        "lf-held-fold.js": (WIDGET_FIXTURES / "held-fold.js").read_text(),
-    },
-}
 
 
 BINDING_BADGE_PAGE = leaf_page(
@@ -406,19 +383,6 @@ enough for two separate remarks to land in it.</p>
 aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
 stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>
 """,
-)
-
-
-# A list whose last item the page's own rule sets apart, for a comment on the list.
-COMMENTED_LIST_PAGE = leaf_page(
-    "commented list",
-    """
-<h1 id="t">Commented list</h1>
-<div id="list" class="list"><p id="one">The first item.</p><p id="two">The second
-item, which the page's rule gives room below.</p></div>
-<p id="after">The paragraph after the list.</p>
-""",
-    head="<style>.list > :last-child { margin-bottom: 80px; }</style>",
 )
 
 
@@ -794,7 +758,6 @@ THIN_V2 = THIN_V1.replace(
 # the widget owes the user the text without them.
 SENTENCE = "The version stamp never lands, so migration 0041 replays on every deploy."
 DRAFT_TEXT = "Run the migration before deploying.\nIt is online."
-DRAFT_EDITED = "Run the migration before deploying. It takes about a minute."
 JOURNEY_SCAFFOLD = leaf_page(
     "journey",
     """
@@ -819,14 +782,6 @@ JOURNEY_V1 = JOURNEY_SCAFFOLD.format(
 JOURNEY_V2 = JOURNEY_SCAFFOLD.format(
     before="<p id='p-filler'>Filler.</p>", after=PASSAGE
 )
-
-
-def _draft_says(html, text, attrs=""):
-    """Rewrite the exact Markdown source the draft and log share."""
-    return html.replace(
-        f'<lf-draft id="draft-ops"><pre>{DRAFT_TEXT}</pre>',
-        f'<lf-draft id="draft-ops"{attrs}><pre>{text}</pre>',
-    )
 
 
 def _publish(page_dir, version, html, note):
@@ -885,80 +840,8 @@ session.</p></details>
 </lf-options></section>
 """,
 )
-_CARD = '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>'
 
 
-def _card_done(html):
-    """The journey page with its card written in Done — the honoring of a
-    recorded drag, or the author's own relocation."""
-    return html.replace(
-        f'    {_CARD}\n  </lf-column>\n  <lf-column id="col-done" label="Done"></lf-column>',
-        f'  </lf-column>\n  <lf-column id="col-done" label="Done">{_CARD}</lf-column>',
-    )
-
-
-SUGGEST_BLOCK = (
-    '<lf-suggestion id="sug-fix" resolves="c1">'
-    '<lf-old><p id="old-claim">It is not online.</p></lf-old>'
-    "<lf-new><p>It takes a minute of downtime.</p></lf-new>"
-    "</lf-suggestion>"
-)
-
-
-@contextmanager
-def live_watcher(page_dir, page):
-    """Hold the exact lease `leaf wait` uses for the duration of the block."""
-    session = service_model.page_claim(page_dir)
-    lease_path = leases_model.waiter_lease_path(
-        page_dir, session["id"] if session else None
-    )
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    told(page)
-    try:
-        yield
-    finally:
-        leases_model.release_lease(lease)
-    # Outside the finally: a block that raised has its own failure to report, and
-    # nothing after it to wait for.
-    told(page)
-
-
-# What the tab is wearing, once the Leaf icon has judged `want` and the tab agrees
-# with it. The runtime builds the href, so reading it back is reading what the browser
-# was handed; null until both hold, which is what makes this a wait — a status arrives on
-# a poll, and the tab is repainted in the pass that repaints the dot.
-#
-# Naming the state is what keeps a read off one the page is passing through: dropping the
-# watcher takes a waiting page through `away` on its way to `unheld`, and a wait asking
-# only for agreement is answered from there, by a tab that is perfectly correct about a
-# state the test is not about.
-#
-# The tone read is the sheet the runtime appended, never the mark's own — and the two are
-# not told apart by their colours. The mark is authored in the accent, so a working page
-# paints it the shade it already was, and a reading that took the first rule it found
-# would agree with the Leaf icon on the one state where nothing had to have happened.
-TAB_TONE = """(want) => {
-    const leaf = document.querySelector('.lf-fp-leaf');
-    const el = leaf.querySelector('svg[data-lf-icon=leaf]');
-    const judged = leaf.getAttribute('data-lf-tone') ?? '';
-    const prefix = 'data:image/svg+xml,';
-    const href = document.querySelector('link[rel=icon]').getAttribute('href');
-    const svg = href.startsWith(prefix)
-        ? new DOMParser().parseFromString(
-              decodeURIComponent(href.slice(prefix.length)), 'image/svg+xml',
-          ).documentElement
-        : null;
-    const sheets = svg ? [...svg.querySelectorAll('style')] : [];
-    const tone =
-        sheets.length > 1 ? /fill: ([^}]+) \\}/.exec(sheets.at(-1).textContent)?.[1] : null;
-    const dot = getComputedStyle(el).color;
-    return VERDICT;
-}"""
-# The same reading with nothing required of it, for a failure that says what it found.
-TAB_AND_DOT = TAB_TONE.replace("VERDICT", "[judged, tone, dot]")
-TAB_TONE = TAB_TONE.replace("VERDICT", "judged === want && tone === dot ? tone : null")
 # A project widget whose body is entirely supplied at runtime. Two rows deliberately say
 # the same word: text and document order cannot identify either one, while each record's
 # key can.

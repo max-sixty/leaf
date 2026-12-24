@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from conftest import LEAF_COMMAND
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page
+from render_harness import export_bundle, leaf_page, open_page
 
 
 def test_page_code_fetches_a_page_file_nothing_names(browser, serve):
@@ -76,4 +76,4 @@ def test_an_export_runs_the_exporters_runtime(page_dir, monkeypatch):
     out = page_dir.parent / "export.html"
     cmd_export(page_dir, out, 1, runtime=True)
 
-    assert marker.decode() in out.read_text()
+    assert marker.decode() in export_bundle(out.read_text())["document"]

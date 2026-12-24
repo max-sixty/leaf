@@ -49,7 +49,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -102,7 +101,7 @@ from leaf.base.sessions import (
     session_record,
     turn_open,
 )
-from leaf.base.state import flocked
+from leaf.base.state import flocked, launcher
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
@@ -204,7 +203,7 @@ CONTAINER_FAILURE = "turn_failed"
 AGENT_START_PATH = "/_leaf/agent/start"
 AGENT_FAIL_PATH = "/_leaf/agent/fail"
 AGENT_PREWARM_PATH = "/_leaf/agent/prewarm"
-LEAF_COMMAND = str(Path(sys.executable).with_name("leaf"))
+LEAF_COMMAND = str(launcher())
 # The private diagnostic milestones consumed by hosted reply evaluations. Their
 # producer owns these names; an arm lacking them cannot supply that experiment.
 HOSTED_TURN_RECORDS = {

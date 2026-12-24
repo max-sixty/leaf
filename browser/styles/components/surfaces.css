@@ -5,6 +5,46 @@
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
+/* Each line Leaf draws reads in its own words' direction, whichever way the page reads.
+ * That sets each element apart from the line around it, so a line whose letters all stand
+ * in elements inside it has none of its own to take a direction from, and starts at the
+ * left. Where the page reads right to left, a phrasing element with no class is therefore
+ * left as a run of its line. What states a `dir` is read as a whole, so a message's lists
+ * and quotes turn round with its words, and an editor reads its own lines. */
+@scope (.lf-chrome, [data-lf-gen], [data-lf-content="empty"]) to
+  (:scope [dir], .lf-phrasing, [data-lf-authored], [contenteditable], pre) {
+  :where(
+    :not(
+      [dir],
+      :is(
+          a,
+          abbr,
+          b,
+          cite,
+          code,
+          del,
+          em,
+          i,
+          ins,
+          kbd,
+          label,
+          mark,
+          q,
+          s,
+          small,
+          span,
+          strong,
+          sub,
+          sup,
+          time,
+          u,
+          var
+        ):not([class]):dir(rtl)
+    )
+  ) {
+    unicode-bidi: plaintext;
+  }
+}
 /* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
  * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
  * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
@@ -1150,8 +1190,8 @@ summary {
 .lf-next-unread[data-lf-unoffered] {
   display: none;
 }
-/* An answer waiting past the foot of the box that scrolls the thread (answers.js,
-   `fit`): a press at that foot, where the answer begins, standing on the ground of the
+/* A reply waiting past the foot of the box that scrolls the thread (answers.js,
+   `look`): a press at that foot, standing on the ground of the
    surface around it (`--lf-ground`), which fades in above it so what passes under
    reads as under a layer. New reply announces news waiting, an inline press in the
    accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's

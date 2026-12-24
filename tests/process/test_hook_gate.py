@@ -6,7 +6,6 @@ import json
 import signal
 import subprocess
 
-import pytest
 from interact_support import (
     ROOT,
     STATED_TIMEOUT,
@@ -44,31 +43,13 @@ def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
     )
 
 
-@pytest.mark.parametrize(
-    ("command", "status"),
-    [
-        (
-            'cli_model.cli(["hook", "--harness", "claude-code", "--if-claimed",'
-            ' "--pages"], prog_name="leaf")',
-            128 + signal.SIGTERM,
-        ),
-        (
-            'cli_model.cli(["page", "events", os.environ["PAGE"], "--follow"],'
-            ' prog_name="leaf")',
-            0,
-        ),
-    ],
-    ids=["pages follower", "events follower"],
-)
-def test_a_stop_inside_a_condition_wait_still_exits_as_a_stop(
-    claimed, spawn, command, status
-):
+def test_a_stop_inside_a_condition_wait_still_exits_as_a_stop(claimed, spawn):
     """A stop signal can land after `Condition.wait` has released its lock and
     before the wait would take it back, so leaving `with condition:` raises
-    `RuntimeError` over the signal's exit. A follower still exits as any stop ends
-    it: the pages follower with 128 plus the signal, which the hooks module reads as
-    an ordinary stop, and `page events --follow` with 0. The probe runs the
-    termination handler at that point in the follower's wait on page changes."""
+    `RuntimeError` over the signal's exit. The pages follower still exits with 128
+    plus the signal, which the hooks module reads as an ordinary stop. The probe
+    runs the termination handler at that point in the follower's wait on page
+    changes."""
     follower = spawn_probe(
         spawn,
         claimed,
@@ -91,13 +72,18 @@ def release_then_stop(condition, timeout=None):
 
 
 threading.Condition.wait = release_then_stop
-"""
-        + command,
+cli_model.cli(
+    ["hook", "--harness", "claude-code", "--if-claimed", "--pages"],
+    prog_name="leaf",
+)
+""",
         stdin=subprocess.PIPE,
     )
     follower.stdin.write(json.dumps({"hook_event_name": "Pages", "session_id": "s1"}))
     follower.stdin.close()
-    assert follower.wait(timeout=STATED_TIMEOUT) == status, follower.stderr.read()
+    assert follower.wait(timeout=STATED_TIMEOUT) == 128 + signal.SIGTERM, (
+        follower.stderr.read()
+    )
 
 
 def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):

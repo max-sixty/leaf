@@ -8,7 +8,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    run_leaf,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -64,7 +69,6 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
-from leaf.pages import packages as packages_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -242,7 +246,7 @@ def test_a_comment_sent_across_a_package_install_lands_once(
 
     def install():
         (package / "overrides.css").write_text(f"/* install {next(installs)} */\n")
-        packages_model.cmd_package_install(package)
+        run_leaf("package", "install", package)
 
     def is_comment(request):
         return request.url.endswith("/api/event") and (
@@ -441,12 +445,11 @@ def test_a_refused_detached_comment_reopens_beside_its_words(held_events, serve)
     consume_browser_errors(page, http_error_console(400))
 
 
-# The share of a cover's words past its last whole line: zero when it clips whole.
-COVER_LINE_REMAINDER = """cover => {
-  const words = cover.firstElementChild;
-  const line = parseFloat(getComputedStyle(words).lineHeight);
-  const lines = words.getBoundingClientRect().height / line;
-  return lines - Math.round(lines);
+# Whether every line of a cover's words stands in the field it covers.
+COVER_SHOWS_WHOLE = """cover => {
+  const words = cover.firstElementChild.getBoundingClientRect();
+  const field = cover.closest(".lf-compose-field").getBoundingClientRect();
+  return words.top >= field.top && words.bottom <= field.bottom;
 }"""
 
 
@@ -468,8 +471,8 @@ def refuse(page, held):
 def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve):
     """The error stands over the refused words, not over the box: one comment box
     serves every passage, so once Escape puts the words away the error waits in the
-    Leaf menu, and the box opened on another passage is free of it. The words over
-    them stop at the box's last whole line."""
+    Leaf menu, and the box opened on another passage is free of it. Over the words it
+    shows whole."""
     browser, held = held_events
     page = open_page(browser, serve(LONG_PAGE))
     words = "The selection comment the server will refuse."
@@ -482,7 +485,7 @@ def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     expect(cover).to_have_text("Comment not saved — refused before append")
     expect(dot).to_be_hidden()
-    assert cover.evaluate(COVER_LINE_REMAINDER) == pytest.approx(0, abs=0.01)
+    assert cover.evaluate(COVER_SHOWS_WHOLE)
 
     page.keyboard.press("Escape")
     expect(box).to_be_hidden()

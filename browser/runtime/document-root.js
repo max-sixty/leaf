@@ -21,13 +21,13 @@
    (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
    changes, so a value a page script set there stands until the head next changes: a
    revision, a change in what waits on the user (the count in the tab's title), or a
-   sample changing its layout. It takes the delivered revision's and the settings
-   the sample's host offered with the port as its props (`DocumentProps`), and a
-   revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
-   (host/sample-child.ts), which hears the host for as long as it stands and tells the
-   root when the host asks for a window or a block. Its own `head` stays the only one in
-   the tree, since Effect UI folds the head by walking every instance below the root
-   once any other instance has one (`effect/src/ui/internal/headRun.ts`,
+   sample changing its layout. It takes the delivered revision's, the count waiting
+   on the user and the settings the sample's host offered with the port as its props
+   (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it draws
+   `HostedSample` (host/sample-child.ts), which hears the host for as long as it stands
+   and tells the root when the host asks for a window or a block. Its own `head` stays
+   the only one in the tree, since Effect UI folds the head by walking every instance
+   below the root once any other instance has one (`effect/src/ui/internal/headRun.ts`,
    `Folding.run`).
 
    Every chrome surface draws here as a child of `ChromeRoot`, and their order is
@@ -113,7 +113,6 @@ import { describeFailure } from "./lib/exception.js";
 import {                            drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
-import { ReadingGeometry } from "./readings/reading-place.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
@@ -308,6 +307,7 @@ export const ChromeRoot = Html.component({
   view: (h) =>
     h.div
       .class("lf-chrome")
+      .attr("dir", "ltr")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
       .attr("data-lf-presses-mark", h.reads.pressesMark ? "" : undefined)
       // A key pressed in the chrome is Leaf's before any listener of the page's.
@@ -413,16 +413,6 @@ const Authored = Schema.Struct({
   title: Schema.String,
 });
 
-/** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
- *  and title (state/page-source.js, `deliveredRoot`), what waits on the user in the
- *  page's first answer, and in a live sample, the settings its host offered with the
- *  port. */
-
-
-
-
-
-
 const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
@@ -488,6 +478,10 @@ const TitleWrites = (shown        ) =>
 
 const LeafDocument = Html.component({
   name: "leaf/Document",
+  // What the root starts from: what the document delivery wrote says of its `lang`,
+  // `dir` and title (state/page-source.js, `deliveredRoot`), what waits on the user in
+  // the page's first answer, and in a live sample, the settings its host offered with
+  // the port.
   props: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,
@@ -649,8 +643,7 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
  *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
- *  words (`PageWalk`) and where its blocks stand on screen
- *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
+ *  words (`PageWalk`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs the
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
@@ -658,7 +651,6 @@ export const coreServicesLayer = Layer.mergeAll(
   Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
     Layer.provideMerge(coreClientLayer),
   ),
-  ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
   viewsLayer,

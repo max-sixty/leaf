@@ -4,7 +4,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import aims, render_files
+from in_page import aims
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -20,6 +20,7 @@ from render_harness import (
     primed,
     rendered,
     rgb_pixels,
+    stamp_page,
     wait_until_ready,
 )
 
@@ -329,21 +330,23 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
     expect(editor).to_contain_text("Theme override works.")
 
 
-def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_path):
-    """Replacing child lists as a revision does keeps the caret in its line
-    when a focused editor moves to another parent."""
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_file_editor_keeps_the_user_typing_through_a_move(
+    engine, request, serve, tmp_path
+):
+    """A version that moves the editor leaves the user's caret where it was, so the
+    next letters go on from the last."""
     file = tmp_path / "notes.md"
     file.write_text("First line.\nSecond line.\n")
+    editing = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
+    # Empty, so the editor changes place in the page and not on the screen.
+    others = '<div id="one"></div><div id="two"></div><div id="three"></div>'
     url = serve(
-        leaf_page(
-            "Notes",
-            '<h1>Notes</h1><section id="editing"><lf-file-editor id="notes-file" '
-            'source="notes"></lf-file-editor><div id="destination"></div></section>',
-        ),
+        leaf_page("Notes", f"<h1>Notes</h1>{editing}{others}"),
         packages=["file-editor"],
     )
     bind_file(serve.page_dir, "notes", file)
-    page = open_page(browser, live_url(url))
+    page = open_page(request.getfixturevalue(engine), live_url(url))
     editor = page.locator("lf-file-editor").get_by_role(
         "textbox", name="File contents", exact=True
     )
@@ -353,11 +356,14 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.type("Half")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
-    render_files.move_into(page.locator("lf-file-editor"), "destination")
+    stamp_page(
+        serve.page_dir, leaf_page("Notes", f"<h1>Notes</h1>{others}{editing}"), "moved"
+    )
+    expect(page.locator("#three + lf-file-editor")).to_have_count(1)
     rendered(page)
     expect(editor).to_be_focused()
-    page.keyboard.type("X")
-    expect(editor).to_have_text("First line.Second line.HaXlf")
+    page.keyboard.type("XY")
+    expect(editor).to_have_text("First line.Second line.HaXYlf")
 
 
 def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
@@ -1244,7 +1250,10 @@ def test_a_file_editor_wraps_a_long_indented_line_inside_it(
 def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tmp_path):
     """Retry and the conflict menu are words in a one-line header, so their press is the
     header's whole height, and the header has to be tall enough for a finger: at 390px
-    under touch both stood 32px tall. Each is pressed in its own state."""
+    under touch both stood 32px tall. Each is pressed in its own state.
+
+    iOS Safari zooms the page onto a field set under 16px as it takes focus, so the file
+    is no smaller."""
     file = tmp_path / "notes.md"
     file.write_text("Original.\n")
     url = serve(
@@ -1265,6 +1274,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")
+    size = editor.evaluate("(node) => parseFloat(getComputedStyle(node).fontSize)")
+    assert size >= 16
 
     def short_aims(control):
         expect(widget.locator(control)).to_be_visible()

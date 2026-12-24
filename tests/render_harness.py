@@ -28,6 +28,7 @@ matching build is installed once with `playwright install chromium --only-shell`
 
 import base64
 import difflib
+import gzip
 import hashlib
 import io
 import itertools
@@ -1694,10 +1695,8 @@ def _picture_pages(test, pages, when):
     such as a widget drawn without its styles. The files are listed in the test's
     report for the phase `when`, as pytest's "Captured pictures" section, each beside
     its page's address or its element's name. A page that can't answer leaves no
-    picture, since the test's own failure is the one to report. The node id is cut to
-    fit a file name, and its hash keeps cut names apart."""
-    stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
-    name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
+    picture, since the test's own failure is the one to report."""
+    name = _picture_name(test.nodeid)
     screens = ROOT / ".tmp/test-results/screens"
     screens.mkdir(parents=True, exist_ok=True)
     saved, answered = [], set()
@@ -1735,6 +1734,13 @@ def _picture_pages(test, pages, when):
             "pictures",
             "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
         )
+
+
+def _picture_name(nodeid: str) -> str:
+    """A file name for a test's pictures: the node id cut to fit, and its hash to keep
+    cut names apart."""
+    stem = re.sub(r"[^\w.-]+", "_", nodeid)[:150]
+    return f"{stem}-{hashlib.sha1(nodeid.encode()).hexdigest()[:8]}"
 
 
 def _picture_element(page, element, path):
@@ -2040,6 +2046,18 @@ def http_error_console(status):
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
 
 
+EXPORT_BUNDLE = re.compile(
+    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
+)
+
+
+def export_bundle(exported: str) -> dict:
+    """The document and resources that `exported`, a `--runtime` export, unpacks."""
+    packed = EXPORT_BUNDLE.search(exported)
+    assert packed is not None
+    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
+
+
 def file_requests(page):
     """What reads the URLs `page` requests from here on, for a test of what a
     `file://` document, such as an export, fetches. Playwright's Firefox reports no
@@ -2336,17 +2354,6 @@ def open_latest(page):
     test that takes the latest whatever else the field's end offers (panel/field.ts,
     `OPEN_LATEST`)."""
     version_picker.open_latest(page)
-
-
-def open_latest_by_keys(page):
-    """Open the latest version from Versions by keyboard, the route that stands while
-    the field offers something else at its end, such as commenting on words selected
-    on the page, which the keys leave selected."""
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+V")
-    panel_settled(page, view="versions")
-    page.keyboard.press("Home")
-    page.keyboard.press("Enter")
 
 
 def panel_settled(page, open=True, view=None):
@@ -3885,25 +3892,42 @@ def assert_follows_in_every_frame(page, scroller):
         for delta in (40, 40, -40, -40):
             page.mouse.wheel(0, delta)
             scroll_settled(page, scroller)
-    readings = []
+    readings, frames = [], []
     for event in events:
         if event["name"] != "Screenshot":
             continue
         image = frame_image(event)
         scale = width / image.width
         subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, readings
+        assert subject is not None and follower is not None, (
+            saved_frame(image, len(frames)),
+            readings,
+        )
         readings.append((subject * scale, follower * scale, scale))
+        frames.append(image)
     assert len({subject for subject, _, _ in readings}) >= 3, (
         "the scroller never scrolled",
         readings,
     )
     offset = readings[0][1] - readings[0][0]
     # Chrome downsamples trace frames, so two samples allow the blended edges.
-    assert all(
-        abs(follower - subject - offset) <= 2 * scale
-        for subject, follower, scale in readings
-    ), readings
+    stray = [
+        n
+        for n, (subject, follower, scale) in enumerate(readings)
+        if abs(follower - subject - offset) > 2 * scale
+    ]
+    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
+
+
+def saved_frame(image, n: int) -> str:
+    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
+    test's pictures (`_picture_pages`), and return where. The picture taken as the test
+    fails shows the window after the trace, not the frame the check read."""
+    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
+    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:

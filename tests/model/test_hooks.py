@@ -32,7 +32,6 @@ from interact_support import (
     available_loopback_port,
     claim_page,
     continued,
-    declare_work,
     delivered,
     delivered_ref,
     drop_claim,
@@ -53,6 +52,7 @@ from interact_support import (
     page_state,
     receive_through,
     record_claim,
+    run_leaf,
     said,
     serving,
     stamp_version,
@@ -61,7 +61,6 @@ from interact_support import (
     working,
     yaml_document,
 )
-from interact_support import declare as declare_status
 from model_folds import leaf_page
 
 from leaf.agents import codex as codex_model
@@ -92,7 +91,6 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
@@ -147,7 +145,6 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
 
     serving(claimed, 1)
     page_publisher(claimed, "fixture-server").refresh()
-    sessions_model.take_status_check("s1")
 
     def comment():
         append_carried_log_record(
@@ -1587,125 +1584,6 @@ def test_a_claude_code_turn_run_under_a_closed_prompt_hears_its_input(claimed, c
         hook("Stop")
 
 
-def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
-    claimed, capsys
-):
-    """Each renewal interval, a tool boundary tells the agent how long its status
-    line has stood once that reaches the interval, naming the command that
-    restates it. A page put down to wait for the user shows no status line, so it
-    is never reminded however long it waits."""
-
-    def hook(event: str) -> str:
-        hooks_model.cmd_hook(
-            "claude-code",
-            {"hook_event_name": event, "session_id": "s1", "prompt_id": "p1"},
-        )
-        return capsys.readouterr().out
-
-    stood = datetime.now().astimezone() - timedelta(minutes=3)
-
-    def check_due():
-        sessions_model.SESSION_RUNTIME.write(
-            cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX),
-            {
-                **(sessions_model.session_runtime("s1") or {}),
-                "status_checked_at": stood.timestamp(),
-            },
-        )
-
-    hook("UserPromptSubmit")
-    start = declare_work(claimed, "reading the traces", session="s1")
-    assert hook("PostToolBatch") == ""
-
-    declare_work(
-        claimed,
-        "reading the traces",
-        ts=stood.isoformat(timespec="seconds"),
-        session="s1",
-    )
-    # Checked a moment ago, when the line was fresh: the next check is due later.
-    assert hook("PostToolBatch") == ""
-    check_due()
-    context = json.loads(hook("PostToolBatch"))["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    assert '"reading the traces" for 3 min' in context
-    assert f"leaf task status {claimed} {start['item']} running" in context
-    assert hook("PostToolBatch") == ""
-
-    declare_status(claimed, ts=stood.isoformat(timespec="seconds"), session="s1")
-    assert activity_reading(claimed)["state"] != "running"
-    check_due()
-    assert hook("PostToolBatch") == ""
-
-
-def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
-    claimed, capsys
-):
-    """Claude Code says busy of a session for the whole of its turn, and every page
-    the session holds reads working by it. A page the agent owes no answer is not
-    asking for a line, so its tool boundaries stay quiet however long the turn
-    runs, even with an open task the agent may have left for later while it works
-    elsewhere. Once the page holds an update the agent owes, a boundary asks the
-    agent to say what it is doing."""
-
-    def hook(event: str) -> str:
-        hooks_model.cmd_hook(
-            "claude-code",
-            {"hook_event_name": event, "session_id": "s1", "prompt_id": "p1"},
-        )
-        return capsys.readouterr().out
-
-    registry = claude_code_model.claude_code_sessions()
-    registry.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
-        registry / f"{os.getpid()}.json",
-        {
-            "pid": os.getpid(),
-            "sessionId": "s1",
-            "status": "busy",
-            "statusUpdatedAt": int(time.time() * 1000),
-        },
-    )
-    stood = datetime.now().astimezone() - timedelta(minutes=3)
-
-    def check_due():
-        sessions_model.SESSION_RUNTIME.write(
-            cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX),
-            {
-                **(sessions_model.session_runtime("s1") or {}),
-                "status_checked_at": stood.timestamp(),
-            },
-        )
-
-    hook("UserPromptSubmit")
-    assert hook("PostToolBatch") == ""
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    record_claim(
-        claimed, **{**claim, "turn_opened": stood.isoformat(timespec="seconds")}
-    )
-    assert activity_reading(claimed)["state"] == "running"
-    check_due()
-    assert hook("PostToolBatch") == ""
-
-    opened = CliRunner().invoke(
-        cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Fit S"]
-    )
-    assert opened.exit_code == 0, opened.output
-    check_due()
-    assert hook("PostToolBatch") == ""
-
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Fit S too."}
-    )
-    check_due()
-    context = json.loads(hook("PostToolBatch"))["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    assert f"Leaf: {claimed} has shown no status line from you for 3 min" in context
-
-
 def test_a_tool_boundary_with_nothing_new_answers_from_the_log(
     claimed, monkeypatch, capsys
 ):
@@ -1732,8 +1610,6 @@ def test_a_tool_boundary_with_nothing_new_answers_from_the_log(
         return capsys.readouterr().out
 
     hook("UserPromptSubmit")
-    # The session's first boundary checks its status lines, which reads its pages.
-    hook("PostToolBatch")
     folded.clear()
     assert hook("PostToolBatch") == ""
     assert folded == []
@@ -3138,11 +3014,17 @@ def test_an_old_log_gives_the_words_of_an_option_the_user_added(claimed, capsys)
     ]
     assert f"leaf page events {claimed}" in context
 
-    printed = CliRunner().invoke(cli_model.cli, ["page", "events", str(claimed)])
-    assert printed.exit_code == 0, printed.output
+    printed = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "events", str(claimed)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert printed.returncode == 0, printed.stderr
     details = {
         event["verb"]: event["detail"]
-        for event in map(json.loads, printed.output.splitlines())
+        for event in map(json.loads, printed.stdout.splitlines())
         if event["kind"] == "action"
     }
     assert details["choose"]["value"] == [details["add"]["option"]]
@@ -3230,7 +3112,7 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     messages arrive at the next prompt."""
     broken = tmp_path / "broken"
     if installed:
-        packages_model.cmd_package_install(VERDICT)
+        run_leaf("package", "install", VERDICT)
         copy = (machine_model.package_store() / "names" / "verdict").resolve()
         sent = ask_verdict(broken, "verdict")
     else:
@@ -3250,7 +3132,7 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     assert not handed(broken, sent["id"])
 
     if installed:
-        packages_model.cmd_package_install(VERDICT)
+        run_leaf("package", "install", VERDICT)
     else:
         with fresh_process():
             vendoring_model.cmd_init(broken, ("reading", package_path(VERDICT)))

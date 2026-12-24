@@ -35,7 +35,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from browser.controls import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
 from in_page import diff_holds, page_holds_still
@@ -54,6 +53,7 @@ from render_harness import (
     wait_for_revision,
 )
 
+from journeys.controls import swipe
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered

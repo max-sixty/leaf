@@ -219,6 +219,7 @@ lf-playground[controls="rail"] {
     margin: 0;
     color: var(--lf-ink);
     font: var(--lf-font-status);
+    font-size: max(var(--lf-entry-floor), 1em);
   }
   :where(input[type="color"]) {
     padding: var(--lf-sp-1);

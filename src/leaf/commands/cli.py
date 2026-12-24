@@ -25,6 +25,7 @@ itself (`PrintsItself`), and what it notes goes to stderr.
 """
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -35,7 +36,7 @@ from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.state import PLUGIN_ROOT, launcher
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
 
 
@@ -480,33 +481,37 @@ def init(
     return cmd_init(page_path(dir), selections, dry_run=dry_run)
 
 
+def _bun_handoff(
+    group: click.Group, group_name: str, name: str, short_help: str
+) -> click.Command:
+    """Declare a subcommand ported to Bun so `leaf <group> --help` lists it and any
+    direct Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
+
+    @group.command(
+        name,
+        cls=PrintsItself,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={
+            "ignore_unknown_options": True,
+            "allow_extra_args": True,
+            "allow_interspersed_args": False,
+        },
+    )
+    @click.pass_context
+    def _command(ctx: click.Context) -> None:
+        target = str(launcher())
+        os.execv(target, [target, group_name, name, *ctx.args])
+
+    return _command
+
+
 @cli.group(short_help="Create, check, install, and run packages.")
 def package() -> None:
     """Create, check, install, and run packages."""
 
 
-@package.command("init", short_help="Create a package directory.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="PACKAGE",
-)
-@click.option(
-    "--widget",
-    "widgets",
-    multiple=True,
-    metavar="TAG",
-    help="add a starter widget under this tag; repeat for more",
-)
-def package_init(package_path: Path, widgets: tuple[str, ...]) -> dict:
-    """Create a package's registry.json and defaults.css, keeping any file that exists.
-
-    --widget adds a working yes-or-no choice under each TAG to change into your own: its
-    declaration in registry.json, its module in widgets/ and its rule in defaults.css.
-    """
-    from leaf.pages.packages import cmd_package_init
-
-    return cmd_package_init(package_path, widgets)
+_bun_handoff(package, "package", "init", "Create a package directory.")
 
 
 @package.command("check", short_help="Check a package as one unit.")
@@ -533,53 +538,9 @@ def package_check(package_path: Path, render: bool) -> Reported:
     return Reported(report, report["status"])
 
 
-@package.command("install", short_help="Install a package for selection by name.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="SOURCE",
-)
-def package_install(package_path: Path) -> dict:
-    """Check the package at SOURCE and install a copy for this user, replacing any
-    installed under the same name.
-
-    `leaf page init --package NAME` then selects it by its directory's name. A later edit to
-    SOURCE needs another install.
-    """
-    from leaf.pages.packages import cmd_package_install
-
-    return cmd_package_install(package_path)
-
-
-@package.command("list", short_help="List bundled and installed packages.")
-def package_list() -> dict:
-    """Print each package this machine can select, bundled or installed: when to select
-    it, the elements it adds (`entries`) and its data contracts. Every page has
-    `default` (`always: true`)."""
-    from leaf.pages.packages import cmd_package_list
-
-    return cmd_package_list()
-
-
-@package.command(
-    "run",
-    cls=PrintsItself,
-    short_help="Run one of a package's scripts.",
-    context_settings={"ignore_unknown_options": True, "allow_interspersed_args": False},
-)
-@click.argument("name", metavar="PACKAGE")
-@click.argument("script", metavar="SCRIPT")
-@click.argument("arguments", nargs=-1, type=click.UNPROCESSED, metavar="[ARGS]...")
-def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
-    """Run SCRIPT from PACKAGE's scripts/ with ARGS.
-
-    PACKAGE is a bundled or installed package's name. The script has this command's
-    stdin, stdout and exit status, and LEAF_BIN in its environment is this Leaf's
-    launcher.
-    """
-    from leaf.pages.packages import cmd_package_run
-
-    cmd_package_run(name, script, arguments)
+_bun_handoff(package, "package", "install", "Install a package for selection by name.")
+_bun_handoff(package, "package", "list", "List bundled and installed packages.")
+_bun_handoff(package, "package", "run", "Run one of a package's scripts.")
 
 
 @page.command(
@@ -619,27 +580,9 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Count a page's words and list its CSS and scripts."
+_bun_handoff(
+    page, "page", "inspect", "Count a page's words and list its CSS and scripts."
 )
-@page_argument(renew=False)
-@click.option(
-    "--revision",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="inspect revision N instead of the saved source",
-)
-def inspect_page(page_dir: Path, revision: int | None) -> dict:
-    """Count the words of a page's source and list its CSS, scripts and own widgets.
-
-    `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
-    under `hidden`, and words `scanned` in short blocks such as headings and labels; each
-    `coverage` says what its counts leave out. These are measurements, not a check.
-    Opens no browser and leaves the saved source as it is.
-    """
-    from leaf.serving.page_inspection import cmd_inspect
-
-    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -661,18 +604,9 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the elements a page may use, and how to use them.")
-@page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: what its packages and the
-    page itself declare.
-
-    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
-    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
-    and then package."""
-    from leaf.source.vocabulary import cmd_reference
-
-    return cmd_reference(page_dir)
+_bun_handoff(
+    page, "page", "reference", "Print the elements a page may use, and how to use them."
+)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")
@@ -859,87 +793,13 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
     return cmd_report(page_dir, widget, verb, fields)
 
 
-@page.command(cls=PrintsItself, short_help="Print the event log as JSON lines.")
-@page_argument(renew=False)
-@click.option(
-    "--after",
-    type=click.IntRange(min=0),
-    default=0,
-    metavar="SEQ",
-    help="only the events after this `seq`",
+_bun_handoff(page, "page", "events", "Print the event log as JSON lines.")
+_bun_handoff(
+    page,
+    "page",
+    "observations",
+    "Read observations: browser interactions and request diagnostics.",
 )
-@click.option(
-    "--follow",
-    is_flag=True,
-    help="then print each new event as it is appended, until stopped",
-)
-def events(page_dir: Path, after: int, follow: bool) -> None:
-    """Print the page's event log, one JSON record a line, in order of `seq`.
-
-    This only reads: it acknowledges no update, activates no saved source, and works on a
-    page another session holds. `leaf page state PAGE MESSAGE_OR_WIDGET` reads what the
-    events on one thread or widget add up to.
-    """
-    from leaf.log.event_log import cmd_events
-
-    cmd_events(
-        page_dir, after, _stdout_records(click.get_current_context().obj), follow=follow
-    )
-
-
-@page.command(
-    cls=PrintsItself,
-    short_help="Read observations: browser interactions and request diagnostics.",
-)
-@page_argument(renew=False)
-@click.option(
-    "--tab", metavar="ID", help="only one browser tab's records, by their `tab`"
-)
-@click.option(
-    "--since",
-    metavar="ISO_TIME",
-    help="only from this time on, such as 2026-05-04T09:00:00Z",
-)
-@click.option(
-    "--until",
-    metavar="ISO_TIME",
-    help="only before this time",
-)
-@click.option(
-    "--type",
-    "types",
-    multiple=True,
-    metavar="TYPE",
-    help="only records of this `type`; repeat for more; an unknown type is not refused",
-)
-def observations(
-    page_dir: Path,
-    tab: str | None,
-    since: str | None,
-    until: str | None,
-    types: tuple[str, ...],
-) -> None:
-    """Print diagnostics, oldest first, one JSON record a line: gestures in the user's
-    browser, request timings, `leaf` commands and, as type `event`, the page's event log.
-
-    This acknowledges no update. A gesture's record names the kind of control and the command it ran, and holds typed, pasted or
-    selected text only if `full_trace = true` stood in ~/.config/leaf/config.toml when it
-    was written.
-    """
-    from leaf.log.observation_log import observation_time, read_observations
-
-    write = _stdout_records(click.get_current_context().obj)
-    try:
-        start = observation_time(since) if since else None
-        stop = observation_time(until) if until else None
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    if start is not None and stop is not None and start >= stop:
-        raise click.ClickException("--since must precede --until")
-    for record in read_observations(
-        page_dir, tab=tab, since=start, until=stop, types=types
-    ):
-        write(record)
 
 
 _ALONGSIDE_HELP = "hold PAGE beside the pages this session already holds"

@@ -11,8 +11,25 @@
  */
 import { Console, Context, Effect, type JsonSchema, Schema, Stream } from "effect";
 import { Command } from "effect/cli";
-import { jsonlLine } from "../records/events";
 import { writeFdLine } from "./fs-ops";
+import { ExitStatusError } from "./refusals";
+
+const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
+const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+  "\u0085": "\\u0085",
+};
+
+/**
+ * Serialize one JSON object as one physical JSONL line, escaping raw U+2028,
+ * U+2029, and U+0085 so line-splitting readers never split a field across lines.
+ */
+export const jsonlLine = (value: Readonly<Record<string, unknown>>): string =>
+  JSON.stringify(value).replaceAll(
+    LINE_BREAK_ESCAPE_RE,
+    (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
+  );
 
 type ResultSchema = Schema.Codec<Readonly<Record<string, unknown>>>;
 
@@ -25,6 +42,13 @@ const Result = Context.Reference<Declared | undefined>(
   "leaf/server/platform/CommandResult",
   { defaultValue: () => undefined },
 );
+
+/** Output sink for `resultCommand`; `runLeafCommand` binds it to `writeStdout`. */
+export const ResultWriter = Context.Reference<
+  (value: Readonly<Record<string, unknown>>) => Effect.Effect<void>
+>("leaf/server/platform/ResultWriter", {
+  defaultValue: () => (value) => Console.log(jsonlLine(value)),
+});
 
 export const resultCommand = <
   const Name extends string,
@@ -39,9 +63,18 @@ export const resultCommand = <
   handler: (
     input: Command.Command.Config.Infer<Config>,
   ) => Effect.Effect<S["Type"], E, R>,
+  options?: { readonly exitCode?: (value: S["Type"]) => number },
 ) =>
   Command.make(name, config, (input) =>
-    Effect.flatMap(handler(input), (value) => Console.log(jsonlLine(value))),
+    Effect.gen(function* () {
+      const value = yield* handler(input);
+      const write = yield* ResultWriter;
+      yield* write(value);
+      const exitCode = options?.exitCode?.(value) ?? 0;
+      if (exitCode !== 0) {
+        return yield* new ExitStatusError({ exitCode });
+      }
+    }),
   ).pipe(Command.annotate(Result, { heading: "RESULT", schema }));
 
 /** Each line is written as its value arrives, until the values end or stdout closes. */

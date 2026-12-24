@@ -1,23 +1,14 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import hashlib
+
 import pytest
-from browser.controls.test_previews import (
-    BOXES,
-    DRAWN_PAGE,
-    IMAGE,
-    IMAGE_PATH,
-    LINKS_PAGE,
-    WIDGET_THREADS,
-    WIDGET_WORDS,
-    WORDS_AT,
-    _comment_on,
-    _reads,
-)
 from browser.threads import open_panel_thread, thread_row
 from in_page import controls_previews
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
+from render_cases_layout import solid_png
 from render_harness import (
     PREVIEW,
     clocked,
@@ -31,6 +22,167 @@ from render_harness import (
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
+
+BOXES = """() => [...document.querySelectorAll(
+    '.lf-fp-view[data-lf-route=thread] *, .lf-fp-row *')]
+  .filter((node) => node.checkVisibility() && !node.closest('.lf-preview'))
+  .map((node) => {
+    const box = node.getBoundingClientRect();
+    return [box.x, box.y, box.width, box.height].map(Math.round).join(',');
+  })"""
+
+IMAGE = solid_png(400, 300, (200, 210, 220))
+IMAGE_PATH = f"/media/{hashlib.sha256(IMAGE).hexdigest()[:16]}.png"
+
+LINKS_PAGE = leaf_page(
+    "Links into the page",
+    """
+<p id="lede">The patch decision is <a id="to-decision" href="#decision">below</a>,
+after <a id="to-stall" href="#stall">the reconnect stall</a>; the vendor's notes are
+<a id="to-site" href="https://example.com/notes">on their site</a>; the group meets
+at <a id="to-meeting" href="#meeting">the settled meeting point</a>, and support
+has <a id="to-support" href="#support">its own heading</a>.</p>
+<section id="stall"><hgroup><p>offline editing</p><h2>iOS reconnect stall</h2></hgroup>
+<p id="stall-detail">One reconnect in about 40 stalls until the app is backgrounded.</p>
+</section>
+<lf-group id="decision" label="Patch decision"><h3 id="decision-h">Patch decision</h3>
+<lf-options id="decision-options">
+  <lf-option id="decision-ship" selected>Ship with the resend.</lf-option>
+  <lf-option id="decision-hold">Hold the patch.</lf-option>
+</lf-options></lf-group>
+<section id="meeting"><h3>Where should the group meet?</h3>
+<lf-options id="meeting-options" settled>
+  <lf-option id="meeting-door">At the door</lf-option>
+  <lf-option id="meeting-desk" selected>At reception</lf-option>
+</lf-options></section>
+<h2 id="support">Support</h2>
+<p id="support-playbook">The playbook covers the spinner.</p>
+<h2 id="first-sibling">First section</h2><p>First words.</p>
+<h2 id="second-sibling">Second section</h2><p>Second words.</p>
+<p><a id="to-first" href="#first-sibling">first</a>,
+<a id="to-second" href="#second-sibling">second</a></p>
+"""
+    + "<p>More of the page.</p>" * 30,
+)
+
+DRAWN_PAGE = leaf_page(
+    "What a place draws",
+    """
+<p id="lede" style="margin-block-end: 5em"><a id="to-closed" href="#closed">a closed disclosure</a>,
+<a id="to-held" href="#held">a block holding one</a>,
+<a id="to-spans" href="#spans">a paragraph with hidden words</a>,
+<a id="to-titled" href="#titled">a section with a hidden word in its title</a>,
+<a id="to-skipped" href="#skipped">a block skipping its rest</a>,
+<a id="to-shown" href="#shown">words shown inside hidden ones</a>,
+<a id="to-contents" href="#contents">a block that makes no box</a>,
+<a id="to-untitled" href="#untitled">a section whose title is hidden</a>,
+<a id="to-code" href="#code">code with hidden words and a control</a>,
+<a id="to-broken" href="#broken">a line broken before hidden words</a>,
+<a id="to-skipping" href="#skipping">a block skipping its own words</a>,
+<a id="to-folded" href="#folded">a folded panel</a>,
+<a id="to-far" href="#far">words out of view</a> and
+<a id="to-joined" href="#joined">code joined over a hidden break</a>.</p>
+<details id="closed"><summary>Method</summary>Secret text<p>Hidden paragraph.</p></details>
+<div id="held">Intro <details><summary>More</summary><p>Hidden words.</p></details></div>
+<p id="spans">Before <span style="display: none">Gone</span> <span hidden>Attr</span>
+After<script type="application/json">{"secret": 1}</script></p>
+<section id="titled"><h2>Public <span hidden>SECRET</span></h2><p>Body words.</p></section>
+<div id="skipped"><p>Shown words.</p>
+<div style="content-visibility: hidden"><p>Skipped words.</p></div></div>
+<p id="shown">Plain <span style="visibility: hidden">masked
+<b style="visibility: visible">Shown</b> masked</span> words.</p>
+<div id="contents" style="display: contents"><p>Boxed <span style="display: none">Gone</span>
+words.</p></div>
+<section id="untitled"><h2 style="display: none">SECRET TITLE</h2><p>Visible body.</p>
+</section>
+<pre id="code">one <span style="display: none">HIDDEN</span>
+two
+three
+four
+five</pre>
+<p id="broken">first<br><span hidden>HIDDEN</span>second</p>
+<div id="skipping"><p>Shown words.</p><div style="content-visibility: hidden">SECRET
+CV</div><div hidden="until-found">SECRET FOUND</div></div>
+<section id="folded" hidden="until-found"><h3>Folded title</h3><p>Folded body.</p>
+</section>
+<pre id="joined"><code>con<br hidden>st value = 1;</code></pre>
+"""
+    + "<p>More of the page.</p>" * 40
+    + """<div style="content-visibility: auto; contain-intrinsic-size: auto 40px">
+<p id="far">Far <span style="visibility: hidden">SECRET VISIBILITY</span>
+<span style="display: none">SECRET DISPLAY</span> words.</p></div>""",
+)
+
+WORDS_AT = """([selector, words]) => {
+  const walker = document.createTreeWalker(document.querySelector(selector),
+    NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.data.indexOf(words);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + words.length);
+    const box = range.getClientRects()[0];
+    return {x: box.left + box.width / 2, y: box.top + box.height / 2};
+  }
+}"""
+
+
+def _comment_on(page_dir, anchors):
+    for anchor in anchors:
+        append_carried_log_record(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "text": f"On {anchor['element']}",
+                "anchor": anchor,
+            },
+        )
+
+
+def _reads(page, selector, words):
+    tip = page.locator(PREVIEW)
+    page.locator(selector).scroll_into_view_if_needed()
+    page.mouse.move(2, 2)
+    dwelt(page)
+    expect(tip).to_have_count(0)
+    at = page.evaluate(WORDS_AT, [selector, words])
+    page.mouse.move(at["x"], at["y"], steps=3)
+    dwelt(page)
+    return tip.locator(".lf-preview-word").inner_text() if tip.is_visible() else None
+
+
+WIDGET_WORDS = (
+    '<lf-code id="code"><pre><code class="language-python">marked_code = 1</code></pre></lf-code>'
+    '<lf-group id="opts-q" label="How should the rollout start?"><lf-options id="opts"><lf-option id="o1" label="Start small"><small class="lf-tag">small cohort'
+    "</small> <strong>Start small</strong> Then widen.</lf-option>"
+    '<lf-option id="o2" label="Start wide"><strong>Start wide</strong> Then '
+    '<a id="o2-link" href="#destination">trim the list</a>.</lf-option></lf-options></lf-group>'
+    '<lf-suggestion id="sug"><lf-old><p id="old">Refill every feeder each morning.'
+    "</p></lf-old><lf-new><p>Refill a feeder when its camera shows it half-empty.</p>"
+    "</lf-new></lf-suggestion>"
+    '<lf-group id="pg-q" label="Which tone?">'
+    '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
+    '<label id="tone-quiet"><input type="radio" name="tone"'
+    ' value="quiet" checked> Quiet</label><label id="tone-bold">'
+    '<input type="radio" name="tone" value="bold"> Bold</label></fieldset><button>Use these settings</button></form>'
+    '<p id="pg-words">The candidate banner reads well.</p>'
+    "<output name='summary'>Use"
+    ' <output for="tone"></output></output>'
+    "</lf-playground></lf-group>"
+    + "<p>More words.</p>"
+    * 4
+    + '<section id="destination"><h2>Destination details</h2>'
+    "<p>The list once it is trimmed.</p></section>"
+)
+WIDGET_THREADS = {
+    "code": {"element": "code", "quote": "marked_code"},
+    "chip": {"element": "o1", "quote": "small cohort"},
+    "link": {"element": "o2", "quote": "trim the list"},
+    "old": {"element": "old", "quote": "every feeder"},
+    "preview": {"element": "pg-words", "quote": "candidate banner"},
+}
 
 
 def test_a_link_into_the_page_previews_where_it_points(browser, serve):

@@ -76,16 +76,18 @@ class Finding:
     values: dict = field(default_factory=dict)
     widths: tuple[int, int] | None = None
     samples: tuple[str | None, ...] = ()
+    # The words of a finding the TypeScript linters made (`loads`), which name the code.
+    text: str = ""
 
     def __post_init__(self):
-        if self.code not in _TEXT:
+        if self.code not in _TEXT and not self.text:
             raise ValueError(f"no words for finding code {self.code!r}")
 
     def __hash__(self) -> int:
         return hash(json.dumps(self.json(text=False), sort_keys=True))
 
     def __str__(self) -> str:
-        said = _TEXT[self.code]
+        said = _TEXT.get(self.code)
         if isinstance(said, _Refuses):
             return f"{self.said} ({said.how} {said.keeps})"
         return self.said
@@ -108,7 +110,7 @@ class Finding:
         """The finding's words as a refusal (`Rejected`) gives them: its words, then
         the guarantee its code keeps, introduced as what was refused for, since that
         door refuses what it read whichever check found it."""
-        said = _TEXT[self.code]
+        said = _TEXT.get(self.code)
         if not isinstance(said, _Refuses):
             return self.said
         return f"{self.said} (refused so that {said.keeps})"
@@ -117,13 +119,13 @@ class Finding:
     def refuses(self) -> bool:
         """Whether the finding's code refuses what the check read or fails the check
         (`_refuses`, `_fails`), as its `severity` says `error`."""
-        return isinstance(_TEXT[self.code], _Refuses)
+        return isinstance(_TEXT.get(self.code), _Refuses)
 
     @property
     def unread(self) -> bool:
         """Whether the finding's code says the browser could not read the page
         (`_Unread`), which leaves the check as unread as on a host with no browser."""
-        return isinstance(_TEXT[self.code], _Unread)
+        return isinstance(_TEXT.get(self.code), _Unread)
 
     @property
     def severity(self) -> str:
@@ -145,6 +147,7 @@ class Finding:
             found.get("values", {}),
             tuple(found["widths"]) if "widths" in found else None,
             tuple(found.get("samples", ())),
+            "" if found["code"] in _TEXT else found["text"],
         )
 
     def json(self, *, text: bool = True) -> dict:
@@ -940,221 +943,16 @@ _TEXT = {
             f"{v['sheet']} syntax error at {v['row']}:{v['column']}: {v['message']}"
         ),
     ),
+    "js-syntax": _refuses(
+        _CAPTURED,
+        lambda at, v: (
+            f"{v['file']}:{v['line']}:{v['column']}: JavaScript syntax error:"
+            f" {v['message']}"
+        ),
+    ),
     "css-dropped": lambda at, v: (
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
-    ),
-    "unset-property": lambda at, v: (
-        f"{v['sheet']} reads {v['property']} with no fallback on line"
-        f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
-        " no sheet or module in Leaf, the package or its layer sets it, so each"
-        " declaration reading it computes to nothing; read a theme token"
-        ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
-    ),
-    # Static CSS and JS conventions checked identically on bundled and author packages
-    # (`source/css_lint.py`, `source/js_lint.py`, `source/package_lint.py`).
-    "css-responsive-query": lambda at, v: {
-        "media-width": (
-            "{sheet}:{line}: query `@container` instead of viewport `@media` width"
-            " (`{feature}`) so widgets and Layouts adapt to the box that holds them"
-        ),
-        "legacy-feature": (
-            "{sheet}:{line}: use range syntax (such as `(width >= ...)`) instead of"
-            " legacy `{feature}` in `@{at_rule}` queries"
-        ),
-        "unit": (
-            "{sheet}:{line}: use font-relative `rem` or `em` units instead of"
-            " `{unit}` in `@{at_rule}` size queries so breakpoints scale with text size"
-        ),
-    }[v["kind"]].format(**v),
-    "css-layout-isolation": lambda at, v: {
-        "layout-class": (
-            "{sheet}:{line}: `{subject}` reads a Layout class outside `layouts.css`;"
-            " adapt to theme tokens and `@container` queries instead"
-        ),
-        "host-context": (
-            "{sheet}:{line}: avoid `:host-context()` in `{subject}`; adapt to theme"
-            " tokens and `@container` queries instead"
-        ),
-        "layout-typography": (
-            "{sheet}:{line}: `layouts.css` owns placement, not type (`{subject}`)"
-        ),
-    }[v["kind"]].format(**v),
-    "css-page-layer-z-index": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: bare `z-index: {v['value']}` outside local"
-        " stacking range `-1..5`; keep z-index inside a local stacking context"
-        " (`isolation: isolate`) or use a `--lf-z-*` token"
-    ),
-    "css-hover-media": lambda at, v: {
-        "hover-paint": (
-            "{sheet}:{line}: hover paint `{property}: {value}` stands outside"
-            " `@media (hover: hover)`, so a touch tap leaves it painted"
-        ),
-        "no-hover-motion": (
-            "{sheet}:{line}: motion `{property}: {value}` under"
-            " `@media (hover: none)` or `not (hover: hover)` keeps reveal transitions"
-            " active on touch"
-        ),
-        "hover-motion": (
-            "{sheet}:{line}: hover motion `{property}: {value}` stands outside"
-            " `@media (hover: hover)`, so a sticky touch `:hover` keeps the motion"
-            " active"
-        ),
-    }[v["kind"]].format(**v),
-    "css-has-typed-subject": lambda at, v: {
-        "after-has": (
-            "{sheet}:{line}: name an element in the subject after `:has()` in"
-            " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
-            " attribute writes"
-        ),
-        "any-argument": (
-            "{sheet}:{line}: name what `:has()` looks for instead of `*` in `{selector}`, or"
-            " Firefox searches the whole box for the subject each time any element joins"
-            " or leaves it"
-        ),
-        "scope-unkeyed-has": (
-            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute,"
-            " not by a type or `:has()` alone"
-        ),
-        "root-has": (
-            "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
-            " in `{selector}` (except a direct-child `body:has(> .keyed)`); carry the"
-            " state on the styled container or `.lf-chrome` instead"
-        ),
-        "unguarded-child-has": (
-            "{sheet}:{line}: `:has(> …)` before a later compound on an unkeyed container"
-            " in `{selector}` needs a keyed container or an earlier descendant `:has()`"
-            " guard"
-        ),
-    }[v["kind"]].format(**v),
-    "css-highlight-keyed": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: key `::highlight()` by an element or filtered"
-        f" ancestor in `{v['selector']}`"
-    ),
-    "css-focus-ancestor-type": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: focus state in an ancestor compound before a"
-        f" type-only subject in `{v['selector']}` restyles every matching element on"
-        " focus moves; key the subject with a class, id, attribute, or custom tag"
-    ),
-    "css-from-end-position": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: from-end positional pseudo in `{v['selector']}`"
-        " needs a keyed or custom subject or a filtered ancestor"
-    ),
-    "css-no-has-focus": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: `:has()` reads focus state only in the rule's"
-        f" subject compound, with nothing after it (`.box:has(> .x:focus-visible)`):"
-        f" `{v['selector']}`"
-    ),
-    "css-has-sibling-subject": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: name the element `:has(~ …)` is asked of by a"
-        f" class, id, attribute, or custom tag in `{v['selector']}`"
-    ),
-    "css-has-named-anchor": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()` of"
-        " by a type, class, id, or attribute before `:has()` so Firefox does not test"
-        " every element as an anchor"
-        if v["scoped"]
-        else f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()`"
-        " of, or an element in each compound inside `:has()`, so Firefox does not"
-        " restyle unrelated siblings on writes"
-    ),
-    "css-selector-subject-key": lambda at, v: {
-        "listed-subject": (
-            "{sheet}:{line}: subject of `{selector}` is keyed only through a list;"
-            " split into separate selectors or name a key first"
-        ),
-        "sibling-unfiltered": (
-            "{sheet}:{line}: general sibling combinator in `{selector}` lacks a"
-            " filtered ancestor key; name the siblings' parent"
-        ),
-    }[v["kind"]].format(**v),
-    "css-widget-shadow-scoped": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
-        " name an `lf-` element/class or `:host`"
-    ),
-    "css-no-defined-pseudo": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
-        " widgets render through `Seat` rather than custom-element upgrades; match"
-        " `[data-lf-rendered]` instead"
-    ),
-    "js-placement": lambda at, v: {
-        "scroll-into-view": (
-            "{file}:{line}: reveal with `scrollIntoView(node, options)` from"
-            " `/runtime/widget-api.js` or `HtmlCommand.scrollIntoView`: native reveal"
-            " can scroll an enclosing page"
-        ),
-        "focus-destination-ref": (
-            "{file}:{line}: call `focusDestination(node, cause)` with its cause"
-            " rather than passing it as a value"
-        ),
-        "focus-destination-cause": (
-            "{file}:{line}: `focusDestination` must name its cause"
-        ),
-        "focus": (
-            "{file}:{line}: place focus with `HtmlCommand.focus` or"
-            " `focusDestination(node, cause)`: a plain `.focus()` publishes as the"
-            " user's own move"
-        ),
-    }[v["kind"]].format(**v),
-    "js-scroll-write": lambda at, v: {
-        "assign": (
-            "{file}:{line}: reveal with `scrollIntoView(node, options)` or set an"
-            " offset with `scrollTo({{top, left, behavior}})` rather than assigning"
-            " `{name}` directly"
-        ),
-        "missing-behavior": (
-            "{file}:{line}: pass an explicit `behavior` option to `{name}()` (such"
-            ' as `behavior: "instant"`) so a page\'s `scroll-behavior: smooth` does'
-            " not override it"
-        ),
-        "bound-end": (
-            '{file}:{line}: widgets declaring `"bound": "end"` follow new entries'
-            " automatically; omit manual `{name}()` scrolling"
-        ),
-    }[v["kind"]].format(**v),
-    "js-rendering-global": lambda at, v: (
-        f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
-        f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
-        " Leaf's settled reading tracks rendering work"
-    ),
-    "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
-        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
-        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
-    ),
-    "js-top-level-await": lambda at, v: (
-        f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
-        " inside a function or Effect instead"
-    ),
-    "js-children-spread": lambda at, v: (
-        f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
-        " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
-        " misses moves inside shadow trees; read where the user is from"
-        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
-        f' elements with the view\'s `.on("{v["event"]}", …)`'
-    ),
-    "js-widget-component": lambda at, v: {
-        "lit-class": (
-            "{file}:{line}: write drawing widgets with `defineWidget` rather than"
-            " `{name}`"
-        ),
-        "attach-shadow": (
-            "{file}:{line}: widgets draw in light DOM via `defineWidget`; use"
-            " `shadowStage` when wrapping a library that requires a shadow root"
-        ),
-    }[v["kind"]].format(**v),
-    "js-widget-state": lambda at, v: (
-        f"{v['file']}:{v['line']}: keep persistent user state in Leaf (`verbs` +"
-        " `RecordAction`) and tab view state in `kept` members rather than"
-        f" `{v['name']}`"
-    ),
-    "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
-        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
-        " command reference stay unified"
     ),
     "unserved-media": _refuses(
         _SHOWS,
@@ -2367,6 +2165,8 @@ _USER = {
 
 
 def _words(finding: Finding) -> str:
+    if finding.text:
+        return finding.text
     said = _TEXT[finding.code]
     if isinstance(said, (_Refuses, _Unread)):
         said = said.words

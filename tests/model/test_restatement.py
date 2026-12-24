@@ -487,3 +487,46 @@ def test_a_question_rewritten_inside_an_accepted_proposal_leaves_it_accepted():
     }
     state = model.reading({1: page(), 2: page(" restated")}, [accepted, rewrote("may")])
     assert model.projected(state, 2)["desired"] == ["e1"]
+
+
+def test_undoing_a_pick_made_on_an_older_version_leaves_the_question_answered():
+    """The user picked a on version 2, opened version 1, where nothing is picked, and
+    picked b there. Undoing that pick brings back a in version 2, and with it the
+    answer, though the browser worked the undo's word out on version 1."""
+    documents = {1: group(), 2: group()}
+    pick_a = {**picked("a", answered=True), "revision": 2}
+    events = [
+        rewrote(),
+        pick_a,
+        picked("b", answered=True),
+        {"kind": "undo", "undoes": "e3", "answered": False},
+    ]
+    state = model.reading(documents, events)
+    assert standing(state, CHOOSE) == ["a"]
+    assert standing_model.answered(question(state))
+    older = model.reading(documents, events, view_revision=1)
+    assert standing(older, CHOOSE, 1) is None
+    assert asks(older, 1)
+    assert asks(
+        model.reading(
+            documents, [*events, {"kind": "undo", "undoes": "e2", "answered": False}]
+        )
+    )
+
+
+@pytest.mark.parametrize("restated", [False, True])
+def test_undoing_both_picks_oldest_first_asks_again(restated):
+    """The user picked a, then b, and undid the pick of a and then the pick of b. The
+    first undo said the question was answered, as b still stood. Nothing stands after
+    the second, so the question asks again."""
+    documents = {1: group(), 2: group()}
+    revision = 2 if restated else 1
+    events = [
+        *([rewrote("choice")] if restated else []),
+        {**picked("a", answered=True), "id": "first", "revision": revision},
+        {**picked("b", answered=True), "id": "second", "revision": revision},
+        {"kind": "undo", "undoes": "first", "answered": True},
+    ]
+    assert not asks(model.reading(documents, events))
+    events.append({"kind": "undo", "undoes": "second", "answered": False})
+    assert asks(model.reading(documents, events))

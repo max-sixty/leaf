@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { RefusedError } from "../platform/refusals";
 import {
+  atomicReplaceFiles,
   canonicalPath,
   EVENTS_FILE,
   launcher,
@@ -87,6 +88,39 @@ describe("storage/files", () => {
         const strayErr = yield* Effect.flip(resolvePageDir(pageDir));
         assert.instanceOf(strayErr, RefusedError);
         assert.include(strayErr.reason, "is a symbolic link");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "atomicReplaceFiles writes new files, preserves existing modes, and replaces symlink targets",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const encoder = new TextEncoder();
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-atomic-" });
+
+        const fresh = pathService.join(dir, "fresh.txt");
+        const existing = pathService.join(dir, "tool.sh");
+        yield* fs.writeFileString(existing, "old\n");
+        yield* fs.chmod(existing, 0o755);
+
+        const realTarget = pathService.join(dir, "real.txt");
+        const linkPath = pathService.join(dir, "link.txt");
+        yield* fs.writeFileString(realTarget, "before\n");
+        yield* fs.symlink(realTarget, linkPath);
+
+        yield* atomicReplaceFiles([
+          { path: fresh, data: encoder.encode("created\n") },
+          { path: existing, data: encoder.encode("new\n") },
+          { path: linkPath, data: encoder.encode("after\n") },
+        ]);
+
+        assert.strictEqual(yield* fs.readFileString(fresh), "created\n");
+        assert.strictEqual(yield* fs.readFileString(existing), "new\n");
+        assert.strictEqual((yield* fs.stat(existing)).mode & 0o7777, 0o755);
+        assert.strictEqual((yield* fs.lstat(linkPath)).type, "SymbolicLink");
+        assert.strictEqual(yield* fs.readFileString(realTarget), "after\n");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -1,14 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls.test_focus import (
-    EDGE_TARGETS,
-    GROUPED_SIDE_LIST,
-    PLACE_PAST_EDGE,
-    ROOM_AT_EDGE,
-    RUN_SHORTFALL,
-    edges_page,
-)
 from in_page import controls_focus, focus
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
@@ -18,6 +10,103 @@ from render_harness import LONG_PAGE, leaf_page, open_page, resized, scroll_sett
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+EDGE_CONTROLS = {
+    "radio": '<p><label><input id="at" type="radio" name="r" checked> Pick</label></p>',
+    "playground": (
+        '<lf-group id="pg-ask" label="Which tone?">'
+        '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
+        '<label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>'
+        '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>'
+        "</fieldset><button>Use these settings</button></form>"
+        "<p>Preview</p><output name='summary'>Use"
+        ' <output for="tone"></output></output>'
+        "</lf-playground></lf-group>"
+    ),
+    "options": (
+        '<lf-group id="op-ask" label="Which one?">'
+        '<lf-options id="op"><lf-option id="op-a">Alpha</lf-option>'
+        '<lf-option id="op-b">Beta, the second choice</lf-option></lf-options>'
+        "</lf-group>"
+    ),
+    "filter": (
+        '<lf-diff id="patch"><pre>'
+        + "".join(
+            f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            "@@ -1,1 +1,1 @@\n-old\n+new\n"
+            for name in ("one.py", "two.py")
+        )
+        + "</pre></lf-diff>"
+    ),
+}
+EDGE_TARGETS = {
+    "radio": "#at",
+    "playground": "#pg input:checked",
+    "options": "#op-b .lf-pick",
+    "filter": "#patch .lf-diff-search input",
+    "table": "#wide td:nth-child(11) a",
+}
+
+
+def edges_page(control):
+    entries = [f'<p><a href="#log-{i}">Entry {i}</a></p>' for i in range(60)]
+    return leaf_page(
+        "controls at scrollers' edges",
+        '<h1 id="t">Edges</h1>\n<div id="log" data-bound="start">'
+        + "".join(entries[:30])
+        + EDGE_CONTROLS.get(control, "")
+        + "".join(entries[30:])
+        + '</div>\n<table id="wide"><tbody><tr>'
+        + "".join(
+            f'<td><a href="#cell-{i}">Cell&nbsp;link&nbsp;{i}</a></td>'
+            for i in range(30)
+        )
+        + "</tr></tbody></table>",
+    )
+
+
+GROUPED_SIDE_LIST = leaf_page(
+    "a grouped queue",
+    '<header><h1>Queue</h1></header><lf-tabs id="queue" list="side">'
+    + "".join(
+        f'<lf-tab id="t-{n}" label="Ticket {n}" group="Group {n // 10}">'
+        f"<p>Ticket {n}.</p></lf-tab>"
+        for n in range(30)
+    )
+    + "</lf-tabs>",
+    layout="workspace",
+)
+
+PLACE_PAST_EDGE = """(el, [port, edge, past]) => {
+  const box = el.closest(port);
+  const top = box.getBoundingClientRect().top + box.clientTop;
+  const at = el.getBoundingClientRect();
+  box.scrollTop += edge === 'foot'
+    ? at.bottom - (top + box.clientHeight) - past
+    : at.top - top + past;
+}"""
+
+RUN_SHORTFALL = """(el) => {
+  const strip = el.closest('[role=tablist]');
+  const run = document.createRange();
+  run.setStartBefore(el.parentElement.querySelector(':scope > .lf-tab-group'));
+  run.setEndAfter(el);
+  const style = getComputedStyle(strip);
+  const band = strip.clientHeight - (parseFloat(style.scrollPaddingTop) || 0)
+    - (parseFloat(style.scrollPaddingBottom) || 0);
+  return band - run.getBoundingClientRect().height - 7;
+}"""
+
+ROOM_AT_EDGE = """(el, [port, edge]) => {
+  const box = el.closest(port);
+  const top = box.getBoundingClientRect().top + box.clientTop;
+  const at = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  return {
+    room: edge === 'foot' ? top + box.clientHeight - at.bottom : at.top - top,
+    ring: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+  };
+}"""
 
 
 def _tab_stops_on_diff_code(page, diff):

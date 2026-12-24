@@ -6,7 +6,7 @@ import json
 import re
 
 import pytest
-from browser.margin.test_entries import _refreshes_restate_no_margin_name
+from browser.margin import _refreshes_restate_no_margin_name
 from browser.navigation import (
     READING_REGIONS_PAGE,
 )
@@ -63,18 +63,6 @@ from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-def go_to_passage(page, page_dir, words):
-    """Open the thread quoting `words` in the panel and go to the passage with its
-    view's Show on page."""
-    thread = next(
-        event["id"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment" and event["anchor"].get("quote") == words
-    )
-    open_panel_thread(page, thread)
-    page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
 
 
 # A question's digits beside a command by 1 of its own around a sample note, which an

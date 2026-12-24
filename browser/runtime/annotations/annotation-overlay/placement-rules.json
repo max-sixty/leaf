@@ -56,7 +56,7 @@
         },
         {
           "id": "side-under-or-over",
-          "says": "Between under and over: the side that already shows the least height a surface stands in. Where both do, the side showing more room, even where the page could scroll to make more on the other, since a card that grows as an answer arrives scrolls nothing (`size-page-still`); where neither does, the side with more room, counting what the room's box can still scroll. A touch screen prefers under, since the selection menu stands over the words."
+          "says": "Between under and over: the side that already shows the least height a surface stands in. Where both do, the side showing more room, even where the page could scroll to make more on the other, since a card that grows as an answer arrives scrolls nothing (`size-page-still`); where neither does, the side with more room, counting what the room's box can still scroll. A thread card on a touch screen prefers under, so its words stay in view over it as a keyboard rises."
         },
         {
           "id": "side-held",
@@ -106,7 +106,7 @@
         },
         {
           "id": "size-rises",
-          "says": "Beside or over its text it rises instead as an answer arrives or you send: beside, the window's foot lifts it; over, it grows up past the room above its text until the window's head holds it, then down over the text's top. While you write words in its reply box, it keeps the top of that box where it stands: the conversation grows above it, and the lines you type grow the card down. A send empties the box, so the card grows down past it."
+          "says": "Beside or over its text it rises instead as an answer arrives or you send: beside, the window's foot lifts it; over, it grows up past the room above its text until the window's head holds it, then down over the text's top. Under text the room leaves less than `LEAST_CAPPED_HEIGHT` beyond, the window's foot lifts it over that text, as opening there would. While you write words in its reply box, it keeps the top of that box where it stands: the conversation grows above it, and the lines you type grow the card down. A send empties the box, so the card grows down past it."
         },
         {
           "id": "size-page-still",

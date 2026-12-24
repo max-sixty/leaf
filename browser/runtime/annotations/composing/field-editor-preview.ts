@@ -15,6 +15,7 @@
 import {
   BlockWrapper,
   Decoration,
+  Direction,
   EditorState,
   EditorView,
   StateEffect,
@@ -184,7 +185,11 @@ const box = (
 // The inline constructs the preview draws, by the renderer's token type: each as the
 // element the renderer sends it as.
 const INLINE: Readonly<Partial<Record<string, Decoration>>> = {
-  code_inline: Decoration.mark({ tagName: "code" }),
+  code_inline: Decoration.mark({
+    tagName: "code",
+    attributes: { dir: "ltr" },
+    bidiIsolate: Direction.LTR,
+  }),
   em_open: Decoration.mark({ tagName: "em" }),
   strong_open: Decoration.mark({ tagName: "strong" }),
   s_open: Decoration.mark({ tagName: "s" }),
@@ -875,6 +880,7 @@ export const livePreview = StateField.define({
   // directly (`blocks`).
   provide: (field) => [
     EditorView.decorations.of((view) => view.state.field(field).decorations),
+    EditorView.bidiIsolatedRanges.of((view) => view.state.field(field).decorations),
     EditorView.decorations.from(field, (value) => value.blocks),
     EditorView.outerDecorations.of((view) => view.state.field(field).runs),
     EditorView.blockWrappers.of((view) => view.state.field(field).boxes),

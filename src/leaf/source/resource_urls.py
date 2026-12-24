@@ -6,7 +6,9 @@ Logical resource URLs are rooted at the page (``/page/app.js``,
 strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
 `styles.read_css`'s. Only the declared public layer entry points (`PUBLIC_MODULES`) and
 `/widgets/` modules may cross from authored code into the layer (`resolve_dependency`),
-and an authored module's imports are read through that gate (`authored_imports`). A
+and an authored module's literal imports are read through that gate (`authored_imports`).
+A specifier the reading can't follow, one written with an escape or computed as the page
+runs, passes it unread, and the browser then resolves it among whatever Leaf serves. A
 reference no revision can hold is refused as a capture problem (`capture_refusals`),
 whoever reads it."""
 

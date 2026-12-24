@@ -1379,6 +1379,36 @@ def test_a_finger_comments_on_the_point_it_taps(engine, request, serve):
     assert comment["anchor"]["part"] == POINT_IDS["p-line"]
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_press_on_a_bar_selects_no_other_bar_s_words(engine, request, serve):
+    """A double-click on a bar, or a finger held there, selects nothing, where the browser
+    would take the first label the drawing holds. A double-click on a label selects it."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "climbs",
+                '<h1 id="t">Climbs</h1>'
+                + chart_markup(
+                    "climbs",
+                    """{
+  ariaLabel: "Metres climbed each day",
+  marks: [
+    Plot.barY([120, 780], {x: ["Sat", "Sun"], y: [120, 780]}),
+    Plot.text(["fourteen", "nineteen"], {x: ["Sat", "Sun"], y: [120, 780], dy: -8}),
+  ],
+}""",
+                ),
+            )
+        ),
+    )
+    selected = "() => getSelection().toString().trim()"
+    page.locator("#climbs [data-lf-plot=bar] rect").nth(1).dblclick()
+    assert page.evaluate(selected) == ""
+    page.locator("#climbs [data-lf-plot=text] text", has_text="nineteen").dblclick()
+    page.wait_for_function(f"({selected})() === 'nineteen'")
+
+
 def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve):
     """Focus lands on a chart's first point, the pointer then reads another, and Escape
     puts the tooltip away: the ring comes off the point it read, whichever route first

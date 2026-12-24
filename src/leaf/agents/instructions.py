@@ -21,7 +21,7 @@ An instruction holds:
 | `do` | the module runs `request` through | its report adds |
 | --- | --- | --- |
 | `report` | nothing | nothing more |
-| `light-fork` | `$.model.fork` (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
+| `light-fork` | `$.model.fork` (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` |
 | `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"` (`spawn_fork`), only in the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | once the fork ends, `answer`, its final text, or `failed`; `usage`, `elapsed_ms` |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
 
@@ -113,12 +113,10 @@ def spawn_fork(instruction: str, prompt: str, basis: dict) -> dict:
 
 def run_facts(payload: dict) -> dict:
     """What a page's diagnostics note of a call, from the module's report of it: its
-    `usage`, its time (`elapsedMs`) and what a light fork resent of the main thread's
-    conversation (`request`), each where the report gives it."""
+    `usage` and its time (`elapsedMs`), each where the report gives it."""
     facts = {
         "usage": payload.get("usage"),
         "elapsedMs": payload.get("elapsed_ms"),
-        "request": payload.get("resent"),
     }
     return {name: value for name, value in facts.items() if value is not None}
 

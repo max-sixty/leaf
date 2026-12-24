@@ -478,12 +478,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   migration operates, update this note in the next landing so later sessions and
   reviewers inherit the rule.
 - **One overview session and concurrent builders:** Builders run concurrently on
-  independent streams within a stage only after that stage's shared contracts land.
-  No two builders edit one owner or unsettled contract.
-- **Modulate browser load on shared machines:** Cap local Playwright verification in
-  each builder and reviewer to `--workers=1` sequentially (at most ~4 browser workers
-  total across concurrent builders), running only changed specs locally and leaving
-  full cross-browser sweeps to CI.
+  independent streams within a stage only after that stage's shared contracts land,
+  modulating concurrent browser runs on shared hosts per `tests/AGENTS.md` ("Selecting
+  checks"). No two builders edit one owner or unsettled contract.
 - **Delete replaced code and tests in the same PR:** Every `#10097` Playwright PR
   deletes its replaced Python test files and any fixtures or imports `vulture` or
   `ruff` flags as dead, updating comments that named the deleted files. Before

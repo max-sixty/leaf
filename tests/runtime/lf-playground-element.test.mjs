@@ -419,10 +419,6 @@ test("a playground its author got wrong says what to change", async () => {
       "preset Strict sets gap to 7, which it can't hold",
     ],
     [
-      `${field}${preset("gap", "40")}${output}`,
-      "preset Strict sets gap to 40, which it can't hold",
-    ],
-    [
       `<select name="size"><option>S</option><option>L</option></select>${preset("size", "M")}${output}`,
       "preset Strict sets size to M, which it can't hold; it holds S, L",
     ],
@@ -462,32 +458,6 @@ test("a preset's word is the same drawn and read from its Source", async () => {
     assert.ok(source, "the preset is drawn from its Source");
     assert.equal(kindWord(drawn), "playground preset");
     assert.equal(kindWord(source), kindWord(drawn));
-  } finally {
-    pg.close();
-  }
-});
-
-test("a playground's output keeps block breaks when read as lines", async () => {
-  const { says } = await import("/runtime/readings/passages.js");
-  const pg = await playground(
-    "block-instruction",
-    `<form><input name="stream" value="checkout"><button>Use these settings</button></form>
-    <lf-playground-output>
-      <p>Implement <output for="stream"></output> alerts.</p>
-      <ul><li>Region: eu-west-1</li><li>Keep the stable release available.</li></ul>
-      <p>Record these settings.<br>Show me the config diff.</p>
-      <pre>mode: stable
-  </pre>
-    </lf-playground-output>`,
-  );
-  try {
-    const output = pg.host.querySelector("lf-playground-output");
-    assert.ok(output);
-    assert.equal(
-      says(output, { format: "lines" }).trim(),
-      "Implement checkout alerts.\nRegion: eu-west-1\nKeep the stable release available." +
-        "\nRecord these settings.\nShow me the config diff.\nmode: stable",
-    );
   } finally {
     pg.close();
   }

@@ -30,6 +30,7 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE
+from journeys import _field_values
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
@@ -63,13 +64,10 @@ FILTERS_PAGE = leaf_page(
   function draw() {
     const { region } = JSON.parse(form.elements.filters.value);
     if (editor.value !== region) editor.value = region;
-    const stream = form.elements.stream?.value ?? "every";
     say(
       document.getElementById("task"),
-      `Implement ${stream} alerts for region ${region}.`,
+      `Implement ${form.elements.stream.value} alerts for region ${region}.`,
     );
-    if (region === "broken-region")
-      throw new Error("The query preview cannot draw broken-region");
   }
   editor.addEventListener("input", () => {
     const { filters } = form.elements;
@@ -82,27 +80,6 @@ FILTERS_PAGE = leaf_page(
 </script>
 """,
 )
-
-
-def _field_values(playground):
-    return playground.evaluate("""root => {
-      const values = {};
-      const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
-        .filter(el => el.form && root.contains(el.form));
-      for (const el of controls) {
-        const name = el.name;
-        if (el.type === 'checkbox') values[name] = el.checked;
-        else if (el.type === 'radio') { if (el.checked) values[name] = el.value; }
-        else if (el.type === 'range' || el.type === 'number')
-          values[name] = el.value === '' ? null : Number(el.value);
-        else values[name] = el.value;
-      }
-      return values;
-    }""")
-
-
-def playground_values(page):
-    return _field_values(page.locator("#card-playground"))
 
 
 def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
@@ -145,7 +122,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
         failure="the edit made while the page started was never recorded",
     )
 
-    values = {**playground_values(page), "radius": 40}
+    values = {**_field_values(page.locator("#card-playground")), "radius": 40}
     response = post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",

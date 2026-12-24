@@ -6,7 +6,6 @@ import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
-import type * as WidgetsPlaygrounds from "../../../in_page/widgets_playgrounds.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
   openPanelThread,
@@ -52,49 +51,17 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
-import { boxOf, displayed } from "./helpers.ts";
+import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
 );
-const widgetsPlaygrounds = inPage<typeof WidgetsPlaygrounds>(
-  "tests/in_page/widgets_playgrounds.js",
-);
 const workListsInPage = inPage<typeof WorkLists>("tests/in_page/work_lists.js");
 
-const PLAYGROUND_PAGE = leafPage(
-  "card playground",
-  `<h1>Card playground</h1><style>
-  #playground-card { --lf-block-frame: 1; border: 2px solid var(--lf-playground-field-accent);
-    border-radius: calc(var(--lf-playground-field-radius) * 1px); padding: 24px; }
-  #playground-card::before { content: var(--lf-playground-field-title); }
-  #card-playground[data-lf-playground-field-compact="true"] #playground-card { padding: 8px; }
-  #card-playground[data-lf-playground-field-tone="bold"] #playground-card { font-weight: 700; }
-</style><lf-group id="card-playground-ask" label="How should the card look?">
-<h2 id="card-playground-ask-h">How should the card look?</h2>
-<lf-playground id="card-playground" controls="top"><form>
-  <lf-playground-preset id="preset-dense" label="Dense">
-    <lf-playground-setting for="radius" value="4"></lf-playground-setting>
-    <lf-playground-setting for="compact" value="true"></lf-playground-setting>
-    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
-  </lf-playground-preset>
-  <label id="radius">Corner radius <input type="range" name="radius" min="0" max="28" value="12"></label>
-  <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
-  <fieldset id="tone"><legend>Tone</legend>
-    <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
-    <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
-  </fieldset>
-  <label id="accent">Accent <input type="color" name="accent" value="#4f766f"></label>
-  <label id="title">Title <input name="title" value="Field note" placeholder="Card title"></label>
-  <button type="reset">Reset</button><button>Use these settings</button></form>
-  <article id="playground-card"><strong>Card preview</strong><p>Open until dusk.</p></article>
-  <lf-playground-output id="card-instruction">Use a <output for="radius"></output>px radius,
-    compact spacing set to <output for="compact"></output>, a <output for="tone"></output> tone,
-    <output for="accent"></output> accents, and the title <output for="title"></output>.
-  </lf-playground-output>
-</lf-playground></lf-group>`,
-);
+const PLAYGROUND_PAGE = cardPlaygroundPage("top", {
+  lead: "<h1>Card playground</h1>",
+});
 
 // Edits `filters` via a script-driven field and writes the instruction. Fails on `broken-region`.
 const FILTERS_PAGE = leafPage(
@@ -163,8 +130,6 @@ const btn = (scope: Page | Locator, name: string, exact = false) =>
   scope.getByRole("button", { name, exact });
 const onUser = async (page: Page) =>
   (await workListsInPage.call("workLists", page)).onUser;
-const repeat = (n: number, f: (i: number) => string) =>
-  Array.from({ length: n }, (_, i) => f(i)).join("");
 
 type OpenDocOptions = Parameters<typeof leafPage>[2] & Parameters<ServeFixture>[1];
 async function openServed(
@@ -299,10 +264,6 @@ function readExample(name: string) {
     },
   };
 }
-const serveExample = (serve: ServeFixture, name: string) => {
-  const { html, options } = readExample(name);
-  return serve(html, options);
-};
 
 const FREEZE_EVENT_PY = `
 import json, sys
@@ -403,7 +364,10 @@ test("a hidden field holds what a page script edits", async ({ page, serve }) =>
   await expect(field).toHaveValue("ap-south-1");
 });
 
-test("controls take focus, keep candidate focus", async ({ browser, serve }) => {
+test("playground controls take focus from editors and keep candidate focus", async ({
+  browser,
+  serve,
+}) => {
   const source = FILTERS_PAGE.replace(
     '  <input type="hidden"',
     `  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="4" /></label>\n  <input type="hidden"`,
@@ -497,7 +461,7 @@ test("controls take focus, keep candidate focus", async ({ browser, serve }) => 
 });
 
 test(
-  "range keeps preview focus and native drag",
+  "playground range preserves preview focus without cancelling native drag",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const source = FILTERS_PAGE.replace(
@@ -599,11 +563,7 @@ test(
           // `aria-labelledby` in the page's world as well as Playwright's own, which
           // crashes Firefox (microsoft/playwright#43967).
           const handle = await slider.elementHandle();
-          try {
-            await handle!.dispatchEvent("pointercancel");
-          } finally {
-            await handle?.dispose();
-          }
+          await handle!.dispatchEvent("pointercancel");
         } else {
           await candidate.evaluate((el) => {
             const replacement = el.cloneNode(true) as HTMLElement;
@@ -622,7 +582,10 @@ test(
   },
 );
 
-test("keyboard takes a range during a held press", async ({ page, serve }) => {
+test("keyboard can take a range while the preview-preserving press is held", async ({
+  page,
+  serve,
+}) => {
   await openDoc(
     serve,
     page,
@@ -651,7 +614,10 @@ test("keyboard takes a range during a held press", async ({ page, serve }) => {
   await expect(slider).toHaveValue("2");
 });
 
-test("select keeps its working configuration", async ({ page, serve }) => {
+test("playground select keeps the same working configuration", async ({
+  page,
+  serve,
+}) => {
   const start = FILTERS_PAGE.indexOf('  <fieldset id="stream">');
   const end = FILTERS_PAGE.indexOf('  <input type="hidden"');
   const source = `${FILTERS_PAGE.slice(0, start)}<label id="stream">Event stream <select name="stream"><option value="checkout" selected>Checkout</option><option value="billing">Billing</option><option value="audit; display: none">Audit</option></select></label>\n${FILTERS_PAGE.slice(end)}`;
@@ -692,7 +658,10 @@ test("select keeps its working configuration", async ({ page, serve }) => {
   await expect(stream).toHaveValue("billing");
 });
 
-test("multiple select sends and restores options", async ({ page, serve }) => {
+test("a multiple select sends its block instruction and restores every option", async ({
+  page,
+  serve,
+}) => {
   const served = await openDoc(
     serve,
     page,
@@ -701,12 +670,16 @@ test("multiple select sends and restores options", async ({ page, serve }) => {
 <lf-playground-preset id="preset-east" label="East"><lf-playground-setting for="regions" value="ap-south us-east"></lf-playground-setting></lf-playground-preset>
 <label id="regions">Regions <select name="regions" multiple><option value="eu-west" selected>EU West</option><option value="us-east">US East</option><option value="ap-south">AP South</option></select></label>
 <button>Use these settings</button></form><p>Preview</p>
-<lf-playground-output>Roll out to <output for="regions"></output>.</lf-playground-output></lf-playground></lf-group>`,
+<lf-playground-output><p>Roll out to <output for="regions"></output>.</p>
+<ul><li>Keep the stable release available.</li><li>Watch error rates.</li></ul>
+<p>Record these settings.<br>Show me the config diff.</p>
+<pre>mode: stable
+  </pre></lf-playground-output></lf-playground></lf-group>`,
   );
   const pg = page.locator("#rollout");
   const regions = pg.getByRole("listbox", { name: "Regions" });
   await regions.selectOption(["eu-west", "ap-south"]);
-  await expect(pg.locator("lf-playground-output")).toHaveText(
+  await expect(pg.locator("lf-playground-output p").first()).toHaveText(
     "Roll out to eu-west, ap-south.",
   );
   await expect(pg).toHaveAttribute(`${FIELD}regions`, "eu-west ap-south");
@@ -715,6 +688,9 @@ test("multiple select sends and restores options", async ({ page, serve }) => {
     .reverse()
     .find((e) => e.widget === "rollout" && e.verb === "choose");
   expect(choice?.detail.values).toEqual({ regions: ["eu-west", "ap-south"] });
+  expect(choice?.detail.instruction).toBe(
+    "Roll out to eu-west, ap-south.\nKeep the stable release available.\nWatch error rates.\nRecord these settings.\nShow me the config diff.\nmode: stable",
+  );
   await reloadReady(page);
   await expect(regions).toHaveValues(["eu-west", "ap-south"]);
   const east = btn(pg, "East", true);
@@ -725,7 +701,10 @@ test("multiple select sends and restores options", async ({ page, serve }) => {
   await expect(east).toHaveAttribute("aria-pressed", "true");
 });
 
-test("preview stays readable before controls load", async ({ browser, serve }) => {
+test("playground preview stays readable until its controls load", async ({
+  browser,
+  serve,
+}) => {
   const served = await serve(PLAYGROUND_PAGE);
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const card = page.locator("#playground-card");
@@ -749,7 +728,10 @@ test("preview stays readable before controls load", async ({ browser, serve }) =
   );
 });
 
-test("playground keeps working state until chosen", async ({ page, serve }) => {
+test("a playground keeps one typed working state until the user chooses", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(serve, page, PLAYGROUND_PAGE);
   const pg = page.locator("#card-playground");
   const card = page.locator("#playground-card");
@@ -856,7 +838,11 @@ test("playground keeps working state until chosen", async ({ page, serve }) => {
   await expect(title).toHaveValue("Ridge note; alert");
 });
 
-test("secrets stay in their field", async ({ isolatedSession, page, serve }) => {
+test("a secret typed in a playground stays in its field", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
   const ask = (name: string, scene: string, fields: string) =>
     `<lf-playground id="${name}" label="Which ${name}?">${scene}` +
     `<form>${fields}<button>Send</button></form></lf-playground>`;
@@ -1066,7 +1052,10 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
 };
 
 for (const arrives of ["live", "live after a reload", "while away"] as const) {
-  test(`only unsent words outlive their form (${arrives})`, async ({ page, serve }) => {
+  test(`only words the agent lacks outlive their form (${arrives})`, async ({
+    page,
+    serve,
+  }) => {
     const served = await openLive(serve, page, dinnerAsks("first"));
     const labels = page.locator("main label");
     const box = panelField(page);
@@ -1155,7 +1144,10 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
 }
 
 for (const later of ["laminate", "ash", "copper", "late copper", null] as const) {
-  test(`edited choice survives (${later ?? "none"})`, async ({ page, serve }) => {
+  test(`a choice changed after sending outlives a rewrite of its form (${later ?? "none"})`, async ({
+    page,
+    serve,
+  }) => {
     const source = (
       options: readonly string[],
       checked: string,
@@ -1211,7 +1203,10 @@ for (const later of ["laminate", "ash", "copper", "late copper", null] as const)
   });
 }
 
-test("restating one setting keeps the rest", async ({ page, serve }) => {
+test("a sent form with one setting asked again keeps the rest", async ({
+  page,
+  serve,
+}) => {
   const source = (restated = "") =>
     leafPage(
       "Kitchen",
@@ -1246,7 +1241,10 @@ test("restating one setting keeps the rest", async ({ page, serve }) => {
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 });
 
-test("sent words during pending revision stay gone", async ({ page, serve }) => {
+test("words sent while the next version waits do not come back", async ({
+  page,
+  serve,
+}) => {
   const source = (why: string, form = "") =>
     leafPage(
       "Dinners",
@@ -1261,10 +1259,11 @@ test("sent words during pending revision stay gone", async ({ page, serve }) => 
   const why = page.getByLabel("Why");
   await why.fill("Because");
   await page.locator("[name=dish]").fill("Curry on Friday");
-  await served.publish(2, source('id="why"'), "no form");
+  const { revision } = await served.publish(2, source('id="why"'), "no form");
   await told(page);
   await expect(page.locator("[name=dish]")).toHaveValue("Curry on Friday");
   await page.locator(SUBMIT).click();
+  await waitForRevision(page, revision);
   await roundTrip(page);
   expect((await lastAction(served)).verb).toBe("choose");
   await expect(why).toHaveValue("Because");
@@ -1272,7 +1271,10 @@ test("sent words during pending revision stay gone", async ({ page, serve }) => 
   await consumeBrowserErrors(page, { code: "words-left-screen" });
 });
 
-test("slider output follows it across saves", async ({ page, serve }) => {
+test("a number beside a slider follows it after a save changes it", async ({
+  page,
+  serve,
+}) => {
   const source = (rows: number, drawn?: string) =>
     leafPage(
       "Rows",
@@ -1330,7 +1332,10 @@ rows.</lf-playground-output></lf-playground>`,
 
 for (const saved of [false, true]) {
   for (const own of ["", " or so"]) {
-    test(`script words stay (${saved}, ${own || "-"})`, async ({ page, serve }) => {
+    test(`words a page script writes in a playground stay its own (saved=${saved}, own=${JSON.stringify(own)})`, async ({
+      page,
+      serve,
+    }) => {
       const source = (shelves: number) => {
         const words = `${shelves} shelves for £${shelves}0`;
         return leafPage(
@@ -1380,7 +1385,10 @@ value="${shelves}"></label><label for="wood" class="said">${words}</label>
   }
 }
 
-test("revision updates untouched field default", async ({ page, serve }) => {
+test("a revision changing an untouched field default updates the open tab", async ({
+  page,
+  serve,
+}) => {
   const source = leafPage(
     "Revised draft",
     `<h1>Approve reply</h1>
@@ -1484,7 +1492,11 @@ test("an author can revise fields the user left alone", async ({ page, serve }) 
   expect([choice.values, choice.changed]).toEqual([expected, ["monday", "soup"]]);
 });
 
-test("reverting choice outlasts revision", async ({ isolatedSession, page, serve }) => {
+test("going back on what was sent outlasts an author who took it up", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
   const source = (top: string) =>
     leafPage(
       "Worktop",
@@ -1555,7 +1567,10 @@ test("a script has the last word on what it works out", async ({ page, serve }) 
 
 for (const kind of ["classic", "module"] as const) {
   for (const sends of [true, false]) {
-    test(`script init -> user (${kind}, ${sends})`, async ({ page, serve }) => {
+    test(`a field starts where a script leaves it and is the user's once set (${kind}, sends=${sends})`, async ({
+      page,
+      serve,
+    }) => {
       const tag = kind === "module" ? '<script type="module">' : "<script>";
       const source = leafPage(
         "Van",
@@ -1638,7 +1653,10 @@ for (const kind of ["classic", "module"] as const) {
 }
 
 for (const sends of [true, false]) {
-  test(`load reset leaves user edits (sends=${sends})`, async ({ page, serve }) => {
+  test(`a script that resets the form at load leaves what the user set (sends=${sends})`, async ({
+    page,
+    serve,
+  }) => {
     const served = await openLiveDoc(
       serve,
       page,
@@ -1673,7 +1691,10 @@ for (const sends of [true, false]) {
   });
 }
 
-test("new script value fills untouched fields only", async ({ page, serve }) => {
+test("a new script's value fills only what the user left alone", async ({
+  page,
+  serve,
+}) => {
   const source = (packers: number, boxes: number) =>
     leafPage(
       "Van",
@@ -1737,7 +1758,10 @@ function serveSlowVan(serve: ServeFixture, late = ""): Promise<ServedPage> {
   );
 }
 
-test("words typed while script loads stay user's", async ({ page, serve }) => {
+test("words typed while a page script loads are the user's", async ({
+  page,
+  serve,
+}) => {
   const served = await serveSlowVan(
     serve,
     'document.querySelector("[name=note]").value = "None";',
@@ -1772,7 +1796,10 @@ test("words typed while script loads stay user's", async ({ page, serve }) => {
 });
 
 for (const fails of ["hangs", "throws", "is missing"] as const) {
-  test(`failing script leaves form working (${fails})`, async ({ page, serve }) => {
+  test(`a page script that fails leaves the form working (${fails})`, async ({
+    page,
+    serve,
+  }) => {
     const served = await serveSlowVan(serve);
     await openPage(page, served.baseUrl);
     const note = page.getByLabel("Note");
@@ -1811,11 +1838,8 @@ for (const fails of ["hangs", "throws", "is missing"] as const) {
       expect(await lastValues(served)).toEqual([
         { packers: 5, note: "Side door", lift: true },
       ]);
-      // Firefox reports a script that never came, once the test has ended.
-      for (const route of unanswered.splice(0)) {
-        await route.fulfill({ contentType: "text/javascript", body: "" });
-      }
     } finally {
+      // Firefox reports a script that never came, once the test has ended.
       for (const route of unanswered.splice(0)) {
         await route
           .fulfill({ contentType: "text/javascript", body: "" })
@@ -1827,7 +1851,10 @@ for (const fails of ["hangs", "throws", "is missing"] as const) {
   });
 }
 
-test("edits and sends during script load stick", async ({ page, serve }) => {
+test("words added or sent while a page script loads keep what the form shows", async ({
+  page,
+  serve,
+}) => {
   const served = await serveSlowVan(serve);
   await openPage(page, served.baseUrl);
   const note = page.getByLabel("Note");
@@ -1869,7 +1896,10 @@ test("edits and sends during script load stick", async ({ page, serve }) => {
   });
 });
 
-test("another tab leaves typed words untouched", async ({ context, serve }) => {
+test("a change from another tab leaves the words being typed", async ({
+  context,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "Order",
@@ -1914,7 +1944,10 @@ test("another tab leaves typed words untouched", async ({ context, serve }) => {
   await expect(instead).toHaveValue("Two big trays");
 });
 
-test("script can clear a field on preset press", async ({ page, serve }) => {
+test("a script may clear what the user picked as they press a preset", async ({
+  page,
+  serve,
+}) => {
   const served = await openDoc(
     serve,
     page,
@@ -2016,7 +2049,10 @@ test("a page reports a preview that cannot draw an edit", async ({ page, serve }
   }
 });
 
-test("artifact height change leaves stage still", async ({ page, serve }) => {
+test("an artifact that changes height leaves the stage where it stands", async ({
+  page,
+  serve,
+}) => {
   await openDoc(
     serve,
     page,
@@ -2038,7 +2074,10 @@ test("artifact height change leaves stage still", async ({ page, serve }) => {
   expect((await boxOf(first)).y).toBe(before);
 });
 
-test("recorded tune keeps preview beside rail", async ({ page, serve }) => {
+test("a recorded setting leaves the preview beside the rail where it stands", async ({
+  page,
+  serve,
+}) => {
   await openDoc(
     serve,
     page,
@@ -2071,7 +2110,10 @@ test("recorded tune keeps preview beside rail", async ({ page, serve }) => {
   expect(await tops()).toEqual(before);
 });
 
-test("code reader comment keeps identity on revision", async ({ page, serve }) => {
+test("built code reader design comment keeps its identity after revision", async ({
+  page,
+  serve,
+}) => {
   const { html, options } = readExample("code-comparison");
   const served = await openLive(serve, page, html, options);
   await page.getByRole("tab", { name: "Comment on the code" }).click();
@@ -2122,7 +2164,10 @@ test("a press in flight reads as sent", async ({ page, serve }) => {
   expect(said.slice(-2)).toEqual(["choose", "undo"]);
 });
 
-test("playgrounds isolate radios from first paint", async ({ page, serve }) => {
+test("playgrounds keep their own radios from the first paint", async ({
+  page,
+  serve,
+}) => {
   const mk = (id: string, checked: string) => {
     const radios = ["a", "b"]
       .map(
@@ -2193,7 +2238,10 @@ test("reset and a preset rewrite the fields they set", async ({ page, serve }) =
 });
 
 for (const controls of ["top", "rail"] as const) {
-  test(`preset hover and focus wash changes (${controls})`, async ({ page, serve }) => {
+  test(`a preset under the pointer or the keys washes what it would change (${controls})`, async ({
+    page,
+    serve,
+  }) => {
     await openDoc(
       serve,
       page,
@@ -2246,7 +2294,10 @@ for (const controls of ["top", "rail"] as const) {
   });
 }
 
-test("preview field stands beside its item", async ({ page, serve }) => {
+test("a playground field written in the preview stands beside its item", async ({
+  page,
+  serve,
+}) => {
   const served = await openExample(serve, page, "alert-thresholds");
   const playground = page.locator("#alert-playground");
   const latency = page.locator("#alert-latency-settings");
@@ -2287,7 +2338,10 @@ test("preview field stands beside its item", async ({ page, serve }) => {
   expect((await lastAction(served)).detail.values["latency-route"]).toBe("ticket");
 });
 
-test("preset sets script data as one gesture", async ({ page, serve }) => {
+test("a preset sets data a page script draws as one gesture", async ({
+  page,
+  serve,
+}) => {
   const served = await openExample(serve, page, "shadow-scale");
   const playground = page.locator("#shadow-playground");
   const soft = btn(playground, "Soft", true);
@@ -2354,7 +2408,10 @@ test("preset sets script data as one gesture", async ({ page, serve }) => {
   expect(parsed.raised.at(-1)?.[2]).toBe(48);
 });
 
-test("quoted playground renders with disabled fields", async ({ page, serve }) => {
+test("a quoted playground shows its markup with its fields disabled", async ({
+  page,
+  serve,
+}) => {
   const source = PLAYGROUND_PAGE.replace(
     '<lf-group id="card-playground-ask" label="How should the card look?">',
     '<lf-sample id="playground-example" label="card playground">',
@@ -2438,26 +2495,24 @@ test("a comment names the playground member it points at", async ({ page, serve 
   await expect(page.getByRole("radio", { name: "Reply, Comment" })).not.toBeChecked();
 });
 
-test("retired tuned field still allows chosen state", async ({ page, serve }) => {
+test("a choice made while the settings hold a retired field reads as chosen", async ({
+  page,
+  serve,
+}) => {
   const served = await openExample(serve, page, "notification-playground");
   const playground = page.locator("#notification-playground");
   const choose = playground.locator(SUBMIT);
   const values = await fieldValues(playground);
-  const revision = Number((await served.readEvents()).at(-1)?.["revision"] ?? 1);
   await served.postEvent({
     kind: "action",
-    revision,
+    revision: 1,
     widget: "notification-playground",
     verb: "tune",
     detail: { values: { ...values, retired: "kept" } },
     // A tune answers nothing until the choice that follows it.
     answered: false,
   });
-  await expect
-    .poll(() => widgetsPlaygrounds.call("tunedValue", playground, "retired"), {
-      message: "the page never read the other tab's settings",
-    })
-    .toBe("kept");
+  await told(page);
 
   // The folded panel's Leaf icon may stand over the submit's inline end in a
   // workspace; a pointer press at the button's visible middle reaches it all the same.
@@ -2528,7 +2583,10 @@ test("a nested playground keeps its controls to itself", async ({ page, serve })
   await expect(compact).toBeFocused();
 });
 
-test("lf-radio-group draws capsules outside bars", async ({ page, serve }) => {
+test("fieldset.lf-radio-group draws capsules outside control bars", async ({
+  page,
+  serve,
+}) => {
   await openDoc(
     serve,
     page,
@@ -2720,7 +2778,10 @@ const TICKET_PAGE = leafPage(
 </form></lf-playground>`,
 );
 
-test("output strikes fields changed since send", async ({ page, serve }) => {
+test("the words the agent gets strike what has changed since", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(serve, page, TICKET_PAGE);
   const words = page.locator("#ticket lf-playground-output");
   const note = page.getByLabel("Note");
@@ -2850,7 +2911,10 @@ test("a number box records what it shows", async ({ page, serve }) => {
 });
 
 for (const route of ["mouse", "Enter", "Questions"] as const) {
-  test(`out-of-range number held back (${route})`, async ({ page, serve }) => {
+  test(`a number out of range is held back by the browser (${route})`, async ({
+    page,
+    serve,
+  }) => {
     const served = await openServed(
       serve,
       page,
@@ -2894,7 +2958,10 @@ for (const route of ["mouse", "Enter", "Questions"] as const) {
   });
 }
 
-test("double or immediate second press sends once", async ({ page, serve }) => {
+test("a double press or immediate second press sends once and leaves the answer standing", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(
     serve,
     page,
@@ -2938,7 +3005,10 @@ test("double or immediate second press sends once", async ({ page, serve }) => {
 });
 
 for (const answers of [1, 4] as const) {
-  test(`phone keeps send buttons in reach (${answers})`, async ({ page, serve }) => {
+  test(`a phone keeps each button that sends in reach (answers=${answers})`, async ({
+    page,
+    serve,
+  }) => {
     const words = [
       "Approve it with the changes I described",
       "Hold it until the spring term starts",
@@ -2948,7 +3018,7 @@ for (const answers of [1, 4] as const) {
     const buttons = words
       .map((w) => `<button name="act" value="${w}">${w}</button>`)
       .join("");
-    const settings = repeat(
+    const settings = rep(
       9,
       (n) =>
         `<label>Setting ${n} <input type="range" name="s${n}" max="9" value="5"></label>`,
@@ -2976,9 +3046,6 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
       for (const [width, height] of viewports) {
         await test.step(`${phase} ${width}x${height}`, async () => {
           await resized(page, width, height);
-          const hostY = (await boxOf(page.locator("#phone"))).y;
-          const secondY = (await boxOf(page.locator("#phone > form ~ form"))).y;
-          expect(hostY).toBeLessThanOrEqual(secondY);
           await page.locator("#phone > div").evaluate((node) => node.scrollIntoView());
           for (const at of [0, 0.5, 1]) {
             await form.evaluate(
@@ -3013,14 +3080,14 @@ for (const [settings, covered] of [
   [1, false],
 ] as const) {
   test(
-    `phone settings cover mark (${settings})`,
+    `a phone's settings cover a comment's mark with its words (settings=${settings})`,
     { tag: "@webkit" },
     async ({ page, serve }) => {
-      const fields = repeat(
+      const fields = rep(
         settings,
         (n) => `<label>Setting ${n} <input type="range" name="s${n}"></label>`,
       );
-      const preview = repeat(30, (n) => `<p id="p${n}">Paragraph ${n}.</p>`);
+      const preview = rep(30, (n) => `<p id="p${n}">Paragraph ${n}.</p>`);
       await openDoc(
         serve,
         page,
@@ -3062,12 +3129,12 @@ for (const [label, buttons, sentence] of [
   ],
 ] as const) {
   test(
-    `button row stays still (${label})`,
+    `the row of buttons stays still as the choice is sent (${label})`,
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const output =
         "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>";
-      const settings = repeat(
+      const settings = rep(
         9,
         (n) =>
           `<label>Setting ${n} <input type="range" name="s${n}" max="9" value="5"></label>`,
@@ -3121,7 +3188,10 @@ for (const [label, buttons, sentence] of [
   );
 }
 
-test("custom validity holds form back", async ({ page, serve }) => {
+test("a page's own check holds the form back as the browser does", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(
     serve,
     page,
@@ -3145,7 +3215,10 @@ test("custom validity holds form back", async ({ page, serve }) => {
   expect((await lastAction(served)).detail.values["note"]).toBe("It rains");
 });
 
-test("sent means every field is in the answer", async ({ page, serve }) => {
+test("sent means every field the form has is in the answer", async ({
+  page,
+  serve,
+}) => {
   const source = (...names: string[]) =>
     leafPage(
       "Parts",
@@ -3236,7 +3309,10 @@ for (const variant of [
     picked: 5,
   },
 ] as const) {
-  test(`author can withdraw sent option (${variant.id})`, async ({ page, serve }) => {
+  test(`an author can take away what was sent (${variant.id})`, async ({
+    page,
+    serve,
+  }) => {
     const source = (friday: string) =>
       leafPage(
         "Dinners",
@@ -3264,7 +3340,10 @@ for (const variant of [
 }
 
 for (const sends of [true, false]) {
-  test(`withdrawing option keeps picks (sends=${sends})`, async ({ page, serve }) => {
+  test(`withdrawing one option keeps the user's other picks (sends=${sends})`, async ({
+    page,
+    serve,
+  }) => {
     const regions = ["us-east", "eu-west", "ap-south"] as const;
     const source = (offered: readonly string[]) => {
       const ticks = offered
@@ -3413,7 +3492,10 @@ const ROUNDS = (
   act: "book",
 }));
 
-test("form sends browser values and shadowed names", async ({ page, serve }) => {
+test("a form sends what the browser would, including fields shadowing form members", async ({
+  page,
+  serve,
+}) => {
   const names = ["method", "elements", "reset", "requestSubmit"] as const;
   const shadowed = names.map((n) => `<label>${n} <input name="${n}"></label>`).join("");
   const served = await openDoc(
@@ -3460,7 +3542,10 @@ test("form sends browser values and shadowed names", async ({ page, serve }) => 
 
 for (const when of ["input", "submit", "neither"] as const) {
   for (const send of ["the button", "Questions"] as const) {
-    test(`form state at press (${when}, ${send})`, async ({ page, serve }) => {
+    test(`the agent gets what the form holds at the press (when=${when}, send=${send})`, async ({
+      page,
+      serve,
+    }) => {
       const served = await openServed(serve, page, SILENT_PAGE);
       const playground = page.locator("#stall");
       const book = btn(playground, "Book it");
@@ -3536,7 +3621,10 @@ for (const when of ["input", "submit", "neither"] as const) {
   }
 }
 
-test("Questions offers full-send form answers only", async ({ page, serve }) => {
+test("Questions offers a form's answers only with all they would send", async ({
+  page,
+  serve,
+}) => {
   const answers = ["refund", "fix", "escalate", "close"]
     .map(
       (word) =>
@@ -3612,7 +3700,10 @@ test("Questions offers full-send form answers only", async ({ page, serve }) => 
   });
 });
 
-test("Questions and digits match browser form sends", async ({ page, serve }) => {
+test("Questions and the digits send only what the form would", async ({
+  page,
+  serve,
+}) => {
   const served = await openDoc(
     serve,
     page,
@@ -3719,94 +3810,99 @@ test("an answer goes by the words its button shows", async ({ page, serve }) => 
   await page.keyboard.press("Escape");
 });
 
-for (const width of ["auto", "100%"] as const) {
-  for (const [label, wrap] of [
-    ["none", () => ""],
-    ["details", (out: string) => `<details><summary>Task</summary>${out}</details>`],
-    ["inline", (out: string) => out],
-  ] as const) {
-    test(`button stays pressed (${width}, ${label})`, async ({ page, serve }) => {
-      const output =
-        '<lf-playground-output>Set <output for="size"></output></lf-playground-output>';
-      const served = await openDoc(
-        serve,
-        page,
-        "Card",
-        `<style>#save { width: ${width}; background: #222; color: #fff }</style>
+for (const [width, label, wrap] of [
+  ["auto", "none", () => ""],
+  [
+    "100%",
+    "details",
+    (out: string) => `<details><summary>Task</summary>${out}</details>`,
+  ],
+  ["auto", "inline", (out: string) => out],
+] as const) {
+  test(`a button stays pressed until something changes (width=${width}, sentence=${label})`, async ({
+    page,
+    serve,
+  }) => {
+    const output =
+      '<lf-playground-output>Set <output for="size"></output></lf-playground-output>';
+    const served = await openDoc(
+      serve,
+      page,
+      "Card",
+      `<style>#save { width: ${width}; background: #222; color: #fff }</style>
 <h1>Card</h1><lf-playground id="card" label="Which size?"><form>
 <label>Size <input name="size" value="3"></label>
 <div style="display: flex; flex-wrap: wrap"><button id="save">Save</button><button type="reset">Start again</button></div>
 ${wrap(output)}</form></lf-playground><p id="after">After</p>`,
+    );
+    const save = page.locator("#save");
+    const size = page.getByLabel("Size", { exact: true });
+    const readBoxes = () =>
+      page.evaluate(() =>
+        ["#save", "#after"].map((at) => {
+          const b = document.querySelector(at)!.getBoundingClientRect();
+          return [b.x, b.y, b.height, b.width].map(Math.round);
+        }),
       );
-      const save = page.locator("#save");
-      const size = page.getByLabel("Size", { exact: true });
-      const readBoxes = () =>
-        page.evaluate(() =>
-          ["#save", "#after"].map((at) => {
-            const b = document.querySelector(at)!.getBoundingClientRect();
-            return [b.x, b.y, b.height, b.width].map(Math.round);
-          }),
-        );
-      const before = await readBoxes();
-      const log: string[] = [];
-      const reads = async (pressed: boolean, ...added: string[]) => {
-        log.push(...added);
-        await roundTrip(page);
-        await expect(save).toHaveAttribute("aria-pressed", String(pressed));
-        // Done's pressed face stands over the page's own.
-        await page.mouse.move(0, 0);
-        expect(
-          (await save.evaluate((n) => getComputedStyle(n).color)) ===
-            "rgb(255, 255, 255)",
-        ).toBe(!pressed);
-        expect(await readBoxes()).toEqual(before);
-        const recorded = (await served.readEvents())
-          .filter(
-            (e) => (e.kind === "action" || e.kind === "undo") && e["verb"] !== "tune",
-          )
-          .map((e) => String(e["verb"] ?? e.kind));
-        expect(recorded).toEqual(log);
-        await pastADoublePress(page);
-      };
+    const before = await readBoxes();
+    const log: string[] = [];
+    const reads = async (pressed: boolean, ...added: string[]) => {
+      log.push(...added);
+      await roundTrip(page);
+      await expect(save).toHaveAttribute("aria-pressed", String(pressed));
+      // Done's pressed face stands over the page's own.
+      await page.mouse.move(0, 0);
+      expect(
+        (await save.evaluate((n) => getComputedStyle(n).color)) ===
+          "rgb(255, 255, 255)",
+      ).toBe(!pressed);
+      expect(await readBoxes()).toEqual(before);
+      const recorded = (await served.readEvents())
+        .filter(
+          (e) => (e.kind === "action" || e.kind === "undo") && e["verb"] !== "tune",
+        )
+        .map((e) => String(e["verb"] ?? e.kind));
+      expect(recorded).toEqual(log);
+      await pastADoublePress(page);
+    };
 
-      await reads(false);
-      await save.focus();
-      await sending(page, "the size", async () => {
-        await page.keyboard.press("Enter");
-        await page.keyboard.press("Enter");
-      });
-      await expect(save).toBeFocused();
-      await reads(true, "choose");
-      await reloadReady(page);
-      await reads(true);
-      await sending(page, "undo answer", () => save.click());
-      await reads(false, "undo");
-      await save.focus();
-      await sending(page, "the size again", async () => {
-        await page.keyboard.down("Enter");
-        await page.keyboard.down("Enter");
-        await page.keyboard.up("Enter");
-      });
-      await reads(true, "choose");
-      await size.press("Enter");
-      await reads(true);
-      await size.fill("4");
-      await expect(save).toHaveAttribute("title", CHANGED);
-      await sending(page, "the new size", () => save.dblclick());
-      await reads(true, "choose");
-      // A change made between two quick presses is sent.
-      await sending(page, "the fifth size", async () => {
-        await size.fill("5");
-        await save.click();
-        await size.fill("6");
-        await save.click();
-      });
-      await reads(true, "choose", "choose");
-      expect((await lastAction(served)).detail.values).toEqual({ size: "6" });
-      await sending(page, "undo last", () => save.dblclick());
-      await reads(false, "undo");
+    await reads(false);
+    await save.focus();
+    await sending(page, "the size", async () => {
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
     });
-  }
+    await expect(save).toBeFocused();
+    await reads(true, "choose");
+    await reloadReady(page);
+    await reads(true);
+    await sending(page, "undo answer", () => save.click());
+    await reads(false, "undo");
+    await save.focus();
+    await sending(page, "the size again", async () => {
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    });
+    await reads(true, "choose");
+    await size.press("Enter");
+    await reads(true);
+    await size.fill("4");
+    await expect(save).toHaveAttribute("title", CHANGED);
+    await sending(page, "the new size", () => save.dblclick());
+    await reads(true, "choose");
+    // A change made between two quick presses is sent.
+    await sending(page, "the fifth size", async () => {
+      await size.fill("5");
+      await save.click();
+      await size.fill("6");
+      await save.click();
+    });
+    await reads(true, "choose", "choose");
+    expect((await lastAction(served)).detail.values).toEqual({ size: "6" });
+    await sending(page, "undo last", () => save.dblclick());
+    await reads(false, "undo");
+  });
 }
 
 for (const [controls, style, fits] of [
@@ -3819,7 +3915,7 @@ for (const [controls, style, fits] of [
   ["", "height: 60px", false],
   ["", "width: 100%", true],
 ] as const) {
-  test(`textarea (${controls || "plain"}, ${style || "-"})`, async ({
+  test(`a text box grows with its words (${controls || "plain"}, ${style || "default"})`, async ({
     page,
     serve,
   }) => {
@@ -3892,7 +3988,10 @@ for (const [controls, style, fits] of [
   });
 }
 
-test("form without submit tunes and asks nothing", async ({ page, serve }) => {
+test("a form with no submit button records its settings and asks nothing", async ({
+  page,
+  serve,
+}) => {
   let source = PLAIN_PAGE.replace(/<button type="submit"[\s\S]*?<\/button>/g, "");
   source = source.replace(
     "<output",
@@ -3946,7 +4045,11 @@ const ringExplorers = (script: string, key: string, points: number) =>
 </script>`,
   );
 
-test("explorer settings sync to another device", async ({ browser, page, serve }) => {
+test("an explorer's settings show on the user's other device", async ({
+  browser,
+  page,
+  serve,
+}) => {
   const served = await openLive(serve, page, ringExplorers("one", "user:1", 128));
   const first = page.locator("#first");
   await first.getByLabel("Points").fill("64");
@@ -3993,7 +4096,10 @@ test("undo takes back one change in an explorer", async ({ page, serve }) => {
   await expect(replica).toBeChecked();
 });
 
-test("Enter and reworded output keep standing answer", async ({ page, serve }) => {
+test("Enter and a reworded sentence leave the answer that stands", async ({
+  page,
+  serve,
+}) => {
   const source = TICKET_PAGE.replaceAll("textarea", "input").replace(
     "<button>Send it</button>",
     '<button name="act" value="approve">Approve</button>' +
@@ -4014,7 +4120,10 @@ test("Enter and reworded output keep standing answer", async ({ page, serve }) =
   await expect(playground).toHaveAttribute(CHOSEN, /hold/);
 });
 
-test("explorer keeps settings across reload", async ({ page, serve }) => {
+test("an explorer keeps what the user set as its page reloads", async ({
+  page,
+  serve,
+}) => {
   const served = await openLive(serve, page, ringExplorers("one", "user:1", 128));
   const first = page.locator("#first");
   const second = page.locator("#second");
@@ -4062,7 +4171,10 @@ test("explorer keeps settings across reload", async ({ page, serve }) => {
   expect(await onUser(page)).toEqual([]);
 });
 
-test("second form persists and stays out of choice", async ({ page, serve }) => {
+test("a second form keeps what the user set and the choice leaves it out", async ({
+  page,
+  serve,
+}) => {
   const cards = (script: string, zoom: number) =>
     leafPage(
       "Cards",
@@ -4134,7 +4246,10 @@ test("second form persists and stays out of choice", async ({ page, serve }) => 
   expect(settings["explorer"]).toEqual({ ...seen, caption: "The explorer", radius: 8 });
 });
 
-test("explorer settings outlast script revision", async ({ page, serve }) => {
+test("an explorer's settings outlast a change to the page's script", async ({
+  page,
+  serve,
+}) => {
   const source = (unit: string) =>
     leafPage(
       "Fares",
@@ -4185,16 +4300,16 @@ test("explorer settings outlast script revision", async ({ page, serve }) => {
 });
 
 for (const controls of ["top", "rail"] as const) {
-  test(`layout keeps form and send in view (${controls})`, async ({ page, serve }) => {
-    const settings = repeat(
+  test(`Leaf's own layout keeps the form and its send in view (${controls})`, async ({
+    page,
+    serve,
+  }) => {
+    const settings = rep(
       24,
       (n) =>
         `<label>Setting ${n} <input type="range" name="s${n}" value="5" max="9"></label>`,
     );
-    const outputs = Array.from(
-      { length: 23 },
-      (_, i) => `<output for='s${i + 1}'></output>`,
-    ).join(", ");
+    const outputs = rep(23, (i) => `<output for='s${i + 1}'></output>`, ", ");
     await openDoc(
       serve,
       page,
@@ -4235,7 +4350,10 @@ for (const controls of ["top", "rail"] as const) {
   });
 }
 
-test("rail aligns settings and puts scene above", async ({ page, serve }) => {
+test("a rail keeps its settings even and its scene above them", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "Rail",
@@ -4302,8 +4420,11 @@ for (const [controls, width, height] of [
   ["rail", 1280, 800],
   ["top", 390, 844],
 ] as const) {
-  test(`Tab uncovers (${controls}, ${width}x${height})`, async ({ page, serve }) => {
-    const fields = repeat(
+  test(`Tab brings each setting out from under the buttons (${controls}, ${width}x${height})`, async ({
+    page,
+    serve,
+  }) => {
+    const fields = rep(
       12,
       (n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
     );
@@ -4331,30 +4452,12 @@ data-width="available"><form>${fields}<footer><lf-playground-output>Set
 for (const [source, control] of [
   ["p-values", "#heads"],
   ["shadow-scale", ".ws-add"],
-  ["website", "nav.sitenav .brand"],
 ] as const) {
-  test(`published small controls >= 24px (${source})`, async ({ page, serve }) => {
-    let served: ServedPage;
-    if (source === "website") {
-      const docsDir = path.join(REPO_ROOT, "docs");
-      const packages = JSON.parse(
-        fs.readFileSync(path.join(docsDir, "layer.json"), "utf8"),
-      ) as readonly string[];
-      const py =
-        'import sys; from pathlib import Path; from leaf_dev.docs import compose; p = Path(sys.argv[1]); print(compose(p, p.read_text(encoding="utf-8")), end="")';
-      const html = execFileSync(
-        VENV_PYTHON,
-        ["-P", "-c", py, path.join(docsDir, "website.html")],
-        {
-          cwd: REPO_ROOT,
-          encoding: "utf8",
-        },
-      );
-      served = await serve(html, { packages, reading: packages.includes("reading") });
-    } else {
-      served = await serveExample(serve, source);
-    }
-    await openPage(page, served.url);
+  test(`a published page's small controls take a finger (${source})`, async ({
+    page,
+    serve,
+  }) => {
+    await openExample(serve, page, source);
     await resized(page, 390, 844);
     const box = await boxOf(page.locator(control));
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);

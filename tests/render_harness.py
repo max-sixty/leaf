@@ -1492,7 +1492,9 @@ def heard_draft_settled(page, ctx: str) -> None:
     tab_drafts.settled.wait(page, ctx)
 
 
-def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -> str:
+def write_draft_elsewhere(
+    page, ctx: str, text: str, over: dict | None = None, payload: dict | None = None
+) -> str:
     """Write a new generation of the draft at `ctx` to the page's server, as another
     tab or device would, over the one the server holds, or over the record `over`
     the test read before, which asks nothing of the page, as one mid-navigation can't
@@ -1505,7 +1507,11 @@ def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -
         data={
             "context": ctx,
             "expect": [current["attempt"]] if current else [],
-            "record": {"attempt": attempt, "text": text},
+            "record": {
+                "attempt": attempt,
+                "text": text,
+                **({"payload": payload} if payload else {}),
+            },
         },
     )
     assert answer.ok and answer.json()["written"], answer.text()

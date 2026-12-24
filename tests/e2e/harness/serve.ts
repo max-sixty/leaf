@@ -306,6 +306,8 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
+  appendEvent(event: SeedEvent): void;
+  nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
@@ -524,6 +526,13 @@ export function createServeFixture(
           );
         }
         return body.event;
+      },
+      appendEvent(event: SeedEvent) {
+        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(event));
+      },
+      nudge() {
+        const now = new Date();
+        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
       },
       readEvents() {
         return readEvents(pageDir, env);

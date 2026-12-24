@@ -113,11 +113,27 @@ type FnKeys<Mod> = {
   [K in keyof Mod & string]: Mod[K] extends ExportedFn ? K : never;
 }[keyof Mod & string];
 
+type HasOptionalNodeHead<P extends readonly unknown[]> = P extends []
+  ? false
+  : P extends [(Node | undefined)?, ...unknown[]]
+    ? true
+    : false;
+
 type CallTarget<F extends ExportedFn> =
-  Parameters<F> extends [Node, ...unknown[]] ? Locator : Page | Frame;
+  Parameters<F> extends [Node, ...unknown[]]
+    ? Locator
+    : HasOptionalNodeHead<Parameters<F>> extends true
+      ? Page | Frame | Locator
+      : Page | Frame;
 
 type CallArgs<F extends ExportedFn> =
-  Parameters<F> extends [Node, ...infer Rest] ? Rest : Parameters<F>;
+  Parameters<F> extends [Node, ...infer Rest]
+    ? Rest
+    : HasOptionalNodeHead<Parameters<F>> extends true
+      ? Parameters<F> extends [(Node | undefined)?, ...infer Rest]
+        ? Rest
+        : never
+      : Parameters<F>;
 
 type AllArgs<F extends ExportedFn> =
   Parameters<F> extends [readonly Node[], ...infer Rest] ? Rest : never;
@@ -144,9 +160,11 @@ type SyncDocumentFnKeys<Mod> = {
       ? never
       : Args extends [Node, ...unknown[]] | [readonly Node[], ...unknown[]]
         ? never
-        : true extends ContainsFunction<Args>
+        : HasOptionalNodeHead<Args> extends true
           ? never
-          : K
+          : true extends ContainsFunction<Args>
+            ? never
+            : K
     : never;
 }[FnKeys<Mod>];
 

@@ -1,17 +1,10 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from browser.startup.test_hosting import (
-    NESTED,
-    SAMPLE_DOCUMENT,
-    SAMPLE_REGISTRY,
-    held_sample_page,
-    live_sample,
-    readiness,
-)
 from in_page import copy_outcomes, startup_hosting
 from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
@@ -25,9 +18,85 @@ from render_harness import (
     watched,
 )
 
+from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+SAMPLE_DOCUMENT = re.compile(r"/api/samples/([^/]+)/$")
+SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
+NOT_LEAF = {"status": 200, "content_type": "text/html", "body": "<p>Unavailable</p>"}
+
+
+def live_sample(sample_id, attributes="", content="<p>Practice</p>"):
+    return (
+        f'<lf-sample id="{sample_id}"{attributes}><template id="{sample_id}-source"'
+        f" data-sample>{content}</template></lf-sample>"
+    )
+
+
+NESTED = (
+    '<h1>Containing page</h1><lf-sample id="outer" window>'
+    '<template id="outer-source" data-sample><h1>Outer</h1>'
+    '<a href="about:blank" id="leave">Leave</a>'
+    '<lf-sample id="inner" window><template id="inner-source" data-sample>'
+    "<p>Inner</p></template></lf-sample></template></lf-sample>"
+)
+
+
+def readiness(frame):
+    stage = frame.evaluate(
+        render_probes_model.OUTSTANDING, {"held": None, "through": None}
+    )
+    return None if stage == "ready" else stage
+
+
+def held_sample_page(
+    browser, serve, body, *, head="", hold_first=True, documents=1, **options
+):
+    page = browser.new_page(viewport={"width": 1200, "height": 900}, **options)
+    watched(page)
+    held, passing, allocations = [], [], []
+    page.on(
+        "response",
+        lambda response: (
+            response.request.method == "POST"
+            and response.url.endswith("/api/samples")
+            and allocations.append(response)
+        ),
+    )
+
+    def route(request_route):
+        match = SAMPLE_DOCUMENT.search(request_route.request.url)
+        assert match is not None
+        sample = match.group(1)
+        if not hold_first and (not passing or sample in passing):
+            passing.append(sample)
+            request_route.continue_()
+        else:
+            held.append(request_route)
+
+    page.route(SAMPLE_DOCUMENT, route)
+    page.goto(serve(leaf_page("Sample arrival", body, head=head)), wait_until="commit")
+    holding(page, held, documents, "the samples' documents")
+
+    def release(failing=()):
+        templates = {f"{sample}-source" for sample in failing}
+        broken = {
+            next(SAMPLE_DOCUMENT.finditer(allocation.json()["url"])).group(1)
+            for allocation in allocations
+            if allocation.request.post_data_json["template"] in templates
+        }
+        page.unroute(SAMPLE_DOCUMENT)
+        for each in held:
+            match_2 = SAMPLE_DOCUMENT.search(each.request.url)
+            assert match_2 is not None
+            if match_2.group(1) in broken:
+                each.fulfill(**NOT_LEAF)
+            else:
+                each.continue_()
+
+    return page, release
 
 
 def test_a_sample_counts_each_document_its_frame_loads(browser, serve):

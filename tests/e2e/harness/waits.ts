@@ -154,10 +154,11 @@ interface HeldState {
 export async function waitUntilReady(
   target: ReadyTarget,
   held?: HeldState,
+  throughStage?: string,
 ): Promise<void> {
   const timeoutMs = HANDOVER_DEADLINE_MS;
   const state = held ?? null;
-  const through = held ? "state" : undefined;
+  const through = throughStage ?? (held ? "state" : undefined);
   const progress = new HandoverProgress();
   let standing: Standing | null = null;
   let stallsAt = Date.now() + timeoutMs;
@@ -654,12 +655,19 @@ export async function closePanelMenu(page: Page): Promise<void> {
   await panelSettled(page, false);
 }
 
-/** Mark what changed since the previous version through Versions (`g V`). */
-export async function compareWith(page: Page): Promise<void> {
+/** Mark what changed since `version` (or the previous version) through Versions (`g V`). */
+export async function compareWith(page: Page, version?: number): Promise<void> {
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await panelSettled(page, true, "versions");
-  await page.locator(panelView("versions")).locator(".lf-fp-compare").first().click();
+  const versions = page.locator(panelView("versions"));
+  const button =
+    version === undefined
+      ? versions.locator(".lf-fp-compare").first()
+      : versions.getByRole("button", {
+          name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
+        });
+  await button.click();
 }
 
 /** Open the anchored comment box on a passage as a user does (triple-click + `c`). */

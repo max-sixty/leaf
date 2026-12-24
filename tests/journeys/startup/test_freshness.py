@@ -1,7 +1,8 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import re
+
 import pytest
-from browser.startup.test_freshness import COUNT_ASKS, OFFLINE
 from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_harness import (
@@ -17,6 +18,44 @@ from render_harness import (
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
+
+COUNT_ASKS = """
+window.__lfAsked = {news: 0, state: 0, streams: [], heard: []};
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+  if (url.includes("api/state")) window.__lfAsked.state += 1;
+  if (!url.includes("api/news")) return nativeFetch(...args);
+  window.__lfAsked.news += 1;
+  const stream = {ended: false};
+  window.__lfAsked.streams.push(stream);
+  const response = await nativeFetch(...args);
+  if (!response.body) return response;
+  const source = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  const body = new ReadableStream({
+    async pull(controller) {
+      const {done, value} = await source.read();
+      if (done) return controller.close();
+      text += decoder.decode(value, {stream: true});
+      const events = text.split("\\n\\n");
+      text = events.pop();
+      for (const event of events)
+        for (const said of event.matchAll(/"reading":"([^"]+)"/g))
+          window.__lfAsked.heard.push(said[1]);
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      stream.ended = true;
+      return source.cancel(reason);
+    },
+  });
+  return new Response(body, response);
+};
+"""
 
 
 def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):

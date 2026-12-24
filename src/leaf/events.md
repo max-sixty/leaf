@@ -108,6 +108,8 @@ An anchor on something other than authored words uses other fields:
   - an anchor with an `identity`, a subject the widget says persists across
     replacements, follows that subject, and its `source_revision` says which value the
     user saw;
+  - an anchor whose `datum` says what the item showed, as a diff line's holds the line's
+    words, is on earlier data once no item has that key;
   - any other anchor on a source holds `value`, a digest of the data the item showed,
     and the page marks the comment as being on earlier data once the item at that key
     shows another value;
@@ -251,7 +253,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event.
+  widget doesn't affect the event. An action that sends what the user set across the
+  widget, as Done on a multiple choice or a table and a form's send do, rests on every
+  element inside it.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
@@ -311,9 +315,9 @@ the user's decisions:
    changed on it since they last sent it (`unsent`), which the revision's author was
    never told of. Any other decision resting on it stops applying. No decision the user
    had already replaced comes back. An action from a tab still showing the old revision
-   is read the same way when it arrives, and one that would stop applying at once is
-   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
-   they did.
+   is read the same way when it arrives. One that would stop applying at once is refused
+   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
+   did, and so is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

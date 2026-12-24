@@ -54,14 +54,27 @@ def _placed(code: str, sheet: str, node) -> Finding:
     )
 
 
-def _parse_errors(nodes) -> Iterator:
-    """Each error the parser met, anywhere among a sheet's nodes and their tokens."""
+def css_tokens(nodes) -> Iterator:
+    """Each of `nodes` and, at any depth, what it holds."""
     for node in nodes:
-        if node.type == "error":
-            yield node
+        yield node
         for attribute in _CSS_HOLDS.get(node.type, ()):
             if (held := getattr(node, attribute)) is not None:
-                yield from _parse_errors(held)
+                yield from css_tokens(held)
+
+
+def css_declarations(nodes) -> Iterator:
+    """Each declaration among a sheet's `nodes`, at any depth of nested rules."""
+    for node in nodes:
+        if node.type == "declaration":
+            yield node
+        elif node.type in ("qualified-rule", "at-rule") and node.content is not None:
+            yield from css_declarations(css_block(node.content))
+
+
+def _parse_errors(nodes) -> list:
+    """Each error the parser met, anywhere among a sheet's nodes and their tokens."""
+    return [node for node in css_tokens(nodes) if node.type == "error"]
 
 
 def css_syntax(
@@ -158,16 +171,8 @@ def unguarded_reads(
                 if isinstance(inner, list):
                     yield from values(inner)
 
-    def rules(nodes):
-        for node in nodes:
-            if node.type == "declaration":
-                yield from values(node.value)
-            elif (
-                node.type in ("qualified-rule", "at-rule") and node.content is not None
-            ):
-                yield from rules(css_block(node.content))
-
-    yield from rules(css_stylesheet(css))
+    for declaration in css_declarations(css_stylesheet(css)):
+        yield from values(declaration.value)
 
 
 def _css_meaningful(tokens) -> list:
@@ -279,7 +284,7 @@ def read_css(source: str, declarations: bool = False) -> CssReading:
 @lru_cache(maxsize=512)
 def _read_css(source: str, declarations: bool) -> CssReading:
     nodes = _parse_css(source, declarations)
-    broken = any(True for _ in _parse_errors(nodes))
+    broken = bool(_parse_errors(nodes))
     references = () if broken else _mark_urls(nodes)
     return CssReading(
         text=source,
@@ -299,7 +304,7 @@ def package_css(source: str) -> tuple[bool, tuple]:
     them, marked as `CssReading.marked` is and without its comments, which no page
     receives."""
     nodes = tinycss2.parse_stylesheet(source, skip_comments=True)
-    if any(True for _ in _parse_errors(nodes)):
+    if _parse_errors(nodes):
         return True, tuple(filter(is_import, nodes))
     _mark_urls(nodes)
     return False, tuple(

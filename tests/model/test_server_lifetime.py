@@ -7,13 +7,13 @@ import itertools
 import json
 import os
 import re
-import select
 import shutil
 import signal
 import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
@@ -35,10 +35,11 @@ from interact_support import (
     fixture_service,
     leaf,
     neighbour_page,
+    page_publisher,
     read_record,
     record_claim,
     serving,
-    starting_sockets,
+    vendored_at_another_protocol,
     wait_for,
     write_record,
 )
@@ -52,7 +53,7 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import StartRefused, StillStarting
+from leaf.base.detached import StillStarting
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import reconnect as reconnect_model
@@ -93,7 +94,8 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
         assert code == 0
         raise SystemExit(code)
 
-    served = server_model.read_service(page) or {"server_id": "removed"}
+    service = server_model.read_service(page)
+    server_id = (service and service["server_id"]) or "fixture-server"
     with monkeypatch.context() as controlled:
         controlled.setattr(
             lifetime_model,
@@ -102,7 +104,7 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
         )
         exiting_through(controlled, retire)
         try:
-            lifetime_model.stop_when_service_ends(page, served["server_id"])
+            lifetime_model.stop_when_service_ends(page, server_id)
         except ChecksComplete:
             return False
         except SystemExit:
@@ -144,13 +146,12 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
             waiting.set()
         return acquire(held, path, deadline)
 
-    @contextlib.contextmanager
-    def recorded_start(page, **kwargs):
-        starts.append((kwargs, list(stops)))
-        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
+    def recorded_start(_page, service, lock, deadline=None):
+        starts.append((service["lifetime"], lock, deadline, list(stops)))
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(cleanup_model, "acquire", stop_waits)
-    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
+    monkeypatch.setattr(hosting_model, "_spawn", recorded_start)
     with (
         leases_model.serving_locked(page_dir) as lock,
         hosting_model.restarting_server(
@@ -164,18 +165,7 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
         stopping.join(STATED_TIMEOUT)
         assert stops == [False]
     # The restart started the service once, before the stop acted.
-    assert starts == [
-        (
-            {
-                "persistent": True,
-                "revive": True,
-                "harness": harness_model.session_harness(),
-                "lock": lock,
-                "deadline": None,
-            },
-            [],
-        )
-    ]
+    assert starts == [("persistent", lock, None, [])]
     assert read_record(page_dir / "service.json")["enabled"] is not stopped
 
 
@@ -183,24 +173,26 @@ def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypat
     """While one server gives way to another, the page's record says to serve it at
     every moment, so a process killed anywhere in between leaves a page its session's
     next prompt serves again, rather than one that reads as stopped. The record ends
-    the old server by naming another."""
+    the old server by naming none."""
     harness = harness_model.session_harness()
     assert harness is not None
     serving(claimed, available_loopback_port(), "session")
     seen = []
 
-    def old_server_exits(_seconds):
+    @contextlib.contextmanager
+    def old_server_exits(path):
+        assert path.name == schema_model.SERVER_LOCK
         service = server_model.read_service(claimed)
         assert service is not None
-        seen.append(
-            (
-                service["enabled"],
-                lifetime_model.service_ended(service, "fixture-server"),
-            )
-        )
+        seen.append((service["enabled"], service["server_id"]))
         leases_model.release_lease(HELD_LEASES.pop())
+        yield
 
-    monkeypatch.setattr(hosting_model.time, "sleep", old_server_exits)
+    def killed(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hosting_model, "flocked", old_server_exits)
+    monkeypatch.setattr(hosting_model, "_spawn", killed)
     with (
         pytest.raises(KeyboardInterrupt),
         leases_model.serving_locked(claimed) as lock,
@@ -208,7 +200,7 @@ def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypat
     ):
         assert reconnect_model.to_serve(harness) == [claimed]
         raise KeyboardInterrupt
-    assert seen == [(True, "replaced")]
+    assert seen == [(True, "")]
     assert reconnect_model.to_serve(harness) == [claimed]
 
 
@@ -226,6 +218,23 @@ def test_a_hook_past_its_deadline_leaves_the_server_serving(claimed):
         pytest.fail("the block ran beside the old server")
     running = server_model.running_server(claimed)
     assert running is not None and running["server_id"] == "fixture-server"
+
+
+def test_a_hook_past_its_deadline_still_renews_a_page_whose_server_is_down(
+    claimed, monkeypatch
+):
+    """A resumed session's later pages wait for its earlier ones. Leaving one of them
+    unrenewed would start a server that refuses the page."""
+    harness = harness_model.session_harness()
+    fixture_service(claimed, available_loopback_port(), "session", server_id="")
+    done = []
+    monkeypatch.setattr(hosting_model, "_spawn", lambda *_args: done.append("served"))
+    with (
+        leases_model.serving_locked(claimed) as lock,
+        hosting_model.restarting_server(claimed, harness, deadline=0, lock=lock),
+    ):
+        done.append("renewed")
+    assert done == ["renewed", "served"]
 
 
 def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
@@ -271,14 +280,13 @@ def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
         claim = service_model.page_claim(page_dir)
         return claim["id"] if claim else None
 
-    @contextlib.contextmanager
-    def recorded_start(page, **kwargs):
-        started_for.append(kwargs["harness"].session)
-        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
+    def recorded_start(*_args):
+        started_for.append(holder())
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(cleanup_model, "acquire", claim_waits)
     monkeypatch.setattr(hosting_model, "refuse_held", claimed_after_the_check)
-    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
+    monkeypatch.setattr(hosting_model, "_spawn", recorded_start)
     with (
         leases_model.serving_locked(page_dir) as lock,
         hosting_model.restarting_server(
@@ -304,8 +312,8 @@ def test_a_refused_start_holds_the_page_until_its_process_has_gone(page_dir):
         others = psutil.Process().children()
         # A command writes its trace as it exits, and waits for the trace's lock.
         with cleanup_model.flocked(page_dir / schema_model.OBSERVATIONS_FILE):
-            with pytest.raises(StartRefused, match="already in use"):
-                hosting_model.start_server(page_dir, revive=True, harness=None)
+            with pytest.raises(Refused, match="already in use"):
+                hosting_model.revive(page_dir, None)
             [refused] = [p for p in psutil.Process().children() if p not in others]
             with (
                 pytest.raises(leases_model.ServerChanging),
@@ -323,21 +331,21 @@ def test_a_start_whose_process_dies_at_once_is_refused(page_dir, monkeypatch):
     that says why does, rather than failing whatever command or hook began it."""
     fixture_service(page_dir, available_loopback_port())
     monkeypatch.setattr(sys, "executable", shutil.which("false"))
-    with pytest.raises(StartRefused, match="did not start"):
-        hosting_model.start_server(page_dir, revive=True, harness=None)
+    with pytest.raises(Refused, match="did not start"):
+        hosting_model.revive(page_dir, None)
 
 
 def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir):
     """A hook out of time leaves its start to finish by itself. The next hook, a
     stop or a restart finds the page's server changing and starts nothing beside it."""
-    fixture_service(page_dir, available_loopback_port())
+    fixture_service(page_dir, available_loopback_port(), server_id="")
 
     def begin():
-        hosting_model.start_server(page_dir, revive=True, harness=None, deadline=0)
+        hosting_model.revive(page_dir, None, deadline=0)
 
     others = psutil.Process().children()
     # Either start needs this lock to finish.
-    with leases_model.page_locked(page_dir):
+    with cleanup_model.flocked(page_dir / schema_model.SERVER_LOCK):
         with pytest.raises(StillStarting):
             begin()
         for _ in range(2):
@@ -382,8 +390,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     kept meanwhile; and in the gap before a freshly bound server's first page listing.
     It reports False once the change ends, as after a block or a start that failed, or
     on a closed entry."""
-    from leaf.base import page_listings as listings_model
-    from leaf.serving.page_listing_publisher import PageListingPublisher
+    from leaf.agents import page_listings as listings_model
 
     def by_page():
         return {entry["page"]: entry for entry in presence_model.page_list()}
@@ -403,12 +410,11 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
 
     observed = {}
 
-    @contextlib.contextmanager
-    def fake_start(page, **_kwargs):
+    def fake_start(*_args):
         observed["during_start"] = by_page()[claimed_key]
-        yield hosting_model.PageStart(expected_url, None, page, True)
+        return expected_url
 
-    monkeypatch.setattr(hosting_model, "_starting_server", fake_start)
+    monkeypatch.setattr(hosting_model, "_spawn", fake_start)
     with (
         leases_model.serving_locked(claimed) as lock,
         hosting_model.restarting_server(
@@ -447,7 +453,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     assert by_page()[fresh_key]["restarting"] is False
     assert by_page()[fresh_key]["on_user"] == 0
 
-    listings_model.PAGE_LISTING.remove(listings_model.page_listing_path(fresh))
+    listings_model.page_listing_path(fresh).unlink()
     pre_listing = by_page()[fresh_key]
     assert pre_listing["restarting"] is True
     assert pre_listing["url"] == fresh_url
@@ -455,7 +461,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
 
     # Publishing a page listing flips restarting back to False.
     server_id = read_record(fresh / "service.json")["server_id"]
-    PageListingPublisher(fresh, server_id).refresh()
+    page_publisher(fresh, server_id).refresh()
     refreshed = by_page()[fresh_key]
     assert refreshed["restarting"] is False
     assert refreshed["url"] == fresh_url
@@ -467,19 +473,18 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     p_port = available_loopback_port()
     neighbour_page(persistent, title="Persistent Page", dead=True, port=p_port)
     p_service = fixture_service(persistent, p_port, lifetime="persistent")
-    PageListingPublisher(persistent, p_service["server_id"]).refresh()
+    page_publisher(persistent, p_service["server_id"]).refresh()
     p_url = server_model.page_url(
         persistent, "127.0.0.1", p_port, server_model.host_key()
     )
     p_key = str(persistent.resolve())
 
-    def failing_start(_page, **_kwargs):
+    def failing_start(*_args):
         observed["persistent_during_start"] = by_page()[p_key]
-        raise StartRefused("bind failed")
+        raise Refused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "_starting_server", failing_start)
+    monkeypatch.setattr(hosting_model, "_spawn", failing_start)
     with (
-        pytest.raises(Refused, match="did not start again"),
         leases_model.serving_locked(persistent) as lock,
         hosting_model.restarting_server(persistent, None, lock=lock),
     ):
@@ -489,9 +494,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
         assert observed[phase]["restarting"] is True
         assert observed[phase]["url"] == p_url
     assert p_key not in by_page()
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(persistent)
-    ).exists()
+    assert not listings_model.page_listing_path(persistent).exists()
 
 
 def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
@@ -500,8 +503,7 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     """A restarted server that publishes its page listing after `page_list`'s initial
     `live_pages` snapshot stays live instead of reporting `on_user=None` with
     `restarting=False`."""
-    from leaf.base import page_listings as listings_model
-    from leaf.serving.page_listing_publisher import PageListingPublisher
+    from leaf.agents import page_listings as listings_model
 
     claimed = tmp_path / "claimed-mid-scan"
     c_url = neighbour_page(
@@ -509,13 +511,13 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     )
     claim_page(claimed)
     c_server_id = read_record(claimed / "service.json")["server_id"]
-    listings_model.PAGE_LISTING.remove(listings_model.page_listing_path(claimed))
+    listings_model.page_listing_path(claimed).unlink()
 
     real_live_pages = presence_model.live_pages
 
     def live_pages_then_publish(among=None):
         result = real_live_pages(among)
-        PageListingPublisher(claimed, c_server_id).refresh()
+        page_publisher(claimed, c_server_id).refresh()
         return result
 
     monkeypatch.setattr(presence_model, "live_pages", live_pages_then_publish)
@@ -526,45 +528,53 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     assert entry["url"] == c_url
 
 
-def test_a_move_answers_its_hook_before_it_restarts_the_server(claimed, monkeypatch):
-    """`server _move` answers the hook that started it as soon as it runs, so the prompt
-    waits for no restart, then restarts the server for the session holding the page
-    (`hosting.move_server`). A server whose session has ended keeps running and retires
-    after its grace. A restart that fails leaves the service enabled, for the session's
-    next prompt to serve."""
+def test_a_move_leaves_a_page_whose_session_has_ended(claimed, monkeypatch):
+    """A server whose session has ended keeps running and retires after its grace."""
+    harness = harness_model.session_harness()
+    assert harness is not None
     serving(claimed, available_loopback_port(), "session")
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    holder = harness_model.claim_harness(claim)
-    assert holder is not None
-    started, asking = [], {}
-
-    def stop(_seconds):
-        heard, _, _ = select.select([asking["hook"]], [], [], 0)
-        assert heard, "the restart began before the hook had its answer"
-        leases_model.release_lease(HELD_LEASES.pop())
-
-    def starting(page_dir, *, harness, **_options):
-        started.append((page_dir, harness))
-        raise Refused("another update removed this copy")
-
-    monkeypatch.setattr(hosting_model.time, "sleep", stop)
-    monkeypatch.setattr(hosting_model, "_starting_server", starting)
-    assert move(claimed, "fixture-server", asking).exit_code == 1
-    assert started == [(claimed, holder)]
     service = server_model.read_service(claimed)
-    assert service is not None and service["enabled"]
-    assert reconnect_model.to_serve(holder) == [claimed]
-
-    serving(claimed, available_loopback_port(), "session")
+    assert service is not None
+    older = {"path": "/elsewhere", "commit": "0a0a0a0a0a0a", "dirty": False}
+    server_model.write_service(claimed, {**service, "runtime": older})
+    assert reconnect_model.to_move(harness, service_model.page_claim(claimed))
     sessions_model.end_harness_instance("s1")
-    assert move(claimed, "fixture-server", asking).exit_code == 0
-    assert started == [(claimed, holder)]
+    monkeypatch.setattr(
+        hosting_model, "_spawn", lambda *_args: pytest.fail("the page was restarted")
+    )
+    reconnect_model.move_servers(harness, time.monotonic())
+
+
+def test_a_replacement_that_cannot_serve_leaves_the_server_serving(
+    page_dir, persistent_server
+):
+    """A start judges the page before it ends the server it would replace, so a move to
+    a Leaf that can't serve the page takes nothing from the tab reading it."""
+    persistent_server(page_dir)
+    before = server_model.running_server(page_dir)
+    vendored_at_another_protocol(page_dir, newer=True)
+    with leases_model.serving_locked(page_dir) as lock:
+        hosting_model.move_server(page_dir, lock)
+    with leases_model.serving_locked(page_dir):
+        pass  # the refused replacement holds the lock until it has gone
+    assert server_model.running_server(page_dir) == before
+
+
+def test_a_server_s_command_line_holds_no_key(page_dir, persistent_server):
+    """Any account on the machine can read a process's command line."""
+    persistent_server(page_dir)
+    others = psutil.Process().children()
+    with leases_model.serving_locked(page_dir) as lock:
+        hosting_model.move_server(page_dir, lock)
+        [moved] = [p for p in psutil.Process().children() if p not in others]
+        command = " ".join(moved.cmdline())
+    assert str(page_dir) in command
+    assert server_model.host_key() not in command
 
 
 def test_server_preloads_serving_modules_and_exit_needs_no_deleted_venv(page_dir):
     """`LeafHTTPServer.__init__` loads uvicorn's HTTP protocol, event loop, and
-    lifespan modules before `commit()` advertises the server, and `exit_serving`
+    lifespan modules before the page's record names the server, and `exit_serving`
     exits cleanly without importing `app_server` when no private App Server was
     started."""
     probe = """
@@ -598,14 +608,14 @@ sys.modules["leaf.agents.app_server"] = None
 exited = []
 os._exit = lambda code: exited.append(code)
 page_dir = Path(sys.argv[1])
-server_lifetime.exit_serving(0, page_dir, "disabled")
+server_lifetime.exit_serving(0, page_dir, "stopped")
 assert exited == [0]
 from leaf.log.observation_log import read_observations
 records = read_observations(page_dir, types=("server_exit",))
 assert len(records) == 1
 assert records[0]["source"] == "server"
 assert records[0]["status"] == 0
-assert records[0]["reason"] == "disabled"
+assert records[0]["reason"] == "stopped"
 """
     result = subprocess.run(
         [sys.executable, "-c", probe, str(page_dir)],
@@ -722,60 +732,32 @@ sys.addaudithook(refuse)
     assert not late.exists(), "the server read its copy's path after it was replaced"
 
 
-def move(page_dir: Path, server_id: str, asking: dict):
-    """Run `server _move` for the server `server_id` names, for a hook that accepts the
-    answer as it hears it, whose end is at `asking["hook"]` while the command runs."""
-    asking["hook"], child = starting_sockets()
-    with asking["hook"]:
-        asking["hook"].sendall(b"\n")
-        return leaf(
-            "server",
-            "_move",
-            page_dir,
-            "--server-id",
-            server_id,
-            "--starter",
-            child.detach(),
-        )
-
-
 def test_a_move_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):
-    """The server a hook asks to move can die, and a revival can put its own server on
-    the page before the move takes the page's serving lock. The move decides under that
-    lock: the server in place is not the one named, so it keeps serving."""
+    """The server a hook means to move can die, and another start can put this Leaf's
+    server on the page before the hook has the page's serving lock. The hook decides
+    under that lock, so the server in place keeps serving."""
+    harness = harness_model.session_harness()
+    assert harness is not None
     port = available_loopback_port()
     serving(claimed, port, "session")
-    # The server to move has died, and a start revives the page.
-    leases_model.release_lease(HELD_LEASES.pop())
-    another_start(claimed, port)
+    service = server_model.read_service(claimed)
+    assert service is not None
+    older = {"path": "/elsewhere", "commit": "0a0a0a0a0a0a", "dirty": False}
+    server_model.write_service(claimed, {**service, "runtime": older})
+    assert reconnect_model.to_move(harness, service_model.page_claim(claimed))
+    serving_locked = reconnect_model.serving_locked
+
+    @contextlib.contextmanager
+    def after_another_start(page, **options):
+        fixture_service(page, port, "session")
+        with serving_locked(page, **options) as lock:
+            yield lock
+
+    monkeypatch.setattr(reconnect_model, "serving_locked", after_another_start)
     monkeypatch.setattr(
-        hosting_model.time,
-        "sleep",
-        lambda _seconds: pytest.fail("the move stopped the server in its place"),
+        hosting_model, "_spawn", lambda *_args: pytest.fail("the page was restarted")
     )
-    monkeypatch.setattr(
-        hosting_model,
-        "_starting_server",
-        lambda *_args, **_kwargs: pytest.fail("the move restarted the page"),
-    )
-
-    with leases_model.serving_locked(claimed) as lock:
-        hosting_model.move_server(claimed, "fixture-server", lock)
-
-    running = server_model.running_server(claimed)
-    assert running is not None and running["server_id"] == "another-server"
-
-
-def another_start(page_dir: Path, port: int) -> None:
-    """Commit a server another start put on the page while no other holds its lease:
-    the lease naming it, and this shape's service record naming it, as `cmd_serve`
-    commits one."""
-    lease = hosting_model._take_server_lease(page_dir)
-    lease.write(b"another-server")
-    lease.flush()
-    HELD_LEASES.append(lease)
-    service = fixture_service(page_dir, port, "persistent")
-    write_record(page_dir / "service.json", {**service, "server_id": "another-server"})
+    reconnect_model.move_servers(harness, time.monotonic())
 
 
 def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
@@ -785,9 +767,8 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     Advance maintenance after a log append and then a service withdrawal. Both
     loops must still read the files and act on the next look.
     """
-    from leaf.base import page_listings
+    from leaf.agents import page_listings
     from leaf.log import file_changes
-    from leaf.serving import page_listing_publisher
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
 
@@ -795,9 +776,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         pytest.fail("idle server maintenance watched files or searched the claims")
 
     monkeypatch.setattr(file_changes, "FileChanges", forbidden)
-    publisher = page_listing_publisher.PageListingPublisher(
-        page_dir, "maintenance-test"
-    )
+    publisher = page_publisher(page_dir, "maintenance-test")
 
     class Finished(BaseException):
         pass
@@ -806,9 +785,9 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
 
     def after_listing(seconds):
         assert seconds == presence_model.PRESENCE_CACHE_S
-        record = page_listings.PAGE_LISTING.read(publisher.path)
-        assert record is not None
-        listing = record["listing"]
+        reading = page_listings.read_page_listing(publisher.path)
+        assert reading is not None
+        listing = reading[2]
         seen.append(listing["threads"]["open"])
         if len(seen) == 1:
             assert seen == [0]
@@ -846,10 +825,9 @@ def test_a_deadline_that_passes_while_its_listing_is_made_is_due_at_once(
     """A listing names the moment its activity next changes. Where that moment passes
     before the listing is published, nothing else would move, so the next look has to
     fold the page again."""
-    from leaf.serving.page_listing_publisher import PageListingPublisher
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
-    publisher = PageListingPublisher(page_dir, "deadline-test")
+    publisher = page_publisher(page_dir, "deadline-test")
     fold = publisher.service.page_listing
     folds = []
 
@@ -1055,11 +1033,10 @@ def test_page_listing_publisher_retries_failures_and_logs_without_exiting(
     """Page-listing publication errors are recorded in `observations.jsonl`, once while
     their traceback repeats, and retried on `detached.retry_delay`, resetting
     backoff once refresh recovers, without ending the serving process."""
-    from leaf.base import page_listings
-    from leaf.serving import page_listing_publisher
+    from leaf.agents import page_listings
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
-    publisher = page_listing_publisher.PageListingPublisher(page_dir, "retry-test")
+    publisher = page_publisher(page_dir, "retry-test")
     real_refresh = publisher.refresh
     attempts = itertools.count(1)
     sleeps: list[float] = []
@@ -1086,7 +1063,7 @@ def test_page_listing_publisher_retries_failures_and_logs_without_exiting(
         publisher.run()
 
     assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1, 2]
-    assert page_listings.PAGE_LISTING.read(publisher.path) is not None
+    assert page_listings.read_page_listing(publisher.path) is not None
     logged = read_observations(page_dir, types=("page_listing_publication_failed",))
     assert [(row["source"], row["error"], row["failures"]) for row in logged] == [
         ("server", "RuntimeError", 1),
@@ -1118,13 +1095,13 @@ def test_server_fault_noted_on_a_later_retry_when_the_trace_lock_is_held(page_di
 def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     page_dir, monkeypatch
 ):
-    """`stop_when_service_ends` records `server_exit` reasons (`disabled`,
+    """`stop_when_service_ends` records `server_exit` reasons (`stopped`,
     `orphaned`) in `observations.jsonl`, survives malformed claim records so a
     subsequent stop still lands, skips writing into an emptied page directory,
     and `exit_serving` never blocks when another writer holds the trace lock."""
     import fcntl
 
-    # 1. Disabled service exits with reason="disabled".
+    # 1. A stopped service exits with reason="stopped".
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
     service = server_model.read_service(page_dir)
     assert service is not None
@@ -1137,7 +1114,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
 
     exits = read_observations(page_dir, types=("server_exit",))
     assert [(row["source"], row["status"], row["reason"]) for row in exits] == [
-        ("server", 0, "disabled"),
+        ("server", 0, "stopped"),
         ("server", 0, "orphaned"),
     ]
 
@@ -1176,7 +1153,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
         ctx.setattr(lifetime_model, "exit_serving", capture_exit)
         with pytest.raises(Stopped):
             lifetime_model.stop_when_service_ends(page_dir, "fixture-server")
-    assert exited_reasons == [(0, "disabled")]
+    assert exited_reasons == [(0, "stopped")]
     check_failures = read_observations(page_dir, types=("lifetime_check_failed",))
     assert len(check_failures) == 1
     assert check_failures[0]["source"] == "server"
@@ -1313,19 +1290,65 @@ def test_a_service_record_this_version_cannot_read_is_no_service(page_dir, spawn
     process = older_server(page_dir, spawn)
     assert server_model.read_service(page_dir) is None
     assert server_model.running_server(page_dir) is None
-    assert hosting_model._reuse_server(page_dir, None, persistent=True) is None
-    # A start can reach that server neither to reuse it nor to stop it, so it names
-    # the stop that can.
-    with pytest.raises(Refused) as refused:
-        hosting_model._take_server_lease(page_dir)
-    assert f"run `leaf server stop {page_dir}`, then `leaf server start" in str(
-        refused.value
-    )
 
     assert hosting_model.cmd_stop(page_dir) is True
     assert not older_service(page_dir).exists()
     assert process.wait(timeout=STATED_TIMEOUT) == 0
     assert not leases_model.lock_is_held(page_dir / "server.lock")
+
+
+def test_a_start_nobody_waited_for_ends_with_no_session_to_serve(page_dir):
+    """A cancelled `leaf server start` has yet to publish its claim, and its server comes
+    up all the same, so it retires by itself."""
+    service = {"host": "127.0.0.1", "bind": "127.0.0.1", "lifetime": "session"}
+    with (
+        pytest.raises(StillStarting),
+        leases_model.serving_locked(page_dir) as lock,
+    ):
+        hosting_model._spawn(page_dir, service, lock, 0.0)
+    with leases_model.serving_locked(page_dir):
+        started = server_model.read_service(page_dir)
+        assert started is not None and started["server_id"]
+    wait_for(
+        lambda: leases_model.lock_is_held(page_dir / "server.lock"),
+        lambda held: not held,
+        failure="the server outlived the start nobody waited for",
+    )
+
+
+def test_a_failed_change_to_a_page_says_why_and_serves_it_again(
+    page_dir, persistent_server
+):
+    """A `page init` that fails with the server down brings it back, and the agent
+    reads the failure's own reason even where the server can't come back."""
+    persistent_server(page_dir)
+    before = server_model.running_server(page_dir)
+    assert before is not None
+
+    def fail_a_change():
+        with (
+            pytest.raises(Refused, match="the change failed"),
+            leases_model.serving_locked(page_dir) as lock,
+            hosting_model.restarting_server(page_dir, None, lock=lock),
+        ):
+            raise Refused("the change failed")
+
+    fail_a_change()
+    after = server_model.running_server(page_dir)
+    assert after is not None and after["url"] == before["url"]
+    vendored_at_another_protocol(page_dir, newer=True)
+    fail_a_change()
+    assert server_model.running_server(page_dir) is None
+
+
+def test_a_start_takes_the_page_from_another_shapes_server(page_dir, spawn):
+    """`leaf server start` ends a server whose record it can't read, so two never serve
+    one page, and serves the page at an address of its own."""
+    process = older_server(page_dir, spawn)
+    url = hosting_model.start_page(page_dir, persistent=True, claim=None)
+    assert process.wait(timeout=STATED_TIMEOUT) == 0
+    assert not older_service(page_dir).exists()
+    assert fetch(url)[0] == 200
 
 
 def test_a_stop_ends_another_shapes_server_beside_this_shapes_record(page_dir, spawn):
@@ -1350,7 +1373,7 @@ def test_a_re_vendor_stops_a_server_whose_record_it_cannot_read(
     """`page init` re-vendors with no server running, since the layer a server serves
     is what the re-vendor replaces. A server a Leaf of another `SERVICE` shape
     runs over its own record is still running, so the re-vendor stops it first, and
-    it stays stopped: there is no lifetime this version could bring it back
+    it stays down: there is no lifetime this version could bring it back
     under."""
     process = older_server(page_dir, spawn)
     with (
@@ -1362,4 +1385,4 @@ def test_a_re_vendor_stops_a_server_whose_record_it_cannot_read(
         assert not leases_model.lock_is_held(page_dir / "server.lock")
     assert process.wait(timeout=STATED_TIMEOUT) == 0
     assert not older_service(page_dir).exists()
-    assert "stays stopped" in capsys.readouterr().err
+    assert "stays down" in capsys.readouterr().err

@@ -244,13 +244,11 @@ def test_a_moved_thread_can_be_taken_back_and_left_out_of_an_export(page_dir, tm
 
 
 def _tab(page_dir, _question):
-    LivePage(page_dir).served_document()
+    PageStateService(page_dir).page_state()
 
 
 def _answer(page_dir, question):
-    thread_model.post_reply(
-        page_dir, {"parent": question}, "Reworded.", validate_source=True
-    )
+    thread_model.post_reply(page_dir, {"parent": question}, "Reworded.")
 
 
 @pytest.mark.parametrize("bring", [_tab, _answer])

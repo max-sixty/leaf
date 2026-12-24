@@ -146,15 +146,22 @@ import {
   readApplication,
   stateApplying,
 } from "../state/semantic-state.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import { browserStore } from "../state/storage.js";
+import { ServerClient } from "../transport/server-client.js";
+import { afterPresentation } from "../readings/presentation.js";
 import { pageSourceIndexAtom } from "../state/page-source.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Effect,
   Equal,
+  FiberSet,
   Html,
+  KeyValueStore,
   Layer,
+  Option,
   Schema,
   UiAtom,
   UiSchema,
@@ -169,7 +176,6 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
@@ -204,6 +210,7 @@ import {
   clearDraft,
   commentDraft,
   draftAtom,
+  fromDraft,
   PAGE_DRAFT,
   replyContext,
   saveDraft,
@@ -220,7 +227,8 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+import {                createStateAtom, readAtom, until } from "../base/state-atom.js";
+
 
 
 
@@ -475,14 +483,38 @@ const wordsBox = ({ kind, widget, verb, detail, meaning }           ) =>
   declaredWords({ detail, meaning }).length
     ? widgetDraft(widget, verb)
     : null;
-function settleActionWords({ widget, verb, detail, meaning }           ) {
+// An edit kept in `ctx` and begun from what the undo takes back (`was`) holds those words
+// already, so it stays as it is, over what stands `now`.
+function moveEditOver(ctx        , was        , now                    ) {
+  const kept = activeDraftRecord(ctx);
+  const edit = kept?.payload                                 ;
+  if (now === undefined || !kept?.text || edit?.over !== was) return false;
+  saveDraft(ctx, kept.text, { ...edit, over: now });
+  return true;
+}
+// What a widget's action leaves standing for its verb once the page draws its undo, which
+// the words the undo gives back are an edit of.
+const standingFor = ({ widget, verb }           ) =>
+  widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
+function settleActionWords(
+  { widget, verb, detail, meaning }           ,
+  standing                                ,
+) {
   if (!widget || !verb || typeof detail !== "object") return;
   const ctx = widgetDraft(widget, verb);
-  const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
-  const held = standing ? declaredWords({ detail: standing, meaning }) : [];
+  const { record } = (meaning?.state ?? {})                                         ;
+  const over = record?.kind === "body" ? (standing?.value          ) : null;
+  const held = standing?.detail
+    ? declaredWords({ detail: standing.detail, meaning })
+    : [];
   const wrote = declaredWords({ detail, meaning });
   const lost = wrote.filter((said) => !held.includes(said));
-  if (lost.length) return giveBackWords(ctx, lost.join("\n\n"));
+  if (lost.length) {
+    const words = lost.join("\n\n");
+    if (over === null) giveBackWords(ctx, words);
+    else if (!moveEditOver(ctx, words, over)) giveBackWords(ctx, words, { over });
+    return;
+  }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
   const kept = activeDraftRecord(ctx);
@@ -700,11 +732,7 @@ const undoScopes = Atom.make((get)                      => {
       ? `Undo: ${inlineText(takes(get, event))}`
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: !savedReadingSettled(get)
-      ? "pending"
-      : available(get)
-        ? "runs"
-        : "unavailable",
+    does: available(get) ? "runs" : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
@@ -773,6 +801,104 @@ export const UndoKeys = Html.component({
     ),
 });
 
+// What the user did that the log hadn't answered for as the page went, kept by this
+// browser until the page next opens here, which says how much of it was never sent. An
+// act and its undo cancel out, and words come back as a draft instead
+// (records/drafts.js, `tellUnsent`).
+const Unsent = Schema.Struct({
+  attempts: Schema.Array(Schema.String),
+  words: Schema.String,
+});
+const UNSENT = "lf-unsent-acts";
+const unsentLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (offlineInteractive) return;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
+    const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+    const browser = KeyValueStore.toSchemaStore(
+      yield* KeyValueStore.KeyValueStore,
+      Unsent,
+    );
+    const run = yield* FiberSet.makeRuntime       ();
+    const left = Option.getOrNull(
+      yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
+    );
+
+    let kept = false;
+    const keep = () => {
+      const { unresolved, authoritative } = readApplication();
+      const undoes = ({ event }                             ) =>
+        event.kind === "undo" ? event.undoes : null;
+      const acts = unresolved.filter(
+        (one) =>
+          !fromDraft(one.event.attempt) &&
+          !unresolved.some(
+            (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+          ),
+      );
+      const last = acts.at(-1);
+      const undone = last && undoes(last);
+      const act = undone
+        ? authoritative?.events.find(({ id }) => id === undone)
+        : last && { ...last.event, id: last.localId, ts: last.timestamp };
+      if (act) {
+        const did = inlineText(said((atom) => registry.get(atom), act));
+        const acted = {
+          attempts: acts.map(({ event }) => event.attempt),
+          words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
+        };
+        run(Effect.ignore(browser.set(UNSENT, acted)));
+      } else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
+      kept = Boolean(act);
+    };
+    yield* registered(() => {
+      const onVisibility = () => document.visibilityState === "hidden" && keep();
+      addEventListener("pagehide", keep);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        window.removeEventListener("pagehide", keep);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    });
+
+    if (!left) return;
+    const ask = (path        ) =>
+      requestJsonEffect             (
+        pageUrl(path),
+        { cache: "no-store" },
+        "what the log holds",
+      );
+    const lost = (events                                   = []) =>
+      left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
+        .length;
+    yield* Effect.gen(function* () {
+      const state = yield* Effect.promise(() =>
+        until((get) => get(runtimeAtoms.state)),
+      );
+      // leaf.page's published page isn't the user's own until they ask it for
+      // something of theirs, such as their drafts.
+      const own = sessionIsActive()
+        ? state
+        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+      yield* browser.remove(UNSENT);
+      const more = lost(own.events) - 1;
+      if (more < 0) return;
+      // The user's next act takes the notice, which would seem to speak of that one.
+      const stands = (get          ) =>
+        !get(runtimeAtoms.unresolved).length &&
+        lost(get(runtimeAtoms.state)?.events) > 0;
+      void afterPresentation(() =>
+        notifications.notice(more ? `${left.words} and ${more} more` : left.words, {
+          background: true,
+          holds: true,
+          stands,
+        }),
+      );
+    }).pipe(Effect.ignore, Effect.forkScoped);
+  }),
+);
+
 export function createUndo({
   post,
   openThread,
@@ -793,7 +919,9 @@ export function createUndo({
     }
     const taken = takes(readAtom, event);
     const written = writtenIn(event);
-    return post({ kind: "undo", undoes: event.id }).then((accepted) => {
+    const answer = post({ kind: "undo", undoes: event.id });
+    const standing = standingFor(event);
+    return answer.then((accepted) => {
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),
@@ -801,8 +929,11 @@ export function createUndo({
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
-        if (event.kind === "action") settleActionWords(event);
-        else if (written)
+        if (event.kind === "action") settleActionWords(event, standing);
+        else if (
+          written &&
+          !(event.kind === "edit" && moveEditOver(written.ctx, event.id, event.base))
+        )
           giveBackWords(
             written.ctx,
             written.text,
@@ -994,8 +1125,7 @@ export function createUndo({
     const widget =
       message === null && at ? (aimTargetAt(at)?.anchor.element ?? null) : null;
     // Both stand whether or not the page holds an undo list now, as between revisions,
-    // so a list that arrives later is ordered by them. A page that has read none of the
-    // log has read through none of it.
+    // so a list that arrives later is ordered by them.
     const before = {
       seq: runtime.lastEventSeq ?? 0,
       attempts: new Set(sendingFrom(readAtom(runtimeAtoms.unresolved))),
@@ -1037,7 +1167,7 @@ export function createUndo({
       },
       group: "page",
       offered: () => true,
-      disabled: (get) => !savedReadingSettled(get) || !available(get),
+      disabled: (get) => !available(get),
       press: () => askKey(UNDO),
     });
 
@@ -1045,6 +1175,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
+      unsentLayer.pipe(Layer.provide(browserStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

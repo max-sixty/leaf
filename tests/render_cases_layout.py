@@ -544,7 +544,6 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    # the ceiling doubles per approval
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>"""
-CODE_DIFF = CODE_DIFF_BODY.format(id="code-diff") + "\n</main>"
 
 # Palette overrides reach native theme spans and a diff's spans. A comment using
 # the surrounding ink is a valid theme choice; faint keywords, tinted strings and a

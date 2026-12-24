@@ -2,7 +2,6 @@
 and closing its turn, session end releasing its pages, and the prompt that serves a
 resumed session's pages again and moves their servers to the session's copy."""
 
-import contextlib
 import json
 import os
 import subprocess
@@ -30,18 +29,20 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
-from leaf.base import detached as detached_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.detached import StillStarting
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
+from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 from leaf.source import layer as layer_model
@@ -348,19 +349,130 @@ def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending
     assert claim_file.read_bytes() == claim
 
 
+def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) -> None:
+    """Run what follows as Claude Code's background job `session`, whose record names
+    the session its conversation was moved from, or none for a copy."""
+    job = tmp_path / "job"
+    job.mkdir(exist_ok=True)
+    record = {"sessionId": session}
+    if moved_from is not None:
+        record["movedFromSessionId"] = moved_from
+    cleanup_model.write_json(job / "state.json", record)
+    monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
+
+
+def woken_with(page_dir, words: str) -> str:
+    """What the message that wakes the page's session for a comment saying `words` says."""
+    comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": words}
+    )
+    with transaction_model.PageTransaction(page_dir) as page:
+        return wake_model.input_line(page, [comment])
+
+
+@pytest.mark.parametrize("first", ["the end", "the start"])
+def test_a_conversation_moved_to_the_background_takes_its_pages_along(
+    claimed, monkeypatch, tmp_path, first
+):
+    """Exiting to the background ends the session and carries its conversation on under
+    a new id. The new session holds the page from its start, with no turn open, whether
+    the earlier one's end reaches Leaf before that start or after it."""
+    prompt(prompt_id="last")
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    # A session's start hook runs before Leaf's module says that it delivers.
+    monkeypatch.delenv("LEAF_DELIVERS")
+
+    if first == "the end":
+        sessions_model.end_harness_instance("s1")
+    start("s2", "fork")
+    if first == "the start":
+        sessions_model.end_harness_instance("s1")
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s2"
+    assert service_model.claim_is_active(held)
+    assert not sessions_model.turn_open(held)
+    assert activity_reading(claimed)["state"] != "running"
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
+
+
+def test_a_copied_conversation_leaves_the_pages_where_they_are(
+    claimed, monkeypatch, tmp_path
+):
+    """A fork starts from the same source as a moved conversation. Its record names no
+    session it was moved from, so the session it copies goes on holding its page."""
+    background_job(monkeypatch, tmp_path, "s2", None)
+    start("s2", "fork")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
+def test_a_moved_conversation_takes_its_pages_once(claimed, monkeypatch, tmp_path):
+    """The user can resume the earlier session, which takes its page back. A background
+    job that starts again before its first turn, its record still naming that session,
+    leaves the page with it."""
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    start("s2", "fork")
+    record_claim(claimed)
+    start("s2")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
+def test_a_moved_conversation_is_woken_for_what_its_last_turn_left(
+    claimed, monkeypatch, tmp_path
+):
+    """The user sends a comment and exits to the background, which stops the turn that
+    had read it. They left the work to go on, so the page's server wakes the new
+    session for it, where a resumed one waits for its user."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(self.session)
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+    )
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+    )
+    with transaction_model.PageTransaction(claimed) as page:
+        batch = delivery_model.batch_data(claimed, page, [comment])
+    delivery_model.receive(delivery_model.record_delivery([batch]), "s1")
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    start("s2", "fork")
+    wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+    assert nudges == ["s2"]
+
+
+def test_a_moved_conversation_hears_of_a_page_it_could_not_take(
+    claimed, monkeypatch, tmp_path, capsys
+):
+    """A page whose server is changing past the hook's deadline stays with the session
+    that ended, where no later prompt would look for it, so the agent is told."""
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+    capsys.readouterr()
+    with leases_model.serving_locked(claimed):
+        start("s2", "fork")
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert f"leaf server start {claimed}" in said["additionalContext"]
+
+
 def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     """The session's end drops the record that its hooks ran, and the start hook runs
-    before Leaf's module says that it delivers. The page still doesn't tell the user
-    that comments aren't reaching the agent, since hooks named the turns the session
-    left."""
+    before Leaf's module says that it delivers. The message that wakes the session still
+    says that the comment comes with it, since hooks named the turns the session left."""
     prompt(prompt_id="last")
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
-    )
     sessions_model.end_harness_instance("s1")
     monkeypatch.delenv("LEAF_DELIVERS")
     start()
-    assert activity_reading(claimed)["intervention"] is None
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
 
 
 def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
@@ -531,7 +643,7 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     claimed, tmp_path, monkeypatch, served_by
 ):
     """The session's next prompt under a new copy, or an earlier hook such as a
-    compaction's, has this copy's `server _move` restart at its address each
+    compaction's, has a server of this copy replace, at its address, each
     held page's server that another Leaf started — whether at another path or at
     `PLUGIN_ROOT` under another commit (including after a `SESSION` shape change,
     once the prompt takes back the claim). A server this copy or a separate git
@@ -607,13 +719,12 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     monkeypatch.setattr(sessions_model.SESSION_RUNTIME, "since", since + 1)
     moves = []
 
-    @contextlib.contextmanager
-    def starting(arguments, *, harness, deadline, **_options):
+    def starting(page_dir, service, _lock, deadline):
         assert deadline <= time.monotonic(), "the hook waited for the move"
-        moves.append((arguments, harness))
-        yield {}
+        moves.append((page_dir, service["port"]))
+        raise StillStarting("the move goes on without the hook")
 
-    monkeypatch.setattr(detached_model, "starting_detached", starting)
+    monkeypatch.setattr(hosting_model, "_spawn", starting)
 
     if served_by.endswith("at a compaction first"):
         hooks_model.cmd_hook(
@@ -629,14 +740,13 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
 
     assert service_model.claim_is_active(service_model.page_claim(claimed))
     assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
-    arguments = ["server", "_move", str(claimed), "--server-id", "fixture-server"]
     moved = served_by in (
         "another installed copy",
         "another installed copy, before a resume",
         "another installed copy, at a compaction first",
         "in-place git update, after session shape change",
     )
-    assert moves == ([(arguments, None)] if moved else [])
+    assert moves == ([(claimed, service["port"])] if moved else [])
     if served_by.endswith("at an older protocol"):
         assert renewed, "the prompt left the page's server where it was"
 

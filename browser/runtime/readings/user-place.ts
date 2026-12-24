@@ -319,7 +319,16 @@ export function holdPlaceOf(node: Element | Range | null | undefined) {
   if (!node || !holder) return () => false;
   const kept = keepsWords(node);
   const top = edgeAt(node, "top");
-  return () => (kept() && stillDrawn(holder) ? returnPlace(node, top) : false);
+  // A header that sticks to the window's top stops there when what stood above it goes,
+  // so where the change left it stuck higher, what holds it says how far it moved.
+  const around = node instanceof Element ? renderedParent(node) : null;
+  const from = around && edgeAt(around, "top");
+  return () => {
+    if (!kept() || !stillDrawn(holder)) return false;
+    const lifted = edgeAt(node, "top") < top && stuckBox(holder);
+    if (lifted && around && from !== null && returnPlace(around, from)) return true;
+    return returnPlace(node, top);
+  };
 }
 
 // The hold a module takes around a change of its own that hides what the reader reads,

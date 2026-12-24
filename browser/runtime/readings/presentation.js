@@ -1,5 +1,5 @@
 /* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's readiness: the stamps written on body and the facts they stand for
-   (`upgradedAtom`, `presentedAtom`), the work an owner finishes after presentation
+   (`presentedAtom`), the work an owner finishes after presentation
    (`deferredArrival`), and the event that tells page scripts Leaf has drawn the page
    (`PAGE_INTERFACE`). The marks the runtime paints onto
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
@@ -15,8 +15,8 @@
      drawings have finished.
    - `data-lf-applied` is the event coverage of the last complete semantic projection
      committed to the DOM.
-   - `data-lf-presented` means the initial authoritative projection, or the deliberate
-     offline authored fallback, has crossed the semantic-interaction boundary.
+   - `data-lf-presented` means the page's first draw has crossed the semantic-interaction
+     boundary: the first reading's projection, or the authored page where no reading came.
 
    Beside them, `data-lf-reading` names the `/api/state` answer the page last applied
    (`markStateApplied`): its log, data, status, versions and presence adopted, its
@@ -24,12 +24,11 @@
    still hold a region that pass reached; the page's unfinished work
    (base/presentation.js), not this stamp, says so.
 
-   Do not merge these stamps. A document can finish upgrading while its first state read
-   is pending, or apply its first answer before its upgrade finishes. A later semantic
-   publication or same-epoch renderer replacement leaves `data-lf-presented` set while
-   the page has it to draw. A reader outside the page does not combine
-   them itself: `pageReadiness` names the first of these facts, and of those below,
-   still outstanding, and the entry script hands it to every such reader as
+   Do not merge these stamps. A document applies its first answer before its upgrade
+   finishes. A later semantic publication or same-epoch renderer replacement leaves
+   `data-lf-presented` set while the page has it to draw. A reader outside the page does
+   not combine them itself: `pageReadiness` names the first of these facts, and of those
+   below, still outstanding, and the entry script hands it to every such reader as
    `lfReadiness`, beside `arrivalsOutstanding` as `lfArrivalsOutstanding`.
 
    Presentation is not the end of the page's arrival. An owner may deliberately keep work
@@ -62,7 +61,6 @@
    steps, such as presenting each document a closed tab draws
    (records/projection/data.js). */
 
-import { Atom } from "/vendor/effect-ui.js";
 import { applicationPresented } from "../state/semantic-state.js";
 import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
@@ -72,13 +70,8 @@ import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 import { createStateAtom } from "../base/state-atom.js";
 
 
-// Whether the page has upgraded, for a reading that follows it through `get`, as the
-// page's status does (panel/page-status.js): the stamp's one writer sets both.
-const upgraded = createStateAtom(false);
-export const upgradedAtom = upgraded.atom;
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
-  upgraded.set(true);
 }
 // Whether the page's startup failed, which a later answer from the server doesn't mend,
 // so the page's status goes on saying it (panel/page-status.js).
@@ -229,11 +222,6 @@ export function markStateApplied(state             ) {
   });
 }
 
-/** Whether the page has applied an answer, so its widgets hold the server's reading and
- *  data rather than their authored ones. */
-export const stateAppliedAtom = Atom.make((get) => get(applied.atom) !== null);
-export const stateApplied = () => applied.peek() !== null;
-
 const stamp = (name                                   ) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);
 // In the order a page reaches them. `held` is the `/api/state` answer a reader holds
@@ -243,7 +231,6 @@ const READINESS
 
     = [
   ["upgraded", () => stamp("upgraded") === "1"],
-  ["log", () => stamp("applied") !== null],
   [
     "state",
     (held) => {
@@ -265,11 +252,10 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
 /** The first readiness fact this page has yet to state, or null once a reader outside
     it may read its final boxes and press its keys.
 
-    The stages: `upgraded`; `log`, some log coverage applied; `state`, the answer the
-    reader holds applied; `presented`, the initial milestone, and no unfinished work on
-    the page's presentation now; `arrived`, nothing deferred past presentation still
-    outstanding; `rendering`, no finite preparation or queued rendering update remains.
-    A reading is a digest with no
+    The stages: `upgraded`; `state`, the answer the reader holds applied; `presented`,
+    the initial milestone, and no unfinished work on the page's presentation now;
+    `arrived`, nothing deferred past presentation still outstanding; `rendering`, no
+    finite preparation or queued rendering update remains. A reading is a digest with no
     order, and the server may move past the answer held — a source rewritten, a claim
     aged, a neighbour started — so a page that applied an answer the server took later
     has caught up with it too. A reading names files and presence, not the activity the

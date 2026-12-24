@@ -194,16 +194,16 @@ export const coverBoxes = (
 // takes no room from what it holds (`coverBoxes`), as the floating panel's open view
 // covers none of the thread it shows. A chrome owner that changes the box it covers
 // says so (`announceRoom`), since no scroll or resize tells a reader. It says so once,
-// as the change starts. With `rest` the covers count where they come to rest, for a box
-// placed in the room on that news, as a thread card is; by default they count where
-// drawn, as a hit test at the reading line finds them (user-place.js, `readingAt`).
+// as the change starts. `covers` are the boxes to count: by default as they are drawn, as
+// a hit test at the reading line finds them (user-place.js, `readingAt`); a thread
+// card's placement passes one reading of where they come to rest.
 export function shownWindow({
   within = null,
   gap = 0,
   viewport = "visual",
   across = null,
   item = null,
-  rest = false,
+  covers = coverBoxes(item),
 }
 
 
@@ -218,7 +218,7 @@ export function shownWindow({
   const right = Math.min(offsetLeft + width, within?.right ?? Infinity) - gap;
   let top = Math.max(offsetTop, within?.top ?? -Infinity);
   let bottom = Math.min(offsetTop + height, within?.bottom ?? Infinity);
-  for (const box of coverBoxes(item, { rest })) {
+  for (const box of covers) {
     if (!overlapsAcross(box, across ?? { left, right })) continue;
     ({ top, bottom } = coverCut(box, top, bottom, { offsetTop, height }));
   }
@@ -1188,7 +1188,7 @@ export function outOfWindow({ top, bottom }     ) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (key-badge-placement.js, `clearPart`).
+// (target-boxes.js, `clearPart`).
 export function inFront(box     , item      , rest          = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

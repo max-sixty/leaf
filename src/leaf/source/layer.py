@@ -28,7 +28,7 @@ import tinycss2
 
 from leaf.base import state
 from leaf.base.files import file_stamp
-from leaf.base.locations import first_overlap, path_location, paths_same
+from leaf.base.locations import paths_same
 from leaf.base.machine import package_store
 from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
@@ -55,7 +55,13 @@ from leaf.source.package import (
     shared_package,
 )
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
-from leaf.source.styles import CssReading, composed_css, css_stylesheet, read_css
+from leaf.source.styles import (
+    CssReading,
+    composed_css,
+    css_stylesheet,
+    css_tokens,
+    read_css,
+)
 
 
 @cache
@@ -195,22 +201,6 @@ def package_layer(package: Package) -> tuple[Package, ...]:
     )
 
 
-def refuse_overlap(packages: Sequence[Package]) -> None:
-    """Refuse a layer two of whose packages share a file or directory."""
-    placed = [
-        (package.root, [(path, path_location(path)) for path in package.paths])
-        for package in packages
-    ]
-    for index, (left_root, left_paths) in enumerate(placed):
-        for right_root, right_paths in placed[index + 1 :]:
-            if overlap := first_overlap(left_paths, right_paths):
-                left, right = overlap
-                raise Refused(
-                    f"layer inputs {left_root} and {right_root} overlap at {left} and "
-                    f"{right}; package scopes must be separate"
-                )
-
-
 # The document's cascade tiers rank each of Leaf's rules by whose element it styles, and
 # seat a page's base layer between the two kinds. Rules for the author's own elements
 # (`lf-theme`: the kernel's tokens and page shell, markup's reading face, the faces of
@@ -282,20 +272,6 @@ CHROME_RESTYLE_GROUPS = frozenset(
 )
 
 
-def _holds_scope(nodes) -> bool:
-    """Whether any rule among `nodes`, at any depth, is an @scope."""
-    for node in nodes:
-        keyword = getattr(node, "lower_at_keyword", None) or (
-            node.lower_value if node.type == "at-keyword" else None
-        )
-        if keyword == "scope":
-            return True
-        for child in ("prelude", "content", "arguments"):
-            if (tokens := getattr(node, child, None)) and _holds_scope(tokens):
-                return True
-    return False
-
-
 def chrome_restyle(sheet: str, source: Path) -> str:
     """A package's chrome.css as the chrome's sheet takes it, above Leaf's own rules.
 
@@ -317,7 +293,12 @@ def chrome_restyle(sheet: str, source: Path) -> str:
     nothing in it.
     """
     rules = css_stylesheet(sheet)
-    if _holds_scope(rules):
+    if any(
+        node.type in ("at-rule", "at-keyword")
+        and (node.lower_at_keyword if node.type == "at-rule" else node.lower_value)
+        == "scope"
+        for node in css_tokens(rules)
+    ):
         raise Refused(
             f"{source} holds @scope; Leaf already scopes chrome.css to its chrome, "
             "so write its rules without one"
@@ -550,7 +531,6 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
         packages, held = _held(record, page_dir)
 
         def compose() -> LayerComposition:
-            refuse_overlap(packages)
             return _composition(packages, held, shipped=False)
 
         return once(held, "layer", compose)

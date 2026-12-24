@@ -47,7 +47,7 @@ from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -594,6 +594,56 @@ def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serv
     expect(hold).to_have_attribute("selected", "")
 
 
+def test_done_opens_with_the_question_a_rewritten_option_asks_again(browser, serve):
+    """The user ticks two options and presses Done, and a version rewrites one of them.
+    That tick goes and the question asks again, with Done no longer pressed, after a
+    reload too. A tick leaves the question open, and one press of Done answers it."""
+    question = """
+<lf-group id="ideas" label="Which ideas go in?"><h1 id="ideas-h">Which ideas go in?</h1>
+  <lf-options id="shortlist" multiple>
+    <lf-option id="idea-search">Search</lf-option>
+    <lf-option id="idea-export"{restated}>{export}</lf-option>
+    <lf-option id="idea-sharing">Sharing</lf-option>
+  </lf-options>
+</lf-group>
+"""
+    source = lambda restated, export: leaf_page(
+        "ideas asked again", question.format(restated=restated, export=export)
+    )
+    page = open_page(browser, live_url(serve(source("", "Export"))))
+    done = page.locator("#shortlist .lf-done")
+    picked = page.locator("#shortlist > lf-option[selected]")
+    for option in ("search", "export"):
+        page.locator(f"#idea-{option} .lf-pick").click()
+        round_trip(page)
+    done.click()
+    expect_questions_answered(page, "1/1")
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+    asked_again = stamp_page(
+        serve.page_dir,
+        source(" restated", "Export, as CSV only"),
+        "Asks again: export is CSV only",
+    )
+    wait_for_revision(page, asked_again["revision"])
+    for reload in (False, True):
+        if reload:
+            page.reload()
+            wait_until_ready(page)
+        expect_questions_answered(page, "0/1")
+        expect(picked).to_have_id("idea-search")
+        expect(done).to_have_attribute("aria-pressed", "false")
+
+    page.locator("#idea-export .lf-pick").click()
+    round_trip(page)
+    expect_questions_answered(page, "0/1")
+    expect(done).to_have_attribute("aria-pressed", "false")
+    done.click()
+    round_trip(page)
+    expect_questions_answered(page, "1/1")
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+
 def test_the_question_reading_counts_completed_questions_against_the_active_total(
     browser, serve
 ):
@@ -977,9 +1027,6 @@ def test_the_field_s_digit_stands_in_the_options_column_while_it_holds_words(
     expect_key_faces(digits, "1", "2", "3")
     assert digits.evaluate_all(starts) == pytest.approx([column] * 3, abs=0.5)
     assert submit.bounding_box()["x"] > digits.last.bounding_box()["x"] + 40
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
 
 
 def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):

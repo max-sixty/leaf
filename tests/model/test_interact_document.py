@@ -562,6 +562,18 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
     assert refused.error == "; ".join(map(str, findings))
 
 
+def test_check_refuses_a_stylesheet_the_browser_would_not_apply(page_dir):
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "style.txt").write_text("p { color: red; }")
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</head>", '<link rel="stylesheet" href="/page/style.txt"></head>')
+    )
+
+    status, findings = check_findings(page_dir)
+
+    assert (status, [f.code for f in findings]) == (1, ["stylesheet-type"])
+
+
 def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
     """A markup error doesn't hold back what the capture finds, so an author repairs
     both from one check. Where the two read the same thing, one of them reports it:
@@ -705,7 +717,8 @@ def test_file_readings_follow_browser_tree_recovery():
 )
 def test_example_fragments_retain_context_sensitive_elements(fragment, tags, ids):
     parsed = structure_model.SourceDocument(fragment, fragment=True)
-    assert [node["tag"] for node in parsed.authoring.nodes] == tags
+    written = [el.tag for el in parsed.tree.find_all(True) if el.source_location]
+    assert written == tags
     assert parsed.ids == ids
     assert parsed.authoring.errors == [] and parsed.authoring.unclosed == []
 
@@ -4829,6 +4842,70 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
     ):
         write(words, attrs=attrs)
         assert edits() == standing
+
+
+def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
+    """`page check` and the first reply on a revision both say so, formatting alone
+    included, until a fresh `restated` or the user's own text makes the page and the
+    source say the same."""
+
+    def edit(text):
+        state_json(page_dir)
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "widget": "d1",
+                "verb": "edit",
+                "detail": {"value": text},
+                "answered": True,
+            },
+        )
+
+    def heard():
+        """Whether each covered draft carries an old mark, by a reply that puts the save
+        live and by the check after it, and the lines the reply says the page gained."""
+        asked = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "text": "Reword the draft.",
+            },
+        )
+        noted = command_notes(
+            *("thread", "reply", response_reference(page_dir, asked)),
+            *("--done", "--text", "Reworded."),
+        )
+        covered, checked = (
+            [f.values["marked"] for f in findings if f.code == "covered-rewrite"]
+            for findings in (noted, check_findings(page_dir)[1])
+        )
+        assert covered == checked
+        gained = [f.values["lines"] for f in noted if f.code == "new-words"]
+        return covered, [line for lines in gained for line in lines]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.")
+    assert heard() == ([False], [])
+    write("Ship it to **everyone**.")
+    assert heard() == ([False], [])
+    write("Ship it to a tenth.", attrs=" restated")
+    assert heard() == ([], ["Ship it to a tenth."])
+
+    edit("Ship it on Monday.")
+    write("Ship it to a half.", attrs=" restated")
+    edit("Ship it on Tuesday.")
+    assert heard() == ([True], [])
+    write("Ship it on Tuesday.")
+    assert heard() == ([], [])
+
+    write("Ship it next year.", attrs=" restated")
+    edit("Ship it next May.")
+    assert heard() == ([], [])
 
 
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(

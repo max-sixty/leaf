@@ -26,7 +26,6 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_for_probe,
 )
-from leaf.source.structure import GLOBAL_ATTRIBUTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +33,6 @@ class _PageContext:
     page: object
     errors: list
     registry: dict
-    declarations: dict
     replayed: bool
     unsettled: list
 
@@ -54,19 +52,12 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     """The readings of what widgets render, wherever they are drawn: the page, and an
     open thread's messages (`thread_findings`)."""
     page = context.page
-    declarations = context.declarations
-    replayed = context.replayed
     invalid_paints = evaluate_probe(page, "invalidPaints")
     # Words a widget's own chrome holds with nothing saying whose they are.
     unreachable = evaluate_probe(page, "unreachableWords")
-    undeclared_attrs = []
     relative = []
-    # Behind the caught-up wait, because reconciliation is one of the two writers: a
-    # widget's render states one declared fact whole, and a record form is exactly the
-    # attribute it may state that fact in. A page that never caught up is already
-    # reported there and read no further.
-    if replayed:
-        undeclared_attrs = undeclared_attributes(page, declarations)
+    # A page that never caught up is already reported there and read no further.
+    if context.replayed:
         # Last: set the complete state again to prove idempotence, against the same
         # settled projection the read-only probes before it observed.
         evaluate_probe(page, "replayStates")
@@ -77,16 +68,8 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
     found += map(Finding.read, unreachable)
-    # One mistake is on every instance, so one finding per tag and attribute.
-    found += {(u["tag"], u["attr"]): Finding.read(u) for u in undeclared_attrs}.values()
     found += map(Finding.read, relative)
     return found
-
-
-def undeclared_attributes(page, declarations: dict) -> list[dict]:
-    """Each attribute on a widget in `page` that its entry in `declarations` doesn't
-    name and that isn't one of HTML's global attributes (`undeclaredAttrs`)."""
-    return evaluate_probe(page, "undeclaredAttrs", declarations, GLOBAL_ATTRIBUTES)
 
 
 def thread_findings(context: _PageContext, known: list[Finding]) -> list[Finding]:

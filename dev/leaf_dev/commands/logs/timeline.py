@@ -95,9 +95,7 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
     events = read_stored_events(page)
     threads = thread_names(events)
     messages = kinds_declaring("message")
-    rows = read_observations(
-        page, since=since, until=until, types=DIAGNOSTICS, gaps=False
-    )
+    rows = read_observations(page, since=since, until=until, types=DIAGNOSTICS)
     lines = {
         row["line"] for row in rows if row["type"] == "fork_outcome" and "line" in row
     }

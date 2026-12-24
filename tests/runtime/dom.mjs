@@ -23,7 +23,7 @@ import { Buffer } from "node:buffer";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { effectUiAdaptations } from "../../build/vendor.mjs";
+import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
@@ -402,7 +402,7 @@ registerHooks({
       typeof loaded.source === "string"
         ? loaded.source
         : Buffer.from(loaded.source).toString("utf8");
-    return { ...loaded, source: match.edit(text, at) };
+    return { ...loaded, source: applyEdits(text, match) };
   },
 });
 

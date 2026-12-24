@@ -712,47 +712,18 @@ function misplacements() {
     const item = ["flex", "grid"].find((kind) => display.includes(kind));
     return item && getComputedStyle(el).minInlineSize === "auto" ? { item } : {};
   };
-  /** @param {Element} el */
-  const isInlineFlow = (el) =>
-    !isSVG(el) && getComputedStyle(el).display === "inline" && !el.matches(DRAWING);
-  /** @param {Element} el @returns {{kind?: "inline" | "inline-child" | "svg-child", child?: string}} */
+  /** @param {Element} el @returns {{kind?: "inline" | "svg-child"}} */
   const boxKind = (el) => {
     if (isSVG(el)) return el.ownerSVGElement ? { kind: "svg-child" } : {};
-    if (!isInlineFlow(el)) return {};
-    let holder = renderedParent(el);
-    while (
-      holder &&
-      (isInlineFlow(holder) || getComputedStyle(holder).display === "contents")
-    )
-      holder = renderedParent(holder);
-    const hs = holder && getComputedStyle(holder);
-    const room =
-      holder && hs
-        ? holder.clientWidth - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight)
-        : right - left;
-    /** @type {Element | null} */
-    let atomic = null;
-    let widest = -1;
-    for (const [desc, [past]] of over) {
-      if (desc === el || !el.contains(desc) || isInlineFlow(desc)) continue;
-      const ds = getComputedStyle(desc);
-      const extent =
-        desc.getBoundingClientRect().width +
-        Math.max(0, parseFloat(ds.marginLeft) || 0) +
-        Math.max(0, parseFloat(ds.marginRight) || 0);
-      if (extent <= room + 1) continue;
-      if (past > widest) {
-        widest = past;
-        atomic = desc;
-      }
-    }
-    return atomic ? { kind: "inline-child", child: at(atomic) } : { kind: "inline" };
+    return getComputedStyle(el).display === "inline" && !el.matches(DRAWING)
+      ? { kind: "inline" }
+      : {};
   };
   // Each finding is a record (findings.py) carrying its element's place
   // (locate.js) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
+  /** @typedef {{past: number, item?: string, kind?: "inline" | "svg-child", built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
   /** @type {Element[]} */

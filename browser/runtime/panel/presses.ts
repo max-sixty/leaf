@@ -38,7 +38,6 @@ import {
   openThreadsSearch,
   panelNow,
   panelShows,
-  refuseCopy,
   setOpenItem,
   setQuery,
   toggleExpand,
@@ -151,7 +150,7 @@ export const PressControl = Command.make(
   }),
 );
 // A copy row copied, which puts the panel away; or the clipboard refused it, after which
-// the menu drops its copy rows and About this page offers the words to copy by hand.
+// About this page offers the words to copy by hand.
 export const CopyDone = Command.make(
   "FloatingPanel.copied",
   {},
@@ -161,7 +160,6 @@ export const RefuseCopy = Command.make(
   "FloatingPanel.copyRefused",
   {},
   runs(() => {
-    refuseCopy();
     putAwayThen(() => {
       const inspection = pageControls().find((entry) => entry.key === "inspection");
       if (!inspection?.press) throw new Error("Copy recovery requires page inspection");

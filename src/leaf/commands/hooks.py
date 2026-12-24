@@ -68,12 +68,12 @@ records the ack of what its transcript shows entered the model's context
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
-turn and claims nothing. After a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`), and as a session is resumed
-it serves the session's pages again (`reconnect.serve_resumed`). Claude Code runs Leaf's
-start hook only for those two (`hooks/hooks.json`), and the one for a resume in the
-background (`async`), since a resumed session's first reply waits for its other start
-hooks.
+turn. After a compaction it tells an agent holding a page which of Leaf's instructions
+the compaction removed (`reload_skill`), as a session is resumed it serves the session's
+pages again (`reconnect.serve_resumed`), and as one starts on a conversation moved there
+it takes that one's pages first (`reconnect.take_moved`). Claude Code runs Leaf's start
+hook only for those three (`hooks/hooks.json`), and the one for a resume in the
+background (`async`), since a session's first reply waits for its other start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
 session; `harness.hook_harness` says why neither comes from the environment. Every
@@ -187,6 +187,14 @@ def cmd_hook(
             from leaf.commands.reconnect import serve_resumed
 
             serve_resumed(hooked)
+        elif payload.get("source") == "fork" and not hooked.adapter:
+            from leaf.commands.reconnect import serve_resumed, take_moved
+
+            untaken = take_moved(hooked, started, payload.get("cwd"))
+            serve_resumed(hooked, started=started)
+            if untaken:
+                context = "\n".join(map(str, untaken))
+                print(json.dumps(hooked.hook_context(event, context)), flush=True)
         return
     if turn_id and event != "UserPromptSubmit":
         # A first trusted step can identify an unknown session-scoped turn.
@@ -297,8 +305,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     and what it wakes the session with, or None where it ends without waking it
     (`session.watch_between_turns`). A prompt's watch takes the turn it starts with
     as a later one: it waits while that turn runs and wakes only once Escape ends it
-    with no Stop hook, since a Stop starts the watch that supersedes it, as does a
-    prompt Escape dropped that Claude Code submits again.
+    with no Stop hook, since a Stop starts the watch that supersedes it.
 
     It watches only while the session holds a page, and only where its harness
     watches between turns. Pi's extension starts one with an Interrupt payload

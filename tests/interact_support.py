@@ -85,6 +85,7 @@ from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
@@ -623,14 +624,18 @@ def install_payload(destination):
     return destination
 
 
-def starting_sockets() -> tuple[socket.socket, socket.socket]:
-    """The starter's and the child's ends of a detached start's handshake, for a test
-    that plays the starter: the child's already holds the lock a starter hands it
-    (`detached.starting_detached`), one nothing else waits for."""
-    caller, child = socket.socketpair()
-    with tempfile.TemporaryFile() as lock:
-        socket.send_fds(caller, [b"\n"], [lock.fileno()])
-    return caller, child
+@contextmanager
+def playing_starter():
+    """Play a detached start's starter: yields where its answer is read, and the two
+    descriptors `--starter` takes (`detached.start_detached`), the lock being one nothing
+    else waits for."""
+    reader, writer = os.pipe()
+    with (
+        open(reader, "rb") as answer,
+        open(writer, "wb") as told,
+        tempfile.TemporaryFile() as lock,
+    ):
+        yield answer, (told.fileno(), lock.fileno())
 
 
 def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
@@ -1104,6 +1109,18 @@ from leaf.records.transaction import PageTransaction
 def claim_page(page):
     with serving_locked(page), PageTransaction(page) as transaction:
         transaction.take_claim(session_harness())
+"""
+
+# `leaf server start` without the adapter it would start.
+SERVE_WITHOUT_ADAPTER = """\
+import contextlib
+from leaf.base.harness import session_harness
+from leaf.base.service import prepare_claim
+from leaf.pages import hosting
+hosting.preparing_delivery = lambda _harness: contextlib.nullcontext()
+def serve_page(page):
+    claim = prepare_claim(session_harness(), page)
+    return hosting.start_page(page, alongside=True, claim=claim)
 """
 
 
@@ -1756,6 +1773,15 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 TOKEN = "test-page-key"
 
 
+def break_state(monkeypatch):
+    """Have the server fail to read any page's state, as where a fold of its log raises."""
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("the page's state can't be read")
+
+    monkeypatch.setattr(served_page, "read_served_page", unreadable)
+
+
 @pytest.fixture
 def server(page_dir):
     """A real HTTP server over the page directory, on an ephemeral port."""
@@ -1865,9 +1891,11 @@ def news(url, *, pages=False, token=TOKEN) -> dict:
 HELD_LEASES = []
 
 
-def fixture_service(directory, port: int, lifetime: str = "persistent") -> dict:
-    """Record the desired service of a `server run` on `port`, as it records its own,
-    naming this Leaf as the one serving it."""
+def fixture_service(
+    directory, port: int, lifetime: str = "persistent", server_id="fixture-server"
+) -> dict:
+    """Record the service of a server on `port`, as it records its own, naming this Leaf
+    as the one serving it. An empty `server_id` is a page whose server has ended."""
     service = {
         "host": "127.0.0.1",
         "bind": "127.0.0.1",
@@ -1876,7 +1904,7 @@ def fixture_service(directory, port: int, lifetime: str = "persistent") -> dict:
         "lifetime": lifetime,
         "runtime": {"path": str(cleanup_model.PLUGIN_ROOT)}
         | layer_model.running_leaf(),
-        "server_id": "fixture-server",
+        "server_id": server_id,
     }
     write_record(directory / "service.json", service)
     return service
@@ -1886,10 +1914,42 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     """Hold the serving incarnation lease of a live `server run`, taken as it takes it."""
     directory.mkdir(parents=True, exist_ok=True)
     service = fixture_service(directory, port, lifetime)
-    lease = hosting_model._take_server_lease(directory)
+    lease = leases_model.take_lease(directory / "server.lock")
+    assert lease is not None
+    lease.truncate(0)
     lease.write(service["server_id"].encode())
     lease.flush()
     HELD_LEASES.append(lease)
+
+
+def serve_page(directory):
+    """Start the page's server for this process's session, as `leaf server start` does."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    return hosting_model.start_page(
+        directory,
+        alongside=True,
+        claim=service_model.prepare_claim(harness, directory),
+    )
+
+
+def serve_held(directory, host: str | None = None) -> str:
+    """Serve a page for whichever session its claim names, and return its URL."""
+    server_model.write_service(
+        directory,
+        {
+            "port": 0,
+            **server_model.page_access(directory, host),
+            "enabled": True,
+            "lifetime": "persistent",
+            "runtime": {},
+            "server_id": "",
+        },
+    )
+    holder = harness_model.claim_harness(service_model.page_claim(directory))
+    url = hosting_model.revive(directory, holder)
+    assert url is not None
+    return url
 
 
 def clock_moves_on() -> None:
@@ -2055,7 +2115,10 @@ def retire_test_services(tmp_path, isolated_session):
             retire_bridge(lock)
     for root in (tmp_path, isolated_session):
         for lease in root.rglob("server.lock"):
-            if server_model.running_server(lease.parent):
+            if server_model.running_server(lease.parent) or any(
+                leases_model.lock_is_held(lease.with_name(name))
+                for name in ("server.lock", "serving.lock")
+            ):
                 hosting_model.cmd_stop(lease.parent)
     wait_for(
         lambda: [
@@ -2090,6 +2153,15 @@ def fresh_process():
         page_memory_model._memories = kept
 
 
+def page_publisher(page_dir, server_id="fixture-server"):
+    """The publisher a server of `page_dir` runs, at the address the page's service
+    record gives, or at a stand-in where the page has none."""
+    service = server_model.read_service(page_dir)
+    host, port = (service["host"], service["port"]) if service else ("127.0.0.1", 1)
+    url = server_model.page_url(page_dir, host, port, server_model.host_key())
+    return publisher_model.PageListingPublisher(page_dir, server_id, url)
+
+
 def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     """A page with desired service state and, unless dead, a live lease."""
     directory.mkdir(parents=True)
@@ -2120,7 +2192,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
+    page_publisher(directory).refresh()
     return server_model.page_url(directory, "127.0.0.1", port, server_model.host_key())
 
 
@@ -2325,10 +2397,9 @@ def entered_contexts(harness, event_ids) -> list[str]:
 
 
 class ContextRecord:
-    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`,
-    `Harness.prompt_dropped`): every prompt and every inline handover a hook printed
-    reached the model's context, except the turns a test has `dropped`, as Escape
-    during a prompt hook drops them."""
+    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`):
+    every inline handover a hook printed reached the model's context, except the turns a
+    test has `dropped`, as Escape during a prompt hook drops them."""
 
     def __init__(self):
         self.dropped: set[str] = set()
@@ -2356,11 +2427,6 @@ def context_record(monkeypatch):
         lambda harness, payload, marker: entered_contexts(
             harness, record.entered(harness)
         ),
-    )
-    monkeypatch.setattr(
-        claude_code_model.ClaudeCodeHarness,
-        "prompt_dropped",
-        lambda harness, payload, turn: turn in record.dropped,
     )
     return record
 
@@ -2530,22 +2596,18 @@ def codex_claimed_page(tmp_path, under_codex, codex_env):
     # own message down with it, and nothing here reads either stream. Left to
     # pytest, the message is in the failure it belongs to.
     subprocess.run([*LEAF_COMMAND, "page", "init", page], env=env, check=True)
+    (page / "index.html").write_text(PAGE, encoding="utf-8")
     # Under the fake codex so the service child's claim walk finds it. The chain
     # from that claim up to the codex program is therefore intact.
     # Captured because the URL is read back; the status is asserted here with
     # both streams in the message, rather than left to a CalledProcessError
     # that would take leaf's own account down with it.
     program = (
-        CLAIM_WITHOUT_ADAPTER
+        SERVE_WITHOUT_ADAPTER
         + """
 import json, sys
 from pathlib import Path
-from leaf.base.harness import session_harness
-from leaf.pages.hosting import start_server
-page = Path(sys.argv[1])
-claim_page(page)
-started = start_server(page, harness=session_harness())
-print(json.dumps({"url": started.url}))
+print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
 """
     )
     finished = tmp_path / "page-host-finished"
@@ -3162,12 +3224,11 @@ def receive_through(page_dir: Path, seq: int) -> None:
 
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:
-    """The `answer.ref` of a received input, checked to resolve to that input."""
-    from leaf.agents.thread import answer_address
-
+    """The `answer.ref` of a received input, checked to name that input."""
     events = events_model.read_events(page_dir)
     ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
-    assert answer_address(ref)["responds"] == input_id
+    named = tasks_model.ANSWER_REF.fullmatch(ref)
+    assert named is not None and named[1] == input_id
     return ref
 
 
@@ -3295,8 +3356,8 @@ class CodexRollout:
         )
 
     def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
-        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        """A `leaf_delivery` tool output starting `turn`, in the record Codex
+        wrote (`notes/codex-integration.md`)."""
         self.write(
             "event_msg",
             type="item_completed",

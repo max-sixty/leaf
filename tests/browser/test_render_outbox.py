@@ -1769,38 +1769,6 @@ def test_accounting_an_action_also_applies_the_undo_that_arrived_with_it(
     page.unroute("**/api/event")
 
 
-@pytest.mark.parametrize(
-    "source,control",
-    [
-        (BOARD_PAGE, "#card-heater .lf-grip"),
-        (
-            SUGGESTION_PAGE,
-            (
-                '[data-lf-margin-entry-owner="suggestion:sug-refill"]'
-                '[data-lf-margin-entry-key="accept"]:visible'
-            ),
-        ),
-    ],
-)
-def test_widget_actions_wait_for_the_first_complete_read(
-    browser, serve, source, control
-):
-    """A widget cannot decide from authored state alone while history is unavailable."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    cut = CutOff().hold(page)
-    page.goto(serve(source), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    page.wait_for_function(
-        "() => document.body.getAttribute('data-lf-presented') === '1'"
-    )
-    action = page.locator(control)
-    expect(action).to_have_attribute("aria-disabled", "true")
-
-    cut.restore()
-    told(page)
-    expect(action).not_to_have_attribute("aria-disabled", "true")
-
-
 def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, serve):
     """An optimistic record-less decision still yields to the next complete read.
     If that read contains both the decision and its undo, replay leaves authored markup
@@ -1808,16 +1776,10 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     authoritative read has released it. The live region can retain the admitted
     decision's announcement, so read the suggestion and undo offer themselves.
 
-    A decision waits for the page's first complete read (extending-leaf.md,
-    "Connection and Effect lifetimes"), so that read is let through and every later one is
-    held until the undo is in the log."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    cut = CutOff(lets_through=1).hold(page)
-    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    page.wait_for_function(
-        "() => document.body.getAttribute('data-lf-presented') === '1'"
-    )
+    Every read after the answer the document carries is held until the undo is in the
+    log."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    cut = CutOff().hold(page)
     accept = suggestion_control(page, "sug-refill", "accept")
     expect(accept).not_to_have_attribute("aria-disabled", "true")
 
@@ -2511,9 +2473,6 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
         "the restored box came back on top of its own mark, and with the mark hidden "
         "nothing on screen says what the draft is about"
     )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "the mark is showing and the anchored comment box prints the passage as well"
-    )
 
 
 def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
@@ -3052,9 +3011,6 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
         "half-written when the version turned over",
     )
     passage = " ".join(page.locator("#p").inner_text().split())
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "the passage is right here, and marked"
-    )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
     # draft is mid-composition — and offers the new version in the Leaf menu, which
@@ -3091,4 +3047,4 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     # The words come back; the user's keyboard does not go with them.
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     quote = anchored_comment_box_quote(page)
-    assert quote["text"] == f"“{passage}”", f"the quote says {quote['text']!r}"
+    assert quote == f"“{passage}”", f"the quote says {quote!r}"

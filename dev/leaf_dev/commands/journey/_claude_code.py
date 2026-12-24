@@ -122,8 +122,9 @@ Then `quit`, by `/exit`.
 After each step the journey requires what every harness must hold between steps
 (`_journey.Terminal.between`), with the watch as what listens for the session; and
 that no Stop hook has continued a turn with input, so each turn ends on its own
-answer, no delivery shows in the terminal, and Leaf put no empty wake or notice in
-the conversation (`ClaudeCode.between`). Escape runs no Stop hook,
+answer, no delivery shows in the terminal, and Leaf put no notice in the conversation,
+nor an empty wake but in the two steps that drop a prompt (`ClaudeCode.between`).
+Escape runs no Stop hook,
 so it leaves the turn open, and the watch its prompt started, which waits while that
 turn runs, still running.
 
@@ -435,8 +436,9 @@ class ClaudeCode(Terminal):
         to it in place of the turn's own answer; Claude Code printed no delivery;
         and Leaf put no empty wake or notice in the
         conversation since the last step (`leaf_rows`), whose rows the step's line
-        prints and its record keeps (`passed`). The step's screen joins the
-        evidence."""
+        prints and its record keeps (`passed`). A prompt Escape dropped may leave an
+        empty wake, from its watch waking the session beside the prompt Claude Code
+        submits again. The step's screen joins the evidence."""
         lines = super().between(page, name, comments)
         records = native_records(self.home, self.session)
         require(
@@ -449,8 +451,9 @@ class ClaudeCode(Terminal):
         )
         self.rows = leaf_rows(records[self.read :])
         self.read = len(records)
+        barred = {"notice"} if name in {"dropped", "withdrawn"} else {"empty", "notice"}
         require(
-            not {"empty", "notice"} & self.rows.keys(),
+            not barred & self.rows.keys(),
             f"{name}: Leaf put an empty wake or a notice in the conversation: "
             f"{self.rows}",
         )

@@ -31,14 +31,13 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, registered, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import type { ThreadCards } from "./threads.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -724,12 +723,6 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
-          // Read again as the page applies its first answer, so the reading of that
-          // answer's data becomes the baseline even where the source held still.
-          const atoms = yield* AtomRegistry.AtomRegistry;
-          yield* registered(() =>
-            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
-          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);

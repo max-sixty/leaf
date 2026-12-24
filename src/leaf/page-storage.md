@@ -130,15 +130,16 @@ In the state home:
   or publishing a page confers none of them.
 
 - `<state-home>/page-listings/<page-key>.json` — what a served page tells its neighbours
-  and `leaf page list` about itself (`page_listing_publisher.py`).
+  and `leaf page list` about itself (`page_listing_publisher.py`), whichever Leaf each
+  runs (`agents/page_listings.py`).
 
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading
   (`render_reading.py`). `handover_pass.py` compares the next one with it, and
   `leaf page state` and `--part` take from it the parts that each visual drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
-  when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
-  reading above so that drawing one never marks a revision as checked.
+  when `leaf page state <page> <id>` asked, which `--part` reads too. It is kept apart
+  from the reading above so that drawing one never marks a revision as checked.
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`delivery.py`). It is outside pages because one can carry input from several. It never
@@ -154,12 +155,12 @@ or widget state rests on them. `<state-home>/sessions/` holds each session's own
 earlier page at the same path left behind. A record whose pages are all gone is removed
 by the next Leaf of its shape that lists it (`state.retire_if_gone`).
 
-Each JSON record is a `state.Record` declared in the module that owns it, and only that
-module's functions write it. The names above leave out the number of the record's shape.
-Every such record but `layer.json` has it before the suffix, as in `drafts@<since>.json`
-or `data/<source>@<since>.json`, so two versions of Leaf with different shapes never
-read or overwrite each other's files ([layer-registry.md](layer-registry.md), "Page
-protocol").
+Each JSON record but the page listing is a `state.Record` declared in the module that
+owns it, and only that module's functions write it. The names above leave out the number
+of the record's shape. Every such record but `layer.json` has it before the suffix, as
+in `drafts@<since>.json` or `data/<source>@<since>.json`, so two versions of Leaf with
+different shapes never read or overwrite each other's files
+([layer-registry.md](layer-registry.md), "Page protocol").
 
 ## Revision delivery
 

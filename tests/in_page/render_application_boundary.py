@@ -5,8 +5,6 @@ from leaf_dev.in_page import InPage
 
 back_before_landing = InPage("tests/in_page/render_application_boundary.js", "backBeforeLanding")
 back_requested_at = InPage("tests/in_page/render_application_boundary.js", "backRequestedAt")
-count_moves = InPage("tests/in_page/render_application_boundary.js", "countMoves")
-standing = InPage("tests/in_page/render_application_boundary.js", "standing")
 action_refusal = InPage("tests/in_page/render_application_boundary.js", "actionRefusal")
 reading_refusal = InPage("tests/in_page/render_application_boundary.js", "readingRefusal")
 undo_targets = InPage("tests/in_page/render_application_boundary.js", "undoTargets")

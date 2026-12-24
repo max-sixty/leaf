@@ -168,7 +168,7 @@ export function extractExecutableScripts(root            )                      
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Effect UI's Phase 1 MathML seam creates MathML elements natively.
+ *  included: Leaf's edit to Effect UI (build/vendor.mjs) creates MathML elements natively.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
 const holdsMarkup = (

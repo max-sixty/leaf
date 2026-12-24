@@ -42,7 +42,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import TARGETS_PAGE, patch_value
+from render_cases_navigation import TARGETS_PAGE, line_key
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -3187,11 +3187,8 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -4848,11 +4845,7 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
 
 
 def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, serve):
-    """A chip the picker seats below a neighbour's, which rides the scroll, rides it too
-    (readings/key-badges/hints.js, `seatHints`): only what stands still as the page scrolls, the
-    window's edge or the chrome, holds a chip where the window does. Held because the
-    chrome at the foot shared its column, such a chip would stand still mid-page
-    through a scroll and jump once it settled."""
+    """A chip the picker seats below its neighbour's rides the scroll with it."""
     source = LONG_PAGE.replace(
         "<p id='p10'>",
         "<section id='outer' style='padding-bottom: 12px'><p id='inner'>A nested"

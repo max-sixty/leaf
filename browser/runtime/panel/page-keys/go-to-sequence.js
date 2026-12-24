@@ -96,7 +96,6 @@
    the hints just painted. */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Context,
@@ -120,7 +119,7 @@ import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
 import {
@@ -574,8 +573,7 @@ export class GoToSequence extends Context.Service
 
  ()("leaf/GoToSequence") {}
 /** The sequence's Command and the measuring of its map's scene, from the sequence
- *  (`GoToSequence`). A key a row holds while its input arrives, as `g V` before the
- *  saved reading, is no miss. */
+ *  (`GoToSequence`). */
 export const goToLayer = Layer.mergeAll(
   Layer.effect(
     GoToMeasure,
@@ -584,21 +582,9 @@ export const goToLayer = Layer.mergeAll(
   PressGoTo.toLayer(
     Effect.gen(function* () {
       const sequence = yield* GoToSequence;
-      const registry = yield* AtomRegistry.AtomRegistry;
       const say = yield* Notifications;
       return ({ scope, command, binding }) =>
-        Effect.sync(() => {
-          const held = registry
-            .get(goToScopes)
-            .some(({ rows }) =>
-              rows.some(
-                ({ does, keys }) =>
-                  does === "pending" && binding !== null && keys.includes(binding),
-              ),
-            );
-          if (command === GO_TO_MISS && held) return;
-          sequence.pressRow(scope, command, binding, say);
-        });
+        Effect.sync(() => sequence.pressRow(scope, command, binding, say));
     }),
   ),
 );
@@ -1022,7 +1008,7 @@ export function createGoToSequence({
     standPageJumps();
     const own = ownKeys(readAtom);
     const alphabet = goToHintKeys(own);
-    const placement = keyBadgePlacement();
+    const placement = targetBoxes();
     const view = layoutWindow();
     const seen               = new Set();
     const found = [];

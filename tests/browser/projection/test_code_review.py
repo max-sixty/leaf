@@ -1,6 +1,7 @@
 """The PR review package, diffs, call diffs and text-document sources: their identities,
 navigation, filtering, and the drafts kept when a source changes."""
 
+import difflib
 import json
 import re
 
@@ -10,7 +11,7 @@ from in_page import anchors, projection_code_review
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_navigation import call_diff, call_node, patch_value, source_revision
+from render_cases_navigation import call_diff, call_node, line_key, source_revision
 from render_harness import (
     leaf_page,
     open_page,
@@ -311,7 +312,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
     page = open_page(browser, url)
     widget = page.locator("#calls")
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "2 call trees · 2 added · 2 removed · 6 items"
+        "2 call trees · 2 added · 2 removed"
     )
     paths = [entry["tree"]["file"] for entry in capture["trees"]]
     assert page.locator("#patch .lf-diff-head .lf-diff-base").all_inner_texts() == [
@@ -344,10 +345,8 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
                 has_text=re.compile(r"^" + re.escape(f"{path}:{number}") + r"$")
             )
             link.click()
-            expected = [path, "both", 1, 1] if number == 1 else [path, side, number]
-            target = page.locator(
-                f"#patch [data-lf-datum='{json.dumps(expected, separators=(',', ':'))}']"
-            )
+            line = "old line 1 · new line 1" if number == 1 else f"{side} line {number}"
+            target = page.locator(f"#patch [data-lf-datum-label='{path} · {line}']")
             expect(target).to_be_focused()
             expect(target).to_be_in_viewport()
             expect(page.locator(".lf-live")).to_have_text(
@@ -520,35 +519,35 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     head = '["app.py","file"]'
     drawn_head = page.locator(f"#patch [data-lf-datum='{head}']")
     expect(drawn_head).to_be_visible()
-    # Comments as the user makes them, held to the source and value the head shows,
-    # which a new-side line of the file shows too.
-    seen = drawn_head.evaluate(
-        "head => ({ source: head.dataset.lfSource, value: head.dataset.lfValue })"
-    )
 
     def placed(key):
-        at = anchors.resolved(page, {"element": "patch", "datum": key, **seen})
+        at = anchors.resolved(
+            page, {"element": "patch", "datum": key, "source": "patch-data"}
+        )
         return at and {
             "status": at["status"],
             "on": "diff" if at["element"] == "patch" else at["datum"],
         }
 
-    line = '["app.py","new",9]'
+    line = line_key("app.py", "new", "added()")
     expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
     assert placed(line) == {"status": "fallback", "on": head}
     assert placed(head) == {"status": "exact", "on": head}
     # A line of a file the data doesn't hold is gone from it.
-    assert placed('["other.py","new",1]') == {"status": "outdated", "on": "diff"}
-    # A revision whose patch changes the file and no longer holds the line leaves both
-    # comments on the file's head, outdated.
+    assert placed(line_key("other.py", "new", "added()")) == {
+        "status": "outdated",
+        "on": "diff",
+    }
+    # A revision whose patch changes the file and no longer holds the line leaves its
+    # comment on the file's head, outdated, and the comment on the file where it was.
     page_data_model.cmd_data_set(
         serve.page_dir,
         "patch-data",
-        patch.replace("@@ -5,4 +8,4 @@", "@@ -50,4 +50,4 @@"),
+        patch.replace("+added()", "+rewritten()"),
     )
     told(page)
     assert placed(line) == {"status": "outdated", "on": head}
-    assert placed(head) == {"status": "outdated", "on": head}
+    assert placed(head) == {"status": "exact", "on": head}
 
 
 def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser, serve):
@@ -592,31 +591,30 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         return at and at["datum"]
 
     head = '["app.py","file"]'
-    assert resolved(["app.py", "new", 5]) == head
-    assert resolved(["app.py", "new", 6]) == head
-    assert resolved(["app.py", "both", 5, 99]) == head
-    assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
-    assert resolved(["app.py", "old", 8]) == '["app.py","both",8,11]'
-    assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'
+    assert resolved(["app.py", "new", "absent()"]) == head
+    # An unchanged line is one line in both texts, drawn once, and named in the new.
+    last = line_key("app.py", "new", "last()")
+    assert resolved(["app.py", "new", "last()"]) == last
+    assert resolved(["app.py", "old", "last()"]) == head
     assert resolved(["app.py", "file", "extra"]) is None
 
     links = page.locator("#calls .lf-call-location:visible")
-    for index, key in enumerate(
+    for index, line in enumerate(
         [
-            '["app.py","both",5,8]',
+            "old line 5 · new line 8",
             None,
-            '["app.py","old",6]',
-            '["app.py","new",9]',
-            '["app.py","both",8,11]',
+            "old line 6",
+            "new line 9",
+            "old line 8 · new line 11",
         ]
     ):
         link = links.nth(index)
-        if key is None:
+        if line is None:
             expect(link.and_(page.get_by_role("link"))).to_have_count(0)
             continue
         location = link.inner_text()
         link.click()
-        target = page.locator(f"#patch [data-lf-datum='{key}']")
+        target = page.locator(f"#patch [data-lf-datum-label='app.py · {line}']")
         expect(target).to_be_focused()
         expect(target).to_be_in_viewport()
         expect(page.locator(".lf-live")).to_have_text(
@@ -625,19 +623,21 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
 
     # A note describes its exact holder, including the side, rather than reconstructing
     # a section-only address that makes two different source lines sound identical.
-    for side, number in [("old", 6), ("new", 9)]:
+    keys = [
+        line_key("app.py", "old", "removed()"),
+        line_key("app.py", "new", "added()"),
+    ]
+    for key in keys:
         append_carried_log_record(
             serve.page_dir,
             {
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About the {side} line",
+                "text": "About this line",
                 "anchor": {
                     "element": "patch",
-                    "datum": json.dumps(
-                        ["app.py", side, number], separators=(",", ":")
-                    ),
+                    "datum": key,
                 },
             },
         )
@@ -649,12 +649,12 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     )
     assert any("old line 6" in name and "app.py" in name for name in names), names
     assert any("new line 9" in name and "app.py" in name for name in names), names
-    for key in ['["app.py","old",6]', '["app.py","new",9]']:
+    for key in keys:
         assert page.locator(f"#patch [data-lf-datum='{key}']").evaluate(
             "line => line.ariaDetailsElements.some(note => note.matches('.lf-mark-note'))"
         )
 
-    # Different exact context identities may share one old-side number in admitted
+    # Different unchanged lines may share one old-side number in admitted
     # overlapping hunks. A source request must not choose among them by row order.
     page_data_model.cmd_data_set(
         serve.page_dir,
@@ -670,14 +670,10 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     told(page)
     expect(links).to_have_count(1)
     expect(page.locator("#calls").get_by_role("link")).to_have_count(0)
-    # Either old-side key names both rows, so a comment on it stands on the file's head
-    # rather than on either row.
+    # Either old-side key names both rows, and so do the words they share, so a comment
+    # on them stands on the file's head rather than on either row.
     assert resolved(["app.py", "source", "old", 5]) == head
-    assert resolved(["app.py", "old", 5]) == head
-    assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
-    assert resolved(["app.py", "both", 5, 20]) == '["app.py","both",5,20]'
-    assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'
-    assert resolved(["app.py", "new", 20]) == '["app.py","both",5,20]'
+    assert resolved(["app.py", "new", "same()"]) == head
 
 
 def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
@@ -691,16 +687,23 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
         ),
         packages=("diff",),
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "patch-data",
-        "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n"
-        "@@ -10,2 +10,3 @@\n Text in the tree says what holds now.\n"
-        "-Old wording.\n+Instructions must reach a reader who has only\n"
-        "+that text and the files it points to.\n",
+    wrapped = (
+        "Instructions must reach a reader who has only",
+        "that text and the files it points to.",
     )
+
+    def show(*lines):
+        page_data_model.cmd_data_set(
+            serve.page_dir,
+            "patch-data",
+            "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n"
+            f"@@ -10,2 +10,{len(lines) + 1} @@\n Text in the tree says what holds now.\n"
+            "-Old wording.\n" + "".join(f"+{line}\n" for line in lines),
+        )
+
+    show(*wrapped)
     page = open_page(browser, url)
-    first, last = '["AGENTS.md","new",11]', '["AGENTS.md","new",12]'
+    first, last = (line_key("AGENTS.md", "new", words) for words in wrapped)
     start, end = page.locator("#patch").evaluate(
         """(diff, [first, last]) => [[first, "reach", 0], [last, "it points to.", 1]].map(
           ([key, word, after]) => {
@@ -745,6 +748,65 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     assert outlet.bounding_box()["y"] >= line["y"] + line["height"] - 1
     status = open_panel_thread(page, comment["id"]).locator(".lf-anchor-status")
     expect(status).to_have_count(0)
+    # Once a fix changes the passage, its comment is on earlier words, at its last line.
+    for changed in (
+        ("Guidance must reach a reader who has only", wrapped[1]),
+        (wrapped[0], "the words of", wrapped[1]),
+    ):
+        show(*changed)
+        expect(status).to_have_text("Earlier data")
+        at = anchors.resolved(page, comment["anchor"])
+        assert (at["status"], at["datum"]) == ("outdated", last)
+        show(*wrapped)
+        expect(status).to_have_count(0)
+
+
+def test_a_comment_on_a_removed_line_put_back_goes_to_the_files_name(browser, serve):
+    """A reviewer asks for a removed line back. Once the patch no longer removes it, their
+    comment stands on the file's name, as on earlier data, whether the line now stands
+    beside another change or among the lines the diff hides."""
+    url = serve(
+        leaf_page(
+            "restored line",
+            '<h1 id="title">Patch</h1><lf-diff id="patch" source="patch-data"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    before = [f"line {number}" for number in range(1, 41)]
+
+    def show(after):
+        patch = "".join(
+            difflib.unified_diff(
+                [f"{line}\n" for line in before],
+                [f"{line}\n" for line in after],
+                "a/app.py",
+                "b/app.py",
+            )
+        )
+        manifest = {
+            "files": [
+                {
+                    "path": "app.py",
+                    "patch": f"diff --git a/app.py b/app.py\n{patch}",
+                    "before": "".join(f"{line}\n" for line in before),
+                }
+            ]
+        }
+        page_data_model.cmd_data_set(serve.page_dir, "patch-data", manifest)
+
+    show([*before[:4], *before[5:]])
+    page = open_page(browser, url)
+    anchor = {
+        "element": "patch",
+        "datum": line_key("app.py", "old", "line 5"),
+        "source": "patch-data",
+    }
+    assert anchors.resolved(page, anchor)["status"] == "exact"
+    for near in (6, 35):
+        show([*before[:near], f"changed {near}", *before[near + 1 :]])
+        expect(page.locator("#patch")).to_contain_text(f"changed {near}")
+        at = anchors.resolved(page, anchor)
+        assert (at["status"], at["datum"]) == ("outdated", '["app.py","file"]')
 
 
 def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser, serve):
@@ -787,10 +849,10 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     links = page.locator("#calls .lf-call-location:visible")
     for index, key in enumerate(
         [
-            '["c.py","old",2]',
-            '["b.py","old",2]',
-            '["a.py","new",1]',
-            '["b.py","new",2]',
+            line_key("c.py", "old", "removed_b()"),
+            line_key("b.py", "old", "removed_a()"),
+            line_key("a.py", "new", "new_a()"),
+            line_key("b.py", "new", "added_b()"),
         ]
     ):
         links.nth(index).click()
@@ -813,7 +875,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         assert at, key
         return at
 
-    assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
+    assert stands_on(["b.py", "old", "removed_a()"])["words"] == "removed_a()"
 
     # The parser and manifest producer admit repeated preimages even though a real
     # Git comparison ordinarily has only one rename per source. Such navigation has
@@ -857,7 +919,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(links.nth(1)).to_have_text("a.py:2")
     expect(removed).to_have_count(0)
     assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
-    assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
+    assert stands_on(["c.py", "old", "removed_b()"])["words"] == "removed_b()"
 
     # Copies share a preimage without owning its identity. A modified original and
     # two destinations cannot silently redirect an old-source link to the first copy.
@@ -882,7 +944,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         told(page)
         expect(removed).to_have_count(0)
         assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
-        assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
+        assert stands_on(["b.py", "old", "removed_a()"])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
         expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
             "§ b.py · file"
@@ -896,7 +958,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     )
     told(page)
     links.nth(1).click()
-    expect(page.locator('#patch [data-lf-datum=\'["b.py","old",2]\']')).to_be_focused()
+    expect(
+        page.locator("#patch [data-lf-datum-label='b.py · old line 2']")
+    ).to_be_focused()
 
 
 @pytest.mark.watch_shifts
@@ -1399,16 +1463,11 @@ def test_a_large_diff_filters_and_navigates_lazy_files(browser, serve):
     expect(diff.locator("[data-line]")).to_have_count(4)
     shown = diff.locator("[data-lf-datum]").evaluate_all(
         """nodes => nodes.map(({dataset}) =>
-          [JSON.parse(dataset.lfDatum)[0], dataset.lfSource, dataset.lfValue])"""
+          [JSON.parse(dataset.lfDatum)[0], dataset.lfSource])"""
     )
     assert {tuple(datum) for datum in shown} == {
-        (
-            path,
-            "review-patch",
-            patch_value(serve.page_dir, "review-patch", json.dumps([path, "file"])),
-        )
-        for path in (file["path"] for file in refreshed["files"])
-    }, "a file and its lines must name the patch the file shows"
+        (file["path"], "review-patch") for file in refreshed["files"]
+    }, "a file and its lines must name the source the file came from"
 
     summaries.nth(0).focus()
     page.keyboard.press("/")
@@ -1555,7 +1614,7 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
           let revealed = false;
           source.parentElement.addEventListener('beforematch', () => {
             const row = source.querySelector(
-              `[data-lf-datum='["app.py","new",2]']`);
+              `[data-lf-datum-label='app.py · new line 2']`);
             if (!row) return;
             if (revealed) {
               row.remove();
@@ -1574,7 +1633,7 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     page.locator("#calls .lf-call-location").last.click()
     expect(page.locator(".lf-live")).to_have_text("Opened app.py:2 in the exact patch")
     rebuilt = page.locator(
-        'lf-diff [data-lf-datum=\'["app.py","new",2]\'][data-rebuilt]'
+        "lf-diff [data-lf-datum-label='app.py · new line 2'][data-rebuilt]"
     )
     expect(rebuilt).to_be_in_viewport()
     expect(rebuilt).to_be_focused()

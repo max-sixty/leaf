@@ -53,7 +53,7 @@ from leaf.base.state import (
 )
 
 
-def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
+def publish_claim(page_dir: Path, claim: dict) -> None:
     """Prepare discovery, then commit ownership in the canonical payload: the one
     writer of a claim.
 
@@ -64,8 +64,7 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
     cannot destroy discovery. The claims lock keeps a retirement from removing
     what this publishes (`claims.retire_claim`). A claim of another shape goes with
     the claim this replaces, since it would otherwise hold the page beside it
-    (`page_holder`); its bytes, unread, are returned for a rollback to write back
-    (`transaction.PageTransaction.restore_claim`).
+    (`page_holder`).
     """
     path = claim_path(page_dir)
     name = CLAIM.file(path).name
@@ -81,12 +80,10 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
             locator.symlink_to(page_dir.resolve())
         fsync_parents([locator])
         CLAIM.write(path, claim)
-        displaced = {other: other.read_bytes() for other in CLAIM.others(path)}
-        for other in displaced:
+        for other in CLAIM.others(path):
             other.unlink(missing_ok=True)
         if previous is not None and previous["id"] != claim["id"]:
             drop_locator(previous["id"], name)
-    return displaced
 
 
 def claim_reading(claim: dict | None) -> dict | None:
@@ -325,7 +322,7 @@ def retire_dead_sessions() -> None:
     """Remove unlocked files of sessions of this `SESSION` shape that no claim
     names and that ended, or whose declared owner ended without a SessionEnd.
 
-    Each page server runs this once as it starts (`hosting.cmd_serve`), matching
+    Each page server runs this once as it starts (`hosting.PageServer.run`), matching
     `delivery.retire_gone_deliveries`. Checks claims before `owner_lives` to skip
     claimed sessions without external RPCs, and skips live sessions with no owner
     yet, which `owner_lives` cannot tell from dead ones."""

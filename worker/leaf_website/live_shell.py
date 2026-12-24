@@ -10,6 +10,7 @@ participate in publishing. Content-addressed media is written
 at the page root, where every document, message, and card addresses it.
 """
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def write_live_shell(
     page_dir: Path,
     destination: Path,
     *,
+    readings: Mapping[int, Mapping],
     page_root: str = "",
     server_id: str = "published",
     release_id: str | None = None,
@@ -49,6 +51,12 @@ def write_live_shell(
     assets, as the Worker's `stampDelivery` does, since the runtime's startup and
     layer probes read the delivery identity from those headers alone. `head` is the
     host's own metadata in each document (`Delivery.head`).
+
+    Each revision's documents carry its reading in `readings` as the tab's first state
+    answer (`Delivery.answer`), with no headers: whatever serves the tree gives the
+    answer as it gives that revision's state, stamping its delivery dates and the
+    headers it puts on a state answer, as the Worker does (`deliverDocumentAnswer` in
+    `worker/src/storage.ts`).
     """
     events = read_events(page_dir)
     active = latest_revision(page_dir)
@@ -86,7 +94,11 @@ def write_live_shell(
             executable=artifact.executable,
             resources=artifact.resources,
             registry=artifact.registry,
-            delivery=replace(delivery, head=head),
+            delivery=replace(
+                delivery,
+                head=head,
+                answer={"status": 200, "headers": {}, "body": readings[revision]},
+            ),
         ).encode()
         address = DeliveryAddress(page_root, revision_root)
         for logical in sorted(

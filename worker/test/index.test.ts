@@ -31,7 +31,12 @@ vi.mock("cloudflare:workers", () => ({
 
 import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import { COPY_KEPT, copyCookies, SAMPLE_POLICY } from "../src/routing";
+import {
+  COPY_KEPT,
+  copyCookies,
+  SAMPLE_POLICY,
+  sessionReference,
+} from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -135,6 +140,74 @@ const MANIFEST = {
   },
 };
 
+// What the build publishes as a page's reading (`initial_state`), as the edge's
+// published states hold it.
+const PUBLISHED_READING = {
+  reading: "published",
+  data: {
+    version: "v1",
+    sources: { notes: { contract: "text", value: "Published </script>" } },
+  },
+  layer: { identity: LAYER },
+  publication: { agent: "Agent" },
+  release: RELEASE,
+  now: "2000-01-01T00:00:00Z",
+  taken: 0,
+};
+
+type CarriedAnswer = {
+  status: number;
+  headers: Record<string, string>;
+  body: ServedState;
+};
+
+// An author's own element spelled as the one Leaf writes in the head, and no JSON.
+const AUTHORED_ANSWER =
+  '<script type="application/json" data-lf-first-answer data-lf-runtime>{ mine</script>';
+
+// A document as Python composes it, carrying `answer` as the tab's first state answer
+// (`Delivery.answer`, `json_script`).
+function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
+  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  return new Response(
+    "<!doctype html><html><head>" +
+      `<script type="application/json" data-lf-first-answer data-lf-runtime>${json}</script>` +
+      `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
+  );
+}
+
+// The first state answer a served document carries, as the runtime reads it
+// (`documentRead` in `runtime/host/state-feed.js`).
+async function carriedAnswer(document: Response): Promise<CarriedAnswer> {
+  const html = await document.text();
+  const element =
+    /<script type="application\/json" data-lf-first-answer data-lf-runtime>(.*?)<\/script>/su.exec(
+      html,
+    );
+  expect(element).not.toBeNull();
+  return JSON.parse(element![1]) as CarriedAnswer;
+}
+
+// The headers of a state answer that the runtime reads (`admitResponse`), by their
+// lowercase names, as a document's answer carries them.
+function leafHeaders(response: Response): Record<string, string> {
+  return Object.fromEntries(
+    [...response.headers].filter(([name]) => name.startsWith("leaf-")),
+  );
+}
+
+// A reading less its delivery dates, which each delivery stamps anew.
+function undated({ now: _now, taken: _taken, ...reading }: ServedState) {
+  return reading;
+}
+
+// Dates stamped at the delivery that began at `requested`.
+function expectDelivered(reading: ServedState, requested: number) {
+  expect(Date.parse(reading.now)).toBeGreaterThanOrEqual(requested);
+  expect(Date.parse(reading.now)).toBe(reading.taken * 1000);
+}
+
 const UPLOADED = "2026-01-01T00:00:00Z";
 const activeMarker = (root: string, scope = SCOPE) =>
   copyCookies("0".repeat(32), true, root, scope, null)[1].split(";", 1)[0];
@@ -149,20 +222,7 @@ function environment(overrides: Partial<Env> = {}): Env {
   const fetch = vi.fn(async (request: Request) => {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/_leaf/site.json") return Response.json(MANIFEST);
-    if (pathname.startsWith("/_leaf/state/")) {
-      return Response.json({
-        reading: "published",
-        data: {
-          version: "v1",
-          sources: { notes: { contract: "text", value: "Published" } },
-        },
-        layer: { identity: LAYER },
-        publication: { agent: "Agent" },
-        release: RELEASE,
-        now: "2000-01-01T00:00:00Z",
-        taken: 0,
-      });
-    }
+    if (pathname.startsWith("/_leaf/state/")) return Response.json(PUBLISHED_READING);
     return suppliedAssets?.fetch(request) ?? new Response("not found", { status: 404 });
   });
   return {
@@ -1346,23 +1406,55 @@ describe("product-site delivery", () => {
     ]);
   });
 
-  it("identifies a fresh historical document without allocating its session", async () => {
-    const response = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/versions/v1.html"),
-      environment({
-        ASSETS: {
-          fetch: async () =>
-            new Response("<!doctype html><title>Earlier</title>", {
-              headers: { "Content-Type": "text/html; charset=utf-8" },
-            }),
-        } as unknown as Fetcher,
+  it("gives a historical document's published reading as a new visit's first state answer, without allocating its session", async () => {
+    const assetFetch = vi.fn(async ({ headers }: Request) =>
+      headers.has("If-None-Match") || headers.has("If-Modified-Since")
+        ? new Response(null, { status: 304 })
+        : servedDocument(
+            { status: 200, headers: {}, body: PUBLISHED_READING },
+            { ETag: '"built"' },
+          ),
+    );
+    const env = environment({ ASSETS: { fetch: assetFetch } as unknown as Fetcher });
+
+    const requested = Date.now();
+    const document = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/versions/v1.html", {
+        // A browser that visited before documents carried an answer still holds these.
+        headers: { "If-None-Match": '"built"', "If-Modified-Since": UPLOADED },
       }),
+      env,
+      executionContext(),
+    );
+    expect(document.status).toBe(200);
+    const minted =
+      /^__Host-leaf-page=([0-9a-f]{32}); Path=\/; Secure; HttpOnly; SameSite=Lax$/u.exec(
+        document.headers.get("Set-Cookie") ?? "",
+      );
+    expect(minted).not.toBeNull();
+    // What the state route answers the session the document began, for its revision.
+    const state = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/state", {
+        headers: {
+          Cookie: `__Host-leaf-page=${minted![1]}`,
+          "Leaf-View-Revision": "1",
+        },
+      }),
+      env,
       executionContext(),
     );
 
-    expect(response.headers.get("Set-Cookie")).toMatch(
-      /^__Host-leaf-page=[0-9a-f]{32}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
-    );
+    const answer = await carriedAnswer(document);
+    expect(answer.headers).toEqual(leafHeaders(state));
+    expect(answer.headers).toMatchObject({
+      "leaf-session": "passive",
+      "leaf-session-reference": sessionReference(minted![1]),
+    });
+    expect(undated(answer.body)).toEqual(undated(await state.json<ServedState>()));
+    expectDelivered(answer.body, requested);
+    // A browser asks again for the whole document, whose answer is this load's.
+    expect(document.headers.get("ETag")).toBeNull();
+    expect(document.headers.get("Cache-Control")).toBe("private, no-cache");
     expect(getByName).not.toHaveBeenCalled();
   });
 
@@ -1544,17 +1636,19 @@ describe("product-site delivery", () => {
   });
 
   it.each([
-    // A revision is named by its content, so a published copy is the same file; only a
-    // revision the release didn't publish reaches the container.
-    ["/examples/triage-board/revisions/r3-aabbccdd.html", 1],
+    // The document carries the visitor's own answers, which no published copy has.
+    "/examples/triage-board/revisions/r3-aabbccdd.html",
     // A version is named by its number, and a record an earlier release saved holds
     // its own: the release's published version of that number may be another page.
-    ["/examples/triage-board/versions/v3.html", 0],
-  ])("serves an active page's %s from its own record", async (pathname, published) => {
+    "/examples/triage-board/versions/v3.html",
+    // The address the asset server sent a passive visitor to for either.
+    "/examples/triage-board/revisions/r3-aabbccdd",
+    "/examples/triage-board/versions/v3",
+  ])("serves an active page's %s from its own record", async (pathname) => {
     const sessionId = "18".repeat(16);
     const assetFetch = vi.fn(async () => new Response("not found", { status: 404 }));
     const containerFetch = vi.fn(
-      async () =>
+      async (_request: Request) =>
         new Response("<!doctype html><title>Private revision</title>", {
           headers: { "Content-Type": "text/html; charset=utf-8" },
         }),
@@ -1574,9 +1668,12 @@ describe("product-site delivery", () => {
       executionContext(),
     );
 
-    expect(assetFetch).toHaveBeenCalledTimes(published);
+    expect(assetFetch).not.toHaveBeenCalled();
     expect(getByName).toHaveBeenCalledWith(containerId(sessionId));
     expect(containerFetch).toHaveBeenCalledOnce();
+    // The record knows each by its file name.
+    const [asked] = containerFetch.mock.lastCall!;
+    expect(new URL(asked.url).pathname).toMatch(/\/(r3-aabbccdd|v3)\.html$/);
     expect(await response.text()).toContain("Private revision");
   });
 
@@ -1638,6 +1735,45 @@ describe("product-site delivery", () => {
     expect(containerFetch).toHaveBeenCalledTimes(3);
   });
 
+  // A container of the release before this one serves a document that carries no answer,
+  // and its runtime asks for one.
+  it.each([
+    ["an answer that names the session", { ...PUBLISHED_READING, reading: "live" }],
+    ["no answer, from a container older than this edge", null],
+  ])("passes on a running container's document with %s", async (_name, body) => {
+    const named = { "Leaf-Session": "active" };
+    const carrying = (headers: Record<string, string>) =>
+      servedDocument({ status: 200, headers, body }).text();
+    const html = body
+      ? await carrying(named)
+      : `<!doctype html><head><title>Before</title></head><body><template id="lf-source">${AUTHORED_ANSWER}</template>`;
+    getByName.mockReturnValue({
+      fetch: async () =>
+        new Response(html, { headers: { "Content-Type": "text/html", ...named } }),
+    } as never);
+
+    const document = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/", {
+        headers: {
+          Cookie: `__Host-leaf-page=${"1d".repeat(16)}; ${activeMarker("/examples/triage-board")}`,
+        },
+      }),
+      environment(),
+      executionContext(),
+    );
+
+    if (body)
+      expect(await carriedAnswer(document)).toEqual({
+        status: 200,
+        headers: {
+          "leaf-session": "active",
+          "leaf-session-reference": sessionReference("1d".repeat(16)),
+        },
+        body,
+      });
+    else expect(await document.text()).toBe(html);
+  });
+
   it.each([
     "/examples/triage-board/media/private.png",
     "/examples/triage-board/revisions/r3-aabbccdd.html",
@@ -1676,7 +1812,7 @@ describe("product-site delivery", () => {
       expect(getByName).not.toHaveBeenCalled();
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(response.headers.get("Leaf-Session")).toBe("passive");
-      expect(response.headers.get("Cache-Control")).toBe("no-cache");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();
@@ -1684,12 +1820,7 @@ describe("product-site delivery", () => {
       expect(state.taken).toBeGreaterThan(0);
       expect(state.now).not.toBe("2000-01-01T00:00:00Z");
       expect(state.data).toEqual(
-        version === "v1"
-          ? { version: "v1" }
-          : {
-              version: "v1",
-              sources: { notes: { contract: "text", value: "Published" } },
-            },
+        version === "v1" ? { version: "v1" } : PUBLISHED_READING.data,
       );
     },
   );
@@ -2239,6 +2370,41 @@ function storeRequest(path: string, init: RequestInit = {}) {
     ...init,
     headers: { ...(init.headers as Record<string, string>), "Leaf-Release": RELEASE },
   });
+}
+
+// Commit `responses` as a page's saved responses, by their paths under its `root`, as
+// a container on this release publishes them (`Publications` in
+// `worker/leaf_website/storage.py`).
+async function savePage(
+  session: VisitorSession,
+  root: string,
+  responses: Record<string, Response>,
+) {
+  const blobs = new Map<string, Uint8Array>();
+  const saved: Record<string, { headers: Record<string, string>; chunks: string[] }> =
+    {};
+  for (const [path, response] of Object.entries(responses)) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = await sha256Hex(bytes);
+    blobs.set(digest, bytes);
+    saved[path] = { headers: Object.fromEntries(response.headers), chunks: [digest] };
+  }
+  const publication = { root, record: {}, responses: saved };
+  const prepared = (await (
+    await session.pageStore(
+      storeRequest("/prepare", { method: "PUT", body: JSON.stringify(publication) }),
+    )
+  ).json()) as { identity: string; missing: string[] };
+  for (const digest of prepared.missing)
+    await session.pageStore(
+      storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
+    );
+  await session.pageStore(
+    storeRequest("/publication", {
+      method: "PUT",
+      body: JSON.stringify({ root, identity: prepared.identity }),
+    }),
+  );
 }
 
 // The container's outbound requests as the session object `containerId` names routes
@@ -2941,53 +3107,18 @@ describe("website page agent", () => {
     try {
       const ctx = sessionContext(storage);
       const session = new VisitorSession(ctx as never, environment());
-      const responses: Record<
-        string,
-        { headers: Record<string, string>; chunks: string[] }
-      > = {};
-      const blobs = new Map<string, Uint8Array>();
-      for (const [path, body] of [
-        [
-          "api/state?revision=2",
-          JSON.stringify({
-            saved: "comment and choice",
-            taken: 1,
-            data: {
-              version: "v1",
-              sources: { notes: { contract: "text", value: "Saved" } },
-            },
-          }),
-        ],
-        ["api/news", "saved-reading"],
-        ["revisions/r3-private.html", "<p>Private revision</p>"],
-      ]) {
-        const bytes = new TextEncoder().encode(body);
-        const digest = Buffer.from(
-          await crypto.subtle.digest("SHA-256", bytes),
-        ).toString("hex");
-        blobs.set(digest, bytes);
-        responses[path] = { headers: {}, chunks: [digest] };
-      }
-      const publication = { root: "/examples/triage-board", record: {}, responses };
-      const prepared = (await (
-        await session.pageStore(
-          storeRequest("/prepare", {
-            method: "PUT",
-            body: JSON.stringify(publication),
-          }),
-        )
-      ).json()) as { identity: string; missing: string[] };
-      for (const digest of prepared.missing) {
-        await session.pageStore(
-          storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
-        );
-      }
-      await session.pageStore(
-        storeRequest("/publication", {
-          method: "PUT",
-          body: JSON.stringify({ root: publication.root, identity: prepared.identity }),
+      await savePage(session, "/examples/triage-board", {
+        "api/state?revision=2": Response.json({
+          saved: "comment and choice",
+          taken: 1,
+          data: {
+            version: "v1",
+            sources: { notes: { contract: "text", value: "Saved" } },
+          },
         }),
-      );
+        "api/news": new Response("saved-reading"),
+        "revisions/r3-private.html": new Response("<p>Private revision</p>"),
+      });
       forwardedContainerFetch.mockClear();
       const state = await session.fetch(
         new Request("https://leaf.page/examples/triage-board/api/state", {
@@ -3038,6 +3169,87 @@ describe("website page agent", () => {
         ).text(),
       ).toBe("container");
       expect(forwardedContainerFetch).toHaveBeenCalledOnce();
+    } finally {
+      close();
+    }
+  });
+
+  it("gives the reading a saved document carries as the visit's first state answer", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const env = environment();
+      const session = new VisitorSession(ctx as never, env);
+      getByName.mockReturnValue({
+        fetch: (request: Request) => session.fetch(request),
+      } as never);
+      // What the container's Python names on its answers, and in the answer each
+      // document it serves carries (`WebsitePageEndpoint._delivery_headers`).
+      const named = {
+        "Leaf-Session": "active",
+        "Leaf-Release": RELEASE,
+        "Leaf-Layer": LAYER,
+        "Leaf-Server": "website",
+      };
+      const reading = (revision: number) => ({
+        ...PUBLISHED_READING,
+        reading: `saved at revision ${revision}`,
+      });
+      const carrying = (revision: number) =>
+        servedDocument({ status: 200, headers: named, body: reading(revision) }, named);
+      const fault = { status: 500, headers: named, body: { error: "KeyError: 'q'" } };
+      await savePage(session, "/examples/triage-board", {
+        "": carrying(2),
+        "versions/v1.html": carrying(1),
+        "versions/v2.html": servedDocument(fault, named),
+        "api/state?revision=1": Response.json(reading(1), { headers: named }),
+        "api/state?revision=2": Response.json(reading(2), { headers: named }),
+      });
+      const sessionId = "1c".repeat(16);
+      const cookie = `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`;
+
+      for (const [path, revision] of [
+        ["/", 2],
+        ["/versions/v1.html", 1],
+      ] as const) {
+        const requested = Date.now();
+        const document = await worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board${path}`, {
+            headers: { Cookie: cookie },
+          }),
+          env,
+          executionContext(),
+        );
+        const state = await worker.fetch(
+          new Request("https://leaf.page/examples/triage-board/api/state", {
+            headers: { Cookie: cookie, "Leaf-View-Revision": String(revision) },
+          }),
+          env,
+          executionContext(),
+        );
+
+        const answer = await carriedAnswer(document);
+        expect(answer.headers).toEqual(leafHeaders(state));
+        expect(answer.headers).toMatchObject({
+          "leaf-session": "active",
+          "leaf-session-reference": sessionReference(sessionId),
+          "leaf-state-source": "durable",
+        });
+        expect(answer.body).toMatchObject({
+          reading: `saved at revision ${revision}`,
+        });
+        expect(undated(answer.body)).toEqual(undated(await state.json<ServedState>()));
+        expectDelivered(answer.body, requested);
+      }
+      const faulted = await worker.fetch(
+        new Request("https://leaf.page/examples/triage-board/versions/v2.html", {
+          headers: { Cookie: cookie },
+        }),
+        env,
+        executionContext(),
+      );
+      expect(await carriedAnswer(faulted)).toEqual(fault);
+      expect(ctx.container.start).not.toHaveBeenCalled();
     } finally {
       close();
     }
@@ -3878,6 +4090,61 @@ describe("a deploy's first five minutes", () => {
         expect(page.headers.get("Leaf-Layer")).toBe(`layer-${release[0]}`);
       }
     }
+  });
+
+  it("gives each release's document that release's own first state answer", async () => {
+    const env = uploadEnvironment();
+    const files = env.ASSETS.fetch.bind(env.ASSETS);
+    const before = "<!doctype html><title>Before answers were carried</title>";
+    let replacedCarries = true;
+    env.ASSETS.fetch = async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const replaced = pathname.startsWith(CARRIED);
+      if (!pathname.endsWith("/examples/triage-board/")) return files(request);
+      if (replaced && !replacedCarries)
+        return new Response(before, { headers: { "Content-Type": "text/html" } });
+      const release = replaced ? REPLACED : RELEASE;
+      const body = { ...PUBLISHED_READING, release };
+      return servedDocument({ status: 200, headers: {}, body });
+    };
+    for (const [seconds, release] of [
+      [0, REPLACED],
+      [3600, RELEASE],
+    ] as const) {
+      afterUpload(seconds);
+      const document = await ask(env, "/");
+      expect(document.headers.get("Leaf-Release")).toBe(release);
+      expect(await carriedAnswer(document)).toMatchObject({
+        headers: { "leaf-release": release, "leaf-layer": `layer-${release[0]}` },
+        body: { release },
+      });
+    }
+    // The runtime of a release from before then asks for its state, as it did.
+    replacedCarries = false;
+    afterUpload(0);
+    expect(await (await ask(env, "/")).text()).toBe(before);
+  });
+
+  it("names a revision's document for the release that published it", async () => {
+    const env = uploadEnvironment();
+    const files = env.ASSETS.fetch.bind(env.ASSETS);
+    // Each release published a revision the other lacks.
+    env.ASSETS.fetch = async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const release = pathname.startsWith(CARRIED) ? REPLACED : RELEASE;
+      const revision = /\/revisions\/(\w)\.html$/.exec(pathname);
+      if (revision === null) return files(request);
+      if (revision[1] !== release[0]) return new Response("not found", { status: 404 });
+      return servedDocument({ status: 200, headers: {}, body: PUBLISHED_READING });
+    };
+    for (const seconds of [0, 3600])
+      for (const release of [REPLACED, RELEASE]) {
+        afterUpload(seconds);
+        const document = await ask(env, `/revisions/${release[0]}.html`);
+        const named = { "leaf-release": release, "leaf-layer": `layer-${release[0]}` };
+        expect(leafHeaders(document)).toMatchObject(named);
+        expect((await carriedAnswer(document)).headers).toMatchObject(named);
+      }
   });
 
   it("answers an open tab as the release it names, however old the version", async () => {

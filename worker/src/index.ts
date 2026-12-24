@@ -54,6 +54,8 @@ import type {
   ServedState,
 } from "../../browser/types/contract.js";
 import {
+  CACHE_CONTROL,
+  deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
   readPageDrafts,
@@ -742,8 +744,8 @@ function unrecordedRead(
     findings: [],
     ...(read.attempt !== undefined && { attempt: read.attempt }),
   };
-  const answer = Response.json(refusal, { headers: { "Leaf-Session": "passive" } });
-  stampDelivery(answer.headers, route, manifest, reference);
+  const answer = Response.json(refusal);
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -766,11 +768,8 @@ function recordPageFault(
     revision: fault.revision ?? null,
     reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
   });
-  const answer = new Response(null, {
-    status: 204,
-    headers: { "Leaf-Session": "passive" },
-  });
-  stampDelivery(answer.headers, route, manifest, reference);
+  const answer = new Response(null, { status: 204 });
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -842,17 +841,23 @@ function recordAcceptedEvent(
   });
 }
 
-// The headers naming the release and layer an edge answer belongs to, and the session
-// it answers when it answers one. Leaf-Session stays with each caller.
-function stampDelivery(
+// The headers naming the release and layer an edge answer belongs to.
+function stampDelivery(headers: Headers, page: SitePage, manifest: SiteManifest): void {
+  headers.set("Leaf-Layer", page.layer);
+  headers.set("Leaf-Release", manifest.release);
+}
+
+// The headers of each answer the edge gives itself to a session that has not acted on
+// the page, the state answer a published document carries included.
+function stampPassive(
   headers: Headers,
   page: SitePage,
   manifest: SiteManifest,
-  reference?: string,
+  reference: string,
 ): void {
-  headers.set("Leaf-Layer", page.layer);
-  headers.set("Leaf-Release", manifest.release);
-  if (reference !== undefined) headers.set("Leaf-Session-Reference", reference);
+  headers.set("Leaf-Session", "passive");
+  headers.set("Leaf-Session-Reference", reference);
+  stampDelivery(headers, page, manifest);
 }
 
 /** A release whose files this version holds, and where they stand in its assets. */
@@ -1001,11 +1006,10 @@ async function staticState(
   prepareStateDelivery(state, request);
   const answer = Response.json(state, {
     headers: {
-      "Cache-Control": "no-cache",
-      "Leaf-Session": "passive",
+      "Cache-Control": CACHE_CONTROL,
     },
   });
-  stampDelivery(answer.headers, route, manifest, reference);
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -1210,20 +1214,41 @@ export default {
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their
     // content: a record an earlier release saved holds its own versions, which the
-    // release's published ones of the same number are not. Revisions and media are
-    // named by their content, so a published copy is the same file. The DO can serve
-    // these documents while the container sleeps.
-    const privateDocument = active && route.resource === "document";
+    // release's published ones of the same number are not. So does a revision's
+    // document, which carries the visitor's own answers to that revision. Media and a
+    // revision's resources are named by their content, so a published copy is the same
+    // file. The DO can serve these documents while the container sleeps.
+    const isDocument =
+      route.resource === "document" || /^revisions\/[^/]+$/.test(route.inside);
+    // A visitor from before documents carried an answer may hold a validator, and an
+    // answer that the document hasn't changed would leave them the old one.
+    if (isDocument) {
+      // The asset server sends a visitor from a document's file name to the address
+      // without `.html`, and a record knows the document by its file name.
+      const file = new URL(url);
+      if (active && /^(revisions|versions)\/[^/.]+$/.test(route.inside))
+        file.pathname += ".html";
+      request = new Request(file, request);
+      request.headers.delete("If-None-Match");
+      request.headers.delete("If-Modified-Since");
+    }
     if (
       (request.method === "GET" || request.method === "HEAD") &&
       route.resource !== "api" &&
-      !privateDocument
+      !(active && isDocument)
     ) {
       let response = await releaseAsset(request, env, manifest, pathname);
+      let publisher = manifest;
       const other = manifest === own ? releases.replaced : own;
-      if (response.status === 404 && route.resource === "session" && other !== null)
-        response = await releaseAsset(request, env, other, pathname);
-      stampDelivery(response.headers, route, manifest);
+      if (response.status === 404 && route.resource === "session" && other !== null) {
+        const found = await releaseAsset(request, env, other, pathname);
+        if (found.status !== 404) {
+          response = found;
+          publisher = other;
+        }
+      }
+      const published = publisher.pages[route.root];
+      stampDelivery(response.headers, published, publisher);
       // A tab reloading at the address of a version only the visitor's own copy had.
       if (
         response.status === 404 &&
@@ -1240,15 +1265,26 @@ export default {
         if (!response.headers.get("Content-Type")?.startsWith("text/html")) {
           return response;
         }
-        response.headers.set("Leaf-Session-Reference", reference);
-        response.headers.set(
+        // The published reading a document carries is the visit's first state answer,
+        // given as `staticState` gives it.
+        const document = await deliverDocumentAnswer(response, (headers, state) => {
+          prepareStateDelivery(state, request);
+          stampPassive(headers, published, publisher, reference);
+        });
+        // The document carries no validator, as no Leaf server's does
+        // (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`): a copy the browser
+        // revalidated would give the tab the clock of the load that stored it.
+        document.headers.delete("ETag");
+        document.headers.set("Cache-Control", CACHE_CONTROL);
+        document.headers.set("Leaf-Session-Reference", reference);
+        document.headers.set(
           "Server-Timing",
           `leaf;dur=${Date.now() - requestStarted}`,
         );
         if (existing === null) {
-          response.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
+          document.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
         }
-        return response;
+        return document;
       }
     }
     // A published page opens its live sample in a container, which can be on a later
@@ -1302,7 +1338,12 @@ export default {
       answer.page = `${answer.page}~${objectId}`;
       body = JSON.stringify(answer);
     }
-    const answer = new Response(body, response);
+    const isHtml = response.headers.get("Content-Type")?.startsWith("text/html");
+    const answer = isHtml
+      ? await deliverDocumentAnswer(response, (headers) =>
+          headers.set("Leaf-Session-Reference", reference),
+        )
+      : new Response(body, response);
     if (body !== response.body) {
       answer.headers.delete("Content-Length");
       answer.headers.delete("Content-Encoding");
@@ -1322,7 +1363,7 @@ export default {
         answer.headers.append("Set-Cookie", each);
     else if (existing === null)
       answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
-    if (response.headers.get("Content-Type")?.startsWith("text/html")) {
+    if (isHtml) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);
     }
     return answer;

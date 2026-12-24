@@ -40,7 +40,7 @@ import subprocess
 import sys
 import time
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
@@ -73,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -92,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -104,7 +103,6 @@ from leaf.pages.render_check import scheme as render_check_model
 from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
-from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     leaf_frame,
     one_frame,
@@ -235,7 +233,6 @@ def wait_for_revision(page, revision: int) -> None:
         "?.content === String(revision)",
         arg=revision,
     )
-    # Navigation installs the marker before the fresh runtime reads authoritative state.
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
@@ -256,6 +253,33 @@ document.addEventListener('keydown', (event) => {
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
+
+
+# A widget whose module the page's presentation waits for. A page that holds it stands
+# drawn from the state answer its document carries, but not yet presented, for as long
+# as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
+# interval in which the page starts.
+HELD_WIDGET = (
+    '<section id="held-queue"><p>Queued.</p></section>'
+    '<lf-tally id="held-tally" for="held-queue"></lf-tally>'
+)
+HELD_WIDGET_MODULE = "**/widgets/lf-tally.js"
+
+# The state answer a served document carries for the page's first draw
+# (`PageEndpoint.serve_document`): the element's opening tag, its JSON, and its end.
+_FIRST_ANSWER = re.compile(
+    r"(<script[^>]*data-lf-first-answer[^>]*>)(.*?)(</script>)", re.S
+)
+
+
+def carrying(document: str, answer: Callable[[str], str]) -> str:
+    """`document` with the first state answer it carries rewritten by `answer`, from
+    the JSON the element holds to the text it holds instead."""
+    carried = _FIRST_ANSWER.search(document)
+    assert carried, "the document carries no state answer"
+    return (
+        document[: carried.start(2)] + answer(carried[2]) + document[carried.end(2) :]
+    )
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -728,14 +752,6 @@ def page_registry(page):
     the whole question those readings answer.
     """
     return render_check_model.served(page, page.url, "/registry.json").json()
-
-
-def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render check
-    hands every reading that takes declarations (`version._render_page`). The registry
-    also describes HTML elements and selectors, such as `button`, which no reading asks
-    after as a widget."""
-    return element_declarations(page_registry(page))
 
 
 def post_event(page, url, **kwargs):
@@ -1377,30 +1393,20 @@ def fetch_whole_state(route, **fetch):
 # to arrive later, against drafts the test has moved in the meantime. Registered
 # through `primed`, the route is on the page before it navigates and no read is ever
 # unrouted. Freshness is not a state read and is not refused; failed state reads retry
-# on the two-second clock for as long as the route stands. A drafts read needs none let
-# through, since a served document arrives with its drafts.
-#
-# The first state read is let through because `open_page` waits for the page's readiness facts,
-# including `data-lf-applied`, which rides on it — and that same wait is what leaves
-# nothing outstanding when the page is handed over. Where the tab has to hear the log
-# again, the test lifts the refusal itself.
+# on the two-second clock for as long as the route stands. Neither read needs any let
+# through, since a served document arrives with its first state answer and its drafts.
+# Where the tab has to hear the log again, the test lifts the refusal itself.
 class CutOff:
     """A page's state and drafts reads, stopped from outside it until the test says it
     can hear again."""
 
-    def __init__(self, lets_through=0):
-        self._lets_through = lets_through
+    def __init__(self):
         self._live = False
 
     def hold(self, page):
-        seen = itertools.count()
         page.route(
             "**/api/state*",
-            lambda route: (
-                route.continue_()
-                if self._live or next(seen) < self._lets_through
-                else refuse(route)
-            ),
+            lambda route: route.continue_() if self._live else refuse(route),
         )
         page.route(
             "**/api/drafts",
@@ -1411,14 +1417,14 @@ class CutOff:
     def restore(self):
         self._live = True
 
-    # Preserve the initial-read count when cutting the page off again.
     def cut(self):
         self._live = False
 
 
 def held_stale(context):
-    """A context whose next page is refused every state read after the one that stamps it."""
-    cut = CutOff(lets_through=1)
+    """A context whose next page is refused every state read: the answer its document
+    carries is the last reading it hears."""
+    cut = CutOff()
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
@@ -3228,11 +3234,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.

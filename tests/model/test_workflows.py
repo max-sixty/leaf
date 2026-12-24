@@ -136,11 +136,12 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_a_stop_answe
         page_dir,
         {"kind": "comment", "id": "failed-input", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
 
     state = page_state(page_dir)
@@ -185,11 +186,12 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
     resolve = {"kind": "resolve", "author": "user", "thread": source["id"]}
     if resolved_first:
         append_carried_log_record(page_dir, resolve)
-    thread_model.post_reply(
+    thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     if not resolved_first:
         append_carried_log_record(page_dir, resolve)
@@ -213,11 +215,12 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
         page_dir,
         {"kind": "comment", "id": "failed-first", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": first["id"], "responds": first["id"]},
+        first["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     resent = append_carried_log_record(
         page_dir,
@@ -1236,11 +1239,10 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         thread_model.fail_answer(
             claimed,
             event["id"],
-            "delivery_unconfirmed",
+            "turn_failed",
             "Send it again if I still need an answer.",
-            attempt=f"unconfirmed-{event['id']}",
+            attempt=f"turn-failed-{event['id']}",
             identity={"session": "s1"},
-            claimed_session="s1",
         )
     failed = state_json(claimed)
     assert owed(failed) == []
@@ -1515,7 +1517,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         page_dir,
         {"parent": t3["id"], "responds": t3["id"]},
         "On it.",
-        task="Rebuild the banner",
+        task={"title": "Rebuild the banner"},
     )
     assert todo_reply is not None
     append_carried_log_record(

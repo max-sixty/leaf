@@ -1,5 +1,5 @@
 /* Compiled from startup_freshness.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/startup/test_freshness.py reads and draws inside the page. */
-import { readApplication, readWidget } from "/runtime/check-api.js";
+import { readApplication } from "/runtime/check-api.js";
 import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
 import { prepare } from "./widget_preparation.js";
 
@@ -11,13 +11,6 @@ export function listening()          {
 /** Whether the page's authoritative reading says its agent has stopped listening. */
 export function stoppedListening()          {
   return readApplication().authoritative?.listening === false;
-}
-
-/** The verbs the page's reading of the widget `owner` holds a state for, in order, and
- *  the values its `choose` state holds. */
-export function choiceState(owner         )                                       {
-  const { state } = readWidget(owner);
-  return { verbs: Object.keys(state).sort(), chosen: state["choose"]?.value };
 }
 
 let version = 0;

@@ -47,6 +47,8 @@ from render_cases_widgets import (
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     TOKEN,
     _traffic,
@@ -55,6 +57,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    holding,
     leaf_page,
     left_alone,
     live_counts,
@@ -790,41 +793,6 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
     ), reading.failures
 
 
-def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
-    browser, serve
-):
-    """A module that writes an attribute its declaration doesn't name is told, since no
-    version can carry it, unless HTML gives the attribute to every element, as it gives
-    `translate`. A declaration that opens its attribute schema admits attributes it
-    doesn't name, so the gate has nothing to say of the same write."""
-    boxes = {tag: element_declaration(tag) for tag in ("lf-shut-box", "lf-open-box")}
-    boxes["lf-open-box"]["attributes"]["additionalProperties"] = True
-    reading = render_check_model.render_revision(
-        browser,
-        serve(
-            leaf_page(
-                "Boxes",
-                "<h1>Boxes</h1>"
-                + "".join(
-                    f'<{tag} id="{tag.removeprefix("lf-")}"><p>Words.</p></{tag}>'
-                    for tag in boxes
-                ),
-            ),
-            layer_registry=boxes,
-            layer_widgets={
-                f"{tag}.js": (WIDGET_FIXTURES / "mood-writer.js").read_text()
-                for tag in boxes
-            },
-        ),
-        served_timeout_ms=3000,
-    )
-    undeclared = [f for f in reading.findings if f.code == "undeclared-attr"]
-
-    assert [(f.values["tag"], f.values["attr"]) for f in undeclared] == [
-        ("lf-shut-box", "mood")
-    ], reading.findings
-
-
 def _panel(name: str) -> str:
     return f'<section id="{name}"><h2>{name}</h2><p>Words.</p></section>'
 
@@ -1410,21 +1378,23 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
 def test_shadow_stage_withholds_package_transitions_until_presentation(
     browser, serve, tmp_path
 ):
-    """The shared shadow stage suppresses a package transition during arrival."""
+    """The shared shadow stage suppresses a package transition during arrival: while
+    another widget's module holds the page unpresented, and until it presents."""
     theme = tmp_path / "transition-theme"
     theme.mkdir()
     (theme / "widget-shadow.css").write_text(
         ":host(lf-staged) details { transition: color 60s linear; }\n"
     )
     page = browser.new_page()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    module = []
+    page.route(HELD_WIDGET_MODULE, lambda route: module.append(route))
     page.goto(
         serve(
             leaf_page(
                 "Staged disclosure",
                 '<h1 id="t">Staged disclosure</h1><lf-staged id="staged"><details>'
-                "<summary>More</summary><p>Held words.</p></details></lf-staged>",
+                "<summary>More</summary><p>Held words.</p></details></lf-staged>"
+                + HELD_WIDGET,
             ),
             packages=(*EXAMPLE_PACKAGES, "./transition-theme"),
             layer_registry={
@@ -1442,15 +1412,18 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
         ),
         wait_until="load",
     )
-    render_probes_model.wait_for_probe(page, "upgraded")
-    assert held, "the state read completed before the shadow guard was observed"
+    holding(page, module, 1, "the held widget's module")
+    page.wait_for_function(
+        "() => document.querySelector('#staged')?.shadowRoot?.querySelector('details')"
+    )
     assert page.locator("body").get_attribute("data-lf-presented") is None
     transition = """() => getComputedStyle(document.querySelector("#staged")
           .shadowRoot.querySelector("details")).transitionProperty"""
     assert page.evaluate(transition) == "none"
 
-    held.pop().continue_()
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in module:
+        route.continue_()
     wait_until_ready(page)
     assert page.evaluate(transition) == "color"
 
@@ -1729,11 +1702,20 @@ DIAGRAM_FAMILIES = {
 }
 
 
-def _author_callout_writing_an_undeclared_attribute(tmp_path):
-    """A callout whose module writes an attribute its declaration doesn't name, which
-    the gate reads only once the page has replayed its state (`undeclared-attr`)."""
-    add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+def _author_callout_drawing_relative_to_its_dom(tmp_path):
+    """A callout whose module draws another attribute value each time it draws, which
+    the gate reads only once the page has replayed its state (`relative-render`)."""
+    package = tmp_path / ".leaf"
+    callout = add_test_widget(package, "lf-callout", upgrade=True)
+    callout["attributes"]["properties"] |= {
+        "mood": {"type": "string"},
+        "restated": {"type": "boolean"},
+    }
+    callout["verbs"] = {
+        "feel": {"unit": "widget", "record": {"kind": "value", "attr": "mood"}}
+    }
+    (package / "registry.json").write_text(json.dumps({"lf-callout": callout}))
+    (package / "widgets" / "lf-callout.js").write_text(
         (WIDGET_FIXTURES / "mood-writer.js").read_text()
     )
 
@@ -1751,7 +1733,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     browser, serve, tmp_path, monkeypatch, failed_stage, expects_projection
 ):
     monkeypatch.chdir(tmp_path)
-    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    _author_callout_drawing_relative_to_its_dom(tmp_path)
     if failed_stage == "pageSettled":
         probe = render_check_model.wait_for_probe
 
@@ -1782,7 +1764,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
 
     assert completed is True
     codes = {failure.code for failure in failures}
-    assert ("undeclared-attr" in codes) is expects_projection
+    assert ("relative-render" in codes) is expects_projection
 
 
 def test_a_page_whose_rendering_never_settles_is_read_no_further(
@@ -1792,7 +1774,7 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
     page whose rendering never does fails on the stage it never reached, rather than
     on the first reading's own wait running out."""
     monkeypatch.chdir(tmp_path)
-    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    _author_callout_drawing_relative_to_its_dom(tmp_path)
     ready = render_check_model.wait_until_ready
 
     def unready(page, *args, through=None, **kwargs):
@@ -4451,8 +4433,7 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     `min-width: 0` first and keeps the other remedies after it; a box the page sized,
     and an item whose minimum the page set, are offered only the other remedies.
     Non-replaced inline elements and non-root SVG descendants carry `kind` so their
-    remedy matches what applies to them (distinguishing an inline element widened by an
-    atomic child from text wrapping), while root `<svg>` and replaced elements stay
+    remedy matches what applies to them, while root `<svg>` and replaced elements stay
     untagged."""
     line = '<div style="overflow-x: auto"><span style="white-space: nowrap">' + (
         "2026-11-05T13:04:22Z INFO worker-7 shipped batch 4412 to the export bucket"
@@ -4486,33 +4467,23 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     resized(page, 390, 844)
     misplaced = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     past = {m["at"]: m for m in misplaced if m["code"] == "past-column"}
-    assert {
-        at: (m.get("item"), m.get("kind"), m.get("child")) for at, m in past.items()
-    } == {
-        "<div id=flexed>": ("flex", None, None),
-        "<p id=beside>": ("flex", None, None),
-        "<div id=tracked>": ("grid", None, None),
-        "<p id=track-beside>": ("grid", None, None),
-        "<div id=minimum>": (None, None, None),
-        "<div id=sized>": (None, None, None),
-        "<a id=long-link>": (None, "inline", None),
-        "<a id=nowrap-child>": (None, "inline", None),
-        "<a id=link-with-icon>": (None, "inline", None),
-        "<a id=contents-link>": (None, "inline", None),
-        "<a id=img-link>": (None, "inline-child", "<img> in <a id=img-link>"),
-        "<span id=inline-block-wrap>": (
-            None,
-            "inline-child",
-            "<span> in <span id=inline-block-wrap>",
-        ),
-        "<a id=nested-atomic>": (
-            None,
-            "inline-child",
-            "<canvas> in <a id=nested-atomic>",
-        ),
-        "<text id=edge-label>": (None, "svg-child", None),
-        "<svg id=wide-svg>": (None, None, None),
-        "<canvas id=wide-canvas>": (None, None, None),
+    assert {at: (m.get("item"), m.get("kind")) for at, m in past.items()} == {
+        "<div id=flexed>": ("flex", None),
+        "<p id=beside>": ("flex", None),
+        "<div id=tracked>": ("grid", None),
+        "<p id=track-beside>": ("grid", None),
+        "<div id=minimum>": (None, None),
+        "<div id=sized>": (None, None),
+        "<a id=long-link>": (None, "inline"),
+        "<a id=nowrap-child>": (None, "inline"),
+        "<a id=link-with-icon>": (None, "inline"),
+        "<a id=contents-link>": (None, "inline"),
+        "<a id=img-link>": (None, "inline"),
+        "<span id=inline-block-wrap>": (None, "inline"),
+        "<a id=nested-atomic>": (None, "inline"),
+        "<text id=edge-label>": (None, "svg-child"),
+        "<svg id=wide-svg>": (None, None),
+        "<canvas id=wide-canvas>": (None, None),
     }, misplaced
     offered = str(Finding.read(past["<div id=flexed>"]))
     assert offered.index("min-width: 0") < offered.index('data-width="wide"'), offered

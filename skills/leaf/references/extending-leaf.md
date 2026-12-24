@@ -289,6 +289,11 @@ Call a function here that takes `get` in a `UiAtom` that the component names und
 `reads`, as `lf-tally.ts` does, so that the widget redraws as what it read changes.
 Outside a component, pass `readAtom` from `widget-api.js` instead, which reads once.
 
+The first draw already holds the user's recorded answers, and `onChange` tells only of
+later changes. A widget that compares a change with what stood before takes its first
+reading through a message from a `Mount` on its root, since `init`'s Commands can run
+before the widget's `reads` are bound.
+
 - **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
@@ -308,7 +313,7 @@ Outside a component, pass `readAtom` from `widget-api.js` instead, which reads o
   `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
   lists.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
-  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.d.ts` lists
+  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Leave the URL's query as it is, since it holds the key that opens
   the page.

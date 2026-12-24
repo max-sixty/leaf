@@ -66,15 +66,21 @@ lf-inbox {
     background: var(--lf-field);
   }
 
+  /* The Leaf icon stands in this corner over whichever bar is at the top. */
   .lf-inbox-seat {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--lf-sp-1);
     display: inline-flex;
-    align-items: center;
-    margin-inline-start: calc(-1 * var(--lf-sp-2));
   }
 
   .lf-inbox-seat > lf-leaf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
+  }
+
+  .lf-inbox-shell[data-lf-seated] .lf-inbox-bar {
+    padding-inline-start: calc(2.75rem + var(--lf-sp-3));
   }
 
   .lf-inbox-brand {
@@ -410,8 +416,8 @@ lf-inbox {
   }
 
   /* Narrow viewports (< 56rem, sidecar and phone): collapse Split into Queue → Focus,
-   * hide the layout toggle, and while focused drop the top header bar but for the Leaf
-   * icon, which keeps its place at the start of the decision's own bar. */
+   * hide the layout toggle, and drop the top header bar while focused so phone chrome
+   * stays one compact bar. */
   @container lf-inbox (width < 56rem) {
     .lf-inbox-layout-toggle {
       display: none;
@@ -435,17 +441,7 @@ lf-inbox {
     }
 
     .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar {
-      display: contents;
-    }
-
-    .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar > :not(.lf-inbox-seat) {
       display: none;
-    }
-
-    .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-seat {
-      position: absolute;
-      margin: 0;
-      inset-inline-start: calc(var(--lf-sp-3) - var(--lf-sp-2));
     }
 
     .lf-inbox-provenance {

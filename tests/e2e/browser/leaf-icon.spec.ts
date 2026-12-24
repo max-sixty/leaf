@@ -46,6 +46,7 @@ const WATERING = leafPage(
 <lf-option id="daily">Every day</lf-option></lf-options></lf-group>`,
 );
 
+/** What brings the framed page's own row into view, on each page that frames others. */
 const HOSTS = {
   fleet: async () => {},
   inbox: async (page: Page) => {
@@ -54,40 +55,43 @@ const HOSTS = {
   },
 };
 
-for (const [host, open] of Object.entries(HOSTS))
-  test(`typing in a page framed by ${host} leaves its Leaf icon uncovered`, async ({
-    page,
-    serve,
-  }) => {
-    await serve(WATERING, { lifetime: "persistent" });
-    const served = await serve(
-      leafPage(
-        host,
-        `<lf-${host} id="host"><lf-leaf-icon></lf-leaf-icon></lf-${host}>`,
-        {
-          layout: "workspace",
-          head: `<style>main { --lf-full-height: 1; display: flex; flex-direction: column;
-          block-size: 100dvh; padding: 0; overflow: hidden; }</style>`,
-        },
-      ),
-      // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
-      { packages: ["ui", host], reading: false, lifetime: "persistent" },
-    );
-    await openPage(page, served.url);
-    await open(page);
-    const framed = await contentFrameOf(page.locator("iframe[data-lf-active]"));
-    await waitUntilReady(framed);
-    await framed.locator(".lf-fp-field leaf-text").tap();
-    await page.keyboard.type("Who fills it?");
+test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
+  page,
+  serve,
+}) => {
+  // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+  await serve(WATERING, { lifetime: "persistent" });
+  for (const [host, open] of Object.entries(HOSTS))
+    await test.step(host, async () => {
+      const served = await serve(
+        leafPage(
+          host,
+          `<lf-${host} id="host"><lf-leaf-icon></lf-leaf-icon></lf-${host}>`,
+          {
+            layout: "workspace",
+            head: `<style>main { --lf-full-height: 1; display: flex;
+              flex-direction: column; block-size: 100dvh; padding: 0; }</style>`,
+          },
+        ),
+        { packages: ["ui", host], reading: false, lifetime: "persistent" },
+      );
+      await openPage(page, served.url);
+      await open(page);
+      const framed = await contentFrameOf(page.locator("iframe[data-lf-active]"));
+      await waitUntilReady(framed);
+      await framed.locator(".lf-fp-field leaf-text").tap();
+      await page.keyboard.type("Who fills it?");
 
-    await slideUpForKeyboard(page);
+      await slideUpForKeyboard(page);
 
-    await framed.locator(".lf-fp-leaf").tap();
-    await expect(framed.locator(".lf-floating-panel")).toHaveAttribute(
-      "data-lf-open",
-      "threads",
-    );
-  });
+      await framed.locator(".lf-fp-leaf").tap();
+      await expect(framed.locator(".lf-floating-panel")).toHaveAttribute(
+        "data-lf-open",
+        "threads",
+      );
+      await served.stop();
+    });
+});
 
 test("a seat scrolled out of the window leaves the Leaf icon in the corner", async ({
   page,

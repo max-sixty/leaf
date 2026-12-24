@@ -16,7 +16,6 @@
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
-import { drawn } from "../dom/focus-targets.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 
 const TAG = "lf-leaf-icon";
@@ -67,20 +66,20 @@ export const hasAuthoredLeafIcon = () => authoredCount > 0;
 export function registerLeafIcon(id: string, el: HTMLElement): () => void {
   if (inChrome(el) || el.closest(MESSAGE_BODY)) return () => {};
   authoredCount += 1;
-  const update = (visible: boolean) => {
-    if (visible) shown.set(id, el);
+  const update = (inWindow: boolean) => {
+    if (inWindow && el.checkVisibility({ visibilityProperty: true })) shown.set(id, el);
     else if (shown.get(id) === el) shown.delete(id);
     syncSeat();
   };
-  update(Boolean(drawn(el)));
-  const inWindow = new IntersectionObserver(
-    (entries) => update(Boolean(drawn(el)) && entries.at(-1)!.intersectionRatio > 0),
+  update(true);
+  const observer = new IntersectionObserver(
+    (entries) => update(entries.at(-1)!.intersectionRatio > 0),
     { root: document, threshold: Number.EPSILON },
   );
-  inWindow.observe(el);
+  observer.observe(el);
   return () => {
     authoredCount -= 1;
-    inWindow.disconnect();
+    observer.disconnect();
     update(false);
   };
 }

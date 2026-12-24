@@ -583,13 +583,13 @@ const Inbox = Html.component({
             .attr("autofocus", exhibit ? undefined : "")
             .onMount(ShellFocusMount({ seq: model.shellFocusSeq }))
             .children(
+              hasSeat
+                ? h.div
+                    .class("lf-inbox-seat")
+                    .attr("data-lf-authored", "")
+                    .children(drawSource(h, iconNodes))
+                : null,
               h.header.class("lf-inbox-bar").children(
-                hasSeat
-                  ? h.div
-                      .class("lf-inbox-seat")
-                      .attr("data-lf-authored", "")
-                      .children(drawSource(h, iconNodes))
-                  : null,
                 h.div.class("lf-inbox-brand").children(
                   iconSvg(h, "inbox", "lf-action-icon"),
                   h.span.class("lf-inbox-title").children("Decision Inbox"),

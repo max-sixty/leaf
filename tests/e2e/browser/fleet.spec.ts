@@ -552,11 +552,26 @@ test(
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 402, height: 714 });
     const words = "<p>The plan keeps the old route until the new one is up.</p>";
-    for (const title of ["Cut the film", "Fit the baffles"])
-      await serve(leafPage(title, `<h1>${title}</h1>${words.repeat(80)}`), {
+    // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+    const long = (title: string) =>
+      serve(leafPage(title, `<h1>${title}</h1>${words.repeat(80)}`), {
         lifetime: "persistent",
       });
-    const fleet = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+    const film = await long("Cut the film");
+    const baffles = await long("Fit the baffles");
+    const fleet = await serve(FLEET, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first, second] = sessionPages(new URL(fleet.url).origin, {
+      "Cut the film": {},
+      "Fit the baffles": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl },
+      { ...second, url: baffles.baseUrl },
+    ]);
     await openPage(page, fleet.url);
 
     const next = page.getByRole("button", { name: "Next page" });

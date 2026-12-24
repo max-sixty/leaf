@@ -244,7 +244,12 @@
         "words": true
       },
       "answer": {
-        "detail": {}
+        "detail": {
+          "properties": {
+            "value": { "type": "array", "items": { "type": "string" } },
+            "words": { "type": "array", "items": { "type": "string" } }
+          }
+        }
       }
     },
     "outputs": {

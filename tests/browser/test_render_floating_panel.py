@@ -2627,8 +2627,9 @@ def risen(before, after, by):
 
 def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
     """Work under way below the view's foot waits behind New message; the reply that
-    follows it takes the press over, which then says New reply. Tab reaches the press,
-    and Enter on it brings the reply's start into sight, with the user on the thread."""
+    follows it takes the press over, which then says New reply. Shift+Tab from the reply
+    box reaches the press, and Enter on it brings the reply's start into sight, with the
+    user on the thread."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which jobs are left?")
     agent_said(serve.page_dir, root, "The mounts, the bracket and the cable run. " * 60)
@@ -2657,8 +2658,9 @@ def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
     expect(press).to_have_text("New message")
     say("The mounts come first. " + "They need the frost to lift. " * 120)
     expect(press).to_have_text("New reply")
+    field(page).click()
     for _ in range(8):
-        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
         if press.evaluate("press => press.matches(':focus')"):
             break
     expect(press).to_be_focused()

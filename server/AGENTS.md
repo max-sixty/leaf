@@ -9,12 +9,12 @@ staged migration from `src/leaf/`.
   stdout/stderr separation, refusals, and `effect/cli` refusal presentation.
 - `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
   checks, machine `StateHome`, and `@<since>` record readers.
-- `records/`: pure event-log parsing, JSONL formatting, and `FileSystem.File`-backed
-  incremental tail reading.
+- `records/`: pure event-log and observation-log parsing, JSONL formatting, and
+  `FileSystem.File`-backed incremental tail reading.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
   harness readers.
-- `commands/`: CLI subcommands (`leaf page events`, `leaf page list`), wired in
-  `server/main.ts`.
+- `commands/`: CLI subcommands (`leaf page events`, `leaf page observations`,
+  `leaf page list`), wired in `server/main.ts`.
 
 ## Conventions
 

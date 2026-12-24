@@ -1,4 +1,4 @@
-/* What tests/browser/test_render_initial_delivery.py reads inside the page. */
+/* What tests/e2e/browser/render-initial-delivery.spec.ts reads inside the page. */
 import { readApplication } from "/runtime/check-api.js";
 
 /** What the page's typed state holds as chosen in the authored options `id`, or null

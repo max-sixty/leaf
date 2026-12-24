@@ -157,7 +157,7 @@ export async function syntaxNow(lang        ) {
 // (`comment-marks.js`, `select-mode.js`), and above background-only washes
 // (`lf-mark-lit`, `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
 export function tokenHighlight(
-  style                    ,
+  style                                ,
   prefix = "lf-token-",
 )                   {
   const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];

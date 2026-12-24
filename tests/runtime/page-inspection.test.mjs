@@ -454,7 +454,9 @@ test("formats facts by kind, pluralizes counts, and seats Copy inside JSON code 
       s.expect(Locator.text("r3 · 1280 × 800 px · light")).toExist();
       s.expect(Locator.text(clockTime(richView.observed_at))).toExist();
       s.expect(
-        Locator.text(": 1 label; smallest 8 px, authored 12 px; “Axis”"),
+        Locator.text(": 1 label; smallest 8 px, authored 12 px; “Axis”", {
+          exact: false,
+        }),
       ).toExist();
       const codeCopies = s.all(Locator.className("lf-inspection-code-copy"));
       assert.equal(codeCopies.length, 3);

@@ -2013,7 +2013,10 @@ const drawReset = (
         "lf-action-icon",
       ),
     });
-    return tooltip(h, button                             , { key: node.key, name });
+    return tooltip(h, button                                             , {
+      key: node.key,
+      name,
+    });
   }
   if (says === null) return drawSource(h, node, { attrs });
   return drawSource(h, node, {

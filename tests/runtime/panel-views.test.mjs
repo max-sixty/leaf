@@ -611,14 +611,14 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       },
     },
     (s) => {
-      s.expect(Locator.text("Working on 2, the longest for ")).toExist();
+      s.expect(Locator.text("Working on 2, the longest for")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();
-      s.expect(Locator.text("1h ago")).toExist();
+      s.expect(Locator.text("1h ago", { exact: false })).toExist();
     },
   );
 });

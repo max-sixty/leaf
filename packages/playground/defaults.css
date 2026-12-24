@@ -138,8 +138,9 @@ lf-playground[controls="rail"] {
   }
   & > form ~ form {
     --lf-ground: inherit;
-    --lf-playground-pad: 0px;
-    padding-block-start: 0;
+    /* Room for a focus ring at its edge. */
+    --lf-playground-pad: 2px;
+    padding-block-start: 2px;
     border-block-end: 1px solid var(--lf-rule);
   }
 }
@@ -187,6 +188,9 @@ lf-playground[controls="rail"] {
   }
   :where(fieldset:has(> button)) {
     align-items: center;
+  }
+  :where(input[type="checkbox"]) {
+    margin-inline-start: 0;
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -322,8 +326,8 @@ lf-playground[controls="rail"] {
       inset: 0 auto auto 0;
     }
     /* Beside the one row of buttons rather than over it. */
-    & > fieldset:has(> button) > legend {
-      inset-block-start: 7px;
+    & > fieldset:not(:has(> label > input[type="radio"])):has(> button) > legend {
+      inset-block-start: var(--lf-sp-2);
     }
   }
 }

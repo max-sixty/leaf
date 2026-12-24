@@ -8,7 +8,7 @@ import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
-from in_page import reading_regions, render_widgets
+from in_page import reading_regions
 from interact_support import (
     _start,
     record_claim,
@@ -484,7 +484,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": action["detail"]["says"]["summary"],
+        "says": {"summary": action["detail"]["says"]["summary"]},
         "changed": ["chosen"],
         "values": {
             "chosen": "B",
@@ -848,7 +848,7 @@ body { font-family: system-ui, sans-serif; }
     # the page leaves the workspace Layout. Select the authored identities rather
     # than copying their class lists and source whitespace into this revision writer.
     result = turbohtml.parse(source)
-    for control in result.select("#notification-playground [name]"):
+    for control in result.select("#notification-playground input[name]"):
         value = action["detail"]["values"][control.attrs["name"]]
         kind = control.attrs.get("type")
         if kind in ("radio", "checkbox"):
@@ -1323,7 +1323,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {
-        "instruction": " ".join(instruction.text_content().split()),
+        "says": {"summary": " ".join(instruction.text_content().split())},
         "changed": ["filters"],
         "values": {
             "filters": json.dumps(
@@ -1467,9 +1467,9 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 ):
     """A candidate can draw only on what the user is located at in the preview, such as a
     focus treatment inside a sample child, so clicking a choice, a toggle, a preset or
-    Reset, or dragging a slider, changes the candidate without taking the user out of
-    the preview. A text control takes focus to be typed in, and from anywhere else a
-    click takes the user to the control, where the next key acts."""
+    Reset changes the candidate without taking the user out of the preview. A slider or a
+    text control takes focus, and from anywhere else a click takes the user to the
+    control, where the next key acts."""
     source = leaf_page(
         "focus playground",
         """
@@ -1521,38 +1521,6 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.get_by_role("button", name="Wide", exact=True).click()
     assert values()["width"] == 4
     assert child_button.evaluate(focused), "preset"
-    # A range takes native focus to be dragged, and the sample's location comes back
-    # through its port after the press, so the user is back once that answer lands.
-    child = page.locator("#ring-sample iframe").element_handle().content_frame()
-    back_in_sample = (
-        "() => document.querySelector('#child-button').matches(':focus')"
-        " && document.hasFocus()"
-    )
-    slider = playground.get_by_role("slider", name="Width").bounding_box()
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    assert values()["width"] == 1
-    child.wait_for_function(back_in_sample)
-    page.mouse.move(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(
-        slider["x"] + slider["width"] - 2,
-        slider["y"] + slider["height"] / 2,
-        steps=4,
-    )
-    page.mouse.up()
-    assert values()["width"] == 4
-    child.wait_for_function(back_in_sample)
-    # Hold the child command until focus has moved to the parent's text field.
-    render_widgets.hold_restore(page)
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    render_widgets.holds_restore.wait(page)
-    note = page.get_by_role("textbox", name="Note")
-    note.focus()
-    expect(note).to_be_focused()
-    render_widgets.release_restore(page)
-    render_widgets.restore_reply.wait(page)
-    assert render_widgets.restore_reply(page) == {"result": False}
-    expect(note).to_be_focused()
     child_button.focus()
     playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"

@@ -759,7 +759,7 @@ function check(host: HTMLElement) {
     }
   }
   const nameless = ownIn<Control>(host, "input, select, textarea").filter(
-    (control) => control.form && !control.name && kept(control),
+    (control) => control.form && !control.name && kept(control) && drawnFrom(control),
   );
   if (nameless.length)
     console.warn(

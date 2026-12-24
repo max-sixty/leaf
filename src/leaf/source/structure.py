@@ -63,8 +63,6 @@ ASCII_WHITESPACE = frozenset("\t\n\f\r ")
 # The attributes HTML lets any element carry (the HTML standard's "Global attributes"):
 # its own list, DOM's `class`, `id` and `slot`, ARIA's `role` and `aria-*`, custom data
 # attributes, and the event handler content attributes, each `on` and an event's name.
-# One pattern, which the static check compiles (`markup_checks/instances.py`) and the
-# render check compiles in the browser (`undeclaredAttrs`), each with its own exceptions.
 GLOBAL_ATTRIBUTES = "|".join(
     (
         "accesskey",

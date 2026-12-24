@@ -43,8 +43,7 @@ read them all and act on them as the user, so ask first.
 done in it and doesn't follow the page.
 
 Then end your turn. Your harness watches every page this session holds and delivers
-input mid-turn or by waking an idle session, so don't run `leaf wait`, except when
-serving or claiming the page noted `hooks-silent`, which says how. Once the user is
+input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
 done with the page, run `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
 ## Harness steps

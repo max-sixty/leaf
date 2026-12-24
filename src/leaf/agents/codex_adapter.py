@@ -38,7 +38,7 @@ from leaf.agents.codex import record_taken, waiting_delivery
 from leaf.agents.delivery import confirm_entered, delivery_pointer_xml
 from leaf.agents.presence import session_turn_running
 from leaf.base.codex_transcript import sync_transcript_turn
-from leaf.base.detached import starting_detached
+from leaf.base.detached import start_detached
 from leaf.base.harness import harness_argument
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, adapter_leaf, wait_is_live
@@ -264,7 +264,7 @@ def start_adapter(
     and its queue command answers, or leave it to finish by itself at `deadline`. The
     caller holds the task's start lock, `lock`, which the adapter holds too until
     then."""
-    with starting_detached(
+    start_detached(
         ["codex", "run", "--codex-path", codex_path]
         + ["--harness", harness_argument(harness)],
         harness=harness,
@@ -272,5 +272,4 @@ def start_adapter(
         log=adapter_log_path(harness.session),
         lock=lock,
         deadline=deadline,
-    ):
-        pass
+    )

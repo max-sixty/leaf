@@ -74,8 +74,7 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
 whether anyone would take input (`here`, `away` between turns, or `gone` when no session
 holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), have a session read what Leaf can't bring it
-(`relay`), prompt an idle session (`nudge`), or ask a session to
+the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
 claim the page (`reclaim`). The module's header defines each. Another page learns this
 page's activity only from the listing that this page's own server publishes
 (`page_listing_publisher.py`).
@@ -168,10 +167,9 @@ environment of another harness, as when one was started from inside the other.
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
 module paused after a failure, or Claude Code never loaded it, nothing hands input over.
-Then no watch runs, and taking a page tells the agent to run `leaf wait`
-(`Harness.hooks_silent`). Where Claude Code never loaded the module, the page tells the
-user that comments don't reach the agent (`activity.py`, `relay`); a pause shows only in
-the terminal, in the band above the prompt.
+Then no watch runs, and the page's server wakes the idle session for input ("Nudging a
+session with no watcher") with a message that names `leaf wait`, which hands it over. A
+pause shows in the terminal, in the band above the prompt.
 
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was
@@ -267,8 +265,8 @@ is first served (`../../skills/leaf/references/serving-pages.md`, "Page lifetime
 the record, so a session that takes the page after its server retired can revive it.
 Only a stop makes the record say to stay down. One server replacing another leaves it
 saying to serve the page throughout, so a replacement cut short at any point leaves what
-a server's death does. The record names the server that should run, and a server that
-finds another named there exits.
+a server's death does. The record names the server that has the page, and a server that
+finds itself no longer named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -368,10 +366,12 @@ have ended or whose owner died without a SessionEnd (`service.retire_dead_sessio
 
 `leaf server start` first sets up what carries input to the session, such as Codex's
 adapter, then starts the server, and publishes the claim last. So a start that is
-refused or cancelled takes the page from nobody, and `service.json` says what it said
-before. A start that replaces a running server stops the old one before it binds, so a
-refusal there leaves the page unserved until its holder's watcher revives it. A
-persistent serve, or one from a bare shell, claims nothing and sets up no delivery.
+refused or cancelled takes the page from nobody. The new server loads its Leaf, judges
+the page and opens any new port before it ends the one it replaces, so a refusal of
+those leaves the page with the server it has, and the page is down only while one stops and
+the other takes over. A start cancelled or left at a deadline can still bring its server
+up at the address it was given; a `session` one then retires unless a session holds the
+page. A persistent serve, or one from a bare shell, claims nothing and sets up no delivery.
 Every claim publication has an id of its own (`acquisition`), and a rollback compares
 those ids rather than times or lifecycle fields.
 
@@ -390,15 +390,14 @@ Then locks are taken in this order, and nothing is taken under the last:
    first left. The process it starts holds the lock too, until it is serving or has
    exited, so a start whose starter was killed or left at its deadline is still the
    only change under way;
-2. the page lock (`leases.page_locked`), for service changes, for `page init`, and for a
-   command that checks the page and then appends to its log, which holds the lock across
-   both. A start holds it from before its socket is bound until it is accepted or
-   refused, so that no other start or stop takes up a server that may yet be withdrawn;
+2. the page lock (`leases.page_locked`), for `page init` and for a command that checks
+   the page and then appends to its log, which holds the lock across both;
 3. the log's lock, which a `transaction.PageTransaction` holds;
-4. the session lock. A start publishes the service and then the claim under it, and does
-   no other work with a harness or a network there;
+4. the session lock, for a claim's publication, which does no other work with a harness
+   or a network there;
 5. the claims lock (`claims.claims_lock`).
 
-A page's own server never waits for the serving lock to commit or to exit, since a
-restart holding it waits for that server to exit. A hook that needs the serving lock
+A page's own server never waits for the serving lock to exit, since a change holding it
+waits for that server. One that finds nobody holding its page retires only where it gets
+the lock at once. A hook that needs the serving lock
 waits no longer than its own deadline allows.

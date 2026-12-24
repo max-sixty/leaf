@@ -371,7 +371,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
     sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     handover_pass_model.HandoverPass(claimed).look()
-    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",))
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "timed-out",
         ["reading-overran"],
@@ -418,7 +418,7 @@ def test_unread_render_pass_records_the_reason_even_without_a_page_reading(claim
         )
 
     handover_pass_model.read_and_tell(claimed, check)
-    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",))
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "unread",
         ["no-browser"],

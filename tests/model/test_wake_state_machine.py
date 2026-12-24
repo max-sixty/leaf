@@ -15,6 +15,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     clock_moves_on,
+    fixture_service,
     harness_says,
     page_publisher,
     record_claim,
@@ -27,10 +28,10 @@ from leaf.agents import wake as wake_model
 from leaf.base import detached as detached_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base.detached import StartRefused
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S
+from leaf.base.refusals import Refused
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -554,96 +555,47 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     assert publisher.transition is None or publisher.transition > now[0]
 
 
-def test_page_revival_state_machine_and_multipass_watch(
+def test_a_watch_revives_a_dead_server_once_until_it_is_seen_up(
     tmp_path, initialized_page, monkeypatch
 ):
-    """A page whose revival fails or dies again enters `lost` and does not
-    re-trigger revival on subsequent ticks (both in `step_revival` and in a
-    multi-page `Watch`), while an `unserved` page may take its first revival
-    once a service file appears and an external start recovers `lost` to `healthy`."""
-    state = session_model.PageRevival()
-
-    # Unserved page reads as lost, then takes its first revival once service appears.
-    state, revive = session_model.step_revival(
-        state,
-        watching=True,
-        service_exists=False,
-        service_enabled=False,
-        now=5.0,
-        server_running=lambda: False,
-    )
-    assert state.phase == "unserved" and state.is_lost and not revive
-
-    state, revive = session_model.step_revival(
-        state,
-        watching=True,
-        service_exists=True,
-        service_enabled=True,
-        now=10.0,
-        server_running=lambda: False,
-    )
-    assert revive is True
-    assert state.check_at == 10.0 + session_model.REVIVAL_CHECK_S
-
-    # Revival fails -> `lost`.
-    state = session_model.revival_outcome(state, None)
-    assert state.phase == "lost" and state.is_lost
-
-    # Later tick past `check_at` with server still down must NOT respawn.
-    state, revive = session_model.step_revival(
-        state,
-        watching=True,
-        service_exists=True,
-        service_enabled=True,
-        now=20.0,
-        server_running=lambda: False,
-    )
-    assert revive is False and state.phase == "lost"
-
-    # External `leaf server start` brings server back -> `healthy`.
-    state, revive = session_model.step_revival(
-        state,
-        watching=True,
-        service_exists=True,
-        service_enabled=True,
-        now=30.0,
-        server_running=lambda: True,
-    )
-    assert revive is False and state.phase == "healthy" and not state.is_lost
-
-    # Multi-page Watch integration: page A stays healthy while page B's revival
-    # is refused; subsequent passes past `REVIVAL_CHECK_S` must not call
-    # `start_server` on page B again.
-    page_a = initialized_page(tmp_path / "a", ())
-    page_b = initialized_page(tmp_path / "b", ())
-    for p in (page_a, page_b):
-        serving(p, 1)
+    """A page whose revival was refused reads as lost and is not started again on later
+    passes, until something else brings its server up; the watch's other pages go on.
+    A page never served reads as lost, then takes its revival once it has a service."""
+    page_a = initialized_page(tmp_path / "a", ()).resolve()
+    page_b = initialized_page(tmp_path / "b", ()).resolve()
+    fixture_service(page_a, 1)
+    up = {page_a}
     starts = []
 
-    def fake_running(p):
-        return p.resolve() == page_a.resolve()
+    def refused(page_dir, _harness):
+        starts.append(page_dir)
+        raise Refused("port busy")
 
-    def fake_start(p, **_kw):
-        starts.append(p.resolve())
-        raise StartRefused("port busy")
-
-    monkeypatch.setattr(session_model, "running_server", fake_running)
-    monkeypatch.setattr(hosting_model, "start_server", fake_start)
+    monkeypatch.setattr(
+        session_model, "running_server", lambda page: {} if page in up else None
+    )
+    monkeypatch.setattr(hosting_model, "revive", refused)
     clock = [100.0]
     monkeypatch.setattr(session_model.time, "monotonic", lambda: clock[0])
-
     watch = session_model.Watch(None, pages=(page_a, page_b))
+
+    def lost():
+        clock[0] += session_model.REVIVAL_CHECK_S + 1.0
+        return {tick.page_dir for tick in watch.tick() if tick.lost}
+
     try:
         assert watch.acquire()
-        list(watch.tick())
-        assert starts == [page_b.resolve()]
-        # Advance past REVIVAL_CHECK_S: page B is `lost`, must NOT retry `start_server`.
-        clock[0] += session_model.REVIVAL_CHECK_S + 1.0
-        ticks = list(watch.tick())
-        assert starts == [page_b.resolve()]
-        by_page = {t.page_dir.resolve(): t for t in ticks}
-        assert not by_page[page_a.resolve()].lost
-        assert by_page[page_b.resolve()].lost
+        assert lost() == {page_b}
+        assert starts == []
+        fixture_service(page_b, 1)
+        for _ in range(2):
+            assert lost() == {page_b}
+            assert starts == [page_b]
+        up.add(page_b)
+        assert lost() == set()
+        up.remove(page_b)
+        assert lost() == {page_b}
+        assert starts == [page_b, page_b]
     finally:
         watch.release()
 
@@ -1040,7 +992,6 @@ def _fold_case():
         "listening": True,
         "unanswered_wake": None,
         "turn_takes_input": True,
-        "input_reaches": True,
         "input_wakes": False,
     }
 

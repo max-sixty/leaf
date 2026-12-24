@@ -157,13 +157,11 @@ function statusWords({
   presence,
   blocked,
   nudge,
-  relay,
   saved,
   working,
   waits,
   work,
 }
-
 
 
 
@@ -223,12 +221,6 @@ function statusWords({
         saved,
       ],
     ];
-  // Nothing hands the session what the user sends here, so waiting won't help.
-  if (relay) {
-    const ask = `${saved} In the terminal, ask ${relay} to read them.`;
-    const missed = `Comments aren't reaching ${relay}`;
-    return [missed, `${missed}. ${ask}`, ask, true];
-  }
   // Away is only worth a nudge once an update's task is stranded, which makes the
   // page's next move the user's (`activity.py`): the session's next turn picks up
   // whatever it finds, and Leaf messages a harness it can reach once it has seen the
@@ -354,7 +346,6 @@ export function pageStatus(
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
-    relay: activity.intervention === "relay" ? agent : "",
     saved,
     working: facts.working,
     waits: facts.waits,

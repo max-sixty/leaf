@@ -212,11 +212,6 @@ class RevisionArtifact:
         )
 
     @cached_property
-    def page_declarations(self) -> dict:
-        captured = self.resources.get(PAGE_DECLARATIONS)
-        return json.loads(captured.data) if captured else {}
-
-    @cached_property
     def widget_aliases(self) -> dict[str, str]:
         """The modules HTTP, publication and export serve for this vocabulary."""
         return {

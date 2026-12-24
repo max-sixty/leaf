@@ -21,8 +21,7 @@ non-deferred own task) is owed, and `idle` when none is (including pages with on
 own tasks). A start that no longer stands shows on its own item and says nothing of the
 page. Its `intervention` says explicitly when the page asks an operational action of
 the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
-dialog in the agent's own window, `relay` when updates wait that Leaf can't bring the
-session, `nudge` when away with a stranded update, `reclaim`
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
 no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
@@ -765,17 +764,11 @@ def canonical_activity(
     # background, as a coordinator does while its workers run.
     background = turn.step == WORKING and turn.step_since == turn.ended
     # Explicit operational intervention asked of the user, kept separate from On Me and
-    # never hidden behind a stall reason: a terminal dialog holds the turn, updates Leaf
-    # can't bring the session need the user to have the agent read them, a stranded
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (
         "terminal"
         if working and turn.step == TERMINAL
-        else "relay"
-        if not working
-        and presence == "away"
-        and answers
-        and not present["input_reaches"]
         else "nudge"
         if not working and presence == "away" and stranded
         else "reclaim"

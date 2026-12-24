@@ -261,11 +261,7 @@ def _page_findings(
     column = [(layout, page) for layout, page in pages if layout == "column"]
     for _, url, artifact in served_examples(package, column):
         outputs, threw = _readings(browser, url, tags)
-        findings += output_findings(
-            outputs,
-            artifact.registry,
-            artifact.page_declarations,
-        )
+        findings += output_findings(outputs, artifact.registry)
         findings += [
             _finding(
                 "press-threw",

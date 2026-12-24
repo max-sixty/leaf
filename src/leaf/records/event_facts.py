@@ -17,8 +17,8 @@ delivery's own.
   Done and an undo, which have none in their own `detail`. An undo carries its
   action's. An action that sets its widget's words (`action_words.rewrite`) carries
   at most that widget's name, since the new words are in its `detail`, and in `words`
-  the paragraphs the user changed. A section-anchored thread's heading and bounded
-  excerpt live on the thread itself
+  the paragraphs the user changed since the agent last received the log. A
+  section-anchored thread's heading and bounded excerpt live on the thread itself
   (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read

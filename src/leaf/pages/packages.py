@@ -12,8 +12,6 @@ from pathlib import Path
 from leaf.base.files import replace_files
 from leaf.base.findings import Finding, Rejected
 from leaf.base.locations import (
-    location_is_within,
-    path_location,
     path_lock,
     paths_same,
 )
@@ -27,20 +25,16 @@ from leaf.base.schema import (
     INSTRUCTIONS_DIR,
     PACKAGE_DIRS,
     PACKAGE_FILES,
-    PAGE_OWNED_DIRS,
-    PAGE_OWNED_FILES,
     SCRIPTS_DIR,
     WIDGET_NAME,
     WIDGET_NAME_RULE,
 )
 from leaf.base.state import fsync_parents, json_bytes, launcher
-from leaf.log.event_log import initialized
 from leaf.source.layer import (
     LayerComposition,
     compose_layer,
     named_package,
     package_layer,
-    refuse_overlap,
     selectable_packages,
 )
 from leaf.source.package import Package, read_package
@@ -68,46 +62,6 @@ def package_write_lock(*packages: Path):
             for name in (*PACKAGE_FILES, *PACKAGE_DIRS, SCRIPTS_DIR)
         )
     )
-
-
-def create_package_files(package: Path, files: list[tuple[Path, bytes]]) -> list:
-    """Create new members with no-clobber semantics, returning rollback identities."""
-    created = []
-    try:
-        for path, contents in files:
-            try:
-                descriptor = os.open(
-                    path,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-                    0o666,
-                )
-            except FileExistsError:
-                raise Refused(
-                    f"package member {path.relative_to(package)} was created "
-                    "while package init was running; nothing was replaced"
-                ) from None
-            with os.fdopen(descriptor, "wb") as stream:
-                identity = os.fstat(stream.fileno())
-                stream.write(contents)
-                stream.flush()
-                os.fsync(stream.fileno())
-            created.append((path, identity.st_dev, identity.st_ino))
-        fsync_parents(path for path, _contents in files)
-        return created
-    except BaseException:
-        rollback_package_files(created)
-        raise
-
-
-def rollback_package_files(created: list) -> None:
-    """Remove only members that are still the exact files this transaction created."""
-    for path, device, inode in reversed(created):
-        try:
-            current = path.stat(follow_symlinks=False)
-            if (current.st_dev, current.st_ino) == (device, inode):
-                path.unlink()
-        except FileNotFoundError:
-            pass
 
 
 # The starter `package init --widget` writes is one working widget, a yes-or-no choice,
@@ -195,35 +149,6 @@ def starter_widget_styles(tag: str) -> bytes:
 """.encode()
 
 
-def initialized_page_owning(path: Path):
-    """The initialized page that owns path, if there is one."""
-    resolved = path.resolve()
-    at = path_location(resolved)
-    for root in (resolved, *resolved.parents):
-        # Disposable runtime state cannot identify the page whose owned paths this
-        # gate protects.
-        if not initialized(root):
-            continue
-        if (
-            at == path_location(root)
-            or any(at == path_location(root / name) for name in PAGE_OWNED_FILES)
-            or any(
-                location_is_within(at, path_location(root / name))
-                for name in PAGE_OWNED_DIRS
-            )
-        ):
-            return root
-    return None
-
-
-def package_page_overlap(paths: list):
-    for path in paths:
-        resolved = path.resolve()
-        if page := initialized_page_owning(resolved):
-            return resolved, page
-    return None
-
-
 # PEP 723's reference reading of an inline metadata block.
 INLINE_METADATA = re.compile(
     r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$"
@@ -263,19 +188,9 @@ def check_package_scripts(package: Path) -> None:
 
 
 def check_package(package: Package) -> LayerComposition:
-    """Validate one package through the same composition gate as a page, and refuse one
-    that stands in a page."""
+    """Validate one package through the same composition gate as a page."""
     check_package_scripts(package.root)
-    if overlap := package_page_overlap(package.paths):
-        target, page = overlap
-        raise Refused(
-            f"package path {target} is owned by initialized page {page}; "
-            "packages must stay separate from page-owned paths, "
-            "then run `page init` again"
-        )
-    layer = package_layer(package)
-    refuse_overlap(layer)
-    return compose_layer(layer)
+    return compose_layer(package_layer(package))
 
 
 def existing_package(path: Path) -> Package:
@@ -345,7 +260,7 @@ def init_starter_widgets(
     the end of `defaults.css`, and its module, which replaces no file the package
     holds. Every tag and the whole candidate are checked before any file changes.
     The registry is written last, so a write that fails leaves no declaration without
-    its module, and at most the new rules, which no declaration then names."""
+    its module."""
     registry = package_declarations(package)
     styles = [package.files.get("defaults.css", b"").rstrip()]
     modules = {}
@@ -373,16 +288,12 @@ def init_starter_widgets(
     compose_layer(package_layer(candidate))
 
     (root / "widgets").mkdir(parents=True, exist_ok=True)
-    created = create_package_files(
-        root, [(root / path, contents) for path, contents in modules.items()]
+    replace_files(
+        [
+            (root / path, contents, True)
+            for path, contents in {**modules, **replaces}.items()
+        ]
     )
-    try:
-        replace_files(
-            [(root / path, contents, True) for path, contents in replaces.items()]
-        )
-    except BaseException:
-        rollback_package_files(created)
-        raise
 
 
 def cmd_package_init(path: Path, widgets: tuple[str, ...] = ()) -> dict:
@@ -404,13 +315,12 @@ def cmd_package_init(path: Path, widgets: tuple[str, ...] = ()) -> dict:
             "defaults.css": b"",
         }
         root.mkdir(parents=True, exist_ok=True)
-        create_package_files(
-            root,
+        replace_files(
             [
-                (root / name, contents)
+                (root / name, contents, True)
                 for name, contents in files.items()
                 if name not in package.files
-            ],
+            ]
         )
         return {"package": str(root)}
 

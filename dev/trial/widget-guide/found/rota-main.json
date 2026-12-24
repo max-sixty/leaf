@@ -1,0 +1,624 @@
+{
+ "work": [
+  {
+   "step": "phone: drag shift 4 along",
+   "changed": {
+    "shift-4": [
+     "Dev, Tuesday 7:30 to 15:30",
+     "Dev, Tuesday 9:30 to 17:30"
+    ],
+    "sideways": [
+     0,
+     280
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-4",
+      "day": "Tuesday",
+      "from": "9:30",
+      "to": "17:30",
+      "base": {
+       "day": "Tuesday",
+       "from": "7:30",
+       "to": "15:30"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: pull the end of shift 6",
+   "changed": {
+    "shift-6": [
+     "Marta, Wednesday 7:30 to 15:30",
+     "Marta, Wednesday 7:30 to 13:30"
+    ],
+    "sideways": [
+     280,
+     638
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-6",
+      "day": "Wednesday",
+      "from": "7:30",
+      "to": "13:30",
+      "base": {
+       "day": "Wednesday",
+       "from": "7:30",
+       "to": "15:30"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: drag shift 11 back",
+   "changed": {
+    "shift-11": [
+     "Dev, Thursday 11:00 to 17:30",
+     "Dev, Thursday 9:00 to 15:30"
+    ],
+    "sideways": [
+     638,
+     1057
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-11",
+      "day": "Thursday",
+      "from": "9:00",
+      "to": "15:30",
+      "base": {
+       "day": "Thursday",
+       "from": "11:00",
+       "to": "17:30"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: swipe up from off the shifts",
+   "changed": {},
+   "scrolled": 383,
+   "recorded": []
+  },
+  {
+   "step": "phone: swipe up that starts on a shift",
+   "changed": {},
+   "scrolled": 279,
+   "recorded": []
+  },
+  {
+   "step": "phone: slanting swipe that starts on a shift",
+   "changed": {},
+   "scrolled": 221,
+   "recorded": []
+  },
+  {
+   "step": "phone: drag broken off by touchcancel",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "in_hand": [
+    1,
+    "Tom, Thursday 10:00 to 18:00"
+   ]
+  },
+  {
+   "step": "phone: drag broken off by a second finger",
+   "changed": {
+    "shift-9": [
+     "Tom, Thursday 7:30 to 15:30",
+     "Tom, Thursday 10:00 to 18:00"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-9",
+      "day": "Thursday",
+      "from": "10:00",
+      "to": "18:00",
+      "base": {
+       "day": "Thursday",
+       "from": "7:30",
+       "to": "15:30"
+      }
+     }
+    }
+   ],
+   "with_both_down": [
+    1,
+    "Tom, Thursday 10:00 to 18:00"
+   ]
+  },
+  {
+   "step": "phone: answer swap 1",
+   "changed": {
+    "shift-3": [
+     "Sam B, Monday 12:00 to 17:30",
+     "Priya, Monday 12:00 to 17:30"
+    ],
+    "shift-2": [
+     "Priya, Monday 9:00 to 15:00",
+     "Sam B, Monday 9:00 to 15:00"
+    ],
+    "swap-1": [
+     null,
+     "Yes"
+    ]
+   },
+   "scrolled": 473,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "swap",
+     "widget": "rota",
+     "detail": {
+      "swap": "swap-1",
+      "answer": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: answer swap 2",
+   "changed": {
+    "swap-2": [
+     null,
+     "No"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "swap",
+     "widget": "rota",
+     "detail": {
+      "swap": "swap-2",
+      "answer": "no"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: answer swap 3",
+   "changed": {
+    "shift-14": [
+     "Marta, Friday 9:00 to 17:30",
+     "Marta, Friday 9:00 to 22:30"
+    ],
+    "shift-13": [
+     "Dev, Friday 17:00 to 22:30",
+     "Dev, Friday 17:00 to 20:00"
+    ],
+    "swap-3": [
+     null,
+     "Yes"
+    ]
+   },
+   "scrolled": 539,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "swap",
+     "widget": "rota",
+     "detail": {
+      "swap": "swap-3",
+      "answer": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: errors",
+   "errors": []
+  },
+  {
+   "step": "desk: opens as the phone left it",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "same": true,
+   "state": {
+    "shift-1": "Marta, Monday 7:30 to 15:30",
+    "shift-6": "Marta, Wednesday 7:30 to 13:30",
+    "shift-14": "Marta, Friday 9:00 to 22:30",
+    "shift-18": "Marta, Saturday 10:00 to 17:30",
+    "shift-4": "Dev, Tuesday 9:30 to 17:30",
+    "shift-11": "Dev, Thursday 9:00 to 15:30",
+    "shift-12": "Dev, Friday 7:30 to 12:00",
+    "shift-13": "Dev, Friday 17:00 to 20:00",
+    "shift-21": "Dev, Sunday 9:00 to 17:30",
+    "shift-2": "Sam B, Monday 9:00 to 15:00",
+    "shift-7": "Sam B, Wednesday 8:00 to 13:00",
+    "shift-15": "Sam B, Friday 15:00 to 22:30",
+    "shift-17": "Sam K, Saturday 7:30 to 15:30",
+    "shift-20": "Sam K, Sunday 7:30 to 14:00",
+    "shift-16": "Ines, Friday 16:00 to 19:00",
+    "shift-19": "Ines, Saturday 11:00 to 17:00",
+    "shift-5": "Tom, Tuesday 9:00 to 17:30",
+    "shift-8": "Tom, Wednesday 12:30 to 17:30",
+    "shift-9": "Tom, Thursday 10:00 to 18:00",
+    "shift-3": "Priya, Monday 12:00 to 17:30",
+    "shift-10": "Priya, Thursday 10:00 to 15:00",
+    "swap-1": "Yes",
+    "swap-2": "No",
+    "swap-3": "Yes",
+    "swap-4": null,
+    "swap-5": null,
+    "drawn_in_hand": 0,
+    "sideways": 0,
+    "settle": "Settle the week",
+    "version_note": 0
+   }
+  },
+  {
+   "step": "desk: drag with the mouse",
+   "changed": {
+    "shift-5": [
+     "Tom, Tuesday 9:00 to 17:30",
+     "Tom, Tuesday 12:30 to 21:00"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-5",
+      "day": "Tuesday",
+      "from": "12:30",
+      "to": "21:00",
+      "base": {
+       "day": "Tuesday",
+       "from": "9:00",
+       "to": "17:30"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "step": "desk: Escape in the middle of a drag",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "in_hand_before": 1,
+   "in_hand_after": 0
+  },
+  {
+   "step": "desk: a new version in the middle of a drag",
+   "changed": {
+    "shift-5": [
+     "Tom, Tuesday 12:30 to 21:00",
+     "Tom, Tuesday 7:00 to 15:30"
+    ],
+    "version_note": [
+     0,
+     1
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "activation"
+    },
+    {
+     "kind": "action",
+     "verb": "move",
+     "widget": "rota",
+     "detail": {
+      "shift": "shift-5",
+      "day": "Tuesday",
+      "from": "7:00",
+      "to": "15:30",
+      "base": {
+       "day": "Tuesday",
+       "from": "9:00",
+       "to": "17:30"
+      }
+     }
+    }
+   ],
+   "while_held": [
+    1,
+    0
+   ],
+   "held_at": "Tom, Tuesday 10:30 to 19:00",
+   "still_follows": "Tom, Tuesday 7:00 to 15:30"
+  },
+  {
+   "step": "reload and a second browser",
+   "reload_same": true,
+   "second_same": true,
+   "phone_same": true,
+   "state": {
+    "shift-1": "Marta, Monday 7:30 to 15:30",
+    "shift-6": "Marta, Wednesday 7:30 to 13:30",
+    "shift-14": "Marta, Friday 9:00 to 22:30",
+    "shift-18": "Marta, Saturday 10:00 to 17:30",
+    "shift-4": "Dev, Tuesday 9:30 to 17:30",
+    "shift-11": "Dev, Thursday 9:00 to 15:30",
+    "shift-12": "Dev, Friday 7:30 to 12:00",
+    "shift-13": "Dev, Friday 17:00 to 20:00",
+    "shift-21": "Dev, Sunday 9:00 to 17:30",
+    "shift-2": "Sam B, Monday 9:00 to 15:00",
+    "shift-7": "Sam B, Wednesday 8:00 to 13:00",
+    "shift-15": "Sam B, Friday 15:00 to 22:30",
+    "shift-17": "Sam K, Saturday 7:30 to 15:30",
+    "shift-20": "Sam K, Sunday 7:30 to 14:00",
+    "shift-16": "Ines, Friday 16:00 to 19:00",
+    "shift-19": "Ines, Saturday 11:00 to 17:00",
+    "shift-5": "Tom, Tuesday 7:00 to 15:30",
+    "shift-8": "Tom, Wednesday 12:30 to 17:30",
+    "shift-9": "Tom, Thursday 10:00 to 18:00",
+    "shift-3": "Priya, Monday 12:00 to 17:30",
+    "shift-10": "Priya, Thursday 10:00 to 15:00",
+    "swap-1": "Yes",
+    "swap-2": "No",
+    "swap-3": "Yes",
+    "swap-4": null,
+    "swap-5": null,
+    "drawn_in_hand": 0,
+    "settle": "Settle the week",
+    "version_note": 1
+   },
+   "errors": []
+  }
+ ],
+ "settle": [
+  {
+   "step": "settle",
+   "changed": {
+    "settle": [
+     "Settle the week",
+     "Settled"
+    ]
+   },
+   "scrolled": 453,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "settle",
+     "widget": "rota",
+     "detail": {
+      "rota": [
+       {
+        "shift": 1,
+        "day": "Monday",
+        "who": "Marta",
+        "from": "7:30",
+        "to": "15:30",
+        "changed": false
+       },
+       {
+        "shift": 2,
+        "day": "Monday",
+        "who": "Sam B",
+        "from": "9:00",
+        "to": "15:00",
+        "changed": true
+       },
+       {
+        "shift": 3,
+        "day": "Monday",
+        "who": "Priya",
+        "from": "12:00",
+        "to": "17:30",
+        "changed": true
+       },
+       {
+        "shift": 4,
+        "day": "Tuesday",
+        "who": "Dev",
+        "from": "9:30",
+        "to": "17:30",
+        "changed": true
+       },
+       {
+        "shift": 5,
+        "day": "Tuesday",
+        "who": "Tom",
+        "from": "7:00",
+        "to": "15:30",
+        "changed": true
+       },
+       {
+        "shift": 6,
+        "day": "Wednesday",
+        "who": "Marta",
+        "from": "7:30",
+        "to": "13:30",
+        "changed": true
+       },
+       {
+        "shift": 7,
+        "day": "Wednesday",
+        "who": "Sam B",
+        "from": "8:00",
+        "to": "13:00",
+        "changed": false
+       },
+       {
+        "shift": 8,
+        "day": "Wednesday",
+        "who": "Tom",
+        "from": "12:30",
+        "to": "17:30",
+        "changed": false
+       },
+       {
+        "shift": 9,
+        "day": "Thursday",
+        "who": "Tom",
+        "from": "10:00",
+        "to": "18:00",
+        "changed": true
+       },
+       {
+        "shift": 10,
+        "day": "Thursday",
+        "who": "Priya",
+        "from": "10:00",
+        "to": "15:00",
+        "changed": false
+       },
+       {
+        "shift": 11,
+        "day": "Thursday",
+        "who": "Dev",
+        "from": "9:00",
+        "to": "15:30",
+        "changed": true
+       },
+       {
+        "shift": 12,
+        "day": "Friday",
+        "who": "Dev",
+        "from": "7:30",
+        "to": "12:00",
+        "changed": false
+       },
+       {
+        "shift": 13,
+        "day": "Friday",
+        "who": "Dev",
+        "from": "17:00",
+        "to": "20:00",
+        "changed": true
+       },
+       {
+        "shift": 14,
+        "day": "Friday",
+        "who": "Marta",
+        "from": "9:00",
+        "to": "22:30",
+        "changed": true
+       },
+       {
+        "shift": 15,
+        "day": "Friday",
+        "who": "Sam B",
+        "from": "15:00",
+        "to": "22:30",
+        "changed": false
+       },
+       {
+        "shift": 16,
+        "day": "Friday",
+        "who": "Ines",
+        "from": "16:00",
+        "to": "19:00",
+        "changed": false
+       },
+       {
+        "shift": 17,
+        "day": "Saturday",
+        "who": "Sam K",
+        "from": "7:30",
+        "to": "15:30",
+        "changed": false
+       },
+       {
+        "shift": 18,
+        "day": "Saturday",
+        "who": "Marta",
+        "from": "10:00",
+        "to": "17:30",
+        "changed": false
+       },
+       {
+        "shift": 19,
+        "day": "Saturday",
+        "who": "Ines",
+        "from": "11:00",
+        "to": "17:00",
+        "changed": false
+       },
+       {
+        "shift": 20,
+        "day": "Sunday",
+        "who": "Sam K",
+        "from": "7:30",
+        "to": "14:00",
+        "changed": false
+       },
+       {
+        "shift": 21,
+        "day": "Sunday",
+        "who": "Dev",
+        "from": "9:00",
+        "to": "17:30",
+        "changed": false
+       }
+      ],
+      "dropped": [],
+      "swaps": {
+       "swap-1": "yes",
+       "swap-2": "no",
+       "swap-3": "yes",
+       "swap-4": "no",
+       "swap-5": "no"
+      },
+      "problems": [
+       "Marta has a 13.5 h day on Friday.",
+       "Priya is on Monday 12–17:30, but has to be out by 15:00 for her son.",
+       "Nobody who can open up is in at 7:30 on Thursday.",
+       "Monday 8–9: 1 in, needs 2",
+       "Monday 15:30–17: 1 in, needs 2",
+       "Tuesday 8–9:30: 1 in, needs 2",
+       "Tuesday 15:30–17: 1 in, needs 2",
+       "Wednesday 13:30–17: 1 in, needs 2",
+       "Thursday 8–9: nobody in, needs 2",
+       "Thursday 9–10: 1 in, needs 2",
+       "Thursday 15:30–17: 1 in, needs 2",
+       "Friday 8–9: 1 in, needs 2",
+       "Friday 12–15: 1 in, needs 2",
+       "Saturday 8–10: 1 in, needs 2",
+       "Sunday 8–9: 1 in, needs 2",
+       "Sunday 11–14: 2 in, needs 3",
+       "Sunday 14–17: 1 in, needs 2"
+      ],
+      "standing": "[[[\"swap-1\",\"yes\"],[\"swap-2\",\"no\"],[\"swap-3\",\"yes\"],[\"swap-4\",\"no\"],[\"swap-5\",\"no\"]],[[\"shift-11\",\"Thursday\",\"9:00\",\"15:30\",\"Thursday\",\"11:00\",\"17:30\"],[\"shift-4\",\"Tuesday\",\"9:30\",\"17:30\",\"Tuesday\",\"7:30\",\"15:30\"],[\"shift-5\",\"Tuesday\",\"7:00\",\"15:30\",\"Tuesday\",\"9:00\",\"17:30\"],[\"shift-6\",\"Wednesday\",\"7:30\",\"13:30\",\"Wednesday\",\"7:30\",\"15:30\"],[\"shift-9\",\"Thursday\",\"10:00\",\"18:00\",\"Thursday\",\"7:30\",\"15:30\"]]]"
+     }
+    },
+    {
+     "kind": "pickup"
+    }
+   ],
+   "disabled": "false"
+  },
+  {
+   "step": "errors",
+   "errors": []
+  }
+ ]
+}

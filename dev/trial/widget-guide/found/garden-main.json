@@ -1,0 +1,471 @@
+{
+ "work": [
+  {
+   "step": "phone: answer lettuce",
+   "changed": {
+    "packet-lettuce": [
+     null,
+     "Sow"
+    ],
+    "tray-lettuce": [
+     null,
+     "waiting"
+    ]
+   },
+   "scrolled": 955,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "sow",
+     "widget": "garden",
+     "detail": {
+      "packet": "lettuce",
+      "sowing": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: answer carrot",
+   "changed": {
+    "packet-carrot": [
+     null,
+     "Sow"
+    ],
+    "tray-carrot": [
+     null,
+     "waiting"
+    ]
+   },
+   "scrolled": -686,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "sow",
+     "widget": "garden",
+     "detail": {
+      "packet": "carrot",
+      "sowing": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: answer chard",
+   "changed": {
+    "packet-chard": [
+     null,
+     "Sow"
+    ],
+    "tray-chard": [
+     null,
+     "waiting"
+    ]
+   },
+   "scrolled": 815,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "sow",
+     "widget": "garden",
+     "detail": {
+      "packet": "chard",
+      "sowing": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "step": "phone: drag lettuce to the shed bed",
+   "changed": {
+    "tray-lettuce": [
+     "waiting",
+     null
+    ],
+    "patch-lettuce-1": [
+     null,
+     "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 20 cm from the west board, against the north board"
+    ]
+   },
+   "scrolled": 985,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "lettuce-1",
+      "packet": "lettuce",
+      "bed": "shed",
+      "x": 20,
+      "y": 0,
+      "plants": 5,
+      "rows": 1,
+      "turned": true
+     }
+    }
+   ],
+   "from_to": [
+    [
+     301.609375,
+     574.515625
+    ],
+    [
+     311.640625,
+     333.0328125
+    ]
+   ]
+  },
+  {
+   "step": "phone: drag carrot to the long bed",
+   "changed": {
+    "tray-carrot": [
+     "waiting",
+     null
+    ],
+    "patch-carrot-1": [
+     null,
+     "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 1 m from the west board, against the north board"
+    ]
+   },
+   "scrolled": -77,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "carrot-1",
+      "packet": "carrot",
+      "bed": "long",
+      "x": 100,
+      "y": 0,
+      "plants": 20,
+      "rows": 1,
+      "turned": false
+     }
+    }
+   ],
+   "from_to": [
+    [
+     200.328125,
+     651.515625
+    ],
+    [
+     195.0,
+     202.6796875
+    ]
+   ]
+  },
+  {
+   "step": "phone: drag chard to the square bed",
+   "changed": {
+    "tray-chard": [
+     "waiting",
+     null
+    ],
+    "patch-chard-1": [
+     null,
+     "Chard, 3 plants, 90 cm × 30 cm, in the square bed, 15 cm from the west board, against the north board"
+    ]
+   },
+   "scrolled": 77,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "chard-1",
+      "packet": "chard",
+      "bed": "square",
+      "x": 15,
+      "y": 0,
+      "plants": 3,
+      "rows": 1,
+      "turned": false
+     }
+    }
+   ],
+   "from_to": [
+    [
+     209.4296875,
+     574.515625
+    ],
+    [
+     88.1953125,
+     290.3109375
+    ]
+   ]
+  },
+  {
+   "step": "phone: swipe up from off the plants",
+   "changed": {},
+   "scrolled": 371,
+   "recorded": []
+  },
+  {
+   "step": "phone: swipe up that starts on a plant",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": []
+  },
+  {
+   "step": "phone: drag broken off by touchcancel",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "in_hand": 2
+  },
+  {
+   "step": "phone: drag broken off by a second finger",
+   "changed": {
+    "patch-lettuce-1": [
+     "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 20 cm from the west board, against the north board",
+     "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 35 cm from the west board, 50 cm from the north board"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "lettuce-1",
+      "packet": "lettuce",
+      "bed": "shed",
+      "x": 35,
+      "y": 50,
+      "plants": 5,
+      "rows": 1,
+      "turned": true
+     }
+    }
+   ],
+   "with_both_down": {
+    "patch-lettuce-1": "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 20 cm from the west board, against the north board",
+    "packet-lettuce": "Sow",
+    "drawn_in_hand": 2
+   }
+  },
+  {
+   "step": "phone: errors",
+   "errors": []
+  },
+  {
+   "step": "desk: opens as the phone left it",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "same": true,
+   "state": {
+    "patch-carrot-1": "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 1 m from the west board, against the north board",
+    "patch-chard-1": "Chard, 3 plants, 90 cm × 30 cm, in the square bed, 15 cm from the west board, against the north board",
+    "patch-lettuce-1": "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 35 cm from the west board, 50 cm from the north board",
+    "packet-broad-bean": null,
+    "packet-pea": null,
+    "packet-runner-bean": null,
+    "packet-carrot": "Sow",
+    "packet-parsnip": null,
+    "packet-beetroot": null,
+    "packet-onion": null,
+    "packet-leek": null,
+    "packet-lettuce": "Sow",
+    "packet-chard": "Sow",
+    "packet-courgette": null,
+    "packet-tomato": null,
+    "packet-kale": null,
+    "packet-fennel": null,
+    "drawn_in_hand": 0,
+    "trouble": null,
+    "settle": "The plan is settled",
+    "version_note": 0
+   }
+  },
+  {
+   "step": "desk: drag with the mouse",
+   "changed": {
+    "patch-carrot-1": [
+     "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 1 m from the west board, against the north board",
+     "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 1.35 m from the west board, 10 cm from the north board"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "carrot-1",
+      "packet": "carrot",
+      "bed": "long",
+      "x": 135,
+      "y": 10,
+      "plants": 20,
+      "rows": 1,
+      "turned": false
+     }
+    }
+   ]
+  },
+  {
+   "step": "desk: Escape in the middle of a drag",
+   "changed": {},
+   "scrolled": 0,
+   "recorded": [],
+   "in_hand_before": 2,
+   "in_hand_after": 0
+  },
+  {
+   "step": "desk: a new version in the middle of a drag",
+   "changed": {
+    "patch-carrot-1": [
+     "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 1.35 m from the west board, 10 cm from the north board",
+     "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 2 m from the west board, 35 cm from the north board"
+    ],
+    "version_note": [
+     0,
+     1
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "activation"
+    },
+    {
+     "kind": "action",
+     "verb": "place",
+     "widget": "garden",
+     "detail": {
+      "patch": "carrot-1",
+      "packet": "carrot",
+      "bed": "long",
+      "x": 200,
+      "y": 35,
+      "plants": 20,
+      "rows": 1,
+      "turned": false
+     }
+    }
+   ],
+   "while_held": [
+    2,
+    0
+   ],
+   "still_follows": 2
+  },
+  {
+   "step": "reload and a second browser",
+   "reload_same": true,
+   "second_same": true,
+   "phone_same": true,
+   "state": {
+    "patch-carrot-1": "Carrot, 20 plants, 1 m × 20 cm, in the long bed, 2 m from the west board, 35 cm from the north board",
+    "patch-chard-1": "Chard, 3 plants, 90 cm × 30 cm, in the square bed, 15 cm from the west board, against the north board",
+    "patch-lettuce-1": "Lettuce, 5 plants, 20 cm × 1 m, in the shed bed, 35 cm from the west board, 50 cm from the north board",
+    "packet-broad-bean": null,
+    "packet-pea": null,
+    "packet-runner-bean": null,
+    "packet-carrot": "Sow",
+    "packet-parsnip": null,
+    "packet-beetroot": null,
+    "packet-onion": null,
+    "packet-leek": null,
+    "packet-lettuce": "Sow",
+    "packet-chard": "Sow",
+    "packet-courgette": null,
+    "packet-tomato": null,
+    "packet-kale": null,
+    "packet-fennel": null,
+    "drawn_in_hand": 0,
+    "trouble": null,
+    "settle": "The plan is settled",
+    "version_note": 1
+   },
+   "errors": []
+  }
+ ],
+ "settle": [
+  {
+   "step": "settle",
+   "changed": {
+    "settle": [
+     "The plan is settled",
+     "Settled"
+    ]
+   },
+   "scrolled": 0,
+   "recorded": [
+    {
+     "kind": "action",
+     "verb": "settle",
+     "widget": "garden",
+     "detail": {
+      "sowing": [
+       "carrot",
+       "lettuce",
+       "chard"
+      ],
+      "notSowing": [
+       "broad-bean",
+       "pea",
+       "runner-bean",
+       "parsnip",
+       "beetroot",
+       "onion",
+       "leek",
+       "courgette",
+       "tomato",
+       "kale",
+       "fennel"
+      ],
+      "withoutAPlace": [],
+      "patches": [
+       {
+        "patch": "carrot-1",
+        "packet": "carrot",
+        "bed": "long",
+        "x": 200,
+        "y": 35,
+        "plants": 20,
+        "rows": 1,
+        "turned": false
+       },
+       {
+        "patch": "chard-1",
+        "packet": "chard",
+        "bed": "square",
+        "x": 15,
+        "y": 0,
+        "plants": 3,
+        "rows": 1,
+        "turned": false
+       },
+       {
+        "patch": "lettuce-1",
+        "packet": "lettuce",
+        "bed": "shed",
+        "x": 35,
+        "y": 50,
+        "plants": 5,
+        "rows": 1,
+        "turned": true
+       }
+      ]
+     }
+    },
+    {
+     "kind": "pickup"
+    }
+   ],
+   "disabled": null
+  },
+  {
+   "step": "errors",
+   "errors": []
+  }
+ ]
+}

@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
     THREAD_DIFF_PAGE,
+    draw_over,
     live_url,
     panel_comment,
 )
@@ -43,7 +44,6 @@ from render_harness import (
 )
 
 from browser.margin import MARGIN_EDITOR_ROOTS, open_long_thread
-from browser.test_render_drawing import draw_over
 from browser.threads import (
     LANDING_WORDS,
     PANEL_NEWS,

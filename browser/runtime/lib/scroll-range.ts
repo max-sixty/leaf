@@ -126,11 +126,11 @@ export const userScrollport = (overflow: string) => /^(auto|scroll)$/.test(overf
 // Whether the user can scroll `box` down: it holds more than it shows there.
 export const userScrollsDown = (box: Element, { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
+// Whether the user can scroll `box` across.
+export const userScrollsAcross = (box: Element, { overflowX } = overflowStyle(box)) =>
+  userScrollport(overflowX) && box.scrollWidth > box.clientWidth;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box: Element) {
   const style = overflowStyle(box);
-  return (
-    (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
-    userScrollsDown(box, style)
-  );
+  return userScrollsAcross(box, style) || userScrollsDown(box, style);
 }

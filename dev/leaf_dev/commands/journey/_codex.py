@@ -71,11 +71,9 @@ import click
 import psutil
 
 from leaf.agents.app_server import private_app_server
-from leaf.base.event_reader import read_events
 from leaf.base.leases import adapter_is_live
 from leaf.base.server import running_server
 from leaf.base.sessions import hooks_ran
-from leaf.commands.agent_state import cmd_page_state
 from leaf.log.events import logged_fragment
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
@@ -90,6 +88,7 @@ from leaf_dev.commands.journey._journey import (
     user_at,
 )
 from leaf_dev.eval_codex import records_for
+from leaf_dev.page_io import read_events
 from leaf_dev.review_scenario import (
     REQUEST,
     SLEEP,
@@ -101,7 +100,7 @@ from leaf_dev.review_scenario import (
     require,
 )
 from leaf_dev.sandbox import codex_home, install_codex_plugin
-from leaf_dev.serving import PageClient
+from leaf_dev.serving import PageClient, read_page_state
 from leaf_dev.traces import blocks, now
 
 RESTART_TURN = "Reply with the single word OK."
@@ -308,7 +307,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
             require(
                 any(
                     item["thread"] == posted and item["next_actor"] == "user"
-                    for item in cmd_page_state(page)["questions"]
+                    for item in read_page_state(ROOT, None, page)["questions"]
                 ),
                 "the question is not on the user in its thread",
             )

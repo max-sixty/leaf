@@ -51,7 +51,7 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
@@ -344,7 +344,7 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node: Element) {
-    if (questionsHold(node) || focusPlace()) return;
+    if (questionsHold(node) || focusInSight()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;

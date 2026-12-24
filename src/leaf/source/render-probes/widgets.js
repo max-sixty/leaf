@@ -302,7 +302,7 @@ const pressName = (control) => {
 };
 
 // The next control in one of `tags`' widgets that the press pass
-// (`render_check/widget_quality.py`) has yet to press, as the page stands now, or null
+// (`server/render/widget-quality.ts`) has yet to press, as the page stands now, or null
 // once none is left. A control is one the user presses directly (`DIRECT_PRESSES`) but
 // not one `UNPRESSED` names, and belongs to the nearest Leaf widget holding it, as a box
 // does in `heldScrollers`. `pressed` lists each control pressed so far as its widget

@@ -46,6 +46,7 @@ from render_harness import (
     select_words,
     sending,
     told,
+    wheel_to,
     write,
 )
 
@@ -1601,11 +1602,7 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
         # Firefox scrolls a text field it focuses to its caret after `focus()` returns,
         # undoing a scroll made before the page renders.
         rendered(page)
-        page.evaluate(
-            """() => scrollTo({behavior: 'instant',
-              top: document.getElementById('reading').offsetTop - 200})"""
-        )
-        scroll_settled(page)
+        wheel_to(page, "#reading", 200)
         scrolled = page.evaluate("scrollY")
         page.keyboard.press(key)
         rendered(page)
@@ -1667,11 +1664,7 @@ def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
     def away(key):
         marker.focus()
         rendered(page)
-        page.evaluate(
-            """() => scrollTo({behavior: 'instant',
-              top: document.getElementById('reading').offsetTop - 200})"""
-        )
-        scroll_settled(page)
+        wheel_to(page, "#reading", 200)
         page.keyboard.press(key)
         rendered(page)
         expect(marker).not_to_be_focused()
@@ -1686,9 +1679,9 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
     request, serve, engine
 ):
     """A fixed box stands in front of the user whatever the page scrolls, so a key at a
-    control in it acts there. One the box's own scroller has taken out of sight, or one
-    a narrower window has left beside it, is a control they can't see, and a key lets go
-    of it, in a modal dialog too, whose inert page takes no landing."""
+    control in it acts there. One the user scrolls out of the box's sight is a control
+    they left, and a key lets go of it, in a modal dialog too, whose inert page takes no
+    landing."""
     press = "onclick=\"this.dataset.pressed = 'yes'\""
     scroller = "width:300px;height:120px;overflow:auto"
     page = open_page(
@@ -1699,8 +1692,6 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
                 f'<div id="box" style="position:fixed;top:300px;left:40px;{scroller}">'
                 f'<button id="control" {press}>Press</button>'
                 '<div style="height:1000px"></div></div>'
-                f'<button id="beside" {press} style="position:fixed;top:40px;'
-                'left:1000px">Beside</button>'
                 f'<dialog id="modal" style="{scroller}">'
                 f'<button id="inside" {press}>Inside</button>'
                 '<div style="height:1000px"></div></dialog><p>Words on the page.</p>',
@@ -1715,27 +1706,26 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
         expect(control).not_to_be_focused()
         expect(control).not_to_have_attribute("data-pressed", "yes")
 
+    def wheel_away(control):
+        control.hover()
+        page.mouse.wheel(0, 500)
+        page.wait_for_function(
+            "node => node.parentElement.scrollTop === 500", arg=control.element_handle()
+        )
+
     control = page.locator("#control")
     control.focus()
     page.keyboard.press("Enter")
     expect(control).to_have_attribute("data-pressed", "yes")
     control.evaluate("node => node.removeAttribute('data-pressed')")
-    page.locator("#box").evaluate("box => { box.scrollTop = 500; }")
-    scroll_settled(page, "#box")
+    wheel_away(control)
     lets_go(control)
-
-    beside = page.locator("#beside")
-    beside.focus()
-    resized(page, 800, 900)
-    lets_go(beside)
-    resized(page, 1440, 900)
 
     modal = page.locator("#modal")
     modal.evaluate("dialog => dialog.showModal()")
     inside = page.locator("#inside")
     expect(inside).to_be_focused()
-    modal.evaluate("dialog => { dialog.scrollTop = 500; }")
-    scroll_settled(page, "#modal")
+    wheel_away(inside)
     lets_go(inside)
 
 
@@ -1772,11 +1762,7 @@ def test_tab_at_a_control_scrolled_away_goes_on_in_the_column_the_pointer_is_in(
     # Firefox scrolls a field it focuses to its caret after `focus()` returns, undoing
     # the scroll below and leaving the pointer's column out of the window.
     rendered(page)
-    page.evaluate(
-        """() => scrollTo({behavior: 'instant',
-          top: document.getElementById('cols').offsetTop - 100})"""
-    )
-    scroll_settled(page)
+    wheel_to(page, "#cols", 100)
     box = page.locator("#right-reading").bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 5)
     page.keyboard.press("Tab")

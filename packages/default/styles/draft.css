@@ -196,7 +196,10 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    display: none;
+    /* Laid out in no room of their own, rather than `display: none`, so a comment on
+       these words keeps its mark beside them while the editor is open. */
+    visibility: hidden;
+    block-size: 0;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its

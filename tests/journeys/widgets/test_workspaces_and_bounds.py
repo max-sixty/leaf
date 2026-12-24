@@ -1,10 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_workspaces_and_bounds import (
-    LONG_PANE,
-    STREAMED_LOG_PAGE,
-)
 from in_page import widgets_workspaces_and_bounds
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -18,6 +14,21 @@ from render_harness import (
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+LONG_PANE = """<lf-pane id="workspace-pane" label="Long reading"><div>
+  <p>Start</p><div style="height: 900px"></div><p id="pane-end">End</p>
+</div></lf-pane>"""
+
+STREAMED_LOG_PAGE = leaf_page(
+    "A log a stream feeds",
+    '<h1 id="t">Deploy</h1><div id="log" data-bound="end" tabindex="0">'
+    + "".join(
+        f'<p>Entry {n}: <a href="#t">shard {n}</a> copied.</p>' for n in range(30)
+    )
+    + '<p style="white-space: nowrap">Copied: '
+    + "shard-0 " * 60
+    + "</p></div>",
+)
 
 
 def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve):

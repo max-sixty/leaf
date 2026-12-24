@@ -56,6 +56,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_menu,
+    render_revision,
     resized,
     root_overflow,
     select,
@@ -71,7 +72,6 @@ from leaf.base.event_reader import read_events
 from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.serving.http_assets import resource_response
@@ -326,7 +326,7 @@ def test_published_product_page_renders(site, browser, name):
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_check_model.render_revision(browser, url).failures
+        failures = render_revision(browser, url).failures
     assert failures == [], "\n".join(map(str, failures))
 
 
@@ -366,6 +366,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
+    """On a phone the site's first two routes stand above it, and it moves down by their
+    height."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -374,9 +376,12 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
         .map(selector => {
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
+          const routes = document.querySelector('body > .example-nav');
+          const above = node.closest('main') && routes
+            ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
-            box: [box.x, box.y, box.width, box.height],
+            box: [box.x, box.y - above, box.width, box.height],
             padding: style.padding,
             font: style.fontFamily,
           }];
@@ -389,6 +394,8 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             resized(page, width, 900)
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
+        routes = published.locator("body > .example-nav a:visible")
+        expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
 
 
 def test_product_pages_are_published_as_complete_page_records(site):
@@ -623,7 +630,8 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
 
 
 def test_every_published_page_keeps_its_canonical_page_record(site):
-    """Static routes are derived beside, rather than replacing, Leaf's page record."""
+    """Static routes are derived beside, rather than replacing, Leaf's page record,
+    whose every version is the authored one opened by the site's routes."""
     for source in published_pages():
         page_dir = site / "examples" / source.stem
         versions = example_versions(source)
@@ -632,12 +640,15 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         operations = data_operations(source)
         contracts = data_model.read_contracts(page_dir)
 
-        assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
+        published = [
+            site_build.with_site_nav(authored.read_text()) for authored in versions
+        ]
+        assert (page_dir / "index.html").read_text() == published[-1]
         assert list(mappings) == list(range(1, len(versions) + 1))
         for number, authored in enumerate(versions, start=1):
             revision = artifact_model.revision_path(page_dir, mappings[number])
-            assert revision.read_bytes() == authored.read_bytes(), (
-                f"{authored.name} changed while it was published"
+            assert revision.read_text() == published[number - 1], (
+                f"{authored.name} changed otherwise than by the site's routes"
             )
 
         seed = source.with_suffix(".jsonl")

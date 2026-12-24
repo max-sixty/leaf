@@ -5,9 +5,20 @@ import json
 
 from click.testing import CliRunner
 
-from leaf.base.state import state_home
-from leaf.log.observation_log import append_observations, client_records
 from leaf_dev.cli import cli
+from leaf_dev.page_io import append_observations, leaf_state_home
+
+
+def client_records(tab: str, page: str, entries: list[dict]) -> list[dict]:
+    return [
+        {
+            **{k: v for k, v in entry.items() if k != "ts"},
+            "source": "client",
+            "tab": tab,
+            "page": page,
+        }
+        for entry in entries
+    ]
 
 
 def ran(sequence: int, type: str = "command", **fields) -> dict:
@@ -22,7 +33,7 @@ def ran(sequence: int, type: str = "command", **fields) -> dict:
 
 
 def test_usage_counts_people_s_and_agents_commands_across_pages():
-    kept, other = (state_home() / "pages" / name for name in ("kept", "other"))
+    kept, other = (leaf_state_home() / "pages" / name for name in ("kept", "other"))
     for page in (kept, other):
         page.mkdir(parents=True)
         (page / "index.html").write_text("<lf-options></lf-options>")

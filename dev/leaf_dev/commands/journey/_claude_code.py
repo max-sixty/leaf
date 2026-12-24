@@ -151,14 +151,7 @@ from pathlib import Path
 import click
 import psutil
 
-from leaf.agents.delivery import (
-    INLINE_OPENING,
-    inline_delivery,
-)
-from leaf.base.event_reader import read_events
-from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import (
-    ClaudeCodeHarness,
     claude_code_live_turn,
     claude_code_registry,
 )
@@ -175,6 +168,13 @@ from leaf_dev.commands.journey._journey import (
     fork_summary,
     isolated,
     user_at,
+)
+from leaf_dev.page_io import (
+    CLAUDE_CODE,
+    INLINE_OPENING,
+    NUDGE_OPENING,
+    inline_delivery,
+    read_events,
 )
 from leaf_dev.reply_phases import (
     LEAF_WAKE,
@@ -1263,7 +1263,7 @@ def answering(browser, *, sandbox: bool) -> Generator[tuple[User, Callable]]:
         cc = ClaudeCode(
             place,
             dict(os.environ),
-            model=MODELS[ClaudeCodeHarness.name],
+            model=MODELS[CLAUDE_CODE],
             settings=settings,
         )
         try:

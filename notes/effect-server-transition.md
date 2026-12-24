@@ -231,6 +231,19 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   holding stdout open cannot outlive the tool timeout.
 - **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
   scoped caching only when a live serving consumer measures a need.
+- **`observation_log.py` error handling and filter bugs:** Fixed in
+  `server/records/observations.ts` and `server/commands/page-observations.ts`:
+  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`/`SIGINT`/`SIGTERM`,
+  reject `24:00:00` and empty `--since ""` instead of accepting or ignoring them, and
+  skip malformed JSON rows rather than crashing mid-stream.
+- **`page list` / harness discovery quirks (`claims.py`, `sessions.py`, `harnesses/`):**
+  Fixed in `server/storage/state-home.ts`, `server/storage/records.ts`,
+  `server/agents/{sessions,harnesses,claims}.ts`, and `server/commands/page-list.ts`:
+  bounded Antigravity HTTP response body reads under timeout, recovered from
+  unreadable `claims/` directories (`PermissionDenied`), stripped unused legacy
+  fields via minimal Effect `Schema.Struct` decoders, and cached per-process harness
+  lookups via `Effect.cached` / `Cache.make` instead of repeating subprocess/SQLite
+  probes per page.
 
 ### Marked to fix at cutover or later stages
 
@@ -250,6 +263,19 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   ignores per-request `proxy: ""`, letting local Antigravity RPC tokens reach
   `HTTP_PROXY`. Set `NO_PROXY=127.0.0.1` in `bin/leaf` before cutting over commands
   that talk to local services.
+- **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
+  onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
+  Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
+  Bun's file watch for its 100 ms cross-process append SLA.
+- **Detached starter exit-0 hang on Bun 1.4.5:** `server/platform/run-main.ts` calls
+  `process.exit` only on non-zero exit codes, leaving open inherited pipe descriptors
+  to hold a timed-out starter alive until the child exits. Exiting `0` explicitly
+  after scope teardown fixes this on Effect's own `ChildProcessSpawner` without a
+  `node:child_process` escape hatch.
+- **`FileLockError` schema validation on undefined `errno`:** `FileLockError` in
+  `server/platform/file-lock.ts` uses `Schema.optional(Schema.Int)` while passing
+  explicit `errno: undefined` for non-OS errors; switch to `Schema.optionalKey` or
+  omit `errno` when undefined.
 
 - **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
   stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
@@ -296,36 +322,37 @@ foundation exception, already proved on macOS and Linux CI and consumed directly
 Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, or the
 real browser runtime and was kept off `main`.
 
-1. **First live commands (`leaf page events [--follow] [--after SEQ]` and `leaf mcp`):**
-   Land only the code these live consumers actually call — never land speculative
-   `RecordStore`, `PageTransaction`, or custom `watch.ts` layers ahead of their first
-   live caller:
-   - `leaf page events`: `FileSystem.watch` + `Stream.tick("1 second")` +
-     `Stream.mapAccumEffect` over `FileSystem.File`-backed `readTail` and pure
-     `advanceTail`/`parseEvents` (preserving unrecognized event kinds and fields).
-   - `leaf mcp`: `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
-     deadline and shared upward `pluginRoot`/`launcher` discovery.
-   - Narrow `server/platform/` helpers (`writeFdLine`, `stdoutStderrApart`, `runMain`
-     with `SignalExit`, unified `RefusedError` + `printsItself` combinator).
-2. **Remaining Stage 1 streams (each lands its own storage/record primitives with its
-   first live consumer):**
-   - `RecordStore` and typed `@<since>` records (`SESSION`, `SESSION_RUNTIME`, `CLAIM`,
-     atomic `replaceBytes` + `fsyncParents`) land alongside leases, sessions, claims,
-     harnesses (handling cross-user ancestry), and `ObservationLog` (with
-     `interaction-batch.schema.json`).
-   - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file).
+1. **Landed live commands (`leaf page events`, `leaf mcp`, `leaf page observations`,
+   `leaf page list`):**
+   - `leaf page events` and `leaf mcp` (landed): `FileSystem.watch` +
+     `Stream.tick("1 second")` + `Stream.mapAccumEffect` over `FileSystem.File`-backed
+     `readTail`, and `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
+     deadline.
+   - `leaf page observations` and `leaf page list`: `StateHome` `Context.Service`,
+     `@<since>` typed `Record` readers, `HarnessReaders` (`Effect.cached` +
+     `Cache.make`), sessions/claims readers, and `ObservationLog` archive/gzip tailing.
+2. **Remaining Stage 1 streams (each lands with its first live consumer):**
+   - Session write commands (`leaf session set`, `leaf session list`,
+     `leaf session-end`, `leaf --root`).
+   - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file;
+     lands when hooks and sandbox dispatch cut over).
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
      idempotency land with Stage 2 admission when a live writer consumes them.
-3. **Distribution and first `bin/leaf` cutover:** Before switching `leaf page events`,
-   `leaf page observations`, and `leaf mcp` in `bin/leaf`, verify three pre-cutover
-   checks: integers `> 2^53` in `page events` JSON lines (JSON precision vs Python),
-   bare `leaf page` exit code (`0` in `effect/cli` vs `2` in Python), and bundling
-   `leaf mcp` (55 MB RSS bundled vs 177 MB from source). Once the maintainer picks the
-   distribution model from the real installed payload trial (covering FFI, lazy
-   Playwright launch, detached parent exit, `dev/leaf_dev/arms.py`,
-   `.github/workflows/publish-site.yaml`, and `bin/leaf` launcher checks), switch
-   those commands in `bin/leaf` and port their `tests/model/` and `tests/process/`
-   coverage into the CI-run `pnpm run test:server` suite.
+3. **Distribution (Option A2) and first `bin/leaf` cutover:**
+   - **Settled (Option A2, planned for the cutover stream):** Leaf's server will run
+     from committed `server/*.ts` on host `bun >= 1.4.5` via
+     `bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"`.
+     Third-party code will ship as one generated, tree-shaken `server/vendor/effect.js`
+     (holding only symbols `server/` imports, ~0.92 MB raw / ~0.29 MB gz, ~64 MB
+     `leaf mcp` RSS on Bun 1.4.5) plus generated `server/vendor/tsconfig.json` and
+     `server/vendor/effect.LICENSES.txt`, to be built and verified by `build:browser` /
+     `check:browser` and `dependency-bundles.mjs`. No first-party bundle will be
+     committed.
+   - Before switching Stage 1 commands in `bin/leaf` (checking `uv` and `bun >= 1.4.5`
+     together, searching `$HOME/.bun/bin`, setting `NO_PROXY=127.0.0.1`, dispatching
+     before `SANDBOX_RUNTIME`), verify the bare `leaf page` exit code (`0` vs `2`) and
+     `> 2^53` integer JSON precision checks, and port their `tests/model/` and
+     `tests/process/` coverage into the CI-run `pnpm run test:server` suite.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
@@ -390,20 +417,22 @@ real browser runtime and was kept off `main`.
 
 ## Waiting on maintainer
 
-- **Distribution and host runtime (re-verify on Stage 1's actual installed payload):**
-  Choose between (A) a bundled pure-JS entrypoint run by host `bun --no-install` vs (B)
-  per-platform compiled binaries via `bun build --compile` once Stage 1 tests the real
-  installed command payload (including FFI, lazy Playwright launch, and detached parent
-  exit on the pinned Bun version).
 - **Scope of `dev/leaf_dev/` migration (lower priority, deferred to Stage 4):** Decide
   after the server, website, and `#10097` Playwright suite cut over whether to port
   all of `dev/leaf_dev/` to TypeScript to drop Python from the repository, or move only
   product-coupled tools and keep standalone analysis/eval scripts in Python calling
   `bin/leaf`.
 
-**Settled:** Keep `leaf package run` supporting PEP 723 Python scripts (via optional
-host `uv`) and leave generalizing it to arbitrary executables or TypeScript scripts for
-Stage 3–4. Keep one server process per page.
+**Settled:**
+
+- Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
+  and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
+  3–4. Keep one server process per page.
+- **Distribution (Option A2):** Ship committed `server/*.ts` run by host `bun >= 1.4.5`
+  with one generated, tree-shaken `server/vendor/effect.js` +
+  `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
+  `dist/leaf.mjs` and no compiled binaries). Stages 1–3 require both `uv` and `bun`;
+  Stage 4 drops `uv`.
 
 ## How the work runs
 

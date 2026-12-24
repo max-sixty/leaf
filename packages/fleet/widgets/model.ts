@@ -46,13 +46,14 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the same marks as the page's own Leaf icon (maintainer choice): a
- * number that counts only what waits on the user (`priorityCounter`), and a blue dot
- * before it for unread threads (`lf-fleet.ts`), on each page beneath its session's row
- * as on a session's one row. Either can show without the other. A
- * number that counted unread threads whenever nothing waited on the user would keep its
- * figure, with a new meaning, after the user answered the page's last question. Unread
- * threads also put a row in the Needs attention band (`urgencyRank`).
+ * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
+ * (maintainer choice), on each page beneath its session's row as on a session's one
+ * row. Either can show without the other. Fleet adds two marks of its own
+ * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
+ * terminal, and a soft green tint on the count while the entry's lead page is running.
+ * A number that counted unread threads whenever nothing waited on the user would keep
+ * its figure, with a new meaning, after the user answered the page's last question.
+ * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
  * What the user asks of Fleet's agent, a new session, the end of one, the close of one
  * of its pages or a page from one, stands in the rail as a row of its own from the
@@ -205,7 +206,7 @@ export type ThreadStandings = Readonly<
 >;
 
 export type PriorityCounter = Readonly<{
-  kind: "terminal" | "questions";
+  kind: "terminal" | "questions" | "questions-running";
   text: string;
   title: string;
 }>;
@@ -975,25 +976,28 @@ export function fleetRequests(
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
 
-/** What waits on the user from a row: `>_` for a question in the agent's terminal, else
- *  the Questions count. Null when nothing waits on them. */
-export function priorityCounter(page: FleetPage): PriorityCounter | null {
+/** What waits on the user from a page's row, per the header's mark rules. */
+export function priorityCounters(
+  page: FleetPage,
+  lead: FleetPage,
+): readonly PriorityCounter[] {
+  const counters: PriorityCounter[] = [];
   if (isTerminalBlocked(page)) {
-    return {
+    counters.push({
       kind: "terminal",
       text: ">_",
       title: "Question waiting in the terminal",
-    };
+    });
   }
-  const onUser = page.questions.length;
-  if (onUser > 0) {
-    return {
-      kind: "questions",
-      text: String(onUser),
-      title: counted(onUser, "question"),
-    };
+  const count = page.questions.length;
+  if (count > 0) {
+    counters.push({
+      kind: lead.standing.mark === "running" ? "questions-running" : "questions",
+      text: String(count),
+      title: counted(count, "question"),
+    });
   }
-  return null;
+  return counters;
 }
 
 /** The title of what waits on the user in an entry's pages: the first question, or else

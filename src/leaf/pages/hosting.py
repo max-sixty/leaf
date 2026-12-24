@@ -658,7 +658,7 @@ def cmd_close(page_dir: Path) -> dict:
                 )
             elif isinstance(holder, str):
                 remedy = (
-                    f"{holder} holds the page; `leaf server start {page_dir}` in an "
+                    f"{holder} holds the page; `leaf page claim {page_dir}` in an "
                     "agent session takes it over."
                 )
             else:
@@ -842,15 +842,18 @@ def start_page(
     """Serve the page with this Leaf at its recorded address, or the one `host` and
     `port` give, and then take it for this session by the prepared `claim`, where there
     is one. A server already up is replaced only where it runs another Leaf or the
-    arguments change how it serves. Returns its URL. A refusal leaves the page with whoever held it."""
+    arguments change how it serves. Returns its URL. Refuses to take or change a page
+    another session holds (`service.refuse_held`)."""
     harness = session_harness()
     with contextlib.ExitStack() as held:
         if claim is not None:
             assert harness is not None
-            if not alongside:
-                _refuse_other_owned(page_dir, harness, offer_persistent=True)
             held.enter_context(preparing_delivery(harness))
         lock = held.enter_context(serving_locked(page_dir))
+        if harness is not None and claim is not None:
+            refuse_held(page_dir, harness)
+            if not alongside:
+                _refuse_other_owned(page_dir, harness, offer_persistent=True)
         access = page_access(page_dir, host, port)
         lifetime = (
             "persistent"

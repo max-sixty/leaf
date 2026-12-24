@@ -3838,8 +3838,13 @@ def playground_instruction(page: Page) -> None:
 
 
 def playground_sent(page: Page) -> None:
-    """A playground's form sent, its button and instruction in the look of a choice."""
-    page.get_by_role("button", name="Build query").click()
+    """A playground's form sent, its button and instruction in the look of a choice.
+
+    The mouse presses the button where it stands: Playwright's own click first scrolls
+    the form, by a distance that differs between two WebKit builds."""
+    box = page.get_by_role("button", name="Build query").bounding_box()
+    assert box is not None
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")
     )
@@ -4072,8 +4077,8 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
 
 def fleet_row_marks(page: Page) -> None:
     """Fleet's rail listing three other live pages with unread threads, whose rows end
-    in each mark of what waits on the user: a question in the terminal, a Questions
-    count, and nothing."""
+    in each mark of what waits on the user: a question in the terminal beside a Questions
+    count, a Questions count alone, and nothing."""
     origin = page.evaluate("location.origin")
     pages = [
         fleet_row(
@@ -4081,7 +4086,7 @@ def fleet_row_marks(page: Page) -> None:
             "baffles",
             "Fit the squirrel baffles",
             "Claude",
-            0,
+            2,
             1,
             state="running",
             intervention="terminal",

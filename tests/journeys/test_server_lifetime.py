@@ -444,12 +444,10 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert response.status == 200
     assert response.headers["Leaf-Server"] == service["server_id"]
 
-    # A replacement that can't bind takes nothing from the page's holder or its reader.
+    # A replacement that can't bind leaves the page's claim and server as they were.
     with socket.create_server(("127.0.0.1", 0)) as busy:
         port = busy.getsockname()[1]
-        refused = start_server_command(
-            page_dir, "--port", str(port), session_id="successor"
-        )
+        refused = start_server_command(page_dir, "--port", str(port))
     assert refused.returncode != 0
     assert (
         f"can't serve {page_dir} at http://127.0.0.1:{port}: "

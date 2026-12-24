@@ -512,8 +512,9 @@ form:has([data-lf-playground-aimed-at]) {
   anchor-name: --lf-playground-form;
 }
 lf-playground[controls] > .lf-playground-pictures {
-  --wide: min(var(--lf-playground-pictures) * 15rem, 100dvw - 2 * var(--lf-sp-2));
+  --wide: min(var(--lf-playground-pictures) * 17rem, 100dvw - 2 * var(--lf-sp-2));
   position: fixed;
+  position-anchor: --lf-playground-form;
   inset: anchor(--lf-playground-form bottom) auto auto
     min(anchor(--lf-playground-setting left), 100dvw - var(--wide) - var(--lf-sp-2));
   position-try-fallbacks: flip-block;
@@ -550,7 +551,7 @@ lf-playground[controls] > .lf-playground-pictures {
       var(--lf-sp-2);
     justify-self: end;
     inline-size: fit-content;
-    grid-auto-columns: minmax(0, 15rem);
+    grid-auto-columns: minmax(0, 17rem);
     margin: 0 var(--lf-sp-2);
   }
 }
@@ -571,10 +572,10 @@ lf-playground[controls] > .lf-playground-pictures {
   background: var(--lf-paper);
   outline: 1px solid var(--lf-border);
 
-  [data-lf-aimed] > & {
+  [data-lf-pointed] > & {
     outline: 2px dashed var(--lf-accent);
   }
-  [data-lf-stands] > & {
+  [data-lf-playground-stands] > & {
     outline: 2px solid var(--lf-accent);
   }
 }

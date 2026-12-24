@@ -161,27 +161,16 @@
         & canvas {
           block-size: 34rem;
         }
+        /* A label pasted on the picture. */
         & .said {
-          align-content: end;
-          justify-items: start;
-          gap: 0;
-          padding-block-end: 2rem;
+          place-self: end start;
+          max-inline-size: 38rem;
+          margin: 1.5rem;
+          padding: 1.4rem 1.6rem 1.6rem;
+          background: var(--paper);
         }
         & h2 {
-          font-size: calc(var(--size) * 1.45);
-          max-inline-size: 11ch;
-        }
-        & :is(h2 span, .said p) {
-          padding: 0.05em 0.25em;
-          background: var(--paper);
-          box-decoration-break: clone;
-        }
-        & .said p {
-          padding: 0.5rem 1rem;
-        }
-        & .facts {
-          padding: 0.75rem 1rem;
-          background: var(--paper);
+          font-size: calc(var(--size) * 1.2);
         }
       }
 
@@ -272,6 +261,7 @@
             block-size: 32rem;
           }
           & .said {
+            margin: 0.7rem;
             padding: 0.9rem;
           }
           & h2 {
@@ -300,8 +290,8 @@
     <main>
       <h1 id="question">How should a course look on the studio’s new site?</h1>
       <p id="intro">
-        Every course gets this page. Point at an option to see how each one would draw
-        it, and press the ones you want.
+        Every course gets this page. Point at an option to compare them all, and press
+        the ones you want.
       </p>
       <lf-playground
         id="look"
@@ -604,13 +594,13 @@
 
       // Lay ink through a screen of dots or lines, turned so that the two never line up.
       function screen(draw, ink, turn, lines) {
-        const scale = 1 / 5;
+        const scale = 1 / 4;
         const plate = plateOf(draw, false, scale);
         const tones = plate
           .getContext("2d")
           .getImageData(0, 0, plate.width, plate.height).data;
-        const step = lines ? 20 : 23;
-        const along = lines ? 5 : step;
+        const step = lines ? 14 : 15;
+        const along = lines ? 4 : step;
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
         const reach = Math.hypot(width, height) / 2;
         print.fillStyle = ink;

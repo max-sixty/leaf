@@ -461,12 +461,27 @@ const reading = (
           (node) =>
             node && host.contains(node) && !forms().some((form) => form.contains(node)),
         );
-        const set = (next        ) => {
+        const put = (next        ) => {
           const fields = fieldsIn(host);
-          const moved = Object.entries(next).flatMap(([name, value]) =>
+          return Object.entries(next).flatMap(([name, value]) =>
             write(fields.get(name) ?? [], value),
           );
-          if (!theirs) tell(moved);
+        };
+        const draw = (settings        ) => {
+          const next = { ...standing, ...settings };
+          const moved = put(next);
+          // What stands is drawn anew too, since a 3D canvas can be read only in the task
+          // that drew it.
+          const own = [...fieldsIn(host)].find(([name]) => name in settings)?.[1] ?? [];
+          if (!theirs)
+            tell(
+              moved.length ? moved : own.filter((each) => !unpicked(each)).slice(0, 1),
+            );
+          // A script may work one field out from another, which the user had since set.
+          if (same(next, standing)) {
+            const lost = put(standing);
+            if (!theirs) tell(lost);
+          }
           last = values();
           say();
         };
@@ -476,7 +491,7 @@ const reading = (
             kind: kindOf(all),
             options: optionsIn(all),
           }));
-          set({ ...standing, ...settingsOf(query, fields) });
+          draw(settingsOf(query, fields));
           return takeCopy(
             host,
             appearanceOf(
@@ -484,9 +499,7 @@ const reading = (
             ),
           );
         });
-        set(standing);
-        // A script may work one field out from another, which the user had since set.
-        if (!same(values(), standing)) set(standing);
+        draw({});
         if (window.scrollX !== scrollX || window.scrollY !== scrollY)
           window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
         const frames = [
@@ -1581,9 +1594,9 @@ export const Playground = Html.component({
             h.div
               .key(node.key)
               .class("lf-playground-outcome")
-              .attr("data-lf-aimed", node.key === tip?.option ? "" : undefined)
+              .attr("data-lf-pointed", node.key === tip?.option ? "" : undefined)
               .attr(
-                "data-lf-stands",
+                "data-lf-playground-stands",
                 Object.entries(settingsOf(query, model.fields)).every(([name, value]) =>
                   same(values[name], value),
                 )

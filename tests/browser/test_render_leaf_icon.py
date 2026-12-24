@@ -715,7 +715,14 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
         expect(menu_tab.locator(".lf-fp-error-dot")).to_be_visible()
 
     title = page.locator("#title" if seated else "main h1")
-    title.select_text()
+    if phone:
+        # A finger's hold selects no words under emulation, so the tap's click does.
+        title.evaluate(
+            "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+        )
+        title.tap()
+    else:
+        title.select_text()
     words = page.evaluate("() => getSelection().toString()")
     with threads_open():
         expect(

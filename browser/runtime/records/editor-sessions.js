@@ -559,29 +559,35 @@ export class EditorSessions extends Context.Service
                   publish(session);
                 }),
               );
-              const uploaded = Effect.tryPromise({
-                try: () => Promise.all(images.map((image) => uploadMedia(image))),
-                catch: (error) => error,
-              }).pipe(
-                Effect.tapError((error) =>
-                  Effect.sync(() =>
-                    errors.raiseError(`Image not added — ${describeFailure(error)}`, {
-                      subject: key,
-                    }),
-                  ),
-                ),
-                Effect.orElseSucceed(() => null),
+              const uploaded = Effect.promise(() =>
+                Promise.allSettled(images.map((image) => uploadMedia(image))),
               );
-              const [paths] = yield* Effect.all([uploaded, show], {
+              const [outcomes] = yield* Effect.all([uploaded, show], {
                 concurrency: "unbounded",
               });
-              if (!paths) return false;
+              const paths = outcomes.flatMap((outcome) =>
+                outcome.status === "fulfilled" ? [outcome.value] : [],
+              );
+              const refusals = outcomes.flatMap((outcome, index) => {
+                if (outcome.status === "fulfilled") return [];
+                const image = images[index];
+                const name =
+                  images.length > 1 && image instanceof File ? image.name : "Image";
+                return [`${name} not added — ${describeFailure(outcome.reason)}`];
+              });
+              if (refusals.length)
+                yield* Effect.addFinalizer(() =>
+                  Effect.sync(
+                    () => void errors.raiseError(refusals.join(". "), { subject: key }),
+                  ),
+                );
+              if (!paths.length) return false;
               yield* decoded(paths.map(scopedMediaUrl));
               // The box presenting the session takes them as a step of its history;
               // where none stands, as once a card holding the box has closed, they go
               // on the draft, beside what it holds there.
               const field = presenting(session);
-              const { send } = pending;
+              const send = refusals.length ? null : pending.send;
               if (field)
                 field.land(
                   paths,

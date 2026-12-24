@@ -1129,7 +1129,7 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
         (
             {"Content-Type": "image/jpeg"},
             png,
-            "image bytes do not match image/jpeg",
+            "the file isn’t a JPEG image",
         ),
         (
             {"Content-Type": "image/svg+xml"},

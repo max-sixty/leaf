@@ -206,12 +206,7 @@ import { type FocusSurface, makeStageMount } from "./stage.js";
 const LivePages = UiAtom.share(
   Atom.make((get) => {
     const pages = readLivePages(get);
-    return pages === null
-      ? null
-      : normalizePages(pages, {
-          protocol: location.protocol,
-          hostname: location.hostname,
-        });
+    return pages === null ? null : normalizePages(pages, location);
   }),
   { name: "Fleet.livePages" },
 );
@@ -682,9 +677,7 @@ function keepValue(
   name: (typeof KEPT_KEYS)[number],
   value: unknown,
 ) {
-  return props.id
-    ? Kept.set({ id: props.id, name, scope: props.scope }, value)
-    : undefined;
+  return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
 }
 
 const recordPark = (parked: ParkedMap, entry: RailEntry, nowParked: boolean) =>
@@ -792,20 +785,35 @@ function heldNow(
   };
 }
 
-/** The reader's pointer or focus entering or leaving the sidebar: entering holds what
- *  `heldNow` reads as it stands, and every row's slot (`syncRailOrder`); leaving lets go
- *  of it all, gliding the rows that move. */
-function railPresence(
-  pages: readonly FleetPage[],
-  requests: readonly FleetRequest[],
-  props: FleetProps,
-  model: FleetModel,
-  inside: boolean,
+/** The Model's fields as the reader's pointer or focus (`now`) enters or leaves the
+ *  sidebar: entering holds what `heldNow` reads as it stands, and every row's slot
+ *  (`syncRailOrder`); leaving lets go of it all, gliding the rows that move. */
+function inRail(
+  {
+    model,
+    props,
+    reads,
+  }: {
+    readonly model: FleetModel;
+    readonly props: FleetProps;
+    readonly reads: {
+      readonly pages: readonly FleetPage[] | null;
+      readonly threads: ThreadStandings;
+    };
+  },
+  now: Partial<Pick<FleetModel, "pointerInRail" | "focusInRail">>,
 ) {
-  if (inside) return { held: () => model.held ?? heldNow(pages, requests, props) };
-  if (model.held === null) return {};
+  const pages = reads.pages ?? NO_PAGES;
+  const { pointerInRail, focusInRail } = { ...model, ...now };
+  if (pointerInRail || focusInRail)
+    return {
+      ...now,
+      held: () => model.held ?? heldNow(pages, requestsOf(props, reads.threads), props),
+    };
+  if (model.held === null) return now;
   const { order, seq } = railOf(pages, props, { ...model, held: null });
   return {
+    ...now,
     held: null,
     railOrder: () => order,
     railSeq: seq,
@@ -1138,6 +1146,28 @@ const menuAct = (
     .on("click", () => (pending ? undefined : message))
     .children(words);
 
+/** The presses of a menu that park an entry and end its session. */
+const entryActs = (
+  h: Html.H<FleetMessage>,
+  popId: string,
+  { key, session, pages }: RailEntry,
+  { parked, exhibit }: { readonly parked: boolean; readonly exhibit: boolean },
+  ending: boolean,
+) => [
+  menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
+    exhibit,
+  }),
+  session === null
+    ? null
+    : menuAct(
+        h,
+        popId,
+        pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
+        FleetMessage.EndSession({ key }),
+        { exhibit, pending: ending },
+      ),
+];
+
 const openTab = (h: Html.H<FleetMessage>, page: FleetPage) =>
   page.url
     ? h.a
@@ -1244,7 +1274,7 @@ function renderPageRow(
     : closing
       ? requestedLine("Close requested")
       : null;
-  const [meta = "", ...notes] = rowTooltipDetail(page);
+  const meta = rowTooltipDetail(page);
   const age = liveAge(h, page.activity.ts);
   const button = h.button
     .ref(RowRef.at(page.page_key))
@@ -1275,11 +1305,10 @@ function renderPageRow(
     key: `row:${page.page_key}`,
     side: "inline-end",
     name: page.title,
-    detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
+    detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age],
     disabled: exhibit || popoverOpen,
   });
   const menu = rowMenu(h, page.page_key, page.title, { open: popoverOpen, exhibit });
-  const session = entry?.entry.session ?? null;
   const showInlineUnpark = entry?.options.showInlineUnpark ?? false;
   return rowShell(h, page.page_key, {
     active,
@@ -1300,25 +1329,7 @@ function renderPageRow(
         .class("lf-fleet-pop-foot")
         .children(
           entry
-            ? menuAct(
-                h,
-                menu.popId,
-                entry.options.parked ? "Unpark" : "Park",
-                FleetMessage.TogglePark({ key: entry.entry.key }),
-                { exhibit },
-              )
-            : null,
-          entry && session !== null
-            ? menuAct(
-                h,
-                menu.popId,
-                "End session",
-                FleetMessage.EndSession({ key: entry.entry.key }),
-                { exhibit, pending: Boolean(ending) },
-              )
-            : null,
-          entry
-            ? null
+            ? entryActs(h, menu.popId, entry.entry, entry.options, Boolean(ending))
             : menuAct(
                 h,
                 menu.popId,
@@ -1342,8 +1353,7 @@ function renderSession(
   entry: RailEntry,
   options: EntryOptions,
 ) {
-  const { selectedKey, group, popoverKey, exhibit, held, parked, showInlineUnpark } =
-    options;
+  const { selectedKey, group, popoverKey, exhibit, held, showInlineUnpark } = options;
   const { lead } = entry;
   const popoverOpen = popoverKey === entry.key;
   const ending = endingOf(entry, options.requests);
@@ -1409,22 +1419,7 @@ function renderSession(
         menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")
-          .children(
-            menuAct(
-              h,
-              menu.popId,
-              parked ? "Unpark" : "Park",
-              FleetMessage.TogglePark({ key: entry.key }),
-              { exhibit },
-            ),
-            menuAct(
-              h,
-              menu.popId,
-              `End session · ${entry.pages.length} pages`,
-              FleetMessage.EndSession({ key: entry.key }),
-              { exhibit, pending: Boolean(ending) },
-            ),
-          ),
+          .children(entryActs(h, menu.popId, entry, options, Boolean(ending))),
       ),
     ),
     ...entry.pages.map((page) => renderPageRow(h, page, lead, null, options)),
@@ -1556,6 +1551,24 @@ function pageMenuItems(
 ) {
   const waitsTerminal = isTerminalBlocked(page);
   const unread = dedupedUnreadThreads(page);
+  const item = (
+    key: string,
+    glyph: string,
+    text: string,
+    kind: string | null,
+    place: { readonly target: string | null; readonly thread: string | null },
+  ) =>
+    h.button
+      .key(key)
+      .attrs(pressAttributes("row", "lf-fleet-pop-item"))
+      .attrs({ popovertarget: popId, popovertargetaction: "hide" })
+      .attr("disabled", exhibit ? "" : undefined)
+      .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
+      .children(
+        h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
+        h.span.class("lf-fleet-pop-text").children(text),
+        kind && h.span.class("lf-fleet-pop-kind").children(kind),
+      );
   const hasItems = waitsTerminal || page.questions.length > 0 || unread.length > 0;
   const emptyText = page.activity.detail || page.standing.text || "No questions.";
 
@@ -1569,63 +1582,27 @@ function pageMenuItems(
               .attr("data-lf-tone", "ok")
               .children("Questions"),
             waitsTerminal
-              ? h.button
-                  .key("terminal")
-                  .attrs(pressAttributes("row", "lf-fleet-pop-item"))
-                  .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-                  .attr("disabled", exhibit ? "" : undefined)
-                  .on(
-                    "click",
-                    FleetMessage.SelectPage({
-                      pageKey: page.page_key,
-                      target: null,
-                      thread: null,
-                    }),
-                  )
-                  .children(
-                    h.span
-                      .class("lf-fleet-pop-glyph")
-                      .attr("aria-hidden", "true")
-                      .children(">_"),
-                    h.span
-                      .class("lf-fleet-pop-text")
-                      .children(
-                        page.activity.observed || "Question waiting in the terminal",
-                      ),
-                    h.span.class("lf-fleet-pop-kind").children("Terminal"),
-                  )
-              : null,
-            page.questions.map((item) => {
-              const kind =
-                item.kind === "message"
-                  ? "Reply"
-                  : item.kind === "update"
-                    ? "Send it again"
-                    : "Question";
-              return h.button
-                .key(`questions:${item.id}`)
-                .attrs(pressAttributes("row", "lf-fleet-pop-item"))
-                .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-                .attr("disabled", exhibit ? "" : undefined)
-                .on(
-                  "click",
-                  FleetMessage.SelectPage({
-                    pageKey: page.page_key,
-                    target: item.target,
-                    thread: item.thread,
-                  }),
+              ? item(
+                  "terminal",
+                  ">_",
+                  page.activity.observed || "Question waiting in the terminal",
+                  "Terminal",
+                  { target: null, thread: null },
                 )
-                .children(
-                  h.span
-                    .class("lf-fleet-pop-glyph")
-                    .attr("aria-hidden", "true")
-                    .children("↳"),
-                  h.span
-                    .class("lf-fleet-pop-text")
-                    .children(item.title || "Untitled question"),
-                  h.span.class("lf-fleet-pop-kind").children(kind),
-                );
-            }),
+              : null,
+            page.questions.map(({ id, title, kind, target, thread }) =>
+              item(
+                `questions:${id}`,
+                "↳",
+                title || "Untitled question",
+                kind === "message"
+                  ? "Reply"
+                  : kind === "update"
+                    ? "Send it again"
+                    : "Question",
+                { target, thread },
+              ),
+            ),
           )
         : null,
       unread.length > 0
@@ -1634,27 +1611,11 @@ function pageMenuItems(
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "accent")
               .children("Unread threads"),
-            unread.map((thread) =>
-              h.button
-                .key(`thread:${thread.id}`)
-                .attrs(pressAttributes("row", "lf-fleet-pop-item"))
-                .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-                .attr("disabled", exhibit ? "" : undefined)
-                .on(
-                  "click",
-                  FleetMessage.SelectPage({
-                    pageKey: page.page_key,
-                    target: null,
-                    thread: thread.id,
-                  }),
-                )
-                .children(
-                  h.span
-                    .class("lf-fleet-pop-glyph")
-                    .attr("aria-hidden", "true")
-                    .children("•"),
-                  h.span.class("lf-fleet-pop-text").children(thread.title || thread.id),
-                ),
+            unread.map(({ id, title }) =>
+              item(`thread:${id}`, "•", title || id, null, {
+                target: null,
+                thread: id,
+              }),
             ),
           )
         : null,
@@ -1989,15 +1950,10 @@ const Fleet = Html.component({
         showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
       );
     },
-    SetGroup: ($, { group }) => {
-      const step = $.evolve({
-        railGroup: group,
-        popoverKey: null,
-        popoverSection: null,
-      });
-      const write = keepValue($.props, "railGroup", group);
-      return write ? step.run(write) : step;
-    },
+    SetGroup: ($, { group }) =>
+      $.evolve({ railGroup: group, popoverKey: null, popoverSection: null }).run(
+        keepValue($.props, "railGroup", group),
+      ),
     SetSearch: ($, { query }) =>
       $.evolve({ search: query, popoverKey: null, popoverSection: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
@@ -2017,16 +1973,15 @@ const Fleet = Html.component({
       const railHidden = !$.model.railHidden;
       // Focus goes to the control that undoes the toggle, so Fleet's keys go on
       // working where the rail took away the control or row the user was on.
-      const step = $.evolve({
+      return $.evolve({
         railHidden,
         railOverlayOpen: false,
         popoverKey: null,
         popoverSection: null,
       }).run(
         HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, () => Component.noop),
+        keepValue($.props, "railHidden", railHidden),
       );
-      const write = keepValue($.props, "railHidden", railHidden);
-      return write ? step.run(write) : step;
     },
     // The empty list's Clear filter goes away as the rows come back, so the user lands
     // in the filter they cleared.
@@ -2041,28 +1996,11 @@ const Fleet = Html.component({
         popoverSection: null,
       }),
     ToggleSection: ($, { section }) => {
-      if (section === "quiet") {
-        const quietOpen = !$.model.quietOpen;
-        const step = $.evolve({ quietOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "quietOpen", quietOpen);
-        return write ? step.run(write) : step;
-      }
-      if (section === "parked") {
-        const parkedOpen = !$.model.parkedOpen;
-        const step = $.evolve({ parkedOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "parkedOpen", parkedOpen);
-        return write ? step.run(write) : step;
-      }
-      if (section === "sessions") {
-        const sessionsOpen = !$.model.sessionsOpen;
-        const step = $.evolve({ sessionsOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "sessionsOpen", sessionsOpen);
-        return write ? step.run(write) : step;
-      }
-      const strandedOpen = !$.model.strandedOpen;
-      const step = $.evolve({ strandedOpen, popoverKey: null, popoverSection: null });
-      const write = keepValue($.props, "strandedOpen", strandedOpen);
-      return write ? step.run(write) : step;
+      const name = `${section}Open` as const;
+      const open = !$.model[name];
+      return $.evolve({ [name]: open, popoverKey: null, popoverSection: null }).run(
+        keepValue($.props, name, open),
+      );
     },
     PopoverToggled: ($, { key, open }) => {
       if (!open) {
@@ -2192,42 +2130,11 @@ const Fleet = Html.component({
             : $.model.entered,
         // Focus on the framed page is outside the sidebar, which also lets go of a hold
         // whose focused row was removed without a `focusout`.
-        ...($.model.focusInRail
-          ? {
-              focusInRail: false,
-              ...railPresence(
-                pages,
-                requestsOf($.props, $.reads.threads),
-                $.props,
-                $.model,
-                $.model.pointerInRail,
-              ),
-            }
-          : {}),
+        ...($.model.focusInRail ? inRail($, { focusInRail: false }) : {}),
       });
     },
-    PointerInRail: ($, { inside }) =>
-      $.evolve({
-        pointerInRail: inside,
-        ...railPresence(
-          $.reads.pages ?? NO_PAGES,
-          requestsOf($.props, $.reads.threads),
-          $.props,
-          $.model,
-          inside || $.model.focusInRail,
-        ),
-      }),
-    FocusInRail: ($, { inside }) =>
-      $.evolve({
-        focusInRail: inside,
-        ...railPresence(
-          $.reads.pages ?? NO_PAGES,
-          requestsOf($.props, $.reads.threads),
-          $.props,
-          $.model,
-          inside || $.model.pointerInRail,
-        ),
-      }),
+    PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
+    FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
         FocusHostCmd.make({ cause: "return" }),

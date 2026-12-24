@@ -1051,14 +1051,14 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there. The view ends the first line with the page's live age. */
-export function rowTooltipDetail(page: FleetPage): readonly string[] {
+/** The line a row's tooltip adds to its title: where the page is and what waits on the
+ *  user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page: FleetPage): string {
   const meta = [...pageMetaParts(page)];
   if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
   if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return [meta.join(" · ")];
+  return meta.join(" · ");
 }
 
 /** What waits on the user across the rail's pages but those `parked`

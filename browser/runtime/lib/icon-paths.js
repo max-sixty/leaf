@@ -4,7 +4,7 @@
    (`setIcon`, `showAction`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
-   (`offerAction`, `actionPress`, controls.js), so each action looks the
+   (`actionPress`, controls.js), so each action looks the
    same wherever it is offered; an icon an action doesn't name marks what something is
    or holds, such as a kind or a state, and draws no symbol readers know only as a
    press, such as Send's arrow, which would read as a press still owed. */

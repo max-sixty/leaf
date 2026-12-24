@@ -37,15 +37,7 @@ const StageArgs = {
   focusSeq: Schema.Number,
 };
 
-type StageArgsValue = {
-  readonly pageKey: string | null;
-  readonly title: string;
-  readonly url: string;
-  readonly target: string | null;
-  readonly thread: string | null;
-  readonly isGone: boolean;
-  readonly focusSeq: number;
-};
+type StageArgsValue = Schema.Struct.Type<typeof StageArgs>;
 
 function nameShownPage(key: string) {
   const url = new URL(location.href);
@@ -93,8 +85,7 @@ export function makeStageMount<Msg>(callbacks: {
 
             nameShownPage(key);
 
-            const base = { protocol: location.protocol, hostname: location.hostname };
-            const initialUrl = buildPageTargetUrl(url, base, {
+            const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
@@ -116,7 +107,7 @@ export function makeStageMount<Msg>(callbacks: {
               // follows the focus.
               pool.focusActive(active, (entry) => {
                 if (existing && (target !== null || thread !== null)) {
-                  entry.url = buildPageTargetUrl(url, base, {
+                  entry.url = buildPageTargetUrl(url, location, {
                     target,
                     thread,
                     stripQuery: entry.loaded,

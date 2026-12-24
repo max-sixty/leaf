@@ -499,6 +499,11 @@ export function inspectionOf(model: Model, props: Props) {
       .map((choice) => [choice, model[choice]]),
   );
 }
+const keepInspection = (model: Model, props: Props) =>
+  Kept.set(
+    { id: props.id ?? "", name: "inspection", scope: props.scope },
+    inspectionOf(model, props),
+  );
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -631,63 +636,34 @@ export const Shot = Html.component({
         view,
         pixelsVisited: $.model.pixelsVisited || view === "pixels",
       };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     ScaleChosen: ($, { scale }) => {
       const next: Model = { ...$.model, scale };
       return $.set(next).run(
         HtmlCommand.focus(Trigger, noop),
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
+        keepInspection(next, $.props),
       );
     },
     OptionsOpened: ($) =>
       $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => {
       const next: Model = { ...$.model, full };
-      return $.set(next).run(
-        ReadFit.make(),
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(ReadFit.make(), keepInspection(next, $.props));
     },
     OutlinesChanged: ($, { outlines }) => {
       const next: Model = { ...$.model, outlines };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     DividerPressed: ($) => $.evolve({ dragged: false }),
     DividerRead: ($, { position }) => {
       const next: Model = { ...$.model, position, dragged: true };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     SliderClicked: ($) => {
       if ($.model.dragged) return $;
       const next: Model = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
   },
   view: (h, inspected) => {

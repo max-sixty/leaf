@@ -1227,8 +1227,7 @@ export function createMarginProjection({
           from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map())
             ? from
             : null;
-        const part = threadNamed(selected.threadId, readAtom(threadStateAtom))?.anchor
-          ?.part;
+        const part = selected.item.thread.anchor?.part;
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
           from,

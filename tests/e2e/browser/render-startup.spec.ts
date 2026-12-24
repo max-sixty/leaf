@@ -248,7 +248,7 @@ test("a page reopened from the browser's store waits for its server", async ({
 }) => {
   test.skip(browserName !== "chromium", "tests Chromium's HTTP cache restore path");
   const served = await serve(QUESTION_PAGE, { lifetime: "persistent" });
-  // Playwright's routing, which `openPage` installs, turns the browser's store off.
+  // Any route (page.route or an inPage helper) turns the browser's store off.
   const page = await browser.newPage();
   await page.goto(served.baseUrl, { waitUntil: "load" });
   // The first load's address held the page's key, which its entry in the history doesn't.
@@ -326,6 +326,7 @@ for (const [label, script] of [
     serve,
   }) => {
     const served = await serve(QUESTION_PAGE);
+    // Any route (page.route or an inPage helper) turns the browser's store off.
     const page = await browser.newPage();
     await page.goto(served.baseUrl, { waitUntil: "load" });
     await page.reload({ waitUntil: "load" });

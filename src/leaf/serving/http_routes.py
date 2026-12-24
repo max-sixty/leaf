@@ -29,6 +29,7 @@ from leaf.base.schema import (
     CONTENT_TYPES,
     MEDIA_DIR,
     MEDIA_TYPES,
+    PAGE_RESOURCE,
     REVISION_NAME,
     SERVED_PATH,
 )
@@ -437,7 +438,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
                 served.headers["Content-Security-Policy"] = "sandbox"
             return served
     elif (
-        not path.startswith("/api/")
+        not PAGE_RESOURCE.match(path)
         # A worker registered from the page root would answer Leaf's own requests too.
         and "Service-Worker" not in endpoint.headers
         and (served := _serve_page_file(endpoint, f"/page{path}"))

@@ -2046,20 +2046,27 @@ def test_a_path_from_the_document_finds_the_page_file_and_leaves_leaf_its_own(
     """A script written for a page beside its files asks for them by a path from the
     document, without `/page`. Leaf's own addresses go on answering for Leaf, or for
     nothing, whatever the page's files are named."""
-    own = ("/versions/v1.html", "/api/state", "/api/missing", "/vendor/late.js")
+    own = (
+        "/versions/v1.html",
+        "/api/state",
+        "/api/missing",
+        "/vendor/late.js",
+        "/runtime/notes.txt",
+        "/media/one.png",
+    )
     stamp_version(page_dir)
     before = [fetch(server + path)[0] for path in own]
-    for path in ("/data/one.json", "/media/one.json", *own):
+    for path in ("/data/one.json", *own):
         file = page_dir / "page" / path[1:]
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("mine")
     assert fetch(server + "/")[0] == 200
     assert files_model.latest_revision(page_dir) == 2
 
-    for path in ("/data/one.json", "/media/one.json"):
-        assert fetch(server + path) == (200, b"mine")
+    assert fetch(server + "/data/one.json") == (200, b"mine")
     answers = [fetch(server + path) for path in own]
-    assert [status for status, _ in answers] == before == [200, 200, 404, 404]
+    assert [status for status, _ in answers] == before
+    assert before == [200, 200, 404, 404, 404, 404]
     assert all(b"mine" not in body for _, body in answers)
     assert fetch(server + "/data/missing.json")[0] == 404
     assert fetch(server + "/events.jsonl")[0] == 404

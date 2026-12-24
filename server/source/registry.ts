@@ -88,7 +88,7 @@ export const kernelRegistry = (): RegistryObject =>
 // --- Effect Schemas for declarations and layer facts (types + validation) ---
 
 const pattern = (re: RegExp) =>
-  Schema.String.pipe(Schema.check(Schema.isPattern(re, { identifier: "pattern" })));
+  Schema.String.pipe(Schema.check(Schema.isPattern(re, { keyword: "pattern" })));
 const nonEmptyArray = <S extends Schema.Top>(item: S) =>
   Schema.Array(item).pipe(Schema.check(Schema.isMinLength(1)));
 const keyedRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
@@ -268,7 +268,7 @@ const ElementDeclarationSchema = Schema.Struct({
         d["retired-when"] === undefined || d.owners !== undefined
           ? undefined
           : "`retired-when` requires `owners`",
-      { identifier: "dependentRequired" },
+      { keyword: "dependentRequired" },
     ),
   ),
 );
@@ -343,7 +343,7 @@ const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1();
 const issueKeyword = (issue: SchemaIssue.Issue): string => {
   let cur: SchemaIssue.Issue = issue;
   while (true) {
-    if (cur._tag === "Pointer" || cur._tag === "Encoding") cur = cur.issue;
+    if (cur._tag === "Pointer") cur = cur.issue;
     else if (cur._tag === "Composite") cur = cur.issues[0];
     else if (cur._tag === "AnyOf" && cur.issues.length === 1) cur = cur.issues[0]!;
     else if (cur._tag === "Filter" && cur.issue._tag !== "InvalidValue")
@@ -358,13 +358,11 @@ const issueKeyword = (issue: SchemaIssue.Issue): string => {
     case "InvalidType":
       return cur.ast._tag === "Literal" ? "const" : "type";
     case "Filter":
-      return typeof cur.filter.annotations?.identifier === "string"
-        ? cur.filter.annotations.identifier
+      return typeof cur.filter.annotations?.["keyword"] === "string"
+        ? cur.filter.annotations["keyword"]
         : "filter";
     case "AnyOf":
       return cur.ast.types.every((t) => t._tag === "Literal") ? "enum" : "anyOf";
-    case "OneOf":
-      return "oneOf";
     default:
       return "validation";
   }

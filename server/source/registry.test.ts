@@ -1123,6 +1123,21 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(instrKeyFinding.values?.keyword, "pattern");
       assert.include(instrKeyFinding.values?.reason ?? "", "RegExp");
 
+      // Wrong-type pattern-checked field reports "Expected string", not "Expected pattern".
+      const badInstrType = makeBaseLayer();
+      badInstrType["lf-bad-instr"] = {
+        description: "Bad instructions type.",
+        attributes: { type: "object", properties: {}, additionalProperties: false },
+        instructions: ["Use it"],
+      };
+      const instrTypeFinding = expectFindingCode(
+        validateRegistry(badInstrType, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(instrTypeFinding.values?.path, ["instructions"]);
+      assert.strictEqual(instrTypeFinding.values?.keyword, "type");
+      assert.strictEqual(instrTypeFinding.values?.reason, "Expected string");
+
       // Wrong-type `detail.properties` or `detail.required` reaches Draft 2020-12
       // checkSchema and reports `verb-detail-schema`.
       for (const badDetail of [

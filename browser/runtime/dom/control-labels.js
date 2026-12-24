@@ -1,11 +1,18 @@
 /* Compiled from control-labels.ts by build/typescript.mjs; edit that file. */ import { keepFieldKeys } from "../base/field-keys.js";
+import { coarsePointer } from "../base/pointer.js";
 import { labelledBy } from "../lib/shadow-tree.js";
 import { labelWords } from "../lib/words.js";
 
 /** Keep keys typed into a native search field with Leaf (base/field-keys.js), leaving a
- *  key the field's own view prevented with that view. */
+ *  key the field's own view prevented with that view. On a phone, a Return that neither
+ *  answers puts the keyboard away, which can cover all the search found. */
 export function asSearchField                       (field   )    {
+  field.enterKeyHint = "search";
   keepFieldKeys(field, { prevented: "stays" });
+  field.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.key === "Enter" && coarsePointer.matches) field.blur();
+  });
   return field;
 }
 

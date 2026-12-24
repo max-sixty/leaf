@@ -218,7 +218,6 @@ lf-filter {
    tall as the bars once a range is on, and mostly outside the range, so neither knob of a
    narrow range covers the other. */
 .lf-filter-knob {
-  --out: -15px;
   position: absolute;
   inset-block: auto -10px;
   inset-inline-start: calc(100% * var(--from));
@@ -238,10 +237,10 @@ lf-filter {
 .lf-filter-knob::before {
   content: "";
   position: absolute;
-  inset: 0 -5px 0 var(--out);
+  inset: 0 -5px 0 -15px;
 }
 .lf-filter-knob[data-lf-end="to"]::before {
-  inset-inline: -5px var(--out);
+  inset-inline: -5px -15px;
 }
 .lf-filter-knob::after {
   content: "";
@@ -282,8 +281,11 @@ lf-filter {
   .lf-filter-range {
     font: var(--lf-font-ui);
   }
-  .lf-filter-knob {
-    --out: -20px;
+  .lf-filter-knob::before {
+    inset-inline-start: -20px;
+  }
+  .lf-filter-knob[data-lf-end="to"]::before {
+    inset-inline: -5px -20px;
   }
   .lf-filter-number[data-lf-on] .lf-filter-knob::after {
     inline-size: 14px;

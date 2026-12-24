@@ -544,6 +544,8 @@ def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, 
     page.keyboard.type("1..5")
     page.keyboard.press("Enter")
     duration.reads("2", "4", f"3 {left}")
+    # Words that are no number give way to the range as it stands.
+    consume_browser_errors(page, {"code": "words-left-screen"})
     duration.field.get_by_role("button", name="Clear Duration").click()
     duration.reads("2", "11", "11 of 11")
 
@@ -562,10 +564,11 @@ def test_a_range_keeps_the_bars_it_covers_and_no_other_rows(browser, serve):
     duration = Bars(page)
     page.mouse.click(*duration.at(6))
     duration.reads("8", "8", "1 of 11 · 1 has no Duration")
-    bar = duration.plot.locator("> i").nth(6).bounding_box()
-    page.mouse.move(bar["x"], bar["y"] + bar["height"])
+    (x, y), (next_x, _) = duration.at(6), duration.at(7)
+    half = (next_x - x) / 2
+    page.mouse.move(x - half, y)
     page.mouse.down()
-    page.mouse.move(*duration.at(3), steps=4)
+    page.mouse.move(duration.at(3)[0] - half, y, steps=4)
     page.mouse.up()
     duration.reads("5", "8", "4 of 11 · 1 has no Duration")
 
@@ -619,9 +622,8 @@ def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, s
     page.mouse.up()
     wait_for_revision(page, 2)
     duration.reads("3", "5", "3 of 15 · 1 has no Duration")
-    # The new runs' longer numbers widen the columns, which only Chromium reports.
-    if browser.browser_type.name == "chromium":
-        consume_browser_errors(page, {"code": "moved-without-input"})
+    # The new runs' longer numbers widen the columns.
+    consume_browser_errors(page, {"code": "moved-without-input"})
 
 
 def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, serve):

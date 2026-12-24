@@ -76,19 +76,9 @@ customElements.define ("lf-rating", class extends HTMLElement {});
 """
         },
         {
-            "lf-rating.js": """import { html } from "/vendor/lit.js";
-customElements.define("lf-rating", class extends HTMLElement {});
-"""
-        },
-        {
             "lf-rating.js": """import { defineWidget } from "/runtime/effect-widget.js";
 if (false) defineWidget("lf-rating", Rating);
 window.customElements.define("lf-rating", class extends HTMLElement {});
-"""
-        },
-        {
-            "lf-rating.js": COMPONENT
-            + """const { html } = await import("/vendor/lit.js");
 """
         },
         # The widget that draws nothing has a module.

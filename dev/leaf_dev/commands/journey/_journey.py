@@ -10,9 +10,9 @@ that names the release. Every target gets the same ask and the same checks.
 A harness target runs this working tree's plugin in a session of its own, under a
 throwaway home holding only the host's login, and the journey is also the terminal:
 it asks for the page to be served (`setup`), types the user's turns, presses Escape,
-and kills what a crash would. Around `release` each harness module (`_claude_code`,
-`_codex`, `_pi`) runs the steps its harness can take, and after each, setup
-included, checks what holds between steps on every harness (`Terminal.between`):
+and kills what a crash would. Around `release` each harness module runs the steps its
+harness can take, and after each, setup included, checks what holds between steps on
+every harness (`Terminal.between`):
 every comment the steps so far have named has one reply and entered the session's
 context, the page's claim names the session with its turn closed, Leaf listens for
 the session, and the page server titled the thread of each comment the step named. A

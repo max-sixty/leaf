@@ -1967,7 +1967,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
 def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone, serve):
     """iOS 27.2 draws a bar over the page above its keyboard, and about a second after the
     keyboard rises gives the window's height as if the bar covered nothing. The box being
-    typed in stays above it, and comes down once the keyboard goes."""
+    typed in stays above it, turns with the phone, and comes down once the keyboard goes."""
     page = open_page(
         None,
         serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
@@ -1986,6 +1986,11 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     rendered(page)
     rendered(page)
     assert page.evaluate(foot) <= 384
+    page.set_viewport_size({"width": 714, "height": 402})
+    page.wait_for_function(f"({foot})() <= 172")
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() > 360")
     page.evaluate("window.__cover(0)")
     page.wait_for_function(f"({foot})() > 600")
 

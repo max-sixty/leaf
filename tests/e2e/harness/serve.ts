@@ -1,11 +1,11 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
  *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import { promisify } from "node:util";
 import {
   createIsolatedSession,
   LEAF_COMMAND,
@@ -14,8 +14,6 @@ import {
 } from "./session.ts";
 
 const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
-
-const execFileAsync = promisify(execFile);
 
 const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -42,33 +40,37 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-export async function runLeaf(
+export function runLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-  cwd: string = REPO_ROOT,
+  options?: { readonly cwd?: string; readonly input?: string },
 ): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(LEAF_EXEC, [...LEAF_PREFIX, ...args], {
-      cwd,
-      env,
-      timeout: SERVED_TIMEOUT_MS,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (err) {
-    const error = err as Error & {
-      code?: number | string;
-      stdout?: string;
-      stderr?: string;
-    };
-    const details = [error.stderr?.trim(), error.stdout?.trim()]
-      .filter(Boolean)
-      .join("\n");
-    throw new Error(
-      `leaf ${args.join(" ")} failed (code=${String(error.code ?? "unknown")}):\n${details || error.message}`,
-      { cause: err },
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      LEAF_EXEC,
+      [...LEAF_PREFIX, ...args],
+      {
+        cwd: options?.cwd ?? REPO_ROOT,
+        env,
+        timeout: SERVED_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (err, stdout, stderr) => {
+        if (!err) {
+          resolve(stdout);
+          return;
+        }
+        const details = [stderr.trim(), stdout.trim()].filter(Boolean).join("\n");
+        reject(
+          new Error(
+            `leaf ${args.join(" ")} failed (code=${String(err.code ?? "unknown")}):\n${details || err.message}`,
+            { cause: err },
+          ),
+        );
+      },
     );
-  }
+    child.stdin?.end(options?.input);
+  });
 }
 
 function normalizePackages(
@@ -200,6 +202,12 @@ export function leafPage(
   ].join("\n");
 }
 
+interface SeedEvent {
+  readonly kind: string;
+  readonly author: "user" | "agent";
+  readonly [key: string]: unknown;
+}
+
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
   "long",
@@ -215,6 +223,11 @@ ${Array.from(
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  /** Files written under `<pageDir>` before initial stamping, by path: a `page/`
+   *  module, package registry or widget, or a `media/` capture. */
+  readonly files?: Readonly<Record<string, string | Uint8Array>>;
+  /** Carried log records appended to `events.jsonl` after initial stamping. */
+  readonly events?: readonly SeedEvent[];
   readonly pageFilesDir?: string;
   readonly comments?: number;
 }
@@ -232,6 +245,17 @@ interface ServedPage {
   ): Promise<LeafEvent & { readonly id: string }>;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
+}
+
+/** One carried log record: an agent's never asks for attention, a user's does. */
+function carriedLine(event: SeedEvent): string {
+  const record = {
+    id: crypto.randomBytes(4).toString("hex"),
+    ts: new Date().toISOString(),
+    attention: event.author === "user",
+    ...event,
+  };
+  return `${JSON.stringify(record)}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -356,10 +380,19 @@ export function createServeFixture(
       });
     }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    for (const [name, content] of Object.entries(options?.files ?? {})) {
+      const target = path.join(pageDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
     }
+    fs.appendFileSync(
+      path.join(pageDir, "events.jsonl"),
+      (options?.events ?? []).map(carriedLine).join(""),
+    );
     const running = await startTemporaryServer(pageDir, env);
     const served: ServedPage = {
       url: authenticatedUrl(running.baseUrl, "versions/v1.html"),

@@ -1595,7 +1595,7 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   working: Schema.NullOr(WorkingSchema),
   surface: Schema.String,
   arrived: Schema.Boolean,
-  awaited: Schema.NullOr(Schema.Struct({ label: Schema.String })),
+  awaited: Schema.Boolean,
   // The reading region the transcript scrolls, where its surface scrolls it alone.
   region: Schema.NullOr(Schema.String),
   // The scope the messages' copy keys report under, the thread they act in, and the
@@ -1898,7 +1898,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+                    .children(iconSvg(h, "down", "lf-action-icon"), "New reply"),
               ),
             )
         : null,

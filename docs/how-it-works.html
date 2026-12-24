@@ -873,12 +873,14 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Google’s.
           </p>
           <p id="network-uv">
-            Leaf runs through <a href="https://docs.astral.sh/uv/"><code>uv</code></a
-            >, which you install yourself. <code>uv.lock</code> pins each package by
-            version and hash, and <code>uv</code> resolves them again if you have set it
-            to another package index. It also downloads Python where the machine has
-            none from 3.12 on. The first session starts the download whether or not it
-            makes a page, except in <code>agy</code>, where the agent’s first
+            Leaf runs through
+            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> and
+            <a href="https://bun.sh/">Bun</a>, which you install yourself.
+            <code>uv.lock</code> pins each package by version and hash, and
+            <code>uv</code> resolves them again if you have set it to another package
+            index. It also downloads Python where the machine has none from 3.12 on. The
+            first session starts the download whether or not it makes a page, except in
+            <code>agy</code>, where the agent’s first
             <code>leaf</code>
             command does. An update downloads the packages it changes.
           </p>

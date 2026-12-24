@@ -899,6 +899,16 @@ test("shapes put in an SVG leave the page's reading alone", () => {
   assert.ok(findQuote(pageText(), "Twelve", {}).length);
 });
 
+test("a line break put in HTML inside an SVG is read", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    "<main><svg><foreignObject><p>foo<b>bar</b></p></foreignObject></svg></main>";
+  assert.equal(findQuote(pageText(), "foo bar", {}).length, 0);
+  document.querySelector("p").insertBefore(document.createElement("br"), document.querySelector("b"));
+  drainReading();
+  assert.ok(findQuote(pageText(), "foo bar", {}).length);
+});
+
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
 // a part or stands in one or in a line, so a change to those words changes the quote.
 for (const [what, markup] of [

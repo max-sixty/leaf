@@ -103,7 +103,6 @@ import {
   renderedParent,
   renderedUnder,
   closestAcross,
-  under,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
@@ -897,9 +896,13 @@ function standLayout(
     // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
     // it (pin-seating.js), so a change inside one moves only a row whose own subject
     // stands there. A page's CSS can reach out of a drawing too, unheard.
-    const subjects = [...rows.values()].map(
-      ({ options }) => options.point() ?? wordsStart(options) ?? options.anchor(),
-    );
+    const standsIn = (drawing: Element, options: RowOptions) => {
+      const anchor = options.anchor();
+      if (!anchor || !(renderedUnder(anchor, drawing) || renderedUnder(drawing, anchor)))
+        return false;
+      const subject = options.point() ?? wordsStart(options) ?? anchor;
+      return subject !== drawing && renderedUnder(subject, drawing);
+    };
     const insideDrawing = ({ type, target }: MutationRecord) => {
       const drawing = closestAcross(
         type === "childList" ? target : target.parentNode,
@@ -907,7 +910,7 @@ function standLayout(
       );
       return (
         drawing !== null &&
-        !subjects.some((node) => node && node !== drawing && under(node, drawing))
+        ![...rows.values()].some(({ options }) => standsIn(drawing, options))
       );
     };
     const movedPage = page.some(

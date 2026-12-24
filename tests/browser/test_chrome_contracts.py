@@ -1871,9 +1871,7 @@ def test_a_keyboard_leaves_the_line_a_link_opened_in_view(
         packages=["file-editor"],
     )
     bind_file(serve.page_dir, "notes", file)
-    page = open_page(
-        None, live_url(url), context=iphone, init_script=OVERLAID_KEYBOARD
-    )
+    page = open_page(None, live_url(url), context=iphone, init_script=OVERLAID_KEYBOARD)
     page.set_viewport_size({"width": 402, "height": 714})
     editor = page.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")

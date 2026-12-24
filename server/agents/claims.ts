@@ -2,70 +2,37 @@
  * Page claim, service, and access-key record readers, gone-page claim
  * retirement, and live/restarting server checks (`src/leaf/base/claims.py`,
  * `src/leaf/base/service.py`, `src/leaf/base/server.py`).
+ *
+ * Each record schema decodes only the fields `page list` consumes so malformed
+ * unread fields never break listing. `ACCESS` is read-only here (a starting
+ * server owns minting `access@13.json`).
  */
-import {
-  Effect,
-  Equal,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Schema,
-} from "effect";
-import { Base64Url } from "effect/encoding";
-import type { HttpClient } from "effect/http";
+import { Effect, Equal, FileSystem, Path, type PlatformError, Schema } from "effect";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import type { ProcessInfo } from "../platform/process-info";
-import {
-  defineRecord,
-  namedPages,
-  pagesGone,
-  type RecordCorruptError,
-} from "../storage/records";
-import {
-  claimPath,
-  claimsHome,
-  claimsLockPath,
-  hmacSha256Hex,
-  holdMode,
-  pageKeyOfCanonical,
-  sessionClaimsDir,
-  stateHome,
-} from "../storage/state-home";
-import { type HarnessReadCache, ownerLives } from "./harnesses";
+import { canonicalPath } from "../storage/files";
+import { defineRecord, pageStands, type RecordCorruptError } from "../storage/records";
+import { hmacSha256Hex, pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { HarnessReaders } from "./harnesses";
 import { sessionRecord, type SessionRecord } from "./sessions";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
 export const SERVICE_FILE = "service.json";
 
-const ClaimWakeSchema = Schema.StructWithRest(
-  Schema.Struct({
-    ending: Schema.String,
-    state: Schema.Literals(["nudged", "backoff", "failed"]),
-    attempts: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
-    retry_at: Schema.Union([Schema.Finite, Schema.Null]),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-
-const ClaimRecordSchema = Schema.StructWithRest(
-  Schema.Struct({
-    page: Schema.String,
-    ts: Schema.String,
-    id: Schema.String,
-    generation: Schema.String,
-    acquisition: Schema.String,
-    harness: Schema.String,
-    agent: Schema.String,
-    cwd: Schema.String,
-    wake: Schema.optional(ClaimWakeSchema),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
+const ClaimRecordSchema = Schema.Struct({
+  page: Schema.String,
+  ts: Schema.String,
+  id: Schema.String,
+  generation: Schema.String,
+  acquisition: Schema.String,
+  harness: Schema.String,
+  agent: Schema.String,
+  cwd: Schema.String,
+});
 
 export type ClaimRecord = typeof ClaimRecordSchema.Type;
 
@@ -75,18 +42,12 @@ export const CLAIM = defineRecord<ClaimRecord>({
   schema: ClaimRecordSchema,
 });
 
-const ServiceRecordSchema = Schema.StructWithRest(
-  Schema.Struct({
-    host: Schema.String,
-    bind: Schema.String,
-    port: Schema.Int,
-    enabled: Schema.Boolean,
-    lifetime: Schema.Literals(["session", "persistent"]),
-    runtime: Schema.Record(Schema.String, Schema.Unknown),
-    server_id: Schema.String,
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
+const ServiceRecordSchema = Schema.Struct({
+  host: Schema.String,
+  port: Schema.Int,
+  enabled: Schema.Boolean,
+  server_id: Schema.String,
+});
 
 export type ServiceRecord = typeof ServiceRecordSchema.Type;
 
@@ -96,12 +57,9 @@ export const SERVICE = defineRecord<ServiceRecord>({
   schema: ServiceRecordSchema,
 });
 
-const AccessRecordSchema = Schema.StructWithRest(
-  Schema.Struct({
-    token: Schema.String,
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
+const AccessRecordSchema = Schema.Struct({
+  token: Schema.String,
+});
 
 export type AccessRecord = typeof AccessRecordSchema.Type;
 
@@ -122,11 +80,12 @@ const dropLocator = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   void,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | StateHome
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const partition = yield* sessionClaimsDir(sessionId);
+  const home = yield* StateHome;
+  const partition = home.sessionClaimsDir(sessionId);
   yield* fs.remove(pathService.join(partition, fileName), { force: true });
   // Caller holds `claims.lock`: remove the partition directory only when empty.
   const remaining = yield* fs
@@ -137,22 +96,18 @@ const dropLocator = Effect.fnUntraced(function* (
   }
 });
 
-/**
- * Retire `stored` at `payloadPath` under `claims.lock` only if the payload is
- * still identical to what was read (`claims.retire_claim`).
- */
 const retireClaim = Effect.fn("claims.retireClaim")(function* (
   payloadPath: string,
   stored: ClaimRecord,
 ): Effect.fn.Return<
   void,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const fileLock = yield* FileLock;
   const pathService = yield* Path.Path;
-  const lockPath = yield* claimsLockPath();
-  yield* fileLock.withLock(lockPath, () =>
+  const home = yield* StateHome;
+  yield* fileLock.withLock(home.claimsLockPath, () =>
     Effect.gen(function* () {
       const current = yield* CLAIM.read(payloadPath);
       if (current !== undefined && Equal.equals(current, stored)) {
@@ -168,69 +123,52 @@ const retireClaim = Effect.fn("claims.retireClaim")(function* (
 
 /**
  * Standing claims on pages that still exist, retiring claims whose page
- * directories are gone (`claims.held_claims`).
+ * directories are gone (`claims.held_claims`). An unreadable `claims/`
+ * directory yields `[]` so served pages can still be listed.
  */
-export const heldClaims = Effect.fn("claims.heldClaims")(function* (
-  sessionId?: string,
-): Effect.fn.Return<
+export const heldClaims = Effect.fn("claims.heldClaims")(function* (): Effect.fn.Return<
   ReadonlyArray<ClaimRecord>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;
-  const home = yield* claimsHome();
-  const directory =
-    sessionId === undefined ? home : yield* sessionClaimsDir(sessionId);
-  const paths = yield* CLAIM.glob(directory);
+  const home = yield* StateHome;
+  const paths = yield* CLAIM.glob(home.claimsHome).pipe(
+    Effect.catchIf(
+      (err) => err.reason._tag === "PermissionDenied",
+      () => Effect.succeed([] as ReadonlyArray<string>),
+    ),
+  );
   const held: Array<ClaimRecord> = [];
 
   for (const discovered of paths) {
-    const payload = pathService.join(home, pathService.basename(discovered));
+    const payload = pathService.join(home.claimsHome, pathService.basename(discovered));
     const stored = yield* CLAIM.read(payload);
-    if (
-      stored === undefined ||
-      (sessionId !== undefined && stored.id !== sessionId)
-    ) {
-      continue;
-    }
-    if (yield* pagesGone(namedPages(stored))) {
+    if (stored === undefined) continue;
+    if (!(yield* pageStands(stored.page))) {
       yield* retireClaim(payload, stored);
-    } else if ((yield* claimPath(stored.page)) === payload) {
+    } else if (home.claimPath(yield* canonicalPath(stored.page)) === payload) {
       held.push(stored);
     }
   }
   return held;
 });
 
-/**
- * Pair a stored claim with its session lifecycle record read once, avoiding
- * Python's flat dict spread and repeated `session_record` disk reads.
- */
-export const resolveClaim = Effect.fn("claims.resolveClaim")(function* (
-  claim: ClaimRecord,
-): Effect.fn.Return<
-  ResolvedClaim,
-  RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  return { claim, session: yield* sessionRecord(claim.id) };
-});
-
-/** Standing claims paired with each claimant's lifecycle record. */
-export const resolvedClaims = Effect.fn("claims.resolvedClaims")(function* (
-  sessionId?: string,
-): Effect.fn.Return<
-  ReadonlyArray<ResolvedClaim>,
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock
-> {
-  const claims = yield* heldClaims(sessionId);
-  const resolved: Array<ResolvedClaim> = [];
-  for (const claim of claims) {
-    resolved.push(yield* resolveClaim(claim));
-  }
-  return resolved;
-});
+/** Standing claims paired with each claimant's lifecycle record read once. */
+export const resolvedClaims = Effect.fn("claims.resolvedClaims")(
+  function* (): Effect.fn.Return<
+    ReadonlyArray<ResolvedClaim>,
+    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    FileSystem.FileSystem | Path.Path | FileLock | StateHome
+  > {
+    const claims = yield* heldClaims();
+    const resolved: Array<ResolvedClaim> = [];
+    for (const claim of claims) {
+      resolved.push({ claim, session: yield* sessionRecord(claim.id) });
+    }
+    return resolved;
+  },
+);
 
 /**
  * Whether `resolved` names an active generation whose session has not ended and
@@ -238,21 +176,16 @@ export const resolvedClaims = Effect.fn("claims.resolvedClaims")(function* (
  */
 export const claimIsActive = Effect.fn("claims.claimIsActive")(function* (
   resolved: ResolvedClaim | undefined,
-  cache?: HarnessReadCache,
-): Effect.fn.Return<
-  boolean,
-  never,
-  FileSystem.FileSystem | Path.Path | ProcessInfo | HttpClient.HttpClient
-> {
+): Effect.fn.Return<boolean, never, HarnessReaders> {
   if (resolved === undefined) return false;
   const { claim, session } = resolved;
   if (session === undefined || session.generation !== claim.generation) {
     return false;
   }
-  return yield* ownerLives({ id: claim.id, ...session.owner }, session, cache);
+  const readers = yield* HarnessReaders;
+  return yield* readers.ownerLives({ id: claim.id, ...session.owner }, session);
 });
 
-/** The page's desired service record (`server.read_service`). */
 const readService = Effect.fn("claims.readService")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -264,33 +197,18 @@ const readService = Effect.fn("claims.readService")(function* (
   return yield* SERVICE.read(pathService.join(pageDir, SERVICE_FILE));
 });
 
-/**
- * The machine's serving access key (`server.host_key`), minted once under
- * `access.lock` with `0o600` permissions.
- */
-export const hostKey = Effect.fn("claims.hostKey")(function* (): Effect.fn.Return<
-  string,
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock
-> {
-  const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-  const accessPath = pathService.join(yield* stateHome(), "access.json");
-  let access = yield* ACCESS.read(accessPath);
-  if (access === undefined) {
-    const lockPath = pathService.join(pathService.dirname(accessPath), "access.lock");
-    access = yield* fileLock.withLock(lockPath, () =>
-      Effect.gen(function* () {
-        const existing = yield* ACCESS.read(accessPath);
-        if (existing !== undefined) return existing;
-        const token = Base64Url.encode(crypto.getRandomValues(new Uint8Array(16)));
-        return yield* ACCESS.write(accessPath, { token });
-      }),
-    );
-  }
-  yield* holdMode(ACCESS.file(accessPath, pathService), 0o600);
-  return access.token;
-});
+/** Read the machine's serving access key without minting one (`access@13.json`). */
+export const readHostKey = Effect.fn("claims.readHostKey")(
+  function* (): Effect.fn.Return<
+    string | undefined,
+    RecordCorruptError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | StateHome
+  > {
+    const home = yield* StateHome;
+    const access = yield* ACCESS.read(home.accessPath);
+    return access?.token;
+  },
+);
 
 /** Origin of a page server URL, bracketing IPv6 addresses (`server.page_origin`). */
 export const pageOrigin = (host: string, port: number): string => {
@@ -310,7 +228,8 @@ export const pageUrl = (
   host: string,
   port: number,
   token: string,
-): string => `${pageOrigin(host, port)}${pageRoot(canonicalPageDir, token)}/?t=${token}`;
+): string =>
+  `${pageOrigin(host, port)}${pageRoot(canonicalPageDir, token)}/?t=${token}`;
 
 /**
  * The desired service while its exact `server_id` holds `server.lock`
@@ -358,6 +277,8 @@ export const restartingService = Effect.fn("claims.restartingService")(function*
   const fileLock = yield* FileLock;
   const service = yield* readService(canonicalPageDir);
   if (service === undefined) return undefined;
-  const held = yield* fileLock.probeHeld(pathService.join(canonicalPageDir, SERVING_LOCK));
+  const held = yield* fileLock.probeHeld(
+    pathService.join(canonicalPageDir, SERVING_LOCK),
+  );
   return held ? service : undefined;
 });

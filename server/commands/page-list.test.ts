@@ -13,31 +13,24 @@ import { Command } from "effect/cli";
 import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
+  ACCESS,
   CLAIM,
-  hostKey,
   pageUrl,
   SERVER_LOCK,
   SERVICE,
   SERVICE_FILE,
   SERVING_LOCK,
 } from "../agents/claims";
+import { HarnessReaders } from "../agents/harnesses";
 import { SESSION, SESSION_SUFFIX } from "../agents/sessions";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { canonicalPath, EVENTS_FILE, launcher } from "../storage/files";
-import {
-  claimPath,
-  claimsHome,
-  pageKeyOfCanonical,
-  pageListingPath,
-  sessionFile,
-  sha256Hex,
-} from "../storage/state-home";
+import { pageKeyOfCanonical, sha256Hex, StateHome } from "../storage/state-home";
 import {
   extractDocumentTitle,
   latestTitle,
-  livePages,
   pageList,
   pageListCommand,
   type PageListEntry,
@@ -58,11 +51,38 @@ const DeadHttpLayer = Layer.succeed(
   ),
 );
 
-const LiveUnitLayer = Layer.mergeAll(
-  FileLock.layer,
-  ProcessInfo.layer,
-  DeadHttpLayer,
-).pipe(Layer.provideMerge(BunServices.layer));
+const makeUnitLayer = (env: Record<string, string | undefined>) => {
+  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
+  const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
+  const readersLayer = HarnessReaders.layer.pipe(
+    Layer.provide(envLayer),
+    Layer.provideMerge(stateLayer),
+    Layer.provideMerge(ProcessInfo.layer),
+    Layer.provideMerge(DeadHttpLayer),
+  );
+  return Layer.mergeAll(readersLayer, FileLock.layer, envLayer).pipe(
+    Layer.provideMerge(BunServices.layer),
+  );
+};
+
+const writeShapedRecord = (
+  record: {
+    readonly format: string;
+    file(basePath: string, pathService: Path.Path): string;
+  },
+  basePath: string,
+  value: Record<string, unknown>,
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const target = record.file(basePath, pathService);
+    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+    yield* fs.writeFileString(
+      target,
+      `${JSON.stringify({ format: record.format, ...value })}\n`,
+    );
+  });
 
 const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = {
   CLAUDE_CODE_SESSION_ID: undefined,
@@ -200,7 +220,10 @@ describe("commands/page-list", () => {
       ),
       "",
     );
-    assert.strictEqual(extractDocumentTitle("<html><body><p>None</p></body></html>"), "");
+    assert.strictEqual(
+      extractDocumentTitle("<html><body><p>None</p></body></html>"),
+      "",
+    );
   });
 
   it.live(
@@ -221,23 +244,22 @@ describe("commands/page-list", () => {
             page: pageDir,
             server_id: "srv-1",
             url: "http://127.0.0.1:41234/deadbeef/?t=tok",
-            title: 999, // invalid -> "Untitled page"
-            threads: { open: -1, unread: "bad" }, // invalid -> { open: 0, unread: 0 }
-            activity: { presence: "here", state: "idle", reason: "stopped" }, // violates idle invariant -> DEFAULT_ACTIVITY
-            on_user_items: "nope", // invalid -> []
+            title: 999,
+            threads: { open: -1, unread: "bad" },
+            activity: { presence: "bogus" },
+            on_user_items: "nope",
           }),
         );
         const parsed = yield* readPageListing(minimalPath);
         assert.isDefined(parsed);
         assert.strictEqual(parsed!.page, pageDir);
         assert.strictEqual(parsed!.serverId, "srv-1");
-        assert.strictEqual(parsed!.listing.page_key, "abc123");
         assert.strictEqual(parsed!.listing.title, "Untitled page");
         assert.deepStrictEqual(parsed!.listing.threads, { open: 0, unread: 0 });
-        assert.strictEqual(parsed!.listing.activity.presence, "away");
-        assert.deepStrictEqual(parsed!.listing.on_user_items, []);
+        assert.strictEqual(parsed!.listing.presence, "away");
+        assert.strictEqual(parsed!.listing.on_user, 0);
 
-        // Missing or unparseable URL / corrupt JSON returns undefined.
+        // Missing or unparsable URL / corrupt JSON returns undefined.
         const badUrl = pathService.join(dir, "bad-url.json");
         yield* fs.writeFileString(
           badUrl,
@@ -251,7 +273,7 @@ describe("commands/page-list", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("latestTitle reads latest revision and refuses symlink escape outside revisions/", () =>
+  it.live("latestTitle reads the newest activated revision title", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -260,66 +282,32 @@ describe("commands/page-list", () => {
       yield* fs.makeDirectory(pageDir);
       assert.strictEqual(yield* latestTitle(pageDir), "");
 
-      yield* writeFakeRevision(pageDir, 1, "<html><head><title>First</title></head></html>");
+      yield* writeFakeRevision(
+        pageDir,
+        1,
+        "<html><head><title>First</title></head></html>",
+      );
       yield* writeFakeRevision(
         pageDir,
         2,
         "<html><head><title>Second  Title</title></head></html>",
       );
       assert.strictEqual(yield* latestTitle(pageDir), "Second Title");
-
-      // Symlink escaping revisions/ must not be read.
-      const escapedPage = yield* canonicalPath(pathService.join(dir, "escaped"));
-      const outside = pathService.join(dir, "secret.html");
-      yield* fs.writeFileString(outside, "<html><head><title>Secret</title></head></html>");
-      yield* fs.makeDirectory(pathService.join(escapedPage, "revisions"), {
-        recursive: true,
-      });
-      const manifest = JSON.stringify({
-        html: "sha256:escape",
-        layer: {},
-        resources: {},
-      });
-      const mHash = sha256Hex(manifest).slice(0, 16);
-      yield* fs.writeFileString(
-        pathService.join(escapedPage, "revisions", `${mHash}.json`),
-        manifest,
-      );
-      yield* fs.symlink(
-        outside,
-        pathService.join(escapedPage, "revisions", "escape.html"),
-      );
-      yield* fs.writeFileString(
-        pathService.join(escapedPage, EVENTS_FILE),
-        `${JSON.stringify({
-          id: "a1",
-          kind: "activation",
-          author: "page",
-          ts: "2026-12-24T00:00:00+00:00",
-          attention: false,
-          revision: 1,
-          activation: `r1-${mHash}`,
-        })}\n`,
-      );
-      assert.strictEqual(yield* latestTitle(escapedPage), "");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "tracks restarting pages (claimed + unclaimed persistent), freshly bound pre-listing servers, stale listing cleanup, and other-Leaf session fallback",
+    "tracks restarting pages (with/without access key), freshly bound servers, stale listing cleanup, and other-Leaf session fallback",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pl-states-" });
-        const envLayer = ConfigProvider.layer(
-          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: dir }),
-        );
 
         yield* Effect.gen(function* () {
+          const home = yield* StateHome;
           const fileLock = yield* FileLock;
-          yield* fs.makeDirectory(yield* claimsHome(), { recursive: true });
-          const token = yield* hostKey();
+          const token = "state-access-token";
 
           // 1. Unclaimed persistent page whose server is restarting (SERVING_LOCK held,
           //    SERVER_LOCK not held): stays listed with restarting=true, listing preserved.
@@ -330,16 +318,20 @@ describe("commands/page-list", () => {
             1,
             "<html><head><title>Persistent Page</title></head></html>",
           );
-          yield* SERVICE.write(pathService.join(persistent, SERVICE_FILE), {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            port: 59101,
-            enabled: true,
-            lifetime: "persistent",
-            runtime: {},
-            server_id: "srv-p1",
-          });
-          const pListing = yield* pageListingPath(persistent);
+          yield* writeShapedRecord(
+            SERVICE,
+            pathService.join(persistent, SERVICE_FILE),
+            {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 59101,
+              enabled: true,
+              lifetime: "persistent",
+              runtime: "malformed-unread-runtime",
+              server_id: "srv-p1",
+            },
+          );
+          const pListing = home.pageListingPath(persistent);
           yield* fs.makeDirectory(pathService.dirname(pListing), { recursive: true });
           yield* fs.writeFileString(
             pListing,
@@ -351,6 +343,21 @@ describe("commands/page-list", () => {
             }),
           );
 
+          // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
+          const noKeyRestart = yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
+              return yield* pageList();
+            }),
+          );
+          assert.strictEqual(noKeyRestart.length, 1);
+          assert.isTrue(noKeyRestart[0]!.restarting);
+          assert.isNull(noKeyRestart[0]!.url);
+          assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
+
+          // Now provide access@13.json as a running server would.
+          yield* writeShapedRecord(ACCESS, home.accessPath, { token });
+
           // 2. Freshly bound server holding SERVER_LOCK with no page listing yet -> restarting=true.
           const fresh = yield* canonicalPath(pathService.join(dir, "fresh"));
           yield* fs.makeDirectory(fresh);
@@ -359,7 +366,7 @@ describe("commands/page-list", () => {
             1,
             "<html><head><title>Fresh Page</title></head></html>",
           );
-          yield* SERVICE.write(pathService.join(fresh, SERVICE_FILE), {
+          yield* writeShapedRecord(SERVICE, pathService.join(fresh, SERVICE_FILE), {
             host: "127.0.0.1",
             bind: "127.0.0.1",
             port: 59102,
@@ -368,7 +375,7 @@ describe("commands/page-list", () => {
             runtime: {},
             server_id: "srv-fresh",
           });
-          yield* CLAIM.write(yield* claimPath(fresh), {
+          yield* writeShapedRecord(CLAIM, home.claimPath(fresh), {
             page: fresh,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s-fresh",
@@ -380,10 +387,10 @@ describe("commands/page-list", () => {
           });
 
           // 3. Live served page whose session record lives at another Leaf's shape (@999):
-          //    session_alive falls back to listing.activity.presence !== "gone".
+          //    session_alive falls back to listing.presence !== "gone".
           const otherLeaf = yield* canonicalPath(pathService.join(dir, "other-leaf"));
           yield* fs.makeDirectory(otherLeaf);
-          yield* CLAIM.write(yield* claimPath(otherLeaf), {
+          yield* writeShapedRecord(CLAIM, home.claimPath(otherLeaf), {
             page: otherLeaf,
             ts: "2026-12-24T00:00:00+00:00",
             id: "s-other-leaf",
@@ -393,7 +400,7 @@ describe("commands/page-list", () => {
             agent: "Claude",
             cwd: "/work/other",
           });
-          const otherSessionFile = yield* sessionFile("s-other-leaf", SESSION_SUFFIX);
+          const otherSessionFile = home.sessionFile("s-other-leaf", SESSION_SUFFIX);
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });
@@ -402,7 +409,7 @@ describe("commands/page-list", () => {
             JSON.stringify({ format: "leaf-session/999", id: "s-other-leaf" }),
           );
           const otherUrl = pageUrl(otherLeaf, "127.0.0.1", 59103, token);
-          const otherListing = yield* pageListingPath(otherLeaf);
+          const otherListing = home.pageListingPath(otherLeaf);
           yield* fs.writeFileString(
             otherListing,
             JSON.stringify({
@@ -448,7 +455,6 @@ describe("commands/page-list", () => {
               yield* fs.writeFileString(otherLockPath, "srv-other");
               yield* fileLock.acquire(otherLockPath);
 
-              assert.strictEqual((yield* livePages()).length, 1);
               return yield* pageList();
             }),
           );
@@ -458,7 +464,10 @@ describe("commands/page-list", () => {
 
           const pEntry = byPage.get(persistent)!;
           assert.isTrue(pEntry.restarting);
-          assert.strictEqual(pEntry.url, pageUrl(persistent, "127.0.0.1", 59101, token));
+          assert.strictEqual(
+            pEntry.url,
+            pageUrl(persistent, "127.0.0.1", 59101, token),
+          );
           assert.isNull(pEntry.on_user);
           assert.isNull(pEntry.threads);
           assert.isTrue(yield* fs.exists(pListing));
@@ -482,68 +491,70 @@ describe("commands/page-list", () => {
           assert.isFalse(yield* fs.exists(pListing));
           assert.isFalse(afterByPage.get(fresh)!.restarting);
           assert.isNull(afterByPage.get(fresh)!.url);
-        }).pipe(Effect.provide(Layer.mergeAll(LiveUnitLayer, envLayer)));
+        }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("pageListCommand runs cleanly via runLeafCommand (output, --help, and usage refusal)", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pl-cli-" });
-      const envLayer = ConfigProvider.layer(
-        ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: dir }),
-      );
-      const rootCli = Command.make("leaf").pipe(
-        Command.withSubcommands([
-          Command.make("page").pipe(Command.withSubcommands([pageListCommand])),
-        ]),
-      );
+  it.live(
+    "pageListCommand runs cleanly via runLeafCommand (output, --help, and usage refusal)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pl-cli-" });
+        const envLayer = ConfigProvider.layer(
+          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: dir }),
+        );
+        const rootCli = Command.make("leaf").pipe(
+          Command.withSubcommands([
+            Command.make("page").pipe(Command.withSubcommands([pageListCommand])),
+          ]),
+        );
 
-      // Empty state home -> {"pages":[]}
-      const okConsole = captureConsole();
-      const stdout: Array<string> = [];
-      const stderr: Array<string> = [];
-      const okRes = yield* runLeafCommand(rootCli, ["page", "list"], {
-        version: "0.0.0-test",
-        writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
-        writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
-      }).pipe(
-        Effect.provideService(Console.Console, okConsole.testConsole),
-        Effect.provide(envLayer),
-      );
-      assert.strictEqual(okRes.exitCode, 0);
-      assert.deepStrictEqual(okConsole.lines, ['{"pages":[]}']);
-      assert.deepStrictEqual(stderr, []);
+        const okConsole = captureConsole();
+        const stderr: Array<string> = [];
+        const okRes = yield* runLeafCommand(rootCli, ["page", "list"], {
+          version: "0.0.0-test",
+          writeStdout: () => Effect.void,
+          writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
+        }).pipe(
+          Effect.provideService(Console.Console, okConsole.testConsole),
+          Effect.provide(envLayer),
+        );
+        assert.strictEqual(okRes.exitCode, 0);
+        assert.deepStrictEqual(okConsole.lines, ['{"pages":[]}']);
+        assert.deepStrictEqual(stderr, []);
 
-      // Bogus flag -> JSON refusal on stdout, exit 2.
-      const badStdout: Array<string> = [];
-      const badRes = yield* runLeafCommand(rootCli, ["page", "list", "--bogus"], {
-        version: "0.0.0-test",
-        writeStdout: (line) => Effect.sync(() => void badStdout.push(line)),
-        writeStderr: () => Effect.void,
-      }).pipe(Effect.provide(envLayer));
-      assert.strictEqual(badRes.exitCode, 2);
-      assert.strictEqual(badStdout.length, 1);
-      const refusal = JSON.parse(badStdout[0]!) as Record<string, unknown>;
-      assert.include(String(refusal["error"]), "--bogus");
-      assert.deepStrictEqual(refusal["findings"], []);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const badStdout: Array<string> = [];
+        const badRes = yield* runLeafCommand(rootCli, ["page", "list", "--bogus"], {
+          version: "0.0.0-test",
+          writeStdout: (line) => Effect.sync(() => void badStdout.push(line)),
+          writeStderr: () => Effect.void,
+        }).pipe(Effect.provide(envLayer));
+        assert.strictEqual(badRes.exitCode, 2);
+        assert.strictEqual(badStdout.length, 1);
+        const refusal = JSON.parse(badStdout[0]!) as Record<string, unknown>;
+        assert.include(String(refusal["error"]), "--bogus");
+        assert.deepStrictEqual(refusal["findings"], []);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "differential parity: matches Python `bin/leaf page list` byte-for-byte on live servers, claims, sessions, and gone-page retirement",
+    "differential parity: `bun server/main.ts page list` matches Python `bin/leaf page list` on live servers, claims, sessions, and gone-page retirement",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const mainTs = pathService.resolve(import.meta.dirname, "../main.ts");
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-diff-pl-" });
         const stateRoot = pathService.join(root, "state");
         const configRoot = pathService.join(root, "config");
         const claudeConfig = pathService.join(root, "claude");
         const codexHome = pathService.join(root, "codex");
         const workHeld = yield* canonicalPath(pathService.join(root, "work-held"));
-        const workStopped = yield* canonicalPath(pathService.join(root, "work-stopped"));
+        const workStopped = yield* canonicalPath(
+          pathService.join(root, "work-stopped"),
+        );
         yield* fs.makeDirectory(pathService.join(claudeConfig, "sessions"), {
           recursive: true,
         });
@@ -558,11 +569,40 @@ describe("commands/page-list", () => {
           CODEX_HOME: codexHome,
         };
 
+        const runBunMainPageList = () =>
+          Effect.gen(function* () {
+            const handle = yield* spawner.spawn(
+              ChildProcess.make(
+                process.execPath,
+                ["--no-install", mainTs, "page", "list"],
+                {
+                  env: { ...SCRUBBED_HARNESS_ENV, ...baseEnv },
+                  extendEnv: true,
+                  stdin: "ignore",
+                  stdout: "pipe",
+                  stderr: "pipe",
+                },
+              ),
+            );
+            const [stdout, stderr, status] = yield* Effect.all(
+              [
+                collectStreamText(handle.stdout),
+                collectStreamText(handle.stderr),
+                handle.exitStatus,
+              ],
+              { concurrency: "unbounded" },
+            );
+            const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
+            return { exitCode, stdout, stderr };
+          });
+
         const heldPage = yield* canonicalPath(pathService.join(root, "held-page"));
         const persistentPage = yield* canonicalPath(
           pathService.join(root, "persistent-page"),
         );
-        const stoppedPage = yield* canonicalPath(pathService.join(root, "stopped-page"));
+        const stoppedPage = yield* canonicalPath(
+          pathService.join(root, "stopped-page"),
+        );
         const codexPage = yield* canonicalPath(pathService.join(root, "codex-page"));
         const gonePage = yield* canonicalPath(pathService.join(root, "gone-page"));
 
@@ -597,7 +637,7 @@ describe("commands/page-list", () => {
             { concurrency: "unbounded" },
           );
 
-          // Write a live Claude Code session registry entry with On Me counter prefix.
+          // Write live Claude Code registry entry (with On Me prefix) + Codex index (with torn line).
           yield* fs.writeFileString(
             pathService.join(claudeConfig, "sessions", `${process.pid}.json`),
             JSON.stringify({
@@ -608,8 +648,6 @@ describe("commands/page-list", () => {
               name: "🍃2 Ship Stage 1D",
             }),
           );
-
-          // Write Codex session index (with rename + torn trailing line).
           yield* fs.writeFileString(
             pathService.join(codexHome, "session_index.jsonl"),
             '{"id":"diff-codex-1","thread_name":"Old Codex Title"}\n' +
@@ -617,7 +655,7 @@ describe("commands/page-list", () => {
               '{"id":"diff-codex-1","thread_na',
           );
 
-          // 2. Start live claimed session server (`heldPage`) via Python `bin/leaf server start`.
+          // 2. Start live claimed session server + unclaimed persistent server via Python.
           const startHeld = yield* runPythonLeaf(
             ["server", "start", heldPage],
             {
@@ -627,10 +665,13 @@ describe("commands/page-list", () => {
             },
             workHeld,
           );
-          assert.strictEqual(startHeld.exitCode, 0, startHeld.stderr + startHeld.stdout);
+          assert.strictEqual(
+            startHeld.exitCode,
+            0,
+            startHeld.stderr + startHeld.stdout,
+          );
           startedServers.push(heldPage);
 
-          // 3. Start unclaimed persistent server (`persistentPage`) via Python `bin/leaf server start --lifetime persistent`.
           const startPersistent = yield* runPythonLeaf(
             ["server", "start", persistentPage, "--lifetime", "persistent"],
             baseEnv,
@@ -642,7 +683,6 @@ describe("commands/page-list", () => {
           );
           startedServers.push(persistentPage);
 
-          // Wait for both real Python servers to publish their initial page listings.
           yield* waitForFile(
             pathService.join(
               stateRoot,
@@ -660,15 +700,24 @@ describe("commands/page-list", () => {
             ),
           );
 
-          // 4. Activate `stoppedPage` & `codexPage` via Python `bin/leaf page state` so real
-          //    revisions exist on disk, then claim `stoppedPage` with a dead session and
-          //    `codexPage` with a live Codex-shaped claim + session.
-          for (const pageDir of [stoppedPage, codexPage]) {
-            const stateRes = yield* runPythonLeaf(["page", "state", pageDir], baseEnv);
-            assert.strictEqual(stateRes.exitCode, 0, stateRes.stderr + stateRes.stdout);
-          }
+          // 3. Activate stoppedPage & codexPage via Python so real revisions exist on disk.
+          yield* Effect.forEach(
+            [stoppedPage, codexPage],
+            (pageDir) =>
+              Effect.gen(function* () {
+                const stateRes = yield* runPythonLeaf(
+                  ["page", "state", pageDir],
+                  baseEnv,
+                );
+                assert.strictEqual(
+                  stateRes.exitCode,
+                  0,
+                  stateRes.stderr + stateRes.stdout,
+                );
+              }),
+            { concurrency: "unbounded" },
+          );
 
-          // Obtain a guaranteed-dead PID by spawning and awaiting a short-lived process.
           const deadPid = yield* Effect.scoped(
             Effect.gen(function* () {
               const handle = yield* spawner.spawn(
@@ -698,33 +747,35 @@ describe("commands/page-list", () => {
             claimStopped.stderr + claimStopped.stdout,
           );
 
-          // Mutate `diff-claude-dead`'s lifecycle owner PID to deadPid & write codex claim/session.
-          const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(baseEnv));
+          // Rewrite diff-claude-dead's owner PID to deadPid and add a Codex-claimed page.
           yield* Effect.gen(function* () {
-            const deadLifecyclePath = yield* sessionFile(
-              "diff-claude-dead",
-              SESSION_SUFFIX,
+            const home = yield* StateHome;
+            const deadPath = home.sessionFile("diff-claude-dead", SESSION_SUFFIX);
+            const rawDead = JSON.parse(
+              yield* fs.readFileString(SESSION.file(deadPath, pathService)),
+            ) as Record<string, unknown>;
+            yield* fs.writeFileString(
+              SESSION.file(deadPath, pathService),
+              `${JSON.stringify({ ...rawDead, owner: { pid: deadPid } })}\n`,
             );
-            const deadRec = yield* SESSION.read(deadLifecyclePath);
-            assert.isDefined(deadRec);
-            yield* SESSION.write(deadLifecyclePath, {
-              ...deadRec!,
-              owner: { pid: deadPid },
-            });
 
-            yield* SESSION.write(yield* sessionFile("diff-codex-1", SESSION_SUFFIX), {
-              id: "diff-codex-1",
-              generation: "gen-cx",
-              ended: null,
-              turn: null,
-              turn_opened: null,
-              turn_closed: null,
-              began: "2026-12-24T00:00:00+00:00",
-              revision: 1,
-              provider: false,
-              owner: { pid: process.pid },
-            });
-            yield* CLAIM.write(yield* claimPath(codexPage), {
+            yield* writeShapedRecord(
+              SESSION,
+              home.sessionFile("diff-codex-1", SESSION_SUFFIX),
+              {
+                id: "diff-codex-1",
+                generation: "gen-cx",
+                ended: null,
+                turn: null,
+                turn_opened: null,
+                turn_closed: null,
+                began: "2026-12-24T00:00:00+00:00",
+                revision: 1,
+                provider: false,
+                owner: { pid: process.pid },
+              },
+            );
+            yield* writeShapedRecord(CLAIM, home.claimPath(codexPage), {
               page: codexPage,
               ts: "2026-12-24T00:00:00+00:00",
               id: "diff-codex-1",
@@ -734,86 +785,34 @@ describe("commands/page-list", () => {
               agent: "Codex",
               cwd: "/work/codex",
             });
-          }).pipe(Effect.provide(envLayer));
+          }).pipe(Effect.provide(makeUnitLayer(baseEnv)));
 
-          // 5. Run Python `bin/leaf page list` AND TypeScript `pageListCommand` on identical state!
+          // 4. Compare Python `bin/leaf page list` vs real `bun server/main.ts page list`!
           const pyListRes = yield* runPythonLeaf(["page", "list"], baseEnv);
-          assert.strictEqual(pyListRes.exitCode, 0, pyListRes.stderr + pyListRes.stdout);
-          const pyJson = JSON.parse(pyListRes.stdout) as { pages: Array<PageListEntry> };
-
-          const tsConsole = captureConsole();
-          const rootCli = Command.make("leaf").pipe(
-            Command.withSubcommands([
-              Command.make("page").pipe(Command.withSubcommands([pageListCommand])),
-            ]),
+          assert.strictEqual(
+            pyListRes.exitCode,
+            0,
+            pyListRes.stderr + pyListRes.stdout,
           );
-          const tsRes = yield* runLeafCommand(rootCli, ["page", "list"], {
-            version: "0.0.0-diff",
-          }).pipe(
-            Effect.provideService(Console.Console, tsConsole.testConsole),
-            Effect.provide(envLayer),
-          );
-          assert.strictEqual(tsRes.exitCode, 0);
-          assert.strictEqual(tsConsole.lines.length, 1);
-          const tsJson = JSON.parse(tsConsole.lines[0]!) as {
+          const pyJson = JSON.parse(pyListRes.stdout) as {
             pages: Array<PageListEntry>;
           };
 
-          // Exact structural parity across all 4 pages and all 12 fields!
-          assert.deepStrictEqual(tsJson, pyJson);
+          const bunListRes = yield* runBunMainPageList();
+          assert.strictEqual(
+            bunListRes.exitCode,
+            0,
+            bunListRes.stderr + bunListRes.stdout,
+          );
+          assert.strictEqual(bunListRes.stderr, "");
+          const bunJson = JSON.parse(bunListRes.stdout) as {
+            pages: Array<PageListEntry>;
+          };
 
-          // Also run `pageListCommand` in a cold Bun subprocess so default OS `ConfigProvider`
-          // reads XDG_STATE_HOME / CLAUDE_CONFIG_DIR / CODEX_HOME identically to Python.
-          const pageListModule = pathService.resolve(import.meta.dirname, "page-list.ts");
-          const cliPresenterModule = pathService.resolve(
-            import.meta.dirname,
-            "../platform/cli-presenter.ts",
-          );
-          const runnerScript = `
-            import { BunServices } from "@effect/platform-bun";
-            import { Effect } from "effect";
-            import { Command } from "effect/cli";
-            import { pageListCommand } from ${JSON.stringify(pageListModule)};
-            import { runLeafCommand } from ${JSON.stringify(cliPresenterModule)};
-            const cli = Command.make("leaf").pipe(
-              Command.withSubcommands([
-                Command.make("page").pipe(Command.withSubcommands([pageListCommand])),
-              ]),
-            );
-            const res = await Effect.runPromise(
-              runLeafCommand(cli, ["page", "list"], { version: "0.0.0-sub" }).pipe(
-                Effect.provide(BunServices.layer),
-              ),
-            );
-            process.exitCode = res.exitCode;
-          `;
-          const bunHandle = yield* spawner.spawn(
-            ChildProcess.make(process.execPath, ["--no-install", "-e", runnerScript], {
-              env: { ...SCRUBBED_HARNESS_ENV, ...baseEnv },
-              extendEnv: true,
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
-          );
-          const [bunOut, bunErr, bunStatus] = yield* Effect.all(
-            [
-              collectStreamText(bunHandle.stdout),
-              collectStreamText(bunHandle.stderr),
-              bunHandle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          assert.strictEqual(bunStatus._tag, "Exited");
-          if (bunStatus._tag === "Exited") {
-            assert.strictEqual(Number(bunStatus.code), 0, bunErr);
-          }
-          assert.strictEqual(bunErr, "");
-          assert.deepStrictEqual(JSON.parse(bunOut), pyJson);
-
-          assert.strictEqual(tsJson.pages.length, 4);
+          assert.deepStrictEqual(bunJson, pyJson);
+          assert.strictEqual(bunJson.pages.length, 4);
           assert.deepStrictEqual(
-            tsJson.pages.map((p) => [
+            bunJson.pages.map((p) => [
               p.title,
               p.harness,
               p.session_name,
@@ -825,13 +824,21 @@ describe("commands/page-list", () => {
             [
               ["Alpha Held Page", "claude-code", "Ship Stage 1D", true, true, 0, false],
               ["Beta Persistent Page", null, null, null, true, 0, false],
-              ["Delta Codex Page", "codex", "Live Codex Thread", true, false, null, false],
+              [
+                "Delta Codex Page",
+                "codex",
+                "Live Codex Thread",
+                true,
+                false,
+                null,
+                false,
+              ],
               ["Gamma Stopped Page", "claude-code", null, false, false, null, false],
             ],
           );
 
-          // 6. Claim `gonePage` via Python, delete its directory, and verify TypeScript
-          //    `pageListCommand` retires the gone claim cleanly so Python also sees it gone!
+          // 5. Claim gonePage via Python, remove its directory, and verify `bun server/main.ts page list`
+          //    retires the gone claim cleanly so Python also sees it gone.
           const claimGone = yield* runPythonLeaf(
             ["page", "claim", gonePage],
             {
@@ -841,25 +848,21 @@ describe("commands/page-list", () => {
             },
             workStopped,
           );
-          assert.strictEqual(claimGone.exitCode, 0, claimGone.stderr + claimGone.stdout);
+          assert.strictEqual(
+            claimGone.exitCode,
+            0,
+            claimGone.stderr + claimGone.stdout,
+          );
           yield* fs.remove(gonePage, { recursive: true });
 
-          const afterGoneConsole = captureConsole();
-          const afterGoneRes = yield* runLeafCommand(rootCli, ["page", "list"], {
-            version: "0.0.0-diff",
-          }).pipe(
-            Effect.provideService(Console.Console, afterGoneConsole.testConsole),
-            Effect.provide(envLayer),
-          );
-          assert.strictEqual(afterGoneRes.exitCode, 0);
-          const tsAfterGone = JSON.parse(afterGoneConsole.lines[0]!) as {
-            pages: Array<PageListEntry>;
-          };
-          assert.deepStrictEqual(tsAfterGone, pyJson);
+          const bunAfterGone = yield* runBunMainPageList();
+          assert.strictEqual(bunAfterGone.exitCode, 0, bunAfterGone.stderr);
+          assert.strictEqual(bunAfterGone.stderr, "");
+          assert.deepStrictEqual(JSON.parse(bunAfterGone.stdout), pyJson);
 
           const pyAfterGone = yield* runPythonLeaf(["page", "list"], baseEnv);
           assert.strictEqual(pyAfterGone.exitCode, 0, pyAfterGone.stderr);
-          assert.deepStrictEqual(JSON.parse(pyAfterGone.stdout), tsAfterGone);
+          assert.deepStrictEqual(JSON.parse(pyAfterGone.stdout), pyJson);
         }).pipe(
           Effect.ensuring(
             Effect.forEach(

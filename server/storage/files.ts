@@ -10,7 +10,7 @@ export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 
-const SHAPED_RE = /^([^@/]+)@[0-9]+((?:\.[^.@/]*)?)$/;
+const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 
 /**
  * Logical name for a shaped record file (`files@50.json` -> `files.json`), or
@@ -18,7 +18,13 @@ const SHAPED_RE = /^([^@/]+)@[0-9]+((?:\.[^.@/]*)?)$/;
  */
 export const recordName = (name: string): string => {
   const match = SHAPED_RE.exec(name);
-  return match === null ? name : `${match[1]!}${match[2]!}`;
+  return match === null ? name : `${match[1]!}${match[3]!}`;
+};
+
+/** `since` integer of a shaped record filename (`files@50.json` -> `50`), or `undefined`. */
+export const recordSince = (name: string): number | undefined => {
+  const match = SHAPED_RE.exec(name);
+  return match === null ? undefined : Number.parseInt(match[2]!, 10);
 };
 
 /**
@@ -89,7 +95,7 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
   return pathService.join(root, "bin", "leaf");
 });
 
-const isAbsentError = (err: PlatformError.PlatformError): boolean =>
+export const isAbsentError = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound" || err.reason._tag === "BadResource";
 
 const statIfExists = Effect.fnUntraced(function* (

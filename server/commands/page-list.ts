@@ -12,16 +12,14 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   Schema,
 } from "effect";
 import { Command } from "effect/cli";
-import type { HttpClient } from "effect/http";
 import * as parse5 from "parse5";
 import {
   claimIsActive,
-  hostKey,
   pageUrl,
+  readHostKey,
   type ResolvedClaim,
   resolvedClaims,
   restartingService,
@@ -29,11 +27,7 @@ import {
   SERVER_LOCK,
   SERVING_LOCK,
 } from "../agents/claims";
-import {
-  claimHarness,
-  createHarnessReadCache,
-  type HarnessReadCache,
-} from "../agents/harnesses";
+import { HarnessReaders } from "../agents/harnesses";
 import {
   FileLock,
   type FileLockError,
@@ -41,137 +35,53 @@ import {
 } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { jsonlLine, parseEvents } from "../records/events";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import {
-  PAGE_LISTINGS_DIR,
-  pageKeyOfCanonical,
-  pageListingPath,
-  stateHome,
-} from "../storage/state-home";
+import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 
 const REVISION_NAME_RE = /^r[1-9][0-9]*-[a-f0-9]{16}$/;
 const REVISIONS_DIR = "revisions";
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-const NullableString = Schema.Union([Schema.String, Schema.Null]);
-
-const OnUserItemSchema = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.String,
-  title: NullableString,
-  target: NullableString,
-  thread: NullableString,
-});
 
 const ThreadsCountSchema = Schema.Struct({
   open: NonNegativeInt,
   unread: NonNegativeInt,
 });
 
-const UnreadThreadSchema = Schema.Struct({
-  id: Schema.String,
-  title: NullableString,
-  last_unread: Schema.String,
-});
-
-const CompactActivityBaseSchema = Schema.Struct({
+const ActivityPresenceSchema = Schema.Struct({
   presence: Schema.Literals(["here", "away", "gone"]),
-  state: Schema.Literals(["waiting", "running", "stalled", "idle"]),
-  reason: Schema.Literals(["stopped", "quiet", "undelivered"]).pipe(
-    (s) => Schema.Union([s, Schema.Null]),
-  ),
-  intervention: Schema.Literals(["terminal", "nudge", "reclaim"]).pipe(
-    (s) => Schema.Union([s, Schema.Null]),
-  ),
-  detail: Schema.String,
-  observed: Schema.String,
-  observed_kind: Schema.Literals(["working", "terminal"]).pipe(
-    (s) => Schema.Union([s, Schema.Null]),
-  ),
-  counts: Schema.Struct({
-    running: Schema.Int,
-    waiting: Schema.Int,
-    stalled: Schema.Int,
-    undelivered: Schema.Int,
-  }),
-  ts: NullableString,
-  next_transition_at: NullableString,
 });
 
-type CompactActivity = typeof CompactActivityBaseSchema.Type;
-
-const isValidCompactActivity = (a: CompactActivity): boolean => {
-  switch (a.state) {
-    case "running":
-      return (
-        (a.presence === "here" || a.presence === "away") &&
-        a.reason === null &&
-        (a.intervention === "terminal" || a.intervention === null)
-      );
-    case "stalled":
-      return (
-        a.reason !== null &&
-        (a.intervention === "nudge" ||
-          a.intervention === "reclaim" ||
-          a.intervention === null) &&
-        a.observed === "" &&
-        a.observed_kind === null
-      );
-    case "waiting":
-      return (
-        a.reason === null &&
-        (a.intervention === "reclaim" || a.intervention === null) &&
-        a.observed === "" &&
-        a.observed_kind === null
-      );
-    case "idle":
-      return (
-        a.reason === null &&
-        a.intervention === null &&
-        a.observed === "" &&
-        a.observed_kind === null
-      );
-  }
-};
-
-const CompactActivitySchema = CompactActivityBaseSchema.pipe(
-  Schema.check(Schema.makeFilter(isValidCompactActivity)),
+const RawListingEnvelopeSchema = Schema.fromJsonString(
+  Schema.StructWithRest(
+    Schema.Struct({
+      page: Schema.NonEmptyString,
+      server_id: Schema.String,
+      url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
 );
 
-const DEFAULT_ACTIVITY: CompactActivity = {
-  presence: "away",
-  state: "idle",
-  reason: null,
-  intervention: null,
-  detail: "",
-  observed: "",
-  observed_kind: null,
-  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-  ts: null,
-  next_transition_at: null,
-};
+const RevisionManifestSchema = Schema.fromJsonString(
+  Schema.Struct({ html: Schema.String }),
+);
 
+const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
+const decodeManifest = Schema.decodeUnknownOption(RevisionManifestSchema);
 const decodeTitle = Schema.decodeUnknownOption(Schema.String);
-const decodeNullableString = Schema.decodeUnknownOption(NullableString);
-const decodeActivity = Schema.decodeUnknownOption(CompactActivitySchema);
-const decodeOnUserItems = Schema.decodeUnknownOption(Schema.Array(OnUserItemSchema));
+const decodeActivityPresence = Schema.decodeUnknownOption(ActivityPresenceSchema);
+const decodeOnUserItems = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
-const decodeUnreadThreads = Schema.decodeUnknownOption(Schema.Array(UnreadThreadSchema));
 
 export interface LivePageListing {
-  readonly page_key: string;
   readonly url: string;
   readonly title: string;
-  readonly claim_session: string | null;
-  readonly session_name: string | null;
-  readonly session_cwd: string | null;
-  readonly agent: string;
-  readonly activity: CompactActivity;
-  readonly on_user_items: ReadonlyArray<typeof OnUserItemSchema.Type>;
-  readonly threads: typeof ThreadsCountSchema.Type;
-  readonly unread_threads: ReadonlyArray<typeof UnreadThreadSchema.Type>;
+  readonly presence: "here" | "away" | "gone";
+  readonly on_user: number;
+  readonly threads: { readonly open: number; readonly unread: number };
 }
 
 export interface PageListingCandidate {
@@ -180,22 +90,12 @@ export interface PageListingCandidate {
   readonly listing: LivePageListing;
 }
 
-const parseJsonObject = (
-  text: string,
-): Readonly<Record<string, unknown>> | undefined => {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return Predicate.isObject(parsed) && !Array.isArray(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * Read one serving page's disposable listing (`page_listings.read_page_listing`).
  *
  * Returns `undefined` when `page`, `server_id`, or `url` cannot be read; every
- * other missing or invalid `PageListing` field falls back to its schema default.
+ * other missing or invalid field `page list` consumes falls back to its
+ * `PageListing` schema default.
  */
 export const readPageListing = Effect.fn("pageList.readPageListing")(function* (
   filePath: string,
@@ -205,89 +105,64 @@ export const readPageListing = Effect.fn("pageList.readPageListing")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const text = yield* fs
     .readFileString(filePath)
     .pipe(Effect.orElseSucceed(() => undefined));
   if (text === undefined) return undefined;
 
-  const stored = parseJsonObject(text);
-  if (stored === undefined) return undefined;
+  const parsed = decodeRawListing(text);
+  if (Option.isNone(parsed)) return undefined;
+  const stored = parsed.value;
 
-  const rawPage = stored["page"];
-  const serverId = stored["server_id"];
-  const rawUrl = stored["url"];
-  if (
-    typeof rawPage !== "string" ||
-    rawPage.length === 0 ||
-    typeof serverId !== "string" ||
-    typeof rawUrl !== "string" ||
-    !URL.canParse(rawUrl)
-  ) {
-    return undefined;
-  }
-
-  const page = yield* canonicalPath(rawPage).pipe(
+  const page = yield* canonicalPath(stored.page).pipe(
     Effect.orElseSucceed(() => undefined),
   );
   if (page === undefined) return undefined;
 
+  const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
+    open: 0,
+    unread: 0,
+  }));
   const listing: LivePageListing = {
-    page_key: pathService.parse(filePath).name,
-    url: rawUrl,
+    url: stored.url,
     title: Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page"),
-    claim_session: Option.getOrElse(
-      decodeNullableString(stored["claim_session"]),
-      () => null,
-    ),
-    session_name: Option.getOrElse(
-      decodeNullableString(stored["session_name"]),
-      () => null,
-    ),
-    session_cwd: Option.getOrElse(
-      decodeNullableString(stored["session_cwd"]),
-      () => null,
-    ),
-    agent: Option.getOrElse(decodeTitle(stored["agent"]), () => "Agent"),
-    activity: Option.getOrElse(
-      decodeActivity(stored["activity"]),
-      () => DEFAULT_ACTIVITY,
-    ),
-    on_user_items: Option.getOrElse(decodeOnUserItems(stored["on_user_items"]), () => []),
-    threads: Option.getOrElse(decodeThreads(stored["threads"]), () => ({
-      open: 0,
-      unread: 0,
-    })),
-    unread_threads: Option.getOrElse(
-      decodeUnreadThreads(stored["unread_threads"]),
-      () => [],
-    ),
+    presence: Option.match(decodeActivityPresence(stored["activity"]), {
+      onNone: () => "away" as const,
+      onSome: (activity) => activity.presence,
+    }),
+    on_user: Option.match(decodeOnUserItems(stored["on_user_items"]), {
+      onNone: () => 0,
+      onSome: (items) => items.length,
+    }),
+    threads: { open: threads.open, unread: threads.unread },
   };
 
-  return { page, serverId, listing };
+  return { page, serverId: stored.server_id, listing };
 });
 
-type Parse5Node = {
-  readonly nodeName: string;
-  readonly namespaceURI?: string;
-  readonly value?: string;
-  readonly childNodes?: ReadonlyArray<Parse5Node>;
-};
-
-const findDocumentTitle = (node: Parse5Node): string | undefined => {
-  if (node.nodeName === "title" && node.namespaceURI === HTML_NAMESPACE) {
-    let text = "";
-    for (const child of node.childNodes ?? []) {
-      if (child.nodeName === "#text" && child.value !== undefined) {
-        text += child.value;
+const findDocumentTitle = (
+  node: parse5.DefaultTreeAdapterTypes.Node,
+): string | undefined => {
+  if (parse5.defaultTreeAdapter.isElementNode(node)) {
+    if (node.tagName === "title" && node.namespaceURI === HTML_NAMESPACE) {
+      let text = "";
+      for (const child of node.childNodes) {
+        if (parse5.defaultTreeAdapter.isTextNode(child)) {
+          text += child.value;
+        }
       }
+      return text
+        .split(/[\t\n\f\r ]+/)
+        .filter(Boolean)
+        .join(" ");
     }
-    return text.split(/[\t\n\f\r ]+/).filter(Boolean).join(" ");
+    if (node.tagName === "template") return undefined;
   }
-  if (node.nodeName === "template") return undefined;
-  for (const child of node.childNodes ?? []) {
-    const found = findDocumentTitle(child);
-    if (found !== undefined) return found;
+  if ("childNodes" in node) {
+    for (const child of node.childNodes) {
+      const found = findDocumentTitle(child);
+      if (found !== undefined) return found;
+    }
   }
   return undefined;
 };
@@ -297,41 +172,13 @@ const findDocumentTitle = (node: Parse5Node): string | undefined => {
  * browser `document.title` (first HTML-namespace `<title>` outside `<template>`,
  * ASCII whitespace collapsed).
  */
-export const extractDocumentTitle = (html: string): string => {
-  const doc = parse5.parse(html) as unknown as Parse5Node;
-  return findDocumentTitle(doc) ?? "";
-};
-
-const isWithin = (
-  target: string,
-  root: string,
-  pathService: Path.Path,
-): boolean => {
-  const rel = pathService.relative(root, target);
-  return rel.length > 0 && !rel.startsWith("..") && !pathService.isAbsolute(rel);
-};
-
-const readStoredRevisionFile = Effect.fnUntraced(function* (
-  revisionsRoot: string,
-  filePath: string,
-): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const resolved = yield* canonicalPath(filePath).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (resolved === undefined || !isWithin(resolved, revisionsRoot, pathService)) {
-    return undefined;
-  }
-  return yield* fs
-    .readFileString(resolved)
-    .pipe(Effect.orElseSucceed(() => undefined));
-});
+export const extractDocumentTitle = (html: string): string =>
+  findDocumentTitle(parse5.parse(html)) ?? "";
 
 /**
  * Read the latest activated revision's authored `<title>` from `canonicalPageDir`,
- * returning `""` when the page has no revision, no title, or an unreadable/escaped
- * revision artifact (`revision_artifact.latest_title`).
+ * returning `""` when the page has no revision, no title, or an unreadable
+ * revision file (`revision_artifact.latest_title`).
  */
 export const latestTitle = Effect.fn("pageList.latestTitle")(function* (
   canonicalPageDir: string,
@@ -362,52 +209,44 @@ export const latestTitle = Effect.fn("pageList.latestTitle")(function* (
   }
   if (latestActivation === undefined) return "";
 
-  const revisionsRoot = yield* canonicalPath(
-    pathService.join(canonicalPageDir, REVISIONS_DIR),
-  ).pipe(Effect.orElseSucceed(() => undefined));
-  if (revisionsRoot === undefined) return "";
-
-  const dash = latestActivation.indexOf("-");
-  const manifestDigest = latestActivation.slice(dash + 1);
-  const manifestText = yield* readStoredRevisionFile(
-    revisionsRoot,
-    pathService.join(canonicalPageDir, REVISIONS_DIR, `${manifestDigest}.json`),
-  );
+  const manifestDigest = latestActivation.slice(latestActivation.indexOf("-") + 1);
+  const manifestText = yield* fs
+    .readFileString(
+      pathService.join(canonicalPageDir, REVISIONS_DIR, `${manifestDigest}.json`),
+    )
+    .pipe(Effect.orElseSucceed(() => undefined));
   if (manifestText === undefined) return "";
 
-  const manifest = parseJsonObject(manifestText);
-  if (manifest === undefined || typeof manifest["html"] !== "string") {
-    return "";
-  }
-  const htmlDigest = manifest["html"].replace(/^sha256:/, "");
-  const html = yield* readStoredRevisionFile(
-    revisionsRoot,
-    pathService.join(canonicalPageDir, REVISIONS_DIR, `${htmlDigest}.html`),
-  );
-  if (html === undefined) return "";
+  const manifest = decodeManifest(manifestText);
+  if (Option.isNone(manifest)) return "";
 
-  return extractDocumentTitle(html);
+  const htmlDigest = manifest.value.html.replace(/^sha256:/, "");
+  const html = yield* fs
+    .readFileString(
+      pathService.join(canonicalPageDir, REVISIONS_DIR, `${htmlDigest}.html`),
+    )
+    .pipe(Effect.orElseSucceed(() => undefined));
+  return html === undefined ? "" : extractDocumentTitle(html);
 });
 
 const neighborCandidates = Effect.fn("pageList.neighborCandidates")(
   function* (): Effect.fn.Return<
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | StateHome
   > {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const listingsDir = pathService.join(yield* stateHome(), PAGE_LISTINGS_DIR);
-    const names = yield* fs.readDirectory(listingsDir).pipe(
-      Effect.catchIf(
-        (err) => err.reason._tag === "NotFound" || err.reason._tag === "BadResource",
-        () => Effect.succeed([] as Array<string>),
-      ),
-    );
+    const home = yield* StateHome;
+    const names = yield* fs
+      .readDirectory(home.pageListingsDir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
     const candidates: Array<PageListingCandidate> = [];
     for (const name of names) {
       if (!name.endsWith(".json")) continue;
-      const reading = yield* readPageListing(pathService.join(listingsDir, name));
+      const reading = yield* readPageListing(
+        pathService.join(home.pageListingsDir, name),
+      );
       if (reading !== undefined) {
         candidates.push(reading);
       }
@@ -428,11 +267,12 @@ const verifyLiveCandidate = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   LivePageListing | undefined,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
+  const home = yield* StateHome;
   return yield* Effect.gen(function* () {
     const serverLock = pathService.join(candidate.page, SERVER_LOCK);
     if (yield* fileLock.probeHeld(serverLock)) {
@@ -443,65 +283,22 @@ const verifyLiveCandidate = Effect.fnUntraced(function* (
       pruneStale &&
       !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
     ) {
-      const stalePath = yield* pageListingPath(candidate.page);
-      yield* fs.remove(stalePath, { force: true });
+      yield* fs.remove(home.pageListingPath(candidate.page), { force: true });
     }
     return undefined;
   }).pipe(Effect.orElseSucceed(() => undefined));
-});
-
-const scanLivePages = Effect.fnUntraced(function* (
-  among?: ReadonlySet<string>,
-): Effect.fn.Return<
-  {
-    readonly live: ReadonlyArray<readonly [string, LivePageListing]>;
-    readonly remainingCandidates: ReadonlySet<string>;
-  },
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
-> {
-  const candidates = yield* neighborCandidates();
-  const leaves: Array<readonly [string, LivePageListing]> = [];
-  const remainingCandidates = new Set<string>();
-
-  for (const candidate of candidates) {
-    if (among !== undefined && !among.has(candidate.page)) continue;
-    const verified = yield* verifyLiveCandidate(candidate, true);
-    if (verified !== undefined) {
-      leaves.push([candidate.page, verified] as const);
-    } else {
-      remainingCandidates.add(candidate.page);
-    }
-  }
-
-  leaves.sort((left, right) => compareLower(left[1].title, right[1].title));
-  return { live: leaves, remainingCandidates };
-});
-
-/**
- * Each page whose listing was published by the server holding its `server.lock`
- * (`presence.live_pages`). Deletes stale listings when neither `server.lock`
- * nor `serving.lock` is held.
- */
-export const livePages = Effect.fn("pageList.livePages")(function* (
-  among?: ReadonlySet<string>,
-): Effect.fn.Return<
-  ReadonlyArray<readonly [string, LivePageListing]>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
-> {
-  return (yield* scanLivePages(among)).live;
 });
 
 const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
   canonicalPageDir: string,
 ): Effect.fn.Return<
   readonly [LivePageListing | undefined, boolean, string | null],
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
+  const home = yield* StateHome;
   // O(1) direct check for a listing published after the initial scan.
-  const candidate = yield* readPageListing(yield* pageListingPath(canonicalPageDir));
+  const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
     const verified = yield* verifyLiveCandidate(candidate, false);
     if (verified !== undefined) {
@@ -512,7 +309,11 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
     (yield* runningServer(canonicalPageDir)) ??
     (yield* restartingService(canonicalPageDir));
   if (service !== undefined) {
-    const url = pageUrl(canonicalPageDir, service.host, service.port, yield* hostKey());
+    const token = yield* readHostKey();
+    const url =
+      token !== undefined
+        ? pageUrl(canonicalPageDir, service.host, service.port, token)
+        : null;
     return [undefined, true, url] as const;
   }
   return [undefined, false, null] as const;
@@ -540,21 +341,25 @@ export interface PageListEntry {
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock | ProcessInfo | HttpClient.HttpClient
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
 > {
   const pathService = yield* Path.Path;
-  const cache: HarnessReadCache = createHarnessReadCache();
+  const readers = yield* HarnessReaders;
 
-  const { live, remainingCandidates } = yield* scanLivePages();
   const listings = new Map<string, LivePageListing>();
-  for (const [page, listing] of live) {
-    listings.set(page, listing);
+  const remainingCandidates = new Set<string>();
+  for (const candidate of yield* neighborCandidates()) {
+    const verified = yield* verifyLiveCandidate(candidate, true);
+    if (verified !== undefined) {
+      listings.set(candidate.page, verified);
+    } else {
+      remainingCandidates.add(candidate.page);
+    }
   }
 
   const claims = new Map<string, ResolvedClaim>();
   for (const resolved of yield* resolvedClaims()) {
-    const page = yield* canonicalPath(resolved.claim.page);
-    claims.set(page, resolved);
+    claims.set(yield* canonicalPath(resolved.claim.page), resolved);
   }
 
   const candidatePages = new Set<string>([...claims.keys(), ...remainingCandidates]);
@@ -597,20 +402,19 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     } else {
       title = listing.title;
       url = listing.url;
-      onUser = listing.on_user_items.length;
-      threads = { open: listing.threads.open, unread: listing.threads.unread };
+      onUser = listing.on_user;
+      threads = listing.threads;
     }
 
     let alive: boolean | null =
-      resolved !== undefined ? yield* claimIsActive(resolved, cache) : null;
+      resolved !== undefined ? yield* claimIsActive(resolved) : null;
     // Another Leaf holds the session's record, and the page's own server reads it.
     if (claim !== undefined && listing !== undefined && session === undefined) {
-      alive = listing.activity.presence !== "gone";
+      alive = listing.presence !== "gone";
     }
 
-    const harness = claimHarness(claim, session);
     const sessionName =
-      harness !== undefined ? yield* harness.sessionName(cache) : null;
+      claim !== undefined ? yield* readers.sessionName(claim, session) : null;
 
     listed.push({
       page,
@@ -636,24 +440,22 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
-const LivePageListDeps = Layer.mergeAll(
-  FileLock.layer,
-  ProcessInfo.layer,
-  // Bypass HTTP_PROXY so loopback Antigravity CSRF tokens never leave loopback.
-  BunHttpClient.layerOptions({ proxy: "" }),
+const LivePageListDeps = HarnessReaders.layer.pipe(
+  Layer.provideMerge(StateHome.layer),
+  Layer.provideMerge(FileLock.layer),
+  Layer.provideMerge(ProcessInfo.layer),
+  Layer.provideMerge(BunHttpClient.layer),
 );
 
 /**
  * `leaf page list` subcommand (`src/leaf/commands/cli.py:page_list`).
  *
- * Self-provides `FileLock`, `ProcessInfo`, and loopback `HttpClient` over the
- * ambient `FileSystem` and `Path` from `Command.Environment`.
+ * Self-provides `StateHome`, `HarnessReaders`, `FileLock`, `ProcessInfo`, and
+ * `BunHttpClient` over the ambient `FileSystem` and `Path` from `Command.Environment`.
  */
 export const pageListCommand = Command.make("list", {}, () =>
   Effect.gen(function* () {
     const pages = yield* pageList().pipe(Effect.provide(LivePageListDeps));
     yield* Console.log(jsonlLine({ pages }));
   }),
-).pipe(
-  Command.withDescription("List this machine's pages and who holds each."),
-);
+).pipe(Command.withDescription("List this machine's pages and who holds each."));

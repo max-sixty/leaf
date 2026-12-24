@@ -1,16 +1,19 @@
 /**
- * Machine-scoped Leaf state home paths, content-addressed keys, and
+ * Machine-scoped Leaf state home service, content-addressed keys, and
  * permission-preserving mode checks (`src/leaf/base/state.py`,
  * `src/leaf/base/claims.py`, `src/leaf/agents/page_listings.py`).
  *
- * State home lives at `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
- * with mode `0o700`. `holdMode` writes permissions only when they differ so
- * read-only sandboxes can still resolve an existing `0o700` state home.
+ * `StateHome` resolves `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
+ * once at layer construction, holds its mode at `0o700` without calling `chmod`
+ * when permissions already match (safe in read-only sandboxes), and exposes
+ * synchronous path builders.
  */
 import {
   Config,
+  Context,
   Effect,
   FileSystem,
+  Layer,
   Option,
   Path,
   type PlatformError,
@@ -18,7 +21,7 @@ import {
 import { homeDir } from "../platform/fs-ops";
 import { canonicalPath } from "./files";
 
-export const PAGE_LISTINGS_DIR = "page-listings";
+const PAGE_LISTINGS_DIR = "page-listings";
 
 export const sha256Hex = (input: string): string => {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -35,17 +38,6 @@ export const hmacSha256Hex = (key: string, input: string): string => {
 /** Filesystem-safe identity for a canonicalized page directory (`state.page_key`). */
 export const pageKeyOfCanonical = (canonicalPageDir: string): string =>
   sha256Hex(canonicalPageDir);
-
-/** Filesystem-safe identity for state held outside one page directory (`state.page_key`). */
-export const pageKey = Effect.fn("stateHome.pageKey")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  return pageKeyOfCanonical(yield* canonicalPath(pageDir));
-});
 
 /** Prefix shared by every state-home file belonging to `sessionId` (`state.session_key`). */
 export const sessionKey = (sessionId: string): string =>
@@ -66,115 +58,76 @@ export const holdMode = Effect.fn("stateHome.holdMode")(function* (
   }
 });
 
-/**
- * `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`), created `0o700` on
- * first use and held at `0o700` (`state.state_home`).
- */
-export const stateHome = Effect.fn("stateHome.stateHome")(function* (): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const configured = yield* Config.option(Config.String("XDG_STATE_HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
-  const root =
-    Option.isSome(configured) && configured.value.length > 0
-      ? configured.value
-      : pathService.join(homeDir(), ".local", "state");
-  const home = pathService.join(root, "leaf");
+export interface StateHomeService {
+  readonly root: string;
+  readonly canonicalRoot: string;
+  readonly claimsHome: string;
+  readonly claimsLockPath: string;
+  readonly pageListingsDir: string;
+  readonly accessPath: string;
+  readonly sessionFile: (sessionId: string, suffix: string) => string;
+  readonly claimPath: (canonicalPageDir: string) => string;
+  readonly sessionClaimsDir: (sessionId: string) => string;
+  readonly pageListingPath: (canonicalPageDir: string) => string;
+}
 
-  yield* holdMode(home, 0o700).pipe(
-    Effect.catchIf(
-      (err) => err.reason._tag === "NotFound",
-      () =>
-        fs
-          .makeDirectory(home, { recursive: true, mode: 0o700 })
-          .pipe(Effect.andThen(holdMode(home, 0o700))),
-    ),
-  );
-  return home;
-});
-
-/** One state-home file belonging to `sessionId` (`state.session_file`). */
-export const sessionFile = Effect.fn("stateHome.sessionFile")(function* (
-  sessionId: string,
-  suffix: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  return pathService.join(
-    yield* stateHome(),
-    "sessions",
-    `${sessionKey(sessionId)}.${suffix}`,
-  );
-});
-
-/** `<resolved state-home>/claims/` (`claims.claims_home`). */
-export const claimsHome = Effect.fn("stateHome.claimsHome")(
-  function* (): Effect.fn.Return<
-    string,
+export class StateHome extends Context.Service<StateHome, StateHomeService>()(
+  "leaf/server/storage/StateHome",
+) {
+  static readonly layer: Layer.Layer<
+    StateHome,
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    return pathService.join(yield* canonicalPath(yield* stateHome()), "claims");
-  },
-);
+  > = Layer.effect(
+    StateHome,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const configured = yield* Config.option(Config.String("XDG_STATE_HOME")).pipe(
+        Effect.orElseSucceed(() => Option.none<string>()),
+      );
+      const baseDir =
+        Option.isSome(configured) && configured.value.length > 0
+          ? configured.value
+          : pathService.join(homeDir(), ".local", "state");
+      const root = pathService.join(baseDir, "leaf");
 
-/** Canonical claim payload path for `pageDir` (`claims.claim_path`). */
-export const claimPath = Effect.fn("stateHome.claimPath")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  return pathService.join(yield* claimsHome(), `${yield* pageKey(pageDir)}.json`);
-});
+      yield* holdMode(root, 0o700).pipe(
+        Effect.catchIf(
+          (err) => err.reason._tag === "NotFound",
+          () =>
+            fs
+              .makeDirectory(root, { recursive: true, mode: 0o700 })
+              .pipe(Effect.andThen(holdMode(root, 0o700))),
+        ),
+      );
 
-/** Discovery locator directory for `sessionId` (`claims.session_claims`). */
-export const sessionClaimsDir = Effect.fn("stateHome.sessionClaimsDir")(function* (
-  sessionId: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  return pathService.join(yield* claimsHome(), sessionKey(sessionId));
-});
+      const canonicalRoot = yield* canonicalPath(root);
+      const claimsHome = pathService.join(canonicalRoot, "claims");
+      const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
+      const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
+      const accessPath = pathService.join(root, "access.json");
+      const sessionsDir = pathService.join(root, "sessions");
 
-/** Lock serializing claim payload and locator changes (`claims.claims_lock`). */
-export const claimsLockPath = Effect.fn("stateHome.claimsLockPath")(
-  function* (): Effect.fn.Return<
-    string,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    return pathService.join(yield* canonicalPath(yield* stateHome()), "claims.lock");
-  },
-);
-
-/** Page-listing path for a canonicalized page directory (`page_listings.page_listing_path`). */
-export const pageListingPath = Effect.fn("stateHome.pageListingPath")(function* (
-  canonicalPageDir: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  return pathService.join(
-    yield* stateHome(),
-    PAGE_LISTINGS_DIR,
-    `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+      return StateHome.of({
+        root,
+        canonicalRoot,
+        claimsHome,
+        claimsLockPath,
+        pageListingsDir,
+        accessPath,
+        sessionFile: (sessionId, suffix) =>
+          pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`),
+        claimPath: (canonicalPageDir) =>
+          pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
+        sessionClaimsDir: (sessionId) =>
+          pathService.join(claimsHome, sessionKey(sessionId)),
+        pageListingPath: (canonicalPageDir) =>
+          pathService.join(
+            pageListingsDir,
+            `${pageKeyOfCanonical(canonicalPageDir)}.json`,
+          ),
+      });
+    }),
   );
-});
+}

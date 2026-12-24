@@ -11,39 +11,20 @@ import {
   PlatformError,
   Schema,
 } from "effect";
-import { canonicalPath } from "./files";
+import { canonicalPath, recordSince } from "./files";
+import { defineRecord, pageStands, RecordCorruptError, shapedPath } from "./records";
 import {
-  defineRecord,
-  namedPages,
-  pagesGone,
-  pageStands,
-  RecordCorruptError,
-  recordSince,
-  replaceBytes,
-  shapedPath,
-} from "./records";
-import {
-  claimPath,
-  claimsHome,
-  claimsLockPath,
   holdMode,
-  pageKey,
   pageKeyOfCanonical,
-  pageListingPath,
-  sessionClaimsDir,
-  sessionFile,
   sessionKey,
   sha256Hex,
-  stateHome,
+  StateHome,
 } from "./state-home";
 
-const SampleSchema = Schema.StructWithRest(
-  Schema.Struct({
-    name: Schema.String,
-    count: Schema.Int,
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
+const SampleSchema = Schema.Struct({
+  name: Schema.String,
+  count: Schema.Int,
+});
 
 type SampleRecord = typeof SampleSchema.Type;
 
@@ -71,96 +52,106 @@ describe("storage/state-home and storage/records", () => {
         shapedPath("/state/sessions/abc.lifecycle", 69, pathService),
         "/state/sessions/abc@69.lifecycle",
       );
-      assert.strictEqual(
-        shapedPath("/state/plain", 5, pathService),
-        "/state/plain@5",
-      );
+      assert.strictEqual(shapedPath("/state/plain", 5, pathService), "/state/plain@5");
     }).pipe(Effect.provide(Path.layer), Effect.runSync));
 
-  it.live("creates stateHome at 0o700, restores loosened modes, and computes keys", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-state-" });
-      const envLayer = ConfigProvider.layer(
-        ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: root }),
-      );
-
-      yield* Effect.gen(function* () {
-        const home = yield* stateHome();
-        assert.strictEqual(home, pathService.join(root, "leaf"));
-        const info = yield* fs.stat(home);
-        assert.strictEqual(info.mode & 0o7777, 0o700);
-
-        // Loosening permissions is repaired by the next stateHome() call.
-        yield* fs.chmod(home, 0o755);
-        yield* stateHome();
-        const repaired = yield* fs.stat(home);
-        assert.strictEqual(repaired.mode & 0o7777, 0o700);
-
-        const pageDir = pathService.join(root, "my-page");
-        yield* fs.makeDirectory(pageDir);
-        const canonical = yield* canonicalPath(pageDir);
-        const key = yield* pageKey(pageDir);
-        assert.strictEqual(key, sha256Hex(canonical));
-        assert.strictEqual(key, pageKeyOfCanonical(canonical));
-        assert.strictEqual(key.length, 64);
-
-        const sKey = sessionKey("sess-1");
-        assert.strictEqual(sKey, sha256Hex("sess-1").slice(0, 32));
-        assert.strictEqual(sKey.length, 32);
-
-        const sFile = yield* sessionFile("sess-1", "lifecycle");
-        assert.strictEqual(sFile, pathService.join(home, "sessions", `${sKey}.lifecycle`));
-
-        const cHome = yield* claimsHome();
-        assert.strictEqual(cHome, pathService.join(yield* canonicalPath(home), "claims"));
-        assert.strictEqual(
-          yield* claimPath(pageDir),
-          pathService.join(cHome, `${key}.json`),
+  it.live(
+    "StateHome creates 0o700 leaf dir, repairs loosened mode, and builds paths synchronously",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-state-" });
+        const envLayer = ConfigProvider.layer(
+          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: root }),
         );
-        assert.strictEqual(
-          yield* sessionClaimsDir("sess-1"),
-          pathService.join(cHome, sKey),
-        );
-        assert.strictEqual(
-          yield* claimsLockPath(),
-          pathService.join(yield* canonicalPath(home), "claims.lock"),
-        );
-        assert.strictEqual(
-          yield* pageListingPath(canonical),
-          pathService.join(home, "page-listings", `${key}.json`),
-        );
-      }).pipe(Effect.provide(envLayer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
+
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          assert.strictEqual(home.root, pathService.join(root, "leaf"));
+          const info = yield* fs.stat(home.root);
+          assert.strictEqual(info.mode & 0o7777, 0o700);
+
+          const pageDir = pathService.join(root, "my-page");
+          yield* fs.makeDirectory(pageDir);
+          const canonical = yield* canonicalPath(pageDir);
+          const key = pageKeyOfCanonical(canonical);
+          assert.strictEqual(key, sha256Hex(canonical));
+          assert.strictEqual(key.length, 64);
+
+          const sKey = sessionKey("sess-1");
+          assert.strictEqual(sKey, sha256Hex("sess-1").slice(0, 32));
+          assert.strictEqual(sKey.length, 32);
+
+          assert.strictEqual(
+            home.sessionFile("sess-1", "lifecycle"),
+            pathService.join(home.root, "sessions", `${sKey}.lifecycle`),
+          );
+          assert.strictEqual(
+            home.claimsHome,
+            pathService.join(home.canonicalRoot, "claims"),
+          );
+          assert.strictEqual(
+            home.claimPath(canonical),
+            pathService.join(home.claimsHome, `${key}.json`),
+          );
+          assert.strictEqual(
+            home.sessionClaimsDir("sess-1"),
+            pathService.join(home.claimsHome, sKey),
+          );
+          assert.strictEqual(
+            home.claimsLockPath,
+            pathService.join(home.canonicalRoot, "claims.lock"),
+          );
+          assert.strictEqual(
+            home.pageListingPath(canonical),
+            pathService.join(home.root, "page-listings", `${key}.json`),
+          );
+
+          // Loosening permissions is repaired when a fresh StateHome layer initializes.
+          yield* fs.chmod(home.root, 0o755);
+        }).pipe(Effect.provide(stateLayer));
+
+        yield* StateHome.use((home) =>
+          fs.stat(home.root).pipe(
+            Effect.map((repaired) => {
+              assert.strictEqual(repaired.mode & 0o7777, 0o700);
+            }),
+          ),
+        ).pipe(Effect.provide(stateLayer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.effect("holdMode skips chmod when permission bits already match (read-only sandbox safe)", () => {
-    const mockFs = FileSystem.layerNoop({
-      stat: () =>
-        Effect.succeed({
-          type: "Directory",
-          mtime: Option.none(),
-          atime: Option.none(),
-          birthtime: Option.none(),
-          dev: 1n,
-          ino: Option.some(1n),
-          mode: 0o040700,
-          nlink: Option.none(),
-          uid: Option.none(),
-          gid: Option.none(),
-          rdev: Option.none(),
-          size: ByteSize.bytes(0),
-          blksize: Option.none(),
-          blocks: Option.none(),
-        }),
-      chmod: () => Effect.die("chmod must not be called when mode already matches"),
-    });
-    return holdMode("/readonly/leaf", 0o700).pipe(Effect.provide(mockFs));
-  });
+  it.effect(
+    "holdMode skips chmod when permission bits already match (read-only sandbox safe)",
+    () => {
+      const mockFs = FileSystem.layerNoop({
+        stat: () =>
+          Effect.succeed({
+            type: "Directory",
+            mtime: Option.none(),
+            atime: Option.none(),
+            birthtime: Option.none(),
+            dev: 1n,
+            ino: Option.some(1n),
+            mode: 0o040700,
+            nlink: Option.none(),
+            uid: Option.none(),
+            gid: Option.none(),
+            rdev: Option.none(),
+            size: ByteSize.bytes(0),
+            blksize: Option.none(),
+            blocks: Option.none(),
+          }),
+        chmod: () => Effect.die("chmod must not be called when mode already matches"),
+      });
+      return holdMode("/readonly/leaf", 0o700).pipe(Effect.provide(mockFs));
+    },
+  );
 
   it.live(
-    "defineRecord reads/writes @<since> records, preserves excess keys, isolates shapes, and errors on corrupt JSON",
+    "defineRecord reads @<since> records, ignores unread/extra fields and other shapes, and errors on corrupt JSON",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -170,39 +161,27 @@ describe("storage/state-home and storage/records", () => {
 
         assert.isUndefined(yield* SAMPLE.read(logical));
 
-        // Write with extra unknown field and verify round-trip preserves it.
-        const written = yield* SAMPLE.write(logical, {
-          name: "hello",
-          count: 3,
-          futureField: { ok: true },
-        });
-        assert.strictEqual(written.name, "hello");
-
         const physical = SAMPLE.file(logical, pathService);
         assert.strictEqual(physical, pathService.join(dir, "alpha@42.json"));
-        const raw = JSON.parse(yield* fs.readFileString(physical)) as Record<
-          string,
-          unknown
-        >;
-        assert.strictEqual(raw["format"], "leaf-sample/42");
-        assert.strictEqual(raw["name"], "hello");
-        assert.deepStrictEqual(raw["futureField"], { ok: true });
+        yield* fs.writeFileString(
+          physical,
+          JSON.stringify({
+            format: "leaf-sample/42",
+            name: "hello",
+            count: 3,
+            unreadMalformed: { nested: [null, "anything"] },
+          }),
+        );
 
         const loaded = yield* SAMPLE.read(logical);
-        assert.deepStrictEqual(loaded, {
-          name: "hello",
-          count: 3,
-          futureField: { ok: true },
-        });
+        assert.deepStrictEqual(loaded, { name: "hello", count: 3 });
 
-        // Write another shape beside it: glob sees only @42, others sees only @99.
-        const otherShape = pathService.join(dir, "alpha@99.json");
+        // Another shape beside it is ignored by glob.
         yield* fs.writeFileString(
-          otherShape,
+          pathService.join(dir, "alpha@99.json"),
           JSON.stringify({ format: "leaf-sample/99", name: "future", count: 9 }),
         );
         assert.deepStrictEqual(yield* SAMPLE.glob(dir), [logical]);
-        assert.deepStrictEqual(yield* SAMPLE.others(logical), [otherShape]);
 
         // Wrong format field inside @42 returns undefined.
         const wrongFmt = pathService.join(dir, "beta.json");
@@ -219,61 +198,41 @@ describe("storage/state-home and storage/records", () => {
         assert.instanceOf(err, RecordCorruptError);
         assert.include(err.message, "is not a JSON record");
 
-        // preserveMode keeps an existing regular file's mode across replaceBytes.
-        yield* fs.chmod(physical, 0o640);
-        yield* replaceBytes([
-          {
-            target: physical,
-            data: new TextEncoder().encode('{"format":"leaf-sample/42","name":"v2","count":4}\n'),
-            preserveMode: true,
-          },
-        ]);
-        const updatedInfo = yield* fs.stat(physical);
-        assert.strictEqual(updatedInfo.mode & 0o7777, 0o640);
-
         yield* SAMPLE.remove(logical);
         assert.isUndefined(yield* SAMPLE.read(logical));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("pageStands and pagesGone treat missing/ENOTDIR as gone and PermissionDenied as standing", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-gone-" });
-      const subDir = pathService.join(dir, "page-a");
-      const regularFile = pathService.join(dir, "not-a-dir");
-      yield* fs.makeDirectory(subDir);
-      yield* fs.writeFileString(regularFile, "hi");
+  it.live(
+    "pageStands treats missing/ENOTDIR/regular files as gone and PermissionDenied as standing",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-gone-" });
+        const subDir = pathService.join(dir, "page-a");
+        const regularFile = pathService.join(dir, "not-a-dir");
+        yield* fs.makeDirectory(subDir);
+        yield* fs.writeFileString(regularFile, "hi");
 
-      assert.isTrue(yield* pageStands(subDir));
-      assert.isFalse(yield* pageStands(regularFile));
-      assert.isFalse(yield* pageStands(pathService.join(dir, "missing")));
-      // ENOTDIR traversing a regular file maps to BadResource -> gone.
-      assert.isFalse(yield* pageStands(pathService.join(regularFile, "child")));
+        assert.isTrue(yield* pageStands(subDir));
+        assert.isFalse(yield* pageStands(regularFile));
+        assert.isFalse(yield* pageStands(pathService.join(dir, "missing")));
+        // ENOTDIR traversing a regular file maps to BadResource -> gone.
+        assert.isFalse(yield* pageStands(pathService.join(regularFile, "child")));
 
-      assert.deepStrictEqual(namedPages({ page: subDir }), [subDir]);
-      assert.deepStrictEqual(
-        namedPages({ batches: [{ page: subDir }, { page: "/other" }] }),
-        [subDir, "/other"],
-      );
-      assert.isFalse(yield* pagesGone([]));
-      assert.isFalse(yield* pagesGone([subDir, pathService.join(dir, "missing")]));
-      assert.isTrue(yield* pagesGone([pathService.join(dir, "missing"), regularFile]));
-
-      // PermissionDenied must read as standing so unreadable paths are never retired.
-      const deniedFs = FileSystem.layerNoop({
-        stat: (p) =>
-          Effect.fail(
-            PlatformError.systemError({
-              _tag: "PermissionDenied",
-              module: "FileSystem",
-              method: "stat",
-              pathOrDescriptor: p,
-            }),
-          ),
-      });
-      assert.isTrue(yield* pageStands("/secret/page").pipe(Effect.provide(deniedFs)));
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(BunServices.layer))),
+        const deniedFs = FileSystem.layerNoop({
+          stat: (p) =>
+            Effect.fail(
+              PlatformError.systemError({
+                _tag: "PermissionDenied",
+                module: "FileSystem",
+                method: "stat",
+                pathOrDescriptor: p,
+              }),
+            ),
+        });
+        assert.isTrue(yield* pageStands("/secret/page").pipe(Effect.provide(deniedFs)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

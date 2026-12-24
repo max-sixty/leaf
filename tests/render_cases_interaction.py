@@ -375,19 +375,6 @@ PROPOSED_PAGE = leaf_page(
   </lf-suggestion></p>
 """,
 )
-SHORT_SUGGESTION = leaf_page(
-    "short suggestion",
-    """
-<h1 id="t">Short</h1>
-<section id="s">
-<lf-suggestion id="sug">
-  <lf-old><p id="was">Retry twice.</p></lf-old>
-  <lf-new><p id="now">Retry three times.</p></lf-new>
-</lf-suggestion>
-<p id="after">The backoff is unchanged either way.</p>
-</section>
-""",
-)
 # Every animation the page starts, held at time zero so a test can read it rather than
 # race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
 # started synchronously inside the gesture that causes it, and the floating panel's own
@@ -647,27 +634,6 @@ def live_url(version_url):
     return version_url.split("/versions/", 1)[0] + f"/?t={TOKEN}"
 
 
-# A live page a user is mid-press on when the next revision lands: hyperlinks for the
-# generated target map, and a decision whose pick marks take digits.
-# The second revision adds a paragraph above everything and takes the middle link away,
-# so a restored place has moved and a target has gone; the third adds another.
-#
-# The first two links are set a clause apart rather than side by side. Generated chips
-# still have to remain distinct where their source boxes are close: every visible target
-# belongs in the map while the page is moving under a press.
-LIVE_KEYS_V1 = leaf_page(
-    "Live keys first",
-    """
-<h1 id="lk-title">Live keys</h1>
-<p id="lk-lead">See <a id="lk-link-one" href="#lk-title">the title</a> and the sentence that carries it, <a id="lk-link-two" href="#lk-lead">this lead</a>, and the decision below it.</p>
-<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>
-<lf-options id="lk-options">
-  <lf-option id="lk-one">One</lf-option>
-  <lf-option id="lk-two">Two</lf-option>
-</lf-options></lf-group>
-<p id="lk-para">A closing paragraph with <a id="lk-link-three" href="#lk-para">a link to itself</a>.</p>
-""",
-)
 # The ring, read as a computed style: whether it is drawn, how thick, and in what
 # colour. The band is the fact under test, so the three are taken together — a stroke
 # that matched in width and not in colour would be two rings that look like one.
@@ -1026,28 +992,6 @@ KEYBOARD_HINT_REGISTRY = {
 }
 
 SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
-
-
-# A block proposal whose new text holds a question of its own.
-NESTED_PROPOSAL_PAGE = leaf_page(
-    "nested proposal",
-    """
-<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new>
-    <p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route">
-        <lf-option id="route-garden">Through the garden</lf-option>
-        <lf-option id="route-river">Along the river</lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>
-""",
-)
 
 
 # Three anchored threads in reading order: one with only its opening question, one

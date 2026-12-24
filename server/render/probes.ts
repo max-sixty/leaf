@@ -136,10 +136,8 @@ export const setPageProbeTimeout = (page: Playwright.Page, timeoutMs: number): v
 const pageProbeTimeout = (target: ProbeTarget, override?: number): number =>
   override ?? probeTimeoutByPage.get(ownerPage(target)) ?? SERVED_TIMEOUT_MS;
 
-const isPlaywrightTimeout = (error: unknown): boolean => {
-  if (!(error instanceof Error)) return false;
-  return error.name === "TimeoutError" || error.message.includes("Timeout");
-};
+const isPlaywrightTimeout = (error: unknown): boolean =>
+  error instanceof Error && error.name === "TimeoutError";
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message.trim() : String(error).trim();

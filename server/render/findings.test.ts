@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Effect } from "effect";
 import {
   dedupeFindings,
   elementAt,
@@ -7,6 +8,7 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
+import { tryPlaywright } from "./probes";
 
 describe("render/findings", () => {
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {
@@ -52,4 +54,28 @@ describe("render/findings", () => {
       "ReferenceError: x",
     );
   });
+
+  it.effect(
+    "classifies only Playwright TimeoutError by name, not arbitrary errors mentioning Timeout",
+    () =>
+      Effect.gen(function* () {
+        const timeout = Object.assign(new Error("waiting for function"), {
+          name: "TimeoutError",
+        });
+        const timeoutErr = yield* tryPlaywright(() => Promise.reject(timeout)).pipe(
+          Effect.flip,
+        );
+        assert.isTrue(timeoutErr.isTimeout);
+
+        const typeErr = yield* tryPlaywright(() =>
+          Promise.reject(new TypeError("requestTimeout is not a function")),
+        ).pipe(Effect.flip);
+        assert.isFalse(typeErr.isTimeout);
+
+        const plainErr = yield* tryPlaywright(() =>
+          Promise.reject(new Error("Timeout exceeded in page code")),
+        ).pipe(Effect.flip);
+        assert.isFalse(plainErr.isTimeout);
+      }),
+  );
 });

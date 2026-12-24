@@ -20,7 +20,7 @@ from queue import SimpleQueue
 
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.refusals import Refused
-from leaf.base.state import launcher, page_key, state_home
+from leaf.base.state import launcher
 from leaf.serving.reader import read_reader
 from leaf.source.render_probes import RENDER_VIEWPORT
 
@@ -86,16 +86,6 @@ def user_scheme(page_dir: Path) -> str:
         return "light"
     reader = read_reader(page_dir)
     return "light" if reader is None else reader["color_scheme"]
-
-
-def page_files(kind: str, page_dir: Path) -> Path:
-    """The state home's directory of `kind` files for one page or package."""
-    return state_home() / kind / f"{page_dir.name}-{page_key(page_dir)[:12]}"
-
-
-def screens_dir(page_dir: Path) -> Path:
-    """The page's screens directory, the same for every check of that page."""
-    return page_files("screens", page_dir)
 
 
 class NoBrowser(Exception):

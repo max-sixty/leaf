@@ -50,7 +50,8 @@ from render_harness import (
     run_page_code,
 )
 
-from leaf.pages.render_check.command import PIN_VARIABLE, screens_dir
+from leaf.base.state import page_key, state_home
+from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
@@ -1342,7 +1343,11 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
         bidi_firefox.unwatched, url, save_screens_to=serve.page_dir
     )
     assert reading.failures == [], reading.findings
-    into = screens_dir(serve.page_dir)
+    into = (
+        state_home()
+        / "screens"
+        / f"{serve.page_dir.name}-{page_key(serve.page_dir)[:12]}"
+    )
     names = {shot.name for shot in into.iterdir()}
     assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
     assert lightness(into / "desktop-1280px-1.png") > 128
@@ -1408,5 +1413,5 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(serve, scri
     assert "This module refuses touch" in error, error
     assert report["browser"]["ran"] == ["page code", "render check"], report
     assert "screens" not in report["browser"], report
-    kept = screens_dir(serve.page_dir).parent
+    kept = state_home() / "screens"
     assert list(kept.iterdir()) == [], list(kept.iterdir())

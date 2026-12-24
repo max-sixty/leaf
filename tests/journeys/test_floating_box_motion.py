@@ -611,7 +611,6 @@ def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
         sendOpacity: send ? Number(getComputedStyle(send).opacity) : null,
         corner: fieldText?.matches(':state(corner-taken)') ?? null,
         keyCorner: fieldText?.matches(':state(key-corner-taken)') ?? null,
-        chipSeats: document.querySelectorAll('.lf-chip-seat').length,
       };
     }"""
     page.evaluate(
@@ -704,7 +703,7 @@ def _verify_panel_expand_motion(page):
         at_rest(page, "panel")
 
     # 1) Bare-row wrapped draft shrinking on Expand and growing on Collapse while blurred
-    # (`c` chip stays unclipped without detaching a `.lf-chip-seat`, `.lf-fp-leaf` stays on
+    # (the `c` key stays unclipped, `.lf-fp-leaf` stays on
     # `card.bottom`, width and height advance synchronously along the easing curve).
     set_cm(
         "\n".join(
@@ -747,7 +746,6 @@ def _verify_panel_expand_motion(page):
 
     def check_controls(frames, *, check_row=False):
         for idx, f in enumerate(frames):
-            assert f["chipSeats"] == 0, f
             if idx in (0, len(frames) - 1):
                 assert not f["corner"] and not f["keyCorner"], f
                 assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f

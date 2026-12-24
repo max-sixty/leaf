@@ -1387,15 +1387,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     top: 0;
     display: block;
   }
-  /* Question binding badges sit on the answer control's upper-left corner: the single digit is
-     a local label for the control it touches. The chip is its keys' group, whose keys
-     wear the badge (key-sequence.js, `KeySequence`). */
-  .lf-command-binding-badge {
-    position: absolute;
-    left: 0;
-    top: 0;
-    transform: translate(-50%, -50%);
-  }
   /* Select mode and Go-to sequence both give visible targets generated, prefix-free
      names while their interaction stands. The face is the route itself, not a reminder
      of a predictable ordinal, so it stands only where it reads as its own target's
@@ -1413,8 +1404,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The hint the keyboard is browsing is where the user is in this mode, so
      it wears the layer's band — cast as a shadow, since a chip in a layer nothing can
-     focus has no outline state to hang it on. */
-  :is(.lf-select-mode-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
+     focus has no outline state to hang it on. Its seat stands over the chips beside it,
+     since one withheld for want of room shows while the walk is on it. */
+  .lf-chip-seat:has(> .lf-current) {
+    z-index: 1;
+  }
+  .lf-paint-stand .lf-key-hint.lf-current {
+    visibility: visible;
     font-weight: 600;
     box-shadow: var(--lf-focus-shadow);
   }

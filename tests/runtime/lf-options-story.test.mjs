@@ -26,6 +26,7 @@ const optionNode = (id, label, value) => ({
 const reading = (picked, more = {}, words = []) => ({
   choose: {
     available: true,
+    ...((picked.length || words.length) && { action: "choose" }),
     detail: { value: picked, ...(words.length && { words }) },
   },
   answer: { available: true },
@@ -264,6 +265,13 @@ test("Done marks the set answered, with the words left in the field, and a secon
         .send({ _tag: "PressedDone" })
         .expectExact(TakeBack.make({ verb: "answer" }))
         .resolve(TakeBack, Component.noop),
+  );
+  // The pick Done sent was refused, so no pick stands to differ from it.
+  tell({ multiple: true, state: reading([], sent(["ship"])) }, (s) =>
+    s
+      .send({ _tag: "PressedDone" })
+      .expectExact(TakeBack.make({ verb: "answer" }))
+      .resolve(TakeBack, Component.noop),
   );
   tell(
     {

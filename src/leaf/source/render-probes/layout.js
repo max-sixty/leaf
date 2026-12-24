@@ -176,7 +176,7 @@ export function outOfReach() {
 
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
-// (render_check/version.py), each field read by its own consumer in readings.py. These
+// (server/render/version.ts), each field read by its own consumer in readings.ts. These
 // readers are synchronous and read-only: taking them in one browser turn preserves
 // their findings while removing the protocol round trips between fields. Resize and
 // rendering completion belong to the caller, so a sample neither advances the page nor

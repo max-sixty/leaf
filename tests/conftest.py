@@ -611,6 +611,7 @@ def fast_checks_open_no_browser(request, monkeypatch):
 
         monkeypatch.setattr(command, "browser_check", drawn)
         monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
+        monkeypatch.setattr(command, "starting_render_check", contextlib.nullcontext)
 
 
 @pytest.fixture(autouse=True)

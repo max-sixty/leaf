@@ -1895,6 +1895,50 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
+@cli.group(short_help="Say which worktrees and branches are this session's.")
+def session() -> None:
+    """Say which Git worktrees and branches hold this session's work."""
+
+
+@session.command("set", short_help="Replace this session's worktrees and branches.")
+@click.option(
+    "--worktree",
+    "worktrees",
+    metavar="PATH",
+    multiple=True,
+    type=click.Path(exists=True, file_okay=False, resolve_path=True, path_type=Path),
+    help="a worktree holding this session's work; repeat for more",
+)
+@click.option(
+    "--branch",
+    "branches",
+    metavar="NAME",
+    multiple=True,
+    help="a branch on `origin` of the repository this runs in, for work with no "
+    "worktree here; repeat for more",
+)
+def session_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
+    """Name every worktree and branch that holds this session's work, its subagents'
+    included.
+
+    The list is complete each time: it replaces the last one, and what is shown of the
+    session, as in Fleet, is then exactly this list, so include the worktree you work in
+    if it belongs there. With no option the list is empty. Until the first `set`, the
+    worktree the session works in stands for it. Prints the list."""
+    from leaf.agents.session_changes import cmd_set
+
+    return cmd_set(worktrees, branches)
+
+
+@session.command("list", short_help="Print the list of each session that set one.")
+def session_list() -> dict:
+    """Print, in `sessions`, the `worktrees` and `branches` of each session that has run
+    `leaf session set`."""
+    from leaf.agents.session_changes import cmd_list
+
+    return cmd_list()
+
+
 @cli.group(short_help="Create tasks and update work status.")
 def task() -> None:
     """Create tasks and update the status of tasks on your list.

@@ -423,6 +423,7 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
             "session": session,
             "name": name,
             "cwd": f"/Users/max/workspace/{cwd}",
+            "changes": [],
         }
 
     page_data_model.cmd_data_set(
@@ -504,6 +505,7 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
                     "session": f"chat-{n}",
                     "name": f"Survey {n}",
                     "cwd": "/Users/max/workspace/aviary",
+                    "changes": [],
                 }
                 for n in range(30)
             ]

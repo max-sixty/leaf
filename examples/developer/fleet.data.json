@@ -45,25 +45,29 @@
         "harness": "antigravity",
         "session": "86d35a5a-5f36-41af-b5b9-a7364535525f",
         "name": "Squirrel-proof the feeder poles",
-        "cwd": "/Users/max/.gemini/antigravity/worktrees/aviary/feeder-poles"
+        "cwd": "/Users/max/.gemini/antigravity/worktrees/aviary/feeder-poles",
+        "changes": []
       },
       {
         "harness": "claude-code",
         "session": "5325078c-0d5e-4c1b-9a51-0b1d7f3b2a10",
         "name": "restart-nudge-sessions",
-        "cwd": "/Users/max/workspace/aviary"
+        "cwd": "/Users/max/workspace/aviary",
+        "changes": []
       },
       {
         "harness": "claude-code",
         "session": "importer",
         "name": "Importer release",
-        "cwd": "/Users/max/workspace/aviary.release"
+        "cwd": "/Users/max/workspace/aviary.release",
+        "changes": []
       },
       {
         "harness": "codex",
         "session": "01a29015-c389-7751-a002-602a06b099e9",
         "name": "Count the winter visitors",
-        "cwd": "/Users/max/workspace/aviary.census"
+        "cwd": "/Users/max/workspace/aviary.census",
+        "changes": []
       }
     ]
   }

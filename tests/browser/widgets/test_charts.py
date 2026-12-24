@@ -417,7 +417,7 @@ def test_an_axis_title_takes_a_forced_palette_s_text(browser, serve):
     body = """{
   ariaLabel: "Checkout p99 by hour",
   y: {label: "checkout p99 (ms)"},
-  marks: [Plot.lineY([[13, 181], [14, 268], [15, 404]])],
+  marks: [Plot.lineY([181, 268, 404])],
 }"""
     head = "<style>:root { color-scheme: only light }</style>"
     page = open_page(

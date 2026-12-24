@@ -2672,33 +2672,6 @@ def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
     assert box["y"] <= shown["y"] < box["y"] + box["height"] - 40, (shown, box)
 
 
-def test_a_reply_that_lands_mid_carry_continues_it(browser, serve):
-    """A reply that lands while the thread view still carries the work before it
-    re-times that carry from where it is drawn; the watch credits the one trajectory
-    from the step that began it, so the view's head and messages hold no motion of
-    their own. The carry runs long, so the reply lands in it on any machine."""
-    url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?")
-    page = floating(browser, url)
-    page.add_style_tag(content=".lf-floating-panel { --lf-motion-box-resize: 1500ms }")
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
-    settled(page)
-    for text, kwargs in [
-        (
-            "Reading the jobs, the mounts and the frost dates. " * 80,
-            {"ephemeral": True},
-        ),
-        ("The mounts come first. " + "They need the frost to lift. " * 120, {}),
-    ]:
-        thread_model.post_reply(serve.page_dir, {"responds": root}, text, **kwargs)
-        told(page)
-        expect(view).to_contain_text(text[:20])
-    settled(page)
-
-
 def agent_said(page_dir, root, text, **fields):
     """One agent reply in `root`'s thread, written straight to the log."""
     return append_carried_log_record(

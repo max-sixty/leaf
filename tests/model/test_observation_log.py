@@ -185,6 +185,24 @@ def test_a_command_never_lists_the_machines_processes(page_dir, monkeypatch):
     assert record["command"] == "page state"
 
 
+def test_a_detached_command_is_recorded_where_its_parent_is_unreadable(
+    page_dir, monkeypatch
+):
+    """The parent of a detached command is init, whose command line macOS refuses to
+    another account. The command's record is written all the same."""
+
+    def cmdline(process):
+        if process.pid != os.getpid():
+            raise psutil.AccessDenied(process.pid)
+        return [sys.executable, "-P", "-m", "leaf", "server", "_serve"]
+
+    monkeypatch.setattr(psutil.Process, "cmdline", cmdline)
+    observation_log.acting_on(page_dir)
+    observation_log.record_command("server _serve")
+    [record] = observation_log.read_observations(page_dir, types=("leaf_command",))
+    assert record["command"] == "server _serve"
+
+
 def test_a_record_keeps_only_what_the_batch_schema_lists():
     """A field nobody listed stays out, at any depth, and a listed one holds only as
     much of its value as its declared shape."""

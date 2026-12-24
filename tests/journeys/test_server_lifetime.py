@@ -4,8 +4,10 @@ re-vendor."""
 
 import json
 import os
+import signal
 import socket
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +27,7 @@ from interact_support import (
     page_packages,
     read_record,
     serve_page,
+    server_processes,
     stamp_version,
     start_server_command,
     wait_for,
@@ -588,6 +591,91 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     # Explicit stop crosses that server's release barrier before returning.
     assert hosting_model.cmd_stop(page_dir) is True
     server.wait(timeout=STATED_TIMEOUT)
+
+
+_HARNESS_STAND_IN = """
+import json, os, subprocess, sys
+
+import psutil
+
+lifetime, ended, page, *leaf = sys.argv[1:]
+os.environ.update(CLAUDE_CODE_SESSION_ID="ending", CLAUDE_PID=str(os.getpid()))
+start = [*leaf, "server", "start", "--lifetime", lifetime, page]
+subprocess.run(start, check=True, stdout=subprocess.DEVNULL)
+subprocess.run([*leaf, "page", "claim", page], check=True, stdout=subprocess.DEVNULL)
+watch = subprocess.Popen(
+    [*leaf, "hook", "--harness", "claude-code", "--watch"],
+    stdin=subprocess.PIPE,
+    process_group=0,
+)
+watch.stdin.write(
+    json.dumps({"hook_event_name": "Stop", "session_id": "ending"}).encode()
+)
+watch.stdin.close()
+print("watching", flush=True)
+sys.stdin.read()
+descended = [psutil.Process(watch.pid), *psutil.Process(watch.pid).children(recursive=True)]
+stopped = [
+    process
+    for process in descended
+    if ended == "descendants" or os.getpgid(process.pid) == watch.pid
+]
+for process in stopped:
+    process.terminate()
+psutil.wait_procs(stopped)
+"""
+
+
+@pytest.mark.parametrize("ended", ["group", "descendants"])
+@pytest.mark.parametrize("lifetime", ["persistent", "session"])
+def test_a_restarted_server_keeps_its_lifetime_as_the_harness_ends_its_watch(
+    page_dir, spawn, lifetime, ended
+):
+    """The session's background watch restarts a server that died. As the session
+    ends, its harness stops the watch, by its process group or with every process
+    descended from it, and that reaches no server the watch started: a persistent one
+    stays up, and a session one retires because its session has ended."""
+    session = spawn(
+        [
+            *(sys.executable, "-c", _HARNESS_STAND_IN),
+            *(lifetime, ended, str(page_dir), *LEAF_COMMAND),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert session.stdout.readline() == "watching\n"
+    wait_for(
+        lambda: leases_model.wait_is_live(page_dir, "ending"),
+        bool,
+        failure="the session's watch never started",
+    )
+    first = server_model.running_server(page_dir)
+    assert first is not None
+    [server] = server_processes(page_dir)
+    server.send_signal(signal.SIGTERM)
+    restarted = wait_for(
+        lambda: server_model.running_server(page_dir),
+        lambda running: running and running["server_id"] != first["server_id"],
+        failure="the watch never restarted the server",
+    )
+
+    session.communicate(timeout=STATED_TIMEOUT)
+
+    if lifetime == "persistent":
+        assert server_model.running_server(page_dir) == restarted
+    else:
+        wait_for(
+            lambda: leases_model.lock_is_held(page_dir / "server.lock"),
+            lambda held: not held,
+            failure="a session server outlived its session",
+        )
+    exits = [
+        (record["status"], record["reason"])
+        for line in (page_dir / "observations.jsonl").read_text().splitlines()
+        if (record := json.loads(line)).get("type") == "server_exit"
+    ]
+    assert exits == [(143, "signal")] + [(0, "orphaned")] * (lifetime == "session")
 
 
 def test_a_background_jobs_server_lives_as_long_as_the_job(

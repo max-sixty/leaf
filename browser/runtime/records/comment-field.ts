@@ -291,7 +291,7 @@ export const ShelfDrawing = Schema.Struct({
 });
 export type ShelfDrawing = typeof ShelfDrawing.Type;
 
-/** The one press a box offers at rest at its field's end, such as Next On Me or a
+/** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
  *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
 export const RestPressSchema = Schema.Struct({

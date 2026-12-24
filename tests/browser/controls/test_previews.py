@@ -30,7 +30,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.browser import PANEL_THREAD, open_questions
 
 NAME = f"{PREVIEW} .lf-preview-word"
 # Every box a thread in the panel draws, where the page stands them.
@@ -126,9 +126,9 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
 
 
 def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
-    """`m` walks to the question waiting on the user and opens its card with focus in it,
-    and opening Threads puts focus on its first row. Neither landing opens a tooltip, and
-    the user's own Tab back onto the row does."""
+    """`q` walks to the question waiting on the user and opens its card with focus in
+    it, and opening Threads puts focus on its first row. Neither landing opens a
+    tooltip, and the user's own Tab back onto the row does."""
     url = serve(PANEL_PAGE)
     panel_comment(
         serve.page_dir,
@@ -140,7 +140,7 @@ def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
     page = open_page(clocked(browser), url)
     tip = page.locator(PREVIEW)
     page.locator("body").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(CARD)).to_be_visible()
     dwelt(page)
     expect(tip).to_have_count(0)
@@ -222,7 +222,7 @@ def test_a_row_cut_short_says_its_words_whole(browser, serve):
     page = open_page(clocked(browser), url)
     page.locator(".lf-fp-leaf").click()
     page.locator(".lf-fp-tab[data-lf-tab=agent]").click()
-    page.locator(".lf-fp-on-line").hover()
+    page.locator(".lf-fp-work-line").hover()
     dwelt(page)
     expect(page.locator(NAME)).to_have_text(f"{words}?")
     page.locator(".lf-fp-tab[data-lf-tab=menu]").click()
@@ -851,9 +851,9 @@ SECTION_PAGE = leaf_page(
 
 
 def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, serve):
-    """A link to a section previews it by its own name, and On Me groups a thread on
+    """A link to a section previews it by its own name, and Questions groups a thread on
     the whole section under the part the section stands in: the preview says what a
-    place is, On Me where it is."""
+    place is, Questions where it is."""
     url = serve(SECTION_PAGE)
     panel_comment(
         serve.page_dir,
@@ -868,9 +868,9 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
         "iOS reconnect stall"
     )
     page.mouse.move(1, 1)
-    controls_previews.group_on_me_by(page, "place")
-    open_on_me(page)
-    card = page.locator(".lf-fp-on-item").filter(
+    controls_previews.group_questions_by(page, "place")
+    open_questions(page)
+    card = page.locator(".lf-fp-work-item").filter(
         has_text="Should this wait for the vendor's release?"
     )
     expect(band_over(card).locator(".lf-row-main")).to_have_text("Link previews")

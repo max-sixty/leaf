@@ -14,8 +14,8 @@
      `ownNaming`): a heading's words, the heading a section opens with, a tab's label, a
      table's or figure's caption, an `aria-label`; and for a place with no name of its
      own, or one the page draws nothing of, the name of the part it stands in, by the
-     rule On Me groups its items by (records/thread/placement.js, `partOver`): the heading over
-     it, or the nearest element holding it that the contract names;
+     rule Questions groups its items by (records/thread/placement.js, `partOver`): the
+     heading over it, or the nearest element holding it that the contract names;
    - its first few parts, in the page's order, each as the page draws it now and each a
      line of detail, cut at the card's foot where the window ends: a heading, a
      paragraph's words, a list's first items, a table's first rows, a figure's picture

@@ -98,15 +98,15 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^2 threads, Your turn,")
     )
-    on_user = _margin_entry_paint(marker)
-    assert on_user == {
+    questions = _margin_entry_paint(marker)
+    assert questions == {
         "background": token_colour(page, "--lf-ok-wash"),
         "icon": token_colour(page, "--lf-ok-ink"),
     }, "the user's turn did not colour the Thread marker's icon and interior"
     expect(marker.locator(".lf-unread-dot")).to_have_css(
         "background-color", token_colour(page, "--lf-ok")
     )
-    assert with_agent["background"] != on_user["background"], with_agent
+    assert with_agent["background"] != questions["background"], with_agent
 
     # A reply returns the thread to the agent before pickup adds any workflow cue.
     append_carried_log_record(
@@ -139,7 +139,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     )
     told(page)
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user
+    assert _margin_entry_paint(marker) == questions
 
     # Page Map lists each thread on its own row, the one waiting on the user first, so
     # the user's own thread is the control for the agent's beside it.
@@ -169,7 +169,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "delivered")
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user, (
+    assert _margin_entry_paint(marker) == questions, (
         "pickup hid the user's turn on the shared carrier"
     )
     claimed = CliRunner().invoke(
@@ -188,13 +188,13 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "working")
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user, (
+    assert _margin_entry_paint(marker) == questions, (
         "work on one thread hid the user's turn on another"
     )
 
     resized(page, 390, 760)
     expect(cluster).to_have_attribute("data-lf-place", "pin")
-    assert _margin_entry_paint(marker) == on_user, "the pin hid the user's turn"
+    assert _margin_entry_paint(marker) == questions, "the pin hid the user's turn"
     pin_contrast = marker.evaluate("""node => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;

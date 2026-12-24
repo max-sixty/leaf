@@ -42,9 +42,9 @@ def cmd_create(
     `text` is required for `running` (the status line; appends `task` and
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
-    questions (`widget:<id>`) gated off On Me until this task ends. `parent` names the
-    own task this one is a step of (`goals`). A thread
-    attachment supplies discussion context without making a reply complete the task."""
+    questions (`widget:<id>`) gated out of Questions until this task ends. `parent`
+    names the own task this one is a step of (`goals`). A thread attachment supplies
+    discussion context without making a reply complete the task."""
     with activated_page(page_dir) as (page, _activation):
         named = (
             {"kind": "page"}
@@ -116,10 +116,10 @@ def cmd_status(
       (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`).
     - `waiting` / `later`: move an open own task to `waiting` or `later` (`task_status`),
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
-      questions gated off On Me while the task is open.
+      questions gated out of Questions while the task is open.
     - `on_hold`: park an open own task in `on_hold` with `text` as `waiting_on`
       and clear any start. `gates`, when given, replaces the widget questions
-      gated off On Me.
+      gated out of Questions.
     - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
       `done` — settle the task a press on a page widget opened, with optional `text`
       as `detail`.

@@ -263,8 +263,8 @@ def batch_data(
         else None
     )
     in_thread = waiting_in_thread(questions, durable.threads)
-    # The user's words owed an answer in a thread about a page decision hold it off
-    # On Me until that answer, which the agent declares as it writes.
+    # The user's words owed an answer in a thread about a page decision hold it out of
+    # Questions until that answer, which the agent declares as it writes.
     speaking = {
         event["id"]
         for event in batch
@@ -619,14 +619,10 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     the ids the work is written under (`activity.item_ids`), after the newest of its
     deliveries, its status changes and the start that set it running.
 
-    A start moves the item only where none was standing on it: one that restates an
-    item already running doesn't. So while an item stays running, a session is
-    reminded of it at most once (`activity.marked_running`): the agent answers a
-    running check by saying what carries the item, and that word stands rather than
-    arming another check. The item stops running at a status change, at a
-    `handover`, which puts down every start (`tasks.item_starts`), and at a new
-    delivery of an update, a new input it answers; a start after any of these moves
-    it again."""
+    A start moves the item only where none was standing on it, so a worker in a session
+    of its own that keeps restating its line brings the claimant no reminder for each.
+    A status change, a `handover`, which puts down every start (`tasks.item_starts`),
+    and a new delivery of an update each end the start that stood."""
     from leaf.records.tasks import start_reading
 
     named = moved = 0

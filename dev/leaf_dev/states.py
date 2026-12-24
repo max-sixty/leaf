@@ -4196,12 +4196,15 @@ def fleet_agent_order(page: Page) -> None:
     user answers above one whose agent works on one of its two pages, each page with a
     question, and one with only unread threads, each group in the agent's rank, and each
     session in Needs attention with the agent's reason as its second line, the one with
-    two pages over a one-line row for each; below them, one working with nothing
-    waiting."""
+    two pages over a one-line row for each; after them, one that asked since the order,
+    with its question's title there; and below, one working with nothing waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
     importer = {"session": "importer", "name": "Importer release"}
+    camera = fleet_row(origin, "camera", "Nest box camera", "Claude", 1, 0)
+    camera["on_user_items"][0]["title"] = "Which box should it watch first?"
     pages = [
+        camera,
         fleet_row(
             origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
         ),

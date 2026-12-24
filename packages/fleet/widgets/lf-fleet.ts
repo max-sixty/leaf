@@ -191,6 +191,7 @@ import {
   type ThreadStandings,
   toggleParked,
   visiblePagesInSections,
+  waitingTitle,
 } from "./model.js";
 import type {
   DataFleetAnswers,
@@ -2480,11 +2481,11 @@ const Fleet = Html.component({
           showInlineUnpark: section.showInlineUnpark,
           reason:
             section.id === "needs_attention"
-              ? agentReason(
+              ? (agentReason(
                   entry.key,
                   ranks,
                   model.held?.waiting[entry.key] ?? entry.waiting,
-                )
+                ) ?? waitingTitle(entry.pages))
               : null,
         };
         return entry.pages.length > 1

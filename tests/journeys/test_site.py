@@ -1253,7 +1253,6 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         overflow = root_overflow(page)
         assert overflow == 0, f"{name} scrolls {overflow}px sideways on a phone"
         assert not failed, f"{name}: {failed[:3]}"
-        page.close()
 
 
 def test_the_public_catalog_is_a_visual_index_of_full_page_routes(

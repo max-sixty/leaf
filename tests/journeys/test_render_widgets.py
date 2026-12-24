@@ -1207,6 +1207,17 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     expect(chips).to_have_count(2)
 
 
+def reset_drawn(playground):
+    """Press a playground's Reset and return once the first frame after the press has
+    begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
+    playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        }"""
+    )
+
+
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     browser, serve
 ):
@@ -1312,7 +1323,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
@@ -1327,7 +1338,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(page.locator(".query-result-count")).to_have_text("6 releases shown")
     playground.get_by_role("button", name="Up to 4 results").click()
     expect(page.locator(".query-result-count")).to_have_text("4 releases shown")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     rows.first.get_by_label("Value").fill("asia")
     expect(instruction).to_contain_text("region is asia and risk above 40")
 

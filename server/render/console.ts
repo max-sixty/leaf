@@ -161,6 +161,14 @@ export const servedJson = <A = Record<string, unknown>>(
     const target = new URL(path, url).href;
     const response = await page.request.get(target, { timeout: timeoutMs });
     try {
+      if (!response.ok()) {
+        const detail = (await response.text().catch(() => "")).trim();
+        throw new Error(
+          detail
+            ? `${path} returned HTTP ${response.status()}: ${detail}`
+            : `${path} returned HTTP ${response.status()}`,
+        );
+      }
       return (await response.json()) as A;
     } finally {
       await response.dispose();

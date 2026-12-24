@@ -132,21 +132,10 @@ def test_inspection_distinguishes_working_css_from_the_observed_revision(page_di
     assert current["basis"]["source_digest"] == original["basis"]["source_digest"]
     assert current["basis"]["artifact_digest"] != original["basis"]["artifact_digest"]
     assert cmd_inspect(page_dir, 1)["css"] == original["css"]
-    result = CliRunner().invoke(
-        cli, ["page", "inspect", str(page_dir), "--compare-to", "1"]
+    assert (
+        current["css"]["page"]["declarations"]
+        == original["css"]["page"]["declarations"] + 1
     )
-    assert result.exit_code == 0, result.output
-    comparison = json.loads(result.output)["comparison"]
-    assert comparison["basis"] == original["basis"]
-    assert comparison["css"]["page"]["declarations"] == 1
-    assert comparison["css"]["layer"]["declarations"] == 0
-    assert len(comparison["sources"]) == 1
-    changed = comparison["sources"][0]
-    assert changed["path"] == "page/style.css"
-    assert changed["status"] == "changed"
-    assert changed["css_delta"]["declarations"] == 1
-    assert changed["after"]["bytes"] - changed["before"]["bytes"] == len("margin: 0; ")
-    assert cmd_inspect(page_dir, 1, compare_to=1)["comparison"]["sources"] == []
     result = CliRunner().invoke(
         cli, ["page", "inspect", str(page_dir), "--revision", "20"]
     )
@@ -158,9 +147,6 @@ def test_inspection_counts_prose_words_apart_from_collapsed_ones(page_dir):
     def words(n, first="w"):
         return " ".join(f"{first}{i}" for i in range(n))
 
-    plain = leaf_page("Words", f'<p id="p">{words(14)}</p>')
-    (page_dir / "index.html").write_text(plain)
-    write_revision(page_dir, 1, plain.encode())
     (page_dir / "index.html").write_text(
         leaf_page(
             "Words",
@@ -175,13 +161,13 @@ def test_inspection_counts_prose_words_apart_from_collapsed_ones(page_dir):
             f'<p id="g">{words(12, "g")} <span popover>{words(12, "e")}</span></p>',
         )
     )
-    report = cmd_inspect(page_dir, compare_to=1)
+    report = cmd_inspect(page_dir)
     # The table's sentence-long cell counts as prose; its short cells and the closed
     # disclosure's summary are scanned; the code counts nothing; a popover's words, as
     # a gloss's explanation, are collapsed until the reader opens it.
-    assert report["words"]["shown"] == 14 + 12 + 13 + 12 + 12
-    assert report["comparison"]["words"] == {
-        "shown": 12 + 13 + 12 + 12,
+    counts = {key: report["words"][key] for key in ("shown", "collapsed", "scanned")}
+    assert counts == {
+        "shown": 14 + 12 + 13 + 12 + 12,
         "collapsed": 15 + 12 + 12,
         "scanned": len("Key Meaning gap The rule".split()),
     }

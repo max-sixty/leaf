@@ -183,14 +183,7 @@ def wait_for_title(page_dir: Path) -> None:
     request ends by its last retry for rate limits plus one request's time."""
     patience = thread_titles.RETRY_FOR + inference_base.TIMEOUT
     deadline = time.monotonic() + patience
-    # The reader keeps its own gap rows under any type filter.
-    while not (
-        ended := [
-            row
-            for row in read_observations(page_dir, types=TITLE_ENDS)
-            if row["type"] in TITLE_ENDS
-        ]
-    ):
+    while not (ended := read_observations(page_dir, types=TITLE_ENDS)):
         if time.monotonic() > deadline:
             raise click.ClickException(
                 f"no request for the thread's title ended in {patience} s"

@@ -110,11 +110,9 @@ say what adopting it would change.
   existing family, such as a theme token, is yours to weigh.
 - **Complicating the core**: adding a mechanism to the browser runtime or the server
   that later changes there must account for, such as state several modules read, a
-  special case handled in several of them, or a queue with its own ordering rules. A fix
-  within the code's existing design, or a change that leaves the core simpler, is yours
-  to weigh.
-- **Adding parent/child or sibling page relationships** to Leaf's core runtime or
-  server.
+  special case handled in several of them, a queue with its own ordering rules, or a
+  parent/child or sibling relationship between pages. A fix within the code's existing
+  design, or a change that leaves the core simpler, is yours to weigh.
 
 ## Responsiveness
 

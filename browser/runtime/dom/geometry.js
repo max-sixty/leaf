@@ -36,6 +36,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   overflowStyle,
   scrollRange,
@@ -67,6 +68,13 @@ import {
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
+
+// The height above an on-screen keyboard, or null with none up, which Safari can give too
+// large (dom/on-screen-keyboard.ts).
+const aboveKeyboard = createStateAtom               (null);
+export const setAboveKeyboard = (height               ) => aboveKeyboard.set(height);
+const uncoveredHeight = (height        ) =>
+  Math.min(height, aboveKeyboard.peek() ?? Infinity);
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -142,13 +150,13 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height,
+    height: uncoveredHeight(height),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = windowHeight();
+  const height = uncoveredHeight(windowHeight());
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -679,7 +687,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = windowHeight();
+  const shown = uncoveredHeight(windowHeight());
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))

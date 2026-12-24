@@ -2027,7 +2027,7 @@ def test_nothing_aims_while_capture_area_takes_the_page(browser, serve, design):
     if design:
         page.keyboard.press("l")
         expect_design_mode(page)
-    open_capture_area(page)
+    open_capture_area(page, nested=design)
     heading.hover()
     expect(aimed).to_have_count(0)
     page.keyboard.down("Alt")

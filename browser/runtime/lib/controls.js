@@ -1,13 +1,11 @@
 /* Compiled from controls.ts by build/typescript.mjs; edit that file. */ /* Controls a module builds, marked so Leaf reads them as controls, and presses that
- * wear one of Leaf's control faces by their role (control-faces.js). DOM constructors
- * and attribute helpers write the same marks, so an Effect UI view and retained DOM
- * build one control alike. Views own content, attributes and handlers that these
- * writers do not name.
+ * wear one of Leaf's control faces by their role (control-faces.js). Views own content,
+ * attributes and handlers that these writers do not name.
  *
- * A press the user activates, such as a button, is built by its role (`offerAction`,
- * `pressAttributes`, `actionPress`, `selectableAttributes` with a face), so it wears the
- * face Leaf draws for that kind of press. `offerAttributes` marks a field, a box of
- * controls, or a press whose look the module draws itself.
+ * A press the user activates, such as a button, is built by its role, never by naming a
+ * face's classes (`pressAttributes`, `actionPress`, `selectableAttributes` with a face),
+ * so it wears the face Leaf draws for that kind of press. `offerAttributes` marks a
+ * field, a box of controls, or a press whose look the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (extending-leaf.md, "Connection and Effect lifetimes"):
@@ -27,7 +25,7 @@
 import { RadioGroup,           } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
-import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
+import { actionIcon, actionName, iconSvg } from "./icon-paths.js";
 import { tooltip,                     } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
@@ -68,61 +66,23 @@ export function offerAttributes(
             : "")),
   };
 }
-// A button's or input's own type, which its marks follow.
-const ownType = (node         ) =>
-  node instanceof HTMLInputElement ||
-  (node instanceof HTMLButtonElement && node.hasAttribute("type"))
-    ? node.type
-    : undefined;
-const writeAttributes = (node         , attributes                        ) => {
-  for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
-};
-// `label` names the press. A worded role shows it, and `offerAction` writes it as the
-// words; the element writer leaves the words to whoever owns the element's content,
-// such as a template. A symbol or mark says it as the accessible name, which its tooltip
-// shows with the keys that press it (`actionPress`). It writes no `title`, since the
-// browser would show a second tooltip beside that one; a press no view draws has no
-// other, so the element writers write one (`roleElement`).
-const roleAttributes = (
-  localName        ,
-  role                ,
-  cls         ,
-  label         ,
-  options                                                                 ,
-)                         => {
-  const attributes = offerAttributes(localName, actionClass(role, cls), options);
-  if (label !== undefined && (role === "symbol" || role === "mark")) {
-    attributes["aria-label"] = label;
-  }
-  return attributes;
-};
-const roleElement =                    (
-  node   ,
-  role                ,
-  cls         ,
-  label         ,
-  pressable = false,
-)    => {
-  writeAttributes(
-    node,
-    roleAttributes(node.localName, role, cls, label, {
-      type: ownType(node),
-      pressable,
-    }),
-  );
-  // No view draws this press, so the browser's own tooltip says the name of one whose
-  // face doesn't.
-  if (label !== undefined && (role === "symbol" || role === "mark"))
-    keeps(node, "title", label);
-  return node;
-};
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (runtime/effect-widget.js), with the words left to the view. A
 // symbol or a mark draws its symbol, so a view builds it with `actionPress`.
-export function pressAttributes(role                , cls         , label         ) {
+export function pressAttributes(role                , cls         ) {
   if (role === "symbol" || role === "mark")
     throw new TypeError(`A ${role} draws its symbol: use actionPress`);
-  return roleAttributes("button", role, cls, label);
+  return offerAttributes("button", actionClass(role, cls));
+}
+/** The same marks written onto a button no view draws. */
+export function offerActionElement(
+  button                   ,
+  role                ,
+  cls         ,
+) {
+  for (const [name, value] of Object.entries(pressAttributes(role, cls)))
+    keeps(button, name, value);
+  return button;
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
 // native `<input type="search">`. `asSearchField` keeps the keys typed into the input
@@ -274,9 +234,11 @@ export function radioGroup                   (
 // A press as a view builds it, with its tooltip: `actionPress(h, role, className, label,
 // options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
-// words. A symbol or a mark shows `action`'s symbol and says the action's name unless
-// `label` says more, as `offerAction` builds one, so what the press shows and what it
-// says can't drift apart.
+// words. `className` places the control and never restyles its face. A symbol or a mark
+// shows `action`'s symbol (icon-paths.js, `ACTIONS`) and says the action's name unless
+// `label` says more, so what the press shows and what it says can't drift apart. Whether
+// a page's own press is a word or a symbol stays its author's call, so a page's "Done"
+// may stay a word.
 //
 // The tooltip (lib/tooltip.js) says what the face doesn't: a symbol's or a mark's
 // accessible name, the keys that press it now and that its face doesn't show, and any
@@ -303,31 +265,32 @@ export function actionPress                (
   draw                                                   = (press) =>
     press                       ,
 )                     {
-  const face = actionFace(role, label, action);
-  const named = role === "symbol" || role === "mark";
-  const button = h.button.attrs(roleAttributes("button", role, className, face.label));
+  const button = h.button.attrs(
+    offerAttributes("button", actionClass(role, className)),
+  );
+  const symbol = role === "symbol" || role === "mark";
+  if (symbol && action === undefined)
+    throw new TypeError(`A ${role} names the action it shows`);
+  if (!symbol && action !== undefined)
+    throw new TypeError(`A ${role} says its label and shows no action's symbol`);
   const drawn = draw(
-    face.action === undefined
+    action === undefined
       ? button
-      : button.children(
-          iconSvg(
-            h,
-            actionIcon(face.action),
-            role === "mark" ? "lf-mark-icon" : "lf-action-icon",
+      : button
+          .attr("aria-label", label ?? actionName(action))
+          .children(
+            iconSvg(
+              h,
+              actionIcon(action),
+              role === "mark" ? "lf-mark-icon" : "lf-action-icon",
+            ),
           ),
-        ),
   );
   return tooltip(h, drawn, {
     ...says,
-    name: name ?? (named ? drawn.elementAttrs["aria-label"] : undefined),
+    name: name ?? (symbol ? drawn.elementAttrs["aria-label"] : undefined),
   });
 }
-const buildAction = (role                , cls         , label         ) => {
-  const node = roleElement(document.createElement("button"), role, cls, label);
-  if (label !== undefined && role !== "symbol" && role !== "mark")
-    node.textContent = label;
-  return node;
-};
 
 
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
@@ -391,68 +354,3 @@ addEventListener("keyup", (ev) => {
   if (offer && offer === roleButtonOfferPressed(ev) && !ev.defaultPrevented)
     offer.click();
 });
-
-// A press that wears one of Leaf's control faces is built by its role, never by naming
-// the face's classes: `offerAction(role, className, label, {action})`,
-// `pressAttributes(role, className, label)`, or `actionPress(h, role, className, label,
-// {action})`. `control-faces.js` lists the roles; `className` places the control and
-// never restyles its face. A symbol or mark names its `action` (icon-paths.js,
-// `ACTIONS`), whose symbol it shows and whose name it says as its accessible name and
-// tooltip unless `label` says more. Whether a page's own press is a word or a symbol
-// stays its author's call, so a page's "Done" may stay a word.
-
-
-
-
-
-
-
-
-
-
-function actionFace(
-  role                ,
-  label                    ,
-  action                    ,
-) {
-  if (role !== "symbol" && role !== "mark") {
-    if (action !== undefined)
-      throw new TypeError(`A ${role} says its label and shows no action's symbol`);
-    return { label, action: undefined };
-  }
-  if (action === undefined) throw new TypeError(`A ${role} names the action it shows`);
-  // Asked first, so an unknown action throws before the control is touched.
-  const name = actionName(action);
-  return { label: label ?? name, action };
-}
-const drawAction = (node         , role                , action        ) =>
-  showAction(node, action, role === "mark" ? "lf-mark-icon" : "lf-action-icon");
-export function offerAction(
-  role                ,
-  className         ,
-  label         ,
-  { action }                                  = {},
-) {
-  const face = actionFace(role, label, action);
-  const node = buildAction(role, className, face.label);
-  if (face.action !== undefined) drawAction(node, role, face.action);
-  return node;
-}
-// The same face, symbol and name written onto an element the caller made, a custom
-// host among them, which opts into the press contract as `offerAttributes`' does
-// (`pressable`).
-export function offerActionElement                   (
-  node   ,
-  role                ,
-  className         ,
-  label         ,
-  {
-    action,
-    pressable,
-  }                                                                   = {},
-) {
-  const face = actionFace(role, label, action);
-  roleElement(node, role, className, face.label, pressable);
-  if (face.action !== undefined) drawAction(node, role, face.action);
-  return node;
-}

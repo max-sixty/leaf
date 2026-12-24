@@ -41,6 +41,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { bodyText } from "/runtime/lib/data-body.js";
 import {
   onCurrentLocation,
   onUserInput,
@@ -101,9 +102,6 @@ const notesOf = (children                                   ) =>
       ? [{ at: Number(node.attrs.at), node }]
       : [],
   );
-
-const sourceOf = (value                           ) =>
-  (value ?? "").replace(/^\n+/, "").trimEnd();
 
 const spans = (spec               ) =>
   (spec ? spec.split(",") : []).map((part) => {
@@ -201,7 +199,7 @@ const plain = (source        )        =>
 function addressed(props       , key        ) {
   const includes = addressedBy(key);
   const { rows } = rowsOf(
-    plain(sourceOf(props.value)),
+    plain(bodyText(props.value)),
     props.attrs?.lines ?? null,
     notesOf(props.children),
   );
@@ -412,7 +410,7 @@ export const Code = Html.component({
       query: ColorCode,
       args: ({ props }) => {
         const language = sourceCodeLanguage(props.attrs, props.children);
-        return language ? { source: sourceOf(props.value), language } : undefined;
+        return language ? { source: bodyText(props.value), language } : undefined;
       },
     },
   },
@@ -476,7 +474,7 @@ export const Code = Html.component({
   },
   view: (h, { wrap, notesShown }) => {
     const props = h.props;
-    const source = sourceOf(props.value);
+    const source = bodyText(props.value);
     const lines = props.attrs?.lines ?? null;
     const hi = props.attrs?.hi ?? null;
     const notes = notesOf(props.children);

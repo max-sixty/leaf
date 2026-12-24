@@ -594,26 +594,18 @@ const editOf = (get          , { message: id, widget }         )         => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-const LOOKUP_ACTION = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (
-  get          ,
-  event                     ,
-  knownAction                                                       = LOOKUP_ACTION,
-)         => {
+const said = (get          , event                     )         => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const action =
-    knownAction !== LOOKUP_ACTION
-      ? knownAction
-      : get(runtimeAtoms.undo).find(
-          (entry) =>
-            entry.event.id === event.id ||
-            (event.attempt !== undefined && entry.event.attempt === event.attempt),
-        )?.action;
+  const action = get(runtimeAtoms.undo).find(
+    (entry) =>
+      entry.event.id === event.id ||
+      (event.attempt !== undefined && entry.event.attempt === event.attempt),
+  )?.action;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
     gestureWords(get, event, action)

@@ -169,7 +169,7 @@ export async function placeDuringWheel(
   source                      ,
   existing         ,
 )                {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   // The case before leaves the box placed; stopping its owner clears what that
   // placement wrote on it.
   placed?.owner.stop();
@@ -276,7 +276,7 @@ let shadowWords                                            = null;
 /** Draw a scroller in `host`'s shadow tree holding six lines of words alone, and stand a
  *  box beside its first word, as a floating surface stands beside a passage. */
 export async function standBesideShadowWords(host         )                {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML =
     '<pre id="s" style="height:60px;overflow:auto;margin:0">' +

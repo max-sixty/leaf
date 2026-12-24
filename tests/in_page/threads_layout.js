@@ -97,7 +97,7 @@ export async function zoomedPlacements()
 
   {
   document.documentElement.style.zoom = "1.25";
-  const { computePosition, shift } = await floatingUi();
+  const { computePosition, shift } = floatingUi;
   const readings = [];
   for (const [transform, border] of [
     ["none", 0],

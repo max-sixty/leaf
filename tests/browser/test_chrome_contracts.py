@@ -2108,6 +2108,49 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     page.wait_for_function(f"({foot})() > 600")
 
 
+def test_the_panels_caret_stands_where_an_iphone_would_scroll_it(iphone, serve):
+    """As its keyboard rises, an iPhone scrolls the page until the caret drawn in the first
+    frame after a focus stands midway down what the keyboard leaves, though the panel is
+    fixed to the window. The panel's box draws it there for that frame, so the page stays,
+    and is back in its place the frame after, showing the same words of a long draft. A
+    box in the page is left to Safari."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Phone",
+                "<h1>Phone</h1><p>One line.</p><leaf-text id='inline'></leaf-text>",
+            )
+        ),
+        context=iphone,
+        init_script="Object.defineProperty(navigator, 'platform', { get: () => 'iPhone' })",
+    )
+    panel = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    panel.tap()
+    write(panel, "A line of a long draft.\n\n" * 40 + "Its end.")
+    rendered(page)
+    focused = """(field) => new Promise((resolve) => {
+      const read = () => [(field.caretBox.top + field.caretBox.bottom) / 2, field.scrollTop];
+      field.blur();
+      const rest = read();
+      addEventListener("focusin", () =>
+        requestAnimationFrame(() => {
+          const first = read();
+          requestAnimationFrame(() => resolve([rest, first, read()]));
+        }), { once: true });
+      field.focus();
+    })"""
+    left = page.evaluate("screen.height * 0.44")
+    rest, first, after = panel.evaluate(focused)
+    assert rest[0] > left and rest[1] > 0, (
+        "a long draft, its end below the keyboard's top"
+    )
+    assert first == pytest.approx([left / 2, rest[1]], abs=1)
+    assert after == pytest.approx(rest, abs=1)
+    rest, first, _ = page.locator("#inline").evaluate(focused)
+    assert first == pytest.approx(rest, abs=1)
+
+
 def test_a_comments_thread_opens_where_safari_misreports_the_keyboard(iphone, serve):
     """The panel opens the thread Send starts partly behind the keyboard, before it rises
     clear of it, and doesn't take the room Safari misreports there for something it covers."""

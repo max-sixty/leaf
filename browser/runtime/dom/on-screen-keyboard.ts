@@ -10,10 +10,17 @@
  * keyboard's height wherever the window is panned, by which the panel stays behind it
  * (floating-panel.css). Pinch zoom shrinks the visible viewport with no keyboard up, so
  * while it is zoomed nothing is stated. */
+import { coarsePointer } from "../base/pointer.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
-import { cancelAnimation, nextAnimation } from "../lib/frame-pass.js";
+import { cancelAnimation, nextAnimation, nextFrame } from "../lib/frame-pass.js";
+import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { layoutWindow, setAboveKeyboard, visualViewport } from "./geometry.js";
+import {
+  layoutWindow,
+  setAboveKeyboard,
+  stuckBox,
+  visualViewport,
+} from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let frame = 0;
@@ -50,4 +57,24 @@ export function watchOnScreenKeyboard() {
   };
   visualViewport.addEventListener("resize", follow);
   follow();
+}
+
+/** Keep the page still as the keyboard rises for `field`, which has just taken focus.
+ *
+ * An iPhone's or iPad's browser scrolls the page until the caret stands midway down the
+ * window the keyboard leaves, even where the caret is in a box fixed to the window,
+ * which that scroll can't move, and leaves the page there once the keyboard goes. It
+ * reads the caret where the first frame after the focus draws it. So for that frame the
+ * field stands where its caret is midway down already. Nothing says how tall the
+ * keyboard will be: an iPhone's, with Safari's bar over it, leaves about 44% of the
+ * screen's height. Where that is wrong, the page moves by half the error. */
+export function holdPage(field: HTMLElementTagNameMap["leaf-text"]) {
+  if (!MAC || !coarsePointer.matches || !stuckBox(field)) return;
+  nextFrame(() => {
+    const { top, bottom } = field.caretBox;
+    const middle = Math.min(windowHeight(), window.screen.height * 0.44) / 2;
+    const authored = field.style.translate;
+    field.style.translate = `0 ${middle - (top + bottom) / 2}px`;
+    nextFrame(() => (field.style.translate = authored));
+  });
 }

@@ -42,6 +42,7 @@
     "@babel/core": "8.1.7",
     "@babel/eslint-parser": "8.1.7",
     "@babel/preset-typescript": "8.1.5",
+    "@cfworker/json-schema": "4.2.0",
     "@cloudflare/workers-types": "5.20261211.1",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",

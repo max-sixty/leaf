@@ -203,6 +203,7 @@ export function leafPage(
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  readonly pageFilesDir?: string;
 }
 
 interface ServedPage {
@@ -213,6 +214,9 @@ interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
+  postEvent(
+    event: Readonly<Record<string, unknown>>,
+  ): Promise<LeafEvent & { readonly id: string }>;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
@@ -333,6 +337,11 @@ export function createServeFixture(
     // never collide on one page directory.
     const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
     await templates.copyTo(pageDir, options);
+    if (options?.pageFilesDir) {
+      fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
+        recursive: true,
+      });
+    }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
@@ -373,6 +382,27 @@ export function createServeFixture(
         } finally {
           fs.rmSync(candidateDir, { recursive: true, force: true });
         }
+      },
+      async postEvent(event: Readonly<Record<string, unknown>>) {
+        const base = new URL(running.baseUrl);
+        const eventUrl = new URL("api/event", base);
+        const token = base.searchParams.get("t");
+        if (token !== null) eventUrl.searchParams.set("t", token);
+        const response = await fetch(eventUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(event),
+        });
+        const body = (await response.json()) as {
+          ok?: boolean;
+          event?: LeafEvent & { readonly id: string };
+        };
+        if (!response.ok || !body.ok || !body.event) {
+          throw new Error(
+            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+          );
+        }
+        return body.event;
       },
       readEvents() {
         return readEvents(pageDir, env);

@@ -523,7 +523,7 @@ export async function availableCommands(page: Page): Promise<Record<string, stri
   return keyboardInPage.call("availableCommands", page);
 }
 
-async function panelSettled(
+export async function panelSettled(
   page: Page,
   open: boolean = true,
   view: string | null = null,

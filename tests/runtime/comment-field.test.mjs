@@ -19,7 +19,7 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 
 await import("./boot.mjs");
 const { Atom, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
-const { coveredBox, holdsDraft, publishInputHint, writesIn } =
+const { holdsDraft, publishInputHint, writesIn } =
   await import("/runtime/records/comment-field.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
@@ -138,41 +138,32 @@ test("each box's placeholder and Send follow where the user is and the errors ab
   assert.deepEqual(disabled(), ["false", "false", "false"]);
 });
 
-test("a box whose words cover its placeholder lends its own corner the key that enters them", async (t) => {
+test("a box whose words cover its placeholder says in its own corner the key that enters it", async (t) => {
+  t.after(() => publishInputHint(null));
   const draft = "field-covered";
   const field = box(t, draft, "Kept words");
   await drawn();
   const editor = field.editor();
-  const frame = field.box.querySelector("div.lf-compose-field");
-  assert.deepEqual(coveredBox(readAtom, editor), {
-    frame,
-    key: frame?.querySelector(":scope > .lf-compose-key"),
-  });
+  const key = () => field.box.querySelector(".lf-compose-key")?.textContent ?? "";
+  // A key that doesn't reach this box is no key of its.
+  assert.equal(key(), "");
+  publishInputHint({ box: editor, label: "c" });
+  await drawn();
+  assert.equal(key(), "c");
   // In the words, the key is a letter typed.
   focusDestination(editor, "move");
-  assert.equal(coveredBox(readAtom, editor), null);
-  editor.blur();
-  // An empty box says the key in its placeholder.
-  clearDraft(draft);
-  assert.equal(coveredBox(readAtom, editor), null);
-});
-
-test("a reading of a box's cover through get follows a draft it holds", async (t) => {
-  const draft = "field-cover-reading";
-  const field = box(t, draft);
   await drawn();
-  const editor = field.editor();
-  const cover = Atom.make((get) => coveredBox(get, editor)?.key ?? null);
-  t.after(documentRuntime.registry.mount(cover));
-  assert.equal(documentRuntime.registry.get(cover), null);
-  // A draft arriving while the user is elsewhere covers the placeholder.
+  assert.equal(key(), "");
+  editor.blur();
+  await drawn();
+  assert.equal(key(), "c");
+  // An empty box says the key in its placeholder, and a draft that arrives covers it.
+  clearDraft(draft);
+  await drawn();
+  assert.equal(key(), "");
   saveDraft(draft, "Kept words");
-  await Promise.resolve();
-  assert.equal(
-    documentRuntime.registry.get(cover),
-    coveredBox(readAtom, editor)?.key ?? null,
-  );
-  assert.notEqual(documentRuntime.registry.get(cover), null);
+  await drawn();
+  assert.equal(key(), "c");
 });
 
 test("dictation and send trade the same field seat as its draft changes", async (t) => {

@@ -119,7 +119,7 @@ import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
 import {
@@ -1008,7 +1008,7 @@ export function createGoToSequence({
     standPageJumps();
     const own = ownKeys(readAtom);
     const alphabet = goToHintKeys(own);
-    const placement = keyBadgePlacement();
+    const placement = targetBoxes();
     const view = layoutWindow();
     const seen               = new Set();
     const found = [];

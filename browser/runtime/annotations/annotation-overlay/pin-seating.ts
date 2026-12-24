@@ -87,7 +87,7 @@ type PinSeatingEntry = {
 
 const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
-// chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
+// chrome, and the key badges a widget or a box draws (`.lf-binding-seat`), which
 // take no part in its flow (surfaces.css).
 export const SURFACES = ".lf-chrome, .lf-binding-seat";
 const EVERYWHERE = {

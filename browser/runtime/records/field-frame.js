@@ -5,10 +5,8 @@
    draft and the page, and gives it as props; the frame hears the user's presses and
    tells the box, which decides what each does.
 
-   The frame's corner key is the one the key hints lend its scope while that key reaches
-   the box from where the user is (readings/key-badges/command-hints.js, `lentFace`),
-   which the box reads and gives as `lent`, worn unless something stands over it, when
-   a chip takes its place.
+   The frame's corner key is the one that enters the box's words from where the user is:
+   its own while the user stands on the frame, else the one the box gives as `hint`.
 
    The box draws its editor, a `leaf-text`, into the frame's `words` slot, first in the
    field, and its owner's nodes beside the words, such as the comment box's ⋯, into
@@ -43,6 +41,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { spell } from "../dom/keyboard/bindings.js";
+import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
 
 const SendProps = Schema.Struct({
   // The word Send says and the symbol it shows, as `offerAction` names them.
@@ -110,9 +109,9 @@ const FrameProps = Schema.Struct({
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
-  // The key the frame is lent to wear at its corner (`.lf-compose-key`), and whether it
-  // is withheld, or null where it is lent none.
-  lent: Schema.NullOr(Schema.Struct({ key: Schema.String, withheld: Schema.Boolean })),
+  // The key that enters the box from elsewhere on the page while its words cover the
+  // placeholder that says it, or none.
+  hint: Schema.String,
   // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
   // (`""` for comment boxes, `"over"` for floating comment boxes, `null` when an enclosing surface
   // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
@@ -230,8 +229,7 @@ const sendSays = (h   , send           ) => ({
 // words, as a walk's stop at a kept comment leaves them, `c` or Enter into the words with
 // the caret after them. The microphone carries its own press. Each reports only while
 // the user is in it, so a page of boxes reports the one the user is in.
-/** The scope of the frame of the box whose words' scope is `box`. */
-export const frameScopeOf = (box        ) => `${box}.frame`;
+const frameScopeOf = (box        ) => `${box}.frame`;
 const frameScope = (box        , leaves         )           => ({
   scope: frameScopeOf(box),
   title: "In a text box",
@@ -322,6 +320,13 @@ export const CompositionFrame = Html.component({
   // What the draft holds beside its words, the box's editor, which its owner draws, and
   // its owner's nodes beside the words, as the comment box's ⋯ and a rewrite's foot.
   slots: ["shelf", "words", "trailing"],
+  reads: {
+    advertises: AdvertisesKeys,
+    onFrame: {
+      provider: ScopeBindings,
+      select: (_model, { keys }) => ({ scope: frameScopeOf(keys.box.scope) }),
+    },
+  },
 }).make({
   init: () => ({ send: "away"          }),
   update: {
@@ -348,6 +353,8 @@ export const CompositionFrame = Html.component({
     const { box, leaves } = props.keys;
     const frame = frameScope(box.scope, leaves);
     const mic = dictation && microphoneScope(box.scope, dictation);
+    const enters = h.reads.onFrame["text.enter"]?.[0];
+    const corner = enters === undefined ? props.hint : spell(enters);
     return h.el("leaf-composition-field").children(
       KeyScopeHere(h, {
         key: "keys:box",
@@ -403,8 +410,7 @@ export const CompositionFrame = Html.component({
           h.kbd
             .class("lf-key-badge lf-binding-seat lf-compose-key")
             .attr("aria-hidden", "true")
-            .attr("data-lf-withheld", props.lent?.withheld ? "" : undefined)
-            .children(props.lent?.key ?? ""),
+            .children(h.reads.advertises ? corner : ""),
           h.div
             .class("lf-compose-error")
             .attr("aria-hidden", "true")

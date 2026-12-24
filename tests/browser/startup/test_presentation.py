@@ -24,6 +24,7 @@ from render_harness import (
     prefer_rest,
     rendered,
     stamp_page,
+    told,
     wait_for_revision,
     watched,
 )
@@ -1149,3 +1150,40 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         failure="the forced document scheme never reached the reader snapshot",
     )
     assert observed["color_scheme"] == "dark"
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_custom_element_shows_its_declared_shadow_root(request, serve, engine):
+    """The words in a custom element's `<template shadowrootmode>` show before any script
+    defines it, as on a built-in element: at the top of the page, inside another's root,
+    and after a revision. One whose constructor calls `attachShadow` finds the root and
+    then draws its own, as it does over a root the browser's parser attached."""
+    source = leaf_page(
+        "Declared roots",
+        """<h1>Declared roots</h1>
+<x-card id="card"><template shadowrootmode="open"><b>Shade</b> <slot></slot>
+  <x-card><template shadowrootmode="open"><i>Nested</i></template></x-card>
+</template>light</x-card>
+<x-own id="own"><template shadowrootmode="open">Declared</template></x-own>""",
+        head="""<script>customElements.define("x-own", class extends HTMLElement {
+  constructor() {
+    super();
+    const declared = this.shadowRoot?.textContent;
+    this.attachShadow({ mode: "open" }).innerHTML = `<b>Built over ${declared}</b>`;
+  }
+});</script>""",
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    card = page.locator("#card")
+    expect(card.get_by_text("Shade")).to_be_visible()
+    expect(card.get_by_text("Nested")).to_be_visible()
+    expect(card.locator("template")).to_have_count(0)
+    expect(page.locator("#own")).to_have_text("Built over Declared")
+
+    (serve.page_dir / "index.html").write_text(
+        source.replace("Shade", "Awning").replace("Declared<", "Revised<")
+    )
+    told(page)
+    expect(card.get_by_text("Awning")).to_be_visible()
+    expect(page.locator("#own")).to_contain_text("Built over")
+    expect(page.locator("#own > template")).to_have_count(0)

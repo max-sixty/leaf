@@ -18,7 +18,11 @@
    (design.js). */
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
-import { pageModeStands, type PageMode, type PageModesService } from "../dom/page-modes.js";
+import {
+  pageModeStands,
+  type PageMode,
+  type PageModesService,
+} from "../dom/page-modes.js";
 import {
   aimTargetAt,
   aimTargets,

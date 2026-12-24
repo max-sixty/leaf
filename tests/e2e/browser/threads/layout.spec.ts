@@ -1,0 +1,1773 @@
+/** Thread layout and styling: message and card heads, floating surfaces under
+ *  zoom and short windows, and chrome stylesheet isolation from page and package CSS. */
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import type { Locator, Page } from "playwright/test";
+import type * as ThreadsLayout from "../../../in_page/threads_layout.ts";
+import {
+  openPanelThread,
+  openThreads,
+  PANEL_THREAD,
+  panelField,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { PANEL_PAGE } from "../../harness/pages.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  type ServedPage,
+} from "../../harness/serve.ts";
+import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import {
+  allowClipboard,
+  holdMatching,
+  oneFrame,
+  openPage,
+  rendered,
+  resized,
+  roundTrip,
+  scrollSettled,
+  sending,
+  told,
+} from "../../harness/waits.ts";
+import { pasteImage } from "../drafts/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  cardAtRest,
+  exampleMediaBytes,
+  expectClose,
+  LANDING_WORDS,
+  longDiffThread,
+  MARGIN_EDITOR_ROOTS,
+  markerFor,
+  THREAD_DIFF_PAGE,
+} from "./support.ts";
+
+test.use({ watchShifts: false });
+
+const threadsLayout = inPage<typeof ThreadsLayout>(
+  "tests/in_page/threads_layout.js",
+);
+
+const CLAIM_CODEX_PY = `import os, secrets, sys
+from pathlib import Path
+from leaf.base import harness, leases, service, sessions, state
+from leaf.records import transaction
+from leaf.records.event_contracts import hand_over
+d = Path(sys.argv[1])
+turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
+s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
+service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
+lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
+lease = leases.take_wait_lease(lp)
+assert lease
+with transaction.PageTransaction(d) as tx: hand_over(tx)
+print("ready", flush=True)
+sys.stdin.read()`;
+
+async function withCodexClaim(
+  pageDir: string,
+  env: NodeJS.ProcessEnv,
+  body: () => Promise<void>,
+): Promise<void> {
+  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const errChunks: string[] = [];
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => errChunks.push(chunk));
+  const exited = new Promise<number | null>((resolve) =>
+    child.once("exit", (code) => resolve(code)),
+  );
+  const lines = readline.createInterface({ input: child.stdout });
+  await new Promise<void>((resolve, reject) => {
+    lines.once("line", (line) =>
+      line.trim() === "ready" ? resolve() : reject(new Error(line)),
+    );
+    child.once("error", reject);
+    void exited.then((code) =>
+      reject(new Error(`claimForCodex (${String(code)}):\n${errChunks.join("")}`)),
+    );
+  });
+  lines.close();
+  try {
+    await body();
+  } finally {
+    child.stdin.end();
+    await exited;
+  }
+}
+
+function shadowTreeWidget(tag: string) {
+  return {
+    declaration: {
+      description: "A project-supplied tree.",
+      attributes: { properties: {}, required: ["id"] },
+      content: "empty",
+      shadow: true,
+      example: `<${tag} id="example"></${tag}>`,
+    },
+    module: fs.readFileSync(
+      path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-word.js"),
+      "utf8",
+    ),
+  };
+}
+
+interface EditorRootsWin extends Window {
+  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+}
+
+async function namedInPlace(
+  page: Page,
+  served: ServedPage,
+  env: NodeJS.ProcessEnv,
+  root: string,
+): Promise<void> {
+  const card = page.locator(".lf-margin-preview");
+  const heading = card.locator(".lf-margin-thread-title");
+  const where = async () => ({
+    card: await card.evaluate((el) => el.getBoundingClientRect().top),
+    words: await card
+      .locator(".lf-msg-text")
+      .first()
+      .evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects()[0]!.top;
+      }),
+  });
+
+  await expect(heading.locator(".lf-thread-name-untitled")).toBeVisible();
+  await rendered(page);
+  await cardAtRest(page);
+  const before = await where();
+
+  await withCodexClaim(served.pageDir, env, async () => {
+    await told(page);
+    await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
+    await rendered(page);
+    const pending = await where();
+    expectClose(pending.card, before.card, 0.5);
+    expectClose(pending.words, before.words, 0.5);
+
+    served.appendEvent({
+      kind: "thread_title",
+      author: "agent",
+      agent: "Codex",
+      session: "codex-thread",
+      thread: root,
+      title: "Workshop access",
+    });
+    await told(page);
+    await expect(heading).toHaveText("Workshop access");
+    await expect(heading).toBeVisible();
+    await rendered(page);
+    const titled = await where();
+    expectClose(titled.card, before.card, 0.5);
+    expectClose(titled.words, before.words, 0.5);
+  });
+}
+
+async function wordsAsDrawn(locator: Locator) {
+  return locator.evaluate((node) => {
+    const words =
+      (window as EditorRootsWin).marginEditorRoots
+        ?.get(node)
+        ?.querySelector(".cm-content") ?? node;
+    const lines = new Map<number, string>();
+    const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+      const data = (text as Text).data;
+      for (let at = 0; at < data.length; at += 1) {
+        const range = document.createRange();
+        range.setStart(text, at);
+        range.setEnd(text, at + 1);
+        const box = range.getClientRects()[0];
+        if (!box?.width) continue;
+        const top = Math.round(box.top);
+        lines.set(top, (lines.get(top) ?? "") + data[at]);
+      }
+    }
+    return {
+      lines: [...lines]
+        .sort(([a], [b]) => a - b)
+        .map(([, line]) => line.trim()),
+      end:
+        words.getBoundingClientRect().right -
+        Number.parseFloat(getComputedStyle(words).paddingInlineEnd),
+    };
+  });
+}
+
+for (const [touch, surface] of [
+  [false, "panel"],
+  [true, "margin"],
+] as const) {
+  test(`thread actions share consistently sized message headers (${surface})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = appendComment(
+      served,
+      "testing",
+      surface === "panel" ? undefined : { anchor: { element: "lede" } },
+    );
+    appendUserReply(served, root, "Another thought on the same passage.");
+    appendAgentReply(served, root, "Testing received successfully.");
+
+    const page = await openPage(
+      await browser.newPage({ hasTouch: touch, isMobile: touch }),
+      served.url,
+    );
+    let card: Locator;
+    if (surface === "panel") {
+      card = await openPanelThread(page, root);
+    } else {
+      await page.locator(".lf-margin-marker").first().click();
+      card = page.locator(".lf-margin-preview .lf-page-thread");
+      await expect(card).toBeVisible();
+    }
+
+    const widths = surface === "panel" ? [1440, 390] : [1440, 1024];
+    for (const width of widths) {
+      await test.step(`width ${width}`, async () => {
+        await resized(page, width, 900);
+        await rendered(page);
+        const geometry = await card.evaluate((el) => {
+          const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+          const title = el.querySelector(".lf-thread-head")?.getBoundingClientRect();
+          const head = box(".lf-msg-head");
+          const action = el.querySelector(".lf-resolve")?.getBoundingClientRect() ?? null;
+          const body = box(".lf-msg-body");
+          return {
+            headerGap: title ? head.top - title.bottom : null,
+            messageGaps: [...el.querySelectorAll(".lf-msg")].map((message) => {
+              const name = message
+                .querySelector(".lf-msg-head b")!
+                .getBoundingClientRect();
+              const msgBody = message
+                .querySelector(".lf-msg-body")!
+                .getBoundingClientRect();
+              return msgBody.top - name.bottom;
+            }),
+            actionBottom: action?.bottom ?? null,
+            headTop: head.top,
+            bodyLeft: body.left,
+            headLeft: head.left,
+            bodyRight: body.right,
+            actionRight: action?.right ?? null,
+          };
+        });
+        expect(geometry.actionBottom === null).toBe(surface === "panel");
+        if (geometry.actionBottom !== null) {
+          expect(geometry.actionBottom).toBeLessThanOrEqual(geometry.headTop + 0.5);
+          expect(geometry.bodyRight).toBeGreaterThanOrEqual(geometry.actionRight!);
+        }
+        if (geometry.headerGap !== null) {
+          expect(geometry.headerGap).toBeGreaterThanOrEqual(0);
+          expect(geometry.headerGap).toBeLessThanOrEqual(12);
+        }
+        expect(geometry.messageGaps).toHaveLength(3);
+        expect(
+          Math.max(...geometry.messageGaps) - Math.min(...geometry.messageGaps),
+        ).toBeLessThan(0.01);
+        expect(geometry.bodyLeft).toBe(geometry.headLeft);
+      });
+    }
+  });
+}
+
+test("a sent comment's card stays put until its title comes", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await page
+    .locator("#how-store")
+    .click({ modifiers: ["Alt"], position: { x: 30, y: 8 } });
+  await expect(page.locator(".lf-response-control")).toBeVisible();
+  await page.keyboard.insertText("Is the workshop room accessible?");
+  await rendered(page);
+  await page.keyboard.press("Enter");
+  const card = page.locator(".lf-margin-preview");
+  await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
+  await roundTrip(page);
+  const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
+  expect(comments).toHaveLength(1);
+  await namedInPlace(page, served, isolatedSession.env, String(comments[0]!["id"]));
+});
+
+test("a card's head line keeps its height in large type", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Is the workshop room accessible?", {
+    anchor: { element: "h-how" },
+  });
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "28px";
+  });
+  await rendered(page);
+  await markerFor(page, "h-how").click();
+  await namedInPlace(page, served, isolatedSession.env, root);
+});
+
+test("a later message copies its markdown from the card's edge", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Can it **wait**?", {
+    anchor: { element: "lede" },
+  });
+  const source =
+    "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away";
+  appendAgentReply(served, root, source);
+  const context = await browser.newContext();
+  await allowClipboard(context);
+  const page = await openPage(await context.newPage(), served.url);
+  await page.locator(".lf-margin-marker").first().click();
+  const card = page.locator(".lf-margin-preview .lf-page-thread");
+  const reply = card.locator(".lf-msg[data-lf-author=agent]");
+
+  const first = card.locator(".lf-msg[data-lf-author=user]");
+  await first.hover();
+  await first.locator(".lf-msg-copy").click();
+  for (const control of await first.locator(".lf-msg-controls > *").all()) {
+    await expect(control).toHaveCSS("opacity", "1");
+  }
+  await reply.locator(".lf-msg-text p").first().hover();
+  await rendered(page);
+  expect(
+    await first.evaluate((m) => m.contains(document.activeElement)),
+  ).toBe(true);
+  const firstOpacities = await first.evaluate((message) =>
+    [...message.querySelector(".lf-msg-controls")!.children].map(
+      (c) => getComputedStyle(c).opacity,
+    ),
+  );
+  expect([...new Set(firstOpacities)]).toEqual(["0"]);
+
+  await expect(reply.locator(".lf-msg-copy")).toHaveCSS("opacity", "1");
+  expect(
+    await reply.locator(".lf-msg-copy").evaluate((copy) => {
+      const box = copy.getBoundingClientRect();
+      return copy.contains(
+        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+      );
+    }),
+  ).toBe(true);
+  await reply.locator(".lf-msg-text p").first().click();
+  await rendered(page);
+  const edges = await card.evaluate((el) => ({
+    copy: el
+      .querySelector(".lf-msg[data-lf-author=agent] .lf-msg-copy")!
+      .getBoundingClientRect().right,
+    close: el
+      .closest(".lf-margin-preview")!
+      .querySelector(".lf-margin-preview-close")!
+      .getBoundingClientRect().right,
+  }));
+  expectClose(edges.copy, edges.close, 1);
+
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(reply.locator(".lf-msg-copy")).toHaveAttribute(
+    "data-lf-copy-status",
+    "success",
+  );
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
+
+  await reply.locator(".lf-msg-text li").first().selectText();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
+  expect(selected).not.toBe("");
+  expect(selected).not.toBe(source);
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+});
+
+test("touch message controls show without replaying a fade", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 1 });
+  const page = await openPage(
+    await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "no-preference",
+    }),
+    served.url,
+  );
+  expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+
+  const assertSteady = async (message: Locator, stage: string) => {
+    const controls = await message.evaluate((el) =>
+      [...el.querySelectorAll(".lf-msg-control")]
+        .filter((control) => getComputedStyle(control).display !== "none")
+        .map((control) => ({
+          opacity: getComputedStyle(control).opacity,
+          transition: getComputedStyle(control).transitionProperty,
+          anims: control
+            .getAnimations()
+            .map(
+              (anim) =>
+                (anim as CSSTransition).transitionProperty ?? anim.playState,
+            ),
+        })),
+    );
+    expect(controls.length, `no visible controls at ${stage}`).toBeGreaterThan(0);
+    for (const control of controls) {
+      expect(control, stage).toEqual({
+        opacity: "1",
+        transition: "none",
+        anims: [],
+      });
+    }
+  };
+
+  await openThreads(page);
+  await page.locator(".lf-fp-thread").first().tap();
+  const opening = page.locator(`${PANEL_THREAD} .lf-msg`).first();
+  await opening.waitFor();
+  await assertSteady(opening, "thread open");
+
+  await writeField(panelField(page), "Touch reply");
+  await sending(page, "the touch reply", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  const sent = page.locator(`${PANEL_THREAD} .lf-msg`).last();
+  await assertSteady(sent, "fresh send");
+
+  await sent.locator(".lf-msg-edit").tap();
+  const discard = sent.locator(".lf-msg-edit-actions .lf-msg-control").first();
+  await discard.waitFor();
+  await discard.tap();
+  await sent.locator(".lf-msg-edit").waitFor();
+  await assertSteady(sent, "after Edit -> Discard tap");
+});
+
+test("a head's words take its controls' room while they hide", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await claimPage(served.pageDir, isolatedSession.env);
+  const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Can it wait until the ceiling is settled? ".repeat(16),
+    anchor: { element: "lede" },
+    ts: threeDaysAgo,
+  });
+
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 1216, height: 900 } }),
+    served.url,
+  );
+  await page.locator(".lf-margin-marker").first().click();
+  const message = page
+    .locator(".lf-margin-preview .lf-msg[data-lf-author=user]")
+    .first();
+  await expect(message.locator(".lf-msg-sending")).toContainText("Still queued");
+
+  const readReceipt = () =>
+    message.evaluate((el) => {
+      const receipt = el.querySelector(":scope > .lf-msg-head .lf-msg-sending")!;
+      const box = receipt.getBoundingClientRect();
+      const shown = [
+        ...el.querySelectorAll(":scope > .lf-msg-head .lf-msg-controls > *"),
+      ]
+        .filter((control) => getComputedStyle(control).opacity === "1")
+        .map((control) => control.getBoundingClientRect().left);
+      const controls = shown.length ? Math.min(...shown) : null;
+      const seen =
+        controls === null
+          ? null
+          : document.elementFromPoint(controls + 2, box.top + box.height / 2);
+      return {
+        whole: receipt.scrollWidth <= receipt.clientWidth,
+        left: box.left,
+        end: box.right,
+        controls,
+        receiptSeen: seen === null ? null : receipt.contains(seen),
+      };
+    });
+
+  await test.step("the controls hide", async () => {
+    await page.mouse.move(0, 0);
+    await rendered(page);
+    const rest = await readReceipt();
+    expect(rest.whole).toBe(true);
+    expect(rest.controls).toBeNull();
+
+    await message.locator(".lf-msg-text").hover();
+    await rendered(page);
+    for (const control of await message
+      .locator(":scope > .lf-msg-head .lf-msg-controls > *")
+      .all()) {
+      await expect(control).toHaveCSS("opacity", "1");
+    }
+    const offered = await readReceipt();
+    expect(offered.whole).toBe(true);
+    expect([offered.left, offered.end]).toEqual([rest.left, rest.end]);
+    expect(offered.controls!).toBeLessThan(offered.end);
+    expect(offered.receiptSeen).toBe(false);
+  });
+
+  await test.step("the head squeezed", async () => {
+    await page.mouse.move(0, 0);
+    await rendered(page);
+    const squeeze = await message.locator(":scope > .lf-msg-head").evaluate((head) => {
+      const meta = head.querySelector(":scope > .lf-msg-meta")!;
+      const parts: { name: string; node: Element }[] = [];
+      for (const node of [...head.children, ...meta.children]) {
+        if (node !== meta && getComputedStyle(node).position !== "absolute") {
+          parts.push({ name: node.classList[0] ?? node.localName, node });
+        }
+      }
+      const style = (part: { node: Element }) => getComputedStyle(part.node);
+      parts.sort(
+        (a, b) =>
+          Number.parseFloat(style(b).flexShrink) -
+          Number.parseFloat(style(a).flexShrink),
+      );
+      const least = parts.map((part) => {
+        const box = style(part);
+        const edges = (
+          [
+            "paddingLeft",
+            "paddingRight",
+            "borderLeftWidth",
+            "borderRightWidth",
+          ] as const
+        ).reduce((sum, side) => sum + Number.parseFloat(box[side]), 0);
+        return Math.max(
+          Number.parseFloat(box.minWidth) || 0,
+          box.boxSizing === "border-box" ? edges : 0,
+        );
+      });
+      const time = head.querySelector("time")!;
+      const day = time.querySelector(":scope > span")!;
+      const steps: number[][] = [];
+      const days: { time: number; day: number; whole: boolean }[] = [];
+      for (let width = 2000; width >= 0; width -= width > 400 ? 1600 : 1) {
+        (head as HTMLElement).style.inlineSize = `${width}px`;
+        steps.push(parts.map((part) => Number.parseFloat(style(part).width)));
+        days.push({
+          time: time.getBoundingClientRect().width,
+          day: day.getBoundingClientRect().width,
+          whole:
+            day.scrollWidth <= day.clientWidth &&
+            day.getBoundingClientRect().right <=
+              time.getBoundingClientRect().right + 0.5,
+        });
+      }
+      return { parts: parts.map((p) => p.name), least, steps, days };
+    });
+
+    const { parts, least, steps, days } = squeeze;
+    expect(parts).toEqual(["lf-msg-control-room", "lf-msg-sending", "time", "b"]);
+    const whole = steps[0]!;
+    const finalWidths = steps.at(-1)!;
+    for (let i = 0; i < parts.length; i += 1) {
+      expectClose(finalWidths[i]!, least[i]!, 0.05);
+    }
+    for (const widths of steps) {
+      for (let at = 0; at < parts.length; at += 1) {
+        if (widths[at]! < whole[at]! - 0.05) {
+          for (let prev = 0; prev < at; prev += 1) {
+            expect(widths[prev]!).toBeLessThanOrEqual(least[prev]! + 0.05);
+          }
+        }
+      }
+    }
+    const dayWidth = days[0]!.day;
+    expect(
+      days.some((step) => dayWidth - 0.05 <= step.time && step.time < days[0]!.time - 1),
+    ).toBe(true);
+    for (const step of days) {
+      if (step.time >= dayWidth - 0.05) expect(step.whole).toBe(true);
+    }
+  });
+});
+
+test("a margin message copy keeps its edge when send motion ends", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Opening turn.", {
+    anchor: { element: "how-store" },
+  });
+  appendAgentReply(served, root, "A reply with words to copy. ".repeat(8));
+  await openPage(page, served.url);
+  await resized(page, 1200, 520);
+  await markerFor(page, "how-store").click();
+  await rendered(page);
+  await page.keyboard.press("c");
+  await page.keyboard.type("One more turn.");
+  await rendered(page);
+
+  const held = await holdMatching(page, (req) => req.method() === "POST");
+  try {
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const route = await held.next();
+    const message = page.locator(".lf-margin-preview .lf-msg[data-lf-author=agent]");
+    const readEdges = () =>
+      message.evaluate((m) => {
+        const box = m.querySelector(".lf-msg-head")!.getBoundingClientRect();
+        const copy = m.querySelector(".lf-msg-copy")!.getBoundingClientRect();
+        const transcript = m.closest(".lf-thread-transcript") as HTMLElement;
+        const card = m
+          .closest(".lf-margin-thread")!
+          .querySelector(".lf-margin-thread-controls > :last-child")!
+          .getBoundingClientRect();
+        return {
+          right: copy.right - box.right,
+          top: copy.top - box.top,
+          cardEnd:
+            card.right -
+            box.right -
+            (transcript.offsetWidth - transcript.clientWidth),
+        };
+      });
+    const moving = await readEdges();
+    expectClose(moving.top, 0, 1);
+    expectClose(moving.right, moving.cardEnd, 1);
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(".lf-margin-preview-card")!.getAnimations().length,
+    );
+    await rendered(page);
+    const settled = await readEdges();
+    expectClose(settled.right, moving.right, 1);
+    expectClose(settled.top, moving.top, 1);
+    expectClose(settled.cardEnd, moving.cardEnd, 1);
+    await route.continue();
+    await roundTrip(page);
+  } finally {
+    await held.release();
+  }
+});
+
+test("the user's words end where the agent's do", async ({ page, serve }) => {
+  const words =
+    "Check that these balance robust interfaces with code simplicity, deferring " +
+    "to standards and the browser wherever they can, and keeping the code simple.";
+  const served = await serve(THREAD_DIFF_PAGE);
+  const panelRoot = appendComment(served, words);
+  appendAgentReply(served, panelRoot, words);
+  const seatRoot = appendComment(served, words, { anchor: { element: "cd-q" } });
+  appendAgentReply(served, seatRoot, words);
+
+  await openPage(page, served.url);
+  await resized(page, 1280, 900);
+
+  const readWordsEnd = (message: Locator) =>
+    message.evaluate((el) => {
+      const text = el.querySelector(".lf-msg-text")!;
+      return (
+        text.getBoundingClientRect().right -
+        Number.parseFloat(getComputedStyle(text).paddingInlineEnd)
+      );
+    });
+
+  for (const surface of ["seat", "panel"] as const) {
+    await test.step(surface, async () => {
+      const thread =
+        surface === "panel"
+          ? await openPanelThread(page, panelRoot)
+          : page.locator("#cd-q .lf-page-thread").first();
+      const user = thread.locator(".lf-msg[data-lf-author=user]");
+      const agent = thread.locator(".lf-msg[data-lf-author=agent]");
+      await expect(agent).toContainText("Check that these");
+      await rendered(page);
+      expectClose(await readWordsEnd(agent), await readWordsEnd(user), 0.5);
+    });
+  }
+});
+
+for (const finger of [false, true] as const) {
+  test(`a seat's boxes break their lines where their messages will (${finger ? "finger" : "mouse"})`, async ({
+    browser,
+    serve,
+  }) => {
+    const { served, root } = await longDiffThread(serve);
+    const context = await browser.newContext({ hasTouch: finger, isMobile: finger });
+    await context.addInitScript(MARGIN_EDITOR_ROOTS);
+    const page = await openPage(await context.newPage(), served.url);
+    await resized(page, 1280, 900);
+    const words = LANDING_WORDS.trim();
+
+    for (const box of ["comment", "reply"] as const) {
+      await test.step(box, async () => {
+        let field: Locator;
+        if (box === "comment") {
+          await page
+            .locator("#patch")
+            .getByRole("button", {
+              name: "Comment on app.py · new line 1",
+              exact: true,
+            })
+            .click();
+          field = page.locator("#patch .lf-anchored-comment-box leaf-text");
+        } else {
+          field = page
+            .locator(`#patch .lf-page-thread[data-lf-thread="${root}"]`)
+            .locator(".lf-thread-reply leaf-text");
+          await field.click();
+        }
+        await expect(field).toBeFocused();
+        const tag = `${box}: ${words}`;
+        await page.keyboard.insertText(tag);
+        await rendered(page);
+        const typed = await wordsAsDrawn(field);
+        expect(typed.lines.length).toBeGreaterThan(1);
+        if (finger) {
+          await field.locator("xpath=..").locator(".lf-compose-submit").click();
+        } else {
+          await page.keyboard.press("Enter");
+        }
+        const sent = page.locator("#patch .lf-msg[data-lf-author=user] .lf-msg-text", {
+          hasText: tag.slice(0, 40),
+        });
+        await expect(sent).toBeVisible();
+        await rendered(page);
+        const drawn = await wordsAsDrawn(sent);
+        expect(drawn.lines).toEqual(typed.lines);
+        expectClose(drawn.end, typed.end, 0.5);
+      });
+    }
+  });
+}
+
+test("opening message reactions does not reflow the thread", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const first = appendComment(served, "Keep the route visible.");
+  appendAgentReply(served, first, "The route stays beside the choice.");
+  appendUserReply(served, first, "Keep the cap visible too.");
+
+  await openPage(page, served.url);
+  const view = await openPanelThread(page, first);
+  const card = view.locator(".lf-msg[data-lf-author=agent]");
+  const neighbor = view.locator(".lf-msg").last();
+  const trigger = card.locator(".lf-react-trigger");
+  expect(
+    await trigger.evaluate((b) => getComputedStyle(b).backgroundColor),
+  ).toBe("rgba(0, 0, 0, 0)");
+  await trigger.hover();
+  await expect(trigger).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+  const before = {
+    card: await card.boundingBox(),
+    neighbor: await neighbor.boundingBox(),
+  };
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const palette = view.locator(".lf-react-palette");
+  await expect(palette).toBeVisible();
+  const after = {
+    card: await card.boundingBox(),
+    neighbor: await neighbor.boundingBox(),
+  };
+  expect(after).toEqual(before);
+  const paletteBox = (await palette.boundingBox())!;
+  const triggerBox = (await trigger.boundingBox())!;
+  expect(paletteBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
+});
+
+test(
+  "a page's light rules stop at what Leaf draws",
+  { tag: "@webkit" },
+  async ({ browserName, page, serve }) => {
+    const draft =
+      '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>' +
+      '<lf-toc id="contents" open></lf-toc>' +
+      '<lf-filter id="find" by="State"><p data-state="Open">Either works.</p></lf-filter>' +
+      '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p>' +
+      '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg></lf-group>' +
+      '<p>See <a href="#d">the draft</a>.</p>';
+    const served = await serve(
+      leafPage("t", draft, {
+        head:
+          "<style>a, button, input, label, summary, svg { font-family: cursive; color: rgb(255, 0, 0); }" +
+          ".mine { color: rgb(0, 128, 0); }" +
+          "#ask button { text-transform: uppercase; }" +
+          "#ask svg { width: 120px; }" +
+          "#ask path { fill: rgb(255, 0, 0); }" +
+          "body { font-style: italic; letter-spacing: 3px; }" +
+          ":root { --page-token: teal; }" +
+          "html[data-lf-interactive] p > a { background-color: rgb(1, 2, 3); }" +
+          "p > a::before { content: 'Kept'; }" +
+          "p { border-top: 7px solid red; }</style>",
+      }),
+    );
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+q");
+    await expect(page.locator(".lf-fp-chooser > select")).toBeAttached();
+
+    const faces = await page.evaluate(() => {
+      const adopted = new CSSStyleSheet();
+      adopted.replaceSync(
+        "p { border-top-color: rgb(0, 0, 255); }" +
+          ".lf-fp-chooser > select { appearance: base-select; }",
+      );
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
+      const face = (el: Element) => {
+        const cs = getComputedStyle(el);
+        return [
+          el.className,
+          cs.fontFamily,
+          cs.color,
+          cs.fontStyle,
+          cs.letterSpacing,
+        ] as const;
+      };
+      const drawn = [
+        ...document.querySelectorAll(
+          "main :is(a, button, input, label, summary, svg):not(p > a, #own-drawing)",
+        ),
+      ];
+      const own = document.createElement("button");
+      own.className = "mine lf-ui";
+      document.querySelector("main")!.append(own);
+      const selectStyle = getComputedStyle(
+        document.querySelector(".lf-fp-chooser > select")!,
+      );
+      const drawingStyle = getComputedStyle(
+        document.querySelector("#own-drawing")!,
+      );
+      return {
+        controls: drawn.map(face),
+        own: getComputedStyle(own).color,
+        drawing: [drawingStyle.color, drawingStyle.width] as const,
+        scoped: getComputedStyle(document.querySelector("#ask button")!).textTransform,
+        icons: [...document.querySelectorAll("#ask svg[data-lf-icon]")].map((icon) => [
+          getComputedStyle(icon).width,
+          getComputedStyle(icon.querySelector("path")!).fill,
+        ]),
+        chrome: [...document.querySelectorAll(".lf-chrome button")].map(face),
+        chromeSelect: [
+          selectStyle.appearance,
+          selectStyle.overflow,
+          selectStyle.overflowClipMargin,
+        ] as const,
+        prose: face(document.querySelector("main p > a")!),
+        chromeToken: getComputedStyle(document.querySelector(".lf-chrome")!)
+          .getPropertyValue("--page-token")
+          .trim(),
+        ancestor: getComputedStyle(document.querySelector("main p > a")!)
+          .backgroundColor,
+        pseudo: getComputedStyle(document.querySelector("main p > a")!, "::before")
+          .content,
+        adopted: getComputedStyle(document.querySelector("main p")!).borderTopColor,
+      };
+    });
+
+    expect(faces.chromeToken).toBe("teal");
+    expect(faces.ancestor).toBe("rgb(1, 2, 3)");
+    expect(faces.pseudo).toBe('"Kept"');
+    expect(faces.adopted).toBe("rgb(0, 0, 255)");
+    expect(faces.prose.slice(1)).toEqual([
+      "cursive",
+      "rgb(255, 0, 0)",
+      "italic",
+      "3px",
+    ]);
+    expect(faces.scoped).toBe("uppercase");
+    expect(faces.icons).toEqual([["16px", "none"]]);
+    expect(faces.own).toBe("rgb(0, 128, 0)");
+    expect(faces.drawing).toEqual(["rgb(255, 0, 0)", "120px"]);
+    expect(faces.controls.length).toBeGreaterThan(0);
+    expect(faces.chrome.length).toBeGreaterThan(0);
+
+    const reached = [
+      ...[...faces.chrome, ...faces.controls].filter(
+        (f) => f[1].includes("cursive") || f[2] === "rgb(255, 0, 0)",
+      ),
+      ...faces.chrome.filter((f) => f[3] === "italic" || f[4] === "3px"),
+    ];
+    expect(reached).toEqual([]);
+    if (browserName === "chromium") {
+      expect(faces.chromeSelect).toEqual(["base-select", "hidden", "content-box"]);
+    }
+  },
+);
+
+test("a sheet a page script writes later stops at the chrome", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("t", '<h1>t</h1><p>See <a id="prose" href="#t">the link</a>.</p>', {
+      head: `<style>@import url("page/author.css");</style>
+<script type="module">
+const sheet = document.createElement("style");
+document.head.append(sheet);
+sheet.textContent = "button, a { font-family: fantasy; }";
+setTimeout(() => {
+  sheet.textContent = "button, a { font-family: cursive; }";
+  window.rewritten = true;
+}, 50);
+</script>`,
+    }),
+    {
+      files: {
+        "page/author.css":
+          "a { border-top: 7px solid red; } button { border-top: 77px solid red; }",
+      },
+    },
+  );
+  await openPage(page, served.url);
+  await page.waitForFunction(
+    () => Boolean((window as Window & { rewritten?: boolean }).rewritten),
+  );
+  const faces = await page.evaluate(() => {
+    const family = (el: Element) => getComputedStyle(el).fontFamily;
+    return {
+      chrome: [...document.querySelectorAll(".lf-chrome button")].map(family),
+      prose: family(document.getElementById("prose")!),
+      imported: getComputedStyle(document.getElementById("prose")!).borderTopWidth,
+      chromeBorders: [...document.querySelectorAll(".lf-chrome button")].map(
+        (el) => getComputedStyle(el).borderTopWidth,
+      ),
+    };
+  });
+  expect(faces.prose).toBe("cursive");
+  expect(faces.imported).toBe("7px");
+  expect(faces.chromeBorders).not.toContain("77px");
+  expect(faces.chrome.length).toBeGreaterThan(0);
+  expect(
+    faces.chrome.filter((f) => f === "cursive" || f === "fantasy"),
+  ).toEqual([]);
+});
+
+test("a theme package styles every page as the page's own sheet does one", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const theme = path.join(isolatedSession.dir, "theme");
+  fs.mkdirSync(theme, { recursive: true });
+  fs.writeFileSync(
+    path.join(theme, "registry.json"),
+    JSON.stringify({
+      "lf-theme-box": {
+        description: "A widget beside a page-wide theme.",
+        attributes: { properties: {}, required: ["id"] },
+        content: "markup",
+      },
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(theme, "overrides.css"),
+    "main { padding-top: 11px; }\n" +
+      "lf-card { padding-left: 13px; }\n" +
+      "main button { font-family: cursive; }\n" +
+      'lf-card [part~="grip"] { color: rgb(0, 128, 128); }\n',
+    "utf8",
+  );
+  const served = await serve(
+    leafPage(
+      "t",
+      '<h1>t</h1><p><button id="own" type="button">Own</button></p>' +
+        '<lf-board id="b"><lf-column id="c1" label="To do">' +
+        '<lf-card id="k1">One</lf-card></lf-column></lf-board>' +
+        '<lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>',
+    ),
+    { packages: [theme] },
+  );
+  await openPage(page, served.url);
+  const faces = await page.evaluate(() => {
+    const cs = (el: Element) => getComputedStyle(el);
+    return {
+      main: cs(document.querySelector("main")!).paddingTop,
+      card: cs(document.getElementById("k1")!).paddingLeft,
+      own: cs(document.getElementById("own")!).fontFamily,
+      controls: [...document.querySelectorAll("lf-draft button.lf-ui")].map(
+        (el) => cs(el).fontFamily,
+      ),
+      grip: cs(document.querySelector("#k1 .lf-grip")!).color,
+    };
+  });
+  expect(faces.main).toBe("11px");
+  expect(faces.card).toBe("13px");
+  expect(faces.own).toBe("cursive");
+  expect(faces.controls.length).toBeGreaterThan(0);
+  expect([...new Set(faces.controls)]).toEqual(["cursive"]);
+  expect(faces.grip).toBe("rgb(0, 128, 128)");
+});
+
+test(
+  "a package's shadow rules reach only trees its widgets host",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const own = shadowTreeWidget("lf-own-tree");
+    const other = shadowTreeWidget("lf-other-tree");
+    const project = path.join(isolatedSession.dir, ".leaf");
+    fs.mkdirSync(path.join(project, "widgets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(project, "widget-shadow.css"),
+      ":host(lf-own-tree) span { color: rgb(0, 128, 0); }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(project, "registry.json"),
+      JSON.stringify({ "lf-own-tree": own.declaration }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(project, "widgets", "lf-own-tree.js"),
+      own.module,
+      "utf8",
+    );
+
+    const neighbour = path.join(isolatedSession.dir, "other");
+    fs.mkdirSync(path.join(neighbour, "widgets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(neighbour, "registry.json"),
+      JSON.stringify({ "lf-other-tree": other.declaration }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(neighbour, "widgets", "lf-other-tree.js"),
+      other.module,
+      "utf8",
+    );
+
+    const served = await serve(
+      leafPage(
+        "t",
+        '<h1>t</h1><lf-own-tree id="own"></lf-own-tree><lf-other-tree id="other"></lf-other-tree>',
+      ),
+      { packages: [neighbour, project] },
+    );
+    await openPage(page, served.url);
+    const colors = await page.evaluate(() =>
+      Object.fromEntries(
+        ["own", "other"].map((id) => [
+          id,
+          getComputedStyle(
+            document.getElementById(id)!.shadowRoot!.querySelector("span")!,
+          ).color,
+        ]),
+      ),
+    );
+    expect(colors["own"]).toBe("rgb(0, 128, 0)");
+    expect(colors["other"]).not.toBe("rgb(0, 128, 0)");
+  },
+);
+
+test("a package restyles an idiom whatever its rule weighs", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { declaration } = shadowTreeWidget("lf-idiom-tree");
+  const look = path.join(isolatedSession.dir, "look");
+  fs.mkdirSync(path.join(look, "widgets"), { recursive: true });
+  fs.writeFileSync(
+    path.join(look, "registry.json"),
+    JSON.stringify({ "lf-idiom-tree": declaration }),
+    "utf8",
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, "tests", "fixtures", "widgets", "idiom-tree.js"),
+    path.join(look, "widgets", "lf-idiom-tree.js"),
+  );
+  fs.writeFileSync(
+    path.join(look, "defaults.css"),
+    ".lf-tag { background-color: rgb(0, 128, 0); }\n" +
+      "dt { color: rgb(0, 0, 255); }\n" +
+      ':where(fieldset.lf-radio-group > label:has(> input[type="radio"]:checked)) { color: rgb(128, 0, 128); }\n',
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(look, "widget-shadow.css"),
+    ":host(lf-idiom-tree) :where(dt) { color: rgb(0, 0, 255); }\n",
+    "utf8",
+  );
+
+  const served = await serve(
+    leafPage(
+      "Idioms",
+      '<h1>Idioms</h1><p><span class="lf-tag warn" id="tag">late</span></p>' +
+        '<dl class="lf-facts"><dt id="label">Owner</dt><dd>Imani</dd></dl>' +
+        '<fieldset class="lf-radio-group"><legend>Mode</legend>' +
+        '<label id="radio-a"><input type="radio" name="m" value="a" checked> A</label>' +
+        '<label><input type="radio" name="m" value="b"> B</label></fieldset>' +
+        '<lf-idiom-tree id="tree"></lf-idiom-tree>',
+    ),
+    { packages: [look] },
+  );
+  await openPage(page, served.url);
+  const drawn = await page.evaluate(() => {
+    const cs = (el: Element) => getComputedStyle(el);
+    const tree = document.getElementById("tree")!.shadowRoot!;
+    return {
+      tag: cs(document.getElementById("tag")!).backgroundColor,
+      label: cs(document.getElementById("label")!).color,
+      labelWeight: cs(document.getElementById("label")!).fontWeight,
+      radioChecked: cs(document.getElementById("radio-a")!).color,
+      radioInputOpacity: cs(document.querySelector("#radio-a input")!).opacity,
+      treeLabel: cs(tree.querySelector("dt")!).color,
+      treeFacts: cs(tree.querySelector("dl")!).display,
+    };
+  });
+  expect(drawn).toEqual({
+    tag: "rgb(0, 128, 0)",
+    label: "rgb(0, 0, 255)",
+    labelWeight: "400",
+    radioChecked: "rgb(128, 0, 128)",
+    radioInputOpacity: "0",
+    treeLabel: "rgb(0, 0, 255)",
+    treeFacts: "grid",
+  });
+});
+
+test(
+  "a package restyles the chrome by its parts",
+  { tag: "@webkit" },
+  async ({ isolatedSession, page, serve }) => {
+    const pkg = path.join(isolatedSession.dir, "chrome-look");
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "chrome.css"),
+      '[part~="panel"] { font-family: cursive; --lf-r: 0px; }' +
+        'html & [part~="card"] { --lf-r: 5px; }' +
+        '@media screen { [part~="comment-box"] { letter-spacing: 3px; } }' +
+        "p { color: rgb(255, 0, 0); }" +
+        "body:has(&) { border-top: 9px solid rgb(255, 0, 0); }",
+      "utf8",
+    );
+    const served = await serve(
+      leafPage("t", "<h1>t</h1><p>Words.</p>", {
+        head:
+          '<style>[part~="panel"] { font-family: fantasy; color: rgb(0, 128, 0); --lf-ink: rgb(1, 2, 3); }' +
+          '[part~="comment-box"] { --lf-sans: monospace; }</style>',
+      }),
+      { packages: [pkg] },
+    );
+    await openPage(page, served.baseUrl);
+    const faces = await page.evaluate(() => {
+      const panel = document.querySelector('[part~="panel"].lf-floating-panel')!;
+      const cs = (el: Element) => getComputedStyle(el);
+      return {
+        family: cs(panel).fontFamily,
+        color: cs(panel).color,
+        corner: cs(panel.querySelector(".lf-fp-card")!).borderTopLeftRadius,
+        anchoredCommentBox: cs(document.querySelector('[part~="comment-box"]')!)
+          .letterSpacing,
+        font: cs(document.querySelector('[part~="comment-box"]')!)
+          .getPropertyValue("--lf-font-message")
+          .trim()
+          .split(" ")
+          .at(-1),
+        card: cs(document.querySelector('.lf-chrome [part~="card"]')!)
+          .getPropertyValue("--lf-r")
+          .trim(),
+        parts: [
+          ...new Set(
+            [...document.querySelectorAll(".lf-chrome [part]")].flatMap((e) =>
+              (e.getAttribute("part") ?? "").split(" "),
+            ),
+          ),
+        ].sort(),
+        prose: cs(document.querySelector("main p")!).color,
+        body: cs(document.body).borderTopWidth,
+      };
+    });
+    const doc = fs.readFileSync(
+      path.join(REPO_ROOT, "skills", "leaf", "references", "extending-leaf.md"),
+      "utf8",
+    );
+    const section = doc.split("### Leaf's chrome")[1]!.split("\n## ")[0]!;
+    const documentedParts = [...section.matchAll(/^\| `([a-z-]+)` /gm)]
+      .map((m) => m[1]!)
+      .sort();
+
+    expect(faces).toEqual({
+      family: "cursive",
+      color: "rgb(1, 2, 3)",
+      corner: "0px",
+      anchoredCommentBox: "3px",
+      font: "monospace",
+      card: "5px",
+      parts: documentedParts,
+      prose: faces.prose,
+      body: "0px",
+    });
+    expect(faces.prose).not.toBe("rgb(255, 0, 0)");
+  },
+);
+
+test("role tokens on a chrome part derive its palette", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Tinted panel",
+      "<h1>Tinted panel</h1><p id='lede'>A page with tinted chrome.</p>",
+      {
+        head:
+          '<style>[part~="panel"] {' +
+          " --lf-paper: light-dark(#f2effc, #1d1931);" +
+          " --lf-accent: light-dark(#5b3fd6, #a994ff);" +
+          " }" +
+          '[part~="comment-box"] { --lf-sans: monospace; --lf-r: 20px; }</style>',
+      },
+    ).replace("<body>", '<body data-annotations="page">'),
+    { packages: ["ui"], reading: false },
+  );
+  const root = appendComment(served, "A user note on the tinted panel.");
+  appendAgentReply(served, root, "An agent reply on the tinted panel.");
+
+  await openPage(page, served.url);
+  const card = await openPanelThread(page, root);
+  await expect(card.locator('.lf-msg[data-lf-author="user"]')).toBeVisible();
+  await expect(card.locator('.lf-msg[data-lf-author="agent"]')).toBeVisible();
+
+  const luma = (rgb: readonly number[]) =>
+    0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
+
+  for (const scheme of ["light", "dark"] as const) {
+    await test.step(scheme, async () => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await rendered(page);
+      const colours = await card.evaluate((el) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+        const rgb = (value: string) => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = value;
+          ctx.fillRect(0, 0, 1, 1);
+          return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+        };
+        const tokenOn = (host: Element, name: string) => {
+          const probe = host.appendChild(document.createElement("span"));
+          probe.style.color = `var(${name})`;
+          const colour = getComputedStyle(probe).color;
+          probe.remove();
+          return rgb(colour);
+        };
+        const panel = document.querySelector('[part~="panel"].lf-floating-panel')!;
+        const userStrip = el.querySelector('.lf-msg[data-lf-author="user"]')!;
+        const agentStrip = el.querySelector('.lf-msg[data-lf-author="agent"]')!;
+        return {
+          userStrip: rgb(getComputedStyle(userStrip).backgroundColor),
+          agentStrip: rgb(getComputedStyle(agentStrip).backgroundColor),
+          panelOkWash: tokenOn(panel, "--lf-ok-wash"),
+          panelAccentTint: tokenOn(panel, "--lf-accent-tint"),
+          inlineCodeBg: getComputedStyle(panel)
+            .getPropertyValue("--lf-code-inline-bg")
+            .trim(),
+        };
+      });
+      expect(luma(colours.userStrip)).toBeGreaterThan(luma(colours.agentStrip));
+      expect(colours.userStrip[2]!).toBeGreaterThan(colours.userStrip[0]!);
+      expect(colours.userStrip[0]!).toBeGreaterThan(colours.userStrip[1]!);
+
+      const [okR, okG, okB] = colours.panelOkWash;
+      expect(okG!).toBeGreaterThan(okR!);
+      expect(okG!).toBeGreaterThan(okB!);
+
+      const [accR, accG, accB] = colours.panelAccentTint;
+      expect(accB!).toBeGreaterThan(accR!);
+      expect(accR!).toBeGreaterThan(accG!);
+
+      expect(colours.inlineCodeBg).toBe("none");
+    });
+  }
+
+  await selectWords(page, "#lede");
+  await page.keyboard.press("c");
+  const inlineBox = page.locator(
+    '.lf-fp-response [part~="comment-box"][data-lf-presentation="inline"]',
+  );
+  await expect(inlineBox).toBeVisible();
+  const boxTokens = await inlineBox.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    const probe = el.appendChild(document.createElement("span"));
+    probe.style.color = "var(--lf-card)";
+    ctx.fillStyle = getComputedStyle(probe).color;
+    ctx.fillRect(0, 0, 1, 1);
+    probe.remove();
+    return {
+      font: cs.getPropertyValue("--lf-font-message").trim().split(" ").at(-1),
+      rSmall: cs.getPropertyValue("--lf-r-s").trim(),
+      cardRgb: [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)],
+    };
+  });
+  expect(boxTokens.font).toBe("monospace");
+  expect(boxTokens.rSmall).toBe("calc(20px / 2)");
+  expect(boxTokens.cardRgb[2]!).toBeGreaterThan(boxTokens.cardRgb[0]!);
+  expect(boxTokens.cardRgb[0]!).toBeGreaterThan(boxTokens.cardRgb[1]!);
+});
+
+test("a coined class cannot reach the chrome's rules", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage("t", "<h1>t</h1><section id=s><p>words</p></section>"),
+  );
+  await openPage(page, served.url);
+  const surface = await threadsLayout.call("coinedClassReach", page);
+  const unscoped = new Set(surface.unscoped);
+  const declared = new Set(surface.declared);
+  expect([...unscoped].filter((c) => !declared.has(c)).sort()).toEqual([]);
+  expect([...declared].filter((c) => !unscoped.has(c)).sort()).toEqual([]);
+  expect(surface.worn.length).toBeGreaterThan(0);
+  expect(surface.moved).toEqual([]);
+  expect(surface.bodySelection).toBe(surface.plainSelection);
+});
+
+test("a thread card opens on its latest message and fades where words run on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`, {
+    anchor: { element: "how-store" },
+  });
+  for (let turn = 1; turn < 12; turn += 1) {
+    served.appendEvent({
+      kind: "reply",
+      author: turn % 2 ? "agent" : "user",
+      parent: root,
+      text: `Turn ${turn}. ${LANDING_WORDS}`,
+    });
+  }
+  await openPage(page, served.url);
+  await resized(page, 1200, 880);
+  await markerFor(page, "how-store").click();
+  const selector = `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"] > .lf-thread-view > .lf-thread-transcript`;
+  const transcript = page.locator(selector);
+  await expect(transcript).toBeVisible();
+  await rendered(page);
+  await scrollSettled(page, selector);
+
+  expect(
+    await transcript.evaluate((box) => box.scrollHeight > box.clientHeight),
+  ).toBe(true);
+  const latest = (await transcript.locator(".lf-msg").last().boundingBox())!;
+  const shown = (await transcript.boundingBox())!;
+  expect(latest.y + latest.height).toBeLessThanOrEqual(shown.y + shown.height + 1);
+  expect(
+    await transcript.evaluate((box) => box.hasAttribute("data-lf-more-below")),
+  ).toBe(false);
+
+  const readCardEdges = () =>
+    transcript.evaluate((el) => {
+      const mask = getComputedStyle(el).maskImage;
+      const line = el
+        .closest(".lf-page-thread")!
+        .querySelector(
+          ":scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls",
+        )!
+        .getBoundingClientRect();
+      return {
+        topFade: mask.includes(
+          "linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px",
+        ),
+        mask,
+        lineBottom: line.bottom,
+        top: el.getBoundingClientRect().top,
+        scrolled: el.scrollTop > 0,
+      };
+    });
+
+  const edges = await readCardEdges();
+  expect(edges.scrolled).toBe(true);
+  expect(edges.topFade).toBe(true);
+  expect(edges.lineBottom).toBeLessThanOrEqual(edges.top + 0.5);
+
+  const jump = (to: "start" | "end") =>
+    page.locator(
+      `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"] > .lf-thread-view > .lf-thread-jump[data-lf-jump="${to}"]`,
+    );
+  const expectJumps = async (above: boolean, below: boolean) => {
+    await (above ? expect(jump("start")).toBeVisible() : expect(jump("start")).toBeHidden());
+    await (below ? expect(jump("end")).toBeVisible() : expect(jump("end")).toBeHidden());
+  };
+
+  await expectJumps(true, false);
+  await jump("start").click();
+  await expectJumps(false, true);
+  expect(await transcript.evaluate((box) => box.scrollTop)).toBe(0);
+  expect((await readCardEdges()).topFade).toBe(false);
+  await jump("end").click();
+  await expectJumps(true, false);
+  expect(
+    await transcript.evaluate(
+      (box) => box.scrollHeight - box.clientHeight - box.scrollTop <= 2,
+    ),
+  ).toBe(true);
+  expect((await readCardEdges()).topFade).toBe(true);
+});
+
+for (const scaled of [false, true] as const) {
+  test(`a short window keeps media, choices, and send around the scrolling draft (${scaled ? "scaled" : "unscaled"})`, async ({
+    page,
+    serve,
+  }) => {
+    const source = scaled
+      ? LONG_PAGE.replace(
+          "</head>",
+          `<style>
+            div.lf-chrome { position:fixed; inset:0; width:auto; height:auto;
+              pointer-events:none; transform:scale(1.2); transform-origin:0 0; }
+            .lf-anchored-comment-box, .lf-margin-preview { zoom:1.2; }
+          </style></head>`,
+        )
+      : LONG_PAGE;
+    const served = await serve(source);
+    await openPage(page, served.url);
+    const [width, height] = scaled ? [315, 450] : [390, 300];
+    await resized(page, width, height);
+    await page.locator("#p1").click({ clickCount: 3 });
+    const bar = page.locator(".lf-anchored-comment-box");
+    const field = bar.locator(".lf-response-control");
+    await expect(field).toBeVisible();
+    await field.click();
+    await pasteImage(field, exampleMediaBytes("051bee487bfb5d13.png"));
+    await expect(bar.locator(".lf-compose-media img")).toBeVisible();
+
+    const content = Array.from(
+      { length: 80 },
+      (_, n) =>
+        `Line ${n}: the draft shares room with its picture and response choices.`,
+    ).join("\n");
+    await writeField(field, content);
+    await field.press("Tab");
+    await expect(bar.locator(".lf-react:visible")).toHaveCount(6);
+    await rendered(page);
+    await expect(field).toHaveJSProperty("value", content);
+    expect(await field.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+      true,
+    );
+
+    const bounds = await bar.evaluate(
+      (el) => el.getBoundingClientRect().toJSON() as DOMRect,
+    );
+    expect(bounds.top).toBeGreaterThanOrEqual(6);
+    expect(bounds.bottom).toBeLessThanOrEqual(height - 8);
+    const parts = await bar
+      .locator(
+        ".lf-compose-field, .lf-response-control, .lf-compose-submit, .lf-response-options, .lf-response-action:visible",
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect),
+      );
+    for (const part of parts) {
+      expect(part.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(part.right).toBeGreaterThan(part.left);
+      expect(part.right).toBeLessThanOrEqual(bounds.right);
+      expect(part.top).toBeGreaterThanOrEqual(0);
+      expect(part.bottom).toBeGreaterThan(part.top);
+      expect(part.bottom).toBeLessThanOrEqual(height);
+    }
+
+    const presses = bar.locator(".lf-compose-submit, .lf-response-action:visible");
+    const count = await presses.count();
+    expect(count).toBeGreaterThanOrEqual(7);
+    for (let at = 0; at < count; at += 1) {
+      await presses.nth(at).click({ trial: true });
+    }
+
+    await resized(page, width, 120);
+    if (!scaled) await expect(bar).toBeInViewport();
+    await expect(field).toHaveJSProperty("value", content);
+
+    await resized(page, width, height);
+    await expect(field).toBeVisible();
+    await expect(field).toHaveJSProperty("value", content);
+    await expect(bar.locator(".lf-compose-media img")).toBeVisible();
+    await expect(bar.locator(".lf-react:visible")).toHaveCount(6);
+  });
+}
+
+test("a zoomed window places floating surfaces by their held edges", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Placement", "<p>Reference</p>"));
+  await openPage(page, served.url);
+  await resized(page, 605, 898);
+  const readings = await threadsLayout.call("zoomedPlacements", page);
+  for (const reading of readings) {
+    expectClose(reading.right, reading.targetRight, 0.5);
+    expectClose(reading.bottom, reading.targetTop, 0.5);
+  }
+});
+
+test("a dropped surface keeps its box until placement commits", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  appendComment(served, "Keep this explanation.", {
+    anchor: { element: "how-store" },
+  });
+
+  for (const surface of ["card", "anchored-comment-box"] as const) {
+    await test.step(surface, async () => {
+      const page = await openPage(await browser.newPage(), served.url);
+      let holder: Locator;
+      if (surface === "card") {
+        await markerFor(page, "how-store").click();
+        holder = page.locator(".lf-margin-preview");
+        await expect(holder).toHaveAttribute("data-lf-thread-placement", /.+/);
+      } else {
+        await selectWords(page, "#how-cap");
+        await page.keyboard.press("c");
+        holder = page.locator(".lf-anchored-comment-box");
+        await expect(holder.locator(".lf-response-control")).toBeFocused();
+      }
+      const grip = holder.locator(":scope > .lf-surface-grip");
+      const box = (await grip.boundingBox())!;
+      const [x, y] = [box.x + 25, box.y + (surface === "card" ? 6 : 2)];
+      const resting = await holder.boundingBox();
+      await page.mouse.click(x, y);
+      await rendered(page);
+      expect(await holder.boundingBox()).toEqual(resting);
+
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect(holder).toHaveAttribute("data-lf-carried", "");
+      await page.mouse.move(x - 100, y - 30, { steps: 6 });
+      await oneFrame(page);
+      const held = (await holder.boundingBox())!;
+
+      await holder.evaluate((el) => {
+        const target = el as HTMLElement & { lfDroppedBox?: DOMRect };
+        const observer = new MutationObserver(() => {
+          if (target.hasAttribute("data-lf-carried")) return;
+          target.lfDroppedBox = target.getBoundingClientRect().toJSON() as DOMRect;
+          observer.disconnect();
+        });
+        observer.observe(target, {
+          attributes: true,
+          attributeFilter: ["data-lf-carried"],
+        });
+      });
+      await page.mouse.up();
+      const released = await holder.evaluate(
+        (el) =>
+          (el as HTMLElement & { lfDroppedBox?: DOMRect }).lfDroppedBox ?? null,
+      );
+      expect(released).not.toBeNull();
+      expectClose(released!.x, held.x, 0.5);
+      expectClose(released!.y, held.y, 0.5);
+      await expect(holder).not.toHaveAttribute("data-lf-carried", "");
+      const landed = (await holder.boundingBox())!;
+      expectClose(landed.x, held.x, 0.5);
+      expectClose(landed.y, held.y, 0.5);
+    });
+  }
+});
+
+test("a carried card travels with the pointer when turned", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  appendComment(served, "Keep this explanation.", {
+    anchor: { element: "how-store" },
+  });
+
+  for (const turned of ["root", "card"] as const) {
+    await test.step(turned, async () => {
+      const page = await openPage(await browser.newPage(), served.url);
+      await markerFor(page, "how-store").click();
+      const card = page.locator(".lf-margin-preview");
+      await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
+      await card.evaluate((el, mode) => {
+        if (mode === "card") {
+          (el as HTMLElement).style.rotate = "180deg";
+          (el as HTMLElement).style.zoom = "1.5";
+          return;
+        }
+        const box = el.getBoundingClientRect();
+        const root = document.documentElement;
+        root.style.transformOrigin = `${box.left + box.width / 2 + scrollX}px ${box.top + box.height / 2 + scrollY}px`;
+        root.style.rotate = "180deg";
+      }, turned);
+      await rendered(page);
+      const start = await card
+        .locator(":scope > .lf-surface-grip")
+        .evaluate((grip) => {
+          const mark = document.createElement("i");
+          mark.style.cssText = "position:absolute;left:50%;top:3px";
+          grip.append(mark);
+          const at = mark.getBoundingClientRect();
+          mark.remove();
+          return { x: at.left, y: at.top };
+        });
+      const resting = (await card.boundingBox())!;
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await expect(card).toHaveAttribute("data-lf-carried", "");
+      await page.mouse.move(start.x - 40, start.y - 30);
+      await oneFrame(page);
+      const held = (await card.boundingBox())!;
+      await page.mouse.up();
+      expectClose(held.x - resting.x, -40, 0.5);
+      expectClose(held.y - resting.y, -30, 0.5);
+    });
+  }
+});
+
+test("a zoomed floating draft and sent comment fit a narrow window", async ({
+  page,
+  serve,
+}) => {
+  const width = 605;
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await resized(page, width, 898);
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = "1.25";
+  });
+  await oneFrame(page);
+  await page.locator("#p1").click({ clickCount: 3 });
+  await page.keyboard.press("c");
+  const bar = page.locator(".lf-anchored-comment-box");
+  const field = bar.locator(".lf-response-control");
+  await expect(field).toBeFocused();
+  const content =
+    "better; is there a way of shortening? or maybe we just remove it??";
+  await page.keyboard.insertText(content);
+  await rendered(page);
+  await expect(field).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", content);
+  const barBounds = (await bar.boundingBox())!;
+  expect(barBounds.x).toBeGreaterThanOrEqual(0);
+  expect(barBounds.x + barBounds.width).toBeLessThanOrEqual(width + 0.1);
+  for (const part of await bar
+    .locator(".lf-compose-field, .lf-response-control, .lf-compose-submit")
+    .all()) {
+    const box = (await part.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(barBounds.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(
+      barBounds.x + barBounds.width + 0.1,
+    );
+  }
+  await sending(page, "the zoomed narrow-window comment", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  await roundTrip(page);
+  const view = page.locator(PANEL_THREAD);
+  await expect(view).toBeVisible();
+  await expect(view.locator(".lf-msg-text").first()).toContainText(content);
+  const viewBounds = (await view.boundingBox())!;
+  expect(viewBounds.x).toBeGreaterThanOrEqual(0);
+  expect(viewBounds.x + viewBounds.width).toBeLessThanOrEqual(width + 0.1);
+
+  await resized(page, 1440, 900);
+  await page.getByRole("button", { name: "Show on page", exact: true }).click();
+  const card = page.locator(".lf-margin-preview");
+  await expect(card).toBeVisible();
+  expect(
+    await card
+      .locator(".lf-msg-text")
+      .first()
+      .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+  ).toBe(true);
+});
+
+test("a scaled floating draft keeps its room when its passage scrolls away", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await page.locator(".lf-anchored-comment-box").evaluate((bar) => {
+    const holder = document.createElement("div");
+    holder.style.cssText =
+      "position:fixed;inset:0;pointer-events:none;transform:scale(1.2);transform-origin:0 0";
+    const home = bar.parentElement!;
+    home.before(holder);
+    holder.append(home);
+  });
+  await resized(page, 390, 620);
+  await page.locator("#p1").click({ clickCount: 3 });
+  const bar = page.locator(".lf-anchored-comment-box");
+  const field = bar.locator(".lf-response-control");
+  await expect(field).toBeVisible();
+  await field.click();
+  const content = Array.from(
+    { length: 80 },
+    (_, n) => `Line ${n}: every word stays in the scaled editor.`,
+  ).join("\n");
+  await writeField(field, content);
+  await rendered(page);
+  const nativeField = await field.elementHandle();
+  const before = (await bar.boundingBox())!;
+  const scale = await bar.evaluate(
+    (el) =>
+      el.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(el).width),
+  );
+  expectClose(scale, 1.2, 0.001);
+
+  await page.mouse.move(20, 100);
+  await page.mouse.wheel(0, 1000);
+  await page.waitForFunction(
+    () => document.querySelector("#p1")!.getBoundingClientRect().bottom < 0,
+  );
+  await scrollSettled(page);
+  await resized(page, 390, 600);
+  await rendered(page);
+  await expect(field).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", content);
+  const after = (await bar.boundingBox())!;
+  expect(await field.evaluate((node, orig) => node === orig, nativeField)).toBe(true);
+  await nativeField?.dispose();
+  expect(after.y + after.height).toBeLessThan(0);
+  expect(after.height).toBeLessThanOrEqual(before.height + 0.1);
+  expect(after.x).toBeGreaterThanOrEqual(8);
+  expect(after.x + after.width).toBeLessThanOrEqual(382.1);
+  expect(after.width).toBeLessThanOrEqual(before.width + 0.1);
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(field).toBeFocused();
+  await scrollSettled(page);
+  await rendered(page);
+  await expect(field).toHaveJSProperty("value", content);
+  const resumed = (await bar.boundingBox())!;
+  expect(resumed.x).toBeGreaterThanOrEqual(8);
+  expect(resumed.x + resumed.width).toBeLessThanOrEqual(382.1);
+  expect(resumed.y + 0.1).toBeGreaterThanOrEqual(6);
+  expect(resumed.y + resumed.height).toBeLessThanOrEqual(592.1);
+});

@@ -5,9 +5,10 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, runLeaf, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import { evaluateProbe } from "../../harness/waits.ts";
+import { lineKey } from "../drafts/helpers.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -250,4 +251,66 @@ export async function showHeldNews(card: Locator): Promise<void> {
   await expect(notice).toBeVisible();
   await notice.evaluate((n) => (n as HTMLElement).click());
   await expect(notice).toHaveCount(0);
+}
+
+/** Init script exposing `leaf-text`'s closed shadow root on `window.marginEditorRoots`. */
+export const MARGIN_EDITOR_ROOTS = `
+window.marginEditorRoots = new WeakMap();
+const attach = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(options) {
+  const root = attach.call(this, options);
+  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
+  return root;
+};`;
+
+export const SEAT_DIFF =
+  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n" +
+  '@@ -1 +1 @@\n-return "old"\n+return "new"\n';
+
+/** Lazily read a cached example media file at test time (never at module load). */
+export function exampleMediaBytes(filename: string): Buffer {
+  return fs.readFileSync(path.join(exampleMediaDir(), filename));
+}
+
+/** Serve a diff long enough for its file header to stick, with a comment on its first added line. */
+export async function longDiffThread(
+  serve: ServeFixture,
+  lead = "",
+): Promise<{ readonly served: ServedPage; readonly root: string }> {
+  const lines = Array.from({ length: 78 }, (_, i) => ` line ${i + 2}\n`).join("");
+  const served = await serve(
+    leafPage(
+      "a long diff thread",
+      `<h1 id="title">Review</h1>${lead}<lf-diff id="patch" source="review-patch"></lf-diff><p>Reading the paragraph after the diff.</p>`,
+    ),
+  );
+  await served.setData(
+    "review-patch",
+    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n@@ -1,79 +1,79 @@\n" +
+      `-return "old"\n+return "new"\n${lines}`,
+  );
+  const root = appendComment(served, "Keep this check beside the changed line.", {
+    anchor: {
+      element: "patch",
+      datum: lineKey("app.py", "new", 'return "new"'),
+      source: "review-patch",
+    },
+  });
+  return { served, root };
+}
+
+/** First non-empty text box's `[left, top]` inside `locator` (walking an open shadow root). */
+export function readFirstLine(locator: Locator): Promise<readonly [number, number]> {
+  return locator.evaluate((n) => {
+    const root = n.shadowRoot ?? n;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!(t as Text).data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const box = range.getClientRects()[0]!;
+      return [box.left, box.top] as const;
+    }
+    throw new Error("no drawn text in locator");
+  });
 }

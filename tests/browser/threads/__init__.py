@@ -3,6 +3,8 @@ views, with the helpers and page constants their modules share."""
 
 import base64
 import json
+import re
+import shutil
 
 from click.testing import CliRunner
 from in_page import thread_reading
@@ -13,6 +15,7 @@ from render_cases_interaction import (
     PANEL_PAGE,
     SEATED_QUESTION_LAYER,
     SEATED_QUESTION_WIDGETS,
+    THREAD_DIFF_PAGE,
     open_seat_box,
     panel_comment,
 )
@@ -20,6 +23,7 @@ from render_cases_navigation import line_key
 from render_harness import (
     PASTE_PNG,
     allow_clipboard,
+    example_media,
     go_to_versions,
     leaf_page,
     open_page,
@@ -30,6 +34,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     press_visible,
+    resized,
     scroll_settled,
     show_resolved,
     write,
@@ -150,19 +155,6 @@ def summarize_thread(page_dir, first, last, text, *, label=None):
     )
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
-
-
-def append_user_reply(page_dir, parent, text):
-    return append_carried_log_record(
-        page_dir,
-        {
-            "kind": "reply",
-            "author": "user",
-            "parent": parent,
-            "revision": 1,
-            "text": text,
-        },
-    )
 
 
 def append_agent_reply(page_dir, parent, text, markup=None):
@@ -371,59 +363,14 @@ SEAT_FILLER = "".join(
 )
 
 
-SEAT_WORDS = (
-    "This is a longer message that wraps onto a second line at a normal reading "
-    "width, so a thread of a dozen of them is taller than a short window."
-)
-
-
 SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
-# The same file once a fix rewrites its new line, which takes that line's thread off it.
-SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"')
-
-
-THIRTY_LINES = "\n".join(f"Pasted line {n}" for n in range(30))
-
-
-def bounded_seat_page(steps, bound):
-    """A talk seat at the foot of a command that bounds its own height with
-    `data-bound`, after `steps` plain tasks, between screens of filler. Its
-    stated height leaves ample overflow even when typography changes."""
-    tasks = "".join(
-        f'<lf-test-task id="step-{n}" status="planned"><strong>Step {n}</strong> '
-        f"{SEAT_WORDS}</lf-test-task>"
-        for n in range(steps)
-    )
-    return leaf_page(
-        "bounded seat",
-        f'<h1 id="h">Three jobs</h1>{SEAT_FILLER}<lf-test-plan id="hub" '
-        f'label="Before the frost" data-bound="{bound}">{tasks}<lf-test-task id="jobs" '
-        'status="active" talk><strong>Which jobs are worth starting?</strong> The '
-        f"mounts came down in January.</lf-test-task></lf-test-plan>{SEAT_FILLER}",
-        head="<style>#hub { --lf-bound: 18rem; }</style>",
-    )
-
-
 def seated_page(serve, kind):
     """A page whose seat sits past a screen of filler with more below it, and the
     selector of the widget holding it: `task`'s comment box offers Send & pause,
-    `verdict`'s only Send. `bounded` is a task in a command that bounds its height and
-    scrolls, `bounded-short` one in a block whose bound its contents do not yet fill."""
-    if kind == "bounded":
-        return serve(bounded_seat_page(6, "end")), "#jobs"
-    if kind == "bounded-short":
-        return serve(
-            leaf_page(
-                "bounded seat",
-                f'<h1 id="h">Three jobs</h1>{SEAT_FILLER}<lf-test-plan id="hub" '
-                'label="Before the frost"><lf-test-task id="jobs" status="active" talk '
-                'data-bound="start"><strong>Which jobs are worth starting?</strong>'
-                f"</lf-test-task></lf-test-plan>{SEAT_FILLER}",
-            )
-        ), "#jobs"
+    `verdict`'s only Send."""
     if kind == "task":
         return serve(
             leaf_page(
@@ -455,31 +402,52 @@ def paste(page, text):
     page.keyboard.press("ControlOrMeta+v")
 
 
-def to_window_foot(page, locator, gap):
-    """Scroll the page so `locator`'s foot stands `gap` px above the window's."""
-    page.evaluate(
-        """([node, gap]) => document.scrollingElement.scrollBy({
-          top: node.getBoundingClientRect().bottom - (innerHeight - gap),
-          behavior: 'instant'})""",
-        [locator.element_handle(), gap],
+PICTURE = "![Attached image](/media/051bee487bfb5d13.png)"
+
+PICTURED = (
+    "Fit the north bracket first.  The south one hangs from it, and its "
+    "two bolts take the weight of the shelf once both brackets stand level.\n\n"
+    "##\n\n"
+    "Tighten   both bolts after.\n\n" + PICTURE
+)
+
+
+def rewrite_panel_surface(
+    browser,
+    serve,
+    *,
+    text="Fit the north bracket.",
+    init_script=None,
+):
+    """A page-level thread open in the floating panel, holding the user's message and
+    the agent's answer, for rewrite journeys and key-scope checks."""
+    url = serve(THREAD_DIFF_PAGE)
+    for name in re.findall(r"/media/([\w.]+)", text):
+        (serve.page_dir / "media").mkdir(exist_ok=True)
+        shutil.copy(example_media() / name, serve.page_dir / "media" / name)
+    mine = append_carried_log_record(
+        serve.page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": text},
     )
-    scroll_settled(page)
-
-
-def clear_of_the_panel(page, locator):
-    """Whether the node is wholly in the window and clear of the floating panel, which
-    stands over the window's foot across the columns it spans."""
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Indexer",
+            "session": "worker-1",
+            "parent": mine["id"],
+            "responds": mine["id"],
+            "text": "Fitted.",
+        },
+    )
+    page = open_page(browser, url, init_script=init_script)
+    resized(page, 1400, 900)
+    thread = open_panel_thread(page, mine["id"])
+    message = thread.locator(f'.lf-msg[data-lf-event="{mine["id"]}"]')
+    expect(message).to_be_visible()
     rendered(page)
-    return page.evaluate(
-        """([node, card]) => {
-          const box = node.getBoundingClientRect();
-          const b = card.getBoundingClientRect();
-          const covers = b.height > 0 && b.left < box.right && box.left < b.right;
-          const foot = covers ? b.top : innerHeight;
-          return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
-        }""",
-        [locator.element_handle(), page.locator(".lf-fp-card").element_handle()],
-    )
+    return page, thread, message
 
 
 def pressed_send_surface(browser, serve, surface):

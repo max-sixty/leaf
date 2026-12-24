@@ -50,8 +50,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import SEAT_DIFF, open_panel_thread
-from browser.threads.test_rewrites import _rewrite_surface
+from browser.threads import SEAT_DIFF, open_panel_thread, rewrite_panel_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, devtools, open_questions
@@ -1884,8 +1883,8 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         def open_editor():
             draft_control(page, "edit", "d").click()
     else:
-        page, _, message = _rewrite_surface(
-            browser, serve, "panel", init_script=BROWSER_BACK
+        page, _, message = rewrite_panel_surface(
+            browser, serve, init_script=BROWSER_BACK
         )
         editor = message.locator(".lf-msg-editor leaf-text")
         kept = message.locator(".lf-msg-kept")

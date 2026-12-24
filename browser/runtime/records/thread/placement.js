@@ -21,8 +21,10 @@ import {
   documentOutline,
   followFiling,
   headed,
+  headingBefore,
   HEADING,
   headingRank,
+  holder,
   inPage,
   leafSurface,
   pageDocument,
@@ -385,16 +387,16 @@ export function readThreads(
 // because both shapes are in the corpus and a heading is the thing a user navigates by in
 // either — a page written as one flow of h2s has an outline just as much as one written
 // as nested sections. It is recorded by the walk that reads the document's words
-// (readings/passages.js, `outlineFold`), so it holds what that reading holds, in its order:
+// (readings/passages.js, `collect`), so it holds what that reading holds, in its order:
 // declared shadow trees as they draw, a slot's assignment and not its fallback, and none
 // of Leaf's chrome. Each stands as long as its document's reading does
 // (`documentOutline`).
 const outlineOf = (node      ) => documentOutline(authoredScope(node));
 /** The heading after `heading` in its document's outline, or null. */
 export function headingAfter(heading         ) {
-  const { outline, at } = outlineOf(heading);
+  const { headings, at } = outlineOf(heading);
   const index = at.get(heading);
-  return index === undefined ? null : (outline[index + 1] ?? null);
+  return index === undefined ? null : (headings[index + 1] ?? null);
 }
 
 // What names the part of the page, or of a message's markup, a node stands in: the
@@ -432,10 +434,8 @@ export function headingAfter(heading         ) {
 // rules disagree under a sub-heading inside a titled section, the preview saying the
 // section and Questions the sub-heading; one rule says the sub-heading for both.
 //
-// The reading records what stood over each element as its walk reached it, so a call
-// costs the node's depth: Questions asks it of every item it lists. A node the reading
-// never reached, as one the page does not draw, stands as the nearest element it reached
-// does.
+// The outline is asked for the last heading before the node in each container it climbs,
+// so a call costs the node's depth: Questions asks it of every item it lists.
 //
 // The parts are read from the page's outline, which a reader that takes `get` follows
 // (readings/passages.js, `followFiling`), and the words that name them, which each
@@ -443,16 +443,15 @@ export function headingAfter(heading         ) {
 // or the id it is found by.
 export function partOver(get          , node         ) {
   followFiling(get);
-  const { over } = outlineOf(node);
-  let state = over.get(node);
-  for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
-    const outer = over.get(at);
-    if (outer !== undefined) state = { container: at, heading: null, up: outer };
-  }
+  const outline = outlineOf(node);
   const scope = authoredScope(node);
-  for (let at = state ?? null; at; at = at.up) {
-    if (at.heading) return at.heading;
-    const { container } = at;
+  for (
+    let container = node === scope ? null : holder(node);
+    container;
+    container = container === scope ? null : holder(container)
+  ) {
+    const heading = headingBefore(outline, container, node);
+    if (heading) return heading;
     if (!namesWhatItHolds(container, scope)) continue;
     const naming = ownNamingWith(get, container);
     if (!naming) continue;

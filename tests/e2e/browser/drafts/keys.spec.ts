@@ -1,8 +1,6 @@
 /** The page's keys: control keys activating once, global shortcuts leaving browser
  *  keys alone, keys typed into Leaf's fields staying out of the page's listeners,
- *  the reading keys' steps, and the comparison's one door.
- *
- *  Migrated from `tests/browser/drafts/test_keys.py`. */
+ *  the reading keys' steps, and the comparison's one door. */
 import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -21,7 +19,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 
-// Mirrors `pytestmark = pytest.mark.shifts_unsurveyed` in `test_keys.py`.
+// Shift layout is not surveyed here; these tests cover key routing, focus, and scroll steps.
 test.use({ watchShifts: false });
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");

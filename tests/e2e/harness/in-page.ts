@@ -15,33 +15,50 @@ const MODULE_PATTERN = /^(?:[\w-]+\/)*in_page\/[\w-]+\.js$/;
 const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
 
 const routedPages = new WeakSet<Page>();
-const armedPages = new WeakSet<Page>();
+const armingPages = new WeakMap<Page, Promise<void>>();
+const rawPageRoutes = new WeakMap<Page, Page["route"]>();
 
-/** Verify Chromium request interception is live before relying on routes. */
-async function armInterception(page: Page): Promise<void> {
-  if (armedPages.has(page)) return;
-  armedPages.add(page);
-  const caught = new Set<string>();
-  await page.route(ARM_PROBE_PATTERN, async (route) => {
-    caught.add(route.request().url());
-    await route.fulfill({ status: 204 });
-  });
-  if (!/^https?:\/\//.test(page.url())) return;
-  const deadline = Date.now() + SERVED_TIMEOUT_MS;
-  for (let attempt = 0; ; attempt += 1) {
-    const probe = await page.evaluate((n: number) => {
-      const url = new URL(`/favicon.ico?lf-interception-armed=${n}`, location.href)
-        .href;
-      return fetch(url, { cache: "no-store" }).then(
-        () => url,
-        () => url,
-      );
-    }, attempt);
-    if (caught.has(probe)) return;
-    if (Date.now() >= deadline) {
-      throw new Error(`request interception never caught a probe on ${page.url()}`);
+/** Record `page`'s unwrapped `page.route` before `watches.ts` wraps it so
+ *  `armInterception` always installs its probe without recursing through the wrapper. */
+export function registerRawPageRoute(page: Page, rawRoute: Page["route"]): void {
+  rawPageRoutes.set(page, rawRoute);
+}
+
+/** Verify Chromium request interception is live before relying on routes.
+ *  Shares the in-flight promise per page so concurrent `page.route` calls wait in
+ *  order and preserve Playwright LIFO precedence. */
+export function armInterception(page: Page): Promise<void> {
+  const existing = armingPages.get(page);
+  if (existing) return existing;
+  const registerRoute = rawPageRoutes.get(page) ?? page.route.bind(page);
+  const arming = (async () => {
+    const caught = new Set<string>();
+    await registerRoute(ARM_PROBE_PATTERN, async (route) => {
+      caught.add(route.request().url());
+      await route.fulfill({ status: 204 });
+    });
+    if (!/^https?:\/\//.test(page.url())) return;
+    const deadline = Date.now() + SERVED_TIMEOUT_MS;
+    for (let attempt = 0; ; attempt += 1) {
+      const probe = await page.evaluate((n: number) => {
+        const url = new URL(`/favicon.ico?lf-interception-armed=${n}`, location.href)
+          .href;
+        return fetch(url, { cache: "no-store" }).then(
+          () => url,
+          () => url,
+        );
+      }, attempt);
+      if (caught.has(probe)) return;
+      if (Date.now() >= deadline) {
+        throw new Error(`request interception never caught a probe on ${page.url()}`);
+      }
     }
-  }
+  })();
+  armingPages.set(page, arming);
+  arming.catch(() => {
+    if (armingPages.get(page) === arming) armingPages.delete(page);
+  });
+  return arming;
 }
 
 async function fulfillInPage(route: Route): Promise<void> {
@@ -70,7 +87,7 @@ async function routeInPageModules(page: Page): Promise<void> {
 
 export function clearInPageRoutes(page: Page): void {
   routedPages.delete(page);
-  armedPages.delete(page);
+  armingPages.delete(page);
 }
 
 type ExportedFn = (...args: never[]) => unknown;
@@ -140,7 +157,7 @@ interface InPageModule<Mod> {
     ...rest: Parameters<Fn<Mod, K>> extends []
       ? [options?: WaitForOptions]
       : [args: Parameters<Fn<Mod, K>>, options?: WaitForOptions]
-  ): Promise<JSHandle<ReturnType<Fn<Mod, K>>>>;
+  ): Promise<void>;
 }
 
 function isPageOrFrame(target: Page | Frame | Locator): target is Page | Frame {
@@ -232,7 +249,7 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
           { read: reader, args: fnArgs },
           waitOptions,
         );
-        return handle as never;
+        await handle.dispose();
       } finally {
         await reader.dispose();
       }

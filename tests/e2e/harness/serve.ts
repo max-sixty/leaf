@@ -135,9 +135,27 @@ async function stampVersion(
   pageDir: string,
   note: string,
   env: NodeJS.ProcessEnv,
+  replace?: { readonly candidateDir: string; readonly digest: string },
 ): Promise<StampResult> {
-  const stdout = await runLeaf(["page", "stamp", pageDir, "--text", note], env);
+  const args = ["page", "stamp", pageDir, "--text", note];
+  if (replace) {
+    args.push("--replace", replace.candidateDir, replace.digest);
+  }
+  const stdout = await runLeaf(args, env);
   return JSON.parse(stdout) as StampResult;
+}
+
+async function readSourceDigest(
+  pageDir: string,
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  const stdout = await runLeaf(["page", "state", pageDir], env);
+  const parsed = JSON.parse(stdout) as { source?: { digest?: unknown } };
+  const digest = parsed.source?.digest;
+  if (typeof digest !== "string" || !digest) {
+    throw new Error(`missing source.digest in leaf page state output: ${stdout}`);
+  }
+  return digest;
 }
 
 interface LeafEvent {
@@ -333,12 +351,28 @@ export function createServeFixture(
           "</body>",
           `<!-- test revision ${version} -->\n</body>`,
         );
-        fs.writeFileSync(path.join(pageDir, "index.html"), source, "utf8");
-        const next = await stampVersion(pageDir, note, env);
-        if (next.version !== version) {
-          throw new Error(`expected stamped version ${version}, got ${next.version}`);
+        const digest = await readSourceDigest(pageDir, env);
+        const candidateDir = `${pageDir}.candidate-${version}`;
+        fs.mkdirSync(candidateDir);
+        try {
+          const existingPageAssets = path.join(pageDir, "page");
+          if (fs.existsSync(existingPageAssets)) {
+            fs.cpSync(existingPageAssets, path.join(candidateDir, "page"), {
+              recursive: true,
+            });
+          }
+          fs.writeFileSync(path.join(candidateDir, "index.html"), source, "utf8");
+          const next = await stampVersion(pageDir, note, env, {
+            candidateDir,
+            digest,
+          });
+          if (next.version !== version) {
+            throw new Error(`expected stamped version ${version}, got ${next.version}`);
+          }
+          return next;
+        } finally {
+          fs.rmSync(candidateDir, { recursive: true, force: true });
         }
-        return next;
       },
       readEvents() {
         return readEvents(pageDir, env);

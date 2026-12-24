@@ -18,7 +18,7 @@ import type {
   Request,
   Response,
 } from "playwright/test";
-import { clearInPageRoutes } from "./in-page.ts";
+import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
@@ -62,6 +62,16 @@ interface ChromiumOnlyText {
 }
 
 type ExpectedProblem = ProblemMatcher | ChromiumOnlyText;
+
+/** Chromium's console diagnostic prefix for an arranged HTTP error. Firefox writes no
+ *  console error for failed HTTP statuses, so `consumeBrowserErrors` skips this matcher
+ *  on Firefox. */
+export function httpErrorConsole(status: number): ExpectedProblem {
+  return {
+    chromiumOnly: true,
+    text: `Failed to load resource: the server responded with a status of ${status}`,
+  };
+}
 
 interface WatchState {
   readonly errors: BrowserProblem[];
@@ -527,11 +537,26 @@ export function createWatchedBrowser(
     });
     context.setDefaultTimeout(SERVED_TIMEOUT_MS);
 
+    const originalContextRoute = context.route.bind(context);
+    context.route = async (url, handler, routeOptions) => {
+      for (const existing of context.pages()) {
+        await armInterception(existing);
+      }
+      return originalContextRoute(url, handler, routeOptions);
+    };
+
     function attachPageListeners(page: Page): void {
       if (attachedPages.has(page)) return;
       attachedPages.add(page);
       const state = ensurePageState(page, javaScriptEnabled);
       if (javaScriptEnabled) driverInstalled.add(page);
+
+      const originalRoute = page.route.bind(page);
+      registerRawPageRoute(page, originalRoute);
+      page.route = async (url, handler, routeOptions) => {
+        await armInterception(page);
+        return originalRoute(url, handler, routeOptions);
+      };
 
       const originalUnrouteAll = page.unrouteAll.bind(page);
       page.unrouteAll = async (unrouteOptions) => {

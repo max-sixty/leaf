@@ -6,8 +6,10 @@
  * `shownWindow`). A browser that shortens the window instead leaves nothing to state.
  *
  * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
- * brings that much of the window's foot back into view. Pinch zoom shrinks the visible
- * viewport with no keyboard up, so while it is zoomed nothing is stated. */
+ * brings that much of the window's foot back into view. `--lf-keyboard-height` states the
+ * keyboard's height wherever the window is panned, by which the panel stays behind it
+ * (floating-panel.css). Pinch zoom shrinks the visible viewport with no keyboard up, so
+ * while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { cancelAnimation, nextAnimation } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
@@ -15,7 +17,16 @@ import { layoutWindow, setAboveKeyboard, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let frame = 0;
-  let stated                = null;
+  const stated = new Map                       ();
+  // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
+  // window `dvh` gives, while `clientHeight` stays the shorter one.
+  const state = (name        , foot               ) => {
+    if (foot === (stated.get(name) ?? null)) return;
+    stated.set(name, foot);
+    const root = document.documentElement;
+    if (foot === null) removeRuntimeRootStyle(root, name);
+    else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
+  };
   let least = Infinity;
   let across = 0;
   // Safari can move the window behind the keyboard after the last event it sends, so while
@@ -34,14 +45,8 @@ export function watchOnScreenKeyboard() {
     least = up && right === across ? Math.min(least, height) : height;
     across = right;
     setAboveKeyboard(up ? least : Infinity);
-    const foot = up ? Math.round(least + visualViewport.offsetTop) : null;
-    if (foot === stated) return;
-    stated = foot;
-    const root = document.documentElement;
-    if (foot === null) removeRuntimeRootStyle(root, "--lf-keyboard");
-    // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
-    // window `dvh` gives, while `clientHeight` stays the shorter one.
-    else setRuntimeRootStyle(root, "--lf-keyboard", `max(0px, 100dvh - ${foot}px)`);
+    state("--lf-keyboard", up ? Math.round(least + visualViewport.offsetTop) : null);
+    state("--lf-keyboard-height", up ? Math.round(least) : null);
   };
   visualViewport.addEventListener("resize", follow);
   follow();

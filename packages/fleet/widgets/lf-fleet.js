@@ -751,6 +751,7 @@ function railOf(
     strandedOpen: model.strandedOpen,
     parkedOpen: model.parkedOpen,
     sessions,
+    agent: props.sessions?.value?.agent ?? null,
     sessionsOpen: model.sessionsOpen,
   });
   const visible = visiblePagesInSections(sections);
@@ -2328,7 +2329,7 @@ const Fleet = Html.component({
           keys: ["s"],
           travels: true,
           // A Sweep stops at each question the Questions total counts.
-          when: model.sweep !== null || questions.count > 0,
+          when: model.sweep !== null || questions > 0,
           message: FleetMessage.ToggleSweep(),
         },
         {
@@ -2728,20 +2729,12 @@ const Fleet = Html.component({
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),
                     // What waits on the user across the rail the bar stands for.
-                    questions.count > 0
+                    questions > 0
                       ? h.span
                           .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr(
-                            "data-lf-count-kind",
-                            questions.stranded ? "stranded" : "questions",
-                          )
-                          .attr(
-                            "title",
-                            questions.stranded
-                              ? `${counted(questions.count, "question")} (no agent)`
-                              : counted(questions.count, "question"),
-                          )
-                          .children(String(questions.count))
+                          .attr("data-lf-count-kind", "questions")
+                          .attr("title", counted(questions, "question"))
+                          .children(String(questions))
                       : null,
                     visible.length > 1
                       ? h.div.class("lf-fleet-nav-pair").children(

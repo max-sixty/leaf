@@ -37,6 +37,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { counted } from "/runtime/lib/words.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -410,7 +411,7 @@ function indexReading(get) {
     .map((item) => answerWords(get, item))
     .filter(Boolean);
   const counts = [
-    `${user.length} waiting on me`,
+    counted(user.length, "question"),
     ...(answered.length ? [`${answered.length} answered`] : []),
     ...labels,
   ].join(" · ");

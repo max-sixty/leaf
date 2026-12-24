@@ -43,9 +43,11 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its
-  question as the page scrolls. On 18.2, which is older than Leaf supports, the panel
-  stands at the foot of the page, so selected words can't be commented on, and a
-  question's comment box opens at the top of it. The versions between were not tried.
+  question as the page scrolls. The grey behind options joined in one strip runs on past
+  them where the heading over them is longer. On 18.2, which is older than Leaf
+  supports, the panel stands at the foot of the page, so selected words can't be
+  commented on, and a question's comment box opens at the top of it. The versions
+  between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 

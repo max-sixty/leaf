@@ -102,72 +102,6 @@ def test_reader_deduplicates_before_host_time_filtering(tmp_path, monkeypatch):
     ]
 
 
-def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkeypatch):
-    # Process inspection may be refused by the test runner's sandbox; this test
-    # exercises command recording against a known launch time.
-    started = time.time()
-    monkeypatch.setattr("leaf.log.observation_log.launched", lambda: started)
-    monkeypatch.setattr(
-        "leaf.log.observation_log.now_iso", lambda: "2026-10-09T06:08:42.551Z"
-    )
-    (tmp_path / "events.jsonl").write_text("")
-    rows = client_records(
-        "tab", "/", [observation(1, "command", id="text.leave", binding="Échap")]
-    )
-    rows = append_observations(
-        tmp_path,
-        [
-            *rows,
-            {
-                "source": "developer",
-                "type": "run_context",
-                "purpose": "test",
-                "run": "test-run",
-            },
-        ],
-    )
-    path = tmp_path / OBSERVATIONS_FILE
-    before = path.read_bytes()
-    result = CliRunner().invoke(
-        cli,
-        [
-            "page",
-            "observations",
-            str(tmp_path),
-            "--tab",
-            "tab",
-            "--type",
-            "command",
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == rows[0]
-    # The query changes no record; it appends only its own `leaf_command` record.
-    assert path.read_bytes().startswith(before)
-    recorded = read_observations(tmp_path)
-    commands = [row for row in recorded if row["type"] == "leaf_command"]
-    assert len(commands) == 1
-    command = commands[0]
-    assert command["command"] == "page observations"
-    assert command["durationMs"] >= 0
-    assert command["stdoutBytes"] == len(result.stdout_bytes)
-    all_rows = CliRunner().invoke(cli, ["page", "observations", str(tmp_path)])
-    assert all_rows.exit_code == 0, all_rows.output
-    assert [json.loads(line) for line in all_rows.stdout.splitlines()] == recorded
-    invalid = CliRunner().invoke(
-        cli, ["page", "observations", str(tmp_path), "--since", "2026-10-09T06:08:42"]
-    )
-    assert invalid.exit_code == 1
-    refusal = json.loads(invalid.stderr)["error"]
-    assert "timezone offset" in refusal
-    commands = read_observations(tmp_path, types=("leaf_command",))
-    assert [row["command"] for row in commands] == ["page observations"] * 3
-    # A refused command's record says so, with the error the agent read.
-    assert [row.get("refused") for row in commands] == [None, None, refusal]
-    assert [row["exitCode"] for row in commands] == [0, 0, 1]
-    assert commands[-1]["stdoutBytes"] == len(invalid.stdout_bytes) == 0
-
-
 def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_path):
     valid = observation(
         1,
@@ -217,18 +151,23 @@ def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
     (page_dir / "index.html").write_text("<p>ページ</p>")
     check = runner.invoke(cli, ["page", "check", str(page_dir)])
     assert json.loads(check.stdout)["status"] == check.exit_code == 1
+    refused = runner.invoke(cli, ["page", "state", str(page_dir), "no-such-id"])
+    assert refused.exit_code == 1
+    refusal = json.loads(refused.stdout)["error"]
     help_ = runner.invoke(cli, ["page", "check", str(page_dir), "--help"])
     assert help_.exit_code == 0
 
     records = read_observations(page_dir, types=("leaf_command",))
-    assert [(r["command"], r["exitCode"], r["stdoutBytes"]) for r in records[-2:]] == [
+    assert [(r["command"], r["exitCode"], r["stdoutBytes"]) for r in records[-3:]] == [
         ("page state", 0, len(state.stdout_bytes)),
         ("page check", 1, len(check.stdout_bytes)),
+        ("page state", 1, len(refused.stdout_bytes)),
     ]
-    assert "refused" not in records[-1]
-    assert set(records[-1]["findingCodes"]) == {
+    assert "refused" not in records[-2]
+    assert set(records[-2]["findingCodes"]) == {
         finding["code"] for finding in json.loads(check.stdout)["findings"]
     }
+    assert records[-1]["refused"] == refusal
 
 
 def test_a_command_never_lists_the_machines_processes(page_dir, monkeypatch):

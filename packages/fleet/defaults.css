@@ -818,6 +818,43 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  .lf-fleet-pop-changes {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  .lf-fleet-pop-body + .lf-fleet-pop-changes {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-pop-change {
+    /* Holds the clipped words a screen reader hears. */
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-2);
+    padding-block: 2px;
+  }
+
+  .lf-fleet-pop-change-name {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--lf-font-small);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-pop-change-lines {
+    flex: none;
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-muted);
+  }
+
   .lf-fleet-pop-foot {
     display: flex;
     align-items: center;

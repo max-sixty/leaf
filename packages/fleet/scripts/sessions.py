@@ -9,8 +9,9 @@ Run through `leaf package run fleet sessions.py COMMAND`:
 
 - `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
   `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
-  session works, and otherwise when its harness last saw it act, or null. It leaves out the session running the
-  script: Fleet's agent runs it, and Fleet shows no row of its own page.
+  session works, and otherwise when its harness last saw it act, or null. It leaves out
+  the session running the script: Fleet's agent runs it, and Fleet shows no row of its
+  own page.
 - `watch PAGE` writes that list as PAGE's `fleet-sessions` data whenever it changes, with
   what each session has changed (`changes.py`) in place of `acted`, until a later `watch
   PAGE` takes over. A session's changes are the worktrees and branches its agent named
@@ -219,7 +220,7 @@ def places(session: dict, named: dict[str, dict]) -> list[Place]:
             *((path, None) for path in own["worktrees"]),
             *((entry["repository"], entry["branch"]) for entry in own["branches"]),
         ]
-    cwd = Path(session["cwd"] or "")
+    cwd = Path(session["cwd"] or "").resolve()
     # A directory that has gone isn't in the repository around it.
     if not session["cwd"] or not cwd.is_dir():
         return []
@@ -252,7 +253,7 @@ def cmd_watch(page: Path) -> int:
         acted = now
         try:
             if moved:
-                listed = leaf("session", "list")["sessions"]
+                listed = json.loads(leaf("session", "list"))["sessions"]
                 named = {entry["session"]: entry for entry in listed}
             where = {session["session"]: places(session, named) for session in sessions}
             found = changes.read(
@@ -274,7 +275,7 @@ def cmd_watch(page: Path) -> int:
             }
             if value != written:
                 text = json.dumps(value)
-                leaf("data", "set", str(page), "fleet-sessions", "--text", text)
+                leaf("data", "set", str(page), "fleet-sessions", stdin=text)
                 written = value
         except HarnessError as error:
             print(error, file=sys.stderr)

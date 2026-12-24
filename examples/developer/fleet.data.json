@@ -60,7 +60,32 @@
         "session": "importer",
         "name": "Importer release",
         "cwd": "/Users/max/workspace/aviary.release",
-        "changes": []
+        "changes": [
+          {
+            "path": "/Users/max/workspace/aviary.release",
+            "repository": "aviary",
+            "branch": "importer/column-names",
+            "added": 677,
+            "removed": 283,
+            "landed": false
+          },
+          {
+            "path": null,
+            "repository": "aviary",
+            "branch": "importer/retry-a-half-written-batch-from-its-first-row",
+            "added": 41,
+            "removed": 50,
+            "landed": false
+          },
+          {
+            "path": "/Users/max/workspace/aviary.schema",
+            "repository": "aviary",
+            "branch": "importer/schema",
+            "added": 120,
+            "removed": 8,
+            "landed": true
+          }
+        ]
       },
       {
         "harness": "codex",

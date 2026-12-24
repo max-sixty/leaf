@@ -408,6 +408,113 @@ def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, ser
     )
 
 
+def test_a_session_s_menu_lists_what_it_has_changed(browser, serve):
+    """A line for each worktree or branch with lines or landed, in the menu of the
+    session's own row, whatever pages it holds, and never in that of a page beneath
+    it."""
+    fleet_url = serve(
+        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
+        packages=["ui", "fleet"],
+        reading=False,
+    )
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    home = "/Users/max/workspace"
+
+    def change(branch, added=0, removed=0, *, landed=False, repository="leaf", at=None):
+        return {
+            "path": at,
+            "repository": repository,
+            "branch": branch,
+            "added": added,
+            "removed": removed,
+            "landed": landed,
+        }
+
+    def report(**changes):
+        """Store the sessions as `sessions.py watch` does, each with its changes."""
+        names = {"launch": "Campaign: launch", "solo": "Survey", "bare": "Count"}
+        page_data_model.cmd_data_set(
+            serve.page_dir,
+            "fleet-sessions",
+            {
+                "sessions": [
+                    {
+                        "harness": "claude-code",
+                        "session": session,
+                        "name": name,
+                        "cwd": home,
+                        "changes": changes.get(session, []),
+                    }
+                    for session, name in names.items()
+                ]
+            },
+        )
+
+    launch = [
+        change("launch/thread-place", 677, 283, at=f"{home}/leaf.thread-place"),
+        change("launch/untouched", at=f"{home}/leaf"),
+        change("launch/uncut-film", 12, 3, landed=True),
+        change(None, 5, at=f"{home}/leaf.trial"),
+    ]
+    report(
+        launch=launch,
+        bare=[change("one", 1), change("two", 0, 2, repository="site")],
+    )
+    held = {"session": "launch", "name": "Campaign: launch"}
+    page = _listing(
+        browser,
+        [
+            _listed(origin, "b" * 32, "Draw the place", questions=("q1",), **held),
+            _listed(origin, "d" * 32, "Cut the film", **held),
+            _listed(origin, "c" * 32, "Survey notes", session="solo", state="running"),
+        ],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    def menu(row, title):
+        row.hover()
+        row.get_by_role("button", name=f"Details and actions for {title}").click()
+        return page.get_by_role("dialog", name=f"Details and actions for {title}")
+
+    # The entry with no lines that hasn't landed is left out.
+    head = page.locator('lf-fleet [data-lf-row="session"]')
+    lines = menu(head, "Campaign: launch").get_by_role("listitem")
+    expect(lines).to_have_text(
+        [
+            "launch/thread-place+677 −283677 added, 283 removed",
+            "launch/uncut-filmlanded",
+            "leaf.trial+5 −05 added, 0 removed",
+        ]
+    )
+    expect(lines.first.locator('[aria-hidden="true"]')).to_have_text("+677 −283")
+    page.keyboard.press("Escape")
+
+    beneath = page.locator('lf-fleet [data-lf-row="beneath"]', has_text="Cut the film")
+    under = menu(beneath, "Cut the film")
+    expect(under.get_by_role("button", name="Close page")).to_be_visible()
+    expect(under.get_by_role("list")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    # Where a list spans two repositories, each line names its own.
+    page.get_by_role("button", name=re.compile(r"^Sessions without a page")).click()
+    bare = page.locator(".lf-fleet-row-shell", has_text="Count")
+    expect(menu(bare, "Count").get_by_role("listitem")).to_have_text(
+        [re.compile(r"^leaf · one\+1 −0"), re.compile(r"^site · two\+0 −2")]
+    )
+    page.keyboard.press("Escape")
+
+    # A session holding one page has its lines in that page's menu, which stays open
+    # with its focus as they arrive.
+    solo = menu(page.locator(".lf-fleet-row-shell", has_text="Survey notes"), "Survey")
+    expect(solo.get_by_role("list")).to_have_count(0)
+    park = solo.get_by_role("button", name="Park")
+    park.focus()
+    report(launch=launch, solo=[change("survey", 3, 1)])
+    expect(solo.get_by_role("listitem")).to_have_text([re.compile(r"^survey\+3 −1")])
+    expect(park).to_be_focused()
+
+
 def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     fleet_url = serve(
         FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),

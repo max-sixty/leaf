@@ -914,10 +914,29 @@ for line in sys.stdin:
     assert [run["argv"] for run in runs(bin_dir, "claude")] == [["agents", "--json"]]
 
 
+# A `leaf` that prints the lists in `named.json` beside it for `session list`, and keeps
+# each value `data set` reads.
+LEAF = """
+from pathlib import Path
+beside = Path(__file__).parent
+if sys.argv[1] == "session":
+    print((beside / "named.json").read_text())
+else:
+    with open(beside / "stored.jsonl", "a") as log:
+        value = json.load(sys.stdin)
+        log.write(json.dumps({"argv": sys.argv[1:], "value": value}) + "\\n")
+"""
+
+
+def stored(bin_dir: Path) -> list[dict]:
+    return runs(bin_dir, "stored")
+
+
 def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     tmp_path: Path, monkeypatch, sessions
 ) -> None:
-    leaf = fake(tmp_path / "bin", "leaf", "print('{\"sessions\": []}')\n")
+    leaf = fake(tmp_path / "bin", "leaf", LEAF)
+    (tmp_path / "bin" / "named.json").write_text('{"sessions": []}', encoding="utf-8")
     monkeypatch.setenv("LEAF_BIN", str(leaf))
     page = tmp_path / "fleet"
     chat = {"harness": "codex", "session": "chat-1", "name": "", "cwd": None}
@@ -934,14 +953,10 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
 
     assert sessions.cmd_watch(page) == 0
 
-    written = [
-        (run["argv"][:5], json.loads(run["argv"][-1]))
-        for run in runs(tmp_path / "bin", "leaf")
-        if run["argv"][0] == "data"
-    ]
+    written = [(run["argv"], run["value"]) for run in stored(tmp_path / "bin")]
     # The page's own `<lf-fleet sessions="fleet-sessions">` binds the source, so a
     # page without it refuses the write and the watcher says so.
-    data_set = ["data", "set", str(page), "fleet-sessions", "--text"]
+    data_set = ["data", "set", str(page), "fleet-sessions"]
     one = [{**chat, "changes": []}]
     assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
 
@@ -968,10 +983,8 @@ class Work:
         monkeypatch.setattr(
             sessions, "running_sessions", lambda: [dict(s) for s in self.listed]
         )
-        leaf = "print(open(os.environ['NAMED']).read())\n"
-        monkeypatch.setenv("LEAF_BIN", str(fake(self.bin, "leaf", leaf)))
-        monkeypatch.setenv("NAMED", str(tmp_path / "named.json"))
-        self.names = tmp_path / "named.json"
+        monkeypatch.setenv("LEAF_BIN", str(fake(self.bin, "leaf", LEAF)))
+        self.names = self.bin / "named.json"
 
     def git(self, cwd: Path, *args: str) -> None:
         name = ["-c", "user.name=Test", "-c", "user.email=test@example.test"]
@@ -1015,8 +1028,7 @@ class Work:
         passes = []
 
         def pause(_seconds):
-            written = [r for r in runs(self.bin, "leaf") if r["argv"][0] == "data"]
-            value = json.loads(written[-1]["argv"][-1])
+            value = stored(self.bin)[-1]["value"]
             calls = [r["argv"][5] for r in runs(self.bin, "git")]
             passes.append(
                 ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
@@ -1110,8 +1122,14 @@ def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
     fix = work.worktree("fix")
     work.commit(fix, "b.txt", "b\n")
     (fix / "src").mkdir()
-    # Two sessions share the worktree, one of them from inside it.
-    work.listed = [work.session("s1", fix, "busy"), work.session("s2", fix / "src", 1)]
+    linked = work.root / "linked"
+    linked.symlink_to(fix)
+    # Three sessions share the worktree, one from inside it and one through a link.
+    work.listed = [
+        work.session("s1", fix, "busy"),
+        work.session("s2", fix / "src", 1),
+        work.session("s3", linked, 1),
+    ]
 
     def stop() -> None:
         work.listed[0]["acted"] = 5

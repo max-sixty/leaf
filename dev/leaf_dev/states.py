@@ -4217,8 +4217,9 @@ def fleet_agent_order(page: Page) -> None:
 
 
 def fleet_session_menu(page: Page) -> None:
-    """The `···` of a Fleet session holding two pages, open on its Park and on its End
-    session, which says how many pages it takes."""
+    """The `···` of a Fleet session holding two pages, open on what the session has
+    changed (`fleet.data.json`), its Park and its End session, which says how many pages
+    it takes."""
     fleet_agent_order(page)
     row = page.locator('lf-fleet [data-lf-row="session"]').first
     if not row.is_visible():

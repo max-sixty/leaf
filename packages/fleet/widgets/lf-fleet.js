@@ -1058,6 +1058,51 @@ function menuHead(
     );
 }
 
+/** What a session has changed, in its menu: a line for each worktree or branch that adds
+ *  or removes lines or has landed, named by its branch, or by its directory where HEAD
+ *  is detached. */
+function menuChanges(h                      , session                          ) {
+  const listed = (session?.changes ?? []).filter(
+    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+  );
+  if (listed.length === 0) return null;
+  const several = new Set(listed.map(({ repository }) => repository)).size > 1;
+  return h.div
+    .key("changes")
+    .class("lf-fleet-pop-changes")
+    .attr("role", "list")
+    .attr("aria-label", "Changes")
+    .children(
+      listed.map(({ path, repository, branch, added, removed, landed }) => {
+        const own = branch ?? path?.split("/").at(-1) ?? "";
+        const name = several ? `${repository} · ${own}` : own;
+        return h.div
+          .class("lf-fleet-pop-change")
+          .attr("role", "listitem")
+          .children(
+            h.span
+              .class("lf-fleet-pop-change-name")
+              .attr("title", name)
+              .children(name),
+            h.span
+              .class("lf-fleet-pop-change-lines")
+              .children(
+                landed
+                  ? "landed"
+                  : [
+                      h.span
+                        .attr("aria-hidden", "true")
+                        .children(`+${added} −${removed}`),
+                      h.span
+                        .class("lf-quiet")
+                        .children(`${added} added, ${removed} removed`),
+                    ],
+              ),
+          );
+      }),
+    );
+}
+
 /** A word press in a row's menu, which closes the menu. While the request it makes
  *  stands unanswered (`pending`), the press asks nothing again, and is not `disabled`,
  *  which would stop the press from closing the menu. */
@@ -1133,6 +1178,7 @@ const unparkPress = (h                      , entry           , exhibit         
 
 
 
+
 /** What an entry's own row draws beside its pages: whether it is held above its band,
  *  parked or in Parked, and the agent's reason for its place. */
 
@@ -1150,6 +1196,11 @@ const endingOf = (entry           , requests                         ) =>
       line === null &&
       entry.pages.some((page) => page.page_key === about),
   );
+
+/** What the machine's list says of the session holding the entry, by the id its pages'
+ *  listings name, since they name no harness. */
+const runningOf = (entry           , running                         ) =>
+  running.find(({ session }) => session === entry.session);
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row. Its menu
@@ -1227,6 +1278,7 @@ function renderPageRow(
     menu.trigger,
     menu.box.children(
       pageMenuItems(h, page, menu.popId, exhibit),
+      entry ? menuChanges(h, runningOf(entry.entry, options.running)) : null,
       h.div
         .class("lf-fleet-pop-foot")
         .children(
@@ -1334,6 +1386,7 @@ function renderSession(
       menu.trigger,
       menu.box.children(
         menuHead(h, entry.title, meta, lead.activity.ts),
+        menuChanges(h, runningOf(entry, options.running)),
         h.div
           .class("lf-fleet-pop-foot")
           .children(
@@ -1397,6 +1450,7 @@ function renderUnpaged(
     menu.trigger,
     menu.box.children(
       menuHead(h, name, [place], null),
+      menuChanges(h, session),
       h.div.class("lf-fleet-pop-foot").children(
         menuAct(
           h,
@@ -2400,6 +2454,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests,
+        running: runningSessions(h.props),
       };
       const drawEntry = (entry           ) => {
         const entryParked = isParked(entry, parked);

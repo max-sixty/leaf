@@ -1,12 +1,26 @@
 /** Words and acts the page's server never took, kept by the browser past the tab they
  *  were written in: back in their box as unsent words (or named as unsent acts) when
  *  the page next opens, and gone from the browser once the server answers for them. */
-import type { APIResponse, Page, Request, Route } from "playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import type {
+  APIResponse,
+  Browser,
+  BrowserContext,
+  Page,
+  Request,
+  Route,
+} from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import type { ServedPage } from "../../harness/serve.ts";
+import {
+  leafPage,
+  type ServedPage,
+  type ServeFixture,
+  startServer,
+} from "../../harness/serve.ts";
 import {
   draftControl,
   openPage,
@@ -14,6 +28,7 @@ import {
   panelView,
   pressDraftControl,
   refuse,
+  roundTrip,
   sending,
   told,
 } from "../../harness/waits.ts";
@@ -33,28 +48,153 @@ import {
   tabDrafts,
   withContext,
 } from "./helpers.ts";
-import {
-  actsOf,
-  FIRST,
-  leftBehind,
-  NOT_SENT,
-  nothingKept,
-  pick,
-  runBackgroundDrop,
-  runEndedPendingThread,
-  runUnsentPickOutage,
-  SECOND,
-  SEND,
-  TRIP_PAGE,
-  UNHEARD,
-  unanswered,
-  unlinkDrafts,
-  withOutage,
-} from "./kept-words-support.ts";
 
 test.use({ watchShifts: false });
 
+interface SilentWindow extends Window {
+  fallsSilent?: () => Promise<unknown>;
+}
+
+interface OutageSession {
+  readonly served: ServedPage;
+  readonly user: BrowserContext;
+  readonly port: number;
+  baseUrl(): string;
+  outage<T>(pages: readonly Page[], body: () => Promise<T>): Promise<T>;
+  reopen(targetUrl?: string): Promise<Page>;
+}
+
 const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
+const FIRST = "About the first passage.";
+const SECOND = "Then a second thought.";
+const NOT_SENT = "Not sent. Kept as a draft";
+const SEND = "ControlOrMeta+Enter";
+const UNHEARD =
+  'addEventListener("pagehide", (e) => e.stopImmediatePropagation(), true);';
+const ENDED =
+  'for (const [t, k] of [[window, "pagehide"], [document, "visibilitychange"]]) t.addEventListener(k, (e) => e.stopImmediatePropagation(), true);';
+
+const choice = (name: string, ...opts: string[]) =>
+  `<lf-group id="${name}-q" label="${name[0]!.toUpperCase()}${name.slice(1)}?"><lf-options id="${name}">` +
+  opts.map((o) => `<lf-option id="${o.toLowerCase()}">${o}</lf-option>`).join("") +
+  "</lf-options></lf-group>";
+
+const TRIP_PAGE = leafPage(
+  "Trip",
+  `<h1>Trip</h1>${choice("when", "June", "July")}${choice("where", "North", "South")}${choice("how", "Train", "Car")}`,
+);
+
+async function withOutage(
+  browser: Browser,
+  serve: ServeFixture,
+  env: NodeJS.ProcessEnv,
+  html: string,
+  fn: (session: OutageSession) => Promise<void>,
+): Promise<void> {
+  const served = await serve(html);
+  const port = Number(new URL(served.baseUrl).port);
+  const extras: { stop(): Promise<void> }[] = [];
+  let base = served.baseUrl;
+  let stopNow = () => served.stop();
+
+  try {
+    await withContext(browser, async (user) => {
+      const outage = async <R>(pages: readonly Page[], body: () => Promise<R>) => {
+        for (const page of pages) {
+          await page.evaluate(() => {
+            const orig = window.fetch.bind(window);
+            const asked = new Set<Promise<Response>>();
+            window.fetch = (...req: Parameters<typeof fetch>) => {
+              const res = orig(...req);
+              asked.add(res);
+              const done = () => asked.delete(res);
+              res.then(done, done);
+              return res;
+            };
+            (window as SilentWindow).fallsSilent = () => {
+              window.fetch = () => Promise.reject(new TypeError("gone"));
+              return Promise.allSettled(asked);
+            };
+          });
+        }
+        await stopNow();
+        try {
+          return await body();
+        } finally {
+          for (const page of pages) {
+            if (!page.isClosed()) {
+              await page
+                .evaluate(() => (window as SilentWindow).fallsSilent?.())
+                .catch(() => {});
+              await page.close();
+            }
+            takeBrowserErrors(page);
+          }
+          const next = await startServer(served.pageDir, env, "temporary", port);
+          extras.push(next);
+          base = next.baseUrl;
+          stopNow = next.stop;
+        }
+      };
+      const reopen = async (target = served.url) => {
+        const next = new URL(target);
+        const token = new URL(base).searchParams.get("t");
+        if (token !== null) next.searchParams.set("t", token);
+        return openPage(await user.newPage(), next.href);
+      };
+      await fn({ served, user, port, baseUrl: () => base, outage, reopen });
+    });
+  } finally {
+    for (const s of extras.reverse()) await s.stop();
+  }
+}
+
+const unanswered = (page: Page, count = 1) =>
+  page.waitForFunction(
+    (n: number) =>
+      Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")).length === n,
+    count,
+  );
+const nothingKept = (page: Page) => unanswered(page, 0);
+
+function unlinkDrafts(pageDir: string) {
+  for (const name of fs.readdirSync(pageDir)) {
+    if (/^drafts(?:@\d+)?\.json$/.test(name)) fs.unlinkSync(path.join(pageDir, name));
+  }
+}
+
+async function pick(page: Page, option: string) {
+  await page.locator(`#${option}`).click();
+  await expect(page.locator(`#${option}`)).toHaveAttribute("selected", "");
+}
+
+async function leftBehind(
+  context: BrowserContext,
+  port: number,
+  words: string,
+  count = 1,
+) {
+  const watcher = await context.newPage();
+  await watcher.route("**/*", (route) => route.fulfill({ body: "" }));
+  await watcher.goto(`http://127.0.0.1:${port}/`);
+  const handle = await watcher.waitForFunction(
+    ([needle, n]: readonly [string, number]) =>
+      Object.entries(localStorage)
+        .filter(([k, v]) => k.includes("lf-unsent-acts") && v.includes(needle))
+        .map(([, v]) => JSON.parse(v) as unknown[])
+        .find((acts) => acts.length === n),
+    [words, count] as const,
+  );
+  const kept = (await handle.jsonValue()) as { readonly attempt: string }[];
+  await handle.dispose();
+  await watcher.close();
+  return kept;
+}
+
+const actsOf = async (served: ServedPage) =>
+  (await served.readEvents())
+    .filter((e) => e.kind === "action" || e.kind === "undo")
+    .map((e) => e.kind);
 const commentsOf = async (served: ServedPage) =>
   (await served.readEvents()).filter((e) => e.kind === "comment").map((e) => e["text"]);
 const draftTexts = async (page: Page) =>
@@ -104,11 +244,39 @@ test.describe("kept unsent words and acts across outages", { tag: "@firefox" }, 
       ));
   }
 
-  test("ENDED tab at unsent comment URL reports no missing thread across reload", ({
-    browser,
-    isolatedSession,
-    serve,
-  }) => runEndedPendingThread(browser, serve, isolatedSession.env));
+  test(
+    "ENDED tab at unsent comment URL reports no missing thread across reload",
+    { tag: "@webkit" },
+    ({ browser, isolatedSession, serve }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        NOTED_PAGE,
+        async ({ served, user, outage, reopen }) => {
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.url);
+          const pendingUrl = await outage([page], async () => {
+            await composeWith(page, "#p1", FIRST);
+            await page.keyboard.press(SEND);
+            await page.waitForURL("**thread=pending*");
+            await unanswered(page);
+            return page.url();
+          });
+          const reopened = await reopen(pendingUrl);
+          await expectPanelSays(reopened, NOT_SENT);
+          await nothingKept(reopened);
+          await restarting(reopened, () => reopened.reload());
+          await press(reopened, "g", "i");
+          await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
+          await expect(reopened.locator(".lf-live")).not.toContainText(
+            "no such thread",
+          );
+          await expect(reopened.locator(".lf-live")).not.toContainText(NOT_SENT);
+        },
+      ),
+  );
 
   test("unreadable localStorage entries leave valid kept words intact", ({
     browser,
@@ -434,10 +602,33 @@ test.describe("kept unsent words and acts across outages", { tag: "@firefox" }, 
       },
     ));
 
-  test("saved words outlive a background drop when server loses drafts.json", ({
-    browser,
-    serve,
-  }) => runBackgroundDrop(browser, serve));
+  test(
+    "saved words outlive a background drop when server loses drafts.json",
+    { tag: "@webkit" },
+    async ({ browser, serve }) => {
+      const served = await serve(NOTED_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await user.newPage();
+        await page.addInitScript(UNHEARD);
+        await openPage(page, served.url);
+        await writeField(await pageComment(page), FIRST);
+        expect(await storedDraftText(page, "general")).toBe(FIRST);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "hidden",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        });
+        await page.close();
+        unlinkDrafts(served.pageDir);
+        const reopened = await openPage(await user.newPage(), served.url);
+        await heardDraft(reopened, "general", FIRST);
+        expect(await storedDraftText(reopened, "general")).toBe(FIRST);
+        await nothingKept(reopened);
+      });
+    },
+  );
 
   test("words stay kept across a published page that hears of no drafts", async ({
     browser,
@@ -510,11 +701,33 @@ test.describe("kept unsent words and acts across outages", { tag: "@firefox" }, 
     ]);
   });
 
-  test("pick made while server gone is named once until re-picked", ({
-    browser,
-    isolatedSession,
-    serve,
-  }) => runUnsentPickOutage(browser, serve, isolatedSession.env));
+  test(
+    "pick made while server gone is named once until re-picked",
+    { tag: "@webkit" },
+    ({ browser, isolatedSession, serve }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          await outage([page], () => pick(page, "north"));
+          await leftBehind(user, port, "North");
+          const reopened = await reopen();
+          await expectPanelSays(reopened, "Not sent: Chose “North”");
+          await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");
+          expect(await actsOf(served)).toEqual([]);
+          await pick(reopened, "north");
+          await expectPanelSays(reopened, "Not sent", false);
+          await roundTrip(reopened);
+          expect(await actsOf(served)).toEqual(["action"]);
+          await restarting(reopened, () => reopened.reload());
+          await roundTrip(reopened);
+          await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
+        },
+      ),
+  );
 
   test("pick left while closing with server up is named", async ({
     browser,

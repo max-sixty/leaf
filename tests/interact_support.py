@@ -2326,10 +2326,9 @@ def entered_contexts(harness, event_ids) -> list[str]:
 
 
 class ContextRecord:
-    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`,
-    `Harness.prompt_dropped`): every prompt and every inline handover a hook printed
-    reached the model's context, except the turns a test has `dropped`, as Escape
-    during a prompt hook drops them."""
+    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`):
+    every inline handover a hook printed reached the model's context, except the turns a
+    test has `dropped`, as Escape during a prompt hook drops them."""
 
     def __init__(self):
         self.dropped: set[str] = set()
@@ -2357,11 +2356,6 @@ def context_record(monkeypatch):
         lambda harness, payload, marker: entered_contexts(
             harness, record.entered(harness)
         ),
-    )
-    monkeypatch.setattr(
-        claude_code_model.ClaudeCodeHarness,
-        "prompt_dropped",
-        lambda harness, payload, turn: turn in record.dropped,
     )
     return record
 

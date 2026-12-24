@@ -343,11 +343,8 @@ class AntigravityHarness(EnvironmentHarness):
 
 _NOT_FOUND = object()
 
-# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence) and
-# bounded negative cache for CLI `(address, pid)` pairs where ConversationService
-# returns 404 UNIMPLEMENTED.
+# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence).
 _antigravity_conversations = Slot()
-_antigravity_no_conversation_service: set[tuple[str, int]] = set()
 # Antigravity summary-index polling cache (`REGISTRY_READ_S` cadence).
 _antigravity_summaries = Slot()
 
@@ -366,8 +363,6 @@ def _conversation_lookup(session_id: str) -> dict | object | None:
     if endpoint is None:
         return None
     key = (endpoint["address"], endpoint["pid"])
-    if key in _antigravity_no_conversation_service:
-        return None
     bucket = time.monotonic() // REGISTRY_READ_S
     entries = _antigravity_conversations.get(bucket, dict)
     return once(
@@ -439,18 +434,13 @@ def _fetch_antigravity_conversation(
             if error.code == 404:
                 # Connect maps both UNIMPLEMENTED (`agy` CLI) and per-conversation
                 # NOT_FOUND (`{"code": "not_found", ...}` on Desktop App) to HTTP 404.
-                # Only cache the LS address as lacking ConversationService when the
-                # procedure itself is missing; return `_NOT_FOUND` when this
-                # conversation is gone.
+                # Return `_NOT_FOUND` only when this conversation is gone.
                 try:
                     body = json.loads(error.read().decode("utf-8", errors="replace"))
                 except (OSError, ValueError):
                     body = None
                 if isinstance(body, dict) and body.get("code") == "not_found":
                     return _NOT_FOUND
-                if len(_antigravity_no_conversation_service) >= 64:
-                    _antigravity_no_conversation_service.clear()
-                _antigravity_no_conversation_service.add((address, endpoint["pid"]))
         return None
     except (OSError, ValueError):
         return None

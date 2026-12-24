@@ -14,6 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
@@ -102,16 +103,6 @@ const visibleFieldValues = (page: Page) =>
 
 const storedDraftText = async (page: Page, ctx: string) =>
   (await storedDrafts(page))[ctx]?.text ?? null;
-
-const tokenColour = (page: Page, name: string) =>
-  page.evaluate((token) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    document.body.append(probe);
-    const seen = getComputedStyle(probe).color;
-    probe.remove();
-    return seen;
-  }, name);
 
 async function openSeatPage(page: Page, serve: ServeFixture) {
   const served = await serve(SEAT_HTML, { files: SEAT_FILES, events: SEAT_EVENTS });

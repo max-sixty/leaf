@@ -429,46 +429,31 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
   await openPage(slowPage, served.url);
   await openThreads(slowPage);
   const heldSlow: Route[] = [];
-  let wakeSlow: (() => void) | null = null;
-  const awaitSlow = async (fromIndex: number): Promise<Route> => {
-    while (heldSlow.length <= fromIndex) {
-      await new Promise<void>((r) => {
-        wakeSlow = r;
-      });
-    }
-    return heldSlow[fromIndex]!;
-  };
   await slowPage.route("**/api/state*", (route) => {
     heldSlow.push(route);
-    wakeSlow?.();
-    wakeSlow = null;
   });
-  const firstIdx = heldSlow.length;
   served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Slow." });
-  const firstSlow = await awaitSlow(firstIdx);
+  await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(1);
   expect(
     await slowPage.evaluate(
       (ms) => (window as FreshnessWindow).__lfOutlast?.(ms),
       40_000,
     ),
   ).toEqual([]);
-  await firstSlow.continue();
+  await heldSlow[0]!.continue();
   await expectPreviewWords(
     slowPage.locator(".lf-fp-joined .lf-thread-news"),
     "1 new thread",
   );
 
-  const secondIdx = heldSlow.length;
   served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Gone." });
-  await awaitSlow(secondIdx);
+  await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(2);
   await slowPage.route("**/api/news*", refuse);
   await setVisibility(slowPage, "hidden");
   await setVisibility(slowPage, "visible");
   await expect(panelField(slowPage)).toHaveAttribute("placeholder", OFFLINE);
   await slowPage.unroute("**/api/state*");
-  for (const route of heldSlow) {
-    if (route !== firstSlow) await route.continue().catch(() => {});
-  }
+  for (const route of heldSlow.slice(1)) await route.continue().catch(() => {});
 
   // 3. An unfinished widget paint does not block recovery once /api/state answers again.
   const recoveryPage = await browser.newPage();

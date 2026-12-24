@@ -86,11 +86,7 @@ export async function readFirstNews(
   }
 }
 
-export async function pressCommentNote(
-  page: Page,
-  holder: string,
-  key = "Enter",
-): Promise<void> {
+export async function pressCommentNote(page: Page, holder: string): Promise<void> {
   const handle = await page.waitForFunction((selector: string) => {
     const root = document.querySelector(selector);
     const els = root ? [root, ...root.querySelectorAll("*")] : [];
@@ -105,7 +101,7 @@ export async function pressCommentNote(
     );
   }, holder);
   try {
-    await handle.asElement()!.press(key);
+    await handle.asElement()!.press("Enter");
   } finally {
     await handle.dispose();
   }

@@ -53,11 +53,6 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     from leaf.log.observation_log import acting_on
 
     page_dir = page_path(dir_arg)
-    if page_dir.is_file():
-        raise click.ClickException(
-            f"{page_dir} is a file, and a page is a directory holding index.html;"
-            " `leaf page init <directory>` makes one to save this file in"
-        )
     refuse_stray_link(page_dir)
     if not initialized(page_dir):
         raise click.ClickException(
@@ -65,7 +60,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             " keeps its files"
             if page_dir.is_dir()
             else f"no page at {page_dir}; name the page's whole directory, which"
-            " `leaf page list` prints, or create one there with `leaf page init`"
+            " `leaf page list` prints, or make one with `leaf page init <directory>`"
         )
     acting_on(page_dir)
     if not renew:
@@ -216,32 +211,7 @@ class LeafGroup(click.Group):
     group_class = type
 
     def resolve_command(self, ctx, args):
-        try:
-            name, command, remaining = super().resolve_command(ctx, args)
-        except click.NoSuchCommand as error:
-            has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
-            # Some guesses leave out the group, such as `leaf media`. Most of the
-            # others are at a command that reads: `thread show`, `task list`,
-            # `server status`.
-            grouped = [
-                f"`{ctx.command_path} {name} {error.command_name}`"
-                for name in has
-                if isinstance(group := self.commands[name], click.Group)
-                and error.command_name in group.commands
-            ]
-            reads = (
-                "`leaf page state PAGE` reads a page's threads, tasks, data and server"
-                " with its URL, `leaf page state PAGE MESSAGE` one thread, and `leaf"
-                " page list` every page's URL"
-            )
-            raise click.NoSuchCommand(
-                error.command_name,
-                f"{error.message} There is {' and '.join(grouped)}."
-                if grouped
-                else f"{error.message} {reads}; `{ctx.command_path}` has"
-                f" {', '.join(has)}.",
-                ctx=ctx,
-            ) from error
+        name, command, remaining = super().resolve_command(ctx, args)
         # Click has resolved this path, including options before its subcommand.
         ctx.ensure_object(dict)["leaf_command"] = (
             f"{ctx.command_path} {name}".removeprefix(f"{ctx.find_root().info_name} ")

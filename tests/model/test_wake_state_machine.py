@@ -640,11 +640,11 @@ def test_page_revival_state_machine_and_multipass_watch(
         watch.release()
 
 
-def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
+def test_watch_gate_startup_grace_and_later_turn():
     """`WatchGate` holds pre-existing input during startup grace, wakes on fresh
     arrival or turn close, suppresses wakes while a later turn runs, wakes at
-    once on an Escape-interrupted later turn, and gives a dropped queued prompt
-    or closed later turn `SUCCESSOR_S` for a successor watch to take over."""
+    once on an Escape-interrupted later turn, and gives a closed later turn
+    `SUCCESSOR_S` for a successor watch to take over."""
     gate = session_model.WatchGate(
         interrupted=False,
         at_prompt=False,
@@ -662,7 +662,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [95.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is False
     )
@@ -672,7 +671,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [100.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is True
     )
@@ -682,7 +680,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [95.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is True
     )
@@ -692,7 +689,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [105.0],
             now_monotonic=105.0,
             live_turn=lambda: {"state": "busy"},
-            prompt_dropped=lambda _t: False,
         )
         is False
     )
@@ -702,27 +698,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [105.0],
             now_monotonic=105.0,
             live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: False,
-        )
-        is True
-    )
-    assert (
-        gate.should_wake(
-            open_t2,
-            [105.0],
-            now_monotonic=200.0,
-            live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: True,
-        )
-        is False
-    )
-    assert (
-        gate.should_wake(
-            open_t2,
-            [105.0],
-            now_monotonic=200.0 + session_model.SUCCESSOR_S + 0.1,
-            live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: True,
         )
         is True
     )
@@ -744,7 +719,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
                 [105.0],
                 now_monotonic=300.0,
                 live_turn=lambda: None,
-                prompt_dropped=lambda _t: False,
             )
             is wakes
         )

@@ -137,7 +137,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { tooltip } from "/runtime/lib/tooltip.js";
+import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import {
   asSearchField,
   draft,
@@ -299,8 +299,8 @@ const FleetModel = Schema.Struct({
   sessionsOpen: Schema.Boolean,
   popoverKey: Schema.NullOr(Schema.String),
   popoverSection: Schema.NullOr(Schema.String),
-  // The running sessions as the open menu found them, so that no line of their changes
-  // arrives to move the menu's actions from under the pointer.
+  // The running sessions as the open menu found them, so that no change reported
+  // since moves the menu's actions from under the pointer.
   popoverRunning: Schema.declare((value)                                   =>
     Array.isArray(value),
   ),
@@ -1085,7 +1085,7 @@ function menuChanges(h                      , session                          )
           .class("lf-fleet-pop-change")
           .attr("role", "listitem")
           .children(
-            h.span.class("lf-fleet-pop-change-name").attr("title", name).children(name),
+            h.span.class("lf-fleet-pop-change-name").onMount(TitleWhereCut({})).children(name),
             h.span
               .class("lf-fleet-pop-change-lines")
               .children(
@@ -1206,8 +1206,8 @@ const runningOf = (entry           , running                         ) =>
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row. Its menu
- *  lists what waits on the user in the page, over Park and End session for its entry,
- *  or Close page beneath a session's row. */
+ *  lists what waits on the user in the page, over what its session has changed, Park and
+ *  End session for its entry, or Close page beneath a session's row. */
 function renderPageRow(
   h                      ,
   page           ,
@@ -1320,7 +1320,8 @@ function renderPageRow(
 /** A session holding several pages: its own row, with the mark and status line of its
  *  lead page (`leadPage`) or the agent's reason, over a one-line row for each page. A
  *  press on its row opens the shown page where that is one of its own, and its first
- *  page otherwise. Its menu holds Park and End session for the whole session. */
+ *  page otherwise. Its menu holds what the session has changed, and Park and End session
+ *  for all of it. */
 function renderSession(
   h                      ,
   entry           ,
@@ -1416,8 +1417,8 @@ function renderSession(
 const sessionName = (session              ) => session.name || "Untitled session";
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
- *  by its name over its harness and where it works, whose menu asks Fleet's agent to
- *  get it a page. */
+ *  by its name over its harness and where it works, whose menu holds what it has
+ *  changed and asks Fleet's agent to get it a page. */
 function renderUnpaged(
   h                      ,
   session              ,

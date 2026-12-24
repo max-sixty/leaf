@@ -455,10 +455,11 @@ def test_a_session_s_menu_lists_what_it_has_changed(browser, serve):
             },
         )
 
+    long = "launch/uncut-film-at-every-size-the-page-can-take"
     launch = [
         change("launch/thread-place", 677, 283, at=f"{home}/leaf.thread-place"),
         change("launch/untouched", at=f"{home}/leaf"),
-        change("launch/uncut-film", 12, 3, landed=True),
+        change(long, 12, 3, landed=True),
         change(None, 5, at=f"{home}/leaf.trial"),
     ]
     report(
@@ -488,10 +489,14 @@ def test_a_session_s_menu_lists_what_it_has_changed(browser, serve):
     expect(lines).to_have_text(
         [
             "launch/thread-place+677 −283677 added, 283 removed",
-            "launch/uncut-filmlanded",
+            f"{long}landed",
             "leaf.trial+5 −05 added, 0 removed",
         ]
     )
+    # A name the menu cuts says itself whole to a resting pointer.
+    cut = lines.nth(1).get_by_text(long)
+    cut.hover()
+    expect(cut).to_have_attribute("title", long)
     expect(lines.first.locator('[aria-hidden="true"]')).to_have_text("+677 −283")
     page.keyboard.press("Escape")
 
@@ -517,9 +522,11 @@ def test_a_session_s_menu_lists_what_it_has_changed(browser, serve):
     expect(solo.get_by_role("list")).to_have_count(0)
     park = solo.get_by_role("button", name="Park")
     park.focus()
+    stood = park.bounding_box()
     report(launch=launch, solo=[change("survey", 3, 1)])
     told(page)
     assert solo.get_by_role("list").count() == 0
+    assert park.bounding_box() == stood
     expect(park).to_be_focused()
     page.keyboard.press("Escape")
     menu(survey, "Survey")

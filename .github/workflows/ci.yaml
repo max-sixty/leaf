@@ -103,7 +103,7 @@ jobs:
         run: pnpm run test:server
 
       - name: Run Playwright E2E tests
-        run: pnpm run test:e2e --project=browser
+        run: pnpm run test:e2e --project=browser ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1 --pass-with-no-tests' || '' }}
 
       - uses: actions/cache@v6
         with:

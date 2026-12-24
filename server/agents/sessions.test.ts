@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { canonicalPath } from "../storage/files";
@@ -46,7 +46,7 @@ describe("agents/sessions", () => {
         id: "s1",
         generation: "g1",
         revision: 1,
-        beganAt: "2026-12-24T00:00:00Z",
+        beganAt: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
         endedAt: null,
         providerNamedTurns: false,
         owner: { kind: "pid", pid: 1 },
@@ -72,14 +72,14 @@ describe("agents/sessions", () => {
       id: "s1",
       generation: "g1",
       revision: 2,
-      beganAt: "2026-12-24T00:00:00Z",
+      beganAt: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
       endedAt: null,
       providerNamedTurns: false,
       owner: { kind: "pid" as const, pid: 1 },
       turn: {
         kind: "open" as const,
         id: "t1",
-        openedAt: "2026-12-24T00:01:00Z",
+        openedAt: DateTime.makeUnsafe("2026-12-24T00:01:00Z"),
       },
     };
     assert.strictEqual(sessionPhase(openedSession), "open");
@@ -87,11 +87,11 @@ describe("agents/sessions", () => {
     assert.isFalse(isTurnClosed(openedSession));
 
     const wakeState = {
-      lastWake: { at: "2026-12-24T00:02:00Z", ending: "e1" },
+      lastWake: { at: DateTime.makeUnsafe("2026-12-24T00:02:00Z"), ending: "e1" },
       wokenByPage: { "/p": { newest: "ev-5", wakes: 2 } },
       pointed: {
         turn: "t1",
-        openedAt: "2026-12-24T00:01:00Z",
+        openedAt: DateTime.makeUnsafe("2026-12-24T00:01:00Z"),
         pages: { "/p": 42 },
       },
     };
@@ -100,7 +100,7 @@ describe("agents/sessions", () => {
         state: "idle",
         since: "2026-12-24T00:03:00Z",
       }),
-      "2026-12-24T00:02:00Z",
+      "2026-12-24T00:02:00.000Z",
     );
     assert.isUndefined(
       unansweredWake(openedSession, wakeState, {
@@ -110,10 +110,14 @@ describe("agents/sessions", () => {
     );
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-5"), 2);
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-6"), 0);
-    assert.deepStrictEqual(pointedPages(wakeState, "t1", "2026-12-24T00:01:00Z"), {
-      "/p": 42,
-    });
-    assert.deepStrictEqual(pointedPages(wakeState, "t1", "2026-12-24T00:09:00Z"), {});
+    assert.deepStrictEqual(
+      pointedPages(wakeState, "t1", DateTime.makeUnsafe("2026-12-24T00:01:00Z")),
+      { "/p": 42 },
+    );
+    assert.deepStrictEqual(
+      pointedPages(wakeState, "t1", DateTime.makeUnsafe("2026-12-24T00:09:00Z")),
+      {},
+    );
 
     const parsed = parseCodexTranscript(
       [
@@ -134,8 +138,14 @@ describe("agents/sessions", () => {
     assert.isDefined(parsed);
     assert.strictEqual(parsed!.sessionId, "cx-1");
     assert.strictEqual(parsed!.turn, "turn-1");
-    assert.strictEqual(parsed!.openedAt, "2026-12-24T00:01:00Z");
-    assert.strictEqual(parsed!.closedAt, "2026-12-24T00:02:00Z");
+    assert.strictEqual(
+      DateTime.formatIso(parsed!.openedAt!),
+      "2026-12-24T00:01:00.000Z",
+    );
+    assert.strictEqual(
+      DateTime.formatIso(parsed!.closedAt!),
+      "2026-12-24T00:02:00.000Z",
+    );
     assert.isTrue(parsed!.started.has("turn-1"));
   });
 
@@ -235,7 +245,10 @@ describe("agents/sessions", () => {
                   branches: [{ repository: "/repo", branch: "feat-1" }],
                   seen: "2026-12-24T00:05:00Z",
                 },
-                lastWake: { at: "2026-12-24T00:05:00Z", ending: "ev-9" },
+                lastWake: {
+                  at: DateTime.makeUnsafe("2026-12-24T00:05:00Z"),
+                  ending: "ev-9",
+                },
               },
               undefined,
             ] as const),
@@ -246,7 +259,7 @@ describe("agents/sessions", () => {
           const home = yield* StateHome;
           yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
             page: pageDir,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s1",
             generation: started!.generation,
             acquisition: "acq-1",
@@ -352,7 +365,10 @@ describe("agents/sessions", () => {
                   token: "secret-tok",
                   pid: process.pid,
                 },
-                lastWake: { at: "2026-12-24T00:05:00Z", ending: "ev-1" },
+                lastWake: {
+                  at: DateTime.makeUnsafe("2026-12-24T00:05:00Z"),
+                  ending: "ev-1",
+                },
                 wokenByPage: { "/p": { newest: "ev-1", wakes: 1 } },
               },
               undefined,
@@ -426,7 +442,7 @@ describe("agents/sessions", () => {
           });
           yield* PAGE_CLAIM.write(home.claimPath(claimedPage), {
             page: claimedPage,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s-claimed-dead",
             generation: claimedSess.generation,
             acquisition: "acq-dead",

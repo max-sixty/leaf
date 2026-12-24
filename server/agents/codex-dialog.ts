@@ -1,17 +1,8 @@
 /**
  * Query Codex's shared local App Server daemon to check whether a task's turn
- * is waiting on user approval or input in the terminal
- * (`src/leaf/agents/codex_dialog.py`).
+ * is waiting on user approval or input in the terminal.
  */
-import {
-  Duration,
-  Effect,
-  Exit,
-  FileSystem,
-  Path,
-  Predicate,
-  Scope,
-} from "effect";
+import { Duration, Effect, Exit, FileSystem, Path, Predicate, Scope } from "effect";
 import type { WebSocketConnection } from "../platform/websocket";
 import { appServerHandshake, appServerRequest, connectAppServer } from "./app-server";
 import { codexHome } from "./harnesses/codex";
@@ -58,7 +49,9 @@ export const makeCodexDialog = Effect.fn("codexDialog.make")(function* (
   yield* Scope.addFinalizer(outerScope, close);
 
   const shown: Effect.Effect<boolean> = Effect.gen(function* () {
-    const homeDir = yield* codexHome.pipe(Effect.provideService(Path.Path, pathService));
+    const homeDir = yield* codexHome.pipe(
+      Effect.provideService(Path.Path, pathService),
+    );
     const socketLink = pathService.join(
       homeDir,
       "app-server-control",
@@ -84,7 +77,9 @@ export const makeCodexDialog = Effect.fn("codexDialog.make")(function* (
             silence: DIALOG_SILENCE,
           }),
         ),
-        Effect.catch(() => Scope.close(freshScope, Exit.void).pipe(Effect.as(undefined))),
+        Effect.catch(() =>
+          Scope.close(freshScope, Exit.void).pipe(Effect.as(undefined)),
+        ),
       );
       if (opened === undefined) return false;
       connScope = freshScope;
@@ -97,9 +92,7 @@ export const makeCodexDialog = Effect.fn("codexDialog.make")(function* (
       nextId++,
       { threadId },
       { silence: DIALOG_SILENCE },
-    ).pipe(
-      Effect.catch(() => close.pipe(Effect.as(undefined))),
-    );
+    ).pipe(Effect.catch(() => close.pipe(Effect.as(undefined))));
     if (reply === undefined) return false;
 
     const thread = Predicate.isObject(reply["thread"])

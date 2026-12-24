@@ -19,6 +19,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { statMetadataStamp } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import {
   expandHome,
@@ -364,6 +365,7 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
 export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   name: string,
   bundledPackagesDir?: string,
+  installedNamesDir?: string,
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | PlatformError.PlatformError,
@@ -373,12 +375,9 @@ export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   const pathService = yield* Path.Path;
   const bundledDir =
     bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
-  const installedLink = pathService.join(
-    yield* stateHomeRoot(),
-    "packages",
-    "names",
-    name,
-  );
+  const installedDir =
+    installedNamesDir ?? pathService.join(yield* stateHomeRoot(), "packages", "names");
+  const installedLink = pathService.join(installedDir, name);
   const linkInfo = yield* lstatIfExists(installedLink);
   if (linkInfo?.type === "SymbolicLink") {
     const resolved = yield* fs
@@ -422,7 +421,7 @@ export const selectablePackages = Effect.fn("layer.selectablePackages")(
     ];
     const result: Array<SelectablePackage> = [];
     for (const name of [...new Set(names)].sort()) {
-      const root = yield* namedPackage(name, bundledDir).pipe(
+      const root = yield* namedPackage(name, bundledDir, installedDir).pipe(
         Effect.catchTag("RefusedError", () => Effect.undefined),
       );
       if (root === undefined) continue;
@@ -449,41 +448,59 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
   const root = yield* pluginRoot();
   const bundledPackagesDir = pathService.join(root, "packages");
   const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
+  const installedNamesDir = pathService.join(
+    yield* stateHomeRoot(),
+    "packages",
+    "names",
+  );
   const resolved: Array<string> = [];
 
-  for (const value of selected) {
-    if (HTML_NAME_RE.test(value)) {
-      const named = yield* namedPackage(value, bundledPackagesDir);
-      if (named === undefined) {
-        return yield* new RefusedError({
-          reason:
-            `unknown package '${value}'; \`leaf package list\` prints the names ` +
-            `this machine can select, or use './${value}' for a project-relative package path`,
-        });
-      }
-      if (named !== defaultPackageDir) {
-        resolved.push(named);
-      }
-      continue;
-    }
-    if (pathService.isAbsolute(value)) {
-      return yield* new RefusedError({
-        reason:
-          `package '${value}' is absolute; use a bundled name, ` +
-          "explicit project-relative path, or ~ path so the page " +
-          "does not publish a machine path",
-      });
-    }
-    const expanded = expandHome(value, pathService);
-    const target = pathService.isAbsolute(expanded)
-      ? expanded
-      : pathService.resolve(baseDir, expanded);
-    if ((yield* lstatIfExists(target)) === undefined) {
-      return yield* new RefusedError({
-        reason: `package '${value}' is not a directory`,
-      });
-    }
-    resolved.push(target);
+  const outcomes = yield* Effect.forEach(
+    selected,
+    (value) =>
+      Effect.result(
+        Effect.gen(function* () {
+          if (HTML_NAME_RE.test(value)) {
+            const named = yield* namedPackage(
+              value,
+              bundledPackagesDir,
+              installedNamesDir,
+            );
+            if (named === undefined) {
+              return yield* new RefusedError({
+                reason:
+                  `unknown package '${value}'; \`leaf package list\` prints the names ` +
+                  `this machine can select, or use './${value}' for a project-relative package path`,
+              });
+            }
+            return named === defaultPackageDir ? null : named;
+          }
+          if (pathService.isAbsolute(value)) {
+            return yield* new RefusedError({
+              reason:
+                `package '${value}' is absolute; use a bundled name, ` +
+                "explicit project-relative path, or ~ path so the page " +
+                "does not publish a machine path",
+            });
+          }
+          const expanded = expandHome(value, pathService);
+          const target = pathService.isAbsolute(expanded)
+            ? expanded
+            : pathService.resolve(baseDir, expanded);
+          if ((yield* lstatIfExists(target)) === undefined) {
+            return yield* new RefusedError({
+              reason: `package '${value}' is not a directory`,
+            });
+          }
+          return target;
+        }),
+      ),
+    { concurrency: "unbounded" },
+  );
+
+  for (const outcome of outcomes) {
+    if (Result.isFailure(outcome)) return yield* outcome.failure;
+    if (outcome.success !== null) resolved.push(outcome.success);
   }
   return resolved;
 });
@@ -525,6 +542,50 @@ export const layerWidgets = (
 
 const wrapLayerUnavailable = (reason: string): RefusedError =>
   findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
+
+const VOCAB_STAMP_DIRS = ["widgets", "instructions"] as const;
+
+/**
+ * Metadata-only fingerprint of the kernel, default, and selected packages'
+ * vocabulary files (`registry.json`, `widgets/`, `instructions/`).
+ */
+export const packageStamp = Effect.fn("layer.packageStamp")(function* (
+  selected: ReadonlyArray<string>,
+  pageDir: string,
+): Effect.fn.Return<
+  string,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const root = yield* pluginRoot();
+  const assetsDir = pathService.join(root, "browser");
+  const defaultPackageDir = pathService.join(root, "packages", "default");
+  const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
+  if (Result.isFailure(extraResult)) {
+    if (extraResult.failure._tag === "RefusedError") {
+      return `err:${selected.join(",")}:${extraResult.failure.reason}`;
+    }
+    return yield* extraResult.failure;
+  }
+
+  const files: Array<readonly [string, string]> = [];
+  const dirs: Array<{ readonly prefix: string; readonly path: string }> = [];
+
+  for (const pkgRoot of [assetsDir, defaultPackageDir, ...extraResult.success]) {
+    files.push([
+      `${pkgRoot}/registry.json`,
+      pathService.join(pkgRoot, "registry.json"),
+    ]);
+    for (const sub of VOCAB_STAMP_DIRS) {
+      dirs.push({
+        prefix: `${pkgRoot}/${sub}`,
+        path: pathService.join(pkgRoot, sub),
+      });
+    }
+  }
+  return `sel:${selected.join(",")}|${statMetadataStamp({ files, dirs })}`;
+});
 
 /** Words a refusal while reading a page's layer as that layer being unavailable. */
 export const orLayerUnavailable = <A, E, R>(

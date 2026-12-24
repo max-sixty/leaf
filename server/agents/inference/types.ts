@@ -1,7 +1,6 @@
 /**
  * Shared types, errors, and prompt/validation helpers for structured widget &
- * title inference across all 4 harnesses (`src/leaf/agents/inference/base.py`,
- * `src/leaf/agents/llm.py`).
+ * title inference across all 4 harnesses.
  */
 import { Duration, Predicate, Schema } from "effect";
 import { dereferenceSchema, type JsonSchemaObject } from "../../source/schema";
@@ -129,7 +128,9 @@ export const parseAndValidateAnswer = (
   text: string,
   schema: JsonSchemaObject,
   host: string,
-): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly reason: string } => {
+):
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly reason: string } => {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -141,7 +142,10 @@ export const parseAndValidateAnswer = (
     const deref = dereferenceSchema(schema);
     const err = deref.validateSubschema(deref.root, value);
     if (err !== null) {
-      return { ok: false, reason: `${host}'s answer failed schema validation: ${err.message}` };
+      return {
+        ok: false,
+        reason: `${host}'s answer failed schema validation: ${err.message}`,
+      };
     }
     return { ok: true, value };
   } catch (error) {

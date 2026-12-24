@@ -10,8 +10,10 @@ staged migration from `src/leaf/`.
   presentation.
 - `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
   checks, machine `StateHome`, and `@<since>` record readers.
-- `records/`: pure event-log and observation-log parsing and `FileSystem.File`-backed
-  incremental tail reading.
+- `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
+  incremental tail reading, pure domain folds (standing, threads, state projection,
+  questions, tasks, goals, workflows, canonical activity, recorded facts), pure event
+  admission, static source checks, revision activation, and locked `PageTransaction`.
 - `source/`: Draft 2020-12 JSON Schema validation (`@cfworker/json-schema`), pure layer
   registry composition and validation, package snapshot reading, page vocabulary
   resolution, pure-JS HTML/CSS/JS/passage source readers (`parse5`, `@csstools/*`,

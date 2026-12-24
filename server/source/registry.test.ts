@@ -3,13 +3,13 @@ import { Equal, Result } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
+import { findingToJson } from "../platform/refusals";
 import {
   composeRegistry,
   DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  formatFindingRefusal,
   formatFindingsRefusal,
   isElementName,
   KERNEL_PROTOCOL,
@@ -499,10 +499,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         }),
       );
       assert.strictEqual(pageLayer.code, "page-layer");
-      assert.include(
-        formatFindingRefusal(pageLayer),
-        "$layer belongs to the selected layer",
-      );
+      assert.include(pageLayer.text, "$layer belongs to the selected layer");
     });
 
     it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
@@ -781,10 +778,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         );
         assert.strictEqual(f.values?.selector, selector);
         assert.strictEqual(f.values?.restates, restates);
-        assert.strictEqual(
-          formatFindingRefusal(f).includes("one of Leaf's idioms"),
-          restates,
-        );
+        assert.strictEqual(f.text.includes("one of Leaf's idioms"), restates);
       }
 
       const missingFacts = makeBaseLayer();
@@ -905,7 +899,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const badBound = makeBaseLayer();
       (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
-      assert.include(formatFindingRefusal(boundFinding), "at `bound`");
+      assert.include(boundFinding.text, "at `bound`");
 
       const missingOwners = makeBaseLayer();
       delete (missingOwners["lf-old"] as RegistryObject)["owners"];
@@ -1011,13 +1005,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ],
       );
 
-      // Structured finding omits empty `at` / `values`
+      // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
       const bareFinding = registryFinding("awaits-value", {}, "lf-x");
-      assert.deepStrictEqual(bareFinding, {
+      assert.deepStrictEqual(findingToJson(bareFinding), {
         code: "awaits-value",
         severity: "error",
         at: "<lf-x>",
       });
+      assert.include(bareFinding.text, "`awaits` value");
     });
 
     it("refuses non-empty or non-object refers entries, reports pattern errors on misspelled record keys, and routes bad detail keywords to verb-detail-schema", () => {

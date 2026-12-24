@@ -1,9 +1,5 @@
-/**
- * `leaf hook`, `leaf session-end`, and `leaf codex run` CLI commands
- * (`src/leaf/commands/cli.py`, `src/leaf/commands/hooks.py`,
- * `src/leaf/commands/codex_run.py`, `hooks/scripts/background-watch.py`).
- */
-import { Effect, Option, Predicate } from "effect";
+/** `leaf hook`, `leaf session-end`, and `leaf codex run` CLI commands. */
+import { DateTime, Effect, Option, Predicate } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
 import { isEnvironmentHarnessName, parseHarnessArg } from "../agents/harnesses/index";
@@ -16,9 +12,7 @@ import { withAnswering } from "../platform/detached";
 import { readStdin } from "../platform/fs-ops";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 
-const parseHookPayload = (
-  raw: string,
-): Effect.Effect<HookPayload, RefusedError> => {
+const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError> => {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
@@ -106,13 +100,12 @@ export const hookCommand = Command.make(
         pages,
         fork,
       });
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
-  Command.withDescription("Answer a native harness hook from its JSON payload on stdin."),
+  Command.withDescription(
+    "Answer a native harness hook from its JSON payload on stdin.",
+  ),
 );
 
 /**
@@ -138,16 +131,17 @@ export const sessionEndCommand = Command.make(
       const sessions = yield* Sessions;
       yield* sessions
         .endHarnessInstance(sid, {
-          endedAtSeconds: Option.isSome(endedAt) ? endedAt.value + 1 : undefined,
+          endedAt: Option.isSome(endedAt)
+            ? DateTime.makeUnsafe((endedAt.value + 1) * 1000)
+            : undefined,
         })
         .pipe(Effect.ignore);
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
-  Command.withDescription("End the harness instance named by the JSON payload on stdin."),
+  Command.withDescription(
+    "End the harness instance named by the JSON payload on stdin.",
+  ),
 );
 
 const codexRunCommand = Command.make(
@@ -187,10 +181,7 @@ const codexRunCommand = Command.make(
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
   Command.withDescription("Run the detached Codex delivery adapter."),

@@ -1,48 +1,48 @@
 /**
  * Turn-end check: forks the session at turn end to compare held pages against
  * the conversation, drafts asks via a completion writer, applies safe fixes or
- * spawns repair forks, and queues findings for the agent
- * (`src/leaf/agents/turn_end_check.py`).
+ * spawns repair forks, and queues findings for the agent.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  Predicate,
-  Schema,
-} from "effect";
+import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
+import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
+import { withActivatedPage } from "../records/activation";
+import { workLists } from "../records/activity";
+import type { QuestionRecord } from "../records/questions";
+import { withPageTransaction } from "../records/transaction";
+import { collapse, pagePassages } from "../source/passages";
+import { loadRevision } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import {
-  completeInstruction,
   type ForkInstruction,
+  WORDS_SCHEMA,
+  completeInstruction,
   guidance,
   lightFork,
   readAnswer,
   referenceParagraph,
   runFacts,
   spawnFork,
-  WORDS_SCHEMA,
 } from "./instructions";
 import {
+  type PageWorkReading,
+  appendObservation,
+  editedTexts,
+  pagePassagesText,
+  runningWorkItems,
+} from "./page-ops";
+import {
+  REPAIRED_SCHEMA,
+  type RepairFindingItem,
+  type WordChange,
   activatedLine,
   diffChanges,
   fixPage,
-  REPAIRED_SCHEMA,
-  type RepairFindingItem,
   repairPrompt,
-  type WordChange,
 } from "./page-repair";
-import {
-  collapseWhitespace,
-  EventWriterPort,
-  PageStatePort,
-  ServerControlPort,
-  type WorkSnapshot,
-} from "./ports";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -233,35 +233,30 @@ export const pageText = (text: string): string => {
   );
 };
 
-/** Extract turn-end-check page facts from a live `WorkSnapshot` (`turn_end_check.page_facts`). */
+/** Extract turn-end-check page facts from a live `PageWorkReading`. */
 export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
-  work: WorkSnapshot,
+  reading: PageWorkReading,
 ): Effect.fn.Return<PageFacts> {
+  const work = reading.work;
+  const durable = work.durable;
   const threadNamed = (tid: string | null): string => {
-    const title = tid !== null ? work.threads.get(tid)?.title : null;
+    const title = tid !== null ? durable.threads.get(tid)?.title : null;
     return title ? `"${title}"` : "an untitled thread";
   };
 
-  const editedText = new Map<string, string>();
-  for (const ev of work.events) {
-    if (ev.kind === "edit" && typeof ev["message"] === "string" && typeof ev["text"] === "string") {
-      editedText.set(ev["message"], ev["text"]);
-    } else if (typeof ev["text"] === "string") {
-      editedText.set(ev.id, ev["text"]);
-    }
-  }
+  const edited = editedTexts(reading.events);
 
-  const questionWords = (q: WorkSnapshot["questions"][number]): string => {
-    const msgText = q.message !== null ? editedText.get(q.message) : undefined;
+  const questionWords = (q: QuestionRecord): string => {
+    const msgText = q.message !== null ? edited.get(q.message) : undefined;
     const promptText = q.prompt.text ?? undefined;
     const raw =
       q.source.kind === "message"
         ? (msgText ?? promptText ?? "")
         : (promptText ?? msgText ?? "");
-    return collapseWhitespace(raw).slice(0, 300);
+    return collapse(raw).slice(0, 300);
   };
 
-  const describeQuestion = (q: WorkSnapshot["questions"][number]): string => {
+  const describeQuestion = (q: QuestionRecord): string => {
     if (q.source.kind === "message") {
       return `a reply to the agent's message in ${threadNamed(q.thread)}: ${questionWords(q)}`;
     }
@@ -271,9 +266,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return `decision: ${questionWords(q)}`;
   };
 
-  const byId = new Map(work.questions.map((q) => [q.id, q]));
+  const allRecords = [...durable.questions.all, ...work.tasks];
+  const lists = workLists(work.workflows, allRecords, durable.threads, durable.within);
+  const byId = new Map(durable.questions.all.map((q) => [q.id, q]));
   const questions: Array<string> = [];
-  for (const row of work.workListQuestions) {
+  for (const row of lists.questions) {
     for (const id of [row.id, ...row.also]) {
       const q = byId.get(id);
       questions.push(
@@ -284,33 +281,37 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     }
   }
 
-  const gated = work.questions
+  const gated = durable.questions.all
     .filter((q) => q.state !== "ended" && q.next_actor === "agent")
     .map(describeQuestion);
 
   const askedMap = new Map<string, string>();
-  for (const q of work.questions) {
+  for (const q of durable.questions.all) {
     if (q.message === null) continue;
     let how: string | undefined;
     if (q.state === "ended") {
       how = "answered";
     } else if (q.next_actor === null) {
-      const closer = q.thread !== null ? work.threads.get(q.thread)?.resolved : null;
+      const closer = q.thread !== null ? durable.threads.get(q.thread)?.resolved : null;
       how = closer ? `closed by the ${closer}` : "closed";
     }
     if (how === undefined) continue;
     const name = q.source.kind === "message" ? q.id : `message:${q.message}`;
     if (!askedMap.has(name)) {
-      askedMap.set(name, `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q)}`);
+      askedMap.set(
+        name,
+        `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q)}`,
+      );
     }
   }
 
-  const started = work.markedRunning.map((item) => {
-    const task = work.openOwnTasks.find((t) => t.id === item.item);
-    const ans = work.answersByInput.get(item.item);
+  const answerByInput = new Map(work.answers.map((a) => [a.input, a]));
+  const started = runningWorkItems(work).map((item) => {
+    const task = durable.log.openOwnTasks.find((t) => t.id === item.item);
+    const ans = answerByInput.get(item.item);
     const about =
       task !== undefined
-        ? `the agent's task "${task.prompt.text}"`
+        ? `the agent's task "${task.prompt.text ?? task.id}"`
         : ans !== undefined
           ? ans.subject.kind === "thread"
             ? `the user's message in ${threadNamed(ans.subject.id ?? null).replace('"', 'thread "')}`
@@ -319,10 +320,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return { item: item.item, about, line: item.text };
   });
 
-  const rawText = yield* work.pagePassagesText(work.revision);
+  const rawText = pagePassagesText(reading);
+  const title = reading.active?.reading.document.title ?? "";
   return {
-    title: work.title,
-    path: work.pageDir,
+    title,
+    path: reading.pageDir,
     questions,
     gated,
     asked: [...askedMap.values()],
@@ -384,13 +386,20 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const root = yield* pluginRoot().pipe(Effect.orElseSucceed(() => ""));
-  const referencePath = pathService.join(root, "src", "leaf", "agents", "turn-end-check.md");
-  const reference = yield* fs
-    .readFileString(referencePath)
-    .pipe(Effect.map((s) => s.trim()), Effect.orElseSucceed(() => ""));
-  const rules = (
-    yield* guidance(GUIDANCE).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  ).join("\n\n");
+  const referencePath = pathService.join(
+    root,
+    "src",
+    "leaf",
+    "agents",
+    "turn-end-check.md",
+  );
+  const reference = yield* fs.readFileString(referencePath).pipe(
+    Effect.map((s) => s.trim()),
+    Effect.orElseSucceed(() => ""),
+  );
+  const rules = (yield* guidance(GUIDANCE).pipe(
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
+  )).join("\n\n");
   const blocks = pages.map(formatPageBlock).join("\n\n");
   return `${OPENING}\n${reference}\n\n## Leaf's guidance for asking\n\n${rules}\n\n## Page state\n\n${blocks}\n\n${answerForm()}\n</leaf-fork-check>`;
 });
@@ -407,7 +416,13 @@ const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   if (lifecycle.turn.kind === "unstarted") {
     return { turn: null, opened: null };
   }
-  return { turn: lifecycle.turn.id, opened: lifecycle.turn.openedAt };
+  return {
+    turn: lifecycle.turn.id,
+    opened:
+      lifecycle.turn.openedAt !== null
+        ? DateTime.formatIso(lifecycle.turn.openedAt)
+        : null,
+  };
 });
 
 const sameBasis = (a: TurnBasis | null, b: TurnBasis | null): boolean =>
@@ -618,16 +633,14 @@ const noteCheck = (
   outcome: Readonly<Record<string, unknown>>,
   kind = "turn_end_check",
 ) =>
-  Effect.flatMap(EventWriterPort, (ew) =>
-    ew.appendObservation(pageDir, {
-      type: kind,
-      session: sessionId,
-      turn: asked?.turn ?? null,
-      ...outcome,
-    }),
-  );
+  appendObservation(pageDir, {
+    type: kind,
+    session: sessionId,
+    turn: asked?.turn ?? null,
+    ...outcome,
+  });
 
-/** Apply a validated turn-end-check `CheckAnswer` across all held pages (`turn_end_check.apply_answer`). */
+/** Apply a validated turn-end-check `CheckAnswer` across all held pages. */
 const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   sessionId: string,
   answer: CheckAnswer,
@@ -642,25 +655,13 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     readonly dropped?: string | undefined;
   },
   never,
-  | FileSystem.FileSystem
-  | Path.Path
-  | Sessions
-  | Claims
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
-  | Presence
-  | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
 > {
   const claims = yield* Claims;
-  const eventWriter = yield* EventWriterPort;
-  const serverControl = yield* ServerControlPort;
   const presence = yield* Presence;
   const threadService = yield* Thread;
 
-  const held = yield* claims
-    .list(sessionId)
-    .pipe(Effect.orElseSucceed(() => []));
+  const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
   const wrote: Array<Readonly<Record<string, unknown>>> = [];
   const changed: Array<Readonly<Record<string, unknown>>> = [];
   const told: Array<string> = [];
@@ -680,115 +681,119 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       continue;
     }
 
-    if (mineFindings.some((f) => f.edit)) {
-      yield* serverControl.checkAhead(pageDir).pipe(Effect.ignore);
-    }
-
     const hereWrote: Array<string> = [];
     const hereChanged: Array<WordChange> = [];
     const lines: Array<string> = [];
     let hereDropped: string | undefined;
     let hereRepair: string | undefined;
 
-    yield* eventWriter
-      .withTransaction(pageDir, (txn) =>
-        Effect.gen(function* () {
-          const holder = yield* claims.holder(txn.pageDir);
-          if (holder === null || holder.claim.id !== sessionId) return;
-          const identity = { agent: holder.claim.agent, session: holder.claim.id };
-          const current = sameBasis(yield* turnBasis(sessionId), asked);
-          const unfixed: Array<CheckFindingItem> = [];
+    const current = sameBasis(yield* turnBasis(sessionId), asked);
+    const unfixed: Array<CheckFindingItem> = [];
 
-          if (mineAsks.length > 0 && !current) {
-            dropped = "another turn opened since the fork was made";
-            hereDropped = dropped;
-          } else {
-            for (const item of mineAsks) {
-              const title = collapseWhitespace(item.title);
-              if (item.unwritten !== undefined) {
-                lines.push(unaskedLine(pageDir, title, item.text, item.unwritten, true));
-                continue;
-              }
-              const passage = item.passage.trim();
-              const again = item.again.trim();
-              const posted = yield* Effect.gen(function* () {
-                const repeated = again
-                  ? yield* threadService.askAgain(txn, again, item.text, identity)
-                  : null;
-                if (repeated !== null) return repeated;
-                const [opened] = yield* threadService.openThread(txn, item.text, {
-                  quote: passage || undefined,
-                  title,
-                  question: true,
-                  identity,
-                });
-                return opened;
-              }).pipe(
-                Effect.map((record) => ({ ok: true as const, record })),
-                Effect.catchTags({
-                  OwedAnswerError: (err) =>
-                    Effect.succeed({ ok: false as const, owed: true as const, reason: err.reason }),
-                  RefusedError: (err) =>
-                    Effect.succeed({ ok: false as const, owed: false as const, reason: err.reason }),
-                }),
-                Effect.catch((err) =>
-                  Effect.succeed({ ok: false as const, owed: false as const, reason: String(err) }),
-                ),
-              );
+    for (const item of mineFindings) {
+      const stale = current && item.kind === "stale";
+      const fixed =
+        stale && item.edit
+          ? yield* fixPage(pageDir, item.edit).pipe(Effect.orElseSucceed(() => null))
+          : null;
+      if (fixed !== null) {
+        changed.push({ page: pageDir, ...fixed });
+        hereChanged.push(fixed);
+        lines.push(yield* foundLine(pageDir, item, sessionId, current, [fixed]));
+      } else if (stale) {
+        unfixed.push(item);
+      } else {
+        lines.push(yield* foundLine(pageDir, item, sessionId, current));
+      }
+    }
 
-              if (!posted.ok) {
-                lines.push(
-                  posted.owed
-                    ? owedLine(pageDir, title, again, posted.reason)
-                    : unaskedLine(pageDir, title, item.text, posted.reason, false),
-                );
-              } else {
-                wrote.push(posted.record);
-                hereWrote.push(posted.record.id);
-                lines.push(
-                  toldAskLine(pageDir, title, item.text, passage, posted.record, again),
-                );
-              }
+    yield* withPageTransaction(pageDir, {}, (txn) =>
+      Effect.gen(function* () {
+        const holder = yield* claims.holder(txn.pageDir);
+        if (holder === null || holder.claim.id !== sessionId) return;
+        const identity = { agent: holder.claim.agent, session: holder.claim.id };
+        const stillCurrent = sameBasis(yield* turnBasis(sessionId), asked);
+
+        if (mineAsks.length > 0 && !stillCurrent) {
+          dropped = "another turn opened since the fork was made";
+          hereDropped = dropped;
+        } else {
+          for (const item of mineAsks) {
+            const title = collapse(item.title);
+            if (item.unwritten !== undefined) {
+              lines.push(unaskedLine(pageDir, title, item.text, item.unwritten, true));
+              continue;
             }
-          }
-
-          for (const item of mineFindings) {
-            const stale = current && item.kind === "stale";
-            const fixed =
-              stale && item.edit
-                ? yield* fixPage(pageDir, txn, item.edit).pipe(
-                    Effect.orElseSucceed(() => null),
-                  )
+            const passage = item.passage.trim();
+            const again = item.again.trim();
+            const posted = yield* Effect.gen(function* () {
+              const repeated = again
+                ? yield* threadService.askAgain(txn, again, item.text, identity)
                 : null;
-            if (fixed !== null) {
-              changed.push({ page: pageDir, ...fixed });
-              hereChanged.push(fixed);
+              if (repeated !== null) return repeated;
+              const [opened] = yield* threadService.openThread(txn, item.text, {
+                quote: passage || undefined,
+                title,
+                question: true,
+                identity,
+              });
+              return opened;
+            }).pipe(
+              Effect.map((record) => ({ ok: true as const, record })),
+              Effect.catchTags({
+                OwedAnswerError: (err) =>
+                  Effect.succeed({
+                    ok: false as const,
+                    owed: true as const,
+                    reason: err.reason,
+                  }),
+                RefusedError: (err) =>
+                  Effect.succeed({
+                    ok: false as const,
+                    owed: false as const,
+                    reason: err.reason,
+                  }),
+              }),
+              Effect.catch((err) =>
+                Effect.succeed({
+                  ok: false as const,
+                  owed: false as const,
+                  reason: String(err),
+                }),
+              ),
+            );
+
+            if (!posted.ok) {
               lines.push(
-                yield* foundLine(pageDir, item, sessionId, current, [fixed]),
+                posted.owed
+                  ? owedLine(pageDir, title, again, posted.reason)
+                  : unaskedLine(pageDir, title, item.text, posted.reason, false),
               );
-            } else if (stale) {
-              unfixed.push(item);
             } else {
-              lines.push(yield* foundLine(pageDir, item, sessionId, current));
+              wrote.push(posted.record);
+              hereWrote.push(posted.record.id);
+              lines.push(
+                toldAskLine(pageDir, title, item.text, passage, posted.record, again),
+              );
             }
           }
+        }
 
-          if (unfixed.length > 0) {
-            const work = yield* presence
-              .readWork(txn.pageDir, txn.events)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            const instruction = repairInstruction(
-              pageDir,
-              unfixed,
-              asked,
-              work?.revision ?? null,
-            );
-            repairs.push(instruction);
-            hereRepair = instruction.id;
-          }
-        }),
-      )
-      .pipe(Effect.ignore);
+        if (unfixed.length > 0) {
+          const reading = yield* presence
+            .readWork(txn.pageDir, txn.events)
+            .pipe(Effect.orElseSucceed(() => undefined));
+          const instruction = repairInstruction(
+            pageDir,
+            unfixed,
+            asked,
+            reading?.active?.revision ?? null,
+          );
+          repairs.push(instruction);
+          hereRepair = instruction.id;
+        }
+      }),
+    ).pipe(Effect.ignore);
 
     if (lines.length > 0) {
       yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
@@ -830,22 +835,12 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     readonly dropped?: string | undefined;
   },
   RefusedError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | Sessions
-  | Claims
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
-  | Presence
-  | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
 > {
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-      const held = yield* claims
-        .list(sessionId)
-        .pipe(Effect.orElseSucceed(() => []));
+      const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
       for (const r of held) {
         yield* noteCheck(r.claim.page, sessionId, asked, outcome);
       }
@@ -857,7 +852,9 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   }
 
   const parsed = yield* readAnswer(text, ANSWER_SCHEMA).pipe(
-    Effect.tapError((error) => noteAll({ ...run, refused: error.reason, answer: text })),
+    Effect.tapError((error) =>
+      noteAll({ ...run, refused: error.reason, answer: text }),
+    ),
   );
 
   const answer: CheckAnswer = yield* decodeCheckAnswer(parsed).pipe(
@@ -867,7 +864,9 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
           reason: `turn-end-check answer failed decoding: ${error.message}`,
         }),
     ),
-    Effect.tapError((error) => noteAll({ ...run, refused: error.reason, answer: text })),
+    Effect.tapError((error) =>
+      noteAll({ ...run, refused: error.reason, answer: text }),
+    ),
   );
   if (answer.asks.length > 0 && sameBasis(yield* turnBasis(sessionId), asked)) {
     const instruction = yield* writerInstruction(answer, asked, run);
@@ -898,15 +897,7 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  | FileSystem.FileSystem
-  | Path.Path
-  | Sessions
-  | Claims
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
-  | Presence
-  | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
 > {
   const rawBasis = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
@@ -965,7 +956,11 @@ export const parseWrittenThreads = (
     readonly headerStart: number;
   }> = [];
   THREAD_HEADER_RE.lastIndex = 0;
-  for (let m = THREAD_HEADER_RE.exec(text); m !== null; m = THREAD_HEADER_RE.exec(text)) {
+  for (
+    let m = THREAD_HEADER_RE.exec(text);
+    m !== null;
+    m = THREAD_HEADER_RE.exec(text)
+  ) {
     matches.push({
       num: Number(m[1]),
       title: m[2]!.trim(),
@@ -997,15 +992,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  | FileSystem.FileSystem
-  | Path.Path
-  | Sessions
-  | Claims
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
-  | Presence
-  | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
 > {
   const claims = yield* Claims;
   const held = Predicate.isObject(payload["basis"])
@@ -1037,7 +1024,9 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   const rawText = typeof payload["text"] === "string" ? payload["text"] : null;
   const threads =
-    rawText !== null ? parseWrittenThreads(rawText) : new Map<number, { readonly title: string; readonly text: string }>();
+    rawText !== null
+      ? parseWrittenThreads(rawText)
+      : new Map<number, { readonly title: string; readonly text: string }>();
   const unwrittenReason =
     rawText === null
       ? `the writer gave no reply: ${String(payload["failed"] ?? "")}`
@@ -1055,28 +1044,22 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
       : { ...ask, unwritten: unwrittenReason };
   });
 
-  const applied = yield* applyAnswer(
-    sessionId,
-    { ...answer, asks },
-    asked,
-    { ...run, writer: writerRun },
-  );
+  const applied = yield* applyAnswer(sessionId, { ...answer, asks }, asked, {
+    ...run,
+    writer: writerRun,
+  });
   return { ...applied, log: loggedSummary(applied) };
 });
 
-/** Handle a completed repair fork report (`turn_end_check.repaired`). */
+/** Handle a completed repair fork report. */
 export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | Sessions | EventWriterPort | PageStatePort | Presence
+  FileSystem.FileSystem | Path.Path | FileLock | Sessions
 > {
-  const eventWriter = yield* EventWriterPort;
-  const pageState = yield* PageStatePort;
-  const presence = yield* Presence;
-
   const held = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
     : {};
@@ -1085,8 +1068,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   const items = Array.isArray(held["findings"])
     ? (held["findings"] as ReadonlyArray<CheckFindingItem>)
     : [];
-  const startRevision =
-    typeof held["revision"] === "number" ? held["revision"] : null;
+  const startRevision = typeof held["revision"] === "number" ? held["revision"] : null;
   const run: Readonly<Record<string, unknown>> = {
     run: payload["done"],
     ...runFacts(payload),
@@ -1129,36 +1111,44 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   let changes: ReadonlyArray<WordChange> = [];
   let lines: Array<string> = [];
 
-  yield* eventWriter
-    .withTransaction(pageDir, (txn) =>
-      Effect.gen(function* () {
-        const current = sameBasis(yield* turnBasis(sessionId), asked);
-        const activation = yield* pageState.activateSource(pageDir, txn);
-        if (activation.error !== null) {
-          why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
-        } else {
-          const work = yield* presence
-            .readWork(txn.pageDir, txn.events)
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (work !== undefined) {
-            const beforeText = yield* work.pagePassagesText(startRevision);
-            const afterText = yield* work.pagePassagesText(activation.revision);
-            changes = diffChanges(beforeText, afterText);
-          }
+  yield* withActivatedPage(pageDir, ({ activation, activeReading }) =>
+    Effect.gen(function* () {
+      const current = sameBasis(yield* turnBasis(sessionId), asked);
+      if (activation.error !== null) {
+        why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
+      } else {
+        const beforeLoaded =
+          startRevision !== null
+            ? yield* loadRevision(pageDir, startRevision).pipe(
+                Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+              )
+            : null;
+        const beforeText =
+          beforeLoaded !== null
+            ? pagePassages(beforeLoaded.reading.document, beforeLoaded.reading.registry)
+                .text
+            : "";
+        const afterText =
+          activeReading !== null
+            ? pagePassages(
+                activeReading.reading.document,
+                activeReading.reading.registry,
+              ).text
+            : "";
+        changes = diffChanges(beforeText, afterText);
+      }
+      if (changes.length > 0) {
+        lines = [activatedLine(pageDir, changes, items) + left];
+      } else {
+        lines = [];
+        for (const item of items) {
+          lines.push(
+            yield* foundLine(pageDir, item, sessionId, current, undefined, why),
+          );
         }
-        if (changes.length > 0) {
-          lines = [activatedLine(pageDir, changes, items) + left];
-        } else {
-          lines = [];
-          for (const item of items) {
-            lines.push(
-              yield* foundLine(pageDir, item, sessionId, current, undefined, why),
-            );
-          }
-        }
-      }),
-    )
-    .pipe(Effect.ignore);
+      }
+    }),
+  ).pipe(Effect.ignore);
 
   if (lines.length > 0) {
     yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);

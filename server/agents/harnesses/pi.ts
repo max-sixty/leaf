@@ -1,6 +1,4 @@
-/**
- * Pi (<https://pi.dev>) harness (`src/leaf/base/harnesses/pi.py`).
- */
+/** Pi (<https://pi.dev>) harness. */
 import { Effect } from "effect";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";

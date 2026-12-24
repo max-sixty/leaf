@@ -1,7 +1,6 @@
 /**
- * Codex harness (`src/leaf/base/harnesses/codex.py`):
- * ancestor process discovery, desktop chat transcript ownership, 1s-TTL
- * session index thread naming, and dialog live-turn reading.
+ * Codex harness: ancestor process discovery, desktop chat transcript
+ * ownership, 1s-TTL session index thread naming, and dialog live-turn reading.
  */
 import { DateTime, Effect, type FileSystem, Option, Path, Schema } from "effect";
 import type { FileLock } from "../../platform/file-lock";
@@ -9,12 +8,7 @@ import { homeDir, linesHolding } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { StateHomeService } from "../../storage/state-home";
-import {
-  type LiveTurn,
-  parseAwareInstant,
-  type SessionLifecycle,
-  type SessionOwner,
-} from "../schemas";
+import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
 import {
   defaultHookContext,
@@ -220,15 +214,11 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         ) {
           return null;
         }
-        const dialogInst = parseAwareInstant(dialogSince);
-        const openedInst = parseAwareInstant(record.turn.openedAt);
-        const since =
-          Option.isSome(dialogInst) &&
-          Option.isSome(openedInst) &&
-          DateTime.toEpochMillis(openedInst.value) >
-            DateTime.toEpochMillis(dialogInst.value)
+        const since = DateTime.formatIso(
+          DateTime.isGreaterThan(record.turn.openedAt, dialogSince)
             ? record.turn.openedAt
-            : dialogSince;
+            : dialogSince,
+        );
         return { state: "terminal", since };
       });
 

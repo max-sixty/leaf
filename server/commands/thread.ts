@@ -1,23 +1,18 @@
-/**
- * `leaf thread {create, reply, edit, summarize, resolve, reopen}` CLI commands
- * (`src/leaf/commands/cli.py`, `src/leaf/agents/thread.py`).
- */
+/** `leaf thread {create, reply, edit, summarize, resolve, reopen}` CLI commands. */
 import { Effect, FileSystem, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import {
-  ANSWER_REF_RE,
-  collapseWhitespace,
-  type PageUnreadableError,
-  taskFields,
-} from "../agents/ports";
+import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { readPipedStdin, readStdin } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
+import type { EventRefusedError } from "../records/findings";
+import type { DuplicateEventIdError } from "../records/transaction";
+import { collapse } from "../source/passages";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -44,11 +39,14 @@ const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
       );
     }
     const fs = yield* FileSystem.FileSystem;
-    return yield* fs.readFileString(file.value).pipe(
-      Effect.mapError(
-        (err) => new RefusedError({ reason: `cannot read ${file.value}: ${err.message}` }),
-      ),
-    );
+    return yield* fs
+      .readFileString(file.value)
+      .pipe(
+        Effect.mapError(
+          (err) =>
+            new RefusedError({ reason: `cannot read ${file.value}: ${err.message}` }),
+        ),
+      );
   }
   if (Option.isSome(text)) {
     return text.value;
@@ -63,9 +61,10 @@ const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
 
 type ThreadResultError =
   | RefusedError
+  | EventRefusedError
+  | DuplicateEventIdError
   | DeliveryRefusedError
   | OwedAnswerError
-  | PageUnreadableError
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
@@ -86,10 +85,11 @@ const mapThreadErrors = <A, R>(
     Effect.catchTags({
       DeliveryRefusedError: (err) =>
         Effect.fail(new RefusedError({ reason: err.reason })),
-      OwedAnswerError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.reason })),
-      PageUnreadableError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.reason })),
+      OwedAnswerError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
+      EventRefusedError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+      DuplicateEventIdError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
     }),
   );
 
@@ -130,9 +130,7 @@ const threadCreateCommand = resultCommand(
     ),
     question: Flag.Boolean("question").pipe(
       Flag.withDefault(false),
-      Flag.withDescription(
-        "keep the message in Questions until the user answers it",
-      ),
+      Flag.withDescription("keep the message in Questions until the user answers it"),
     ),
     parentTask: Flag.optional(
       Flag.String("parent").pipe(
@@ -171,17 +169,12 @@ const threadCreateCommand = resultCommand(
           parentTask: Option.getOrUndefined(parentTask),
         }),
       );
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription(
     "Open a thread on the words --quote gives or on --element, or on the page as a whole.",
   ),
-  Command.withShortDescription(
-    "Open a thread on words, an element or the whole page.",
-  ),
+  Command.withShortDescription("Open a thread on words, an element or the whole page."),
 );
 
 const REPLY_CONFLICTS: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>> = [
@@ -232,7 +225,9 @@ const threadReplyCommand = resultCommand(
     ),
     message: Argument.optional(
       Argument.String("message").pipe(
-        Argument.withDescription("Message id in PAGE's thread (when replying by PAGE MESSAGE)."),
+        Argument.withDescription(
+          "Message id in PAGE's thread (when replying by PAGE MESSAGE).",
+        ),
       ),
     ),
     done: Flag.Boolean("done").pipe(
@@ -309,11 +304,11 @@ const threadReplyCommand = resultCommand(
       ),
     ),
     quote: Flag.optional(
-      Flag.String("quote").pipe(Flag.withDescription("move the thread onto exact words")),
+      Flag.String("quote").pipe(
+        Flag.withDescription("move the thread onto exact words"),
+      ),
     ),
-    element: Flag.optional(
-      Flag.String("element").pipe(Flag.withMetavar("ID")),
-    ),
+    element: Flag.optional(Flag.String("element").pipe(Flag.withMetavar("ID"))),
     part: Flag.optional(Flag.String("part").pipe(Flag.withMetavar("ID"))),
     detach: Flag.Boolean("detach").pipe(
       Flag.withDefault(false),
@@ -360,13 +355,9 @@ const threadReplyCommand = resultCommand(
 
       const taskObj = Option.isSome(args.task)
         ? {
-            title: collapseWhitespace(args.task.value),
+            title: collapse(args.task.value),
             ...taskFields(
-              args.later
-                ? "later"
-                : Option.isSome(args.onHold)
-                  ? "on_hold"
-                  : undefined,
+              args.later ? "later" : Option.isSome(args.onHold) ? "on_hold" : undefined,
               Option.getOrUndefined(args.onHold),
               args.gates,
             ),
@@ -421,12 +412,11 @@ const threadReplyCommand = resultCommand(
         });
       }
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
-  Command.withDescription("Answer an update by `answer.ref`, or add a message to a thread."),
+  Command.withDescription(
+    "Answer an update by `answer.ref`, or add a message to a thread.",
+  ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
 
@@ -464,12 +454,11 @@ const threadEditCommand = resultCommand(
         }),
       );
       return { records };
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
-  Command.withDescription("Replace the text of MESSAGE, rename its thread with --title, or both."),
+  Command.withDescription(
+    "Replace the text of MESSAGE, rename its thread with --title, or both.",
+  ),
   Command.withShortDescription("Edit a message's text, or its thread's title."),
 );
 
@@ -496,7 +485,9 @@ const threadSummarizeCommand = resultCommand(
     ),
     label: Flag.optional(
       Flag.String("label").pipe(
-        Flag.withDescription("a name for the folded messages, shown before the summary"),
+        Flag.withDescription(
+          "a name for the folded messages, shown before the summary",
+        ),
       ),
     ),
   },
@@ -515,13 +506,12 @@ const threadSummarizeCommand = resultCommand(
         return yield* new RefusedError({ reason: "summary was not appended" });
       }
       return record;
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription("Fold a run of messages in one thread under a summary."),
-  Command.withShortDescription("Fold a run of messages under a summary, to shorten a thread."),
+  Command.withShortDescription(
+    "Fold a run of messages under a summary, to shorten a thread.",
+  ),
 );
 
 const threadResolveCommand = resultCommand(
@@ -536,10 +526,7 @@ const threadResolveCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdResolve(pageDir, message));
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription("Resolve the thread MESSAGE is in."),
   Command.withShortDescription("Resolve a thread as the agent."),
@@ -557,10 +544,7 @@ const threadReopenCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdReopen(pageDir, message));
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription("Reopen the resolved thread MESSAGE is in."),
   Command.withShortDescription("Reopen a resolved thread as the agent."),

@@ -1,5 +1,5 @@
 /**
- * Embedded App Server harness (`src/leaf/base/harnesses/base.py:EmbeddedHarness`).
+ * Embedded App Server harness.
  *
  * Used by hosts such as `leaf.page` containers that manage a Codex App Server
  * thread directly rather than deriving session identity from env vars.

@@ -1,25 +1,23 @@
 /**
  * The summary fork: summarizes earlier stretches of a long thread in parallel
- * with the line fork (`src/leaf/agents/summary_fork.py`).
+ * with the line fork.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { RefusedError } from "../platform/refusals";
+import { spokenMessages } from "../records/threads";
+import type { PageTransactionHandle } from "../records/transaction";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
-import { guidance, readAnswer, runFacts, WORDS_SCHEMA } from "./instructions";
-import { EventWriterPort, type PageTransactionContext } from "./ports";
+import { WORDS_SCHEMA, guidance, readAnswer, runFacts } from "./instructions";
+import { appendObservation, summaryHintForThread } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
-import { spokenMessages } from "./thread-titles";
 
 const SUMMARY_OPENING = "<leaf-summary-fork>";
 
 const SUMMARY_RANGE = ["threads.md", "Fold what compresses most"] as const;
-const SUMMARY_GUIDANCE = [
-  "threads.md",
-  "A summary is what the user reads",
-] as const;
+const SUMMARY_GUIDANCE = ["threads.md", "A summary is what the user reads"] as const;
 
 const SUMMARY_ANSWER_SCHEMA = {
   anyOf: [
@@ -52,9 +50,9 @@ export interface SummaryBasis {
   readonly seq: number;
 }
 
-/** Build the summary fork basis when `thread` has a summarizable range (`summary_fork.due`). */
+/** Build the summary fork basis when `thread` has a summarizable range. */
 export const summaryDue = Effect.fn("summaryFork.due")(function* (
-  txn: PageTransactionContext,
+  txn: PageTransactionHandle,
   basis: {
     readonly page: string;
     readonly thread: string;
@@ -62,11 +60,11 @@ export const summaryDue = Effect.fn("summaryFork.due")(function* (
   },
 ): Effect.fn.Return<SummaryBasis | null, never, Presence> {
   const presence = yield* Presence;
-  const work = yield* presence
+  const reading = yield* presence
     .readWork(txn.pageDir, txn.events)
     .pipe(Effect.orElseSucceed(() => undefined));
-  if (work === undefined) return null;
-  const hint = work.summaryHint(basis.thread);
+  if (reading === undefined) return null;
+  const hint = summaryHintForThread(reading.work, basis.thread);
   if (hint === undefined) return null;
   const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
   return {
@@ -113,9 +111,9 @@ Reply with this JSON alone: {"from": "<the range's first message id>", "through"
 </leaf-summary-fork>`;
 });
 
-/** Verify that a summary fork may still write `chosen` onto `txn` (`summary_fork._fence`). */
+/** Verify that a summary fork may still write `chosen` onto `txn`. */
 const summaryFence = Effect.fn("summaryFork.fence")(function* (
-  txn: PageTransactionContext,
+  txn: PageTransactionHandle,
   sessionId: string,
   basis: Pick<SummaryBasis, "thread" | "inputs" | "seq">,
   chosen: { readonly from: string; readonly through: string },
@@ -126,14 +124,14 @@ const summaryFence = Effect.fn("summaryFork.fence")(function* (
     .holder(txn.pageDir)
     .pipe(Effect.orElseSucceed(() => null));
   if (holder === null || holder.claim.id !== sessionId) return false;
-  const work = yield* presence
+  const reading = yield* presence
     .readWork(txn.pageDir, txn.events)
     .pipe(Effect.orElseSucceed(() => undefined));
-  const thread = work?.threads.get(basis.thread);
+  const thread = reading?.work.durable.threads.get(basis.thread);
   if (thread === undefined) return false;
 
   const positions = new Map<string, number>();
-  thread.messages.forEach((m, idx) => positions.set(m.id, idx));
+  thread.msgs.forEach((m, idx) => positions.set(m.id, idx));
   const spokenAt = new Map<string, number>();
   for (const m of spokenMessages(thread)) {
     const pos = positions.get(m.id);
@@ -155,11 +153,7 @@ const summaryFence = Effect.fn("summaryFork.fence")(function* (
   }
 
   for (const ev of txn.events) {
-    if (
-      ev.seq > basis.seq &&
-      ev.kind === "summary" &&
-      ev["thread"] === basis.thread
-    ) {
+    if (ev.seq > basis.seq && ev.kind === "summary" && ev["thread"] === basis.thread) {
       const evFrom =
         typeof ev["from"] === "string"
           ? (positions.get(ev["from"]) ?? positions.size)
@@ -198,16 +192,15 @@ const handedSummaryLine = (
   `${pageDir} (${why}). Summarize it as you would for a delivery's \`summary_hint\` of ` +
   `${basis.from} through ${basis.through}.`;
 
-/** Handle the hooks module's summary-fork report (`summary_fork.take_answer`). */
+/** Handle the hooks module's summary-fork report. */
 export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  Sessions | Claims | Presence | EventWriterPort | Thread
+  FileSystem.FileSystem | Path.Path | Sessions | Claims | Presence | Thread
 > {
-  const eventWriter = yield* EventWriterPort;
   const threadService = yield* Thread;
   const claims = yield* Claims;
   const presence = yield* Presence;
@@ -290,7 +283,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
     outcome = { outcome: "summarized", summary: stepResult.value.record.id };
   }
 
-  yield* eventWriter.appendObservation(basis.page, {
+  yield* appendObservation(basis.page, {
     type: "summary_fork",
     session: sessionId,
     thread: basis.thread,

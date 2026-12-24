@@ -1,10 +1,6 @@
 /**
  * Codex delivery adapter (`Offers`, `preparingAdapter`, `startAdapter`, and
- * `runAdapter` replacing `src/leaf/agents/codex_adapter.py` +
- * `src/leaf/commands/codex_run.py`).
- *
- * Uses Effect `ChildProcessSpawner`, `Scope`, `Leases`, `FileLock`, and
- * `startDetached` — zero raw `subprocess.run`, `ExitStack`, or blocking sleeps.
+ * `runAdapter`).
  */
 import {
   Clock,
@@ -29,6 +25,7 @@ import {
 import { findExecutable, isDarwin, retryDelaySeconds } from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import { withPageTransaction } from "../records/transaction";
 import { KERNEL_PROTOCOL, launcher } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
@@ -43,7 +40,6 @@ import {
   serializeHarnessArg,
 } from "./harnesses/index";
 import { readEnv } from "./harnesses/types";
-import { EventWriterPort } from "./ports";
 import { Presence } from "./presence";
 import { sameSessionStamp, type SessionLifecycle } from "./schemas";
 import { isTurnOpen, Sessions } from "./sessions";
@@ -100,11 +96,8 @@ const checkQueueCommand = (codexPath: string) =>
   runCodexCommand(codexPath, ["queue", "--help"]);
 
 /** Hand one XML pointer prompt to Codex's durable same-task queue. */
-const queueDelivery = (
-  codexPath: string,
-  threadId: string,
-  prompt: string,
-) => runCodexCommand(codexPath, ["queue", "--thread", threadId, "--message", prompt]);
+const queueDelivery = (codexPath: string, threadId: string, prompt: string) =>
+  runCodexCommand(codexPath, ["queue", "--thread", threadId, "--message", prompt]);
 
 /** Best-effort macOS Codex Desktop wake via `open -g codex://threads/wake/<id>`. */
 const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
@@ -139,9 +132,11 @@ export interface OffersHandle {
     | PlatformError.PlatformError
     | FileLockError
     | LockTimeoutError,
+    | FileSystem.FileSystem
+    | Path.Path
+    | FileLock
     | Sessions
     | Claims
-    | EventWriterPort
     | Presence
     | Delivery
     | ChildProcessSpawner.ChildProcessSpawner
@@ -149,7 +144,7 @@ export interface OffersHandle {
   readonly settle: Effect.Effect<
     void,
     RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-    EventWriterPort | Delivery
+    FileSystem.FileSystem | Path.Path | FileLock | Delivery
   >;
 }
 
@@ -159,10 +154,7 @@ export interface OffersHandle {
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
  */
-const makeOffers = (
-  codexPath: string,
-  harness: HarnessInstance,
-): OffersHandle => {
+const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle => {
   const sessionId = harness.session;
   let handed: DeliveryPayload | null = null;
   let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
@@ -241,7 +233,10 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 ): Effect.fn.Return<
   void,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | StateHome | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | StateHome
+  | ChildProcessSpawner.ChildProcessSpawner
 > {
   const home = yield* StateHome;
   const bin = yield* launcher();
@@ -264,7 +259,8 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
   }).pipe(
     Effect.catchTags({
       StillStartingError: () => Effect.void,
-      DetachedStartError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
+      DetachedStartError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.reason })),
     }),
   );
 });
@@ -378,7 +374,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | StateHome
   | Sessions
   | Claims
-  | EventWriterPort
   | Presence
   | Delivery
   | ChildProcessSpawner.ChildProcessSpawner
@@ -389,7 +384,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const home = yield* StateHome;
   const sessions = yield* Sessions;
   const claims = yield* Claims;
-  const eventWriter = yield* EventWriterPort;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
 
@@ -441,15 +435,16 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           const held = yield* claims.list(harness.session);
           let waits = false;
           for (const resolved of held) {
-            const pageWaits = yield* eventWriter
-              .withTransaction(resolved.claim.page, (txn) =>
+            const pageWaits = yield* withPageTransaction(
+              resolved.claim.page,
+              {},
+              (txn) =>
                 Effect.gen(function* () {
-                  const work = yield* presence.readWork(txn.pageDir, txn.events);
-                  const batch = yield* delivery.deliverable(txn, { work });
-                  return needsTurn(txn.events, batch, work, harness.session);
+                  const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                  const batch = yield* delivery.deliverable(txn, { reading });
+                  return needsTurn(txn.events, batch, reading.work, harness.session);
                 }),
-              )
-              .pipe(Effect.orElseSucceed(() => false));
+            ).pipe(Effect.orElseSucceed(() => false));
             if (pageWaits) waits = true;
           }
           return yield* offers.step(waits);
@@ -473,7 +468,10 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           yield* sessions.noteDialog(harness.session, false);
         }
 
-        if (!passOutcome.offered && (options?.maxPasses === undefined || passes < options.maxPasses)) {
+        if (
+          !passOutcome.offered &&
+          (options?.maxPasses === undefined || passes < options.maxPasses)
+        ) {
           yield* Effect.sleep(Duration.seconds(1));
         }
       }

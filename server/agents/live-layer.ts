@@ -1,11 +1,6 @@
 /**
- * Single canonical live Effect `Layer` wiring all Stage 3B-1 + 3B-2 agent
- * services over ambient `Command.Environment` (`FileSystem`, `Path`,
- * `ChildProcessSpawner`).
- *
- * Wave 3 replaces `PageStatePort.logLayer` and `ServerControlPort.noopLayer`
- * here in one place when wiring Stage 3A's live server + Stage 2E-2's full
- * page folds.
+ * Canonical live Effect `Layer` wiring all agent services over ambient
+ * `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import { type FileSystem, Layer, type Path, type PlatformError } from "effect";
@@ -24,9 +19,9 @@ import { Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Inference } from "./inference/index";
-import { EventWriterPort, PageStatePort, ServerControlPort } from "./ports";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
+import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
@@ -39,18 +34,14 @@ const InfraLayer = Layer.mergeAll(
   BunHttpClient.layer,
 );
 
-const LeasesAndPortsLayer = Layer.mergeAll(
+const BaseServicesLayer = Layer.mergeAll(
   Leases.layerNoDeps,
-  EventWriterPort.fileLayer,
-  PageStatePort.logLayer,
-  ServerControlPort.noopLayer,
+  ServerControl.noopLayer,
   Sessions.layer,
   PageServices.layer,
 ).pipe(Layer.provideMerge(InfraLayer));
 
-const HarnessesLayer = Harnesses.layer.pipe(
-  Layer.provideMerge(LeasesAndPortsLayer),
-);
+const HarnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
 const ClaimsBridgeCompletionsLayer = Layer.mergeAll(
   Claims.layer,
@@ -58,10 +49,9 @@ const ClaimsBridgeCompletionsLayer = Layer.mergeAll(
   Completions.layer,
 ).pipe(Layer.provideMerge(HarnessesLayer));
 
-const PresenceAndInferenceLayer = Layer.mergeAll(
-  Presence.layer,
-  Inference.layer,
-).pipe(Layer.provideMerge(ClaimsBridgeCompletionsLayer));
+const PresenceAndInferenceLayer = Layer.mergeAll(Presence.layer, Inference.layer).pipe(
+  Layer.provideMerge(ClaimsBridgeCompletionsLayer),
+);
 
 const DeliveryLayer = Delivery.layer.pipe(
   Layer.provideMerge(PresenceAndInferenceLayer),
@@ -75,21 +65,19 @@ const WakeThreadTitlesReconnectLayer = Layer.mergeAll(
   HookTransport.layer,
 ).pipe(Layer.provideMerge(DeliveryLayer));
 
-/** Complete Stage 3B-2 agent service graph for CLI commands. */
+/** Complete agent service graph for CLI commands. */
 export const LiveAgentsLayer: Layer.Layer<
   | StateHome
   | FileLock
   | Leases
   | ProcessInfo
+  | ServerControl
   | Sessions
   | PageServices
   | Harnesses
   | Claims
   | SandboxBridge
   | Completions
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
   | Presence
   | Inference
   | Delivery
@@ -99,6 +87,6 @@ export const LiveAgentsLayer: Layer.Layer<
   | Reconnect
   | HookTransport
   | Hooks,
-  PlatformError.PlatformError | PosixError,
+  PosixError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > = Hooks.layer.pipe(Layer.provideMerge(WakeThreadTitlesReconnectLayer));

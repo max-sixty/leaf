@@ -1,26 +1,23 @@
-/**
- * `leaf task {create, status}` CLI subcommands (`src/leaf/commands/tasks.py`,
- * `src/leaf/commands/cli.py`).
- */
-import { Effect, Option, type PlatformError } from "effect";
+/** `leaf task {create, status}` CLI subcommands. */
+import { Effect, type FileSystem, Option, type Path, type PlatformError } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import {
-  collapseWhitespace,
-  EventWriterPort,
-  newEventId,
-  PAGE_SUBJECT,
-  PageStatePort,
-  type PageUnreadableError,
-  taskFields,
-} from "../agents/ports";
+import { PAGE_SUBJECT, newEventId, pageSubject, taskFields } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { resultCommand } from "../platform/command-result";
-import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
+import type { EventRefusedError } from "../records/findings";
+import type { DuplicateEventIdError } from "../records/transaction";
+import { collapse } from "../source/passages";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -71,7 +68,8 @@ const validateTaskText = (
 
 type TaskCmdError =
   | RefusedError
-  | PageUnreadableError
+  | EventRefusedError
+  | DuplicateEventIdError
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
@@ -88,10 +86,10 @@ const buildStartEvent = (
   ...(identity ?? {}),
   ...(turn !== null ? { turn } : {}),
   item,
-  text: collapseWhitespace(text),
+  text: collapse(text),
 });
 
-/** Create an own task on `pageDir` (`tasks.cmd_create`). */
+/** Create an own task on `pageDir`. */
 const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   pageDir: string,
   subject: string,
@@ -105,13 +103,11 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  EventWriterPort | PageStatePort | Presence | Harnesses | Sessions
+  FileSystem.FileSystem | Path.Path | FileLock | Presence | Harnesses | Sessions
 > {
   const status = options?.status ?? "waiting";
   yield* validateTaskText(status, options?.text, "--status ");
 
-  const eventWriter = yield* EventWriterPort;
-  const pageState = yield* PageStatePort;
   const presence = yield* Presence;
   const harnesses = yield* Harnesses;
   const sessions = yield* Sessions;
@@ -119,15 +115,16 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* eventWriter.withTransaction(pageDir, (txn) =>
+  return yield* withActivatedPage(pageDir, ({ tx, activeReading }) =>
     Effect.gen(function* () {
-      yield* pageState.activateSource(txn.pageDir, txn);
       let named: Readonly<{ readonly kind: string; readonly id?: string }> | undefined;
       if (subject === PAGE_SUBJECT) {
         named = { kind: "page" };
       } else {
-        const work = yield* presence.readWork(txn.pageDir, txn.events);
-        named = work.pageSubject(subject) ?? { kind: "element", id: subject };
+        const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+          preloaded: activeReading,
+        });
+        named = pageSubject(work, subject) ?? { kind: "element", id: subject };
       }
 
       const stateField =
@@ -137,7 +134,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         author: "agent",
         ...(identity ?? {}),
         subject: named,
-        title: collapseWhitespace(title),
+        title: collapse(title),
         ...taskFields(
           stateField,
           status === "running" ? undefined : options?.text,
@@ -147,22 +144,22 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
       };
 
       if (status === "running") {
-        const taskId = newEventId(txn.events);
+        const taskId = newEventId(tx.events);
         taskEvent["id"] = taskId;
-        const [record] = yield* txn.appendAllAdmitted([
+        const [record] = yield* tx.appendAllAdmitted([
           taskEvent,
           buildStartEvent(taskId, options!.text!, identity, turn),
         ]);
         return record!;
       }
 
-      const { record } = yield* txn.appendAdmitted(taskEvent);
+      const { record } = yield* tx.appendAdmitted(taskEvent);
       return record;
     }),
   );
 });
 
-/** Update an open task or widget answer status on `pageDir` (`tasks.cmd_status`). */
+/** Update an open task or widget answer status on `pageDir`. */
 const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   pageDir: string,
   item: string,
@@ -174,7 +171,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  EventWriterPort | PageStatePort | Harnesses | Sessions
+  FileSystem.FileSystem | Path.Path | FileLock | Harnesses | Sessions
 > {
   yield* validateTaskText(status, options?.text);
   if (options?.gates && options.gates.length > 0 && !OPEN_STATUSES.has(status)) {
@@ -184,21 +181,18 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
     });
   }
 
-  const eventWriter = yield* EventWriterPort;
-  const pageState = yield* PageStatePort;
   const harnesses = yield* Harnesses;
   const sessions = yield* Sessions;
 
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* eventWriter.withTransaction(pageDir, (txn) =>
+  return yield* withActivatedPage(pageDir, ({ tx }) =>
     Effect.gen(function* () {
-      yield* pageState.activateSource(txn.pageDir, txn);
       if (status === "running") {
         const startEv = buildStartEvent(item, options!.text!, identity, turn);
         if (options?.gates && options.gates.length > 0) {
-          const [, startRecord] = yield* txn.appendAllAdmitted([
+          const [, startRecord] = yield* tx.appendAllAdmitted([
             {
               kind: "task_status",
               author: "agent",
@@ -210,11 +204,11 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
           ]);
           return startRecord!;
         }
-        const { record } = yield* txn.appendAdmitted(startEv);
+        const { record } = yield* tx.appendAdmitted(startEv);
         return record;
       }
 
-      const { record } = yield* txn.appendAdmitted({
+      const { record } = yield* tx.appendAdmitted({
         kind: "task_status",
         author: "agent",
         ...(identity ?? {}),
@@ -226,9 +220,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   );
 });
 
-const parseCreateStatus = (
-  raw: string,
-): Effect.Effect<CreateStatus, RefusedError> =>
+const parseCreateStatus = (raw: string): Effect.Effect<CreateStatus, RefusedError> =>
   (CREATE_STATUSES as ReadonlyArray<string>).includes(raw)
     ? Effect.succeed(raw as CreateStatus)
     : Effect.fail(
@@ -238,9 +230,7 @@ const parseCreateStatus = (
         }),
       );
 
-const parseTaskStatus = (
-  raw: string,
-): Effect.Effect<TaskStatus, RefusedError> =>
+const parseTaskStatus = (raw: string): Effect.Effect<TaskStatus, RefusedError> =>
   (TASK_STATUSES as ReadonlyArray<string>).includes(raw)
     ? Effect.succeed(raw as TaskStatus)
     : Effect.fail(
@@ -294,16 +284,18 @@ const taskCreateCommand = resultCommand(
         gates,
         parent: Option.getOrUndefined(parent),
       }).pipe(
-        Effect.catchTag("PageUnreadableError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
+        Effect.catchTags({
+          EventRefusedError: (err) =>
+            Effect.fail(new RefusedError({ reason: err.message })),
+          DuplicateEventIdError: (err) =>
+            Effect.fail(new RefusedError({ reason: err.message })),
+        }),
       );
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withDescription("Open a task of yours about SUBJECT: a thread, element id, or `page`."),
+  Command.withDescription(
+    "Open a task of yours about SUBJECT: a thread, element id, or `page`.",
+  ),
   Command.withShortDescription("Create a task of yours."),
 );
 
@@ -341,14 +333,14 @@ const taskStatusCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
       }).pipe(
-        Effect.catchTag("PageUnreadableError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
+        Effect.catchTags({
+          EventRefusedError: (err) =>
+            Effect.fail(new RefusedError({ reason: err.message })),
+          DuplicateEventIdError: (err) =>
+            Effect.fail(new RefusedError({ reason: err.message })),
+        }),
       );
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Update task ID's status (running, waiting, later, on_hold, done, failed, dropped).",

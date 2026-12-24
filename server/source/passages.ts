@@ -6,25 +6,43 @@
  * content, sharing Leaf's canonical Markdown dialect with the browser runtime
  * (`browser/runtime/lib/markdown-dialect.ts`).
  */
+import { Predicate } from "effect";
 import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
 import {
+  type AuthoringElement,
+  type AuthoringNode,
+  HEADINGS,
   type HtmlElement,
   type HtmlNode,
+  type LfElementRecord,
+  SECTION_TAGS,
+  type SourceDocument,
+  VOID_TAGS,
   elementAttrs,
   isHtmlElement,
   isHtmlText,
   preBody,
 } from "./html";
+import {
+  type ComposedRegistry,
+  type ElementDeclaration,
+  NAME_ATTRIBUTE,
+  type RegistryObject,
+  bodyIsData,
+  elementDeclaration,
+  upgraded,
+} from "./registry";
 
 interface RegistryEntry {
   readonly content?: string | undefined;
   readonly inline?: boolean | undefined;
   readonly verbatim?: boolean | undefined;
   readonly owners?: ReadonlyArray<string> | undefined;
+  readonly "retired-when"?: string | undefined;
 }
 
 export interface PageRegistryMap {
@@ -81,21 +99,423 @@ const md = createMarkdownDialect({
   renderedWords,
 });
 
+const messageMd = (() => {
+  const parser = createMarkdownDialect({
+    Parser: MarkdownIt,
+    taskLists,
+    html: true,
+    baseUrl: "https://page.invalid/",
+    renderedWords,
+  });
+  // `blank_lines` stamps browser layout markers (`data-lf-gap`, `data-lf-trail`);
+  // authored message markup must not wear reserved `data-lf-*` runtime markers.
+  parser.core.ruler.disable(["blank_lines"]);
+  parser.core.ruler.before("github-task-lists", "raw_html", (state) => {
+    const env = state.env as { rawHtml?: boolean };
+    env.rawHtml = state.tokens.some(
+      (token) =>
+        token.type === "html_block" ||
+        (token.children !== null &&
+          token.children.some((child) => child.type === "html_inline")),
+    );
+  });
+  return parser;
+})();
+
+export const JOINS_WORDS_TAGS: ReadonlySet<string> = JOINS;
+
 /** Render a Leaf Markdown body through the shared dialect (HTML string). */
 export const renderMarkdownBody = (source: string): string => md.render(source, {});
+
+/** Render an agent message's Markdown with raw HTML kept. */
+export const messageMarkup = (text: string): string => messageMd.render(text, {});
+
+/** Parse block tokens in Leaf's Markdown dialect. */
+export const parseMarkdownTokens = (text: string, html = false) =>
+  (html ? messageMd : md).parse(text, {});
+
+/** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */
+export const drawnMarkup = (text: string): string => {
+  if (!text.includes("<")) return "";
+  const env: { rawHtml?: boolean } = {};
+  const tokens = messageMd.parse(text, env);
+  return env.rawHtml === true
+    ? messageMd.renderer.render(tokens, messageMd.options, env)
+    : "";
+};
+
+/** Collapse every `$passages.collapse` run to one space and trim spaces. */
+export const collapse = (text: string): string =>
+  text.replace(COLLAPSE_RE, " ").replace(/^ +| +$/g, "");
+
+const PY_WS_RE = /[\s\x1c-\x1f\x85]+/;
+
+/** Put `words` on one line, cut at a word boundary to fit `limit` characters, ending in `…` when cut. */
+export const fitted = (words: string, limit: number): string => {
+  const line = words.split(PY_WS_RE).filter(Boolean).join(" ");
+  if (line.length <= limit) return line;
+  const prefix = line.slice(0, Math.max(0, limit - 1));
+  const lastSpace = prefix.lastIndexOf(" ");
+  const cut = lastSpace >= 0 ? prefix.slice(0, lastSpace) : prefix;
+  return `${cut.replace(/[ ,;:]+$/, "")}\u2026`;
+};
 
 const mdNodes = (source: string): ReadonlyArray<HtmlNode> =>
   parse5.parseFragment(renderMarkdownBody(source)).childNodes;
 
+const shownWords = (words: string, entry: RegistryEntry): string =>
+  entry.content === "markdown" ? renderedWords(renderMarkdownBody(words)) : words;
+
 const hasAttr = (el: HtmlElement, name: string): boolean =>
   el.attrs.some((a) => a.name === name);
 
-const entryFor = (registry: PageRegistryMap, tag: string): RegistryEntry => {
+const entryFor = (
+  registry: ComposedRegistry | PageRegistryMap | RegistryObject,
+  tag: string,
+): RegistryEntry => {
   if (!Object.hasOwn(registry, tag)) return {};
   const value = registry[tag];
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as RegistryEntry)
-    : {};
+  return Predicate.isObject(value) ? (value as RegistryEntry) : {};
+};
+
+export interface Passages {
+  readonly text: string;
+  readonly owner: ReadonlyArray<ReadonlyArray<string>>;
+  readonly fences: ReadonlySet<number>;
+  readonly retired: ReadonlyMap<string, string>;
+  readonly gone: ReadonlyMap<string, string>;
+  readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly breaks: ReadonlySet<number>;
+  readonly spans: ReadonlyMap<string, readonly [number, number]>;
+  readonly said: (identity: string) => string;
+}
+
+export interface PagePassagesOptions {
+  readonly decided?: ReadonlyMap<string, string> | undefined;
+  readonly rewrites?: ReadonlyMap<string, readonly [string, string]> | undefined;
+  readonly popoversOpen?: boolean | undefined;
+}
+
+interface PassageContext {
+  readonly node: HtmlElement;
+  readonly wid: string | undefined;
+  readonly ids: ReadonlyArray<string>;
+  readonly block: HtmlElement;
+  readonly prose: boolean;
+  readonly opaque: boolean;
+  readonly editable: boolean;
+  readonly retiredBy: string | undefined;
+  readonly silenced: boolean;
+  readonly popover: boolean;
+  readonly withheld: boolean;
+  readonly readsText: boolean;
+}
+
+const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
+const EMPTY_REWRITES_MAP: ReadonlyMap<string, readonly [string, string]> = new Map();
+
+/** Read a `SourceDocument`'s passages, containment, fences, retired slots, and empty decided wrappers. */
+export const pagePassages = (
+  document: SourceDocument,
+  registry: ComposedRegistry | RegistryObject = {},
+  options?: PagePassagesOptions,
+): Passages => {
+  const decided = options?.decided ?? EMPTY_STRING_MAP;
+  const rewrites = options?.rewrites ?? EMPTY_REWRITES_MAP;
+  const popoversOpen = options?.popoversOpen ?? false;
+
+  const runs: Array<string> = [];
+  const owner: Array<ReadonlyArray<string>> = [];
+  const spans = new Map<string, [number, number]>();
+  const fences = new Set<number>();
+  const breaks = new Set<number>();
+  const retired = new Map<string, string>();
+  const gone = new Map<string, string>();
+  const enclosing = new Map<string, ReadonlyArray<string>>();
+  const bearing = new Set<string>();
+
+  let last: PassageContext | undefined;
+  let space = false;
+  let brk = false;
+
+  const write = (data: string, context: PassageContext): void => {
+    if (data.trim().length > 0) {
+      for (const id of context.ids) bearing.add(id);
+    }
+    if (last !== undefined && context.block !== last.block) {
+      brk = true;
+    }
+    let words = collapse(data);
+    if (words.length === 0) {
+      if (data.length > 0) space = true;
+      return;
+    }
+    const start = owner.length;
+    if (brk) breaks.add(start);
+    if (
+      last !== undefined &&
+      (brk ||
+        space ||
+        COLLAPSE.has(data[0]!) ||
+        (!context.prose &&
+          context.node !== last.node &&
+          !CLOSING.has(words[0]!) &&
+          !OPENING.has(runs[runs.length - 1]!.slice(-1))))
+    ) {
+      words = ` ${words}`;
+    }
+    runs.push(words);
+    for (let i = 0; i < words.length; i++) owner.push(context.ids);
+    const end = owner.length;
+    for (const wid of context.ids) {
+      const existing = spans.get(wid);
+      if (existing === undefined) spans.set(wid, [start, end]);
+      else existing[1] = end;
+    }
+    last = context;
+    space = COLLAPSE.has(data[data.length - 1]!);
+    brk = false;
+  };
+
+  const visit = (node: HtmlNode, parent?: PassageContext): void => {
+    if (isHtmlText(node)) {
+      if (parent !== undefined && parent.readsText) {
+        write(shownWords(node.value, entryFor(registry, parent.node.tagName)), parent);
+      }
+      return;
+    }
+    if (!isHtmlElement(node)) return;
+
+    const tag = node.tagName;
+    const attrs = elementAttrs(node);
+    const wid = attrs.id && attrs.id.length > 0 ? attrs.id : undefined;
+    let ids = parent !== undefined ? parent.ids : [];
+    if (wid !== undefined) {
+      ids = [...ids, wid];
+      enclosing.set(wid, ids);
+    }
+
+    if (VOID_TAGS.has(tag)) {
+      if (tag === "br" && parent !== undefined && parent.readsText) {
+        write(" ", parent);
+      }
+      for (const child of node.childNodes) visit(child, parent);
+      return;
+    }
+
+    const entry = entryFor(registry, tag);
+    const joins =
+      (JOINS.has(tag) || entry.inline === true) && !Object.hasOwn(attrs, "popover");
+    const opaque = upgraded(registry, tag) && entry.verbatim !== true;
+    let editable = Boolean(parent?.editable);
+    if (Object.hasOwn(attrs, "contenteditable")) {
+      const val = (attrs.contenteditable ?? "").toLowerCase();
+      if (val === "" || val === "true" || val === "plaintext-only") editable = true;
+      else if (val === "false") editable = false;
+    }
+    const fenced =
+      opaque || Boolean(parent?.opaque) || editable !== Boolean(parent?.editable);
+    if (fenced) fences.add(owner.length);
+
+    const parentId = parent?.wid;
+    let retiredBy = parent?.retiredBy;
+    if (
+      retiredBy === undefined &&
+      entry["retired-when"] !== undefined &&
+      parentId !== undefined &&
+      decided.get(parentId) === entry["retired-when"]
+    ) {
+      retiredBy = parentId;
+    }
+    if (retiredBy !== undefined && wid !== undefined) retired.set(wid, retiredBy);
+
+    const silenced =
+      Boolean(parent?.silenced) ||
+      retiredBy !== undefined ||
+      UNQUOTABLE.has(tag) ||
+      (attrs.class ?? "").split(/\s+/).includes("lf-ui");
+    if (parent !== undefined && !silenced && parentId !== undefined) {
+      bearing.add(parentId);
+    }
+    const popover =
+      Boolean(parent?.popover) || (Object.hasOwn(attrs, "popover") && !popoversOpen);
+    const member =
+      parent !== undefined &&
+      Array.isArray(entry.owners) &&
+      entry.owners.includes(parent.node.tagName) &&
+      entry.content === "markup";
+    const withheld =
+      (Boolean(parent?.withheld) && !member) ||
+      (opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">));
+    const sub =
+      !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
+
+    let context: PassageContext = {
+      node,
+      wid,
+      ids,
+      block: parent !== undefined && joins ? parent.block : node,
+      prose: BLOCKS.has(tag) || Boolean(parent?.prose),
+      opaque,
+      editable,
+      retiredBy,
+      silenced,
+      popover,
+      withheld,
+      readsText: sub !== undefined || !(silenced || popover || withheld),
+    };
+
+    const markdown = entry.content === "markdown";
+    if (sub !== undefined) {
+      const [, words] = sub;
+      if (markdown) {
+        for (const child of mdNodes(words)) visit(child, context);
+      } else {
+        write(words, context);
+      }
+      context = { ...context, silenced: true, readsText: false };
+    }
+
+    const body = markdown ? preBody(node) : undefined;
+    const children: ReadonlyArray<HtmlNode> =
+      body !== undefined ? mdNodes(body) : node.childNodes;
+    for (const child of children) visit(child, context);
+
+    if (fenced) fences.add(owner.length);
+    if (
+      wid !== undefined &&
+      decided.has(wid) &&
+      context.readsText &&
+      !bearing.has(wid)
+    ) {
+      gone.set(wid, decided.get(wid)!);
+    }
+  };
+
+  for (const child of document.tree.childNodes) visit(child);
+
+  const text = runs.join("");
+  const finalSpans = new Map<string, readonly [number, number]>();
+  for (const [wid, [lo, hi]] of spans) finalSpans.set(wid, [lo, hi]);
+
+  return {
+    text,
+    owner,
+    fences,
+    retired,
+    gone,
+    enclosing,
+    breaks,
+    spans: finalSpans,
+    said: (identity: string): string => {
+      const span = finalSpans.get(identity);
+      return span === undefined ? "" : text.slice(span[0], span[1]).trim();
+    },
+  };
+};
+
+export interface Spoken {
+  readonly words: string;
+  readonly within: ReadonlyArray<string>;
+}
+
+export const EMPTY_SPOKEN: Spoken = { words: "", within: [] };
+
+export const enclosingOf = (
+  spoken: ReadonlyMap<string, Spoken>,
+): Map<string, ReadonlyArray<string>> => {
+  const out = new Map<string, ReadonlyArray<string>>();
+  for (const [wid, said] of spoken) out.set(wid, said.within);
+  return out;
+};
+
+/** Where every id sits in `document` with no vocabulary loaded. */
+export const enclosingIds = (
+  document: SourceDocument,
+): ReadonlyMap<string, ReadonlyArray<string>> => pagePassages(document, {}).enclosing;
+
+// --- Element naming ---
+
+export type NameableNode = AuthoringElement | HtmlElement | LfElementRecord;
+type NameableChild = AuthoringNode | HtmlNode;
+
+const isNameableElement = (node: NameableChild | NameableNode): node is NameableNode =>
+  typeof node !== "string" &&
+  (("tag" in node && typeof node.tag === "string") ||
+    ("tagName" in node && typeof node.tagName === "string"));
+
+const isTextChild = (
+  node: NameableChild | NameableNode,
+): node is HtmlNode & { readonly value: string } =>
+  typeof node !== "string" && "nodeName" in node && node.nodeName === "#text";
+
+const nodeTag = (node: NameableNode): string =>
+  "tagName" in node ? node.tagName : node.tag;
+
+const nodeAttrs = (node: NameableNode): Readonly<Record<string, string>> =>
+  "tagName" in node ? elementAttrs(node) : node.attrs;
+
+const nodeChildren = (node: NameableNode): ReadonlyArray<NameableChild> => {
+  if ("tagName" in node) return node.childNodes;
+  if ("content" in node) return node.content;
+  return [];
+};
+
+const isBlankChild = (node: NameableChild): boolean => {
+  if (typeof node === "string") return node.trim().length === 0;
+  if (isTextChild(node)) return node.value.trim().length === 0;
+  return !isNameableElement(node);
+};
+
+const nameText = (node: NameableChild | NameableNode, root = true): string => {
+  if (typeof node === "string") return node;
+  if (isTextChild(node)) return node.value;
+  if (!isNameableElement(node)) return "";
+  const attrs = nodeAttrs(node);
+  if (
+    !root &&
+    (Object.hasOwn(attrs, "popover") ||
+      (attrs.class ?? "").split(/\s+/).includes("lf-tag"))
+  ) {
+    return "";
+  }
+  return nodeChildren(node)
+    .map((child) => nameText(child, false))
+    .join("");
+};
+
+const captionNode = (node: NameableNode, group = false): NameableNode | undefined => {
+  const tag = nodeTag(node);
+  const children = nodeChildren(node);
+  const elements: Array<NameableNode> = [];
+  for (const child of children) {
+    if (isNameableElement(child)) elements.push(child);
+  }
+  if (tag === "details") return elements.find((child) => nodeTag(child) === "summary");
+  if (tag === "hgroup") return elements.find((child) => HEADINGS.has(nodeTag(child)));
+  if (!group && !SECTION_TAGS.has(tag)) return undefined;
+  const first = children.find((child) => !isBlankChild(child));
+  if (first === undefined || !isNameableElement(first)) return undefined;
+  if (nodeTag(first) === "hgroup") return captionNode(first);
+  return HEADINGS.has(nodeTag(first)) ? first : undefined;
+};
+
+/** Author-facing element name, matching `browser/runtime/readings/passages.js:addressableName`. */
+export const elementName = (
+  node: NameableNode,
+  registry: ComposedRegistry | RegistryObject,
+): string => {
+  const tag = nodeTag(node);
+  const entry = elementDeclaration(registry, tag);
+  if (entry !== undefined) {
+    const label = (nodeAttrs(node)[NAME_ATTRIBUTE] ?? "").trim();
+    if (label.length > 0) return label;
+    if (entry["reading-role"] !== "group") return "";
+    const caption = captionNode(node, true);
+    return caption !== undefined ? collapse(nameText(caption)) : "";
+  }
+  const caption = captionNode(node);
+  return caption !== undefined ? collapse(nameText(caption)) : "";
 };
 
 interface WalkContext {

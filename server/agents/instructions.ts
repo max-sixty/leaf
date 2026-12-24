@@ -1,6 +1,6 @@
 /**
  * Instruction contract between Leaf and harness modules (`hooks/claude-code.ts`,
- * `hooks/pi.ts`) (`src/leaf/agents/instructions.py`).
+ * `hooks/pi.ts`).
  */
 import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
 import { RefusedError } from "../platform/refusals";
@@ -117,7 +117,9 @@ export const readAnswer = (
     );
   }
   if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
-    return Effect.fail(new RefusedError({ reason: "the answer must be a JSON object" }));
+    return Effect.fail(
+      new RefusedError({ reason: "the answer must be a JSON object" }),
+    );
   }
   return Effect.succeed(parsed);
 };
@@ -169,5 +171,4 @@ export const guidance = (
   ReadonlyArray<string>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
-> =>
-  Effect.forEach(passages, ([name, opening]) => referenceParagraph(name, opening));
+> => Effect.forEach(passages, ([name, opening]) => referenceParagraph(name, opening));

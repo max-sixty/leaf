@@ -1,16 +1,21 @@
 /**
- * Handing a Codex task the input its pages hold (`src/leaf/agents/codex.py`).
- *
- * Computes what waits on a Codex task's pages (`needsTurn`, `waitingDelivery`),
- * records queue/turn pickup evidence (`recordTaken`), builds App Server
- * `turn/start` parameters (`appServerTurnStartParams`, `startAppServerDelivery`),
- * and prepares embedded Codex deliveries (`prepareCodexDelivery`).
+ * Handing a Codex task the input its pages hold: waiting delivery construction,
+ * pickup evidence, App Server `turn/start` payloads, and embedded deliveries.
  */
-import { Effect, PlatformError, Predicate } from "effect";
-import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
+import { Effect, type FileSystem, type Path, PlatformError, Predicate } from "effect";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { Leases, type ServerChangingError } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
 import { isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
@@ -23,11 +28,6 @@ import {
   wakeInputs,
 } from "./delivery";
 import type { HarnessInstance } from "./harnesses/index";
-import {
-  EventWriterPort,
-  type PageTransactionContext,
-  type WorkSnapshot,
-} from "./ports";
 import { Presence } from "./presence";
 import type { PageClaim, SessionLifecycle } from "./schemas";
 import { Sessions } from "./sessions";
@@ -113,7 +113,7 @@ export const startAppServerDelivery = Effect.fn("codex.startAppServerDelivery")(
 export const needsTurn = (
   events: ReadonlyArray<EventRecord>,
   batch: ReadonlyArray<EventRecord>,
-  work: WorkSnapshot,
+  work: WorkState,
   sessionId: string,
 ): boolean => {
   const queued = new Set<string>();
@@ -136,10 +136,9 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 ): Effect.fn.Return<
   DeliveryPayload | null,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  Claims | EventWriterPort | Presence | Delivery
+  FileSystem.FileSystem | Path.Path | FileLock | Claims | Presence | Delivery
 > {
   const claims = yield* Claims;
-  const eventWriter = yield* EventWriterPort;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
 
@@ -149,25 +148,25 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 
   for (const resolved of held) {
     const pageDir = resolved.claim.page;
-    const reading = yield* eventWriter
-      .withTransaction(pageDir, (txn: PageTransactionContext) =>
+    const reading = yield* withPageTransaction(
+      pageDir,
+      {},
+      (txn: PageTransactionHandle) =>
         Effect.gen(function* () {
           const holder = yield* claims.holder(txn.pageDir);
           if (holder === null || holder.claim.id !== sessionId) {
             return undefined;
           }
-          const work = yield* presence.readWork(txn.pageDir, txn.events);
-          const batch = yield* delivery.deliverable(txn, { work });
+          const pageWork = yield* presence.readWork(txn.pageDir, txn.events);
+          const batch = yield* delivery.deliverable(txn, { reading: pageWork });
           if (batch.length === 0) return undefined;
-          const data = yield* delivery.batchData(txn.pageDir, txn, batch, { work });
-          const wants = needsTurn(txn.events, batch, work, sessionId);
+          const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
+            reading: pageWork,
+          });
+          const wants = needsTurn(txn.events, batch, pageWork.work, sessionId);
           return { data, wants };
         }),
-      )
-      .pipe(
-        Effect.catchTag("PageUnreadableError", () => Effect.undefined),
-        Effect.catchIf(isAbsentPlatformError, () => Effect.undefined),
-      );
+    ).pipe(Effect.catchIf(isAbsentPlatformError, () => Effect.undefined));
     if (reading !== undefined) {
       batches.push(reading.data);
       if (reading.wants) wakes = true;
@@ -188,9 +187,8 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
 ): Effect.fn.Return<
   ReadonlyArray<string>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  EventWriterPort | Delivery
+  FileSystem.FileSystem | Path.Path | FileLock | Delivery
 > {
-  const eventWriter = yield* EventWriterPort;
   const delivery = yield* Delivery;
   const taken: Array<string> = [];
 
@@ -201,29 +199,29 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
         refs.push({ id: ev["id"], seq: ev["seq"] });
       }
     }
-    const ok = yield* eventWriter
-      .withTransaction(batch.page, (txn) =>
-        delivery.receiveBatch(
-          txn,
-          { events: refs },
-          sessionId,
-          turn !== null,
-          (matched) =>
-            delivery.recordPickup(txn, matched, {
-              phase: turn !== null ? "opened" : "queued",
-              session: sessionId,
-              turn,
-            }),
-        ),
-      )
-      .pipe(
-        Effect.as(true),
-        Effect.catchTags({
-          DeliveryRefusedError: () => Effect.succeed(false),
-          RefusedError: () => Effect.succeed(false),
-        }),
-        Effect.catchIf(isAbsentPlatformError, () => Effect.succeed(false)),
-      );
+    const ok = yield* withPageTransaction(batch.page, {}, (txn) =>
+      delivery.receiveBatch(
+        txn,
+        { events: refs },
+        sessionId,
+        turn !== null,
+        (matched) =>
+          delivery.recordPickup(txn, matched, {
+            phase: turn !== null ? "opened" : "queued",
+            session: sessionId,
+            turn,
+          }),
+      ),
+    ).pipe(
+      Effect.as(true),
+      Effect.catchTags({
+        DeliveryRefusedError: () => Effect.succeed(false),
+        RefusedError: () => Effect.succeed(false),
+        EventRefusedError: () => Effect.succeed(false),
+        DuplicateEventIdError: () => Effect.succeed(false),
+      }),
+      Effect.catchIf(isAbsentPlatformError, () => Effect.succeed(false)),
+    );
     if (ok) taken.push(batch.page);
   }
   return taken;
@@ -265,11 +263,10 @@ export const prepareCodexDelivery = Effect.fn("codex.prepareCodexDelivery")(func
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError,
-  Claims | Leases | EventWriterPort | Delivery
+  FileSystem.FileSystem | Path.Path | FileLock | Claims | Leases | Delivery
 > {
   const claims = yield* Claims;
   const leases = yield* Leases;
-  const eventWriter = yield* EventWriterPort;
   const delivery = yield* Delivery;
 
   const prior = yield* claims.read(pageDir);
@@ -288,29 +285,15 @@ export const prepareCodexDelivery = Effect.fn("codex.prepareCodexDelivery")(func
       yield* leases.acquireServing(pageDir);
       const preparedClaim = yield* claims.prepare(harness, pageDir, cwd);
       yield* claims.publish(pageDir, preparedClaim);
-      return yield* eventWriter.withTransaction(pageDir, (txn) =>
+      return yield* withPageTransaction(pageDir, {}, (txn) =>
         Effect.gen(function* () {
-          const batch = yield* delivery.deliverable(txn).pipe(
-            Effect.mapError(
-              (err) =>
-                err._tag === "PageUnreadableError"
-                  ? new RefusedError({ reason: err.reason })
-                  : err,
-            ),
-          );
+          const batch = yield* delivery.deliverable(txn);
           if (batch.length === 0) {
             return yield* new RefusedError({
               reason: "the page has no Leaf input to deliver",
             });
           }
-          const data = yield* delivery.batchData(txn.pageDir, txn, batch).pipe(
-            Effect.mapError(
-              (err) =>
-                err._tag === "PageUnreadableError"
-                  ? new RefusedError({ reason: err.reason })
-                  : err,
-            ),
-          );
+          const data = yield* delivery.batchData(txn.pageDir, txn, batch);
           const payload = yield* delivery.recordDelivery([data]);
           return { payload, previousClaim };
         }),

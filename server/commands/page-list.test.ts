@@ -1,6 +1,14 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Stream,
+} from "effect";
 import { Command } from "effect/cli";
 import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -279,7 +287,7 @@ describe("commands/page-list", () => {
           });
           yield* PAGE_CLAIM.write(home.claimPath(fresh), {
             page: fresh,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s-fresh",
             generation: "g-fresh",
             acquisition: "a-fresh",
@@ -294,7 +302,7 @@ describe("commands/page-list", () => {
           yield* fs.makeDirectory(otherLeaf);
           yield* PAGE_CLAIM.write(home.claimPath(otherLeaf), {
             page: otherLeaf,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s-other-leaf",
             generation: "g-other",
             acquisition: "a-other",
@@ -513,7 +521,7 @@ describe("commands/page-list", () => {
           });
           yield* claims.publish(heldPage, {
             page: heldPage,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "sub-claude-live",
             generation: ccSession.generation,
             acquisition: "acq-cc",
@@ -528,7 +536,7 @@ describe("commands/page-list", () => {
           });
           yield* claims.publish(codexPage, {
             page: codexPage,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "sub-codex-1",
             generation: cxSession.generation,
             acquisition: "acq-cx",
@@ -543,7 +551,7 @@ describe("commands/page-list", () => {
           });
           yield* claims.publish(deadPage, {
             page: deadPage,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "sub-claude-dead",
             generation: deadSession.generation,
             acquisition: "acq-dead",
@@ -554,7 +562,7 @@ describe("commands/page-list", () => {
 
           yield* claims.publish(gonePage, {
             page: gonePage,
-            ts: "2026-12-24T00:00:00Z",
+            ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "sub-claude-live",
             generation: ccSession.generation,
             acquisition: "acq-gone",

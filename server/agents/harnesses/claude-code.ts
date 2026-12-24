@@ -1,7 +1,6 @@
 /**
- * Claude Code harness (`src/leaf/base/harnesses/claude_code.py`):
- * 1s-TTL session registry lookup, job/desktop-app ownership, and peer
- * Unix-socket messaging.
+ * Claude Code harness: 1s-TTL session registry lookup, job/desktop-app
+ * ownership, and peer Unix-socket messaging.
  */
 import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";

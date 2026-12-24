@@ -1,6 +1,6 @@
 /**
  * Agent step-queue helpers backed by unified `Sessions.queueLines` /
- * `Sessions.takeQueuedLines` (`src/leaf/agents/agent_queue.py`).
+ * `Sessions.takeQueuedLines`.
  *
  * Lines wait in `SessionState.queuedLines` for the session's next prompt or
  * tool-boundary hook and never wake an idle session.

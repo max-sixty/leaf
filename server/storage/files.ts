@@ -11,16 +11,19 @@ import {
   Schema,
   type Scope,
 } from "effect";
-import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { KERNEL_PROTOCOL } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 export const REVISIONS_DIR = "revisions";
+export const DATA_DIR = "data";
+export const FILE_BINDINGS_FILE = "files.json";
+export const READER_FILE = "reader.json";
 export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
-export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
+export { KERNEL_PROTOCOL };
 
 const KernelProtocolSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -358,4 +361,68 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   }
 
   return pageDir;
+});
+
+export interface WalkedFileEntry {
+  readonly relPath: string;
+  readonly fullPath: string;
+}
+
+/**
+ * Recursively list non-directory entries under `rootDir` in sorted POSIX
+ * relative-path order without descending into symlinked directories.
+ */
+export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function* (
+  rootDir: string,
+  options?: {
+    readonly includeDotfiles?: boolean;
+    readonly regularFilesOnly?: boolean;
+  },
+): Effect.fn.Return<
+  ReadonlyArray<WalkedFileEntry>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const includeDotfiles = options?.includeDotfiles ?? false;
+  const regularFilesOnly = options?.regularFilesOnly ?? false;
+  const rootLink = yield* fs
+    .lstat(rootDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (rootLink?.type !== "Directory") return [];
+
+  const found: Array<WalkedFileEntry> = [];
+  const walk = Effect.fnUntraced(function* (
+    dirPath: string,
+    relPrefix: string,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const entries = yield* fs
+      .readDirectoryEntries(dirPath)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+    for (const entry of entries) {
+      if (!includeDotfiles && entry.name.startsWith(".")) continue;
+      const fullPath = pathService.join(dirPath, entry.name);
+      const relPath = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.type === "Directory") {
+        yield* walk(fullPath, relPath);
+      } else if (entry.type === "SymbolicLink") {
+        const targetStat = yield* statIfExists(fullPath);
+        if (targetStat?.type === "Directory") continue;
+        if (!regularFilesOnly || targetStat?.type === "File") {
+          found.push({ relPath, fullPath });
+        }
+      } else if (!regularFilesOnly || entry.type === "File") {
+        found.push({ relPath, fullPath });
+      }
+    }
+  });
+
+  yield* walk(rootDir, "");
+  found.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+  return found;
 });

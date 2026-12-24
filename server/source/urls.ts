@@ -3,15 +3,17 @@
  * findings.
  */
 import { Result } from "effect";
-import type { SourceFinding } from "../platform/refusals";
+import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
-  formatFindingRefusal,
+  GUARANTEES,
+  type RegistryFindingOf,
   registryFinding,
   type RegistryFindingValues,
 } from "./registry";
 import { extractJsImports } from "./scripts";
 
+export const CAPTURED_KEEPS = GUARANTEES.captured;
 export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
@@ -58,15 +60,7 @@ export const resourceType = (logicalPath: string): string =>
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
-): SourceFinding => {
-  const finding = registryFinding(code, values);
-  return {
-    code,
-    severity: "error",
-    values: finding.values ?? {},
-    text: formatFindingRefusal(finding),
-  };
-};
+): RegistryFindingOf<C> => registryFinding(code, values);
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
@@ -182,7 +176,7 @@ export const dependencyReference = (
   specifier: string,
   importer: string,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> =>
+): Result.Result<string | null, StructuredFinding> =>
   Result.mapError(resourceReference(specifier, importer, options), (problem) =>
     problem.code === "dependency-url"
       ? captureFinding("dependency-url", {
@@ -198,7 +192,7 @@ export const resolveDependency = (
   importer: string,
   publicModules: ReadonlySet<string>,
   options?: { readonly module?: boolean },
-): Result.Result<string | null, SourceFinding> => {
+): Result.Result<string | null, StructuredFinding> => {
   const isModule = options?.module ?? false;
   const ref = dependencyReference(specifier, importer, options);
   if (Result.isFailure(ref) || ref.success === null) return ref;
@@ -228,7 +222,7 @@ export const authoredImports = (
   publicModules: ReadonlySet<string>,
 ): {
   readonly imports: ReadonlyArray<string>;
-  readonly findings: ReadonlyArray<SourceFinding>;
+  readonly findings: ReadonlyArray<StructuredFinding>;
 } => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) {
@@ -237,7 +231,7 @@ export const authoredImports = (
       findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
-  const findings: Array<SourceFinding> = [];
+  const findings: Array<StructuredFinding> = [];
   const imports: Array<string> = [];
   for (const specifier of extractJsImports(decoded.success)) {
     const resolved = resolveDependency(specifier, path, publicModules, {

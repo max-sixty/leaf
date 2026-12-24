@@ -30,7 +30,7 @@ export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
 export const WAITER_LOCK = "waiter.lock";
 
-const KERNEL_PROTOCOL = kernelRegistry.$events.protocol;
+export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
 const textEncoder = new TextEncoder();
 
 export class ServerChangingError extends Schema.TaggedError<

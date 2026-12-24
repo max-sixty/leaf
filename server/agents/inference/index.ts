@@ -1,9 +1,7 @@
 /**
  * Unified table-driven Effect `Inference` service covering all 4 harness
  * inference transports (`claude-completion`, `pi-completion`, `app-server`,
- * `antigravity`) plus widget LLM endpoint validation
- * (`src/leaf/agents/inference/{dispatch,claude_code,pi,codex,antigravity}.py`,
- * `src/leaf/agents/llm.py`).
+ * `antigravity`) plus widget LLM endpoint validation.
  */
 import {
   Clock,
@@ -36,10 +34,7 @@ import {
 import { Claims } from "../claims";
 import { COMPLETION_GRACE_SECONDS, Completions } from "../completions";
 import { Harnesses, type HarnessInstance } from "../harnesses/index";
-import {
-  type InferenceTransport,
-  SCRUBBED_IDENTITY_OVERLAY,
-} from "../harnesses/types";
+import { type InferenceTransport, SCRUBBED_IDENTITY_OVERLAY } from "../harnesses/types";
 import {
   ANTIGRAVITY_AGENT,
   ANTIGRAVITY_AGENT_HEAD,
@@ -93,7 +88,9 @@ const versionAtLeast = (
       ? actual[1] > min[1]
       : actual[2] >= min[2];
 
-const parseJsonObjectSafe = (raw: string): Option.Option<Readonly<Record<string, unknown>>> => {
+const parseJsonObjectSafe = (
+  raw: string,
+): Option.Option<Readonly<Record<string, unknown>>> => {
   try {
     const parsed: unknown = JSON.parse(raw);
     return Predicate.isObject(parsed) && !Array.isArray(parsed)
@@ -131,7 +128,7 @@ export interface InferenceService {
     endpoint: string,
     request: InferenceRequest,
   ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>;
-  /** Validate and dispatch a browser widget LLM request (`src/leaf/agents/llm.py:generate`). */
+  /** Validate and dispatch a browser widget LLM request. */
   readonly generateForPage: (
     pageDir: string,
     body: Readonly<Record<string, unknown>>,
@@ -172,12 +169,12 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         );
         const reply = yield* completions
           .ask(sessionId, { ...request, timeoutMs }, INFERENCE_TIMEOUT)
-          .pipe(
-            Effect.mapError((err) => new InferenceError({ reason: String(err) })),
-          );
+          .pipe(Effect.mapError((err) => new InferenceError({ reason: String(err) })));
         if (typeof reply["text"] !== "string") {
-          const status = typeof reply["status"] === "number" ? reply["status"] : undefined;
-          const errorText = reply["error"] !== undefined ? String(reply["error"]) : undefined;
+          const status =
+            typeof reply["status"] === "number" ? reply["status"] : undefined;
+          const errorText =
+            reply["error"] !== undefined ? String(reply["error"]) : undefined;
           const detail =
             status !== undefined
               ? ` (HTTP ${status}: ${errorText ?? ""})`
@@ -214,8 +211,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         const usage = Predicate.isObject(reply["usage"])
           ? (reply["usage"] as Readonly<Record<string, unknown>>)
           : {};
-        const num = (key: string) =>
-          typeof usage[key] === "number" ? usage[key] : 0;
+        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
         const now = yield* Clock.currentTimeMillis;
         return {
           value: checked.value,
@@ -253,8 +249,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         const usage = Predicate.isObject(reply["usage"])
           ? (reply["usage"] as Readonly<Record<string, unknown>>)
           : {};
-        const num = (key: string) =>
-          typeof usage[key] === "number" ? usage[key] : 0;
+        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
         const costObj = Predicate.isObject(usage["cost"])
           ? (usage["cost"] as Readonly<Record<string, unknown>>)
           : undefined;
@@ -265,7 +260,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           durationMs: Math.round(now - started),
           apiDurationMs:
             typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
-          costUsd: typeof costObj?.["total"] === "number" ? costObj["total"] : undefined,
+          costUsd:
+            typeof costObj?.["total"] === "number" ? costObj["total"] : undefined,
           usage: {
             inputTokens: num("input") + num("cacheRead") + num("cacheWrite"),
             outputTokens: num("output"),
@@ -366,7 +362,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 const item = Predicate.isObject(params["item"])
                   ? (params["item"] as Readonly<Record<string, unknown>>)
                   : {};
-                if (item["type"] === "agentMessage" && typeof item["text"] === "string") {
+                if (
+                  item["type"] === "agentMessage" &&
+                  typeof item["text"] === "string"
+                ) {
                   answerText = item["text"];
                 }
               } else if (msg["method"] === "thread/tokenUsage/updated") {
@@ -477,7 +476,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             yield* fs
               .writeFileString(
                 pathService.join(agentDir, "agent.md"),
-                ANTIGRAVITY_AGENT_HEAD + answering(request.instructions, request.schema),
+                ANTIGRAVITY_AGENT_HEAD +
+                  answering(request.instructions, request.schema),
               )
               .pipe(
                 Effect.mapError((err) => new InferenceError({ reason: String(err) })),
@@ -630,20 +630,19 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         antigravity: runAntigravity,
       };
 
-      const infer: InferenceService["infer"] = Effect.fn("Inference.infer")(function* (
-        harness,
-        request,
-      ) {
-        const transport = harnesses.specFor(harness.name).inference;
-        if (transport === null) {
-          return yield* new InferenceError({
-            reason:
-              "LLM access needs a page claimed by Codex, Claude Code, Pi or Antigravity.",
-            status: 503,
-          });
-        }
-        return yield* PROVIDERS[transport](harness, request);
-      });
+      const infer: InferenceService["infer"] = Effect.fn("Inference.infer")(
+        function* (harness, request) {
+          const transport = harnesses.specFor(harness.name).inference;
+          if (transport === null) {
+            return yield* new InferenceError({
+              reason:
+                "LLM access needs a page claimed by Codex, Claude Code, Pi or Antigravity.",
+              status: 503,
+            });
+          }
+          return yield* PROVIDERS[transport](harness, request);
+        },
+      );
 
       const generateForPage: InferenceService["generateForPage"] = Effect.fn(
         "Inference.generateForPage",
@@ -711,11 +710,12 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           instructions:
             typeof body["instructions"] === "string" ? body["instructions"] : "",
         }).pipe(
-          Effect.mapError((err) =>
-            new InferenceError({
-              reason: err.reason,
-              status: err._tag === "InferenceError" ? (err.status ?? 502) : 502,
-            }),
+          Effect.mapError(
+            (err) =>
+              new InferenceError({
+                reason: err.reason,
+                status: err._tag === "InferenceError" ? (err.status ?? 502) : 502,
+              }),
           ),
         );
       });

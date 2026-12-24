@@ -5,9 +5,11 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
+import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -25,7 +27,7 @@ import {
   reminded,
 } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { EventWriterPort, PageStatePort } from "./ports";
+import { readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 
@@ -54,8 +56,6 @@ const makeDeliveryLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    EventWriterPort.fileLayer,
-    PageStatePort.logLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -107,6 +107,7 @@ describe("agents/delivery", () => {
         kind: "comment",
         author: "user",
         ts: "2026-12-24T12:00:00Z",
+        revision: 1,
         text: "Please ship it",
         attention: true,
       },
@@ -116,6 +117,7 @@ describe("agents/delivery", () => {
         kind: "comment",
         author: "user",
         ts: "2026-12-24T12:01:00Z",
+        revision: 1,
         text: "Actually wait",
         attention: true,
       },
@@ -125,6 +127,7 @@ describe("agents/delivery", () => {
         kind: "undo",
         author: "user",
         ts: "2026-12-24T12:02:00Z",
+        attention: false,
         undoes: "m2",
       },
     ];
@@ -140,8 +143,10 @@ describe("agents/delivery", () => {
         kind: "pickup",
         author: "page",
         ts: "2026-12-24T12:00:00Z",
+        attention: false,
         phase: "opened",
         session: "s1",
+        turn: null,
         events: ["m1"],
       },
       {
@@ -150,8 +155,10 @@ describe("agents/delivery", () => {
         kind: "pickup",
         author: "page",
         ts: "2026-12-24T12:01:00Z",
+        attention: false,
         phase: "opened",
         session: "s1",
+        turn: null,
         events: ["m1"],
         reminder: true,
       },
@@ -171,6 +178,17 @@ describe("agents/delivery", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Delivery</title></head><body><p>Hello</p></body></html>",
+        );
 
         const env = {
           XDG_STATE_HOME: stateHome,
@@ -183,7 +201,6 @@ describe("agents/delivery", () => {
           const claims = yield* Claims;
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
-          const eventWriter = yield* EventWriterPort;
           const delivery = yield* Delivery;
 
           const harness = (yield* harnesses.fromEnv)!;
@@ -191,21 +208,22 @@ describe("agents/delivery", () => {
           yield* claims.publish(pageDir, claim);
           const turn = yield* sessions.promptTurn(harness.session, "turn-1");
           assert.isNotNull(turn);
+          yield* withActivatedPage(pageDir, () => Effect.void);
 
           // Append a user comment requiring agent attention.
-          const userComment = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const userComment = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Can you benchmark this?",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
 
           // Build and record delivery.
-          const payload = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const payload = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const items = yield* delivery.deliverable(txn);
               assert.strictEqual(items.length, 1);
@@ -216,7 +234,9 @@ describe("agents/delivery", () => {
           );
 
           // `delivery read --no-ack` leaves cursor unadvanced.
-          const readNoAck = yield* delivery.cmdDeliveryRead(payload.id, { noAck: true });
+          const readNoAck = yield* delivery.cmdDeliveryRead(payload.id, {
+            noAck: true,
+          });
           assert.strictEqual(readNoAck.ack, "required");
           assert.include(readNoAck.acknowledge ?? "", payload.id);
 
@@ -229,8 +249,9 @@ describe("agents/delivery", () => {
           );
           assert.strictEqual(heldBatches.length, 1);
 
-          const stillDeliverableWhileOpen = yield* eventWriter.withTransaction(
+          const stillDeliverableWhileOpen = yield* withPageTransaction(
             pageDir,
+            {},
             (txn) => delivery.deliverable(txn),
           );
           assert.strictEqual(stillDeliverableWhileOpen.length, 0);
@@ -254,7 +275,7 @@ describe("agents/delivery", () => {
           yield* delivery.confirmEntered(harness, { transcript_path: transcriptPath });
 
           // Cursor advanced past userComment.seq!
-          const eventsAfter = yield* eventWriter.readEvents(pageDir);
+          const eventsAfter = yield* readPageEvents(pageDir);
           assert.isTrue(
             eventsAfter.some(
               (e) => e.kind === "ack" && e["through"] === userComment.seq,
@@ -262,17 +283,17 @@ describe("agents/delivery", () => {
           );
 
           // Also verify explicit `delivery ack` on a second user comment.
-          const second = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const second = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Second question",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
-          const secondPayload = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const secondPayload = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const items = yield* delivery.deliverable(txn);
               const batch = yield* delivery.batchData(pageDir, txn, items);
@@ -282,7 +303,7 @@ describe("agents/delivery", () => {
           const acked = yield* delivery.cmdDeliveryAck(secondPayload.id);
           assert.deepStrictEqual(acked, { id: secondPayload.id, ack: "confirmed" });
 
-          const eventsAfterSecond = yield* eventWriter.readEvents(pageDir);
+          const eventsAfterSecond = yield* readPageEvents(pageDir);
           assert.isTrue(
             eventsAfterSecond.some(
               (e) => e.kind === "ack" && e["through"] === second.seq,

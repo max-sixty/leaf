@@ -1,12 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
+import type { EventRecord } from "../records/events";
+import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { KERNEL_PROTOCOL, canonicalPath, EVENTS_FILE } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
@@ -14,12 +17,8 @@ import { Delivery } from "./delivery";
 import { lineAsk, lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { lightFork, readAnswer, WORDS_SCHEMA } from "./instructions";
+import { readPageEvents } from "./page-ops";
 import { activatedLine, diffChanges, fixedSource } from "./page-repair";
-import {
-  EventWriterPort,
-  PageStatePort,
-  ServerControlPort,
-} from "./ports";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
@@ -61,9 +60,6 @@ const makeForkLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    EventWriterPort.fileLayer,
-    PageStatePort.logLayer,
-    ServerControlPort.noopLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -149,8 +145,15 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
         yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          "<!doctype html><html><body><p>Status is pending right now.</p></body></html>",
+          "<!doctype html><html><head><title>Turn End</title></head><body><p>Status is pending right now.</p></body></html>",
         );
 
         // readAnswer extracts embedded JSON object & validates schema.
@@ -174,7 +177,6 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           const claims = yield* Claims;
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
-          const eventWriter = yield* EventWriterPort;
           const presence = yield* Presence;
 
           const harness = (yield* harnesses.fromEnv)!;
@@ -182,25 +184,29 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           yield* claims.publish(pageDir, claim);
           const turn = (yield* sessions.promptTurn(harness.session, "turn-1"))!;
           const turnOpened =
-            turn.turn.kind !== "unstarted" ? turn.turn.openedAt : null;
+            turn.turn.kind !== "unstarted" && turn.turn.openedAt !== null
+              ? DateTime.formatIso(turn.turn.openedAt)
+              : null;
 
-          // Initial lineLook snapshots seq 0.
+          yield* withActivatedPage(pageDir, () => Effect.void);
+
+          // Initial lineLook snapshots seq after r1 activation.
           const [initialReports, seqAfter] = yield* lineLook(
             harness.session,
             pageDir,
             null,
           );
           assert.strictEqual(initialReports.length, 0);
-          assert.strictEqual(seqAfter, 0);
+          assert.strictEqual(seqAfter, 1);
 
           // User posts a comment -> lineLook finds a round -> lineAsk produces a line fork -> lineStep posts ephemeral progress line!
-          const comment = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const comment = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Check the retry timing",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
@@ -241,9 +247,9 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           assert.strictEqual(declined["outcome"], "declined");
 
           // Turn-end check: build pageFacts + forkPrompt + turnEnded.
-          const events = yield* eventWriter.readEvents(pageDir);
-          const work = yield* presence.readWork(pageDir, events);
-          const facts = yield* pageFacts(work);
+          const events = yield* readPageEvents(pageDir);
+          const reading = yield* presence.readWork(pageDir, events);
+          const facts = yield* pageFacts(reading);
           const promptText = yield* forkPrompt([facts]);
           assert.include(promptText, "<leaf-fork-check>");
           assert.include(promptText, pageDir);
@@ -283,7 +289,9 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           };
 
           const checkResult = yield* checked(harness.session, checkPayload);
-          const doList = checkResult["do"] as ReadonlyArray<Readonly<Record<string, unknown>>>;
+          const doList = checkResult["do"] as ReadonlyArray<
+            Readonly<Record<string, unknown>>
+          >;
           assert.strictEqual(doList.length, 1);
           assert.strictEqual(doList[0]!["do"], "complete");
 
@@ -292,8 +300,14 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
             basis: doList[0]!["basis"],
             text: "=== 1: Ship tonight?\nShould we ship tonight or wait until tomorrow?",
           });
-          assert.strictEqual((writtenResult["wrote"] as ReadonlyArray<unknown>).length, 1);
-          assert.strictEqual((writtenResult["changed"] as ReadonlyArray<unknown>).length, 1);
+          assert.strictEqual(
+            (writtenResult["wrote"] as ReadonlyArray<unknown>).length,
+            1,
+          );
+          assert.strictEqual(
+            (writtenResult["changed"] as ReadonlyArray<unknown>).length,
+            1,
+          );
           const updatedHtml = yield* fs.readFileString(
             pathService.join(pageDir, "index.html"),
           );
@@ -302,7 +316,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           const queuedLines = yield* queuedAgentLines(harness.session);
           assert.isAtLeast(queuedLines.length, 2);
 
-          // Repaired step handles unchanged report cleanly.
+          // Repaired step handles unchanged report cleanly (revision is now 2 after written() activated the edited index.html).
           const repairResult = yield* repaired(harness.session, {
             done: "ok",
             basis: {
@@ -318,19 +332,73 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
                   quote: "old quote",
                 },
               ],
-              revision: 1,
+              revision: 2,
             },
             answer: JSON.stringify({ undone: "already fixed" }),
           });
-          assert.strictEqual((repairResult["changed"] as ReadonlyArray<unknown>).length, 0);
-          assert.strictEqual((repairResult["told"] as ReadonlyArray<unknown>).length, 1);
+          assert.strictEqual(
+            (repairResult["changed"] as ReadonlyArray<unknown>).length,
+            0,
+          );
+          assert.strictEqual(
+            (repairResult["told"] as ReadonlyArray<unknown>).length,
+            1,
+          );
 
-          // Verify successfulReplies (applying edits) and threadQuestions on thread events.
-          const finalEvents = yield* eventWriter.readEvents(pageDir);
-          const postedAsk = (writtenResult["wrote"] as ReadonlyArray<Record<string, unknown>>)[0]!;
+          // Verify successfulReplies (applying edits) and registry-driven threadQuestions
+          // (both words-only and asking-widget vs exhibit under the real composed registry).
+          const finalEvents = yield* readPageEvents(pageDir);
+          const finalReading = yield* presence.readWork(pageDir, finalEvents);
+          const postedAsk = (
+            writtenResult["wrote"] as ReadonlyArray<Record<string, unknown>>
+          )[0]!;
           const askId = String(postedAsk["id"]);
-          const questionsMap = threadQuestions(finalEvents, askId);
+          const questionsMap = threadQuestions(
+            finalEvents,
+            askId,
+            finalReading.registry,
+          );
           assert.strictEqual(questionsMap.get(`message:${askId}`), true);
+
+          const widgetQuestionEvents: ReadonlyArray<EventRecord> = [
+            {
+              id: "w-ask",
+              seq: 1,
+              kind: "comment",
+              author: "agent",
+              agent: "Claude",
+              session: "s1",
+              revision: 1,
+              ts: "2026-12-24T12:00:00Z",
+              attention: false,
+              text: '<lf-options id="pick-1"><lf-option id="opt-a">A</lf-option></lf-options>',
+            },
+            {
+              id: "w-exhibit",
+              seq: 2,
+              kind: "comment",
+              author: "agent",
+              agent: "Claude",
+              session: "s1",
+              revision: 1,
+              ts: "2026-12-24T12:01:00Z",
+              attention: false,
+              text: '<lf-sample id="sp-1"><lf-options id="pick-2"><lf-option id="opt-b">B</lf-option></lf-options></lf-sample>',
+            },
+          ];
+          assert.strictEqual(
+            threadQuestions(widgetQuestionEvents, "w-ask", finalReading.registry).get(
+              "message:w-ask",
+            ),
+            false,
+          );
+          assert.isUndefined(
+            threadQuestions(
+              widgetQuestionEvents,
+              "w-exhibit",
+              finalReading.registry,
+            ).get("message:w-exhibit"),
+          );
 
           const syntheticReplies = successfulReplies(
             [
@@ -340,6 +408,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
                 kind: "reply",
                 author: "agent",
                 ts: "2026-12-24T12:00:00Z",
+                attention: false,
                 parent: comment.id,
                 responds: comment.id,
                 text: "Initial draft",
@@ -349,7 +418,10 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
                 seq: 11,
                 kind: "edit",
                 author: "agent",
+                agent: "Claude",
+                session: "s1",
                 ts: "2026-12-24T12:01:00Z",
+                attention: false,
                 message: "r1",
                 text: "Edited reply",
               },

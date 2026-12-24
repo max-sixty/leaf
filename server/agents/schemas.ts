@@ -1,9 +1,10 @@
 /**
  * Canonical Effect `Schema` types and `@<since>` record definitions for
- * sessions, claims, and the sandbox bridge.
+ * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
- * All new unified records start at `@1`. `ANTIGRAVITY_APP` remains at `@67` so
- * `sidecars/leaf/state.mjs` stays compatible unchanged.
+ * All unified records start at `@1` with timestamps decoded directly to
+ * `DateTime.Utc`. `ANTIGRAVITY_APP` remains at `@67` for compatibility with
+ * `sidecars/leaf/state.mjs`.
  */
 import { DateTime, Option, Schema } from "effect";
 import { defineRecord } from "../storage/records";
@@ -14,17 +15,19 @@ export const STATE_SUFFIX = "state.json";
 const RFC3339_DATE_TIME_RE =
   /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
 
-/** Parse an RFC 3339 date-time carrying an explicit UTC/offset suffix (`state.aware_instant`). */
+/** Parse an RFC 3339 date-time carrying an explicit UTC/offset suffix. */
 export const parseAwareInstant = (value: string): Option.Option<DateTime.Utc> =>
   RFC3339_DATE_TIME_RE.test(value) ? DateTime.make(value) : Option.none();
+
+const AwareDateTimeUtc = Schema.String.pipe(
+  Schema.check(Schema.isPattern(RFC3339_DATE_TIME_RE)),
+  Schema.decodeTo(Schema.DateTimeUtcFromString),
+);
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
-/**
- * What keeps a harness session alive (7-variant discriminated union replacing
- * Python's untyped owner dicts).
- */
+/** What keeps a harness session alive. */
 const SessionOwnerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unowned") }),
   Schema.Struct({ kind: Schema.Literal("pid"), pid: Schema.Int }),
@@ -36,10 +39,7 @@ const SessionOwnerSchema = Schema.Union([
 ]);
 export type SessionOwner = typeof SessionOwnerSchema.Type;
 
-/**
- * Latest turn state of a session (discriminated union making invalid
- * `turn`/`turn_opened`/`turn_closed` combinations unrepresentable).
- */
+/** Latest turn state of a session. */
 const TurnStateSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("unstarted"),
@@ -47,13 +47,13 @@ const TurnStateSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open"),
     id: Schema.NonEmptyString,
-    openedAt: Schema.NonEmptyString,
+    openedAt: AwareDateTimeUtc,
   }),
   Schema.Struct({
     kind: Schema.Literal("closed"),
     id: Schema.NullOr(Schema.String),
-    openedAt: Schema.NullOr(Schema.String),
-    closedAt: Schema.NonEmptyString,
+    openedAt: Schema.NullOr(AwareDateTimeUtc),
+    closedAt: AwareDateTimeUtc,
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;
@@ -68,8 +68,8 @@ const SessionLifecycleSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   generation: Schema.NonEmptyString,
   revision: PositiveInt,
-  beganAt: Schema.NonEmptyString,
-  endedAt: Schema.NullOr(Schema.String),
+  beganAt: AwareDateTimeUtc,
+  endedAt: Schema.NullOr(AwareDateTimeUtc),
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
@@ -101,12 +101,12 @@ export const SESSION_LIFECYCLE = defineRecord({
 
 const PointedPagesSchema = Schema.Struct({
   turn: Schema.NonEmptyString,
-  openedAt: Schema.NonEmptyString,
+  openedAt: AwareDateTimeUtc,
   pages: Schema.Record(Schema.String, Schema.Int),
 });
 
 const LastWakeSchema = Schema.Struct({
-  at: Schema.NonEmptyString,
+  at: AwareDateTimeUtc,
   ending: Schema.String,
 });
 
@@ -149,8 +149,6 @@ export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
  * Unified per-session operational state (`sessions/<key>.state@1.json`, mode
  * `0o600`, serialized under `sessions/<key>.lock`).
  *
- * Consolidates Python's `SESSION_RUNTIME`, `QUEUED`, `CHANGES`,
- * `ANTIGRAVITY_ENDPOINT`, and mutable `CLAIM.wake` fields into one record.
  * Optional fields use `Schema.optional` so setting any field to `undefined`
  * inside `Sessions.updateState` omits it cleanly on JSON encode.
  */
@@ -159,7 +157,7 @@ const SessionStateSchema = Schema.Struct({
   hookRoot: Schema.optional(Schema.String),
   statusCheckedAt: Schema.optional(Schema.Finite),
   pointed: Schema.optional(PointedPagesSchema),
-  dialogSince: Schema.optional(Schema.String),
+  dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),
   changes: Schema.optional(SessionChangesSchema),
   antigravityEndpoint: Schema.optional(AntigravityEndpointSchema),
@@ -176,14 +174,10 @@ export const SESSION_STATE = defineRecord({
   mode: 0o600,
 });
 
-/**
- * Immutable page claim record (`claims/<page-key>@1.json`).
- *
- * Carries no mutable wake state and maintains no symlink-locator shadow index.
- */
+/** Immutable page claim record (`claims/<page-key>@1.json`). */
 const PageClaimSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  ts: Schema.NonEmptyString,
+  ts: AwareDateTimeUtc,
   id: Schema.NonEmptyString,
   generation: Schema.NonEmptyString,
   acquisition: Schema.NonEmptyString,

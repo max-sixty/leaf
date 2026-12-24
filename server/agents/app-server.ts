@@ -1,9 +1,6 @@
 /**
- * Effect-scoped Codex App Server JSON-RPC client (`src/leaf/agents/app_server.py`).
- *
- * Replaces Python's `websockets.sync.client` + global `_private_app_servers`
- * `atexit` set with Effect `Scope` resource management over
- * `server/platform/websocket.ts` (`unix://` and `ws://`) and
+ * Effect-scoped Codex App Server JSON-RPC client using `Scope` resource
+ * management over `server/platform/websocket.ts` (`unix://` and `ws://`) and
  * `ChildProcessSpawner`.
  */
 import {
@@ -221,9 +218,15 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
     readonly startTimeout?: Duration.Input | undefined;
   },
 ): Effect.fn.Return<
-  { readonly endpoint: string; readonly handle: ChildProcessSpawner.ChildProcessHandle },
+  {
+    readonly endpoint: string;
+    readonly handle: ChildProcessSpawner.ChildProcessHandle;
+  },
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Scope.Scope
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -252,9 +255,7 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
   const startMs = yield* Clock.currentTimeMillis;
 
   while (true) {
-    const exists = yield* fs
-      .exists(socketPath)
-      .pipe(Effect.orElseSucceed(() => false));
+    const exists = yield* fs.exists(socketPath).pipe(Effect.orElseSucceed(() => false));
     if (exists) {
       return { endpoint, handle };
     }

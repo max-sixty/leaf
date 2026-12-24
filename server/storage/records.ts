@@ -20,6 +20,23 @@ import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./fi
 
 const textEncoder = new TextEncoder();
 
+/**
+ * Standard JSON serialization with `", "` and `": "` separators for persisted
+ * `@<since>` records.
+ */
+export const canonicalJsonString = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => (v === undefined ? "null" : canonicalJsonString(v))).join(", ")}]`;
+  }
+  if (Predicate.isObject(value)) {
+    return `{${Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonString(v)}`)
+      .join(", ")}}`;
+  }
+  return JSON.stringify(value);
+};
+
 export class RecordCorruptError extends Schema.TaggedError<
   RecordCorruptError,
   { readonly brand: unique symbol }
@@ -82,24 +99,15 @@ export const defineRecord = <
 
   const encode = Effect.fn(`Record(${kind}).encode`)(function* (
     value: A,
-  ): Effect.fn.Return<Uint8Array, RecordCorruptError> {
-    const encoded = yield* encodeValue(value).pipe(
-      Effect.mapError(
-        (cause) =>
-          new RecordCorruptError({
-            path: kind,
-            message: `Failed encoding ${format}: ${cause.message}`,
-            cause,
-          }),
-      ),
-    );
+  ): Effect.fn.Return<Uint8Array> {
+    const encoded = yield* encodeValue(value).pipe(Effect.orDie);
     const stored: Record<string, unknown> = { format };
     for (const [key, item] of Object.entries(encoded)) {
       if (key !== "format") {
         stored[key] = item;
       }
     }
-    return textEncoder.encode(`${JSON.stringify(stored)}\n`);
+    return textEncoder.encode(`${canonicalJsonString(stored)}\n`);
   });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (
@@ -148,7 +156,7 @@ export const defineRecord = <
     writeOptions?: { readonly mode?: number | undefined },
   ): Effect.fn.Return<
     A,
-    RecordCorruptError | PlatformError.PlatformError,
+    PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;

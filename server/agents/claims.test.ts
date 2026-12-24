@@ -1,6 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  Effect,
+  Equal,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+} from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
@@ -111,7 +120,7 @@ describe("agents/claims", () => {
           // Re-publishing by same session preserves original `ts`.
           const prep2 = yield* claims.prepare(harnessA, pageA, "/work/a");
           const pub2 = yield* claims.publish(pageA, prep2);
-          assert.strictEqual(pub2.ts, pub1.ts);
+          assert.isTrue(Equal.equals(pub2.ts, pub1.ts));
           assert.isFalse(sameClaim(pub1, pub2));
 
           // Reads and wakes MUST NOT touch claims.lock!
@@ -123,7 +132,13 @@ describe("agents/claims", () => {
           assert.isTrue(yield* claims.isActive(resolved));
           yield* sessions.updateState("sess-a", (cur) =>
             Effect.succeed([
-              { ...cur, lastWake: { at: "2026-12-24T00:00:00Z", ending: "e1" } },
+              {
+                ...cur,
+                lastWake: {
+                  at: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
+                  ending: "e1",
+                },
+              },
               undefined,
             ] as const),
           );

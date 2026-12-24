@@ -1,7 +1,6 @@
 /**
  * Stateless model completion relay between page servers and a session's hooks
- * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`)
- * (`src/leaf/agents/completions.py`).
+ * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
  *
  * Uses `COMPLETION` (`@1`, mode `0o600`), `FileLock` on `completions.lock`,
  * `Leases.takeLease` (superseding the session's `follower` lease), and
@@ -202,9 +201,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         });
         const prefix = `${sessionKey(sessionId)}.completion.`;
         const watchStream = fs.watch(home.sessionsDir).pipe(
-          Stream.filter((event) =>
-            pathService.basename(event.path).startsWith(prefix),
-          ),
+          Stream.filter((event) => pathService.basename(event.path).startsWith(prefix)),
           Stream.as(undefined as void),
           Stream.catchCause(() => Stream.empty),
         );
@@ -225,7 +222,11 @@ export class Completions extends Context.Service<Completions, CompletionsService
         const found: Array<PendingCompletion> = [];
         for (const logicalPath of paths) {
           const asked = yield* withFsPath(COMPLETION.read(logicalPath));
-          if (asked !== undefined && asked.reply === undefined && asked.deadline > now) {
+          if (
+            asked !== undefined &&
+            asked.reply === undefined &&
+            asked.deadline > now
+          ) {
             const name = pathService.basename(logicalPath);
             const id = name.slice(prefix.length, name.length - ".json".length);
             found.push({ id, request: asked.request });
@@ -254,7 +255,10 @@ export class Completions extends Context.Service<Completions, CompletionsService
         payload: Readonly<Record<string, unknown>>,
       ): Effect.fn.Return<
         void,
-        RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+        | RecordCorruptError
+        | PlatformError.PlatformError
+        | FileLockError
+        | LockTimeoutError
       > {
         const basis = payload["basis"];
         const completionId =

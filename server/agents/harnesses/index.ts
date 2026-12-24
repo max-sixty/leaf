@@ -1,5 +1,5 @@
 /**
- * Unified `Harnesses` service and table-driven dispatch (`src/leaf/base/harness.py`).
+ * Unified `Harnesses` service and table-driven dispatch.
  *
  * Composes Claude Code, Codex, Pi, Antigravity, and Embedded harnesses behind
  * one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table

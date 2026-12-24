@@ -1,14 +1,12 @@
 /**
  * Sandbox command bridge (`SandboxBridge`) built on Effect `BunHttpServer`,
- * `HttpClient`, and NDJSON streaming (`src/leaf/base/bridge.py`).
+ * `HttpClient`, and NDJSON streaming.
  *
- * Replaces Python's 526-line custom binary `socketserver` protocol (`>cI`
- * framing + heartbeat/relay threads) with a loopback HTTP `POST /run` endpoint
- * authenticated by a timing-safe Bearer token, streaming base64-encoded
- * `stdout`/`stderr`, `keepalive`, and final `exit` NDJSON frames via
- * `ChildProcessSpawner`. Client disconnects abort `BunHttpServer`'s request
- * signal, interrupting the response stream scope and terminating the child's
- * process group automatically.
+ * Exposes a loopback HTTP `POST /run` endpoint authenticated by a timing-safe
+ * Bearer token, streaming base64-encoded `stdout`/`stderr`, `keepalive`, and
+ * final `exit` NDJSON frames via `ChildProcessSpawner`. Client disconnects
+ * abort `BunHttpServer`'s request signal, interrupting the response stream
+ * scope and terminating the child's process group automatically.
  *
  * Proxy transport note (verified live against Claude Code 2.1.358 on macOS and
  * local proxies on Bun 1.4.5 + 1.5.0): plain Bun `fetch` / Effect `HttpClient`

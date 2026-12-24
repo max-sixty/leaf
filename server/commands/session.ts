@@ -1,7 +1,4 @@
-/**
- * `leaf session {set, list, end}` CLI subcommands (`src/leaf/commands/cli.py`,
- * `src/leaf/agents/session_changes.py`).
- */
+/** `leaf session {set, list, end}` CLI subcommands. */
 import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -31,9 +28,7 @@ const sessionSetCommand = resultCommand(
     worktrees: Flag.String("worktree").pipe(
       Flag.withMetavar("PATH"),
       Flag.atLeast(0),
-      Flag.withDescription(
-        "a worktree holding this session's work; repeat for more",
-      ),
+      Flag.withDescription("a worktree holding this session's work; repeat for more"),
     ),
     branches: Flag.String("branch").pipe(
       Flag.withMetavar("NAME"),
@@ -93,10 +88,7 @@ const sessionEndCommand = resultCommand(
       }
       yield* sessions.endSession(sessionId);
       return { session: sessionId };
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription(
     "State that SESSION, a harness's session id, has ended, where its harness stopped it in a way Leaf can't see.",
@@ -111,9 +103,5 @@ export const sessionCommand = Command.make("session").pipe(
   Command.withShortDescription(
     "Name a session's worktrees and branches, or end a session.",
   ),
-  Command.withSubcommands([
-    sessionSetCommand,
-    sessionListCommand,
-    sessionEndCommand,
-  ]),
+  Command.withSubcommands([sessionSetCommand, sessionListCommand, sessionEndCommand]),
 );

@@ -1,6 +1,5 @@
 /**
- * Antigravity (`agy` CLI and Antigravity Desktop App) harness
- * (`src/leaf/base/harnesses/antigravity.py`):
+ * Antigravity (`agy` CLI and Antigravity Desktop App) harness:
  * unified `SessionState.antigravityEndpoint` persistence (mode `0o600`),
  * 1s-TTL `ConversationService/GetConversation` RPC (with 1.5s header+body
  * timeout), 1s-TTL `conversation_summaries.db` SQLite fallback,
@@ -420,10 +419,14 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             ? record.turn.openedAt
             : null;
         const since =
-          opened !== null && Option.isSome(parseAwareInstant(opened))
-            ? opened
-            : (fallbackUpdated ?? null);
-        if (since === null || Option.isNone(parseAwareInstant(since))) return null;
+          opened !== null
+            ? DateTime.formatIso(opened)
+            : fallbackUpdated !== null &&
+                fallbackUpdated !== undefined &&
+                Option.isSome(parseAwareInstant(fallbackUpdated))
+              ? fallbackUpdated
+              : null;
+        if (since === null) return null;
         return { state: "busy", since };
       });
 

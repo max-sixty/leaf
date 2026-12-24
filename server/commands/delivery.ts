@@ -1,7 +1,4 @@
-/**
- * `leaf delivery {read, ack}` CLI subcommands (`src/leaf/commands/delivery_ack.py`,
- * `src/leaf/commands/cli.py`).
- */
+/** `leaf delivery {read, ack}` CLI subcommands. */
 import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Delivery } from "../agents/delivery";
@@ -47,15 +44,14 @@ const deliveryReadCommand = resultCommand(
   ({ deliveryId, noAck }) =>
     Effect.gen(function* () {
       const delivery = yield* Delivery;
-      return yield* delivery.cmdDeliveryRead(deliveryId, { noAck }).pipe(
-        Effect.catchTag("DeliveryRefusedError", (err) =>
-          Effect.fail(new RefusedError({ reason: err.reason })),
-        ),
-      );
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+      return yield* delivery
+        .cmdDeliveryRead(deliveryId, { noAck })
+        .pipe(
+          Effect.catchTag("DeliveryRefusedError", (err) =>
+            Effect.fail(new RefusedError({ reason: err.reason })),
+          ),
+        );
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription(
     "Print DELIVERY_ID as its page now stands, and acknowledge it unless --no-ack is given.",
@@ -82,10 +78,7 @@ const deliveryAckCommand = resultCommand(
             Effect.fail(new RefusedError({ reason: err.reason })),
         }),
       );
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   Command.withDescription(
     "Acknowledge DELIVERY_ID once it has reached you, even where your harness cut it short.",
@@ -97,8 +90,6 @@ export const deliveryCommand = Command.make("delivery").pipe(
   Command.withDescription(
     "Read or acknowledge a delivery: user updates that Leaf named by an id, as in a `<leaf-delivery>` pointer.",
   ),
-  Command.withShortDescription(
-    "Read a delivery by its id, or confirm one explicitly.",
-  ),
+  Command.withShortDescription("Read a delivery by its id, or confirm one explicitly."),
   Command.withSubcommands([deliveryReadCommand, deliveryAckCommand]),
 );

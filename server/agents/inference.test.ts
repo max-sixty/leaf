@@ -13,8 +13,11 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
+import { buildThreads } from "../records/threads";
+import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   appServerHandshake,
@@ -33,14 +36,9 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./inference/index";
-import { EventWriterPort, PageStatePort } from "./ports";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-import {
-  fallbackTitle,
-  ThreadTitles,
-  titleText,
-} from "./thread-titles";
+import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
 
 const DeadHttpLayer = Layer.succeed(
   HttpClient.HttpClient,
@@ -67,8 +65,6 @@ const makeInferenceLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    EventWriterPort.fileLayer,
-    PageStatePort.logLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -210,7 +206,11 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
     assert.include(sys, "Write a title.");
     assert.include(sys, "```json");
 
-    const valid = parseAndValidateAnswer('{"title":"Deploy plan"}', schema, "Claude Code");
+    const valid = parseAndValidateAnswer(
+      '{"title":"Deploy plan"}',
+      schema,
+      "Claude Code",
+    );
     assert.strictEqual(valid.ok, true);
     if (valid.ok) assert.deepStrictEqual(valid.value, { title: "Deploy plan" });
 
@@ -250,13 +250,13 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           } else if (method === "config/read") {
             send({ id, result: { config: { mcp_servers: { foo: {} } } } });
           } else if (method === "thread/start") {
-            send({ id, result: { thread: { id: "thr-42" } } });
+            send({ id, result: { thread: { id: "thread-42" } } });
           } else if (method === "turn/start") {
             // Send an interleaved notification BEFORE the turn/start response!
             send({
               method: "item/completed",
               params: {
-                threadId: "thr-42",
+                threadId: "thread-42",
                 item: { type: "agentMessage", text: '{"title":"Unix WS Works"}' },
               },
             });
@@ -264,14 +264,14 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
             send({
               method: "thread/tokenUsage/updated",
               params: {
-                threadId: "thr-42",
+                threadId: "thread-42",
                 tokenUsage: { last: { inputTokens: 120, outputTokens: 12 } },
               },
             });
             send({
               method: "turn/completed",
               params: {
-                threadId: "thr-42",
+                threadId: "thread-42",
                 turn: { id: "turn-99", status: "completed" },
               },
             });
@@ -291,14 +291,14 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
               conn,
               "turn/start",
               2,
-              { threadId: "thr-42" },
+              { threadId: "thread-42" },
               { onNotification: (m) => buffered.push(m) },
             );
             assert.strictEqual(
               (started["turn"] as Record<string, unknown>)["id"],
               "turn-99",
             );
-            const completed = yield* followTurn(conn, "thr-42", {
+            const completed = yield* followTurn(conn, "thread-42", {
               turnId: "turn-99",
               buffered,
               silence: Duration.seconds(5),
@@ -341,6 +341,17 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Inference</title></head><body><p>Hello</p></body></html>",
+        );
 
         const env = {
           XDG_STATE_HOME: stateHome,
@@ -354,7 +365,6 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           const harnesses = yield* Harnesses;
           const completions = yield* Completions;
           const inference = yield* Inference;
-          const eventWriter = yield* EventWriterPort;
           const titles = yield* ThreadTitles;
 
           // Unclaimed page returns 503 on generateForPage.
@@ -436,13 +446,14 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           assert.strictEqual(llmRes.usage.outputTokens, 4);
 
           // ThreadTitles: model title write + fallback on non-429 failure.
-          const c1 = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          yield* withActivatedPage(pageDir, () => Effect.void);
+          const c1 = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "How should we structure the new cache?",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
@@ -452,43 +463,42 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
             pageDir,
             c1.id,
             harness.session,
-            (ev) => Effect.sync(() => { logs.push(ev); }),
+            (ev) =>
+              Effect.sync(() => {
+                logs.push(ev);
+              }),
           );
           assert.deepStrictEqual(logs, ["thread_title_generated"]);
 
           // Second untitled thread where generator fails -> deterministic fallbackTitle written!
-          const c2 = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const c2 = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Verify release checklist before shipping",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
           const failLogs: Array<string> = [];
-          yield* titles.runTitleTask(
-            () => Effect.fail(new RateLimitedError({ reason: "429" })),
-            pageDir,
-            c2.id,
-            harness.session,
-            (ev) => Effect.sync(() => { failLogs.push(ev); }),
-          ).pipe(
-            // Use an immediate non-429 InferenceError for fast fallback verification instead of waiting 120s!
-            Effect.timeoutOption(Duration.millis(10)),
-          );
+          yield* titles
+            .runTitleTask(
+              () => Effect.fail(new RateLimitedError({ reason: "429" })),
+              pageDir,
+              c2.id,
+              harness.session,
+              (ev) =>
+                Effect.sync(() => {
+                  failLogs.push(ev);
+                }),
+            )
+            .pipe(
+              // Use an immediate non-429 InferenceError for fast fallback verification instead of waiting 120s!
+              Effect.timeoutOption(Duration.millis(10)),
+            );
 
-          const fb = fallbackTitle({
-            id: c2.id,
-            title: null,
-            resolved: null,
-            closed_by_user: false,
-            anchor: null,
-            messages: [c2],
-            turns: [c2],
-            summaries: [],
-          });
+          const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
           assert.strictEqual(fb, "Verify release checklist before shipping");
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

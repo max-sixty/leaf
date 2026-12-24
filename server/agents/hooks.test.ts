@@ -5,8 +5,10 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
+import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
@@ -25,10 +27,11 @@ import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { EventWriterPort, PageStatePort, ServerControlPort } from "./ports";
+import { readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
+import { ServerControl } from "./server-control";
 import { isTurnClosed, Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
@@ -64,9 +67,7 @@ const makeHooksLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    EventWriterPort.fileLayer,
-    PageStatePort.logLayer,
-    ServerControlPort.noopLayer,
+    ServerControl.noopLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -103,11 +104,15 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       id: "s1",
       generation: "g1",
       revision: 1,
-      beganAt: "2026-12-24T12:00:00Z",
+      beganAt: DateTime.makeUnsafe("2026-12-24T12:00:00Z"),
       endedAt: null,
       providerNamedTurns: true,
       owner: { kind: "unowned" },
-      turn: { kind: "open", id: "t-1", openedAt: "2026-12-24T12:00:00Z" },
+      turn: {
+        kind: "open",
+        id: "t-1",
+        openedAt: DateTime.makeUnsafe("2026-12-24T12:00:00Z"),
+      },
     };
 
     // Old event while t-1 is still open and within startup grace does not wake.
@@ -144,15 +149,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       turn: {
         kind: "closed",
         id: "t-2",
-        openedAt: "2026-12-24T12:01:00Z",
-        closedAt: "2026-12-24T12:02:00Z",
+        openedAt: DateTime.makeUnsafe("2026-12-24T12:01:00Z"),
+        closedAt: DateTime.makeUnsafe("2026-12-24T12:02:00Z"),
       },
     };
     const closedEpoch = Date.parse("2026-12-24T12:02:00Z") / 1000;
-    assert.strictEqual(
-      laterTurnWakes(gate, closedT2, closedEpoch + 1, null),
-      false,
-    );
+    assert.strictEqual(laterTurnWakes(gate, closedT2, closedEpoch + 1, null), false);
     assert.strictEqual(
       laterTurnWakes(gate, closedT2, closedEpoch + SUCCESSOR_SECONDS + 1, null),
       true,
@@ -161,7 +163,11 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     // Later turn open: wakes only when liveTurn is idle.
     const openT2: SessionLifecycle = {
       ...openT1,
-      turn: { kind: "open", id: "t-2", openedAt: "2026-12-24T12:01:00Z" },
+      turn: {
+        kind: "open",
+        id: "t-2",
+        openedAt: DateTime.makeUnsafe("2026-12-24T12:01:00Z"),
+      },
     };
     assert.strictEqual(
       laterTurnWakes(gate, openT2, closedEpoch, {
@@ -211,6 +217,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Hooks</title></head><body><p>Hello</p></body></html>",
+        );
 
         const env = {
           XDG_STATE_HOME: stateHome,
@@ -224,7 +241,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const harnesses = yield* Harnesses;
           const claims = yield* Claims;
           const sessions = yield* Sessions;
-          const eventWriter = yield* EventWriterPort;
           const hooks = yield* Hooks;
           const presence = yield* Presence;
           const delivery = yield* Delivery;
@@ -253,16 +269,21 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           });
           assert.strictEqual(agyBatchNorm["hook_event_name"], "PostToolBatch");
 
-          const agyInterruptNorm = yield* harnesses.normalizeHookPayload("antigravity", {
-            hookEventName: "Stop",
-            conversationId: "traj-1",
-            terminationReason: "USER_CANCELLED",
-          });
+          const agyInterruptNorm = yield* harnesses.normalizeHookPayload(
+            "antigravity",
+            {
+              hookEventName: "Stop",
+              conversationId: "traj-1",
+              terminationReason: "USER_CANCELLED",
+            },
+          );
           assert.strictEqual(agyInterruptNorm["hook_event_name"], "Interrupt");
 
           const piCtx = harnesses.formatHookContext("pi", "Stop", "Carry on");
           assert.strictEqual(
-            (piCtx["hookSpecificOutput"] as Record<string, unknown>)["additionalContext"],
+            (piCtx["hookSpecificOutput"] as Record<string, unknown>)[
+              "additionalContext"
+            ],
             "Carry on",
           );
 
@@ -270,7 +291,11 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.strictEqual(codexStopCtx["decision"], "block");
           assert.strictEqual(codexStopCtx["reason"], "Continue");
 
-          const agyStopCtx = harnesses.formatHookContext("antigravity", "Stop", "Keep going");
+          const agyStopCtx = harnesses.formatHookContext(
+            "antigravity",
+            "Stop",
+            "Keep going",
+          );
           assert.strictEqual(agyStopCtx["decision"], "continue");
           assert.strictEqual(agyStopCtx["reason"], "Keep going");
 
@@ -280,11 +305,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             "Hello Codex",
           );
           assert.strictEqual(
-            (codexCtx["hookSpecificOutput"] as Record<string, unknown>)["additionalContext"],
+            (codexCtx["hookSpecificOutput"] as Record<string, unknown>)[
+              "additionalContext"
+            ],
             "Hello Codex",
           );
 
           // Claim page for Claude Code session.
+          yield* withActivatedPage(pageDir, () => Effect.void);
           const ccHarness = (yield* harnesses.fromEnv)!;
           const claim = yield* claims.prepare(ccHarness, pageDir, dir);
           yield* claims.publish(pageDir, claim);
@@ -297,13 +325,13 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           });
 
           // Append user comment & queue an agent line, then fire UserPromptSubmit!
-          const userEv = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const userEv = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Review hook delivery",
-                attention: true,
               })
               .pipe(Effect.map((r) => r.record)),
           );
@@ -318,7 +346,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               prompt_id: "turn-cc-1",
               cwd: dir,
             },
-            { emitStdout: (line) => Effect.sync(() => { emitted.push(line); }) },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  emitted.push(line);
+                }),
+            },
           );
 
           assert.strictEqual(emitted.length, 1);
@@ -340,7 +373,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               hook_event_name: "SessionStart",
               source: "compact",
             },
-            { emitStdout: (line) => Effect.sync(() => { compactOut.push(line); }) },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  compactOut.push(line);
+                }),
+            },
           );
           assert.strictEqual(compactOut.length, 1);
           assert.include(compactOut[0]!, pageDir);
@@ -355,12 +393,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.strictEqual(isTurnClosed(afterStop), true);
 
           // Append a second comment and verify folded `--watch --rewake` wakes with stderr + ExitStatusError(2)!
-          yield* eventWriter.withTransaction(pageDir, (txn) =>
+          yield* withPageTransaction(pageDir, {}, (txn) =>
             txn.appendAdmitted({
               kind: "comment",
               author: "user",
+              revision: 1,
               text: "Wake me up now",
-              attention: true,
             }),
           );
           const rewakeStderr: Array<string> = [];
@@ -375,7 +413,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                 watch: true,
                 rewake: true,
                 maxPasses: 1,
-                emitStderr: (line) => Effect.sync(() => { rewakeStderr.push(line); }),
+                emitStderr: (line) =>
+                  Effect.sync(() => {
+                    rewakeStderr.push(line);
+                  }),
               },
             ),
           );
@@ -386,14 +427,13 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
 
           // cmdPages emits a valid JSON listing with `pages`, `do`, and `waiting`.
           const pagesLines: Array<string> = [];
-          yield* hooks.cmdPages(
-            { session_id: "sess-cc" },
-            "claude-code",
-            {
-              maxPasses: 1,
-              emit: (line) => Effect.sync(() => { pagesLines.push(line); }),
-            },
-          );
+          yield* hooks.cmdPages({ session_id: "sess-cc" }, "claude-code", {
+            maxPasses: 1,
+            emit: (line) =>
+              Effect.sync(() => {
+                pagesLines.push(line);
+              }),
+          });
           assert.strictEqual(pagesLines.length, 1);
           const pageFrame = JSON.parse(pagesLines[0]!) as Record<string, unknown>;
           assert.isArray(pageFrame["pages"]);
@@ -419,14 +459,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.deepStrictEqual(yield* reconnect.toServe(ccHarness), []);
 
           // Codex delivery helpers: waitingDelivery, appServerTurnStartParams, deliveryOwedUpdates, recordTaken, needsTurn.
-          const codexLifecycle = yield* sessions.ensure("codex-thr-1", {
+          const codexLifecycle = yield* sessions.ensure("codex-thread-1", {
             kind: "pid",
             pid: process.pid,
           });
           yield* claims.publish(pageDir, {
             page: pageDir,
-            ts: DateTime.formatIso(yield* DateTime.now),
-            id: "codex-thr-1",
+            ts: yield* DateTime.now,
+            id: "codex-thread-1",
             generation: codexLifecycle.generation,
             acquisition: "acq-codex-1",
             harness: "codex",
@@ -434,16 +474,16 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             cwd: dir,
           });
 
-          const waiting = yield* waitingDelivery("codex-thr-1");
+          const waiting = yield* waitingDelivery("codex-thread-1");
           assert.isNotNull(waiting);
           assert.isAbove(deliveryOwedUpdates(waiting!).length, 0);
-          const params = appServerTurnStartParams("codex-thr-1", waiting!);
-          assert.strictEqual(params["threadId"], "codex-thr-1");
+          const params = appServerTurnStartParams("codex-thread-1", waiting!);
+          assert.strictEqual(params["threadId"], "codex-thread-1");
           assert.strictEqual(params["clientUserMessageId"], waiting!.id);
 
           const adopted = yield* startAppServerDelivery(
             () => Effect.succeed({ turn: { id: "app-turn-99" } }),
-            "codex-thr-1",
+            "codex-thread-1",
             waiting!,
           );
           assert.strictEqual(adopted.turn.kind, "open");
@@ -461,45 +501,50 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             },
             dir,
           );
-          assert.strictEqual(prepared.previousClaim?.id, "codex-thr-1");
+          assert.strictEqual(prepared.previousClaim?.id, "codex-thread-1");
           assert.isAbove(prepared.payload.batches.length, 0);
 
-          // Restore prior codex-thr-1 claim before recordTaken / hook check.
+          // Restore prior codex-thread-1 claim before recordTaken / hook check.
           yield* claims.publish(pageDir, prepared.previousClaim!);
 
-          const takenPages = yield* recordTaken(waiting!, "codex-thr-1", null);
+          const takenPages = yield* recordTaken(waiting!, "codex-thread-1", null);
           assert.deepStrictEqual(takenPages, [pageDir]);
 
           // After queued pickup, needsTurn is false for the same events.
-          const eventsNow = yield* eventWriter.readEvents(pageDir);
-          const workNow = yield* presence.readWork(pageDir, eventsNow);
-          const batchNow = yield* eventWriter.withTransaction(pageDir, (txn) =>
-            delivery.deliverable(txn, { work: workNow }),
+          const eventsNow = yield* readPageEvents(pageDir);
+          const readingNow = yield* presence.readWork(pageDir, eventsNow);
+          const batchNow = yield* withPageTransaction(pageDir, {}, (txn) =>
+            delivery.deliverable(txn, { reading: readingNow }),
           );
           assert.strictEqual(
-            needsTurn(eventsNow, batchNow, workNow, "codex-thr-1"),
+            needsTurn(eventsNow, batchNow, readingNow.work, "codex-thread-1"),
             false,
           );
 
           // Oversized delivery triggers pointer fallback on Codex (10 KB cap)!
-          yield* eventWriter.withTransaction(pageDir, (txn) =>
+          yield* withPageTransaction(pageDir, {}, (txn) =>
             txn.appendAdmitted({
               kind: "comment",
               author: "user",
+              revision: 1,
               text: "X".repeat(12_000),
-              attention: true,
             }),
           );
           const codexOut: Array<string> = [];
           yield* hooks.dispatchHook(
             "codex",
             {
-              session_id: "codex-thr-1",
+              session_id: "codex-thread-1",
               hook_event_name: "UserPromptSubmit",
               turn_id: "codex-t-1",
               cwd: dir,
             },
-            { emitStdout: (line) => Effect.sync(() => { codexOut.push(line); }) },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  codexOut.push(line);
+                }),
+            },
           );
           assert.strictEqual(codexOut.length, 1);
           const codexCtxText = (

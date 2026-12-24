@@ -1,12 +1,10 @@
 /**
  * Unified `Sessions` service owning per-session lifecycle (`SESSION_LIFECYCLE`)
- * and operational state (`SESSION_STATE`) under `sessions/<key>.lock`
- * (`src/leaf/base/sessions.py`, `src/leaf/agents/agent_queue.py`,
- * `src/leaf/agents/session_changes.py`, `src/leaf/base/codex_transcript.py`).
+ * and operational state (`SESSION_STATE`) under `sessions/<key>.lock`.
  *
- * Replaces Python's 6 per-session files + mutable `CLAIM.wake` with two typed
- * records under one lock, `(generation, revision)` CAS checks, and a
- * discriminated `TurnState` that makes invalid stamp combinations unrepresentable.
+ * Uses `(generation, revision)` CAS tokens, `DateTime.Utc` instants decoded
+ * directly by record schemas, and a discriminated `TurnState` that makes
+ * invalid stamp combinations unrepresentable.
  */
 import {
   Context,
@@ -58,7 +56,7 @@ const STATUS_RENEWAL_SECONDS = 120;
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
-/** Pure phase reading for a `SessionLifecycle` (`sessions.session_phase`). */
+/** Pure phase reading for a `SessionLifecycle`. */
 export const sessionPhase = (
   record: SessionLifecycle | null | undefined,
 ): SessionPhase | undefined => {
@@ -67,7 +65,7 @@ export const sessionPhase = (
   return record.turn.kind;
 };
 
-/** Whether `record` names a session that has not ended (`sessions.session_live`). */
+/** Whether `record` names a session that has not ended. */
 export const isSessionLive = (
   record: SessionLifecycle | null | undefined,
 ): record is SessionLifecycle =>
@@ -100,26 +98,19 @@ export const unansweredWake = (
 ): string | undefined => {
   const wake = state?.lastWake;
   if (wake === undefined || live === null || live.state !== "idle") return undefined;
-  const wakeAt = parseAwareInstant(wake.at);
   const liveSince = parseAwareInstant(live.since);
-  if (Option.isNone(wakeAt) || Option.isNone(liveSince)) return undefined;
-  const openedRaw =
+  if (Option.isNone(liveSince)) return undefined;
+  const opened =
     session.turn.kind === "open"
       ? session.turn.openedAt
       : session.turn.kind === "closed"
         ? session.turn.openedAt
         : null;
-  if (openedRaw !== null) {
-    const opened = parseAwareInstant(openedRaw);
-    if (
-      Option.isSome(opened) &&
-      DateTime.toEpochMillis(opened.value) > DateTime.toEpochMillis(wakeAt.value)
-    ) {
-      return undefined;
-    }
+  if (opened !== null && DateTime.isGreaterThan(opened, wake.at)) {
+    return undefined;
   }
-  return DateTime.toEpochMillis(liveSince.value) > DateTime.toEpochMillis(wakeAt.value)
-    ? wake.at
+  return DateTime.isGreaterThan(liveSince.value, wake.at)
+    ? DateTime.formatIso(wake.at)
     : undefined;
 };
 
@@ -137,30 +128,30 @@ export const inputWakes = (
 export const pointedPages = (
   state: SessionState | null | undefined,
   turnId: string,
-  openedAt: string,
+  openedAt: DateTime.Utc,
 ): Readonly<Record<string, number>> => {
   const entry = state?.pointed;
-  if (entry === undefined || entry.turn !== turnId || entry.openedAt !== openedAt) {
+  if (
+    entry === undefined ||
+    entry.turn !== turnId ||
+    !Equal.equals(entry.openedAt, openedAt)
+  ) {
     return {};
   }
   return { ...entry.pages };
 };
 
-const openedSince = (record: SessionLifecycle, atSeconds: number): boolean => {
-  const openedRaw =
+const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
+  const opened =
     record.turn.kind === "open"
       ? record.turn.openedAt
       : record.turn.kind === "closed"
         ? record.turn.openedAt
         : null;
-  if (openedRaw === null) return false;
-  const parsed = parseAwareInstant(openedRaw);
-  return (
-    Option.isSome(parsed) && DateTime.toEpochMillis(parsed.value) / 1000 > atSeconds
-  );
+  return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
-const closedTurnFor = (turn: TurnState, at: string): TurnState =>
+const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
   turn.kind === "closed"
     ? turn
     : turn.kind === "open"
@@ -208,14 +199,13 @@ interface ParsedCodexTranscript {
   readonly sessionId: string;
   readonly started: ReadonlySet<string>;
   readonly turn: string | null;
-  readonly openedAt: string | null;
-  readonly closedAt: string | null;
+  readonly openedAt: DateTime.Utc | null;
+  readonly closedAt: DateTime.Utc | null;
 }
 
 /**
  * Pure parser for complete newline-terminated lines of a Codex native rollout
- * transcript (`src/leaf/base/codex_transcript.py`). Ignores any unterminated
- * trailing fragment.
+ * transcript. Ignores any unterminated trailing fragment.
  */
 export const parseCodexTranscript = (
   text: string,
@@ -228,8 +218,8 @@ export const parseCodexTranscript = (
   const lastNl = text.lastIndexOf("\n");
   const started = new Set<string>();
   let turn: string | null = null;
-  let openedAt: string | null = null;
-  let closedAt: string | null = null;
+  let openedAt: DateTime.Utc | null = null;
+  let closedAt: DateTime.Utc | null = null;
 
   let pos = firstNl + 1;
   while (pos < lastNl) {
@@ -240,15 +230,16 @@ export const parseCodexTranscript = (
     if (!line.includes('"event_msg"')) continue;
     const event = decodeCodexEvent(line);
     if (Option.isNone(event)) continue;
-    if (Option.isNone(parseAwareInstant(event.value.timestamp))) continue;
+    const stamp = parseAwareInstant(event.value.timestamp);
+    if (Option.isNone(stamp)) continue;
     const { type, turn_id } = event.value.payload;
     if (type === "task_started") {
       started.add(turn_id);
       turn = turn_id;
-      openedAt = event.value.timestamp;
+      openedAt = stamp.value;
       closedAt = null;
     } else if (turn_id === turn) {
-      closedAt = event.value.timestamp;
+      closedAt = stamp.value;
     }
   }
 
@@ -315,7 +306,7 @@ export interface SessionsService {
     options: {
       readonly turnId?: string | undefined;
       readonly running: boolean;
-      readonly observedAt?: string | undefined;
+      readonly observedAt?: DateTime.Utc | undefined;
     },
   ) => Effect.Effect<SessionLifecycle | null, SessionError>;
   readonly closeTurn: (
@@ -323,13 +314,13 @@ export interface SessionsService {
     options?: {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | undefined;
-      readonly endedAtSeconds?: number | undefined;
+      readonly endedAt?: DateTime.Utc | undefined;
     },
   ) => Effect.Effect<boolean, SessionError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, SessionError>;
   readonly endHarnessInstance: (
     sessionId: string,
-    options?: { readonly endedAtSeconds?: number | undefined },
+    options?: { readonly endedAt?: DateTime.Utc | undefined },
   ) => Effect.Effect<void, SessionError>;
   readonly takeUp: (
     over: SessionLifecycle,
@@ -366,7 +357,7 @@ export interface SessionsService {
   readonly notePointed: (
     sessionId: string,
     turnId: string,
-    openedAt: string,
+    openedAt: DateTime.Utc,
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<
@@ -421,7 +412,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           Effect.provideService(Path.Path, pathService),
         );
 
-      const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
       const nowEpochSeconds = DateTime.now.pipe(
         Effect.map((dt) => DateTime.toEpochMillis(dt) / 1000),
       );
@@ -494,7 +484,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const makeNewSession = (
         sessionId: string,
         owner: SessionOwner,
-        beganAt: string,
+        beganAt: DateTime.Utc,
       ): SessionLifecycle => ({
         id: sessionId,
         generation: randomHex(16),
@@ -598,14 +588,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         options: {
           readonly turnId?: string | undefined;
           readonly running: boolean;
-          readonly observedAt?: string | undefined;
+          readonly observedAt?: DateTime.Utc | undefined;
         },
       ): Effect.Effect<
         SessionLifecycle | null,
         RecordCorruptError | PlatformError.PlatformError
       > =>
         Effect.gen(function* () {
-          const at = options.observedAt ?? (yield* nowIso);
+          const at = options.observedAt ?? (yield* DateTime.now);
           const existing = yield* readLifecycle(sessionId);
           const isNew = existing === null;
           const record = existing ?? makeNewSession(sessionId, { kind: "unowned" }, at);
@@ -667,7 +657,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 return yield* writeLifecycleLocked({ ...record, owner });
               }
             }
-            const opened = yield* nowIso;
+            const opened = yield* DateTime.now;
             const next = makeNewSession(sessionId, owner, opened);
             return yield* writeLifecycleLocked(
               {
@@ -692,7 +682,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             let record = yield* readLifecycle(sessionId);
             if (record !== null && !isSessionLive(record)) {
               record = yield* writeLifecycleLocked(
-                makeNewSession(sessionId, { kind: "unowned" }, yield* nowIso),
+                makeNewSession(sessionId, { kind: "unowned" }, yield* DateTime.now),
                 1,
               );
             }
@@ -706,7 +696,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turn: {
                   kind: "open",
                   id: record.turn.id,
-                  openedAt: yield* nowIso,
+                  openedAt: yield* DateTime.now,
                 },
               });
             }
@@ -727,7 +717,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return null;
             }
             const prevTurn = record.turn;
-            const renewedAt = yield* nowIso;
+            const renewedAt = yield* DateTime.now;
             const renewed = yield* writeLifecycleLocked({
               ...record,
               turn: { kind: "open", id: prevTurn.id, openedAt: renewedAt },
@@ -736,7 +726,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (
               state?.pointed !== undefined &&
               state.pointed.turn === prevTurn.id &&
-              state.pointed.openedAt === prevTurn.openedAt
+              Equal.equals(state.pointed.openedAt, prevTurn.openedAt)
             ) {
               yield* writeOrRemoveStateLocked(sessionId, {
                 ...state,
@@ -792,7 +782,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         options: {
           readonly turnId?: string | undefined;
           readonly running: boolean;
-          readonly observedAt?: string | undefined;
+          readonly observedAt?: DateTime.Utc | undefined;
         },
       ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
         return yield* withSessionLock(sessionId, () =>
@@ -805,7 +795,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         options?: {
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | undefined;
-          readonly endedAtSeconds?: number | undefined;
+          readonly endedAt?: DateTime.Utc | undefined;
         },
       ): Effect.fn.Return<boolean, SessionError> {
         return yield* withSessionLock(sessionId, () =>
@@ -819,8 +809,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return false;
             }
             if (
-              options?.endedAtSeconds !== undefined &&
-              (isTurnClosed(record) || openedSince(record, options.endedAtSeconds))
+              options?.endedAt !== undefined &&
+              (isTurnClosed(record) || openedSince(record, options.endedAt))
             ) {
               return false;
             }
@@ -837,7 +827,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         Effect.gen(function* () {
           const record = yield* readLifecycle(sessionId);
           if (record !== null) {
-            const endedAt = yield* nowIso;
+            const endedAt = yield* DateTime.now;
             yield* writeLifecycleLocked({
               ...record,
               endedAt,
@@ -858,7 +848,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const endHarnessInstance = Effect.fn("Sessions.endHarnessInstance")(function* (
         sessionId: string,
-        options?: { readonly endedAtSeconds?: number | undefined },
+        options?: { readonly endedAt?: DateTime.Utc | undefined },
       ): Effect.fn.Return<void, SessionError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
           return;
@@ -871,8 +861,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             if (
               record !== null &&
-              options?.endedAtSeconds !== undefined &&
-              openedSince(record, options.endedAtSeconds)
+              options?.endedAt !== undefined &&
+              openedSince(record, options.endedAt)
             ) {
               return;
             }
@@ -903,7 +893,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           Effect.gen(function* () {
             const current = yield* readLifecycle(over.id);
             if (!sameSessionStamp(current, over)) return null;
-            const now = yield* nowIso;
+            const now = yield* DateTime.now;
             return yield* writeLifecycleLocked({
               ...over,
               owner,
@@ -924,7 +914,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           Effect.gen(function* () {
             const existing = yield* readLifecycle(newSessionId);
             if (existing !== null) return null;
-            const now = yield* nowIso;
+            const now = yield* DateTime.now;
             const begun = makeNewSession(newSessionId, owner, now);
             return yield* writeLifecycleLocked(
               {
@@ -1045,7 +1035,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
         sessionId: string,
         turnId: string,
-        openedAt: string,
+        openedAt: DateTime.Utc,
         pages: Readonly<Record<string, number>>,
         options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.fn.Return<
@@ -1061,7 +1051,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 lifecycle === null ||
                 lifecycle.turn.kind !== "open" ||
                 lifecycle.turn.id !== turnId ||
-                lifecycle.turn.openedAt !== openedAt
+                !Equal.equals(lifecycle.turn.openedAt, openedAt)
               ) {
                 return [undefined, false] as const;
               }
@@ -1069,7 +1059,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               const noted =
                 previous !== undefined &&
                 previous.turn === turnId &&
-                previous.openedAt === openedAt
+                Equal.equals(previous.openedAt, openedAt)
                   ? previous.pages
                   : {};
               return [
@@ -1097,7 +1087,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         yield* updateState(sessionId, (cur) =>
           Effect.gen(function* () {
             return [
-              { ...cur, dialogSince: shown ? yield* nowIso : undefined },
+              { ...cur, dialogSince: shown ? yield* DateTime.now : undefined },
               undefined,
             ] as const;
           }),
@@ -1203,7 +1193,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return current;
             }
             if (current === null) {
-              const now = yield* nowIso;
+              const now = yield* DateTime.now;
               current = yield* writeLifecycleLocked(
                 {
                   ...makeNewSession(sessionId, { kind: "unowned" }, now),

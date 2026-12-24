@@ -1,13 +1,7 @@
 /**
- * Unified Effect v4 page watch (`Watch`), turn-boundary wake gate (`WatchGate`),
- * `leaf wait` (`cmdWait`), between-turn watch (`watchBetweenTurns`), and
- * folded background-watch rewake supervisor (`runBackgroundWatch`), replacing
- * both `src/leaf/commands/session.py` and `hooks/scripts/background-watch.py`.
- *
- * Uses structured Effect `Scope`, `Leases.takeLease`, `FileSystem.watch` +
- * `REVIVAL_CHECK_INTERVAL` (5s) racing via `Effect.raceFirst`, and clean signal
- * interruption with automatic lease teardown — zero polling threads or
- * Python subprocess wrappers.
+ * Page watch, turn-boundary wake gate, `leaf wait`, between-turn watch, and
+ * folded `--rewake` supervisor built on Effect `Scope`, `Leases.takeLease`,
+ * and `FileSystem.watch`.
  */
 import {
   Clock,
@@ -21,11 +15,16 @@ import {
   Scope,
   Stream,
 } from "effect";
-import { type HeldLock } from "../platform/file-lock";
+import { FileLock, type HeldLock } from "../platform/file-lock";
 import { shellQuote, writeFdLine } from "../platform/fs-ops";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -33,25 +32,16 @@ import { Claims, claimantMatches } from "./claims";
 import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload, readEnv } from "./harnesses/types";
-import {
-  EventWriterPort,
-  PageStatePort,
-  type PageTransactionContext,
-  ServerControlPort,
-} from "./ports";
+import { recordWatch } from "./page-ops";
 import { Presence } from "./presence";
-import {
-  type LiveTurn,
-  parseAwareInstant,
-  type SessionLifecycle,
-} from "./schemas";
-import { inputWakes, isTurnClosed, Sessions } from "./sessions";
-import { leftLine, type LeftOwed, Wake } from "./wake";
+import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
+import { ServerControl } from "./server-control";
+import { Sessions, inputWakes, isTurnClosed } from "./sessions";
+import { type LeftOwed, Wake, leftLine } from "./wake";
 
 const REVIVAL_CHECK_SECONDS = 5;
-const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(
-  REVIVAL_CHECK_SECONDS,
-);
+const REVIVAL_CHECK_INTERVAL: Duration.Duration =
+  Duration.seconds(REVIVAL_CHECK_SECONDS);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
@@ -83,14 +73,10 @@ export const laterTurnWakes = (
   liveTurn: LiveTurn | null,
 ): boolean => {
   if (lifecycle.turn.kind === "closed") {
-    const closed = parseAwareInstant(lifecycle.turn.closedAt);
-    if (Option.isSome(closed)) {
-      return (
-        nowEpochSeconds >
-        DateTime.toEpochMillis(closed.value) / 1000 + SUCCESSOR_SECONDS
-      );
-    }
-    return true;
+    return (
+      nowEpochSeconds >
+      DateTime.toEpochMillis(lifecycle.turn.closedAt) / 1000 + SUCCESSOR_SECONDS
+    );
   }
   if (liveTurn === null) {
     return !gate.atPrompt;
@@ -134,8 +120,7 @@ const waitAcknowledgement = (
   deliveryId: string,
   runAck: (command: string) => string,
 ): string => {
-  const rearm =
-    harness !== null ? "leaf wait" : `leaf wait ${shellQuote(pageDir)}`;
+  const rearm = harness !== null ? "leaf wait" : `leaf wait ${shellQuote(pageDir)}`;
   return (
     `Before any other work, run \`leaf delivery ack ${deliveryId}\` to acknowledge ` +
     `it. Once the batch is handled, ${runAck(rearm)}.`
@@ -180,7 +165,11 @@ const awaitFilesystemOrTimeout = (
 const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
   leasePaths: ReadonlyArray<string>,
   supersede: boolean,
-): Effect.fn.Return<Option.Option<ReadonlyArray<HeldLock>>, never, Leases | Scope.Scope> {
+): Effect.fn.Return<
+  Option.Option<ReadonlyArray<HeldLock>>,
+  never,
+  Leases | Scope.Scope
+> {
   const leases = yield* Leases;
   const held: Array<HeldLock> = [];
   for (const leasePath of leasePaths) {
@@ -205,14 +194,10 @@ const leasePathsFor = (
     ? [home.sessionLeasePath(harness.session, "wait")]
     : explicitPages.map((p) => pathService.join(p, WAITER_LOCK));
 
-const checkLeasesHeld = (
-  held: ReadonlyArray<HeldLock>,
-): Effect.Effect<boolean> =>
+const checkLeasesHeld = (held: ReadonlyArray<HeldLock>): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     for (const lock of held) {
-      const still = yield* lock.stillNamed.pipe(
-        Effect.orElseSucceed(() => false),
-      );
+      const still = yield* lock.stillNamed.pipe(Effect.orElseSucceed(() => false));
       if (!still) return false;
     }
     return true;
@@ -257,7 +242,10 @@ const checkServerState = (
 export interface CmdWaitResult {
   readonly exitCode: number;
   readonly delivery?: Readonly<Record<string, unknown>> | undefined;
-  readonly findings: ReadonlyArray<{ readonly code: string; readonly values: Readonly<Record<string, unknown>> }>;
+  readonly findings: ReadonlyArray<{
+    readonly code: string;
+    readonly values: Readonly<Record<string, unknown>>;
+  }>;
 }
 
 /**
@@ -275,15 +263,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   RefusedError,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | Leases
   | StateHome
   | Sessions
   | Harnesses
   | Claims
   | PageServices
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
+  | ServerControl
   | Presence
   | Delivery
   | Wake
@@ -294,14 +281,11 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
   const pageServices = yield* PageServices;
-  const eventWriter = yield* EventWriterPort;
-  const pageState = yield* PageStatePort;
-  const serverControl = yield* ServerControlPort;
+  const serverControl = yield* ServerControl;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
   const wake = yield* Wake;
 
-  yield* eventWriter.recordCommand("wait");
   const harness = yield* harnesses.fromEnv;
   const explicit =
     pageDir !== undefined
@@ -315,7 +299,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   }
 
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
-  const findings: Array<{ readonly code: string; readonly values: Readonly<Record<string, unknown>> }> = [];
+  const findings: Array<{
+    readonly code: string;
+    readonly values: Readonly<Record<string, unknown>>;
+  }> = [];
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
@@ -339,9 +326,9 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
         const ownedList =
           harness !== null
-            ? (yield* claims.list(harness.session).pipe(Effect.orElseSucceed(() => []))).map(
-                (r) => r.claim.page,
-              )
+            ? (yield* claims
+                .list(harness.session)
+                .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
 
@@ -350,8 +337,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const unownedPages: Array<string> = [];
 
         for (const candidate of pages) {
-          const readStep = yield* eventWriter
-            .withTransaction(candidate, (txn: PageTransactionContext) =>
+          const readStep = yield* withPageTransaction(
+            candidate,
+            {},
+            (txn: PageTransactionHandle) =>
               Effect.gen(function* () {
                 const holder = yield* claims.holder(txn.pageDir);
                 const owned =
@@ -361,11 +350,13 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 if (!owned) {
                   return { kind: "unowned" as const, holder };
                 }
-                const work = yield* presence.readWork(txn.pageDir, txn.events);
-                const batch = yield* delivery.deliverable(txn, { work });
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const batch = yield* delivery.deliverable(txn, { reading });
                 const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
                 if (batch.length > 0) {
-                  const data = yield* delivery.batchData(txn.pageDir, txn, batch, { work });
+                  const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
+                    reading,
+                  });
                   const recorded = yield* delivery.recordDelivery([data]);
                   const ackMsg = waitAcknowledgement(
                     harness,
@@ -387,13 +378,12 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 }
                 return { kind: "idle" as const, lost: srv.lost, revive: srv.revive };
               }),
-            )
-            .pipe(
-              Effect.catchIf(isAbsentPlatformError, () =>
-                Effect.succeed({ kind: "missing" as const }),
-              ),
-              Effect.orElseSucceed(() => ({ kind: "missing" as const })),
-            );
+          ).pipe(
+            Effect.catchIf(isAbsentPlatformError, () =>
+              Effect.succeed({ kind: "missing" as const }),
+            ),
+            Effect.orElseSucceed(() => ({ kind: "missing" as const })),
+          );
 
           if (readStep.kind === "missing") continue;
           if (readStep.kind === "unowned") {
@@ -472,18 +462,19 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (harness !== null && !handedOver) {
           handedOver = true;
           for (const p of livePages) {
-            const refusal = yield* pageState.writeRefusal(p);
-            if (refusal !== undefined) continue;
-            yield* eventWriter
-              .withTransaction(p, (txn) =>
-                Effect.gen(function* () {
-                  const holder = yield* claims.holder(txn.pageDir);
-                  if (claimantMatches(holder?.claim, harness)) {
-                    yield* txn.appendAdmitted({ kind: "handover", author: "page" });
-                  }
-                }),
-              )
-              .pipe(Effect.ignore);
+            const refusal = yield* writeRefusal(p).pipe(
+              Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+              Effect.orElseSucceed(() => null),
+            );
+            if (refusal !== null) continue;
+            yield* withPageTransaction(p, {}, (txn) =>
+              Effect.gen(function* () {
+                const holder = yield* claims.holder(txn.pageDir);
+                if (claimantMatches(holder?.claim, harness)) {
+                  yield* txn.appendAdmitted({ kind: "handover", author: "page" });
+                }
+              }),
+            ).pipe(Effect.ignore);
           }
         }
 
@@ -519,15 +510,14 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   never,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | Leases
   | StateHome
   | Sessions
   | Harnesses
   | Claims
   | PageServices
-  | EventWriterPort
-  | PageStatePort
-  | ServerControlPort
+  | ServerControl
   | Presence
   | Delivery
   | Wake
@@ -539,8 +529,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
   const pageServices = yield* PageServices;
-  const eventWriter = yield* EventWriterPort;
-  const serverControl = yield* ServerControlPort;
+  const serverControl = yield* ServerControl;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
   const wake = yield* Wake;
@@ -588,102 +577,103 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
-          const outcome = yield* eventWriter
-            .withTransaction(pageDir, (txn) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                if (holder === null || holder.claim.id !== harness.session) {
-                  return { kind: "skip" as const };
-                }
-                const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
-                if (srv.revive) {
-                  return { kind: "revive" as const };
-                }
-                const work = yield* presence.readWork(txn.pageDir, txn.events);
-                const batch = yield* delivery.deliverable(txn, { work });
-                const inputs = wakeInputs(batch, work);
-                const state = yield* sessions
-                  .readState(harness.session)
-                  .pipe(Effect.orElseSucceed(() => null));
+          const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const holder = yield* claims.holder(txn.pageDir);
+              if (holder === null || holder.claim.id !== harness.session) {
+                return { kind: "skip" as const };
+              }
+              const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
+              if (srv.revive) {
+                return { kind: "revive" as const };
+              }
+              const reading = yield* presence.readWork(txn.pageDir, txn.events);
+              const batch = yield* delivery.deliverable(txn, { reading });
+              const inputs = wakeInputs(batch, reading.work);
+              const state = yield* sessions
+                .readState(harness.session)
+                .pipe(Effect.orElseSucceed(() => null));
 
-                let found:
-                  | { readonly kind: "inputs"; readonly items: ReadonlyArray<EventRecord> }
-                  | { readonly kind: "left"; readonly left: LeftOwed }
-                  | undefined;
-
-                if (inputs.length > 0) {
-                  const newestId = inputs[inputs.length - 1]!.id;
-                  if (inputWakes(state, txn.pageDir, newestId) < MAX_INPUT_WAKES) {
-                    found = { kind: "inputs", items: inputs };
+              let found:
+                | {
+                    readonly kind: "inputs";
+                    readonly items: ReadonlyArray<EventRecord>;
                   }
-                } else if (!interrupted) {
-                  const left = yield* wake.leftOwed(txn, work);
-                  if (left !== null) {
-                    found = { kind: "left", left };
-                  }
-                }
+                | { readonly kind: "left"; readonly left: LeftOwed }
+                | undefined;
 
-                if (found !== undefined) {
-                  const curMs = yield* Clock.currentTimeMillis;
-                  const timestamps =
-                    found.kind === "inputs"
-                      ? found.items
-                          .map((ev) => parseAwareInstant(ev.ts))
-                          .filter(Option.isSome)
-                          .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
-                      : [];
-                  const live = yield* harnesses.liveTurn(harness);
-                  if (
-                    shouldWake(gate, holder.session, timestamps, {
-                      nowMs: curMs,
-                      nowEpochSeconds: curMs / 1000,
-                      liveTurn: live,
-                    })
-                  ) {
-                    if (!(yield* checkLeasesHeld(heldLeases))) {
-                      return { kind: "superseded" as const };
-                    }
-                    if (found.kind === "inputs") {
-                      const newestId = found.items[found.items.length - 1]!.id;
-                      yield* sessions
-                        .updateState(harness.session, (cur) => {
-                          const prev = cur.wokenByPage?.[txn.pageDir];
-                          const count =
-                            prev !== undefined && prev.newest === newestId
-                              ? prev.wakes + 1
-                              : 1;
-                          return Effect.succeed([
-                            {
-                              ...cur,
-                              wokenByPage: {
-                                ...(cur.wokenByPage ?? {}),
-                                [txn.pageDir]: { newest: newestId, wakes: count },
-                              },
+              if (inputs.length > 0) {
+                const newestId = inputs[inputs.length - 1]!.id;
+                if (inputWakes(state, txn.pageDir, newestId) < MAX_INPUT_WAKES) {
+                  found = { kind: "inputs", items: inputs };
+                }
+              } else if (!interrupted) {
+                const left = yield* wake.leftOwed(txn, reading);
+                if (left !== null) {
+                  found = { kind: "left", left };
+                }
+              }
+
+              if (found !== undefined) {
+                const curMs = yield* Clock.currentTimeMillis;
+                const timestamps =
+                  found.kind === "inputs"
+                    ? found.items
+                        .map((ev) => parseAwareInstant(ev.ts))
+                        .filter(Option.isSome)
+                        .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
+                    : [];
+                const live = yield* harnesses.liveTurn(harness);
+                if (
+                  shouldWake(gate, holder.session, timestamps, {
+                    nowMs: curMs,
+                    nowEpochSeconds: curMs / 1000,
+                    liveTurn: live,
+                  })
+                ) {
+                  if (!(yield* checkLeasesHeld(heldLeases))) {
+                    return { kind: "superseded" as const };
+                  }
+                  if (found.kind === "inputs") {
+                    const newestId = found.items[found.items.length - 1]!.id;
+                    yield* sessions
+                      .updateState(harness.session, (cur) => {
+                        const prev = cur.wokenByPage?.[txn.pageDir];
+                        const count =
+                          prev !== undefined && prev.newest === newestId
+                            ? prev.wakes + 1
+                            : 1;
+                        return Effect.succeed([
+                          {
+                            ...cur,
+                            wokenByPage: {
+                              ...(cur.wokenByPage ?? {}),
+                              [txn.pageDir]: { newest: newestId, wakes: count },
                             },
-                            undefined,
-                          ] as const);
-                        })
-                        .pipe(Effect.ignore);
-                      const line = yield* wake.inputLine(
-                        txn.pageDir,
-                        txn.events,
-                        found.items,
-                      );
-                      return { kind: "wake" as const, line, isLeft: false };
-                    }
-                    yield* wake.recordReminder(txn, found.left);
-                    return {
-                      kind: "wake" as const,
-                      line: leftLine(txn.pageDir, txn.events, found.left),
-                      isLeft: true,
-                    };
+                          },
+                          undefined,
+                        ] as const);
+                      })
+                      .pipe(Effect.ignore);
+                    const line = yield* wake.inputLine(
+                      txn.pageDir,
+                      txn.events,
+                      found.items,
+                    );
+                    return { kind: "wake" as const, line, isLeft: false };
                   }
+                  yield* wake.recordReminder(txn, found.left);
+                  return {
+                    kind: "wake" as const,
+                    line: leftLine(txn.pageDir, txn.events, found.left),
+                    isLeft: true,
+                  };
                 }
+              }
 
-                return { kind: srv.lost ? ("lost" as const) : ("live" as const) };
-              }),
-            )
-            .pipe(Effect.orElseSucceed(() => ({ kind: "skip" as const })));
+              return { kind: srv.lost ? ("lost" as const) : ("live" as const) };
+            }),
+          ).pipe(Effect.orElseSucceed(() => ({ kind: "skip" as const })));
 
           if (outcome.kind === "revive") {
             yield* serverControl.revive(pageDir, harness).pipe(Effect.ignore);
@@ -731,7 +721,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
     }),
   ).pipe(
     Effect.ensuring(
-      eventWriter.recordWatch(watchedPages, harness.session, beganEpochSeconds, ended),
+      recordWatch(watchedPages, harness.session, beganEpochSeconds, ended),
     ),
   );
 

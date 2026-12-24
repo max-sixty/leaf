@@ -1,7 +1,4 @@
-/**
- * `leaf wait [PAGE]` CLI command (`src/leaf/commands/session.py:cmd_wait`,
- * `src/leaf/commands/cli.py:wait`).
- */
+/** `leaf wait [PAGE]` CLI command. */
 import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -28,20 +25,14 @@ export const waitCommand = Command.make(
       const outcome = yield* cmdWait(pageDir);
       if (outcome.exitCode !== 0) {
         if (outcome.findings.length > 0) {
-          yield* writeFdLine(
-            1,
-            JSON.stringify({ findings: outcome.findings }),
-          ).pipe(
+          yield* writeFdLine(1, JSON.stringify({ findings: outcome.findings })).pipe(
             Effect.catchTag("BrokenPipeError", () => Effect.void),
             Effect.orDie,
           );
         }
         return yield* new ExitStatusError({ exitCode: outcome.exitCode });
       }
-    }).pipe(
-      Effect.provide(LiveAgentsLayer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
   Command.withDescription(

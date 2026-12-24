@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import {
   ConfigProvider,
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -35,7 +36,7 @@ const makeSession = (overrides: Partial<SessionLifecycle> = {}): SessionLifecycl
   id: "s1",
   generation: "gen-1",
   revision: 1,
-  beganAt: "2026-12-24T00:00:00Z",
+  beganAt: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
   endedAt: null,
   providerNamedTurns: false,
   owner: { kind: "pid", pid: process.pid },
@@ -235,7 +236,7 @@ describe("agents/harnesses", () => {
           assert.isFalse(
             yield* harnesses.ownerLives(
               { kind: "pid", pid: process.pid },
-              makeSession({ endedAt: "2026-12-24T00:01:00Z" }),
+              makeSession({ endedAt: DateTime.makeUnsafe("2026-12-24T00:01:00Z") }),
               "s1",
             ),
           );

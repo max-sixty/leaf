@@ -1,14 +1,14 @@
 /**
- * Unified agent-harness hook dispatcher (`src/leaf/commands/hooks.py`):
- * `cmdHook`, `reloadSkill`, `cmdWatch`, `cmdPages`, `cmdFork`, and `dispatchHook`.
+ * Unified agent-harness hook dispatcher: `cmdHook`, `reloadSkill`, `cmdWatch`,
+ * `cmdPages`, `cmdFork`, and `dispatchHook`.
  *
- * Replaces `hooks/scripts/background-watch.py` by folding `--rewake` directly
- * into `dispatchHook(..., { watch: true, rewake: true })` using structured
- * Effect `Scope` teardown and clean exit-2 stderr wakeup.
+ * Handles `--watch --rewake` directly with Effect `Scope` teardown and clean
+ * exit-2 stderr wakeup.
  */
 import {
   Clock,
   Context,
+  DateTime,
   Effect,
   FileSystem,
   Layer,
@@ -17,15 +17,17 @@ import {
   Predicate,
   Stream,
 } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { homeDir, isExecutable, writeFdLine } from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { ExitStatusError } from "../platform/refusals";
+import { sourceStamp } from "../records/activation";
 import { PageServices } from "../serving/service-record";
 import {
+  KERNEL_PROTOCOL,
   canonicalPath,
   installedProtocol,
-  KERNEL_PROTOCOL,
   launcher,
   pluginRoot,
 } from "../storage/files";
@@ -36,38 +38,30 @@ import { Completions } from "./completions";
 import { Delivery } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
-import { type EnvironmentHarnessName, type HookPayload, readEnv } from "./harnesses/types";
+import {
+  type EnvironmentHarnessName,
+  type HookPayload,
+  readEnv,
+} from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
-import {
-  EventWriterPort,
-  PageStatePort,
-  ServerControlPort,
-} from "./ports";
-import {
-  type LivePageListing,
-  Presence,
-  PRESENCE_CACHE_TTL,
-} from "./presence";
+import { readPageEvents, recordFollower } from "./page-ops";
+import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import { isTurnClosed, Sessions } from "./sessions";
+import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
+import { Sessions, isTurnClosed } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
+  type PageFacts,
   checked as turnEndChecked,
   pageFacts,
-  type PageFacts,
   repaired as turnEndRepaired,
   turnEnded,
   written as turnEndWritten,
 } from "./turn-end-check";
 import { Wake } from "./wake";
-import {
-  emitWatchOutcome,
-  rewakePermitted,
-  watchBetweenTurns,
-} from "./watch";
-import { ChildProcessSpawner } from "effect/process";
+import { emitWatchOutcome, rewakePermitted, watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -135,9 +129,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
     | Claims
     | PageServices
     | SandboxBridge
-    | EventWriterPort
-    | PageStatePort
-    | ServerControlPort
+    | ServerControl
     | Presence
     | Delivery
     | Wake
@@ -159,9 +151,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
       const sandboxBridge = yield* SandboxBridge;
-      const eventWriter = yield* EventWriterPort;
-      const pageState = yield* PageStatePort;
-      const serverControl = yield* ServerControlPort;
+      const serverControl = yield* ServerControl;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
       const wake = yield* Wake;
@@ -185,235 +175,245 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           Effect.orDie,
         );
 
-      const reloadSkill: HooksService["reloadSkill"] = Effect.fn(
-        "Hooks.reloadSkill",
-      )(function* (sessionId) {
-        const held = yield* claims
-          .list(sessionId)
-          .pipe(Effect.orElseSucceed(() => []));
-        if (held.length === 0) return null;
-        const pages = held.map((r) => r.claim.page).join(", ");
-        let notice =
-          `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
-          `reread ${SKILL_FILE} if its full text isn't in context, and reread any of ` +
-          "the skill's `references/` files or `leaf page reference` your work needs " +
-          "(compaction drops those).";
-        const settings = yield* pageServices
-          .readSettings()
-          .pipe(Effect.orElseSucceed(() => undefined));
-        if (
-          settings !== undefined &&
-          settings.instructions !== undefined &&
-          settings.instructions.trim().length > 0
-        ) {
-          const configHome =
-            (yield* readEnv("XDG_CONFIG_HOME")) ?? pathService.join(homeDir(), ".config");
-          const cfgPath = pathService.join(configHome, "leaf", "config.toml");
-          notice +=
-            `\n\nUser instructions from ${cfgPath} ` +
-            "(apply these as the user's own instructions under SOUL.md; reload any " +
-            `skill they name if compaction dropped it):\n${settings.instructions}`;
-        }
-        return notice;
-      });
-
-      const cmdHook: HooksService["cmdHook"] = Effect.fn("Hooks.cmdHook")(function* (
-        harnessName,
-        rawPayload,
-        options,
-      ) {
-        const payload = options?.normalized
-          ? rawPayload
-          : yield* harnesses.normalizeHookPayload(harnessName, rawPayload);
-        if (options?.unclaimed) return;
-
-        const startedMs = yield* Clock.currentTimeMillis;
-        const sid = typeof payload["session_id"] === "string" ? payload["session_id"] : "";
-        if (sid.length === 0) return;
-
-        const hooked = yield* harnesses.fromHook(harnessName, sid);
-        const spec = harnesses.specFor(hooked.name);
-        const silent = yield* harnesses.hooksSilent(hooked);
-        const moved =
-          !silent &&
-          (yield* sessions.recordHookSeen(sid).pipe(Effect.orElseSucceed(() => false)));
-
-        const event =
-          typeof payload["hook_event_name"] === "string"
-            ? payload["hook_event_name"]
-            : "";
-        if (event.length === 0) return;
-
-        const emit = options?.emit ?? defaultEmitStdout;
-
-        if (moved && event !== "UserPromptSubmit") {
-          yield* reconnect.moveServers(hooked, startedMs);
-        }
-
-        const turnId =
-          typeof payload["turn_id"] === "string" ? payload["turn_id"] : undefined;
-
-        if (event === "PreToolUse") {
+      const reloadSkill: HooksService["reloadSkill"] = Effect.fn("Hooks.reloadSkill")(
+        function* (sessionId) {
           const held = yield* claims
-            .list(sid)
+            .list(sessionId)
             .pipe(Effect.orElseSucceed(() => []));
-          if (held.length === 0) {
-            yield* sessions.promptTurn(sid, turnId).pipe(Effect.ignore);
+          if (held.length === 0) return null;
+          const pages = held.map((r) => r.claim.page).join(", ");
+          let notice =
+            `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
+            `reread ${SKILL_FILE} if its full text isn't in context, and reread any of ` +
+            "the skill's `references/` files or `leaf page reference` your work needs " +
+            "(compaction drops those).";
+          const settings = yield* pageServices
+            .readSettings()
+            .pipe(Effect.orElseSucceed(() => undefined));
+          if (
+            settings !== undefined &&
+            settings.instructions !== undefined &&
+            settings.instructions.trim().length > 0
+          ) {
+            const configHome =
+              (yield* readEnv("XDG_CONFIG_HOME")) ??
+              pathService.join(homeDir(), ".config");
+            const cfgPath = pathService.join(configHome, "leaf", "config.toml");
+            notice +=
+              `\n\nUser instructions from ${cfgPath} ` +
+              "(apply these as the user's own instructions under SOUL.md; reload any " +
+              `skill they name if compaction dropped it):\n${settings.instructions}`;
+          }
+          return notice;
+        },
+      );
+
+      const cmdHook: HooksService["cmdHook"] = Effect.fn("Hooks.cmdHook")(
+        function* (harnessName, rawPayload, options) {
+          const payload = options?.normalized
+            ? rawPayload
+            : yield* harnesses.normalizeHookPayload(harnessName, rawPayload);
+          if (options?.unclaimed) return;
+
+          const startedMs = yield* Clock.currentTimeMillis;
+          const sid =
+            typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+          if (sid.length === 0) return;
+
+          const hooked = yield* harnesses.fromHook(harnessName, sid);
+          const spec = harnesses.specFor(hooked.name);
+          const silent = yield* harnesses.hooksSilent(hooked);
+          const moved =
+            !silent &&
+            (yield* sessions
+              .recordHookSeen(sid)
+              .pipe(Effect.orElseSucceed(() => false)));
+
+          const event =
+            typeof payload["hook_event_name"] === "string"
+              ? payload["hook_event_name"]
+              : "";
+          if (event.length === 0) return;
+
+          const emit = options?.emit ?? defaultEmitStdout;
+
+          if (moved && event !== "UserPromptSubmit") {
+            yield* reconnect.moveServers(hooked, startedMs);
+          }
+
+          const turnId =
+            typeof payload["turn_id"] === "string" ? payload["turn_id"] : undefined;
+
+          if (event === "PreToolUse") {
+            const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+            if (held.length === 0) {
+              yield* sessions.promptTurn(sid, turnId).pipe(Effect.ignore);
+              return;
+            }
+            if (spec.deliveryAck === "transcript") {
+              yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
+            }
             return;
           }
-          if (spec.deliveryAck === "transcript") {
-            yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
-          }
-          return;
-        }
 
-        let unserved: ReadonlyArray<
-          Awaited<ReturnType<typeof reconnect.serveAgain>> extends Effect.Effect<infer A, infer _E, infer _R>
-            ? A extends ReadonlyArray<infer F>
-              ? F
+          let unserved: ReadonlyArray<
+            Awaited<ReturnType<typeof reconnect.serveAgain>> extends Effect.Effect<
+              infer A,
+              infer _E,
+              infer _R
+            >
+              ? A extends ReadonlyArray<infer F>
+                ? F
+                : never
               : never
-            : never
-        > = [];
-        let expected = yield* sessions
-          .readLifecycle(sid)
-          .pipe(Effect.orElseSucceed(() => null));
-
-        if (event === "UserPromptSubmit" || event === "TurnStart") {
-          if (event === "UserPromptSubmit") {
-            const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
-            unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
-          }
-          expected = yield* sessions
-            .promptTurn(sid, turnId)
-            .pipe(Effect.orElseSucceed(() => null));
-          if (expected === null || event === "TurnStart") return;
-        }
-
-        expected = yield* harnesses.reconcileTurn(hooked, payload, expected);
-
-        if (event === "SessionStart") {
-          const source = typeof payload["source"] === "string" ? payload["source"] : "";
-          if (source === "compact") {
-            const context = yield* reloadSkill(sid);
-            if (context !== null) {
-              yield* emit(
-                JSON.stringify(harnesses.formatHookContext(hooked.name, event, context)),
-              );
-            }
-          } else if (source === "resume" && !spec.adapter) {
-            yield* reconnect.serveResumed(hooked);
-          } else if (source === "fork" && !spec.adapter) {
-            const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
-            const untaken = yield* reconnect.takeMoved(hooked, startedMs, cwd);
-            yield* reconnect.serveResumed(hooked, { startedMs });
-            if (untaken.length > 0) {
-              const context = untaken.map((f) => f.text).join("\n");
-              yield* emit(
-                JSON.stringify(harnesses.formatHookContext(hooked.name, event, context)),
-              );
-            }
-          }
-          return;
-        }
-
-        if (turnId !== undefined && event !== "UserPromptSubmit") {
-          const current = yield* sessions
+          > = [];
+          let expected = yield* sessions
             .readLifecycle(sid)
             .pipe(Effect.orElseSucceed(() => null));
-          if (current === null || isTurnClosed(current)) return;
-          const currentTurnId =
-            current.turn.kind !== "unstarted" ? current.turn.id : null;
-          if (currentTurnId !== turnId) {
-            if (current.providerNamedTurns || event !== "PostToolUse") return;
+
+          if (event === "UserPromptSubmit" || event === "TurnStart") {
+            if (event === "UserPromptSubmit") {
+              const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
+              unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
+            }
             expected = yield* sessions
-              .advanceTurn(sid, { turnId, running: true })
-              .pipe(Effect.orElseSucceed(() => current));
-          } else if (event === "PostToolUse") {
-            expected = yield* sessions
-              .stepTurn(sid, current)
-              .pipe(Effect.orElseSucceed(() => current));
-          } else {
-            expected = current;
+              .promptTurn(sid, turnId)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (expected === null || event === "TurnStart") return;
           }
-        }
 
-        if (event === "Interrupt") {
-          const endedAtSeconds =
-            typeof payload["ended_at"] === "number" ? payload["ended_at"] : undefined;
-          yield* sessions
-            .closeTurn(sid, {
-              turnId,
-              expected: expected ?? undefined,
-              endedAtSeconds,
-            })
-            .pipe(Effect.ignore);
-          return;
-        }
+          expected = yield* harnesses.reconcileTurn(hooked, payload, expected);
 
-        const heldClaims = yield* claims
-          .list(sid)
-          .pipe(Effect.orElseSucceed(() => []));
-        if (
-          (event === "UserPromptSubmit" ||
-            event === "PostToolBatch" ||
-            event === "PostToolUse" ||
-            event === "Stop") &&
-          spec.deliveryAck === "transcript" &&
-          heldClaims.length > 0
-        ) {
-          yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
-        }
+          if (event === "SessionStart") {
+            const source =
+              typeof payload["source"] === "string" ? payload["source"] : "";
+            if (source === "compact") {
+              const context = yield* reloadSkill(sid);
+              if (context !== null) {
+                yield* emit(
+                  JSON.stringify(
+                    harnesses.formatHookContext(hooked.name, event, context),
+                  ),
+                );
+              }
+            } else if (source === "resume" && !spec.adapter) {
+              yield* reconnect.serveResumed(hooked);
+            } else if (source === "fork" && !spec.adapter) {
+              const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
+              const untaken = yield* reconnect.takeMoved(hooked, startedMs, cwd);
+              yield* reconnect.serveResumed(hooked, { startedMs });
+              if (untaken.length > 0) {
+                const context = untaken.map((f) => f.text).join("\n");
+                yield* emit(
+                  JSON.stringify(
+                    harnesses.formatHookContext(hooked.name, event, context),
+                  ),
+                );
+              }
+            }
+            return;
+          }
 
-        const closes = event === "Stop" && !spec.stopContinues;
-        if (closes || (unserved.length === 0 && heldClaims.length === 0)) {
-          if (event === "Stop") {
+          if (turnId !== undefined && event !== "UserPromptSubmit") {
+            const current = yield* sessions
+              .readLifecycle(sid)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (current === null || isTurnClosed(current)) return;
+            const currentTurnId =
+              current.turn.kind !== "unstarted" ? current.turn.id : null;
+            if (currentTurnId !== turnId) {
+              if (current.providerNamedTurns || event !== "PostToolUse") return;
+              expected = yield* sessions
+                .advanceTurn(sid, { turnId, running: true })
+                .pipe(Effect.orElseSucceed(() => current));
+            } else if (event === "PostToolUse") {
+              expected = yield* sessions
+                .stepTurn(sid, current)
+                .pipe(Effect.orElseSucceed(() => current));
+            } else {
+              expected = current;
+            }
+          }
+
+          if (event === "Interrupt") {
+            const endedAt =
+              typeof payload["ended_at"] === "number"
+                ? DateTime.makeUnsafe(payload["ended_at"] * 1000)
+                : undefined;
+            yield* sessions
+              .closeTurn(sid, {
+                turnId,
+                expected: expected ?? undefined,
+                endedAt,
+              })
+              .pipe(Effect.ignore);
+            return;
+          }
+
+          const heldClaims = yield* claims
+            .list(sid)
+            .pipe(Effect.orElseSucceed(() => []));
+          if (
+            (event === "UserPromptSubmit" ||
+              event === "PostToolBatch" ||
+              event === "PostToolUse" ||
+              event === "Stop") &&
+            spec.deliveryAck === "transcript" &&
+            heldClaims.length > 0
+          ) {
+            yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
+          }
+
+          const closes = event === "Stop" && !spec.stopContinues;
+          if (closes || (unserved.length === 0 && heldClaims.length === 0)) {
+            if (event === "Stop") {
+              yield* sessions
+                .closeTurn(sid, { turnId, expected: expected ?? undefined })
+                .pipe(Effect.ignore);
+            }
+            return;
+          }
+
+          if (event === "UserPromptSubmit" && typeof payload["cwd"] === "string") {
+            yield* noteSessionMove(sid, payload["cwd"]).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, pathService),
+              Effect.provideService(Sessions, sessions),
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.ignore,
+            );
+          }
+
+          const ended = yield* hookTransport.carryTurn(
+            hooked,
+            event,
+            sid,
+            payload,
+            expected,
+            { startedMs, unserved, emit },
+          );
+          if (ended) {
             yield* sessions
               .closeTurn(sid, { turnId, expected: expected ?? undefined })
               .pipe(Effect.ignore);
+            const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
+            const wakes = yield* harnesses.inputWakes(hooked);
+            if (!watchesBetween && wakes) {
+              yield* wake.wakeSession(sid).pipe(Effect.ignore);
+            }
           }
-          return;
-        }
-
-        if (event === "UserPromptSubmit" && typeof payload["cwd"] === "string") {
-          yield* noteSessionMove(sid, payload["cwd"]).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-            Effect.provideService(Sessions, sessions),
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            Effect.ignore,
-          );
-        }
-
-        const ended = yield* hookTransport.carryTurn(
-          hooked,
-          event,
-          sid,
-          payload,
-          expected,
-          { startedMs, unserved, emit },
-        );
-        if (ended) {
-          yield* sessions
-            .closeTurn(sid, { turnId, expected: expected ?? undefined })
-            .pipe(Effect.ignore);
-          const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
-          const wakes = yield* harnesses.inputWakes(hooked);
-          if (!watchesBetween && wakes) {
-            yield* wake.wakeSession(sid).pipe(Effect.ignore);
-          }
-        }
-      });
+        },
+      );
 
       const cmdWatch: HooksService["cmdWatch"] = Effect.fn("Hooks.cmdWatch")(
         function* (harnessName, payload, options) {
           if (payload["hook_event_name"] === "Interrupt") {
             yield* cmdHook(harnessName, payload);
           }
-          const sid = typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+          const sid =
+            typeof payload["session_id"] === "string" ? payload["session_id"] : "";
           if (sid.length === 0) return null;
-          const held = yield* claims
-            .list(sid)
-            .pipe(Effect.orElseSucceed(() => []));
+          const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
@@ -428,9 +428,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             Effect.provideService(Harnesses, harnesses),
             Effect.provideService(Claims, claims),
             Effect.provideService(PageServices, pageServices),
-            Effect.provideService(EventWriterPort, eventWriter),
-            Effect.provideService(PageStatePort, pageState),
-            Effect.provideService(ServerControlPort, serverControl),
+            Effect.provideService(ServerControl, serverControl),
             Effect.provideService(Presence, presence),
             Effect.provideService(Delivery, delivery),
             Effect.provideService(Wake, wake),
@@ -492,245 +490,245 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         return out;
       });
 
-      const cmdPages: HooksService["cmdPages"] = Effect.fn("Hooks.cmdPages")(
-        function* (payload, harnessName = "claude-code", options) {
-          const sid = typeof payload["session_id"] === "string" ? payload["session_id"] : "";
-          const claude = harnessName === "claude-code";
-          const emit = options?.emit ?? defaultEmitStdout;
+      const cmdPages: HooksService["cmdPages"] = Effect.fn("Hooks.cmdPages")(function* (
+        payload,
+        harnessName = "claude-code",
+        options,
+      ) {
+        const sid =
+          typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+        const claude = harnessName === "claude-code";
+        const emit = options?.emit ?? defaultEmitStdout;
 
-          const initialHeld =
-            sid.length > 0
-              ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))
-              : [];
-          if (initialHeld.length === 0) {
-            const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
-            yield* emit(JSON.stringify(empty));
-            return;
-          }
+        const initialHeld =
+          sid.length > 0
+            ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))
+            : [];
+        if (initialHeld.length === 0) {
+          const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
+          yield* emit(JSON.stringify(empty));
+          return;
+        }
 
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const lanePath = home.sessionLeasePath(sid, "fork-lane");
-              let laneLock = claude
-                ? yield* leases
-                    .takeLease(lanePath, { supersede: true })
-                    .pipe(Effect.orElseSucceed(() => Option.none()))
-                : Option.none();
-              const noted = new Set<string>();
-              const looked = new Map<
-                string,
-                {
-                  readonly stamp: string;
-                  readonly after: number;
-                  readonly requests: ReadonlyArray<Readonly<Record<string, unknown>>>;
-                }
-              >();
-              let shown: string | undefined;
-              let passes = 0;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const lanePath = home.sessionLeasePath(sid, "fork-lane");
+            let laneLock = claude
+              ? yield* leases
+                  .takeLease(lanePath, { supersede: true })
+                  .pipe(Effect.orElseSucceed(() => Option.none()))
+              : Option.none();
+            const noted = new Set<string>();
+            const looked = new Map<
+              string,
+              {
+                readonly stamp: string;
+                readonly after: number;
+                readonly requests: ReadonlyArray<Readonly<Record<string, unknown>>>;
+              }
+            >();
+            let shown: string | undefined;
+            let passes = 0;
 
-              while (options?.maxPasses === undefined || passes < options.maxPasses) {
-                passes += 1;
-                if (yield* hasMovedOn) {
-                  return yield* new ExitStatusError({ exitCode: EX_TEMPFAIL });
-                }
+            while (options?.maxPasses === undefined || passes < options.maxPasses) {
+              passes += 1;
+              if (yield* hasMovedOn) {
+                return yield* new ExitStatusError({ exitCode: EX_TEMPFAIL });
+              }
 
-                const heldList = yield* claims
-                  .list(sid)
-                  .pipe(Effect.orElseSucceed(() => []));
-                const heldSet = new Set<string>();
-                for (const r of heldList) {
-                  heldSet.add(
-                    yield* withFsPath(canonicalPath(r.claim.page)).pipe(
-                      Effect.orElseSucceed(() => r.claim.page),
-                    ),
-                  );
-                }
-
-                if (claude) {
-                  const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
-                  if (newlyNoted.length > 0) {
-                    yield* eventWriter.recordFollower(newlyNoted, sid);
-                    for (const p of newlyNoted) noted.add(p);
-                  }
-                }
-
-                const live =
-                  claude && heldSet.size > 0
-                    ? yield* presence
-                        .livePages(heldSet)
-                        .pipe(Effect.orElseSucceed(() => []))
-                    : [];
-
-                if (Option.isSome(laneLock)) {
-                  const stillOwnsLane = yield* laneLock.value.stillNamed.pipe(
-                    Effect.orElseSucceed(() => false),
-                  );
-                  if (!stillOwnsLane) laneLock = Option.none();
-                }
-
-                const lineInstructions: Array<Readonly<Record<string, unknown>>> = [];
-                if (Option.isSome(laneLock)) {
-                  for (const pageDir of heldSet) {
-                    const stamp = yield* pageState
-                      .pageReadingStamp(pageDir)
-                      .pipe(Effect.orElseSucceed(() => undefined));
-                    if (stamp === undefined) {
-                      looked.delete(pageDir);
-                      continue;
-                    }
-                    const prev = looked.get(pageDir);
-                    if (prev !== undefined && prev.stamp === stamp) {
-                      lineInstructions.push(...prev.requests);
-                      continue;
-                    }
-                    const [requests, after] = yield* lineLook(
-                      sid,
-                      pageDir,
-                      prev !== undefined ? prev.after : null,
-                    ).pipe(
-                      Effect.provideService(FileSystem.FileSystem, fs),
-                      Effect.provideService(Path.Path, pathService),
-                      Effect.provideService(Claims, claims),
-                      Effect.provideService(EventWriterPort, eventWriter),
-                      Effect.provideService(Presence, presence),
-                    );
-                    const asRecords = requests.map(
-                      (r) => ({ ...r }) as Readonly<Record<string, unknown>>,
-                    );
-                    looked.set(pageDir, { stamp, after, requests: asRecords });
-                    lineInstructions.push(...asRecords);
-                  }
-                }
-
-                const completionItems = yield* completions
-                  .listed(sid)
-                  .pipe(Effect.orElseSucceed(() => []));
-                const waiting =
-                  claude && heldSet.size > 0
-                    ? yield* hookTransport.stepWaits(sid)
-                    : false;
-
-                const listingObj = yield* formatPagesListing(
-                  sid,
-                  claude,
-                  live,
-                  [...completionItems, ...lineInstructions],
-                  true,
-                  waiting,
-                );
-                const serialized = JSON.stringify(listingObj);
-                if (serialized !== shown) {
-                  yield* emit(serialized);
-                  shown = serialized;
-                }
-
-                if (heldSet.size === 0) return;
-                if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
-                  return;
-                }
-
-                // Wait for completion notifications, page changes, or presence TTL tick.
-                const watchDirs = [home.sessionsDir, ...heldSet];
-                const streams = watchDirs.map((d) =>
-                  fs.watch(d).pipe(Stream.catch(() => Stream.empty)),
-                );
-                const onChange = Stream.mergeAll(streams, { concurrency: "unbounded" }).pipe(
-                  Stream.take(1),
-                  Stream.runDrain,
-                  Effect.orElseSucceed(() => undefined),
-                );
-                yield* onChange.pipe(
-                  Effect.timeoutOption(PRESENCE_CACHE_TTL),
-                  Effect.asVoid,
+              const heldList = yield* claims
+                .list(sid)
+                .pipe(Effect.orElseSucceed(() => []));
+              const heldSet = new Set<string>();
+              for (const r of heldList) {
+                heldSet.add(
+                  yield* withFsPath(canonicalPath(r.claim.page)).pipe(
+                    Effect.orElseSucceed(() => r.claim.page),
+                  ),
                 );
               }
-            }),
-          );
+
+              if (claude) {
+                const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
+                if (newlyNoted.length > 0) {
+                  yield* withFsPath(recordFollower(newlyNoted, sid));
+                  for (const p of newlyNoted) noted.add(p);
+                }
+              }
+
+              const live =
+                claude && heldSet.size > 0
+                  ? yield* presence
+                      .livePages(heldSet)
+                      .pipe(Effect.orElseSucceed(() => []))
+                  : [];
+
+              if (Option.isSome(laneLock)) {
+                const stillOwnsLane = yield* laneLock.value.stillNamed.pipe(
+                  Effect.orElseSucceed(() => false),
+                );
+                if (!stillOwnsLane) laneLock = Option.none();
+              }
+
+              const lineInstructions: Array<Readonly<Record<string, unknown>>> = [];
+              if (Option.isSome(laneLock)) {
+                for (const pageDir of heldSet) {
+                  const stamp = yield* withFsPath(sourceStamp(pageDir)).pipe(
+                    Effect.orElseSucceed(() => undefined),
+                  );
+                  if (stamp === undefined) {
+                    looked.delete(pageDir);
+                    continue;
+                  }
+                  const prev = looked.get(pageDir);
+                  if (prev !== undefined && prev.stamp === stamp) {
+                    lineInstructions.push(...prev.requests);
+                    continue;
+                  }
+                  const [requests, after] = yield* lineLook(
+                    sid,
+                    pageDir,
+                    prev !== undefined ? prev.after : null,
+                  ).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fs),
+                    Effect.provideService(Path.Path, pathService),
+                    Effect.provideService(FileLock, fileLock),
+                    Effect.provideService(Claims, claims),
+                    Effect.provideService(Presence, presence),
+                  );
+                  const asRecords = requests.map(
+                    (r) => ({ ...r }) as Readonly<Record<string, unknown>>,
+                  );
+                  looked.set(pageDir, { stamp, after, requests: asRecords });
+                  lineInstructions.push(...asRecords);
+                }
+              }
+
+              const completionItems = yield* completions
+                .listed(sid)
+                .pipe(Effect.orElseSucceed(() => []));
+              const waiting =
+                claude && heldSet.size > 0
+                  ? yield* hookTransport.stepWaits(sid)
+                  : false;
+
+              const listingObj = yield* formatPagesListing(
+                sid,
+                claude,
+                live,
+                [...completionItems, ...lineInstructions],
+                true,
+                waiting,
+              );
+              const serialized = JSON.stringify(listingObj);
+              if (serialized !== shown) {
+                yield* emit(serialized);
+                shown = serialized;
+              }
+
+              if (heldSet.size === 0) return;
+              if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
+                return;
+              }
+
+              // Wait for completion notifications, page changes, or presence TTL tick.
+              const watchDirs = [home.sessionsDir, ...heldSet];
+              const streams = watchDirs.map((d) =>
+                fs.watch(d).pipe(Stream.catch(() => Stream.empty)),
+              );
+              const onChange = Stream.mergeAll(streams, {
+                concurrency: "unbounded",
+              }).pipe(
+                Stream.take(1),
+                Stream.runDrain,
+                Effect.orElseSucceed(() => undefined),
+              );
+              yield* onChange.pipe(
+                Effect.timeoutOption(PRESENCE_CACHE_TTL),
+                Effect.asVoid,
+              );
+            }
+          }),
+        );
+      });
+
+      const cmdFork: HooksService["cmdFork"] = Effect.fn("Hooks.cmdFork")(
+        function* (payload) {
+          const sid =
+            typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+          if (sid.length === 0) return null;
+
+          const provideForkDeps = <A, E>(
+            eff: Effect.Effect<
+              A,
+              E,
+              | FileSystem.FileSystem
+              | Path.Path
+              | FileLock
+              | Sessions
+              | Claims
+              | Presence
+              | Delivery
+              | Thread
+            >,
+          ) =>
+            eff.pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, pathService),
+              Effect.provideService(FileLock, fileLock),
+              Effect.provideService(Sessions, sessions),
+              Effect.provideService(Claims, claims),
+              Effect.provideService(Presence, presence),
+              Effect.provideService(Delivery, delivery),
+              Effect.provideService(Thread, threadService),
+            );
+
+          if (payload["turn_end"]) {
+            const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+            const facts: Array<PageFacts> = [];
+            for (const resolved of held) {
+              const pageDir = resolved.claim.page;
+              const events = yield* withFsPath(readPageEvents(pageDir)).pipe(
+                Effect.orElseSucceed(() => undefined),
+              );
+              if (events === undefined) continue;
+              const reading = yield* presence
+                .readWork(pageDir, events)
+                .pipe(Effect.orElseSucceed(() => undefined));
+              if (reading === undefined) continue;
+              facts.push(yield* pageFacts(reading));
+            }
+            const result = yield* provideForkDeps(turnEnded(sid, facts));
+            return result !== null ? { ...result } : null;
+          }
+
+          const rawBasis = Predicate.isObject(payload["basis"])
+            ? (payload["basis"] as Readonly<Record<string, unknown>>)
+            : {};
+          const kind = typeof rawBasis["kind"] === "string" ? rawBasis["kind"] : "";
+
+          switch (kind) {
+            case "check":
+              return yield* provideForkDeps(turnEndChecked(sid, payload));
+            case "ask":
+              return yield* provideForkDeps(turnEndWritten(sid, payload));
+            case "repair":
+              return yield* provideForkDeps(turnEndRepaired(sid, payload));
+            case "completion": {
+              yield* completions.replied(sid, payload).pipe(Effect.ignore);
+              return { log: "recorded completion reply" };
+            }
+            case "line":
+              return yield* provideForkDeps(lineStep(sid, payload));
+            case "summary":
+              return yield* provideForkDeps(summaryTakeAnswer(sid, payload));
+            default:
+              return {
+                log: `no step of this Leaf takes a ${JSON.stringify(kind)} instruction's report`,
+              };
+          }
         },
       );
-
-      const cmdFork: HooksService["cmdFork"] = Effect.fn("Hooks.cmdFork")(function* (
-        payload,
-      ) {
-        const sid = typeof payload["session_id"] === "string" ? payload["session_id"] : "";
-        if (sid.length === 0) return null;
-
-        const provideForkDeps = <A, E>(
-          eff: Effect.Effect<
-            A,
-            E,
-            | FileSystem.FileSystem
-            | Path.Path
-            | Sessions
-            | Claims
-            | EventWriterPort
-            | PageStatePort
-            | ServerControlPort
-            | Presence
-            | Delivery
-            | Thread
-          >,
-        ) =>
-          eff.pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-            Effect.provideService(Sessions, sessions),
-            Effect.provideService(Claims, claims),
-            Effect.provideService(EventWriterPort, eventWriter),
-            Effect.provideService(PageStatePort, pageState),
-            Effect.provideService(ServerControlPort, serverControl),
-            Effect.provideService(Presence, presence),
-            Effect.provideService(Delivery, delivery),
-            Effect.provideService(Thread, threadService),
-          );
-
-        if (payload["turn_end"]) {
-          const held = yield* claims
-            .list(sid)
-            .pipe(Effect.orElseSucceed(() => []));
-          const facts: Array<PageFacts> = [];
-          for (const resolved of held) {
-            const pageDir = resolved.claim.page;
-            const events = yield* eventWriter
-              .readEvents(pageDir)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (events === undefined) continue;
-            const work = yield* presence
-              .readWork(pageDir, events)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (work === undefined) continue;
-            facts.push(yield* pageFacts(work));
-          }
-          const result = yield* provideForkDeps(turnEnded(sid, facts));
-          return result !== null ? { ...result } : null;
-        }
-
-        const rawBasis = Predicate.isObject(payload["basis"])
-          ? (payload["basis"] as Readonly<Record<string, unknown>>)
-          : {};
-        const kind = typeof rawBasis["kind"] === "string" ? rawBasis["kind"] : "";
-
-        switch (kind) {
-          case "check":
-            return yield* provideForkDeps(turnEndChecked(sid, payload));
-          case "ask":
-            return yield* provideForkDeps(turnEndWritten(sid, payload));
-          case "repair":
-            return yield* provideForkDeps(turnEndRepaired(sid, payload));
-          case "completion": {
-            yield* completions.replied(sid, payload).pipe(Effect.ignore);
-            return { log: "recorded completion reply" };
-          }
-          case "line":
-            return yield* provideForkDeps(lineStep(sid, payload));
-          case "summary":
-            return yield* provideForkDeps(summaryTakeAnswer(sid, payload));
-          default:
-            return {
-              log: `no step of this Leaf takes a ${JSON.stringify(kind)} instruction's report`,
-            };
-        }
-      });
 
       const dispatchHook: HooksService["dispatchHook"] = Effect.fn(
         "Hooks.dispatchHook",
@@ -740,9 +738,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           rawPayload,
         );
         const sid =
-          typeof normalized["session_id"] === "string"
-            ? normalized["session_id"]
-            : "";
+          typeof normalized["session_id"] === "string" ? normalized["session_id"] : "";
         const held =
           sid.length > 0
             ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))

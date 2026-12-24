@@ -1,7 +1,6 @@
 /**
- * Worktrees and branches a session declares as its own
- * (`src/leaf/agents/session_changes.py`), stored in unified `SessionState.changes`
- * under `sessions/<key>.lock`.
+ * Worktrees and branches a session declares as its own, stored in unified
+ * `SessionState.changes` under `sessions/<key>.lock`.
  */
 import { Effect, FileSystem, Path, type PlatformError, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -199,11 +198,7 @@ export const noteSessionMove = Effect.fn("sessionChanges.noteMove")(function* (
 
   yield* sessions.updateState(sessionId, (cur) => {
     const record = cur.changes;
-    if (
-      record === undefined ||
-      record.seen === at ||
-      record.worktrees.includes(at)
-    ) {
+    if (record === undefined || record.seen === at || record.worktrees.includes(at)) {
       return Effect.succeed([undefined, undefined] as const);
     }
     const line =

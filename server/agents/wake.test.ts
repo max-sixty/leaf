@@ -5,13 +5,15 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
+import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { EventWriterPort, PageStatePort } from "./ports";
+import { readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 import type { NudgeBackoff } from "./schemas";
 import { Sessions } from "./sessions";
@@ -50,8 +52,6 @@ const makeWakeLayer = (env: Record<string, string | undefined>) => {
   );
   const mid = Layer.mergeAll(
     Leases.layerNoDeps,
-    EventWriterPort.fileLayer,
-    PageStatePort.logLayer,
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
@@ -117,6 +117,17 @@ describe("agents/wake", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Wake</title></head><body><p>Hello</p></body></html>",
+        );
 
         const env = {
           XDG_STATE_HOME: stateHome,
@@ -129,7 +140,6 @@ describe("agents/wake", () => {
           const claims = yield* Claims;
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
-          const eventWriter = yield* EventWriterPort;
           const delivery = yield* Delivery;
           const wake = yield* Wake;
 
@@ -137,15 +147,16 @@ describe("agents/wake", () => {
           const claim = yield* claims.prepare(harness, pageDir, dir);
           yield* claims.publish(pageDir, claim);
           yield* sessions.promptTurn(harness.session, "t-1");
+          yield* withActivatedPage(pageDir, () => Effect.void);
 
           // User asks a question, turn picks it up & acks it, then closes without answering.
-          const msg = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const msg = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const { record } = yield* txn.appendAdmitted({
                 kind: "comment",
                 author: "user",
+                revision: 1,
                 text: "Did the migration succeed?",
-                attention: true,
               });
               yield* delivery.recordPickup(txn, [record], {
                 session: harness.session,
@@ -157,23 +168,23 @@ describe("agents/wake", () => {
           );
           yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
 
-          const left = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const left = yield* withPageTransaction(pageDir, {}, (txn) =>
             wake.leftOwed(txn),
           );
           assert.isNotNull(left);
           assert.strictEqual(left!.updates.length, 1);
           assert.strictEqual(left!.updates[0]!.input, msg.id);
 
-          const events = yield* eventWriter.readEvents(pageDir);
+          const events = yield* readPageEvents(pageDir);
           const line = leftLine(pageDir, events, left!);
           assert.include(line, "Did the migration succeed?");
           assert.include(line, "leaf thread reply");
 
           // Recording the reminder suppresses subsequent leftOwed reminders for the same item.
-          yield* eventWriter.withTransaction(pageDir, (txn) =>
+          yield* withPageTransaction(pageDir, {}, (txn) =>
             wake.recordReminder(txn, left!),
           );
-          const secondCheck = yield* eventWriter.withTransaction(pageDir, (txn) =>
+          const secondCheck = yield* withPageTransaction(pageDir, {}, (txn) =>
             wake.leftOwed(txn),
           );
           assert.isNull(secondCheck);

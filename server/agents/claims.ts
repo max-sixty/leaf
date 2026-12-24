@@ -1,6 +1,5 @@
 /**
- * Flat page-claim authority (`Claims` service) (`src/leaf/base/claims.py`,
- * `src/leaf/base/service.py`).
+ * Flat page-claim authority (`Claims` service).
  *
  * Claims live flat at `claims/<page-key>@1.json` with NO symlink-locator shadow
  * directories and NO mutable `wake` field. `PageClaim` is immutable after
@@ -208,7 +207,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* refusePastHooks(canonical, harness);
         const owner = yield* harnesses.owner(harness);
         const session = yield* sessions.ensure(harness.session, owner);
-        const ts = DateTime.formatIso(yield* DateTime.now);
+        const ts = yield* DateTime.now;
         return {
           page: canonical,
           ts,

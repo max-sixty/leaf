@@ -1,8 +1,7 @@
 /**
  * Thread title generation via the claimant harness's inference adapter with
  * bounded 429 retries, Effect `Ref` in-flight deduplication, `Effect.forkScoped`
- * background fibers, and deterministic excerpt fallback
- * (`src/leaf/agents/thread_titles.py`).
+ * background fibers, and deterministic excerpt fallback.
  */
 import {
   Clock,
@@ -16,19 +15,25 @@ import {
   Ref,
   type Scope,
 } from "effect";
+import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import type { EventRecord } from "../records/events";
+import { type FoldedThread, spokenMessages } from "../records/threads";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
+import { collapse } from "../source/passages";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import { Inference, type InferenceError, type RateLimitedError } from "./inference/index";
 import {
-  collapseWhitespace,
-  EventWriterPort,
-  type PageTransactionContext,
-  type ThreadDigest,
-} from "./ports";
+  Inference,
+  type InferenceError,
+  type RateLimitedError,
+} from "./inference/index";
+import { appendObservation, readPageEvents } from "./page-ops";
 import { Presence } from "./presence";
 
 const TITLE_INSTRUCTIONS =
@@ -57,7 +62,7 @@ const FALLBACK_TITLE_CHARS = 80;
 
 /** Fit `raw` onto one line up to `limit` characters, trimming at a word boundary. */
 const fittedExcerpt = (raw: string, limit: number): string | null => {
-  const collapsed = collapseWhitespace(raw);
+  const collapsed = collapse(raw);
   if (collapsed.length === 0) return null;
   if (collapsed.length <= limit) return collapsed;
   const cut = collapsed.slice(0, limit);
@@ -66,15 +71,7 @@ const fittedExcerpt = (raw: string, limit: number): string | null => {
   return `${prefix.replace(/[.,;:!?-]+$/, "").trim()}…`;
 };
 
-/** Spoken messages in `thread` (excluding ephemeral progress and pure emoji). */
-export const spokenMessages = (
-  thread: Pick<ThreadDigest, "messages">,
-): ReadonlyArray<EventRecord> =>
-  thread.messages.filter(
-    (m) => !m["ephemeral"] && typeof m["text"] === "string" && m["text"].trim().length > 0,
-  );
-
-/** Build a `thread_title` event record (`thread_titles.title_event`). */
+/** Build a `thread_title` event record. */
 export const titleEvent = (
   thread: string,
   title: string,
@@ -88,7 +85,7 @@ export const titleEvent = (
 });
 
 /** Deterministic fallback title from the opening message or anchored quote. */
-export const fallbackTitle = (thread: ThreadDigest): string | null => {
+export const fallbackTitle = (thread: FoldedThread): string | null => {
   const opening = spokenMessages(thread)[0];
   const openingText =
     opening !== undefined && typeof opening["text"] === "string"
@@ -144,7 +141,7 @@ type TitleRecordSink = (
 
 export interface ThreadTitlesService {
   readonly nameUntitled: (
-    txn: PageTransactionContext,
+    txn: PageTransactionHandle,
     threadId: string,
     title: string,
     identity: Readonly<{ readonly agent: string; readonly session?: string }>,
@@ -176,25 +173,22 @@ export interface ThreadTitlesService {
   readonly titleUntitledThreads: (
     pageDir: string,
   ) => Effect.Effect<boolean, never, Scope.Scope>;
-  readonly generatorForHarness: (
-    harness: HarnessInstance,
-  ) => TitleGenerate;
+  readonly generatorForHarness: (harness: HarnessInstance) => TitleGenerate;
 }
 
-export class ThreadTitles extends Context.Service<
-  ThreadTitles,
-  ThreadTitlesService
->()("leaf/server/agents/ThreadTitles") {
+export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesService>()(
+  "leaf/server/agents/ThreadTitles",
+) {
   static readonly layer: Layer.Layer<
     ThreadTitles,
     never,
     | FileSystem.FileSystem
     | Path.Path
+    | FileLock
     | Leases
     | StateHome
     | Harnesses
     | Claims
-    | EventWriterPort
     | Presence
     | Inference
   > = Layer.effect(
@@ -202,11 +196,11 @@ export class ThreadTitles extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
+      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
-      const eventWriter = yield* EventWriterPort;
       const presence = yield* Presence;
       const inference = yield* Inference;
 
@@ -220,31 +214,38 @@ export class ThreadTitles extends Context.Service<
           Effect.provideService(Path.Path, pathService),
         );
 
+      const withFsPathLock = <A, E>(
+        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
+      ): Effect.Effect<A, E> =>
+        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
+
       const nameUntitled: ThreadTitlesService["nameUntitled"] = Effect.fn(
         "ThreadTitles.nameUntitled",
       )(function* (txn, threadId, title, identity) {
-        const work = yield* presence
+        const reading = yield* presence
           .readWork(txn.pageDir, txn.events)
           .pipe(Effect.orElseSucceed(() => undefined));
-        const thread = work?.threads.get(threadId);
+        const thread = reading?.work.durable.threads.get(threadId);
         if (thread === undefined || thread.title !== null) return null;
-        const appended = yield* txn
-          .appendAdmitted(titleEvent(threadId, title, identity))
-          .pipe(Effect.orElseSucceed(() => undefined));
+        const appended = yield* withFsPath(
+          txn.appendAdmitted(titleEvent(threadId, title, identity)),
+        ).pipe(Effect.orElseSucceed(() => undefined));
         return appended?.record ?? null;
       });
 
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
-        return yield* eventWriter
-          .withTransaction(pageDir, (txn) =>
+        return yield* withFsPathLock(
+          withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
-              const work = yield* presence.readWork(txn.pageDir, txn.events);
-              const threadIds = work.memberships.get(messageId) ?? [];
-              const threadId = threadIds[0] ?? (work.threads.has(messageId) ? messageId : undefined);
+              const { work } = yield* presence.readWork(txn.pageDir, txn.events);
+              const threadIds = work.durable.memberships.get(messageId) ?? [];
+              const threadId =
+                threadIds[0] ??
+                (work.durable.threads.has(messageId) ? messageId : undefined);
               if (threadId === undefined) return null;
-              const thread = work.threads.get(threadId);
+              const thread = work.durable.threads.get(threadId);
               if (thread === undefined || thread.title !== null) return null;
               const opening = spokenMessages(thread)[0];
               const quote =
@@ -257,38 +258,36 @@ export class ThreadTitles extends Context.Service<
                   : null;
               return [threadId, titleText(quote, text)] as const;
             }),
-          )
-          .pipe(Effect.orElseSucceed(() => null));
+          ),
+        ).pipe(Effect.orElseSucceed(() => null));
       });
 
       const writeTitle: ThreadTitlesService["writeTitle"] = Effect.fn(
         "ThreadTitles.writeTitle",
       )(function* (pageDir, threadId, title, sessionId) {
-        return yield* eventWriter
-          .withTransaction(pageDir, (txn) =>
+        return yield* withFsPathLock(
+          withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);
               if (holder === null || holder.claim.id !== sessionId) return false;
-              const written = yield* nameUntitled(
-                txn,
-                threadId,
-                collapseWhitespace(title),
-                { agent: holder.claim.agent, session: holder.claim.id },
-              );
+              const written = yield* nameUntitled(txn, threadId, collapse(title), {
+                agent: holder.claim.agent,
+                session: holder.claim.id,
+              });
               return written !== null;
             }),
-          )
-          .pipe(Effect.orElseSucceed(() => false));
+          ),
+        ).pipe(Effect.orElseSucceed(() => false));
       });
 
       const safeFallback = (pageDir: string, threadId: string, sessionId: string) =>
-        eventWriter
-          .withTransaction(pageDir, (txn) =>
+        withFsPathLock(
+          withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);
               if (holder === null || holder.claim.id !== sessionId) return;
-              const work = yield* presence.readWork(txn.pageDir, txn.events);
-              const thread = work.threads.get(threadId);
+              const { work } = yield* presence.readWork(txn.pageDir, txn.events);
+              const thread = work.durable.threads.get(threadId);
               if (
                 thread === undefined ||
                 thread.resolved !== null ||
@@ -298,15 +297,17 @@ export class ThreadTitles extends Context.Service<
               }
               const fallback = fallbackTitle(thread);
               if (fallback === null) return;
-              yield* txn.appendAdmitted(
-                titleEvent(threadId, fallback, {
-                  agent: holder.claim.agent,
-                  session: holder.claim.id,
-                }),
+              yield* withFsPath(
+                txn.appendAdmitted(
+                  titleEvent(threadId, fallback, {
+                    agent: holder.claim.agent,
+                    session: holder.claim.id,
+                  }),
+                ),
               );
             }),
-          )
-          .pipe(Effect.ignore);
+          ),
+        ).pipe(Effect.ignore);
 
       const runTitleTask: ThreadTitlesService["runTitleTask"] = Effect.fn(
         "ThreadTitles.runTitleTask",
@@ -373,15 +374,28 @@ export class ThreadTitles extends Context.Service<
                 Effect.map((result) => ({ ok: true as const, result })),
                 Effect.catchTags({
                   RateLimitedError: (err) =>
-                    Effect.succeed({ ok: false as const, rateLimited: true as const, error: err }),
+                    Effect.succeed({
+                      ok: false as const,
+                      rateLimited: true as const,
+                      error: err,
+                    }),
                   InferenceError: (err) =>
-                    Effect.succeed({ ok: false as const, rateLimited: false as const, error: err }),
+                    Effect.succeed({
+                      ok: false as const,
+                      rateLimited: false as const,
+                      error: err,
+                    }),
                 }),
               );
 
               if (outcome.ok) {
                 const { title, ...meta } = outcome.result;
-                const written = yield* writeTitle(canonical, threadId, title, sessionId);
+                const written = yield* writeTitle(
+                  canonical,
+                  threadId,
+                  title,
+                  sessionId,
+                );
                 yield* record("thread_title_generated", {
                   thread: threadId,
                   written,
@@ -447,13 +461,15 @@ export class ThreadTitles extends Context.Service<
         harnessName,
       ) =>
         runTitleTask(generate, pageDir, messageId, sessionId, (event, fields) =>
-          eventWriter.appendObservation(pageDir, {
-            source: "server",
-            type: event,
-            harness: harnessName,
-            session: sessionId,
-            ...fields,
-          }),
+          withFsPath(
+            appendObservation(pageDir, {
+              source: "server",
+              type: event,
+              harness: harnessName,
+              session: sessionId,
+              ...fields,
+            }),
+          ),
         ).pipe(Effect.forkScoped, Effect.asVoid);
 
       const canInferNow = (harness: HarnessInstance): Effect.Effect<boolean> => {
@@ -480,16 +496,16 @@ export class ThreadTitles extends Context.Service<
             return false;
           }
 
-          const events = yield* eventWriter
-            .readEvents(pageDir)
-            .pipe(Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []));
-          const work = yield* presence
+          const events = yield* withFsPath(readPageEvents(pageDir)).pipe(
+            Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
+          );
+          const reading = yield* presence
             .readWork(pageDir, events)
             .pipe(Effect.orElseSucceed(() => undefined));
-          if (work === undefined) return true;
+          if (reading === undefined) return true;
 
           const generate = generatorForHarness(harness);
-          for (const [tid, thread] of work.threads) {
+          for (const [tid, thread] of reading.work.durable.threads) {
             if (
               thread.resolved === null &&
               thread.title === null &&

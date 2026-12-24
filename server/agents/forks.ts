@@ -1,30 +1,30 @@
 /**
  * The line fork: generates an immediate one-line progress message in a thread
- * as soon as the user posts there, alongside any due summary fork
- * (`src/leaf/agents/forks.py`).
+ * as soon as the user posts there, alongside any due summary fork.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
-import type { EventRecord } from "../records/events";
+import { FileLock } from "../platform/file-lock";
+import { type EventRecord, requiresAgentAttention } from "../records/events";
+import { type FoldedThread, isAnswer } from "../records/threads";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery, type DeliveryBatch, jsonBlock } from "./delivery";
 import {
   type ForkInstruction,
+  WORDS_SCHEMA,
   lightFork,
   readAnswer,
   runFacts,
-  WORDS_SCHEMA,
 } from "./instructions";
-import {
-  EventWriterPort,
-  type PageTransactionContext,
-  requiresAgentAttention,
-  type ThreadDigest,
-} from "./ports";
+import { appendObservation } from "./page-ops";
 import { Presence } from "./presence";
 import { summaryDue, summaryPrompt } from "./summary-fork";
-import { isAnswerEvent, Thread } from "./thread";
+import { Thread } from "./thread";
 
 const LINE_OPENING = "<leaf-line-fork>";
 
@@ -45,20 +45,15 @@ const roundId = (basis: LineRoundBasis): string =>
   `${pageKeyOfCanonical(basis.page)}:${basis.inputs[basis.inputs.length - 1] ?? ""}`;
 
 /** User turns in `thread` still owed an answer. */
-const unansweredUpdates = (
-  thread: ThreadDigest,
-): ReadonlyArray<EventRecord> => {
+const unansweredUpdates = (thread: FoldedThread): ReadonlyArray<EventRecord> => {
   const answered = new Set<string>();
   for (const turn of thread.turns) {
-    if (isAnswerEvent(turn) && typeof turn["responds"] === "string") {
+    if (isAnswer(turn) && typeof turn["responds"] === "string") {
       answered.add(turn["responds"]);
     }
   }
   return thread.turns.filter(
-    (t) =>
-      t.author === "user" &&
-      requiresAgentAttention(t) &&
-      !answered.has(t.id),
+    (t) => t.author === "user" && requiresAgentAttention(t) && !answered.has(t.id),
   );
 };
 
@@ -67,7 +62,7 @@ const unansweredUpdates = (
  * (up to optional `through` seq), or `[]` once the agent spoke since the oldest.
  */
 const unlinedTurns = (
-  thread: ThreadDigest,
+  thread: FoldedThread,
   through?: number,
 ): ReadonlyArray<EventRecord> => {
   const owed = unansweredUpdates(thread).filter(
@@ -102,7 +97,7 @@ const lineListed = (
   };
 };
 
-/** Scan one page for rounds that arrived after `after` (`forks.look`). */
+/** Scan one page for rounds that arrived after `after`. */
 export const lineLook = Effect.fn("forks.look")(function* (
   sessionId: string,
   pageDir: string,
@@ -110,55 +105,52 @@ export const lineLook = Effect.fn("forks.look")(function* (
 ): Effect.fn.Return<
   readonly [ReadonlyArray<ForkInstruction>, number],
   never,
-  FileSystem.FileSystem | Path.Path | Claims | EventWriterPort | Presence
+  FileSystem.FileSystem | Path.Path | FileLock | Claims | Presence
 > {
   const claims = yield* Claims;
-  const eventWriter = yield* EventWriterPort;
   const presence = yield* Presence;
   const canonical = yield* canonicalPath(pageDir).pipe(
     Effect.orElseSucceed(() => pageDir),
   );
 
-  return yield* eventWriter
-    .withTransaction(canonical, (txn) =>
-      Effect.gen(function* () {
-        if (after === null) {
-          const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
-          return [[], lastSeq] as const;
+  return yield* withPageTransaction(canonical, {}, (txn) =>
+    Effect.gen(function* () {
+      if (after === null) {
+        const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
+        return [[], lastSeq] as const;
+      }
+      const holder = yield* claims.holder(txn.pageDir);
+      if (holder === null || holder.claim.id !== sessionId) {
+        return [[], after] as const;
+      }
+      const { work } = yield* presence.readWork(txn.pageDir, txn.events);
+      const reports: Array<ForkInstruction> = [];
+      for (const [tid, thread] of work.durable.threads) {
+        if (thread.resolved !== null) continue;
+        const owed = unansweredUpdates(thread);
+        if (owed.length === 0) continue;
+        const newestSeq = owed[owed.length - 1]!.seq;
+        if (newestSeq <= after) continue;
+        const waiting = unlinedTurns(thread, newestSeq);
+        if (waiting.length > 0) {
+          reports.push(lineListed(canonical, tid, waiting));
         }
-        const holder = yield* claims.holder(txn.pageDir);
-        if (holder === null || holder.claim.id !== sessionId) {
-          return [[], after] as const;
-        }
-        const work = yield* presence.readWork(txn.pageDir, txn.events);
-        const reports: Array<ForkInstruction> = [];
-        for (const [tid, thread] of work.threads) {
-          if (thread.resolved !== null) continue;
-          const owed = unansweredUpdates(thread);
-          if (owed.length === 0) continue;
-          const newestSeq = owed[owed.length - 1]!.seq;
-          if (newestSeq <= after) continue;
-          const waiting = unlinedTurns(thread, newestSeq);
-          if (waiting.length > 0) {
-            reports.push(lineListed(canonical, tid, waiting));
-          }
-        }
-        return [reports, after] as const;
-      }),
-    )
-    .pipe(Effect.orElseSucceed(() => [[], after ?? 0] as const));
+      }
+      return [reports, after] as const;
+    }),
+  ).pipe(Effect.orElseSucceed(() => [[], after ?? 0] as const));
 });
 
 const awaitsLine = (
-  txn: PageTransactionContext,
+  txn: PageTransactionHandle,
   basis: LineRoundBasis,
 ): Effect.Effect<boolean, never, Presence> =>
   Effect.gen(function* () {
     const presence = yield* Presence;
-    const work = yield* presence
+    const reading = yield* presence
       .readWork(txn.pageDir, txn.events)
       .pipe(Effect.orElseSucceed(() => undefined));
-    const thread = work?.threads.get(basis.thread);
+    const thread = reading?.work.durable.threads.get(basis.thread);
     if (thread === undefined) return false;
     const current = unlinedTurns(thread).map((t) => t.id);
     if (current.length !== basis.inputs.length) return false;
@@ -176,7 +168,9 @@ const threadJson = (data: DeliveryBatch): string =>
     }),
   });
 
-const runningLine = (running: ReadonlyArray<Readonly<Record<string, unknown>>>): string => {
+const runningLine = (
+  running: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): string => {
   if (running.length === 0) {
     return "The conversation above ends where the session last sent it to the model.";
   }
@@ -216,7 +210,7 @@ The line stands in the thread as the agent's until the agent's answer replaces i
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;
 
-/** Build the line fork (and any due summary fork) for a round (`forks.ask`). */
+/** Build the line fork (and any due summary fork) for a round. */
 export const lineAsk = Effect.fn("forks.ask")(function* (
   sessionId: string,
   basis: LineRoundBasis,
@@ -224,35 +218,32 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
 ): Effect.fn.Return<
   ReadonlyArray<ForkInstruction>,
   never,
-  FileSystem.FileSystem | Path.Path | Claims | EventWriterPort | Presence | Delivery
+  FileSystem.FileSystem | Path.Path | FileLock | Claims | Presence | Delivery
 > {
   const claims = yield* Claims;
-  const eventWriter = yield* EventWriterPort;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
 
-  const snapshot = yield* eventWriter
-    .withTransaction(basis.page, (txn) =>
-      Effect.gen(function* () {
-        const holder = yield* claims.holder(txn.pageDir);
-        if (holder === null || holder.claim.id !== sessionId) return undefined;
-        const awaits = yield* awaitsLine(txn, basis);
-        const work = yield* presence.readWork(txn.pageDir, txn.events);
-        if (work.replyOwed(basis.thread) === undefined) return undefined;
-        const byId = new Map(txn.events.map((e) => [e.id, e]));
-        const events = basis.inputs
-          .map((id) => byId.get(id))
-          .filter((e): e is EventRecord => e !== undefined);
-        if (events.length === 0) return undefined;
-        const data = yield* delivery.batchData(txn.pageDir, txn, events, {
-          work,
-          whole: true,
-        });
-        const summary = yield* summaryDue(txn, basis);
-        return { awaits, data, summary };
-      }),
-    )
-    .pipe(Effect.orElseSucceed(() => undefined));
+  const snapshot = yield* withPageTransaction(basis.page, {}, (txn) =>
+    Effect.gen(function* () {
+      const holder = yield* claims.holder(txn.pageDir);
+      if (holder === null || holder.claim.id !== sessionId) return undefined;
+      const awaits = yield* awaitsLine(txn, basis);
+      const reading = yield* presence.readWork(txn.pageDir, txn.events);
+      if (reading.work.replyOwed(basis.thread) === null) return undefined;
+      const byId = new Map(txn.events.map((e) => [e.id, e]));
+      const events = basis.inputs
+        .map((id) => byId.get(id))
+        .filter((e): e is EventRecord => e !== undefined);
+      if (events.length === 0) return undefined;
+      const data = yield* delivery.batchData(txn.pageDir, txn, events, {
+        reading,
+        whole: true,
+      });
+      const summary = yield* summaryDue(txn, basis);
+      return { awaits, data, summary };
+    }),
+  ).pipe(Effect.orElseSucceed(() => undefined));
 
   if (snapshot === undefined || (!snapshot.awaits && snapshot.summary === null)) {
     return [];
@@ -263,13 +254,11 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   const beside: Array<ForkInstruction> = [];
   if (snapshot.summary !== null) {
     const prompt = yield* summaryPrompt(whole, snapshot.summary);
-    beside.push(
-      lightFork(`summary:${named}`, prompt, { ...snapshot.summary }),
-    );
+    beside.push(lightFork(`summary:${named}`, prompt, { ...snapshot.summary }));
   }
   if (!snapshot.awaits) return beside;
 
-  yield* eventWriter.appendObservation(basis.page, {
+  yield* appendObservation(basis.page, {
     type: "fork_asked",
     session: sessionId,
     thread: basis.thread,
@@ -278,13 +267,10 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   });
 
   const forked = { kind: "line", thread: basis, running };
-  return [
-    lightFork(`fork:${named}`, linePrompt(whole, running), forked),
-    ...beside,
-  ];
+  return [lightFork(`fork:${named}`, linePrompt(whole, running), forked), ...beside];
 });
 
-/** Route a completed line fork answer to `Thread.postLine` and record outcome (`forks.route`). */
+/** Route a completed line fork answer to `Thread.postLine` and record outcome. */
 const lineRoute = Effect.fn("forks.route")(function* (
   sessionId: string,
   basis: LineRoundBasis,
@@ -297,9 +283,8 @@ const lineRoute = Effect.fn("forks.route")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  EventWriterPort | Presence | Thread
+  FileSystem.FileSystem | Path.Path | Presence | Thread
 > {
-  const eventWriter = yield* EventWriterPort;
   const presence = yield* Presence;
   const threadService = yield* Thread;
 
@@ -357,7 +342,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
       );
   }
 
-  yield* eventWriter.appendObservation(basis.page, {
+  yield* appendObservation(basis.page, {
     type: "fork_outcome",
     session: sessionId,
     thread: basis.thread,
@@ -369,14 +354,14 @@ const lineRoute = Effect.fn("forks.route")(function* (
   return outcome;
 });
 
-/** Step dispatcher for line-fork reports (`forks.step`). */
+/** Step dispatcher for line-fork reports. */
 export const lineStep = Effect.fn("forks.step")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>> | null,
   never,
-  FileSystem.FileSystem | Path.Path | Claims | EventWriterPort | Presence | Delivery | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Claims | Presence | Delivery | Thread
 > {
   const rawBasis = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)

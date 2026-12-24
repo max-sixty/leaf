@@ -1,20 +1,25 @@
 /**
- * Page word repairs driven by the turn-end check (`src/leaf/agents/page_repair.py`).
+ * Page word repairs driven by the turn-end check.
  *
- * Uses `diffArrays` from the workspace's `diff` package instead of hand-rolling
- * LCS, and `parse5` source locations for safe single-occurrence text-node swaps
- * that preserve whitespace and reject HTML tags or ambiguous `<pre>` rewraps.
+ * Uses `diffArrays` from `diff` for word-level diffs and `parse5` source
+ * locations for safe single-occurrence text-node swaps that preserve
+ * whitespace and reject HTML tags or ambiguous `<pre>` rewraps.
  */
 import { diffArrays } from "diff";
 import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import * as parse5 from "parse5";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
+import type { RefusedError } from "../platform/refusals";
+import { withActivatedPage } from "../records/activation";
+import type { EventRefusedError } from "../records/findings";
+import type { DuplicateEventIdError } from "../records/transaction";
+import { collapse } from "../source/passages";
 import { atomicReplaceFiles } from "../storage/files";
 import { WORDS_SCHEMA } from "./instructions";
-import {
-  collapseWhitespace,
-  PageStatePort,
-  type PageTransactionContext,
-} from "./ports";
 
 export const REPAIRED_SCHEMA = {
   type: "object",
@@ -33,7 +38,10 @@ export interface WordChange {
 export interface RepairFindingItem {
   readonly summary: string;
   readonly quote: string;
-  readonly edit?: { readonly words: string; readonly replacement: string } | null | undefined;
+  readonly edit?:
+    | { readonly words: string; readonly replacement: string }
+    | null
+    | undefined;
 }
 
 /** Prompt for a spawn repair fork fixing stale passages (`page_repair.prompt`). */
@@ -77,7 +85,10 @@ interface ArrayChangeSpan {
  * page texts (`page_repair.changes`), merging gaps narrower than 3 words and
  * attaching a neighbor word to pure insertions/deletions so neither side is empty.
  */
-export const diffChanges = (before: string, after: string): ReadonlyArray<WordChange> => {
+export const diffChanges = (
+  before: string,
+  after: string,
+): ReadonlyArray<WordChange> => {
   const aLines = before.split("\n");
   const bLines = after.split("\n");
   const lineParts = diffArrays(aLines, bLines);
@@ -98,7 +109,10 @@ export const diffChanges = (before: string, after: string): ReadonlyArray<WordCh
 
     const i1 = i;
     const j1 = j;
-    while (idx < lineParts.length && (lineParts[idx]!.added || lineParts[idx]!.removed)) {
+    while (
+      idx < lineParts.length &&
+      (lineParts[idx]!.added || lineParts[idx]!.removed)
+    ) {
       const p = lineParts[idx]!;
       if (p.removed) i += p.value.length;
       if (p.added) j += p.value.length;
@@ -134,7 +148,10 @@ export const diffChanges = (before: string, after: string): ReadonlyArray<WordCh
       }
       const w1 = wi;
       const v1 = vi;
-      while (wIdx < wordParts.length && (wordParts[wIdx]!.added || wordParts[wIdx]!.removed)) {
+      while (
+        wIdx < wordParts.length &&
+        (wordParts[wIdx]!.added || wordParts[wIdx]!.removed)
+      ) {
         const cur = wordParts[wIdx]!;
         if (cur.removed) wi += cur.value.length;
         if (cur.added) vi += cur.value.length;
@@ -182,9 +199,7 @@ export const activatedLine = (
     said.length === 1
       ? said[0]!
       : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
-  const summaries = items
-    .map((item) => item.summary.replace(/\.+$/, ""))
-    .join("; ");
+  const summaries = items.map((item) => item.summary.replace(/\.+$/, "")).join("; ");
   return (
     `Leaf's turn-end check changed ${listed} in ${pagePath}/index.html and activated it ` +
     `(${summaries}). Revert or edit it if wrong, and carry it into any file you build this page from.`
@@ -197,10 +212,7 @@ const WS_GAP_RE = /\s+/g;
 const escapeHtmlText = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-const changedSpan = (
-  words: string,
-  put: string,
-): readonly [number, number, string] => {
+const changedSpan = (words: string, put: string): readonly [number, number, string] => {
   let prefix = 0;
   const minLen = Math.min(words.length, put.length);
   while (prefix < minLen && words[prefix] === put[prefix]) prefix += 1;
@@ -216,7 +228,11 @@ const changedSpan = (
   const start = words.lastIndexOf(" ", prefix - 1) + 1;
   const nextSpace = words.indexOf(" ", words.length - suffix);
   const end = nextSpace < 0 ? words.length : nextSpace;
-  return [start, end, put.slice(start, put.length - (words.length - end)).trim()] as const;
+  return [
+    start,
+    end,
+    put.slice(start, put.length - (words.length - end)).trim(),
+  ] as const;
 };
 
 const extractVisibleText = (html: string): string => {
@@ -242,7 +258,7 @@ const extractVisibleText = (html: string): string => {
     }
   };
   walk(tree);
-  return collapseWhitespace(out.join(" "));
+  return collapse(out.join(" "));
 };
 
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -250,14 +266,14 @@ const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 /**
  * Apply a single-occurrence safe word replacement directly in HTML source,
  * preserving existing source whitespace between tokens, refusing tags in the
- * replacement and ambiguous `<pre>` newline changes (`page_repair.fixed_source`).
+ * replacement and ambiguous `<pre>` newline changes.
  */
 export const fixedSource = (
   source: string,
   edit: { readonly words: string; readonly replacement: string },
 ): readonly [string, WordChange] | undefined => {
-  const words = collapseWhitespace(edit.words);
-  const put = collapseWhitespace(edit.replacement);
+  const words = collapse(edit.words);
+  const put = collapse(edit.replacement);
   if (words.length === 0 || words === put) return undefined;
 
   const visible = extractVisibleText(source);
@@ -272,7 +288,11 @@ export const fixedSource = (
   if (old.length === 0) return undefined;
 
   const tree = parse5.parse(source, { sourceCodeLocationInfo: true });
-  const textRuns: Array<{ readonly start: number; readonly end: number; readonly pre: boolean }> = [];
+  const textRuns: Array<{
+    readonly start: number;
+    readonly end: number;
+    readonly pre: boolean;
+  }> = [];
   const collectRuns = (node: parse5.DefaultTreeAdapterTypes.Node, inPre: boolean) => {
     if (parse5.defaultTreeAdapter.isTextNode(node)) {
       const loc = node.sourceCodeLocation;
@@ -304,7 +324,9 @@ export const fixedSource = (
   const tokenPattern = wordTokens
     .map((token) =>
       [...token]
-        .map((ch) => (/[A-Za-z0-9]/.test(ch) ? escapeRegex(ch) : `(?:&#?\\w+;|${escapeRegex(ch)})`))
+        .map((ch) =>
+          /[A-Za-z0-9]/.test(ch) ? escapeRegex(ch) : `(?:&#?\\w+;|${escapeRegex(ch)})`,
+        )
         .join(""),
     )
     .join("\\s+");
@@ -312,7 +334,12 @@ export const fixedSource = (
   const rightEdge = /[A-Za-z0-9]/.test(old[old.length - 1]!) ? "(?![A-Za-z0-9])" : "";
   const re = new RegExp(`${leftEdge}${tokenPattern}${rightEdge}`, "g");
 
-  const matches: Array<{ readonly start: number; readonly end: number; readonly text: string; readonly pre: boolean }> = [];
+  const matches: Array<{
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+    readonly pre: boolean;
+  }> = [];
   for (const run of textRuns) {
     const slice = source.slice(run.start, run.end);
     re.lastIndex = 0;
@@ -344,17 +371,17 @@ export const fixedSource = (
     return undefined;
   }
 
-  const spaces = [
-    ...gaps,
-    ...Array.from({ length: parts.length }, () => " "),
-  ].slice(0, Math.max(parts.length - 1, 0));
+  const spaces = [...gaps, ...Array.from({ length: parts.length }, () => " ")].slice(
+    0,
+    Math.max(parts.length - 1, 0),
+  );
   const swapped: Array<string> = parts.length > 0 ? [escapeHtmlText(parts[0]!)] : [];
   for (let idx = 1; idx < parts.length; idx += 1) {
     swapped.push(spaces[idx - 1]!, escapeHtmlText(parts[idx]!));
   }
 
   const fixed = `${before}${swapped.join("")}${after}`;
-  const expectedVisible = collapseWhitespace(
+  const expectedVisible = collapse(
     visible.slice(0, firstIdx + start) + replacement + visible.slice(firstIdx + end),
   );
   if (extractVisibleText(fixed) !== expectedVisible) {
@@ -366,27 +393,29 @@ export const fixedSource = (
 const utf8Encoder = new TextEncoder();
 
 /**
- * Apply a single-passage word fix to `<pageDir>/index.html` inside an open page
- * transaction and activate it, restoring the original bytes if activation fails.
+ * Apply a single-passage word fix to `<pageDir>/index.html` and activate it,
+ * restoring the original bytes if activation fails.
  */
 export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   pageDir: string,
-  txn: PageTransactionContext,
   edit: { readonly words: string; readonly replacement: string },
 ): Effect.fn.Return<
   WordChange | null,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | PageStatePort
+  | RefusedError
+  | EventRefusedError
+  | DuplicateEventIdError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const pageState = yield* PageStatePort;
 
-  const pre = yield* pageState.activateSource(pageDir, txn);
+  const pre = yield* withActivatedPage(pageDir, ({ activation }) =>
+    Effect.succeed(activation),
+  );
   if (pre.error !== null) return null;
-
-  const delegated = yield* pageState.fixPageSource(pageDir, txn, edit);
-  if (delegated !== undefined) return delegated;
 
   const indexPath = pathService.join(pageDir, "index.html");
   const original = yield* fs
@@ -399,7 +428,9 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   const [fixed, change] = made;
 
   yield* atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(fixed) }]);
-  const post = yield* pageState.activateSource(pageDir, txn);
+  const post = yield* withActivatedPage(pageDir, ({ activation }) =>
+    Effect.succeed(activation),
+  );
   if (post.error !== null) {
     yield* atomicReplaceFiles([
       { path: indexPath, data: utf8Encoder.encode(original) },

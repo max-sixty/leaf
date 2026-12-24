@@ -2,8 +2,8 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { answerRef } from "../agents/ports";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { answerRef } from "../records/tasks-workflows";
+import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
 const utf8Encoder = new TextEncoder();
@@ -49,6 +49,13 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }) + "\n",
+        );
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           "<!doctype html><html><head><title>CLI Test</title></head><body><p>Hello world</p></body></html>",
@@ -104,14 +111,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(createdRecord.question, true);
 
         const edited = yield* runMainCli(
-          [
-            "thread",
-            "edit",
-            pageDir,
-            createdRecord.id,
-            "--title",
-            "Service Shape",
-          ],
+          ["thread", "edit", pageDir, createdRecord.id, "--title", "Service Shape"],
           { env: baseEnv },
         );
         assert.strictEqual(edited.exitCode, 0, edited.stderr || edited.stdout);
@@ -155,7 +155,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ],
           { env: baseEnv },
         );
-        assert.strictEqual(summarized.exitCode, 0, summarized.stderr || summarized.stdout);
+        assert.strictEqual(
+          summarized.exitCode,
+          0,
+          summarized.stderr || summarized.stdout,
+        );
         assert.strictEqual(JSON.parse(summarized.stdout).kind, "summary");
 
         const reopened = yield* runMainCli(
@@ -205,20 +209,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ],
           { env: baseEnv },
         );
-        assert.strictEqual(taskCreated.exitCode, 0, taskCreated.stderr || taskCreated.stdout);
-        const taskRecord = JSON.parse(taskCreated.stdout) as { id: string; kind: string };
+        assert.strictEqual(
+          taskCreated.exitCode,
+          0,
+          taskCreated.stderr || taskCreated.stdout,
+        );
+        const taskRecord = JSON.parse(taskCreated.stdout) as {
+          id: string;
+          kind: string;
+        };
         assert.strictEqual(taskRecord.kind, "task");
 
         const taskDone = yield* runMainCli(
-          [
-            "task",
-            "status",
-            pageDir,
-            taskRecord.id,
-            "done",
-            "--text",
-            "All ported",
-          ],
+          ["task", "status", pageDir, taskRecord.id, "done", "--text", "All ported"],
           { env: baseEnv },
         );
         assert.strictEqual(taskDone.exitCode, 0, taskDone.stderr || taskDone.stdout);
@@ -228,14 +231,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const userEvId = "u1a2b3c4";
         yield* fs.writeFileString(
           pathService.join(pageDir, EVENTS_FILE),
-          `${yield* fs.readFileString(pathService.join(pageDir, EVENTS_FILE))}${JSON.stringify({
-            id: userEvId,
-            kind: "comment",
-            author: "user",
-            ts: "2026-12-24T12:15:00Z",
-            text: "Please confirm delivery CLI",
-            attention: true,
-          })}\n`,
+          `${yield* fs.readFileString(pathService.join(pageDir, EVENTS_FILE))}${JSON.stringify(
+            {
+              id: userEvId,
+              kind: "comment",
+              author: "user",
+              ts: "2026-12-24T12:15:00Z",
+              text: "Please confirm delivery CLI",
+              attention: true,
+            },
+          )}\n`,
         );
 
         const outsideEnv: Record<string, string | undefined> = {
@@ -251,7 +256,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           acknowledge: string;
         };
         assert.strictEqual(waitedDelivery.ack, "required");
-        assert.include(waitedDelivery.acknowledge, `leaf delivery ack ${waitedDelivery.id}`);
+        assert.include(
+          waitedDelivery.acknowledge,
+          `leaf delivery ack ${waitedDelivery.id}`,
+        );
 
         const readNoAck = yield* runMainCli(
           ["delivery", "read", waitedDelivery.id, "--no-ack"],
@@ -306,10 +314,9 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.include(badHook.stderr, "mutually exclusive");
 
         const repoRoot = yield* canonicalPath(process.cwd());
-        const sessSet = yield* runMainCli(
-          ["session", "set", "--worktree", repoRoot],
-          { env: baseEnv },
-        );
+        const sessSet = yield* runMainCli(["session", "set", "--worktree", repoRoot], {
+          env: baseEnv,
+        });
         assert.strictEqual(sessSet.exitCode, 0, sessSet.stderr || sessSet.stdout);
         assert.strictEqual(JSON.parse(sessSet.stdout).session, "cli-sess-1");
 

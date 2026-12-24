@@ -15,6 +15,16 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import type {
+  Event as ContractEvent,
+  EventMap,
+  ServedActionWords,
+  ServedAnchor,
+  ServedMessageEdited,
+  ServedMessageWithdrawn,
+} from "../../browser/types/contract";
+
+export type { EventMap, ServedActionWords, ServedAnchor };
 
 /** The fields every event holds. The rest are its kind's. */
 export const EventRecord = Schema.StructWithRest(
@@ -27,7 +37,82 @@ export const EventRecord = Schema.StructWithRest(
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-export type EventRecord = typeof EventRecord.Type;
+
+type WithExtras<T> = T extends unknown ? T & Readonly<Record<string, unknown>> : never;
+
+export type EventRecord = WithExtras<ContractEvent>;
+
+export type FoldedMessage = WithExtras<ContractEvent> & {
+  readonly edited?: ServedMessageEdited;
+  readonly withdrawn?: ServedMessageWithdrawn;
+};
+
+export type FoldedEdit = EventMap["edit"] & { readonly was?: string };
+
+/** Look up `key` in `map`, inserting and returning `create()` when absent. */
+export const getOrInsert = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
+  const existing = map.get(key);
+  if (existing !== undefined) return existing;
+  const created = create();
+  map.set(key, created);
+  return created;
+};
+
+export const UNNAMED_AGENT = "Agent";
+
+/**
+ * Display name for an agent-authored event, or `null` for non-agent authors
+ * (`src/leaf/base/schema.py:agent_name`).
+ */
+export const agentName = (event: Readonly<Record<string, unknown>>): string | null => {
+  if (event["author"] !== "agent") return null;
+  const agent = event["agent"];
+  return Predicate.isString(agent) && agent.length > 0 ? agent : UNNAMED_AGENT;
+};
+
+/** Every event id recorded in `events` (`event_log.logged_ids`). */
+export const loggedIds = (
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Set<string> => {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (Predicate.isString(event["id"])) {
+      ids.add(event["id"]);
+    }
+  }
+  return ids;
+};
+
+/**
+ * Admission's decision that this event changes work the agent owes
+ * (`transaction.requires_agent_attention`).
+ */
+export const requiresAgentAttention = (
+  event: Readonly<Record<string, unknown>>,
+): boolean => event["attention"] === true;
+
+/**
+ * The acknowledgement cursor: the greatest `through` among `ack` events, or `0`
+ * before any (`transaction.acknowledged`).
+ */
+export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
+  let cursor = 0;
+  for (const event of events) {
+    if (event.kind === "ack" && event.through > cursor) {
+      cursor = event.through;
+    }
+  }
+  return cursor;
+};
+
+/**
+ * Attention-marked events past `cursor` (`transaction.unacknowledged`).
+ */
+export const unacknowledged = (
+  events: ReadonlyArray<EventRecord>,
+  cursor: number,
+): Array<EventRecord> =>
+  events.filter((event) => event.seq > cursor && requiresAgentAttention(event));
 
 export class LogGoneError extends Schema.TaggedError<
   LogGoneError,
@@ -70,7 +155,7 @@ const splitLinesOnLf = (data: Uint8Array): Array<Uint8Array> => {
   return lines;
 };
 
-const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
+export const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
   let count = 0;
   for (let i = 0; i < end; i++) {
     if (data[i] === 0x0a) count++;
@@ -141,8 +226,11 @@ export const parseJsonlObjects = (
  */
 export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
   parseJsonlObjects(data, { before }).map(({ line, record }) => {
-    const { context: _context, ...rest } = record;
-    return { ...rest, seq: line } as EventRecord;
+    if ("context" in record) {
+      const { context: _context, ...rest } = record;
+      return { ...rest, seq: line } as unknown as EventRecord;
+    }
+    return { ...record, seq: line } as unknown as EventRecord;
   });
 
 export interface TailState {

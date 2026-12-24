@@ -1,6 +1,6 @@
 /**
  * Shared types, capability specs, cache TTL, and pure env helpers for Leaf's
- * agent harnesses (`src/leaf/base/harnesses/base.py`, `src/leaf/base/harness.py`).
+ * agent harnesses.
  */
 import { Config, Duration, Effect, type FileSystem, Option } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
@@ -24,7 +24,7 @@ export type EnvironmentHarnessName = "claude-code" | "codex" | "pi" | "antigravi
 
 export type HarnessName = EnvironmentHarnessName | "embedded";
 
-export type DeliveryAckMode = "none" | "on_return" | "transcript";
+type DeliveryAckMode = "none" | "on_return" | "transcript";
 
 export type InferenceTransport =
   | "claude-completion"

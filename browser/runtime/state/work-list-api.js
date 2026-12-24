@@ -17,12 +17,12 @@ const workListsPart = selectPart((root) => root.effective.work_lists);
 export const workListsAtom = workListsPart.atom;
 
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
-const onUserCountPart = selectPart((root) =>
+const questionsCountPart = selectPart((root) =>
   root.effective.work_lists.phase === "ready"
     ? root.effective.work_lists.questions.length
     : 0,
 );
-export const onUserCountAtom = onUserCountPart.atom;
+export const questionsCountAtom = questionsCountPart.atom;
 
 /** A record in the plan, with the steps under it. */
 

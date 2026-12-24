@@ -31,7 +31,7 @@
 
    Questions emptying is news, whoever emptied it: the user's last answer, one from another
    tab, or a revision that took the last question away. The list is the one the panel's
-   badge counts (state/work-list-api.js, `onUserCountAtom`), and its words are its empty
+   badge counts (state/work-list-api.js, `questionsCountAtom`), and its words are its empty
    view's. */
 import { announces } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";

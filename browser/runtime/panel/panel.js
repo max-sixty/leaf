@@ -391,7 +391,7 @@ import { wordsText } from "../base/voice.js";
 
 
 
-import { onUserCountAtom, workListsAtom } from "../state/work-list-api.js";
+import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
@@ -586,7 +586,7 @@ function panelCore({
       leaf: leaf.face(get),
       badges: {
         ...get(leaf.marks),
-        cleared: get(clearedAtom) && !get(onUserCountAtom),
+        cleared: get(clearedAtom) && !get(questionsCountAtom),
       },
       peek: peekProps(folded, get),
       keys: get(keys.scopes),

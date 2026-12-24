@@ -581,7 +581,7 @@ function localWorkLists(
   return {
     questions: listed.questions.toSorted(
       (a, b) =>
-        onUserRank(a) - onUserRank(b) ||
+        questionsRank(a) - questionsRank(b) ||
         inventoryAt.get(a.id)! - inventoryAt.get(b.id)!,
     ),
     tasks: listed.tasks.toSorted((a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b))),
@@ -622,7 +622,7 @@ function localUpdates(workflows: readonly Workflow[]) {
 
 // The order the server lists Questions in: questions, then tasks to send again;
 // records of a side among themselves in the order the view's inventory holds them.
-const onUserRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
+const questionsRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
 // Whether a row's task is one the agent opened itself, which Tasks lists after
 // the updates' tasks.
 const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "task";

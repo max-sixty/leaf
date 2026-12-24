@@ -1702,11 +1702,11 @@ export function panelLeafView<Msg>(
                       .class("lf-fp-badge lf-badge-count")
                       .attr(
                         "data-lf-shown",
-                        badges.onUser > 0 || badges.cleared ? "" : undefined,
+                        badges.questions > 0 || badges.cleared ? "" : undefined,
                       )
                       .children(
-                        badges.onUser > 0
-                          ? String(badges.onUser)
+                        badges.questions > 0
+                          ? String(badges.questions)
                           : badges.cleared
                             ? iconSvg(h, "check", "lf-action-icon")
                             : undefined,

@@ -428,7 +428,7 @@ function workListKinds(items                         ) {
 }
 // What the work lists say of whom the page waits on.
 function workListWords(
-  { questions: onUser, tasks: onAgent }           ,
+  { questions, tasks }           ,
   agent        ,
 ) {
   const named = (items                         , whom        ) =>
@@ -442,12 +442,12 @@ function workListWords(
           leafSays("."),
         ]
       : [];
-  const questions = named(onUser, "me");
-  const onAgentParts = named(onAgent, agent);
+  const onUser = named(questions, "me");
+  const onAgent = named(tasks, agent);
   return Object.freeze([
-    ...questions,
-    ...(questions.length && onAgentParts.length ? [leafSays(" ")] : []),
-    ...onAgentParts,
+    ...onUser,
+    ...(onUser.length && onAgent.length ? [leafSays(" ")] : []),
+    ...onAgent,
   ]);
 }
 const WITHOUT_WORK_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);

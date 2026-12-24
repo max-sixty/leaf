@@ -132,7 +132,7 @@ import {
 } from "../records/work/place.js";
 import {                readAtom } from "../base/state-atom.js";
 import {
-  onUserCountAtom,
+  questionsCountAtom,
   planAtom,
   workListsAtom,
 
@@ -993,7 +993,7 @@ export function createQuestionWalk({
     lists: (node                ) =>
       Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
     leads: (get          ) => {
-      const waiting = get(onUserCountAtom);
+      const waiting = get(questionsCountAtom);
       if (waiting !== 1) return waiting > 1;
       return !currentLocationStop(get(stopsAtom), currentLocationOrigin(get), get);
     },

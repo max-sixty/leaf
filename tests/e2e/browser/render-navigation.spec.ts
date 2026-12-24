@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { openPanelThread } from "../harness/actions.ts";
+import { expectCommentNotes, openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -124,30 +124,6 @@ async function paneScrollBehavior(
       }),
     )
     .toBe(behavior);
-}
-
-async function expectCommentNotes(
-  page: Page,
-  holder: string,
-  count: number,
-): Promise<void> {
-  await expect
-    .poll(() =>
-      page.evaluate((sel) => {
-        const root = document.querySelector(sel);
-        const named = root ? [root, ...root.querySelectorAll("*")] : [];
-        return [
-          ...new Set(
-            named.flatMap(
-              (el) =>
-                (el as Element & { ariaDetailsElements?: Element[] | null })
-                  .ariaDetailsElements ?? [],
-            ),
-          ),
-        ].filter((note) => note.matches(".lf-mark-note")).length;
-      }, holder),
-    )
-    .toBe(count);
 }
 
 async function goToPassage(page: Page, threadId: string): Promise<void> {

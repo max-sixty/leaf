@@ -262,8 +262,7 @@ def renew_held(
 ) -> Finding | None:
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
-    prompt and Stop hooks do and a tool boundary does with something to carry or a
-    status check due.
+    prompt and Stop hooks do and a tool boundary does with something to carry.
 
     A page another session holds is left alone, and so is a developer preview
     (`service.is_preview`), whose preview watcher owns its runtime and protocol. A

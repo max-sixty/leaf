@@ -75,9 +75,9 @@ every boundary has nothing to carry. So a boundary first reads each page's log, 
 folds its pages only for input past a cursor (`new_input`) or a line Leaf queued for
 the agent (`step_waits`). Under Claude Code the session's pages follower asks that as
 its pages change, and the module runs the hook only on a yes (`hooks.cmd_pages`). This
-module imports the page model only where a hook folds a page. An update the cursor has passed that its owner
-has not been handed (`delivery.deliverable`) reaches the turn only where a hook folds
-the pages:
+module imports the page model only where a hook folds a page. An update the cursor has
+passed that its owner has not been handed (`delivery.deliverable`) reaches the turn only
+where a hook folds the pages:
 
 - a boundary with new input or a queued line beside it;
 - a Stop no watch follows;

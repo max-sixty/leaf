@@ -4,16 +4,6 @@ from base64 import b64encode
 
 import pytest
 from browser.threads import open_panel_thread
-from browser.widgets.test_code_and_documents import (
-    HOLD_QUEUE,
-    LONG_RULES,
-    ROW_CHANGES,
-    ROW_COLOURS,
-    ROWS,
-    SHOW_ALL_RULES,
-    closed_documents,
-    drawn_numbers,
-)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
@@ -34,8 +24,128 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+ROWS = "#log .lf-text-document-run > *"
+LONG_RULES = "\n\n".join(f"Paragraph {n} of the quoted rules." for n in range(1, 41))
+SHOW_ALL_RULES = f"Show all {len(LONG_RULES.splitlines())} lines"
+
+HOLD_QUEUE = """(() => {
+  const timeout = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => timeout(fn,
+    !ms && window.holdQueue && String(fn).includes('[native code]') ? window.holdQueue : ms,
+    ...rest);
+  new MutationObserver(() => {
+    if (document.body?.hasAttribute('data-lf-presented') && window.holdQueue === undefined)
+      window.holdQueue = 2000;
+  }).observe(document, {attributes: true, subtree: true,
+                        attributeFilter: ['data-lf-presented']});
+})()"""
+
+ROW_CHANGES = """() => {
+  const code = document.querySelector('#log code');
+  if (!window.rowChanges) {
+    window.rowRecords = [];
+    new MutationObserver((records) => rowRecords.push(...records))
+      .observe(code, {childList: true, characterData: true, subtree: true});
+    window.rowChanges = () => {
+      const changes = {edited: new Set(), added: 0, removed: 0, runs: new Set()};
+      for (const record of rowRecords.splice(0)) {
+        if (record.target.parentElement === code) {
+          changes.added += record.addedNodes.length;
+          changes.removed += record.removedNodes.length;
+          changes.runs.add(record.target);
+        } else if (record.target !== code) {
+          const row = record.target.nodeType === Node.ELEMENT_NODE
+            ? record.target : record.target.parentElement;
+          if (row?.isConnected) changes.edited.add(row.textContent);
+        }
+      }
+      return {...changes, edited: [...changes.edited], runs: changes.runs.size};
+    };
+  }
+  return window.rowChanges();
+}"""
+
+ROW_COLOURS = """() => {
+  const rows = [...document.querySelectorAll('#log .lf-text-document-run > *')].slice(250, 263);
+  const found = rows.map(() => []);
+  for (const [name, highlight] of CSS.highlights)
+    for (const range of highlight) {
+      const at = rows.indexOf(range.startContainer.parentElement);
+      if (at >= 0) found[at].push([name, range.startOffset, range.endOffset]);
+    }
+  return found.map((row) => row.sort((a, b) => a[1] - b[1]));
+}"""
+
+
+def closed_documents(serve, count):
+    """A page of `count` tabs, each a document bound to its own source of distinct
+    lines; Doc 0's tab is open."""
+    tabs = "".join(
+        f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
+        f'source="text-{at}"></lf-text-document></lf-tab>'
+        for at in range(count)
+    )
+    url = serve(
+        leaf_page("Documents", f'<lf-tabs id="docs" list="side">{tabs}</lf-tabs>')
+    )
+    for at in range(count):
+        lines = "".join(f"line {line} of document {at}\n" for line in range(40))
+        page_data_model.cmd_data_set(serve.page_dir, f"text-{at}", lines)
+    return url
+
+
+def drawn_numbers(page, document):
+    """The number each drawn row of the text document `document` shows, as
+    [(line, text)], read off Chromium's layout tree, since script can't read the text a
+    counter draws. A row the browser skips draws no number and is left out."""
+    snapshot = devtools(page).send(
+        "DOMSnapshot.captureSnapshot", {"computedStyles": []}
+    )
+    strings = snapshot["strings"]
+    nodes = snapshot["documents"][0]["nodes"]
+    layout = snapshot["documents"][0]["layout"]
+    parents = nodes["parentIndex"]
+    names = [strings[name] for name in nodes["nodeName"]]
+    attributes = [
+        {
+            strings[key]: strings[value]
+            for key, value in zip(pairs[::2], pairs[1::2], strict=True)
+        }
+        for pairs in nodes["attributes"]
+    ]
+
+    def within(node):
+        while node >= 0:
+            if attributes[node].get("id") == document:
+                return True
+            node = parents[node]
+        return False
+
+    runs = {
+        node
+        for node, held in enumerate(attributes)
+        if "lf-text-document-run" in held.get("class", "").split() and within(node)
+    }
+    rows = [
+        node
+        for node, parent in enumerate(parents)
+        if parent in runs and names[node] == "DIV"
+    ]
+    line = {node: at + 1 for at, node in enumerate(rows)}
+    drawn = {
+        node: strings[text]
+        for node, text in zip(layout["nodeIndex"], layout["text"], strict=True)
+        if text >= 0
+    }
+    return [
+        (line[parents[node]], drawn[node])
+        for node in drawn
+        if names[node] == "::before" and parents[node] in line
+    ]
 
 
 def test_a_closed_tab_s_document_marks_its_data_while_later_ones_wait(browser, serve):

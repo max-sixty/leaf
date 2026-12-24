@@ -375,19 +375,6 @@ PROPOSED_PAGE = leaf_page(
   </lf-suggestion></p>
 """,
 )
-SHORT_SUGGESTION = leaf_page(
-    "short suggestion",
-    """
-<h1 id="t">Short</h1>
-<section id="s">
-<lf-suggestion id="sug">
-  <lf-old><p id="was">Retry twice.</p></lf-old>
-  <lf-new><p id="now">Retry three times.</p></lf-new>
-</lf-suggestion>
-<p id="after">The backoff is unchanged either way.</p>
-</section>
-""",
-)
 # Every animation the page starts, held at time zero so a test can read it rather than
 # race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
 # started synchronously inside the gesture that causes it, and the floating panel's own
@@ -1026,28 +1013,6 @@ KEYBOARD_HINT_REGISTRY = {
 }
 
 SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
-
-
-# A block proposal whose new text holds a question of its own.
-NESTED_PROPOSAL_PAGE = leaf_page(
-    "nested proposal",
-    """
-<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new>
-    <p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route">
-        <lf-option id="route-garden">Through the garden</lf-option>
-        <lf-option id="route-river">Along the river</lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>
-""",
-)
 
 
 # Three anchored threads in reading order: one with only its opening question, one

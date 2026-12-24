@@ -58,7 +58,7 @@ export interface IsolatedSession {
 }
 
 export function createIsolatedSession(): IsolatedSession {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-e2e-"));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-e2e-")));
   const stateDir = path.join(dir, "state");
   const configDir = path.join(dir, "config");
   const codexDir = path.join(dir, "codex");

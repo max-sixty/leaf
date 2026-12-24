@@ -34,9 +34,9 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     """`g H` hides the annotation layer: every pin, the controls one holds included, and
     the durable marks, while the rail and what stands in it stay, since the rail covers
     nothing. Nothing in the layer takes up room, so no box of the page moves. A press on
-    a passage whose mark is hidden opens nothing, and the choice is the tab's, so a
-    reload keeps it. A question walk reveals the pin it lands on for as long as the
-    user stands there.
+    a passage whose mark is hidden opens nothing, and this browser keeps the choice for
+    the page, so a reload keeps it. A question walk reveals the pin it lands on for as
+    long as the user stands there.
 
     Hidden annotations leave a commented page looking as if nobody commented, and the
     hidden layer comes back with a reload, after its notice has passed. So while it is

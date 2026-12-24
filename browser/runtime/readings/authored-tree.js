@@ -204,6 +204,19 @@ const markupOf = (root                      )         => {
   return root.getHTML({ shadowRoots });
 };
 
+/** The child of `element` that declares its shadow root. */
+const shadowTemplate = (element         ) =>
+  [...builtIn(element, "children")].find(
+    (child)                               =>
+      child.localName === "template" &&
+      /^(open|closed)$/i.test(child.getAttribute("shadowrootmode") ?? ""),
+  );
+const declaredFlags = (template                     ) => ({
+  delegatesFocus: template.hasAttribute("shadowrootdelegatesfocus"),
+  clonable: template.hasAttribute("shadowrootclonable"),
+  serializable: template.hasAttribute("shadowrootserializable"),
+});
+
 const extractShadow = (
   element         ,
 )                                                                          => {
@@ -219,21 +232,13 @@ const extractShadow = (
       consumedTemplate: null,
     };
   }
-  for (const child of builtIn(element, "children")) {
-    if (child.localName !== "template") continue;
-    const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
-    if (mode !== "open" && mode !== "closed") continue;
-    return {
-      shadow: sealed({
-        delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
-        clonable: child.hasAttribute("shadowrootclonable"),
-        serializable: child.hasAttribute("shadowrootserializable"),
-        markup: child.innerHTML,
-      }),
-      consumedTemplate: child,
-    };
-  }
-  return null;
+  const template = shadowTemplate(element);
+  return template
+    ? {
+        shadow: sealed({ ...declaredFlags(template), markup: template.innerHTML }),
+        consumedTemplate: template,
+      }
+    : null;
 };
 
 
@@ -601,13 +606,13 @@ const OpaqueMount = Mount.make(
       Stream.concat(Stream.make(markup), Stream.never),
       (markup) => {
         element.setHTMLUnsafe(markup);
-        const declared = extractShadow(element);
-        const template = declared?.consumedTemplate;
-        const root = template && attachDeclared(element, declared.shadow);
+        const template = shadowTemplate(element);
+        if (!template) return;
+        template.remove();
+        const root = attachDeclared(element, declaredFlags(template));
         if (!root) return;
         // Its content rather than its markup, which leaves out the roots declared in it.
-        root.append((template                       ).content);
-        template.remove();
+        root.append(template.content);
         listening = hearLayers(root);
       },
     ).pipe(Effect.ensuring(Effect.sync(() => listening())));

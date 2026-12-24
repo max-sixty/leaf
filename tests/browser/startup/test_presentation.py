@@ -1180,6 +1180,10 @@ def test_a_custom_element_shows_its_declared_shadow_root(request, serve, engine)
     expect(card.locator("template")).to_have_count(0)
     expect(page.locator("#own")).to_have_text("Built over Declared")
 
-    (serve.page_dir / "index.html").write_text(source.replace("Shade", "Awning"))
+    (serve.page_dir / "index.html").write_text(
+        source.replace("Shade", "Awning").replace("Declared<", "Revised<")
+    )
     told(page)
     expect(card.get_by_text("Awning")).to_be_visible()
+    expect(page.locator("#own")).to_contain_text("Built over")
+    expect(page.locator("#own > template")).to_have_count(0)

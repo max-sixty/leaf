@@ -1,12 +1,7 @@
 /** Moving to and between threads by keyboard and pointer: the walks that reach a
  *  thread and the history they leave, and leaving or re-entering a reply. */
 import type { Locator, Page } from "playwright/test";
-import {
-  openPanelThread,
-  PANEL_THREAD,
-  selectWords,
-  storedDrafts,
-} from "../../harness/actions.ts";
+import { openPanelThread, PANEL_THREAD, selectWords } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -261,7 +256,6 @@ test(
       await expect(editor).toBeFocused();
       await page.keyboard.press("End");
       await page.keyboard.type(" Twice.");
-      await storedDrafts(page);
       await waitNavIdle(page);
       await page.reload();
       await waitUntilReady(page);

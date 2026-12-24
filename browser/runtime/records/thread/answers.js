@@ -10,16 +10,13 @@
      progress is no news (held-news.ts). A reply whose first line is in sight gets none
      however far it runs on; the jump to the thread's end stands there (thread-view.ts,
      `jump`).
-   - The thread places arriving replies once the box stands at its size (`settled`).
-     Where a box at its end has room for them and the message above them, it follows its
-     end. Otherwise it keeps that message in sight, over New reply where that stands. Once
-     that message's head is out of sight above (`headInSight`), as when the user has read
-     to the end of a long reply, the box follows its end; the first answer to the user's
-     turn is placed even then.
-   - A box that follows its end asks `placesEnd` whenever content moves that end. The
-     thread keeps the box where it is while New reply stands, or where following the end
-     would take the message above the last one out of sight, as when a picture in a reply
-     loads (`aboveLast`).
+   - A box at its end follows its end as replies arrive and grow, but never past a start
+     the user is still to read from: that of the message above what arrived or, where
+     the user has read past that one's start, as at the end of a long reply, the
+     arrival's own (`headInSight`). Where it can't follow, it stays where it is, with the
+     message above over New reply where that stands. The thread places arrivals so once
+     the box stands at its size (`settled`), and answers for a last reply that grows, as
+     its picture loads, when the box asks (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
      the send emptied shrinks with it, or at once where the turn doesn't unfold.
@@ -54,12 +51,13 @@ import { transcriptRowKey, transcriptRows,                    } from "./transcri
 // The last message of a thread, by its key, work under way aside.
 const lastMessage = (model               ) =>
   model.messages.findLast((message) => !message.progress)?.key;
-// The message above the last thing a thread draws, a reply or the work under way, by its
-// key: none where the last is the user's turn.
-function aboveLast(model               ) {
+// The messages whose start a box at its end keeps as the last thing drawn grows, by
+// their keys: the one above a reply, then the reply, or the one above work under way.
+// None where the last is the user's turn.
+function startsKept(model               ) {
   const said = model.messages.filter(({ progress }) => !progress);
-  if (model.working || model.messages.at(-1)?.progress) return said.at(-1)?.key;
-  return said.at(-1)?.author === "user" ? undefined : said.at(-2)?.key;
+  if (model.working || model.messages.at(-1)?.progress) return said.slice(-1);
+  return said.at(-1)?.author === "user" ? [] : said.slice(-2);
 }
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
@@ -180,11 +178,9 @@ export function threadAnswers({
     scroller.scrollHeight - scroller.scrollTop - headroom(message, scroller) <=
     scroller.clientHeight;
 
-  // The message `key` names, unless its head has gone out of sight above.
-  function headInSight(key                    , scroller             ) {
-    const message = key && transcriptMessage(transcript(), key);
-    return message && headroom(message, scroller) >= -SCROLL_SLACK ? message : null;
-  }
+  // Whether the head of `message` has not gone out of sight above.
+  const headInSight = (message             , scroller             ) =>
+    headroom(message, scroller) >= -SCROLL_SLACK;
 
   // Places what arrived, where the box stands at its size, after layout and before the
   // frame is shown.
@@ -206,7 +202,10 @@ export function threadAnswers({
     const top = scroller.scrollTop;
     const places =
       !stands && !readerScrolls(scroller) && stood.limit - top <= SCROLL_SLACK;
-    if (places && fitsFrom(above, scroller)) scrollToEnd(scroller);
+    const next = above.nextElementSibling;
+    const from =
+      !headInSight(above, scroller) && next instanceof HTMLElement ? next : above;
+    if (places && fitsFrom(from, scroller)) scrollToEnd(scroller);
     look();
     if (places) reveal = stands ? { above, top } : null;
   }
@@ -280,7 +279,7 @@ export function threadAnswers({
 
   return {
     /** The owner's committed draw shows New reply as `awaits` said: the message above
-     *  the replies comes into sight over it, its head first where it cannot fit. */
+     *  the replies comes into sight over it, as far as keeps that message's head. */
     awaitedDrawn() {
       const to = reveal;
       reveal = null;
@@ -290,13 +289,12 @@ export function threadAnswers({
       const scale = scrollAxes(scroller).y.y;
       const foot = node().querySelector(".lf-awaited")?.getBoundingClientRect();
       if (!scale || !foot) return;
-      const below = to.above.getBoundingClientRect().bottom - foot.top;
-      const by = carried(
-        to.above,
-        scroller,
-        Math.min(Math.max(below, 0), headroom(to.above, scroller)) / scale,
-      );
-      if (by) stepTo(scroller, scroller.scrollTop + by);
+      const below = Math.max(to.above.getBoundingClientRect().bottom - foot.top, 0);
+      const by = headInSight(to.above, scroller)
+        ? Math.min(below, headroom(to.above, scroller))
+        : below;
+      const step = carried(to.above, scroller, by / scale);
+      if (step) stepTo(scroller, scroller.scrollTop + step);
     },
     /** Whether where this box stands is the thread's to say: something that arrived is
      *  not yet fitted, or New reply stands; never where no box scrolls the thread. */
@@ -334,8 +332,7 @@ export function threadAnswers({
         prior &&
         scroller &&
         above &&
-        (threadChange(prior, model)?.answers ||
-          (arrived.length && headInSight(above, scroller)))
+        (arrived.length || threadChange(prior, model)?.answers)
       )
         unfitted = {
           above,
@@ -371,9 +368,12 @@ export function threadAnswers({
     placesEnd(before        ) {
       if (unfitted || stands) return true;
       const scroller = box();
-      if (!scroller || scroller.scrollHeight <= before.extent + 0.5) return false;
-      const above = headInSight(drawn ? aboveLast(drawn) : undefined, scroller);
-      return Boolean(above && !fitsFrom(above, scroller));
+      if (!drawn || !scroller || scroller.scrollHeight <= before.extent + 0.5)
+        return false;
+      const from = startsKept(drawn)
+        .map(({ key }) => transcriptMessage(transcript(), key))
+        .find((message) => message && headInSight(message, scroller));
+      return Boolean(from && !fitsFrom(from, scroller));
     },
     /** Brings into sight the start of the reply New reply names. The press leaves the
      *  user on the thread, as showing a thread's held news does. */

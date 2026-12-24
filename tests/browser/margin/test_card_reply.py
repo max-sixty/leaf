@@ -3353,6 +3353,47 @@ def test_new_reply_leads_through_each_reply_the_user_has_not_got_to(
     expect(press).to_have_count(0)
 
 
+@pytest.mark.parametrize("long", [False, True], ids=["short", "long"])
+@pytest.mark.parametrize("last", ["user", "agent"])
+def test_a_card_at_the_end_of_a_tall_message_never_passes_the_next_one_s_start(
+    browser, serve, last, long
+):
+    """The user stands at the end of a message taller than the card, their own turn or
+    the agent's reply. A short reply then shows whole below it. A long one leaves the
+    card at that message's end and waits behind New reply, which leads to its start."""
+    tall = "The layer closed twice here. " * 160
+    root = {**LONG_THREAD_ROOT, **({"text": tall} if last == "user" else {})}
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[root]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 520)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    if last == "agent":
+        agent_says(page, serve.page_dir, tall)
+    transcript = preview.locator(".lf-thread-transcript")
+    transcript.evaluate("list => list.scrollTo(0, list.scrollHeight)")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+
+    agent_says(page, serve.page_dir, "And here is why. " * (160 if long else 1))
+    reply = preview.locator(".lf-msg", has_text="And here is why.")
+    press = preview.locator(".lf-new-reply")
+    if long:
+        expect(press).to_have_text("New reply")
+        rendered(page)
+        read = preview.locator(".lf-msg", has_text="The layer closed twice").last
+        foot = read.evaluate("message => message.getBoundingClientRect().bottom")
+        box = transcript.bounding_box()
+        assert box["y"] < foot <= press.bounding_box()["y"], (box, foot)
+        press.click()
+        expect(reply.locator(".lf-msg-head")).to_be_in_viewport(ratio=1)
+    else:
+        expect(reply).to_be_in_viewport(ratio=0.99)
+    expect(press).to_have_count(0)
+
+
 def test_new_reply_ends_once_its_reply_is_read_in_another_tab(browser, serve):
     """A reply waiting below the card in one tab is read in another, so the first tab
     no longer says it is new, and its card stays where it was."""

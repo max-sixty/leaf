@@ -246,18 +246,6 @@ export async function storedDrafts(
   }
 }
 
-/** Resolve a theme token on `page` as the browser serializes its computed colour. */
-export function tokenColour(page: Page, name: string): Promise<string> {
-  return page.evaluate((token: string) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    document.body.append(probe);
-    const seen = getComputedStyle(probe).color;
-    probe.remove();
-    return seen;
-  }, name);
-}
-
 /** Dispatch one real Chromium CDP touch event with zero or more touch points. */
 export async function dispatchTouch(
   cdp: CDPSession,

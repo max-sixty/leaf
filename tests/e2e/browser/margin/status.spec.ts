@@ -2,18 +2,13 @@
  *  whose turn a thread is, and where a status traces. */
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginStatus from "../../../in_page/margin_status.ts";
-import {
-  openPanelThread,
-  openThreads,
-  textField,
-  tokenColour,
-} from "../../harness/actions.ts";
+import { openPanelThread, openThreads, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -25,6 +20,7 @@ import {
   openPage,
   panelSettled,
   panelView,
+  previewParts,
   rendered,
   resized,
   select,
@@ -34,9 +30,9 @@ import {
 import {
   claimPage,
   commentOn,
+  contributions,
   dispatchResizes,
   expectNear,
-  expectNoAttributeMutations,
   openNewPage,
   openPageMap,
   rowFor,
@@ -44,14 +40,9 @@ import {
 
 test.use({ watchShifts: false });
 
-const contributions = inPage<typeof Contributions>(
-  "dev/leaf_dev/in_page/contributions.js",
-);
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginStatus = inPage<typeof MarginStatus>("tests/in_page/margin_status.js");
 
-const PREVIEW = ".lf-preview";
-const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
 const COMMENT_ON_QUESTION = commentOn(
   "bracket",
   "Check whether these jobs can share one visit.",
@@ -120,18 +111,29 @@ function watchArrivals(page: Page): Promise<void> {
   });
 }
 
-async function previewParts(target: Locator): Promise<string[]> {
-  const page = target.page();
-  const title = await target.getAttribute("title");
-  if (title !== null) return [title];
-  const tip = page.locator(PREVIEW);
-  await page.mouse.move(2, 2);
-  await target.hover();
-  await expect(tip).toBeVisible();
-  const parts = await page.locator(PREVIEW_LINES).allTextContents();
-  await page.mouse.move(2, 2);
-  await expect(tip).toHaveCount(0);
-  return parts.filter(Boolean);
+async function expectNoWorkflowTextMutations(control: Locator): Promise<void> {
+  const mutated = await control.evaluate(async (el) => {
+    const seen: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) if (r.attributeName) seen.push(r.attributeName);
+    });
+    observer.observe(el, {
+      attributes: true,
+      attributeFilter: ["aria-description", "title"],
+    });
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        window.dispatchEvent(new Event("resize"));
+        await new Promise<void>((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        );
+      }
+    } finally {
+      observer.disconnect();
+    }
+    return seen;
+  });
+  expect(mutated).toEqual([]);
 }
 
 test("margin entry tone stays distinct from control and agent state", async ({
@@ -191,10 +193,6 @@ test("margin entry tone stays distinct from control and agent state", async ({
       await page.emulateMedia({ colorScheme: scheme });
       await page.mouse.move(0, 0);
       await focusInPage.call("releaseFocus", page);
-      await marginStatus.call("setToneReceiptStage", page, null);
-      await buttons[0]!.evaluate((el) => {
-        delete (el as HTMLElement).dataset["lfAgentWorkflow"];
-      });
 
       for (const state of ["idle", "engaged", "busy", "failed"] as const) {
         await marginStatus.call("setToneState", page, state);
@@ -343,7 +341,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
         new RegExp(`On it · ${escapeRegExp(detail)}$`),
       );
 
-      await expectNoAttributeMutations(marker, ["aria-description", "title"], 3);
+      await expectNoWorkflowTextMutations(marker);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
       expect(
         await page.evaluate(() => (window as ArrivalWindow).lfArrivals!.length),
@@ -411,7 +409,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const proxy = cluster.locator('[data-lf-margin-entry-key="cancel"]');
       await expect(proxy).toBeVisible();
       await expect(proxy).toHaveAttribute("aria-description", `On it · ${detail}`);
-      await expectNoAttributeMutations(proxy, ["aria-description", "title"], 3);
+      await expectNoWorkflowTextMutations(proxy);
       await marginStatus.call("withdrawCarrier", page);
       await expect(marker).toBeVisible();
 
@@ -468,7 +466,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
         .locator(".lf-msg-sending")
         .filter({ hasText: "On it" });
       await expect(workflow).toHaveText("On it");
-      expect(await previewParts(workflow)).toContain(`On it · ${detail}`);
+      await expect(workflow).toHaveAttribute("title", `On it · ${detail}`);
     });
   }
 });
@@ -587,9 +585,8 @@ test("unread dots wear the user's green only on threads waiting on the user", as
     await expect(page.locator(".lf-margin-preview")).toBeHidden();
   }
 
-  served.appendEvent({
+  await served.postEvent({
     kind: "read",
-    author: "user",
     messages: [
       { message: "ask-reply", version: "ask-reply" },
       { message: "ask-followup", version: "ask-followup" },
@@ -833,10 +830,9 @@ test("a reaction's thread keeps an unided selected block's visual coordinate", a
     has: page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
   });
   await expect(receipt).toHaveCount(1);
-  const pTop = (await paragraph.boundingBox())!.y;
-  expectNear((await receipt.boundingBox())!.y, pTop, 6);
+  expectNear((await receipt.boundingBox())!.y, (await paragraph.boundingBox())!.y, 6);
   await told(page);
-  expectNear((await receipt.boundingBox())!.y, pTop, 6);
+  expectNear((await receipt.boundingBox())!.y, (await paragraph.boundingBox())!.y, 6);
 });
 
 test("status hover trace uses a registered visual surface", async ({

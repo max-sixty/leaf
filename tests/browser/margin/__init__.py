@@ -2,7 +2,7 @@
 modules share."""
 
 import pytest
-from in_page import margin_card
+from in_page import margin_card, margin_refresh
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
@@ -501,67 +501,7 @@ def _refreshes_restate_no_margin_name(page, population):
     """A viewport refresh must not rewrite a name, state, word, or place it is not changing."""
     for selector, least in population.items():
         assert page.locator(selector).count() >= least, selector
-    refresh = page.evaluate(
-        """async ({refreshes}) => {
-          const frame = () => new Promise(
-            resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-          const text = nodes => [...nodes].map(node => node.textContent).join('');
-          const layer = document.querySelector('nav.lf-margin-projection');
-          const hosts = [...document.querySelectorAll('.lf-margin-cluster')];
-          const pageBoxes = [...document.querySelectorAll('main, main *')];
-          const roots = [layer, ...document.querySelectorAll(
-              'div.lf-ui[data-lf-margin-for]:not(.lf-margin-cluster)')];
-          const seen = [];
-          const observer = new MutationObserver(list => seen.push(...list));
-          for (const root of roots)
-            observer.observe(root, {subtree: true, childList: true,
-              characterData: true, characterDataOldValue: true,
-              attributes: true, attributeOldValue: true});
-          for (const box of pageBoxes)
-            observer.observe(box, {attributes: true, attributeOldValue: true,
-              attributeFilter: ['style']});
-          const on = record => record.target.className || record.target.nodeName;
-          const unchanged = [];
-          for (let i = 0; i < refreshes; i++) {
-            window.dispatchEvent(new Event('resize'));
-            await frame();
-            await frame();
-            seen.push(...observer.takeRecords());
-            const records = seen.splice(0);
-            const opened = new Map();
-            for (const record of records) {
-              if (record.type !== 'attributes') continue;
-              let byName = opened.get(record.target);
-              if (!byName) opened.set(record.target, byName = new Map());
-              if (!byName.has(record.attributeName))
-                byName.set(record.attributeName, record.oldValue);
-            }
-            for (const record of records) {
-              if (record.type === 'attributes') {
-                const now = record.target.getAttribute(record.attributeName);
-                const opening = opened.get(record.target).get(record.attributeName);
-                if (opening === now)
-                  unchanged.push({on: on(record), wrote: record.attributeName,
-                                  said: opening});
-              } else if (record.type === 'characterData') {
-                if (record.oldValue === record.target.data)
-                  unchanged.push({on: on(record), wrote: 'text',
-                                  said: record.oldValue});
-              } else if (text(record.removedNodes) === text(record.addedNodes)
-                         && record.removedNodes.length > 0)
-                unchanged.push({on: on(record), wrote: 'children',
-                                said: text(record.addedNodes)});
-            }
-          }
-          observer.disconnect();
-          return {
-            unchanged,
-            outside: hosts.filter(host => !layer.contains(host)).length,
-            pageBoxes: pageBoxes.length,
-          };
-        }""",
-        {"refreshes": 5},
-    )
+    refresh = margin_refresh.refreshes_restate_nothing(page, 5)
     assert refresh["unchanged"] == [], refresh["unchanged"]
     assert refresh["outside"] == 0, refresh
     assert refresh["pageBoxes"] > 0, refresh

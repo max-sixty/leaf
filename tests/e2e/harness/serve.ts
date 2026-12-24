@@ -267,12 +267,11 @@ export function leafPage(
 }
 
 interface SeedEvent {
+  readonly id?: string;
   readonly kind: string;
   readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
-
-const BOOKKEEPING_KINDS = new Set(["read", "seen", "activation"]);
 
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
@@ -299,12 +298,6 @@ interface ServeOptions {
   readonly lifetime?: "temporary" | "persistent";
 }
 
-interface StoredEvent extends SeedEvent {
-  readonly id: string;
-  readonly ts: string;
-  readonly attention: boolean;
-}
-
 interface ServedPage {
   /** Handover URL for version 1 (`versions/v1.html?t=...`). */
   readonly url: string;
@@ -316,23 +309,18 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: SeedEvent): StoredEvent;
+  appendEvent(event: SeedEvent): { readonly id: string };
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
 
-/** One carried log record: an agent's or bookkeeping event never asks for attention,
- *  while a user's content event does unless overridden. */
-function carriedRecord(event: SeedEvent): StoredEvent {
-  const id =
-    typeof event["id"] === "string"
-      ? event["id"]
-      : crypto.randomBytes(4).toString("hex");
+/** One carried log record: an agent's never asks for attention, a user's does. */
+function carriedRecord(event: SeedEvent) {
   return {
+    id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
-    attention: event.author === "user" && !BOOKKEEPING_KINDS.has(event.kind),
+    attention: event.author === "user",
     ...event,
-    id,
   };
 }
 
@@ -550,7 +538,7 @@ export function createServeFixture(
           path.join(pageDir, "events.jsonl"),
           `${JSON.stringify(record)}\n`,
         );
-        return record;
+        return { id: record.id };
       },
       readEvents() {
         return readEvents(pageDir, env);

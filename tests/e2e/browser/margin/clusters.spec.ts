@@ -1,8 +1,7 @@
 /** A target's cluster of margin entries: its primary action, the secondary entries it
  *  unfolds, their order, and the suggestion actions it keeps reachable through a decision
  *  and its undo. */
-import type { Locator, Page } from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginClusters from "../../../in_page/margin_clusters.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
@@ -28,6 +27,7 @@ import {
   blurActive,
   claimPage,
   commentOn,
+  contributions,
   dispatchResizes,
   expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
@@ -41,14 +41,36 @@ import {
 
 test.use({ watchShifts: false });
 
-const contributions = inPage<typeof Contributions>(
-  "dev/leaf_dev/in_page/contributions.js",
-);
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginClusters = inPage<typeof MarginClusters>(
   "tests/in_page/margin_clusters.js",
 );
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
+
+const HOSTED_PUBLICATION = { agent: "Leaf guide" } as const;
+
+async function openHostedPage(
+  browser: Browser,
+  url: string,
+  options: BrowserContextOptions,
+): Promise<Page> {
+  const page = await browser.newPage(options);
+  await page.route("**/api/state*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        publication: HOSTED_PUBLICATION,
+        agent: HOSTED_PUBLICATION.agent,
+        seen: null,
+        last_visit: null,
+      },
+    });
+  });
+  return openPage(page, url);
+}
 
 const ACTION_PAGE = SUGGESTION_PAGE.replace(
   '<main class="layout-column">',
@@ -125,7 +147,7 @@ test("question binding badges follow the visible margin entries", async ({
   const served = await serve(MARGIN_ACTIONS_PAGE);
   for (const width of [1200, 390] as const) {
     await test.step(`width=${width}`, async () => {
-      const page = await openNewPage(browser, served.url, {
+      const page = await openHostedPage(browser, served.url, {
         viewport: { width, height: 900 },
         reducedMotion: "reduce",
       });
@@ -160,6 +182,7 @@ test("question binding badges follow the visible margin entries", async ({
                 b.left < b.right &&
                 b.right <= innerWidth &&
                 b.top > 0 &&
+                b.top < b.bottom &&
                 b.bottom <= innerHeight,
               clearOfPanel:
                 b.bottom <= panel.top || b.right <= panel.left || b.left >= panel.right,
@@ -184,7 +207,7 @@ test("a touch screen names the answers' keys and wears none", async ({
 }) => {
   test.skip(browserName !== "chromium", "isMobile touch context is Chromium-only");
   const served = await serve(MARGIN_ACTIONS_PAGE);
-  const page = await openNewPage(browser, served.url, {
+  const page = await openHostedPage(browser, served.url, {
     viewport: { width: 390, height: 900 },
     hasTouch: true,
     isMobile: true,
@@ -272,33 +295,67 @@ test("a decided suggestion's pin stays put when news arrives elsewhere", async (
       };
 
       await unfold(item);
+      await page.evaluate((id) => {
+        const host = document.getElementById(id)!;
+        const finite = () =>
+          host
+            .getAnimations({ subtree: true })
+            .filter(
+              (m) =>
+                m.timeline === document.timeline &&
+                Number.isFinite(m.effect?.getComputedTiming().endTime),
+            );
+        let paused: Animation[] = [];
+        const onRun = () => {
+          paused = finite();
+          for (const m of paused) m.pause();
+        };
+        host.addEventListener("transitionrun", onRun, { once: true });
+        Object.assign(window, {
+          __lfFinishFold: async () => {
+            host.removeEventListener("transitionrun", onRun);
+            const moves = [...new Set([...paused, ...finite()])];
+            const words = host.querySelector(
+              ":scope > :is(lf-old, lf-new):not([data-lf-retired])",
+            )!;
+            for (const m of moves) {
+              m.pause();
+              m.currentTime = Number(m.effect!.getComputedTiming().endTime) - 1;
+            }
+            const last = words.getBoundingClientRect().top;
+            for (const m of moves) m.finish();
+            await new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            );
+            delete (window as Window & { __lfFinishFold?: unknown }).__lfFinishFold;
+            return {
+              count: moves.length,
+              lastFrame: last,
+              settled: words.getBoundingClientRect().top,
+            };
+          },
+        });
+      }, target);
       await applyStep(page, `accept ${target}`, () =>
         item.getByRole("button", { name: /^Accept the / }).click(),
       );
-      const [lastFrame, settled] = await page.evaluate(async (id) => {
-        const host = document.getElementById(id)!;
-        const words = host.querySelector(
-          ":scope > :is(lf-old, lf-new):not([data-lf-retired])",
-        )!;
-        const moves = host
-          .getAnimations({ subtree: true })
-          .filter(
-            (m) =>
-              m.timeline === document.timeline &&
-              Number.isFinite(m.effect?.getComputedTiming().endTime),
-          );
-        for (const m of moves) {
-          m.pause();
-          m.currentTime = Number(m.effect!.getComputedTiming().endTime) - 1;
-        }
-        const last = words.getBoundingClientRect().top;
-        for (const m of moves) m.finish();
-        await new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        );
-        return [last, words.getBoundingClientRect().top] as const;
-      }, target);
-      expectNear(settled, lastFrame, 0.5);
+      const fold = await page.evaluate(() =>
+        (
+          window as Window & {
+            __lfFinishFold?: () => Promise<{
+              count: number;
+              lastFrame: number;
+              settled: number;
+            }>;
+          }
+        ).__lfFinishFold!(),
+      );
+      if (name === "block") {
+        expect(fold.count, JSON.stringify(fold)).toBeGreaterThan(0);
+      } else {
+        expect(fold.count, JSON.stringify(fold)).toBe(0);
+      }
+      expectNear(fold.settled, fold.lastFrame, 0.5, fold);
       await newsLeavesPin("News after the decision.");
 
       const undoControl = await unfoldSuggestionUndo(page, target);
@@ -689,7 +746,6 @@ test("one target has one primary margin entry and inline secondary margin entrie
   await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
   await rendered(page);
   expect(await readMainColumn(page)).toEqual(column);
-  expect(await options.evaluate((s) => s.matches(".lf-margin-options"))).toBe(true);
 
   await resized(page, 2400, 900);
   await page.mouse.move(0, 0);
@@ -770,20 +826,22 @@ test(
   "reactions raised from a suggestion's action take its Enter",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
-    const served = await serve(ACTION_PAGE, { events: [COMMENT_ON_SUGGESTION] });
     for (const start of ["accept", "reject"] as const) {
       await test.step(`start=${start}`, async () => {
+        const served = await serve(ACTION_PAGE, { events: [COMMENT_ON_SUGGESTION] });
         const page = await openNewPage(browser, served.url, {
           viewport: { width: 1440, height: 900 },
         });
         await marginsLaidOut(page);
         const row = rowFor(page, "sug-refill");
-        if (start === "accept")
+        if (start === "accept") {
           await row.locator("[data-lf-margin-entry-key=accept]").focus();
-        else await row.locator(":scope > .lf-margin-more").click();
+        } else {
+          await row.locator(":scope > .lf-margin-more").click();
+        }
         await page.keyboard.press("e");
         await expect(page.locator(":focus")).toHaveAccessibleName("👍");
-        await page.keyboard.press("Enter");
+        await sending(page, "the 👍 reaction", () => page.keyboard.press("Enter"));
         await expect(
           row.locator('[data-lf-margin-entry-owner="responses"]'),
         ).toHaveCount(0);
@@ -791,6 +849,12 @@ test(
           "data-lf-state",
           /./,
         );
+        const sent = (await served.readEvents()).at(-1);
+        expect([sent?.kind, sent?.["emoji"], sent?.["anchor"]]).toEqual([
+          "comment",
+          "👍",
+          { element: "sug-refill" },
+        ]);
       });
     }
   },

@@ -3,9 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import type * as Focus from "../../../in_page/focus.ts";
-import type * as Landing from "../../../in_page/landing.ts";
 import type * as MarginRail from "../../../in_page/margin_rail.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { undo } from "../../harness/actions.ts";
@@ -22,10 +20,12 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  tabOnto,
   told,
 } from "../../harness/waits.ts";
 import {
   commentOn,
+  contributions,
   expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
   openNewPage,
@@ -33,11 +33,7 @@ import {
   rowFor,
 } from "./helpers.ts";
 
-const contributions = inPage<typeof Contributions>(
-  "dev/leaf_dev/in_page/contributions.js",
-);
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const marginRail = inPage<typeof MarginRail>("tests/in_page/margin_rail.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
@@ -64,30 +60,6 @@ function readMarkerCoords(page: Page) {
       }),
     ),
   );
-}
-
-async function tabOnto(target: Locator): Promise<void> {
-  const page = target.page();
-  await target.focus();
-  await landingInPage.call("landOn", target);
-  let back = "Tab";
-  await page.keyboard.press("Shift+Tab");
-  if (await page.evaluate(() => document.activeElement === document.body)) {
-    await target.focus();
-    back = "Shift+Tab";
-    await page.keyboard.press("Tab");
-  }
-  for (let i = 0; i < 4; i += 1) {
-    await page.keyboard.press(back);
-    if (
-      await target.evaluate(
-        (node) => (node.getRootNode() as Document | ShadowRoot).activeElement === node,
-      )
-    ) {
-      break;
-    }
-  }
-  await expect(target).toBeFocused();
 }
 
 async function putCardAway(page: Page): Promise<void> {
@@ -216,7 +188,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     });
     await expect(page.locator(".lf-margin-entry")).toHaveCount(0);
     const prospective = await marginRail.call("spot", page, "subject");
-    expect(prospective.right - prospective.left).toBeCloseTo(55, 1);
+    expect(prospective.right - prospective.left).toBeCloseTo(55, 4);
     await expect(page.locator(".lf-margin-entry")).toHaveCount(0);
 
     await page.locator("#subject").click({ modifiers: ["Alt"] });
@@ -235,11 +207,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
       };
     });
     expect(actual.entry).toBe(44);
-    expect(actual.left).toBeCloseTo(prospective.left, 1);
-    expect(actual.right).toBeCloseTo(prospective.right, 1);
+    expect(actual.left).toBeCloseTo(prospective.left, 4);
+    expect(actual.right).toBeCloseTo(prospective.right, 4);
 
     const reused = await marginRail.call("spot", page, "next-subject");
-    expect(reused.right - reused.left).toBeCloseTo(55, 1);
+    expect(reused.right - reused.left).toBeCloseTo(55, 4);
     expect(reused.writes).toBe(0);
 
     await marginRail.call("offerDetails", page);
@@ -248,7 +220,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
       rowFor(page, "subject").locator(":scope > .lf-margin-options"),
     ).toBeVisible();
     const expanded = await marginRail.call("spot", page, "next-subject");
-    expect(expanded.right - expanded.left).toBeCloseTo(55, 1);
+    expect(expanded.right - expanded.left).toBeCloseTo(55, 4);
   });
 
   test("a live page leaves no empty thread column and keeps its reading position", async ({
@@ -524,8 +496,10 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
         "rail",
         "rail",
       ]);
-      expectNear(whole!.top, read.paragraph, 1, read);
-      expectNear(passage!.top, read.line, 1, read);
+      expect(Math.abs(whole!.top - read.paragraph), JSON.stringify(read)).toBeLessThan(
+        1,
+      );
+      expect(Math.abs(passage!.top - read.line), JSON.stringify(read)).toBeLessThan(1);
     });
   });
 

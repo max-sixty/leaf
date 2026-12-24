@@ -7,9 +7,15 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
+import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
+
+export const contributions = inPage<
+  Pick<typeof Contributions, "drawn" | "presses" | "withdraw">
+>("dev/leaf_dev/in_page/contributions.js");
 
 export const MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
   '<p id="replace">',
@@ -107,34 +113,4 @@ export function dispatchResizes(page: Page, passes = 1): Promise<void> {
       await new Promise(requestAnimationFrame);
     }
   }, passes);
-}
-
-export async function expectNoAttributeMutations(
-  root: Locator,
-  attributes: readonly string[],
-  passes = 3,
-  options?: { readonly subtree?: boolean },
-): Promise<void> {
-  const mutated = await root.evaluate(
-    async (el, [attrs, count, subtree]) => {
-      const seen: string[] = [];
-      const observer = new MutationObserver((records) => {
-        for (const r of records) if (r.attributeName) seen.push(r.attributeName);
-      });
-      observer.observe(el, { attributes: true, attributeFilter: [...attrs], subtree });
-      try {
-        for (let i = 0; i < count; i += 1) {
-          window.dispatchEvent(new Event("resize"));
-          await new Promise<void>((r) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => r())),
-          );
-        }
-      } finally {
-        observer.disconnect();
-      }
-      return seen;
-    },
-    [attributes, passes, options?.subtree ?? false] as const,
-  );
-  expect(mutated).toEqual([]);
 }

@@ -1,11 +1,12 @@
 /** The open thread between its card and the floating panel, as its passage stops showing
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
-import type { Browser, Locator, Page, Route } from "playwright/test";
+import type { Browser, Locator, Page } from "playwright/test";
 import { openPanelThread, PANEL_THREAD, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
 import {
+  holdRoutes,
   marginsLaidOut,
   oneFrame,
   openPage,
@@ -202,17 +203,10 @@ test(
     );
     for (const act of ["wheel", "Tab", "c"] as const) {
       await test.step(`act=${act}`, async () => {
-        const context = await browser.newContext({
+        const page = await browser.newPage({
           viewport: { width: 1440, height: 900 },
         });
-        const held: Route[] = [];
-        const firstHeld = Promise.withResolvers<void>();
-        await context.route("**/vendor/floating-ui.esm.js", (route) => {
-          held.push(route);
-          firstHeld.resolve();
-        });
-        try {
-          const page = await context.newPage();
+        await holdRoutes(page, "**/vendor/floating-ui.esm.js", async (held) => {
           await confirmingResizeNotices(page, async () => {
             await page.goto(served.url, {
               waitUntil: "load",
@@ -225,7 +219,7 @@ test(
             );
             await oneFrame(page);
           });
-          await firstHeld.promise;
+          await held;
           await openPanelThread(page, rootId);
           await page
             .locator(PANEL)
@@ -239,17 +233,14 @@ test(
           } else {
             await page.keyboard.press(act);
           }
-          await held.shift()!.continue();
-          await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-          const lands = act === "c" ? "leaf-text" : ".lf-page-thread";
-          await expect(page.locator(`${CARD} ${lands}`)).toBeFocused();
-          await rendered(page);
-          expect(await page.evaluate(() => window.scrollY)).toBe(
-            act === "wheel" ? 120 : 0,
-          );
-        } finally {
-          for (const route of held) await route.continue().catch(() => {});
-        }
+        });
+        await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+        const lands = act === "c" ? "leaf-text" : ".lf-page-thread";
+        await expect(page.locator(`${CARD} ${lands}`)).toBeFocused();
+        await rendered(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(
+          act === "wheel" ? 120 : 0,
+        );
       });
     }
   },

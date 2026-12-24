@@ -1,11 +1,12 @@
 /** How each margin entry is drawn, labelled, and kept through repaints. */
 import type { ElementHandle, Locator, Page } from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import type * as MarginEntries from "../../../in_page/margin_entries.ts";
-import { openPanelThread, PANEL_THREAD, tokenColour } from "../../harness/actions.ts";
+import type * as MarginRefresh from "../../../in_page/margin_refresh.ts";
+import { centre, openPanelThread, PANEL_THREAD } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   draftControl,
@@ -21,19 +22,17 @@ import {
 import {
   blurActive,
   commentOn,
+  contributions,
   dispatchResizes,
   expectNear,
-  expectNoAttributeMutations,
   marginControl,
   openNewPage,
   rowFor,
   suggestionOwner,
 } from "./helpers.ts";
 
-const contributions = inPage<typeof Contributions>(
-  "dev/leaf_dev/in_page/contributions.js",
-);
 const marginEntries = inPage<typeof MarginEntries>("tests/in_page/margin_entries.js");
+const marginRefresh = inPage<typeof MarginRefresh>("tests/in_page/margin_refresh.js");
 
 interface EntriesWindow extends Window {
   lfHeldIcon?: Element;
@@ -196,25 +195,14 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await test.step("refresh restates nothing on a status entry", async () => {
       await marginEntries.call("contributeStatus", page);
       await contributions.waitFor("drawn", page, [["target"]]);
-      await expect(
-        page.locator('.lf-margin-entry[data-lf-behavior="status"]'),
-      ).toHaveAttribute("role", "status");
+      const status = page.locator('.lf-margin-entry[data-lf-behavior="status"]');
+      await expect(status).toHaveAttribute("role", "status");
+      expect(await status.count()).toBeGreaterThanOrEqual(1);
       await marginsLaidOut(page);
-      const layer = page.locator("nav.lf-margin-projection");
-      await expectNoAttributeMutations(
-        layer,
-        ["aria-label", "title", "role", "data-lf-state", "data-lf-kinds"],
-        5,
-        { subtree: true },
-      );
-      expect(
-        await page.evaluate(() => {
-          const nav = document.querySelector("nav.lf-margin-projection")!;
-          return [...document.querySelectorAll(".lf-margin-cluster")].filter(
-            (host) => !nav.contains(host),
-          ).length;
-        }),
-      ).toBe(0);
+      const refresh = await marginRefresh.call("refreshesRestateNothing", page, 5);
+      expect(refresh.unchanged, JSON.stringify(refresh)).toEqual([]);
+      expect(refresh.outside, JSON.stringify(refresh)).toBe(0);
+      expect(refresh.pageBoxes, JSON.stringify(refresh)).toBeGreaterThan(0);
     });
   });
 
@@ -362,8 +350,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
           el.dataset["testClicks"] = String(Number(el.dataset["testClicks"] || 0) + 1);
         }),
       );
-      const box = (await badge.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const [bx, by] = await centre(badge);
+      await page.mouse.move(bx, by);
       await page.mouse.down();
       await dispatchResizes(page);
       expect(
@@ -413,7 +401,6 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
               .replace("half-empty", "nearly empty"),
             "Add a row above, and reword the targets",
           );
-          await told(page);
           await waitForRevision(page, 2);
           expect(await page.evaluate(() => performance.timeOrigin)).toBe(birth);
           await expect(rowFor(page, "sug-added")).toHaveCount(1);
@@ -474,8 +461,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await actionA.evaluate((n) => {
         (window as EntriesWindow).lfRetainedA = n;
       });
-      const box = (await actionA.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const [ax, ay] = await centre(actionA);
+      await page.mouse.move(ax, ay);
       await page.mouse.down();
       await expect(actionA).toBeFocused();
       await expect(host).toHaveAttribute("data-lf-options-open", "");
@@ -548,22 +535,15 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
           (window as EntriesWindow).lfInlineA = n;
         });
 
-        const reading = await group.evaluate(async (groupNode) => {
-          const mod = (await import(
-            new URL("/__lf_in_page/tests/in_page/margin_entries.js", document.baseURI)
-              .href
-          )) as typeof MarginEntries;
-          return mod.swapInline(groupNode, (window as EntriesWindow).lfInlineA!);
-        });
-        expect(reading).toEqual({
+        expect(await marginEntries.call("swapInline", group)).toEqual({
           sameGroup: true,
           sameControl: true,
           focused: true,
           order: ["b", "a"],
         });
 
-        const box = (await actionA.boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        const [ix, iy] = await centre(actionA);
+        await page.mouse.move(ix, iy);
         await page.mouse.down();
         await marginEntries.call("changeInline", page);
         await expect(actionA).toHaveAccessibleName("Inline A now");
@@ -605,33 +585,6 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       );
       const question = /question:widget:sug-m/;
 
-      await test.step("user follows target between page, elsewhere, carried, and thread", async () => {
-        await onPage.focus();
-        await expect(onPage).toBeFocused();
-        await expect(onPage).toHaveAttribute("data-lf-key-scope", question);
-        let presses = 0;
-        const moves: readonly [() => Promise<void>, Locator][] = [
-          [() => marginEntries.call("moveMover", page, "thread"), inThread],
-          [() => marginEntries.call("moveMover", page, "page"), onPage],
-          [() => marginEntries.call("moveMover", page, "elsewhere"), elsewhere],
-          [() => marginEntries.call("moveMover", page, "carried"), carried],
-          [() => marginEntries.call("carry", page, true), inThread],
-          [() => marginEntries.call("carry", page, false), carried],
-        ];
-        for (const [move, control] of moves) {
-          await move();
-          await expect(control).toHaveCount(1);
-          await expect(control).toBeFocused();
-          await expect(control).toHaveAttribute("data-lf-key-scope", question);
-          await page.keyboard.press("Enter");
-          presses += 1;
-          await marginEntries.waitFor("moverPressed", page, [presses]);
-          expect(await contributions.call("presses", page, "mover")).toEqual(
-            Array(presses).fill("go"),
-          );
-        }
-      });
-
       await test.step("user handed to thread and gone is left where they went", async () => {
         await marginEntries.call("moveMover", page, "page");
         await onPage.focus();
@@ -663,11 +616,39 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         await expect(onPage).toBeFocused();
       });
 
-      await page.keyboard.press("1");
-      await expect(page.locator(".lf-fp-view lf-suggestion#sug-m")).toHaveAttribute(
-        "data-lf-state",
-        "accept",
-      );
+      await test.step("user follows target between page, elsewhere, carried, and thread", async () => {
+        await marginEntries.call("offerMovers", page);
+        await marginsLaidOut(page);
+        await onPage.focus();
+        await expect(onPage).toBeFocused();
+        await expect(onPage).toHaveAttribute("data-lf-key-scope", question);
+        let presses = 0;
+        const moves: readonly [() => Promise<void>, Locator][] = [
+          [() => marginEntries.call("moveMover", page, "thread"), inThread],
+          [() => marginEntries.call("moveMover", page, "page"), onPage],
+          [() => marginEntries.call("moveMover", page, "elsewhere"), elsewhere],
+          [() => marginEntries.call("moveMover", page, "carried"), carried],
+          [() => marginEntries.call("carry", page, true), inThread],
+          [() => marginEntries.call("carry", page, false), carried],
+        ];
+        for (const [move, control] of moves) {
+          await move();
+          await expect(control).toHaveCount(1);
+          await expect(control).toBeFocused();
+          await expect(control).toHaveAttribute("data-lf-key-scope", question);
+          await page.keyboard.press("Enter");
+          presses += 1;
+          await marginEntries.waitFor("moverPressed", page, [presses]);
+          expect(await contributions.call("presses", page, "mover")).toEqual(
+            Array(presses).fill("go"),
+          );
+        }
+        await page.keyboard.press("1");
+        await expect(page.locator(".lf-fp-view lf-suggestion#sug-m")).toHaveAttribute(
+          "data-lf-state",
+          "accept",
+        );
+      });
     },
   );
 
@@ -788,7 +769,6 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
     const edit = draftControl(page, "edit", "draft");
     await edit.hover();
-    const box = (await edit.boundingBox())!;
     const cursor = await page.evaluate(
       ([x, y]) => {
         let at = document.elementFromPoint(x, y);
@@ -799,7 +779,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         }
         return getComputedStyle(at!).cursor;
       },
-      [box.x + box.width / 2, box.y + box.height / 2] as const,
+      await centre(edit),
     );
     expect(cursor).not.toBe("crosshair");
     await edit.click();
@@ -886,23 +866,12 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         .and(page.locator(`[aria-label="Thread, ${word} · ${hovered}"]`))
         .hover();
       await expect(traced).toHaveCount(1);
-      const handles = await part.elementHandles();
-      try {
-        expect(
-          await traced.evaluate(
-            (node, candidates) => candidates.includes(node),
-            handles,
-          ),
-          picture,
-        ).toBe(true);
-      } finally {
-        for (const h of handles) await h.dispose();
-      }
+      await expect(traced.and(part), picture).toHaveCount(1);
       if (picture === "weeks") {
-        const ring = (await traced.boundingBox())!;
-        const dot = (await thirdDot.boundingBox())!;
-        expectNear(ring.x + ring.width / 2, dot.x + dot.width / 2, 1);
-        expectNear(ring.y + ring.height / 2, dot.y + dot.height / 2, 1);
+        const [rx, ry] = await centre(traced);
+        const [dx, dy] = await centre(thirdDot);
+        expectNear(rx, dx, 1);
+        expectNear(ry, dy, 1);
       }
       await page.mouse.move(2, 2);
       await expect(traced).toHaveCount(0);
@@ -957,12 +926,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     const chart = page.locator("#weeks");
     await expect(chart.locator("svg[role=img]")).toBeVisible();
     const dot = chart.locator("svg[role=img] [data-lf-plot=dot] circle").nth(2);
-    const middle = async (loc: Locator) => {
-      const b = (await loc.boundingBox())!;
-      return [b.x + b.width / 2, b.y + b.height / 2] as const;
-    };
 
-    const [x, y] = await middle(dot);
+    const [x, y] = await centre(dot);
     await page.mouse.move(x - 2, y - 2);
     await page.mouse.move(x, y);
     await page.keyboard.down("Alt");
@@ -983,8 +948,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       expect(await traced.evaluate((n) => Boolean(n.closest(".lf-chart-marks")))).toBe(
         true,
       );
-      const [tx, ty] = await middle(traced);
-      const [dx, dy] = await middle(dot);
+      const [tx, ty] = await centre(traced);
+      const [dx, dy] = await centre(dot);
       expectNear(tx, dx, 1);
       expectNear(ty, dy, 1);
       await page.mouse.move(2, 2);

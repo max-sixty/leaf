@@ -36,7 +36,6 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     round_trip,
     scroll_followers,
@@ -1983,37 +1982,3 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]
-
-
-def test_the_panels_own_c_answers_a_page_whose_log_has_not_arrived(browser, serve):
-    """A page whose first poll cannot reach the server is a page the user still writes
-    on: `c` opens the page comment, and the panel says only that a comment will not
-    send yet. What it has not got is a thread list, so narrowing by what awaits the
-    user is dead. Find remains available as the panel's empty search, and the panel's
-    scope could take `c` down with the missing list, so `c` is pressed from the empty
-    list too.
-
-    Offline rather than mid-load, because it is the state that stays: a loading page
-    answers a moment later, and a page whose server has stopped is where a user sits."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", refuse)
-    page.goto(serve(NOTED_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Lost the connection")
-    )
-
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(comment).not_to_be_focused()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
-    expect(page.locator(panel_view("threads"))).to_be_focused()
-
-    # The missing list leaves the panel's own search: a search over nothing still
-    # belongs to the view in front of the page.
-    expect(page.get_by_role("button", name="Find a thread or message")).to_be_visible()
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()

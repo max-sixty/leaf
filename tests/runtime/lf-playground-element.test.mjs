@@ -357,14 +357,18 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
 
 test("an author hears of a field its form would leave out, and of none kept out on purpose", async (t) => {
   const { mock } = t.mock.method(console, "warn", () => {});
-  const heard = async (markup) => {
+  const heard = async (markup, button = "<button>Send</button>") => {
     mock.resetCalls();
-    (await playground("heard", `<form>${markup}<button>Send</button></form>`)).close();
+    (await playground("heard", `<form>${markup}${button}</form>`)).close();
     return mock.calls.map(({ arguments: [words] }) => words).join();
   };
   assert.match(
     await heard('<input name="plan"><textarea id="why"></textarea>'),
-    /doesn't send <textarea id="why">, which has no name/,
+    /doesn't record <textarea id="why">, which has no name/,
+  );
+  assert.match(
+    await heard('<input type="range" id="days">', ""),
+    /doesn't record <input id="days" type="range">/,
   );
   assert.equal(await heard('<input name="plan"><input form="" type="search">'), "");
 });

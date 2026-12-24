@@ -102,7 +102,6 @@ import { presented } from "../dom/geometry.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -1140,9 +1139,8 @@ export function createThreadRoutes(
                 title: "Back to last thread",
                 keys: [],
                 through: { command: GO_TO_OPEN, binding: "b" },
-                does: !savedReadingSettled(get)
-                  ? "pending"
-                  : name !== null && threadNamed(name, get(threadStateAtom)) !== null
+                does:
+                  name !== null && threadNamed(name, get(threadStateAtom)) !== null
                     ? "runs"
                     : "unavailable",
                 travels: true,

@@ -15,13 +15,15 @@ import { servedOnListRow, servedState } from "../served.mjs";
 import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
-const ready = (story) =>
+// The page's reading as the dial mounts, which its first draw takes as the one it folded to.
+const ready = (story) => {
   story.shared(DialReading, {
-    phase: "ready",
     awaiting: [],
     plan: planSkim([], new Set(), "", readAtom),
     sizes: { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } },
   });
+  story.send({ _tag: "Folded" });
+};
 
 const keeps = (story, kept) => {
   const sets = Object.entries(kept).map(([name, value]) =>
@@ -162,7 +164,7 @@ test("Skim folds an entry whole before a gist that opens with a heading of its r
   );
 });
 
-test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
+test("a dial restored at Skim draws folded the question its first reading answered, and holds later answers in view", async () => {
   const question = (id, state) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -230,8 +232,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     "skim",
   );
 
-  publishReady([]);
-  applicationState.setPhase("waiting");
+  // The page's first reading is in hand before the dial draws.
+  publishReady([question("pick-answered", "ended"), question("pick-open", "waiting")]);
 
   const tpl = document.createElement("template");
   tpl.innerHTML = `<main id="restored-doc">
@@ -261,17 +263,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
 
   try {
     await drawSettled();
-    // While waiting for the first reading, both asking sections stay visible at Skim.
-    assert.equal(answeredSection()?.hasAttribute("hidden"), false);
-    assert.equal(openSection()?.hasAttribute("hidden"), false);
-
-    // First server reading arrives ("waiting" -> "ready"): the already-answered section
-    // folds at Skim, while the still-open question stays visible.
-    publishReady([
-      question("pick-answered", "ended"),
-      question("pick-open", "waiting"),
-    ]);
-    await drawSettled();
+    // The already-answered section draws folded at Skim, while the still-open question
+    // stays visible.
     assert.equal(answeredSection()?.getAttribute("hidden"), "until-found");
     assert.equal(openSection()?.hasAttribute("hidden"), false);
 
@@ -285,6 +278,5 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     container.remove();
     document.body.replaceChildren();
-    applicationState.setPhase("ready");
   }
 });

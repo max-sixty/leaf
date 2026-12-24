@@ -16,6 +16,8 @@ from render_cases_navigation import (
     compose,
 )
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     heard_draft,
     holding,
@@ -326,7 +328,8 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
             leaf_page(
                 "Resume writing",
                 '<h1>Resume writing</h1><p id="subject">A passage worth discussing.</p>'
-                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>',
+                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>'
+                + HELD_WIDGET,
             )
         ),
     )
@@ -350,14 +353,16 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     expect(box).to_have_js_property("value", "Mygi original comment")
     page.keyboard.press("Escape")
     held = []
-    page.route("**/api/state", lambda route: held.append(route))
-    page.reload()
-    holding(page, held, 1, "the reloaded page's initial state")
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the reloaded page's widget module")
     # A user gesture while presentation waits supersedes automatic draft recovery.
     # It must not later steal focus and turn the page shortcut into typed letters.
+    # A key counts once the page shows.
+    expect(page.locator("#subject")).to_be_visible()
     page.keyboard.press("Escape")
     held[0].continue_()
-    page.unroute("**/api/state")
+    page.unroute(HELD_WIDGET_MODULE)
     wait_until_ready(page)
     # The anchored comment box stays shut, so its box is not on the page to hold focus.
     expect(page.locator("leaf-text:focus")).to_have_count(0)

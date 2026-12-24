@@ -15,7 +15,10 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
+    hold_routes,
     holding,
     leaf_page,
     let_window_focus_go,
@@ -476,24 +479,28 @@ ARRIVAL_PAGE = leaf_page(
 )
 
 
-def hold_the_next_documents_reading(page):
-    """Hold every reading of the page's state from the moment the page's address next
-    changes, as a revision's reload marks it, so the document that reload brings waits
-    for its first reading; returns the held requests. A reload's rename changes the
-    address before the departing document unloads, and that document's own reads in
-    between are held too, so a held request alone doesn't say the arriving document
-    stands."""
+def held_back(source):
+    """`source` holding render_harness's `HELD_WIDGET`, so a test that holds the
+    widget's module (`HELD_WIDGET_MODULE`) keeps the page arriving: drawn, its arrival
+    installed, and not yet presented or landed."""
+    return source.replace("</main>", HELD_WIDGET + "</main>", 1)
+
+
+def hold_the_next_documents_widget(page):
+    """Hold the module of a `held_back` page's widget from the moment the page's address
+    next changes, as a revision's reload marks it, so the document that reload brings
+    waits to present; returns the held requests."""
     held, gate = [], {"hold": False}
     page.on("framenavigated", lambda frame: gate.update(hold=True))
     page.route(
-        "**/api/state*",
+        HELD_WIDGET_MODULE,
         lambda route: held.append(route) if gate["hold"] else route.continue_(),
     )
     return held
 
 
 def release(page, held):
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
     for route in held:
         route.continue_()
     held.clear()
@@ -549,19 +556,19 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
     far down the page they were: a window narrowed while the reload loads wraps every
     paragraph above onto more lines, and the paragraph that led the window leads it
     again."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(held_back(LONG_PAGE)))
     lead = page.locator("#p30")
     lead.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
     scroll_settled(page)
     top = lead.evaluate("el => el.getBoundingClientRect().top")
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
     try:
         page.wait_for_function("navigation.transition === null")
         page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
+        holding(page, held, 1, "the reload's widget module")
         # Firefox's driver ends a resize on the window's `resize` event, which a
-        # document still loading can leave unfired; the load doesn't wait on the reading.
+        # document still loading can leave unfired; the load doesn't wait on the module.
         page.wait_for_load_state("load")
         size = page.viewport_size
         page.set_viewport_size({"width": size["width"] // 2, "height": size["height"]})
@@ -802,32 +809,31 @@ window.sent = 0;
   if (!document.querySelector("[data-lf-presented]")) requestAnimationFrame(send);
 })();
 </script>
+<script src="page/held.js"></script>
 </body>""",
     )
-    page = open_page(request.getfixturevalue(engine), serve(source))
+    page = open_page(
+        request.getfixturevalue(engine), serve(source, page_files={"held.js": ""})
+    )
     page.evaluate("document.getElementById('p20').scrollIntoView({block: 'start'})")
     scroll_settled(page)
     there = page.evaluate("scrollY")
     assert there > 0
     at_end = "scrollY + innerHeight >= document.documentElement.scrollHeight - 4"
     for pressed in (False, True):
-        held = hold_the_next_documents_reading(page)
-        try:
+        with hold_routes(page, "**/held.js") as held:
             with page.expect_navigation(wait_until="commit"):
                 page.evaluate("setTimeout(() => location.reload())")
-            holding(page, held, 1, "the reloaded document's first reading")
-            # The panel mounts in the task that installs the arrival (leaf.js); wait for
-            # an input the script sends after it.
+            holding(page, held, 1, "the reloaded page's second script")
+            # The arrival is installed before the page's scripts run (page-startup.js);
+            # wait for another input the script sends.
             page.wait_for_function("""() => {
-              if (!document.querySelector('.lf-floating-panel')) return false;
               window.sentBefore ??= window.sent;
               return window.sent > window.sentBefore;
             }""")
             if pressed:
                 page.keyboard.press("End")
                 page.wait_for_function(at_end)
-        finally:
-            release(page, held)
         wait_until_ready(page)
         scroll_settled(page)
         if pressed:
@@ -839,20 +845,20 @@ window.sent = 0;
 def test_a_step_after_the_user_left_a_pending_return_keeps_their_newer_place(
     browser, serve
 ):
-    """A reload brings an entry back while the page's state is still on its way, and
-    the user moves on there before it lands, then steps Back and Forward: Forward
-    returns them where they had moved to, not where the reload would have put them."""
-    page = open_page(browser, live_url(serve(LONG_PAGE)))
+    """A reload brings an entry back while the page is still on its way, and the user
+    moves on there before it lands, then steps Back and Forward: Forward returns them
+    where they had moved to, not where the reload would have put them."""
+    page = open_page(browser, live_url(serve(held_back(LONG_PAGE))))
     page.evaluate("document.getElementById('p20').scrollIntoView({block: 'start'})")
     page.wait_for_function("navigation.transition === null")
     page.evaluate("location.hash = '#p20'")
     page.wait_for_url(re.compile("#p20$"))
     page.wait_for_function("navigation.transition === null")
-    held = hold_the_next_documents_reading(page)
+    held = hold_the_next_documents_widget(page)
     try:
         with page.expect_navigation(wait_until="commit"):
             page.evaluate("setTimeout(() => location.reload())")
-        holding(page, held, 1, "the reloaded document's first reading")
+        holding(page, held, 1, "the reloaded document's widget module")
         # The panel mounts in the task that installs the arrival (leaf.js).
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
         page.keyboard.press("End")
@@ -882,29 +888,26 @@ def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, bro
     """A page hidden while its reload is still arriving writes the record it is
     returning the user to, not a reading of the page it hasn't put back yet, so a
     discard then loses nothing: the words the user had selected come back."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(held_back(LONG_PAGE)))
     page.evaluate("""() => {
       const text = document.getElementById('p20').firstChild;
       getSelection().setBaseAndExtent(text, 0, text, 'Paragraph 20.'.length);
     }""")
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
     try:
         page.wait_for_function("navigation.transition === null")
         page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
-        # The page's widgets and words have settled, so its words can be anchored, as
-        # they can before any state reading answers.
-        wait_until_ready(page, through="upgraded")
+        holding(page, held, 1, "the reload's widget module")
+        # The panel mounts in the task that installs the arrival (leaf.js).
+        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
         page.evaluate("""() => {
           Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
           document.dispatchEvent(new Event('visibilitychange'));
         }""")
         assert checkpoint.selected_words(page)
     finally:
-        page.unroute("**/api/state*")
-        for route in held:
-            route.continue_()
+        release(page, held)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -963,7 +966,7 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
 ):
     """A visit to a thread's address whose page moves to another address before it
     presents doesn't then open the first thread, or name it in the address again."""
-    url = serve(LONG_PAGE)
+    url = serve(held_back(LONG_PAGE))
     first = panel_comment(
         serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
@@ -972,11 +975,13 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
     )
     page = browser.new_page()
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
     try:
         joined = "&" if "?" in url else "?"
         page.goto(f"{url}{joined}thread={first}", wait_until="commit")
-        holding(page, held, 1, "the visit's first reading")
+        holding(page, held, 1, "the visit's widget module")
+        # The panel mounts in the task that installs the arrival (leaf.js).
+        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
         page.evaluate(f"history.{how}State(null, '', '?thread={second}')")
         release(page, held)
         wait_until_ready(page)

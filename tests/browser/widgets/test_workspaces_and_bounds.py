@@ -10,11 +10,14 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     displayed,
     expect_questions_answered,
     fills_the_window,
     held_frames,
     hold_routes,
+    holding,
     leaf_page,
     next_control,
     open_page,
@@ -635,22 +638,28 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     package names the tag. A package's pane that is a cell of the body scrolls its own
     body, and one written inside that pane's body is content there and scrolls with it,
     exactly as lf-panes nested the same way do. The role arrives with the document, so
-    the workspace holds the same panes while the runtime has not started."""
+    the workspace holds the same panes from the page's first draw, while a widget's
+    module still holds it unpresented."""
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     page = context.new_page()
-    url = serve(NESTED_PANES_PAGE, layer_registry=ZONE_PACKAGE)
+    url = serve(
+        NESTED_PANES_PAGE.replace(
+            "<p>A pane's reading.</p>", "<p>A pane's reading.</p>" + HELD_WIDGET
+        ),
+        layer_registry=ZONE_PACKAGE,
+    )
 
     def scroll_behaviors():
         for tag in ("zone", "pane"):
             pane_scroll_behavior(page, page.locator(f"#outer-{tag}"), "bounded")
             pane_scroll_behavior(page, page.locator(f"#inner-{tag}"), "flow")
 
-    with hold_routes(page, "**/api/state*") as boot:
-        with page.expect_request("**/api/state*"):
-            page.goto(url, wait_until="commit")
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the held widget's module")
         page.locator("#outer-zone").wait_for(state="visible")
         displayed(page)
-        assert boot, "the initial state read was not held"
+        assert page.locator("body").get_attribute("data-lf-presented") is None
         scroll_behaviors()
     wait_until_ready(page)
     scroll_behaviors()

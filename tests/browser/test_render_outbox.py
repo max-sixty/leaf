@@ -1769,38 +1769,6 @@ def test_accounting_an_action_also_applies_the_undo_that_arrived_with_it(
     page.unroute("**/api/event")
 
 
-@pytest.mark.parametrize(
-    "source,control",
-    [
-        (BOARD_PAGE, "#card-heater .lf-grip"),
-        (
-            SUGGESTION_PAGE,
-            (
-                '[data-lf-margin-entry-owner="suggestion:sug-refill"]'
-                '[data-lf-margin-entry-key="accept"]:visible'
-            ),
-        ),
-    ],
-)
-def test_widget_actions_wait_for_the_first_complete_read(
-    browser, serve, source, control
-):
-    """A widget cannot decide from authored state alone while history is unavailable."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    cut = CutOff().hold(page)
-    page.goto(serve(source), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    page.wait_for_function(
-        "() => document.body.getAttribute('data-lf-presented') === '1'"
-    )
-    action = page.locator(control)
-    expect(action).to_have_attribute("aria-disabled", "true")
-
-    cut.restore()
-    told(page)
-    expect(action).not_to_have_attribute("aria-disabled", "true")
-
-
 def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, serve):
     """An optimistic record-less decision still yields to the next complete read.
     If that read contains both the decision and its undo, replay leaves authored markup
@@ -1808,16 +1776,10 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     authoritative read has released it. The live region can retain the admitted
     decision's announcement, so read the suggestion and undo offer themselves.
 
-    A decision waits for the page's first complete read (extending-leaf.md,
-    "Connection and Effect lifetimes"), so that read is let through and every later one is
-    held until the undo is in the log."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    cut = CutOff(lets_through=1).hold(page)
-    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    page.wait_for_function(
-        "() => document.body.getAttribute('data-lf-presented') === '1'"
-    )
+    Every read after the answer the document carries is held until the undo is in the
+    log."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    cut = CutOff().hold(page)
     accept = suggestion_control(page, "sug-refill", "accept")
     expect(accept).not_to_have_attribute("aria-disabled", "true")
 

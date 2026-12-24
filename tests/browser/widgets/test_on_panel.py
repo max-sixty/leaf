@@ -28,14 +28,11 @@ from render_harness import (
     panel_settled,
     panel_view,
     post_event,
-    primed,
-    refuse,
     resized,
     round_trip,
     sending,
     show_done,
     told,
-    watched,
 )
 
 from browser.navigation import expect_walk_position
@@ -44,7 +41,6 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import open_on_me as open_on_me_by_pointer
-from leaf_dev.browser import panel_tab
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -409,22 +405,6 @@ def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):
     assert page.locator(".lf-fp-head").bounding_box()["height"] == 0
 
 
-def test_an_on_list_the_page_cannot_read_counts_nothing(browser, serve):
-    """With the server's reading refused, On Me says it can't be had, and neither On
-    list's tab gives a count, as Threads' doesn't: a 0 there would claim an empty list
-    the page never read, on a page that asks the user for several decisions."""
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
-    watched(page)
-    page.route("**/api/state*", refuse)
-    page.goto(serve_questions(serve), wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    on_me = open_on_me(page)
-    expect(on_me.locator(".lf-rows-empty")).to_have_text("On Me couldn't be loaded.")
-    for tab in ("On Me", "On the agent", "Threads"):
-        expect(panel_tab(page, tab)).to_be_visible()
-        expect(panel_tab(page, tab).locator(".lf-fp-count")).to_have_count(0)
-
-
 def test_show_on_a_card_goes_where_m_arrives_and_only_where_that_is_elsewhere(
     browser, serve
 ):
@@ -463,88 +443,6 @@ WALKED_PAGE = leaf_page(
         for n in range(1, 9)
     ),
 )
-
-
-@pytest.mark.parametrize(
-    ("route", "key", "first_read", "waiting", "row"),
-    [
-        ("on-list", "Shift+m", "held", "Loading On Me", ".lf-fp-on-item"),
-        (
-            "on-list",
-            "Shift+m",
-            "refused",
-            "couldn't be loaded",
-            ".lf-fp-on-item",
-        ),
-        ("threads", "Shift+t", "held", "Loading threads", ".lf-fp-thread"),
-    ],
-)
-@pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
-def test_a_list_opened_before_its_reading_arrives_grows_to_its_rows(
-    request, browser_fixture, serve, route, key, first_read, waiting, row
-):
-    """On Me or Threads opened before the page's state has come, while the read is on
-    its way or after one failed, says so, and once the reading arrives the view grows
-    to show its rows, rather than holding the height of the line it opened with."""
-    url = serve(WALKED_PAGE)
-    for section in ("ask-2-h", "ask-5-h"):
-        ask_in_thread(serve.page_dir, section, f"Can you check {section}?")
-    held = []
-    browser = primed(
-        request.getfixturevalue(browser_fixture),
-        lambda page: page.route(
-            "**/api/state*",
-            refuse if first_read == "refused" else lambda r: held.append(r),
-        ),
-    )
-    page = open_page(browser, url, upgraded=False)
-    resized(page, 1000, 560)
-    if first_read == "held":
-        holding(page, held, 1, "the page's state")
-    page.keyboard.press("g")
-    page.keyboard.press(key)
-    view = page.locator(panel_view(route))
-    expect(view).to_contain_text(waiting)
-    page.unroute("**/api/state*")
-    for held_route in held:
-        held_route.continue_()
-    wait_until_ready(page)
-    panel_settled(page, view=route)
-    expect(view.locator(row).first).to_be_in_viewport(ratio=1)
-
-
-def test_on_agent_s_summary_waits_for_its_list(browser, serve):
-    """On <agent> shown as a summary sums up its list only once the list has arrived:
-    opened while the page's state is on its way, it says the list loads rather than
-    that the agent has nothing to do, and then sums up what the list holds."""
-    url = serve(WALKED_PAGE)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "task",
-            "author": "agent",
-            "agent": "Codex",
-            "subject": {"kind": "page"},
-            "title": "Check the release",
-        },
-    )
-    page = open_page(browser, url)
-    widgets_on_panel.lay_out_on_agent_as(page, "summary")
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.reload(wait_until="load")
-    holding(page, held, 1, "the page's state")
-    page.locator(".lf-fp-leaf").wait_for()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+a")
-    view = page.locator(ON_ME)
-    expect(view).to_contain_text("Loading On")
-    expect(view).not_to_contain_text("Nothing to do")
-    page.unroute("**/api/state*")
-    for route in held:
-        route.continue_()
-    wait_until_ready(page)
-    expect(view.locator(".lf-fp-work-summary")).to_contain_text("1 up next")
 
 
 def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serve):

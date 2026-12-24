@@ -7,7 +7,7 @@ import { readApplication } from "/runtime/check-api.js";
  *  all: null. */
 export function questionsAnswered()                {
   const application = readApplication();
-  if (application.phase !== "ready") return null;
+  if (application.effective.phase !== "ready") return null;
   const items = application.effective.work;
   const all = items.all.filter((item) => item.source.kind === "widget");
   const unanswered = items.unanswered.filter((item) => item.source.kind === "widget");

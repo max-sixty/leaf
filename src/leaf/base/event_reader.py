@@ -135,16 +135,6 @@ def read_stored_events(page_dir: Path) -> list[dict]:
     return _stored_events(path.read_bytes())
 
 
-def _line_start(data: bytes, n: int) -> int:
-    """Where line `n + 1` of `data` starts: past its `n`th newline, or at its end."""
-    at = 0
-    for _ in range(n):
-        at = data.find(b"\n", at) + 1
-        if not at:
-            return len(data)
-    return at
-
-
 class Tail:
     """A reader's place in one log: the file it first opened, and the bytes and lines
     it has read there.
@@ -164,9 +154,8 @@ class Tail:
         self.read = self.lines = 0
         self.last = b""
 
-    def read_on(self, after: int = 0) -> list[dict]:
-        """The events appended since the last read, less those at or before seq
-        `after`, which are counted without being parsed."""
+    def read_on(self) -> list[dict]:
+        """The events appended since the last read."""
         with open(self.log, "rb") as f:
             opened = os.fstat(f.fileno())
             self.inode = self.inode or opened.st_ino
@@ -176,10 +165,7 @@ class Tail:
                 raise FileNotFoundError(f"{self.log} is another file now")
             data = f.read()
         complete = data[: data.rfind(b"\n") + 1]
-        unread = _line_start(complete, max(0, after - self.lines))
-        events = parse_events(
-            complete[unread:], self.lines + complete.count(b"\n", 0, unread)
-        )
+        events = parse_events(complete, self.lines)
         if complete:
             self.last = complete[complete.rfind(b"\n", 0, -1) + 1 :]
         self.read += len(complete)

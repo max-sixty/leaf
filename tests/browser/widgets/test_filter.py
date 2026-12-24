@@ -472,10 +472,10 @@ def test_a_filter_s_clear_stays_whole_beside_a_long_field_name(browser, serve):
 
 def runs_page(*more):
     """Ten runs of 2 to 11 minutes, each a dollar and a half dearer than the last, and
-    one that hasn't started. `more` adds runs of other lengths."""
+    one that hasn't started. `more` adds runs of other lengths at the dearest's price."""
     rows = "".join(
         f'<tr id="run-{n}"><td>Run {n}</td><td>{"api" if n % 2 else "web"}</td>'
-        f"<td>{n} min</td><td>${(n - 1) * 1.5:.2f}</td></tr>"
+        f"<td>{n} min</td><td>${min(n - 1, 10) * 1.5:.2f}</td></tr>"
         for n in (*range(2, 12), *more)
     )
     return leaf_page(
@@ -575,12 +575,12 @@ def test_a_range_keeps_the_bars_it_covers_and_no_other_rows(browser, serve):
 
 
 def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
-    """The bars grow by powers of ten, and the numbers under them stand clear of each
-    other in half a phone's width."""
+    """The bars grow by powers of ten, and more numbers than fit in half a phone's width
+    could stand under them. Those that do stand clear of each other."""
     context = browser.new_context(
         viewport={"width": 390, "height": 500}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(runs_page(40, 90, 600)), context=context)
+    page = open_page(browser, serve(runs_page(40, 90, 600, 7000)), context=context)
     duration = Bars(page)
     names = duration.field.locator(".lf-filter-axis > span")
     expect(names.nth(1)).to_be_visible()
@@ -606,25 +606,23 @@ def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
     swipe(*duration.at(2), 0, -120)
     page.wait_for_function("from => scrollY > from", arg=scrolled)
     scroll_settled(page)
-    duration.reads("2", "600", "14 of 14")
+    duration.reads("2", "7,000", "15 of 15")
 
     duration.plot.scroll_into_view_if_needed()
     scroll_settled(page)
     start, end = duration.at(1), duration.at(3)
     swipe(*start, end[0] - start[0], 0)
-    duration.reads("3", "9", "7 of 14 · 1 has no Duration")
+    duration.reads("3", "9", "7 of 15 · 1 has no Duration")
 
 
-# The new runs' longer numbers widen the columns, at times in the release's own frame.
-@pytest.mark.shifts_unsurveyed
 def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, serve):
-    """The revision adds runs of hours, so the bars grow by powers of ten instead of a
+    """The revision adds two longer runs, so the bars grow by powers of ten instead of a
     minute each. It waits for the drag under way, and the range set by it stands."""
     page = open_page(browser, live_url(serve(runs_page())))
     duration = Bars(page)
     duration.drag(1, 3)
     duration.reads("3", "5", "3 of 11 · 1 has no Duration")
-    stamp_page(serve.page_dir, runs_page(40, 90, 600, 1400), "add the long runs")
+    stamp_page(serve.page_dir, runs_page(40, 90), "add the long runs")
     told(page)
     assert (
         page.locator("meta[name=lf-revision][data-lf-runtime]").get_attribute("content")
@@ -632,7 +630,7 @@ def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, s
     ), "the revision replaced the bars under the reader's hand"
     page.mouse.up()
     wait_for_revision(page, 2)
-    duration.reads("3", "5", "3 of 15 · 1 has no Duration")
+    duration.reads("3", "5", "3 of 13 · 1 has no Duration")
 
 
 def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, serve):

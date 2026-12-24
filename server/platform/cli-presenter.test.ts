@@ -5,12 +5,14 @@ import {
   FileSystem,
   Layer,
   Path,
+  Schema,
   Stdio,
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
+import { resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -280,5 +282,48 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         );
         assert.isBoolean(fstatFallback);
       }),
+  );
+
+  it.effect("ends --help with the fields of the result a command declares", () =>
+    Effect.gen(function* () {
+      const Who = Schema.Struct({ id: Schema.String }).annotate({ identifier: "Who" });
+      const show = resultCommand(
+        "show",
+        {},
+        Schema.Struct({
+          rows: Schema.Array(
+            Schema.Struct({
+              by: Schema.NullOr(Who).annotateKey({ description: "null once it ends" }),
+              state: Schema.Literals(["open", "ended"]),
+              ids: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
+              counts: Schema.Record(Schema.String, Schema.Int),
+            }),
+          ),
+        }),
+        () => Effect.succeed({ rows: [] }),
+      );
+      const stdoutLines: Array<string> = [];
+      const run = (args: ReadonlyArray<string>) =>
+        runLeafCommand(
+          Command.make("leaf").pipe(Command.withSubcommands([show])),
+          args,
+          {
+            version: "test",
+            writeStdout: (line) => Effect.sync(() => void stdoutLines.push(line)),
+          },
+        );
+      yield* run(["show", "--help"]);
+      assert.strictEqual(
+        stdoutLines[0]!.slice(stdoutLines[0]!.indexOf("RESULT")),
+        `RESULT
+  rows: object[]
+    by: Who | null — null once it ends
+    state: "open" | "ended"
+    ids?: (string | null)[]
+    counts: {[key]: integer}
+  Who:
+    id: string`,
+      );
+    }).pipe(Effect.provide(CliEnvLayer)),
   );
 });

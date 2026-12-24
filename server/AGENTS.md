@@ -18,6 +18,9 @@ staged migration from `src/leaf/`.
 
 ## Conventions
 
+- Build a command that prints one JSON object with `resultCommand`
+  (`platform/command-result.ts`), from the `Schema` of that object: the compiler then
+  holds the handler to it, and `--help` shows an agent the fields to filter on.
 - Follow `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` for Effect
   4.2.1 (`Layer.effect` rather than removed v3 `Layer.scoped`, colocated
   `static readonly layer` on `Context.Service` classes, and plain TypeScript functions

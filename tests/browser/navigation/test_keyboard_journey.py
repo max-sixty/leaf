@@ -723,4 +723,4 @@ def test_tab_goes_on_from_the_words_a_search_found(request, serve, engine):
         page.keyboard.type("follow-ups")
         for key in ["Enter", *leave, next_control(engine)]:
             page.keyboard.press(key)
-        expect(page.locator("#next")).to_be_focused(timeout=20_000)
+        expect(page.locator("#next")).to_be_focused()

@@ -37,6 +37,9 @@ lf-agent-work .lf-agent-line {
   grid-area: 2 / 1 / auto / -1;
   min-inline-size: 0;
 }
+.lf-agent-title {
+  display: block;
+}
 .lf-agent-meta {
   display: inline-flex;
   align-items: baseline;

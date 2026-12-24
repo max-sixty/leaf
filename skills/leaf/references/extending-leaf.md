@@ -105,15 +105,22 @@ These mistakes pass every check:
   number is dropped.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
+- **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
+  An array inside another, such as `drawSource` gives for `h.props.children`, fails the
+  widget, sometimes only at a later draw, with "Cannot read properties of undefined
+  (reading 'node')".
+- **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
+  return the next step, which has no `props`.
 - **Name an input's `property` apart from Leaf's own props**, such as `id`, `children`,
   `kept` or `activeView`, which it would replace (`widgetProps` in `effect-widget.ts`).
 
-Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them,
-and draw a custom element with `Html.customElement({ tag })`. Draw `Busy` while
-something is still loading, which the page then waits for, and `ShowFailure` while the
-widget can't draw what it was given: Leaf then shows the reason and tells the agent. For
-a failure that leaves the drawing whole, tell the agent with `reportFailure` from
-`/runtime/lib/failure.js`, giving it a drawn element and the error.
+Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
+Its Effect returns a message or `Component.noop`: one that returns nothing fails the
+widget at a later draw. Draw a custom element with `Html.customElement({ tag })`. Draw
+`Busy` while something is still loading, which the page then waits for, and `ShowFailure`
+while the widget can't draw what it was given: Leaf then shows the reason and tells the
+agent. For a failure that leaves the drawing whole, tell the agent with `reportFailure`
+from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
@@ -162,6 +169,11 @@ else.
 
 **What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
 options, or the lists say only "Answered".
+
+**What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
+Friday"`, and Undo names the press by it in the tab that made it. After a reload, and in
+another tab, Undo says `recorded “ask”`, with the verb's own name, so name a verb in a
+word the user would know.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are
@@ -338,9 +350,11 @@ Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so that Leaf l
 them and resolves clashes. Each row has `id`, `title`, `keys` and the `message` the
 matching button sends, and `when: false` while that button is disabled. Put
 `keys.scope(element)` on the part where they work, or `at: "host"` for the whole widget,
-and `keys.control(button, id)` on the button. `keys.badge(element, id)` shows the key on
-it. For a field that a library makes in a Mount, set `keys.field`'s attributes on it. In
-an editor of existing content, `Mod+s` saves.
+and `keys.control(button, id)` on the button. A text field keeps Enter and the keys that
+edit from the scopes around it, so for Enter or such a key put the scope on the field.
+`keys.badge(element, id)` shows the key on an element. For a field that a library makes in
+a Mount, set `keys.field`'s attributes on it. In an editor of existing content, `Mod+s`
+saves.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the

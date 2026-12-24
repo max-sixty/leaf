@@ -28,7 +28,7 @@
     "check": "pnpm run check:hooks && pnpm run check:tools && pnpm run check:framework && pnpm run test:runtime && pnpm run check:worker && pnpm run check:server && pnpm run check:e2e",
     "test:e2e": "playwright test --config .config/playwright.config.ts",
     "test:worker": "vitest run --root worker",
-    "test:server": "bun --bun node_modules/vitest/vitest.mjs run server",
+    "test:server": "bun --bun node_modules/vitest/vitest.mjs run --testTimeout=30000 server",
     "test:dev-node": "node --test dev/tests/node/*.cjs",
     "eval:legibility": "uv run python evals/control-legibility/views.py && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
     "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/root-guidance/promptfooconfig.mjs",

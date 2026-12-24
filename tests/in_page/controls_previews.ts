@@ -9,8 +9,8 @@ import {
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
 
-/** Group On Me by `grouping`, the user's choice the page keeps for every page. */
-export function groupOnMeBy(grouping: "place" | "kind" | "plan"): void {
+/** Group questions by `grouping`, the user's choice the page keeps for every page. */
+export function groupQuestionsBy(grouping: "place" | "kind" | "plan"): void {
   documentRuntime.registry.set(chosenGrouping, grouping);
 }
 

@@ -20,3 +20,4 @@ scroll_code_passes = InPage("tests/in_page/margin_scrollers.js", "scrollCodePass
 offset_target = InPage("tests/in_page/margin_scrollers.js", "offsetTarget")
 passes_through_closed_tab_writes = InPage("tests/in_page/margin_scrollers.js", "passesThroughClosedTabWrites")
 passes_through_title_writes = InPage("tests/in_page/margin_scrollers.js", "passesThroughTitleWrites")
+passes_through_drawn_frames = InPage("tests/in_page/margin_scrollers.js", "passesThroughDrawnFrames")

@@ -657,7 +657,7 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
 
 def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatch):
     """`save_screens` captures no alternate-scheme screen unless the root declares both
-    `light` and `dark`, skips the question walk when `has_on_user` is false, emulates
+    `light` and `dark`, skips the question walk when `has_questions` is false, emulates
     the alternate scheme at desktop arrival on Chromium, and falls back to a fresh
     desktop context on Firefox (whose BiDi rejects `emulate_media` with iframes)."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
@@ -718,7 +718,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
     _, saved = render_check_screens.save_screens(
         chromium,
         "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=False),
+        render_check_model.RenderReading([], [], has_questions=False),
         page_dir,
         desktop,
         "light",
@@ -740,7 +740,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
     _, saved = render_check_screens.save_screens(
         chromium,
         "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=True),
+        render_check_model.RenderReading([], [], has_questions=True),
         page_dir,
         desktop,
         "light",
@@ -764,7 +764,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
     _, saved = render_check_screens.save_screens(
         firefox,
         "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=False),
+        render_check_model.RenderReading([], [], has_questions=False),
         page_dir,
         desktop,
         "light",

@@ -6,8 +6,8 @@
    admission. The test adopts the first reading in the semantic application, enqueues
    the gesture as the page sends it, and reads what the application then publishes:
    each thread's messages and whether it is resolved, each question and task, which
-   hold a widget's answered state and the answer a send is owed, and the rows on On Me,
-   On <agent> and Done. It reads the same from the second reading as the server serves
+   hold a widget's answered state and the answer a send is owed, and the rows in Questions,
+   Tasks and Done. It reads the same from the second reading as the server serves
    it. With the gesture's pending id replaced by the id the log gave it, the two agree
    except at the exact paths the case lists: under `differs` where the browser leaves a
    field to the server's reading by design, under `fails` where its prediction disagrees
@@ -68,7 +68,7 @@ function captured(/** @type {any} */ served) {
 
 const view = (/** @type {any} */ served) =>
   served.browser.views[String(served.active.revision)];
-const LISTS = ["on_user", "on_agent", "done"];
+const LISTS = ["questions", "tasks", "done"];
 const without = (/** @type {Set<string>} */ fields) => (/** @type {object} */ record) =>
   Object.fromEntries(Object.entries(record).filter(([field]) => !fields.has(field)));
 // A message's record leaves out the fields only its admission carries and adds those its
@@ -109,19 +109,19 @@ function subjects(
       ]),
     ),
     work: Object.fromEntries(records.map((record) => [record.id, record])),
-    on_lists: Object.fromEntries(LISTS.map((list) => [list, counted(lists[list])])),
+    work_lists: Object.fromEntries(LISTS.map((list) => [list, counted(lists[list])])),
   };
 }
 const served = (/** @type {any} */ reading) => {
-  const { thread, questions, tasks, on_lists } = view(reading);
-  return subjects(thread.threads, servedMessage, [...questions, ...tasks], on_lists);
+  const { thread, questions, tasks, work_lists } = view(reading);
+  return subjects(thread.threads, servedMessage, [...questions, ...tasks], work_lists);
 };
 const published = (/** @type {any} */ { effective }) =>
   subjects(
     effective.thread.collection.threads,
     publishedMessage,
     effective.work.all,
-    effective.on_lists,
+    effective.work_lists,
   );
 
 // The fields that hold the user's or the agent's words rather than ids.

@@ -66,7 +66,7 @@ const mapActionLabel = (item      , visibleLabel        , entryTitle        ) =>
   if (item.kind === "comment") return `Open thread: ${spokenSubject(visibleLabel)}`;
   if (item.kind === "draft") return `Open draft: ${spokenSubject(visibleLabel)}`;
   if (item.kind === "change") return `Show change: ${spokenSubject(visibleLabel)}`;
-  if (item.kind === "on-me")
+  if (item.kind === "question")
     return `Waiting on me: ${spokenSubject(item.label || entryTitle)}`;
   return `Show ${spokenSubject(visibleLabel)}`;
 };
@@ -85,8 +85,8 @@ export function marginMapGroups                 (
       const controls = entryControls(entry);
       const items = [...annotationItems(entry)].sort(
         (left, right) =>
-          Number(Boolean(right.userAttention || right.kind === "on-me")) -
-          Number(Boolean(left.userAttention || left.kind === "on-me")),
+          Number(Boolean(right.userAttention || right.kind === "question")) -
+          Number(Boolean(left.userAttention || left.kind === "question")),
       );
       const actions                                       = [
         ...items.map((item)                => {

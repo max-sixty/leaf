@@ -401,9 +401,9 @@ sequenceDiagram
               queue-policy choice, and a <strong>task</strong> records work the agent
               owes: incorporating that choice, which the user’s pick opened, or work it
               took on of its own accord, such as measuring the importer’s throughput.
-              Each records whose turn it is. Questions and tasks supply the
-              <a href="#progress-on-lists">On Me and On agent lists</a>; threads keep
-              the conversation, and workflows track the handling of updates.
+              Each records whose turn it is. The panel
+              <a href="#progress-lists">lists both</a>, as Questions and Tasks; threads
+              keep the conversation, and workflows track the handling of updates.
             </p>
             <p id="loop-result">
               The same link shows the revised proposal. Stable widget ids keep recorded
@@ -427,8 +427,8 @@ sequenceDiagram
                 <tr>
                   <th scope="row"><a href="/using/">Using</a></th>
                   <td>
-                    The person working on a page: the floating panel, threads, On Me,
-                    and the keys and touch routes.
+                    The person working on a page: the floating panel, threads,
+                    Questions, and the keys and touch routes.
                   </td>
                 </tr>
                 <tr>
@@ -542,9 +542,10 @@ leaf server start ./review</code></pre>
                     <code>leaf page state ./review</code>, which returns current state
                     as JSON. <code>leaf page claim ./review</code> registers the current
                     session as the recipient of the page's updates without starting its
-                    server. Starting the server also makes that claim. One session holds
-                    a page at a time, so claiming a page takes it from the session that
-                    held it.
+                    server. Starting the server also makes that claim, except on a page
+                    another live session holds, where it is refused. One session holds a
+                    page at a time, so <code>leaf page claim</code> takes it from the
+                    session that held it.
                   </p>
                 </details>
               </section>
@@ -610,14 +611,14 @@ leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updat
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
-                  registry entry declares <code>awaits</code>, puts a
-                  <em>question</em> on the user’s On Me list, with a prompt, typed
-                  answer, and lifecycle; the <code>lf-group</code> the author puts
-                  around it supplies the prompt in its <code>label</code>. The log
-                  carries the user’s decision across revisions. The user’s pick answers
-                  the question and opens a <em>task</em> for the agent, which settles it
-                  with <code>leaf task status … done</code> once it has acted on the
-                  decision (stamping a new revision only when the page itself changes).
+                  registry entry declares <code>awaits</code>, asks the user a
+                  <em>question</em> with a prompt, typed answer, and lifecycle, which
+                  Questions lists; the <code>lf-group</code> the author puts around it
+                  supplies the prompt in its <code>label</code>. The log carries the
+                  user’s decision across revisions. The user’s pick answers the question
+                  and opens a <em>task</em> for the agent, which settles it with
+                  <code>leaf task status … done</code> once it has acted on the decision
+                  (stamping a new revision only when the page itself changes).
                 </p>
                 <details id="decision-example">
                   <summary>Example: answer a page choice</summary>
@@ -810,7 +811,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   <code>leaf server start ./review</code> activates the source and
                   leaves the page open to updates. A question the user answers in words
                   goes in a thread message sent with <code>--question</code>, which puts
-                  it in On Me. The harness integration keeps watching after the turn
+                  it in Questions. The harness integration keeps watching after the turn
                   ends and sends later updates back to the same session.
                 </p>
                 <p id="page-ending">
@@ -846,7 +847,7 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                     A task of the agent's own ends as <code>done</code>,
                     <code>failed</code>, or <code>dropped</code>, with a note saying
                     where its result is or why there is none. Until then it stays on the
-                    agent's list, On Claude.
+                    agent's list, Tasks.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -866,10 +867,10 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, any of these continues it: an unanswered update the agent hasn't started, a task of the agent's own that is waiting or stalled, or an item marked running that Leaf hasn't yet asked about. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, either of these continues it: an unanswered update the agent hasn't started, or a task of the agent's own that is waiting or stalled. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
-  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, a task waiting or stalled,&lt;br/&gt;or one running and not yet asked about&lt;br/&gt;Name it; continue"]
+  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, or a task waiting or stalled&lt;br/&gt;Name it; continue"]
   Watching["Page open, no watcher&lt;br/&gt;Arrange delivery; continue"]
   End([End turn])
   New --&gt;|otherwise| Extended
@@ -891,11 +892,9 @@ flowchart TD
                         >A turn may end once the agent has started its updates.</strong
                       >
                       Long work runs in background workers whose results start a later
-                      turn. The first time a turn ends with an update under way, Leaf
-                      asks what carries the work past the turn, and asks once. The
-                      update reads “On it”, with the agent's line beside it, until the
-                      agent answers it or says otherwise, and each later prompt lists it
-                      with its age.
+                      turn. The update reads “On it”, with the agent's line beside it,
+                      until the agent answers it or says otherwise, and each later
+                      prompt lists it with its age.
                     </li>
                     <li id="turn-end-watch">
                       <strong
@@ -1131,11 +1130,10 @@ flowchart TD
                       <td>
                         <strong>Track work</strong><br />Open a task for work that
                         outlasts a turn or answers no update, start it with its current
-                        operation, end it with its outcome, or read it.
+                        operation, or end it with its outcome.
                       </td>
                       <td>
-                        <code>leaf task create</code><br /><code>leaf task status</code
-                        ><br /><code>leaf task show</code>
+                        <code>leaf task create</code><br /><code>leaf task status</code>
                       </td>
                     </tr>
                     <tr>
@@ -1980,12 +1978,12 @@ flowchart TD
                 <ul>
                   <li>
                     <strong>Claude Code:</strong> hooks module renders a live status
-                    band above the prompt (held pages, On Me count and first item with
-                    <code>more</code>/<code>less</code>, agent status, unread threads,
-                    <code>open page</code>/<code>copy link</code>, reached by
+                    band above the prompt (held pages, Questions count and first item
+                    with <code>more</code>/<code>less</code>, agent status, unread
+                    threads, <code>open page</code>/<code>copy link</code>, reached by
                     <kbd>Ctrl+X</kbd> <kbd>Tab</kbd> then <kbd>Enter</kbd>), hides
                     routine watch wakes, and dims nudges. A plugin option, off by
-                    default, also puts the On Me count in the session’s name. In the
+                    default, also puts the Questions count in the session’s name. In the
                     Claude desktop app, the agent can open the page in the app’s browser
                     pane.
                   </li>
@@ -2268,8 +2266,8 @@ flowchart TD
                     </td>
                     <td>one per thread, or none</td>
                   </tr>
-                  <tr id="ontology-on-lists">
-                    <th scope="row">On Me, On <em>agent</em>, Done</th>
+                  <tr id="ontology-work-lists">
+                    <th scope="row">Questions, Tasks, Done</th>
                     <td>
                       User list, agent list, and finished work, each row naming a
                       question or a task.
@@ -2318,8 +2316,8 @@ flowchart TD
                 The diagram connects the records above to the work the interface shows.
                 A multi-pick choice still being composed has no workflow until its
                 finishing action;
-                <a href="#progress-on-lists">The On lists</a> defines list membership
-                and completion.
+                <a href="#progress-lists">Questions and Tasks</a> defines list
+                membership and completion.
               </p>
               <figure id="ontology-graph" class="diagram-figure">
                 <lf-diagram id="ontology-records-diagram">
@@ -2335,7 +2333,7 @@ flowchart TD
     Ask["Widget or message&lt;br/&gt;that asks"] --&gt; Question["Question"]
   end
   Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
-  Reading --&gt; Views["Thread leading record&lt;br/&gt;On Me · On agent · Done"]
+  Reading --&gt; Views["Thread leading record&lt;br/&gt;Questions · Tasks · Done"]
 </pre>
                 </lf-diagram>
                 <figcaption>
@@ -2809,7 +2807,12 @@ flowchart TD
     "record": {"kind": "attribute", "attr": "selected"},
     "words": true
   },
-  "answer": {"detail": {}}
+  "answer": {
+    "detail": {"properties": {
+      "value": {"type": "array", "items": {"type": "string"}},
+      "words": {"type": "array", "items": {"type": "string"}}
+    }}
+  }
 },
 "awaits": {
   "value": "choose",
@@ -2836,9 +2839,10 @@ flowchart TD
                 >
                 <lf-note at="6"
                   ><code>answer</code> is the Done press that closes a
-                  <code>multiple</code> choice.</lf-note
+                  <code>multiple</code> choice. It carries the picks and words it sends,
+                  so the question opens again once the user changes them.</lf-note
                 >
-                <lf-note at="8"
+                <lf-note at="13"
                   >The widget decides whether its question is answered. After each pick,
                   Done or undo, Leaf calls the module's static <code>answered</code> and
                   sends the result with the action. A single choice is answered once the
@@ -2846,16 +2850,16 @@ flowchart TD
                   <code>multiple</code> one once the user presses Done. An option the
                   author pre-selected answers nothing.</lf-note
                 >
-                <lf-note at="9"
+                <lf-note at="14"
                   >The question's typed answer comes from the current
                   <code>choose</code> value.</lf-note
                 >
-                <lf-note at="10"
+                <lf-note at="15"
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
                 >
-                <lf-note at="11"
+                <lf-note at="16"
                   >The widget shows on the pick whether the agent has it, with one tick
                   or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >
@@ -3192,14 +3196,14 @@ flowchart TD
               A request to permit an action is an ordinary decision: an
               <code>lf-options</code> whose heading and prose describe the action, and
               whose options take it or keep things as they are, so declining is an
-              answer too. Picking an option answers the question on On Me, and picking
-              it again reopens the question. Each request is independent of page stamps
-              and of other unanswered widgets, and the pick persists with the widget's
-              id across unrelated edits. When the action or evidence changes enough to
-              invalidate that permission, the author explains the change and marks the
-              picked option <code>restated</code>, which takes the pick back and asks
-              again. A request that depends on another decision is presented after that
-              decision, once the action to permit is concrete.
+              answer too. Picking an option answers the question, and picking it again
+              reopens it. Each request is independent of page stamps and of other
+              unanswered widgets, and the pick persists with the widget's id across
+              unrelated edits. When the action or evidence changes enough to invalidate
+              that permission, the author explains the change and marks the picked
+              option <code>restated</code>, which takes the pick back and asks again. A
+              request that depends on another decision is presented after that decision,
+              once the action to permit is concrete.
             </p>
             <p id="permission-sample-guide">
               Choose Publish the report, then choose it again. The request changes
@@ -3352,7 +3356,7 @@ flowchart TD
                 </li>
                 <li><a href="#stages">Stages of an update</a></li>
                 <li><a href="#updates-silence">Status readings</a></li>
-                <li><a href="#progress-on-lists">The On lists</a></li>
+                <li><a href="#progress-lists">Questions and Tasks</a></li>
                 <li>
                   <a href="#progress-map">Where the agent's messages appear</a>
                 </li>
@@ -3540,7 +3544,7 @@ flowchart TD
                     <th scope="row"><em>Not answered</em></th>
                     <td>
                       On leaf.page, the agent could not start or its turn ended without
-                      an answer, so On Me asks the user to send it again.
+                      an answer, so Questions asks the user to send it again.
                     </td>
                   </tr>
                 </tbody>
@@ -3615,8 +3619,7 @@ flowchart TD
                     item, hands the page over by starting <code>leaf wait</code>, or
                     ends its session. Another session’s start ends after 15 minutes, or
                     as soon as a session takes the page. So that a forgotten start
-                    doesn’t stand for ever, each prompt lists the items marked running,
-                    and after a turn ends Leaf asks once what is still working on each.
+                    doesn’t stand for ever, each prompt lists the items marked running.
                   </li>
                 </ul>
                 <p id="updates-believed">
@@ -3717,10 +3720,11 @@ flowchart TD
                 </tbody>
               </table>
             </section>
-            <section id="progress-on-lists">
-              <h2>The On lists</h2>
+            <section id="progress-lists">
+              <h2>Questions and Tasks</h2>
               <p id="progress-lists-meaning">
-                The panel's On view gathers outstanding work across the page, using the
+                The panel's tabbed view gathers outstanding work across the page, using
+                the
                 <a href="#ontology-relations">questions, tasks and workflows</a>
                 defined under State. A status line alone puts nothing on either list.
               </p>
@@ -3733,7 +3737,7 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr>
-                    <td>On Me</td>
+                    <td>Questions</td>
                     <td>
                       Open questions: each widget that asks, on the page or in a thread
                       message; each agent message sent with
@@ -3742,7 +3746,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr>
-                    <td>On Claude (or the attached agent’s name)</td>
+                    <td>Tasks</td>
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
@@ -3755,7 +3759,7 @@ flowchart TD
                     <td>Done</td>
                     <td>
                       Each list’s finished records: answered or withdrawn questions and
-                      ended tasks. User decisions appear under On Me; answered
+                      ended tasks. User decisions appear under Questions; answered
                       conversations under the agent’s list. An answer on a page widget
                       is listed once, under its question; the task it opened leaves no
                       record.
@@ -3764,9 +3768,9 @@ flowchart TD
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers an item On Me in the widget or thread that asks it, or
-                on its card in the panel; Leaf adds no control of its own for ending
-                items. A widget’s question is answered when the widget says so
+                The user answers a question in the widget or thread that asks it, or on
+                its card in Questions; Leaf adds no control of its own for ending one. A
+                widget’s question is answered when the widget says so
                 (<code>awaits</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
@@ -3783,9 +3787,9 @@ flowchart TD
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 the agent’s list shows the thread’s unanswered update, and the decision
-                leaves On Me until it needs the user again. By naming a decision in a
-                task’s <code>--gates</code>, the agent also keeps it out of On Me until
-                that task ends.
+                leaves Questions until it needs the user again. By naming a decision in
+                a task’s <code>--gates</code>, the agent also keeps it out of Questions
+                until that task ends.
               </p>
             </section>
             <section id="progress-map">
@@ -3822,7 +3826,7 @@ flowchart TD
                   </tr>
                   <tr>
                     <th scope="row">Question for user</th>
-                    <td>On Me + thread reads <em>Your turn</em></td>
+                    <td>Questions + thread reads <em>Your turn</em></td>
                     <td>
                       <code>leaf thread reply --question</code>
                       <lf-gloss class="note-cue"
@@ -3909,10 +3913,10 @@ flowchart TD
                     already answered thread.
                   </li>
                   <li id="updates-written-question">
-                    <strong><code>--question</code></strong> puts the message on On Me
-                    until the user’s next reply or reaction there. The agent uses
-                    choices when the outcomes can be listed, and resolves the thread if
-                    the user answered in chat.
+                    <strong><code>--question</code></strong> puts the message in
+                    Questions until the user’s next reply or reaction there. The agent
+                    uses choices when the outcomes can be listed, and resolves the
+                    thread if the user answered in chat.
                   </li>
                   <li id="updates-written-stamp">
                     <strong><code>leaf page stamp --text "…"</code></strong>
@@ -3947,7 +3951,7 @@ flowchart TD
                 <li id="progress-on-handoff">
                   <strong>When it is the user’s turn.</strong> The agent asks with a
                   widget or a <code>--question</code> message, which puts the question
-                  on On Me.
+                  in Questions.
                 </li>
               </ul>
               <p id="progress-reference">
@@ -3966,9 +3970,10 @@ flowchart TD
                 the goal, and opens each step under it: a task of its own, or a question
                 to the user. The plan shows each goal with its steps, the one under way,
                 the finished ones and where their results are, and the ones ahead,
-                including those waiting on the user. It heads the On view's list of the
-                agent's work, and On Me can group its items by it. The plan is read from
-                the tasks and questions themselves, so it never runs ahead of the work.
+                including those waiting on the user. It heads the tabbed view's list of
+                the agent's work, and Questions can group its items by it. The plan is
+                read from the tasks and questions themselves, so it never runs ahead of
+                the work.
               </p>
               <details id="progress-plan-contract">
                 <summary>Goal commands and lifetime</summary>
@@ -4692,7 +4697,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
               <p id="summaries-fold" class="gist">
                 <code>leaf thread summarize</code> folds consecutive messages into a
                 short summary, which the user can open to read the originals; a summary
-                never answers or closes an On Me question.
+                never answers or closes a question.
               </p>
               <details id="summaries-details">
                 <summary>
@@ -4762,7 +4767,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it in Questions; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -4774,7 +4779,7 @@ flowchart TD
   work -. "Claude Code's notice as its run ends" .-&gt; main
   main -- ends a turn --&gt; check["Turn-end check&lt;br/&gt;no tools"]
   check -- "question left in chat:&lt;br/&gt;notes on it" --&gt; writer["Writer&lt;br/&gt;the notes only"]
-  writer --&gt; onme["Leaf posts it On Me"]
+  writer --&gt; questions["Leaf posts it in Questions"]
   check -- a few stale words --&gt; edit["Leaf swaps them"]
   check -- other stale passages --&gt; repair["Repair fork&lt;br/&gt;the session's tools"]
   repair --&gt; rewrote["Leaf reports what changed&lt;br/&gt;or remains undone"]
@@ -5013,11 +5018,12 @@ sequenceDiagram
               </p>
               <p id="beside-start">
                 The start the main thread writes before it spawns the fork names the
-                fork's work where the user looks for it: in the thread, in On Claude and
-                in the panel's status. It stands after the main thread's turn has ended
-                (<a href="#updates-fact-status">the start</a>). Without it, the message
-                would read Stopped once the main thread's turn ended, and Leaf would
-                wake the session for it again.
+                fork's work where the user looks for it: in the thread, in Tasks and in
+                the panel's status. It stands after the main thread's turn has ended (<a
+                  href="#updates-fact-status"
+                  >the start</a
+                >). Without it, the message would read Stopped once the main thread's
+                turn ended, and Leaf would wake the session for it again.
               </p>
               <p id="beside-ends">
                 Claude Code tells the main thread as the fork's run ends, with a task
@@ -5497,7 +5503,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
               <h2>The turn-end check</h2>
               <p id="fork-purpose" class="gist">
                 Late in a long session, the page can drift from the conversation: the
-                agent leaves something to the user only in its chat reply, so On Me
+                agent leaves something to the user only in its chat reply, so Questions
                 misses it, or a page goes on holding what no longer fits the work. So
                 when the agent finishes a reply in a session holding a page, Leaf's
                 hooks module forks the conversation, and the fork checks each of the
@@ -5507,14 +5513,15 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
                   >turn-end check</a
                 >
-                with Leaf's rule for what goes On Me, as the agent reads it, and for
-                each page its text as the user reads it, cut at the last line within
-                300,000 characters, its On Me, its questions still open while the
-                agent's reply is owed, the questions On Me no longer holds, each with
-                its id, and the items it shows under way. The fork names
+                with Leaf's rule for what goes in Questions, as the agent reads it, and
+                for each page its text as the user reads it, cut at the last line within
+                300,000 characters, the questions waiting on the user, those that wait
+                on the agent first, those that have ended, each with its id, and the
+                items it shows under way. The fork names
                 <dfn>asks</dfn>, the decisions, answers, permissions and steps the agent
-                left to the user that no On Me item holds, such as which of two designs
-                to keep or trying a build, and <dfn>findings</dfn> for the agent:
+                left to the user that no item in Questions holds, such as which of two
+                designs to keep or trying a build, and <dfn>findings</dfn> for the
+                agent:
               </p>
               <ul id="fork-checks">
                 <li>
@@ -5522,9 +5529,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   as a result the work has since changed, finished work told as news, or
                   a section the user dropped in chat
                 </li>
-                <li>
-                  an On Me item the user answered elsewhere, or the work made moot
-                </li>
+                <li>a question the user answered elsewhere, or the work made moot</li>
                 <li>
                   work the agent promised or set running, such as a background job, that
                   no page shows
@@ -5540,7 +5545,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask On Me as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
   box Leaf's Python
     participant H as leaf hook
@@ -5562,7 +5567,7 @@ sequenceDiagram
     K-&gt;&gt;W: $.model.complete
     W-&gt;&gt;K: each ask's title and message
     K-&gt;&gt;H: the threads
-    H-&gt;&gt;U: each ask, On Me
+    H-&gt;&gt;U: each ask, in Questions
   end
   H-&gt;&gt;U: stale words swapped
   H--&gt;&gt;M: what Leaf did
@@ -5597,16 +5602,16 @@ sequenceDiagram
                 ></lf-text-document>
               </details>
               <p id="fork-excludes">
-                Among asks, the fork leaves out what an On Me item already holds, what
-                the user has answered since, and what the agent will settle itself. For
-                each ask it gives a working title, the words of the passage it concerns,
-                if one does, and the id of a question it asks again, if any, such as a
-                step the user took that didn't work. It also gives notes, from which a
-                second model call, the <dfn>writer</dfn>, writes the ask's thread: the
-                question, each answer and what choosing it does, the agent's advice if
-                it gave any, and whatever else the decision rests on that the passage
-                doesn't show, quoted. Where the agent proposed words it hadn't yet
-                written, the notes draft those words in full.
+                Among asks, the fork leaves out what an item in Questions already holds,
+                what the user has answered since, and what the agent will settle itself.
+                For each ask it gives a working title, the words of the passage it
+                concerns, if one does, and the id of a question it asks again, if any,
+                such as a step the user took that didn't work. It also gives notes, from
+                which a second model call, the <dfn>writer</dfn>, writes the ask's
+                thread: the question, each answer and what choosing it does, the agent's
+                advice if it gave any, and whatever else the decision rests on that the
+                passage doesn't show, quoted. Where the agent proposed words it hadn't
+                yet written, the notes draft those words in full.
               </p>
               <p id="fork-writer">
                 The writer writes each ask's title and message. It sees each ask's
@@ -5686,9 +5691,9 @@ sequenceDiagram
                 ></lf-text-document>
               </details>
               <p id="fork-findings">
-                Only the agent settles an On Me item or adds to its own list, so the
-                other findings reach it as messages. Each gives the fork's summary and
-                the words from the conversation it rests on, which lead the agent to the
+                Only the agent settles a question or adds to its own list, so the other
+                findings reach it as messages. Each gives the fork's summary and the
+                words from the conversation it rests on, which lead the agent to the
                 original message even after a compaction. At its next prompt or tool
                 call, the agent reads these and each record and change Leaf made, and
                 withdraws a question it disagrees with by resolving its thread, as it
@@ -5908,12 +5913,12 @@ sequenceDiagram
                     </td>
                   </tr>
                   <tr>
-                    <td><kbd>M</kbd></td>
-                    <td>Open or close On Me.</td>
+                    <td><kbd>Q</kbd></td>
+                    <td>Open or close Questions.</td>
                   </tr>
                   <tr>
                     <td><kbd>A</kbd></td>
-                    <td>Open or close the agent's list, such as On Claude.</td>
+                    <td>Open or close Tasks, the agent's list.</td>
                   </tr>
                   <tr>
                     <td><kbd>P</kbd></td>
@@ -5982,7 +5987,7 @@ sequenceDiagram
                       Activate the labelled margin entry, tab, control or link, or open
                       a disclosure at its summary. A hint letter lasts only for the
                       current view. A control that a set key already presses wears that
-                      key instead, as On Me's tab wears M and the current thread's
+                      key instead, as Questions' tab wears Q and the current thread's
                       Resolve wears r.
                     </td>
                   </tr>
@@ -6141,30 +6146,31 @@ sequenceDiagram
               </table>
             </details>
             <details id="navigation-queue-cases">
-              <summary>The order of the On Me walk, and where walks wrap</summary>
+              <summary>The order of the question walk, and where walks wrap</summary>
               <p id="navigation-queue-rule">
-                <kbd>m</kbd> / <kbd>Shift</kbd> + <kbd>m</kbd> walk work waiting on the
-                user: open questions and updates to send again, in the order On Me lists
-                them, which the user can group by place on the page, by kind or by the
-                agent’s plan. The walk reveals closed tabs or disclosures. A
+                <kbd>q</kbd> / <kbd>Shift</kbd> + <kbd>q</kbd> walk work waiting on the
+                user: open questions and updates to send again, in the order Questions
+                lists them, which the user can group by place on the page, by kind or by
+                the agent’s plan. The walk reveals closed tabs or disclosures. A
                 single-choice question ends when answered; a multi-select choice waits
                 for Done. Later presses walk the remaining work. The answer that leaves
                 none confirms with a brief green check on the Leaf icon (and announces
-                “Nothing waiting on me” to screen readers); each press after it makes
-                the panel say “Nothing waiting on me”.
+                “No questions” to screen readers); each press after it makes the panel
+                say “No questions”.
               </p>
               <p id="navigation-tab-rule">
-                Page walks through open threads and unsent comments (<kbd>t</kbd>), On
-                Me (<kbd>m</kbd>), changes (<kbd>h</kbd>) and accepted page-text matches
-                (<kbd>n</kbd>) wrap at either end. After Escape leaves you beside a
-                question or thread, press its walk key to return to it. Another press
-                moves on. With nothing to walk, a press says so in the panel, such as
-                “No open threads”. Tab-strip arrows also wrap, and Tab leaves the strip.
-                Arrow-key navigation through roving panel lists (On Me, the agent’s
-                list, Threads outside search, Versions, and menu subviews) stops at the
-                ends, and Home / End reach the first and last row. In Menu and Threads
-                search, <kbd>↑</kbd> / <kbd>↓</kbd> wrap through the matching options
-                while focus stays in the search input, and Home / End move the caret.
+                Page walks through open threads and unsent comments (<kbd>t</kbd>),
+                Questions (<kbd>q</kbd>), changes (<kbd>h</kbd>) and accepted page-text
+                matches (<kbd>n</kbd>) wrap at either end. After Escape leaves you
+                beside a question or thread, press its walk key to return to it. Another
+                press moves on. With nothing to walk, a press says so in the panel, such
+                as “No open threads”. Tab-strip arrows also wrap, and Tab leaves the
+                strip. Arrow-key navigation through roving panel lists (Questions, the
+                agent’s list, Threads outside search, Versions, and menu subviews) stops
+                at the ends, and Home / End reach the first and last row. In Menu and
+                Threads search, <kbd>↑</kbd> / <kbd>↓</kbd> wrap through the matching
+                options while focus stays in the search input, and Home / End move the
+                caret.
               </p>
             </details>
           </section>
@@ -6247,14 +6253,14 @@ sequenceDiagram
                 accessible.
               </p>
               <p id="navigation-comment-return">
-                <kbd>m</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
+                <kbd>q</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
                 and its option keys; another Escape lets it go. Commenting from an
                 option or aiming at that question has the same return. A comment on part
                 of a drawing returns to that part. A whole-page comment stays in the
                 panel’s field; closing a comment on selected words clears the selection.
               </p>
               <p id="navigation-panel-exchange">
-                Opening On Me or Threads replaces the panel’s current view. Escape
+                Opening Questions or Threads replaces the panel’s current view. Escape
                 closes the new view rather than restoring the old one. Pointer and
                 keyboard entry give the view the same Escape parent.
               </p>
@@ -6563,7 +6569,7 @@ flowchart TD
               <summary>Which question changes appear immediately?</summary>
               <p id="browser-updates-questions">
                 The server computes whether a question is answered from the whole log. A
-                user’s answer changes the widget and its answer in the On view
+                user’s answer changes the widget and its answer in the tabbed view
                 immediately, and a question whose widget declares <code>awaits</code>
                 leaves the list in the same press; server state confirms it. Replies to
                 thread questions take effect locally at once. Thread turns also come
@@ -7146,8 +7152,8 @@ flowchart LR
                 <strong>Show 1 new</strong>, and undo with <kbd>⌘Z</kbd> (<kbd
                   >Ctrl+Z</kbd
                 >
-                off a Mac). Because this runs inside a sample, its question stays off On
-                Me.
+                off a Mac). Because this runs inside a sample, its question stays out of
+                Questions.
               </p>
               <pre
                 id="verdict-markup"
@@ -7223,8 +7229,8 @@ flowchart LR
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
                     would leave <code>awaits</code> out. The question is the heading of
-                    the group around the widget, and it stays on On Me, the user’s list
-                    of everything waiting on them, until it is answered.
+                    the group around the widget, and it stays in Questions, the user’s
+                    list of everything waiting on them, until it is answered.
                     <code>value</code> names the verb whose value is the answer, so the
                     question is answered once <code>decide</code> has one. Leaf then
                     delivers that answer to the agent.</lf-note

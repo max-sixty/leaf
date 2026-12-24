@@ -26,11 +26,12 @@ export function focusThread(thread: Element, cause: "move" | "return") {
 // where `r`, `t` and the other keys act at once and `c` starts a reply.
 // That choice is about clicks. A key that opens a thread in a walk, `t` or Enter on a
 // marker or Next, keeps the user on the thread to walk on. Enter on a row of Threads or
-// On Me keeps the caret in the reply instead, as a press on one does, and the floating
+// Questions keeps the caret in the reply instead, as a press on one does, and the floating
 // panel owns that (`openRow`). It does so because what the user
 // types after picking a row is an answer. Stood on the thread, after `g T` and Enter,
 // "really?" resolves the thread with `r`, moves on and opens the Command reference with
-// `?`, and Escape closes the panel in one press rather than two.
+// `?`, and Escape closes the panel in one press rather than two. Reply in Questions
+// lands in the reply for a finger too, since it asks to write.
 //
 // A thread moved between its card and the floating panel (`moved`, its key), by Open in
 // panel or Show on page, a press or `p`, opens where the user was in it: in its reply

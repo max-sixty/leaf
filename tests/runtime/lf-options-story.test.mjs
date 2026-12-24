@@ -11,7 +11,6 @@ import {
   Options,
   ReachField,
   ReadUnsent,
-  ReturnWords,
   StandOnPick,
 } from "../../packages/default/widgets/lf-options.js";
 
@@ -116,7 +115,7 @@ test("dropping one of several names the option dropped", () =>
 
 const GROUP = "ship-or-hold";
 
-test("words sent on a question taking one answer replace the pick, and a pick puts the words back in the field", () => {
+test("words sent on a question taking one answer replace the pick, and a pick replaces the words", () => {
   tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
     s
       .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
@@ -126,14 +125,9 @@ test("words sent on a question taking one answer replace the pick, and a pick pu
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "Picked", id: "hold" })
-      .expectExact(
-        StandOnPick.make({ id: "hold" }),
-        chose(["hold"], "Chose “Hold it”"),
-        ReturnWords.make({ group: GROUP, text: "Ship half" }),
-      )
+      .expectExact(StandOnPick.make({ id: "hold" }), chose(["hold"], "Chose “Hold it”"))
       .resolve(StandOnPick, Component.noop)
-      .resolve(RecordAction, Component.noop)
-      .resolve(ReturnWords, Component.noop),
+      .resolve(RecordAction, Component.noop),
   );
 });
 
@@ -171,17 +165,15 @@ test("words sent on a question taking several stand beside its picks and earlier
   );
 });
 
-test("a press on the user's own words takes them back to the field", () =>
+test("a press on the user's own words takes them out of the answer", () =>
   tell({ multiple: true, state: reading(["ship"], {}, ["Ask Ana", "Ask Ben"]) }, (s) =>
     s
       .send({ _tag: "PressedOwn", index: 0 })
       .expectExact(
         chose(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
-        ReturnWords.make({ group: GROUP, text: "Ask Ana" }),
         ReachField.make(),
       )
       .resolve(RecordAction, Component.noop)
-      .resolve(ReturnWords, Component.noop)
       .resolve(ReachField, Component.noop),
   ));
 
@@ -217,28 +209,26 @@ test("an asked pick takes the options answering with its value, in the asker's w
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "Asked", value: "wait", words: "Wait a week" })
-      .expectExact(
-        chose(["hold"], "Wait a week"),
-        ReturnWords.make({ group: GROUP, text: "Ship half" }),
-      )
-      .resolve(RecordAction, Component.noop)
-      .resolve(ReturnWords, Component.noop),
+      .expectExact(chose(["hold"], "Wait a week"))
+      .resolve(RecordAction, Component.noop),
   );
 });
 
-test("Done marks the set answered, with the words left in the field, and a second press takes that answer back", () => {
-  const done = RecordAction.make({
-    verb: "answer",
-    detail: {},
-    says: "Marked answered",
-  });
+test("Done marks the set answered, with the words left in the field, and a second press takes that answer back unless the picks have changed", () => {
+  /** @param {string[]} value @param {string[]} [words] */
+  const done = (value, words = []) =>
+    RecordAction.make({
+      verb: "answer",
+      detail: { value, words },
+      says: "Marked answered",
+    });
   const read = ReadUnsent.make({ group: GROUP });
   tell({ multiple: true }, (s) =>
     s
       .send({ _tag: "PressedDone" })
       .expectExact(read)
       .resolve(ReadUnsent, { _tag: "Finished", text: "" })
-      .expectExact(done)
+      .expectExact(done([]))
       .resolve(RecordAction, Component.noop),
   );
   tell({ multiple: true, state: reading(["ship"], {}, ["Ask Ana"]) }, (s) =>
@@ -246,14 +236,28 @@ test("Done marks the set answered, with the words left in the field, and a secon
       .send({ _tag: "PressedDone" })
       .expectExact(read)
       .resolve(ReadUnsent, { _tag: "Finished", text: "Ask Ben" })
-      .expectExact(chose(["ship"], "Answered “Ask Ben”", ["Ask Ana", "Ask Ben"]), done)
+      .expectExact(
+        chose(["ship"], "Answered “Ask Ben”", ["Ask Ana", "Ask Ben"]),
+        done(["ship"], ["Ask Ana", "Ask Ben"]),
+      )
       .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop),
+  );
+  const sent = (/** @type {string[]} */ value) => ({
+    answer: { action: "a1", undoable: true, available: true, detail: { value } },
+  });
+  tell({ multiple: true, state: reading(["ship", "hold"], sent(["ship"])) }, (s) =>
+    s
+      .send({ _tag: "PressedDone" })
+      .expectExact(read)
+      .resolve(ReadUnsent, { _tag: "Finished", text: "" })
+      .expectExact(done(["ship", "hold"]))
       .resolve(RecordAction, Component.noop),
   );
   tell(
     {
       multiple: true,
-      state: reading([], { answer: { action: "a1", undoable: true } }),
+      state: reading(["hold", "ship"], sent(["ship", "hold"])),
     },
     (s) =>
       s

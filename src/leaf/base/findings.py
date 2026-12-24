@@ -286,10 +286,10 @@ _WITHDRAWN = "what the user withdrew stays withdrawn"
 _LIVE = "the log records decisions only from live widgets, never quoted ones"
 _ACTIVATED = "each revision's place in the log is where Leaf activated it"
 _EDITED = "a message shows as edited only when its words changed"
-_ASKED_AGAIN = "each question a reply asks again stands on the user's On Me list"
-_ASKS = "each question on the user's On Me list shows the words that ask it"
+_ASKED_AGAIN = "each question a reply asks again stands on the user's Questions list"
+_ASKS = "each question on the user's Questions list shows the words that ask it"
 _ANSWERABLE = (
-    "each question on the user's On Me list changes what it shows when answered"
+    "each question on the user's Questions list changes what it shows when answered"
 )
 _SAMPLED = (
     "a live sample opens with its authored history, every event one the log admits"
@@ -591,13 +591,6 @@ def _listed(findings: list[dict]) -> str:
 
 # What each element `structure.document_declarations` holds declares.
 _DECLARES = {"<base>": "base URL", "<meta>": "HTTP headers", "<script>": "import map"}
-
-# How a page names a module, since delivery owns the import map: said the same way
-# where a bare name is refused and where the page's own map is.
-_IMPORT_BY_URL = (
-    "import a file under page/ by its path, or a package by its full http(s) URL"
-    " (such as https://esm.sh/NAME)"
-)
 
 # The fix for a page's own file named outside page/, whichever reference names it.
 _MOVE_UNDER_PAGE = (
@@ -916,7 +909,13 @@ _TEXT = {
         _SERVES,
         lambda at, v: (
             f"{_line(at, v)} declares the document's {_DECLARES[at]}; remove it"
-            + (f", and {_IMPORT_BY_URL}" if at == "<script>" else "")
+            # Delivery owns the import map.
+            + (
+                ", and import a file under page/ by its path, or a package by its full"
+                " http(s) URL (such as https://esm.sh/NAME)"
+                if at == "<script>"
+                else ""
+            )
         ),
     ),
     "allocation-value": _refuses(
@@ -1666,11 +1665,6 @@ _TEXT = {
     "dependency-unreadable": _captured(
         lambda v: f"cannot capture dependency: {v['error']}"
     ),
-    "module-not-local": _captured(
-        lambda v: (
-            f"a bare module name has no import map to resolve it; {_IMPORT_BY_URL}"
-        )
-    ),
     "module-type": _captured(
         lambda v: "a module dependency must be JavaScript or JSON"
     ),
@@ -2157,7 +2151,7 @@ _TEXT = {
     ),
     "held-for-a-session": lambda at, v: (
         f"stopped watching {v['page']}: {v['holder']} holds it, and this Leaf acts"
-        f" for no session; `leaf server start {v['page']}` in an agent session takes"
+        f" for no session; `leaf page claim {v['page']}` in an agent session takes"
         " it over"
     ),
     "nothing-to-watch": lambda at, v: (

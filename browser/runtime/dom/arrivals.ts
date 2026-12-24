@@ -589,7 +589,7 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // no instant write, even one that moves the box, stops the smooth scroll a key such as
 // PageDown sets off, in Chromium or Firefox, and Firefox doesn't stop any smooth scroll
 // for a write of the position the page last saw (Chromium 158 and Firefox 159). So a
-// `m` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
+// `q` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
 // takes the box from whatever moves it, in both, and the instant one after ends that
 // write's own motion where the box stands.
 export function stopWhereItStands(box: Element) {

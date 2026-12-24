@@ -361,7 +361,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     rendered(page)
     expect(page.locator("#two")).not_to_have_attribute("selected", "")
     unhinted = done.bounding_box()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
@@ -488,7 +488,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
 def test_question_addresses_are_screen_only_apparatus(browser, serve):
     """A question's key hints stay out of selected page words and off paper."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     badges = page.locator("#storage-options lf-option .lf-key-badge")
     expect_key_faces(badges, "1", "2")
     expect(badges.first).to_be_visible()
@@ -1783,7 +1783,7 @@ def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subt
         # both numbered command sets collide when the user navigates there, and the
         # inner question either breaks the key routes or lends its answers to the wrong
         # question.
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
             "#out-drill > .lf-key-badge, #out-keys > .lf-key-badge"
@@ -1808,7 +1808,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#outer-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
@@ -2720,6 +2720,51 @@ def test_an_authored_multiple_pick_still_waits_for_done(browser, serve):
     expect_questions_answered(page, "1/3")
 
 
+def test_done_after_a_changed_pick_sends_it(browser, serve):
+    """A pick after Done opens the question again, and pressing Done then sends what is
+    picked now, where it took the whole answer back while the picks stayed drawn. One
+    more press takes it back, however many times Done has sent one."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    done = page.locator("#jobs .lf-done")
+
+    def answers():
+        events = events_model.read_events(serve.page_dir)
+        assert not [event for event in events if event["kind"] == "undo"]
+        return [
+            sorted(e["detail"]["value"]) for e in events if e.get("verb") == "answer"
+        ]
+
+    with sending(page, "the first pick"):
+        page.locator("#job-mounts").click()
+    with sending(page, "Done"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+    with sending(page, "a second pick"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/3")
+    with sending(page, "Done again"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/3")
+    assert answers() == [["job-mounts"], ["job-camera", "job-mounts"]]
+
+    # Going back to the picks Done sent leaves nothing for it to send.
+    with sending(page, "the second pick dropped"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    with sending(page, "the second pick again"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/3")
+
+    with sending(page, "the answer taken back"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/3")
+
+
 def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     page = open_page(browser, serve(QUESTION_PAGE))
     done = page.locator("#jobs .lf-done")
@@ -2738,7 +2783,7 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
-    assert len(answers) == 1 and answers[0]["detail"] == {}
+    assert [event["detail"] for event in answers] == [{"value": [], "words": []}]
     assert [event["undoes"] for event in events if event["kind"] == "undo"] == [
         answers[0]["id"]
     ]
@@ -2794,7 +2839,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     ]
     expect(
         page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker')
-    ).to_have_attribute("data-lf-kinds", "on-me")
+    ).to_have_attribute("data-lf-kinds", "question")
 
 
 def test_a_send_waits_for_the_send_before_it(browser, serve):
@@ -3311,7 +3356,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ar-canary-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#ar-canary-suppress")).to_have_attribute("selected", "")

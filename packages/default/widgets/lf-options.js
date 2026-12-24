@@ -2,7 +2,7 @@
  * makes them answerable — without it the markup still reads as a decision, and nothing
  * here is load-bearing on the look (styles/options.css).
  *
- * An option's `label` is its name where Leaf calls it something, such as On Me, and
+ * An option's `label` is its name where Leaf calls it something, such as Questions, and
  * nothing draws it: the option shows the title its author writes in it, as a group shows
  * the heading written in it. An option without one is named by its words.
  *
@@ -121,10 +121,25 @@ const available = (
   verb                     ,
 )          => Boolean(state?.[verb]?.available);
 
+/** Whether Done sent what the user's picks still say. Once they change one, the question
+ * is open again until Done sends the new picks, as in `lf-table`. */
+const doneStands = (state                         )          => {
+  if (!isAnswered(state)) return false;
+  const sent = state?.answer?.detail;
+  const now = state?.choose?.detail;
+  if (!sent?.value || !now?.value) return true;
+  const picks = (detail                                   ) =>
+    JSON.stringify([
+      [...choiceIds(detail.value)].sort(),
+      (detail.words                                 ) ?? [],
+    ]);
+  return picks(sent) === picks(now);
+};
+
 const doneAvailable = (state                         )          => {
   const answer = state?.answer;
-  return answer && "action" in answer && answer.action
-    ? Boolean(answer.undoable)
+  return doneStands(state)
+    ? Boolean(answer && "undoable" in answer && answer.undoable)
     : Boolean(answer?.available);
 };
 
@@ -470,16 +485,6 @@ export const ReadUnsent = Command.make(
   { args: { group: Schema.String } },
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
-export const ReturnWords = Command.make(
-  "ReturnOwnWords",
-  { args: WordsArgs },
-  ({ group, text }) =>
-    Effect.sync(() => {
-      const kept = draft(group, "choose");
-      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
-      return Component.noop;
-    }),
-);
 
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
@@ -508,7 +513,7 @@ const WalkMarks = Command.make(
     }),
 );
 
-// The group's keys: its answers, each option, the field and Done, which On Me draws as
+// The group's keys: its answers, each option, the field and Done, which Questions draws as
 // answer buttons and whose digits 1–9 answer the group wherever the user is in it
 // (effect-widget.js, `withKeys`, `decision`). Each mark and digit stands in its option's
 // own view, and the field, Done and their digits in the group's.
@@ -561,7 +566,7 @@ const groupKeys = (
               contextKeys: digit("done"),
               decision: true,
               commits: true,
-              chosen: isAnswered(state),
+              chosen: doneStands(state),
               title: "Done",
               when: doneAvailable(state),
               message: OptionsMessage.PressedDone(),
@@ -585,17 +590,24 @@ const choose = (
     ...(attempt && { attempt }),
   }).pipe(Command.asNoop);
 
+/** What the user has picked, with `text` joining it as an answer in their own words. */
+const pickedWith = (props              , facts            , text         ) => {
+  const config = groupConfig(props);
+  if (text !== undefined && !config.multiple) return { value: [], words: [text] };
+  const own = ownWords(props.state);
+  return {
+    value: pickedIds(props, allOptions(config, facts)),
+    words: text === undefined ? own : [...own.filter((words) => words !== text), text],
+  };
+};
+
 const answerInWords = (
   props              ,
   facts            ,
   { text, attempt }                                                ,
 ) => {
-  const config = groupConfig(props);
-  const picked = config.multiple ? pickedIds(props, allOptions(config, facts)) : [];
-  const others = config.multiple
-    ? ownWords(props.state).filter((words) => words !== text)
-    : [];
-  return choose(picked, [...others, text], `Answered “${text}”`, attempt);
+  const { value, words } = pickedWith(props, facts, text);
+  return choose(value, words, `Answered “${text}”`, attempt);
 };
 
 
@@ -686,9 +698,7 @@ export const Options = Html.component({
           own.filter((words) => words !== text),
           `Took back “${text}”`,
         ),
-      )
-        .run(ReturnWords.make({ group: config.id, text }))
-        .run(ReachField.make().pipe(Command.asNoop));
+      ).run(ReachField.make().pipe(Command.asNoop));
     },
     Numbered: ($, { ids }) => {
       const fresh = ids.filter((id) => !$.model.numbered.includes(id));
@@ -716,9 +726,9 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       const own = ownWords($.props.state);
       if (config.multiple || !own.length) return $.run(choose(next, own, says));
-      return $.run(StandOnPick.make({ id }).pipe(Command.asNoop))
-        .run(choose(next, [], says))
-        .run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }));
+      return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
+        choose(next, [], says),
+      );
     },
     // The second click of a double-click selected a word, so the first was on its way to
     // the word too, and the pick it made goes back.
@@ -734,16 +744,12 @@ export const Options = Html.component({
         .filter((option) => option.value === value)
         .map((option) => option.id);
       if (ids.length !== (value ? 1 : 0)) return $.model;
-      const own = ownWords($.props.state);
-      const asked = $.run(choose(ids, [], words));
-      return own.length
-        ? asked.run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }))
-        : asked;
+      return $.run(choose(ids, [], words));
     },
     PressedDone: ($) => {
       const state = $.props.state;
       if (!doneAvailable(state)) return $.model;
-      return isAnswered(state)
+      return doneStands(state)
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
         : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
     },
@@ -756,7 +762,7 @@ export const Options = Html.component({
       return (sends ? $.run(answerInWords(props, $.reads.facts, left)) : $).run(
         RecordAction.make({
           verb: "answer",
-          detail: {},
+          detail: pickedWith(props, $.reads.facts, sends ? left.text : undefined),
           says: "Marked answered",
         }).pipe(Command.asNoop),
       );
@@ -792,7 +798,7 @@ export const Options = Html.component({
     const own = ownWords(state).map((words) => ({ words, name: ownName(words) }));
     const { open } = model;
     const collapsed = settled && !open;
-    const answered = isAnswered(state);
+    const done = doneStands(state);
     const canChoose = available(state, "choose");
     const drawnOptions                = options.map((option, index) => {
       const checked = picked.has(option.id);
@@ -924,7 +930,7 @@ export const Options = Html.component({
                         (press) =>
                           keys
                             .control(press, "option.done")
-                            .attr("aria-pressed", answered ? "true" : "false")
+                            .attr("aria-pressed", done ? "true" : "false")
                             .attr(
                               "aria-disabled",
                               doneAvailable(state) ? undefined : "true",
@@ -1037,11 +1043,11 @@ export default defineWidget("lf-options", Options, {
       ) || "No options selected"
     );
   },
-  // Whether the group's question is answered: Done pressed where the group takes several
-  // options, otherwise a pick the user made.
+  // Whether the group's question is answered: a Done that sent the picks as they stand
+  // where the group takes several options, otherwise a pick the user made.
   answered(state             , source         ) {
     if (!isSourceElement(source)) return false;
-    if (Object.hasOwn(source.attrs, "multiple")) return isAnswered(state);
+    if (Object.hasOwn(source.attrs, "multiple")) return doneStands(state);
     const choose = state.choose;
     return Boolean(
       choose &&

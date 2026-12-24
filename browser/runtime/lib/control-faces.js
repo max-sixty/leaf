@@ -44,12 +44,12 @@
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
      an external field-end action with no adjacent control (`data-lf-control`, with
-     `data-lf-tone="user"` for On Me or `"thread"` for Threads) wears a compact framed
+     `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
      button face that stays strictly within one line height so swapping occupants never
      resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
      takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
-     in On Claude (records/thread/messages.js), is underlined at rest as a link is.
+     in Tasks (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
@@ -62,7 +62,7 @@
      focus) with instant tonal press. A thread's row on the user's turn says so in its
      closing words.
    - `answer`: one of the answers a question offers, such as a decision's choices on
-     an On Me card, framed so the set reads as one to pick from, the chosen one
+     a question card, framed so the set reads as one to pick from, the chosen one
      (`aria-pressed`) marked in the ok tone as the page marks its chosen option.
    - `entry`: a margin entry, which Leaf builds, a glyph out in the page's margin
      whose label a pointer or a key reveals, framed by what it promises: an action raised, a disclosure

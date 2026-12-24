@@ -421,9 +421,9 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* Where nothing is unread, the Leaf icon and a thread's margin entry wear it in a faint grey
    for an unsent draft (panel/leaf-press.js, `marks`;
-   features/annotation-inventory.js; tokens.css, `--lf-draft`). */
+   features/annotation-inventory.js; tokens.css, `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
-  background: var(--lf-draft);
+  background: var(--lf-faint);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
    the folded Leaf icon and of a margin entry. They stand in one row, so no badge covers
@@ -1024,7 +1024,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * Rejected: a symbol on the word face's bordered card in some widgets, a second look
  * for the same press. A control that draws its
  * state in its own ink, such as Send or Resolve (response.css), states that ink after
- * this rule, at least as heavily. Its grid lays out what it holds, such as the On Me
+ * this rule, at least as heavily. Its grid lays out what it holds, such as the Questions
  * mark's symbol and count, which a centred flex box would pack together. */
 /* How far a symbol's glyph stands in from its face's edge: half of what the face holds
    beside the 16px icon, plus the 3px margin each glyph keeps inside its icon
@@ -1239,14 +1239,14 @@ input[data-lf-voice="leaf"]::placeholder {
   opacity: 1;
   color: var(--lf-muted);
 }
-/* The answer face: one of the answers a question offers, as On Me's cards offer a
-   decision's choices (panel/on-list-view.js, `choiceView`). Each stands in a hairline frame in the ink,
-   so the reader sees a set to pick from rather than presses that act, and the chosen
-   one wears the user's green wash and edge, as the page marks its chosen option
-   (lf-options), with a green check before its words. It stands exactly a line tall (`--lf-line`), so the words
-   an answer leaves in its place move nothing beside it, and at least as wide as the
-   floor, so the reach of an answer as short as "A" lies over no answer beside it.
-   Its words wrap rather than running past their surface's edge. */
+/* The answer face: one of the answers a question offers, as Questions' cards offer a
+   decision's choices (panel/work-list-view.js, `choiceView`). Each stands in a hairline
+   frame in the ink, so the reader sees a set to pick from rather than presses that act,
+   and the chosen one wears the user's green wash and edge, as the page marks its chosen
+   option (lf-options), with a green check before its words. It stands exactly a line tall
+   (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
+   at least as wide as the floor, so the reach of an answer as short as "A" lies over no
+   answer beside it. Its words wrap rather than running past their surface's edge. */
 .lf-answer {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
@@ -1712,11 +1712,26 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A draft's entry, words the user wrote here and hasn't sent (the `draft` kind,
    base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a
    pin, so it reads apart from a thread's entry in the thread's colour. The user chose
-   the grey over a dashed contour. It stands a step further from the ground than the On
-   Me mark's dot for a draft (`--lf-draft`), since a press's symbol needs the muted ink
-   to read as one. */
+   the grey over a dashed contour. It stands a step further from the ground than the
+   Questions mark's dot for a draft (`--lf-faint`), since a press's symbol needs the muted
+   ink to read as one. */
 .lf-margin-face[data-lf-kinds="draft"] {
   --lf-entry-ink: var(--lf-muted);
+}
+/* A press that starts a thread wears the same bubble as a thread's or a draft's mark, so
+   it draws it in the faint grey, and takes its face's own ink under the pointer. A
+   widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or a draft
+   is there, and its shared hover and focus rules above outrank this one. The user chose
+   the faint bubble over the muted grey, which looks the same as a draft's, and over a
+   plus in the bubble. */
+.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds]),
+.lf-icon-action:has(> [data-lf-icon="comment"]) {
+  color: var(--lf-faint);
+}
+@media (hover: hover) {
+  .lf-icon-action:has(> [data-lf-icon="comment"]):hover {
+    color: var(--lf-muted);
+  }
 }
 /* An entry in force, such as a reaction the user left, wears the user's green wash
    and edge, a pin's included, matching the reaction in its message strip. Setting
@@ -2248,7 +2263,7 @@ input[data-lf-voice="leaf"]::placeholder {
   cursor: pointer;
 }
 /* One that opens the item its words name elsewhere (`data-lf-link`), as an own task's
-   Still to do opens its row in On Claude, is underlined at rest as a link is, at the
+   Still to do opens its row in Tasks, is underlined at rest as a link is, at the
    offset a hovering pointer gives the rest. The user chose that over a chevron after
    the word and over a symbol in its place. */
 .lf-inline-action[data-lf-link] {
@@ -2258,8 +2273,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Trial (pointer-control field end): an external action at the floating panel field's end
    that has no adjacent control in the row (`data-lf-control`) wears a compact framed
    button face within one line height so swapping with placeholder text never shifts row
-   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions,
-   each setting its role's ink on its role's tint (tokens.css). */
+   height. Tones distinguish Questions (`user`) and Threads (`thread`) from neutral
+   actions, each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
@@ -2552,7 +2567,7 @@ input[data-lf-voice="leaf"]::placeholder {
    capitalization, since a group is often named in the page's own words, a heading or
    a goal, which small capitals would mangle ("IOS"). It is no row of the list's
    columns, since a count there would size the column the rows' ends share, and a list
-   whose ends stand inside their names' column, as On Me's lines do, would see every
+   whose ends stand inside their names' column, as Questions' lines do, would see every
    end step back. Outside a group's box, as a tab strip's group or a trace's Moments
    stand, it is a line of that face where it stands. */
 .lf-rows-head {
@@ -2595,7 +2610,7 @@ input[data-lf-voice="leaf"]::placeholder {
    with its arrow hanging in the band's start padding, so its name starts where every
    other band's does.
 
-   The user chose the bands for On Me, asking for a group heading that sticks, and for
+   The user chose the bands for Questions, asking for a group heading that sticks, and for
    every list's groups to wear them. Rejected: a
    rule under each heading and faint rules between items, which tied the first item to
    the heading and not the rest; groups parted by space alone; each group in a

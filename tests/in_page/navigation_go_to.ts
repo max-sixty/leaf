@@ -14,8 +14,9 @@ export function stageLinkBeforeHost(href: string, words: string): void {
   main.append(host);
 }
 
-/** The single lowercase letters Go-to's named destinations bind, available here or
- *  not, which no generated hint may take. */
+/** The letters Go-to's named destinations bind, with Shift or without and available
+ *  here or not, which no generated hint may take: a user who lets go of Shift early on
+ *  the way to Questions types `g q`, which must not answer a question. */
 export function namedLetters(): string[] {
   const scope = keyReading(readAtom)?.input.scopes.find(
     ({ scope }) => scope === "go-to",
@@ -24,7 +25,8 @@ export function namedLetters(): string[] {
   const keys = scope.rows
     .filter(({ command }) => command !== "navigation.target")
     .flatMap(({ keys }) => keys);
-  return [...new Set(keys.filter((key) => /^[a-z]$/.test(key)))];
+  const letters = keys.map((key) => key.replace("Shift+", ""));
+  return [...new Set(letters.filter((key) => /^[a-z]$/.test(key)))];
 }
 
 let confirmations: MutationObserver | null = null;

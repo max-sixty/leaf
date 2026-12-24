@@ -302,7 +302,7 @@ def test_a_walk_from_a_pane_reaches_a_question_in_view_ahead_of_its_words(
     page.wait_for_function(f"() => document.querySelector('{detail}').scrollTop > 0")
     scroll_settled(page, detail)
     expect(page.locator("#first-o")).to_be_in_viewport()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#first")).to_be_focused()
 
 
@@ -312,8 +312,8 @@ def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     """A wheel in a pane leaves focus on the body, which stands on nothing, so the pane
     the user acted in answers for the reading keys and for where a walk starts. Focus on
     the body read as standing in the page would have `j` scroll a page a workspace keeps
-    still and `m` walk from the page's top. A click on a pane's words focuses that pane's
-    body, the innermost box it scrolls, so the keys go there too.
+    still and `q` walk from the page's top. A click on a pane's words focuses that
+    pane's body, the innermost box it scrolls, so the keys go there too.
 
     Each body holds a control and wears no tabindex. The rail holds the most to scroll,
     so a pane chosen for the user would be the rail and not the detail pane the wheel
@@ -372,7 +372,7 @@ def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     assert top(rail) == 0
     first = page.locator("#first").bounding_box()
     assert first["y"] + first["height"] <= page.locator(detail).bounding_box()["y"]
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second")).to_be_focused()
     scroll_settled(page, detail)
 
@@ -508,7 +508,7 @@ def test_the_page_hands_a_step_it_cannot_take_to_its_largest_pane_and_takes_it_b
     still()
     first = page.locator("#first").bounding_box()
     assert first["y"] + first["height"] <= page.locator(long).bounding_box()["y"]
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second")).to_be_focused()
 
 
@@ -1756,7 +1756,7 @@ def test_the_question_walk_lands_a_question_in_a_bounded_log_at_the_log_top(
     scroll_settled(page)
     before = page.evaluate("() => document.scrollingElement.scrollTop")
     focus.release_focus(page)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#q")).to_be_focused()
     scroll_settled(page, "#log")
     scroll_settled(page)

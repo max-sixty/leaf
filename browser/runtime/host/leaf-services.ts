@@ -47,7 +47,8 @@ const BoundFile = Schema.Struct({
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares. */
+ *  every tab, and taking the action back gives back the words its verb declares. An
+ *  action without an attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
@@ -67,7 +68,7 @@ export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
-  Schema.Struct({ nextOnMeIn: Schema.String }),
+  Schema.Struct({ nextQuestionIn: Schema.String }),
   Schema.Struct({
     datum: Schema.String,
     reference: Schema.String,
@@ -429,8 +430,8 @@ export const leafServicesLayer = (
         return ({ to }) =>
           Effect.sync(() => {
             if ("work" in to) void navigation.openWork(to.work, identity);
-            else if ("nextOnMeIn" in to)
-              void navigation.nextOnMe(to.nextOnMeIn, identity);
+            else if ("nextQuestionIn" in to)
+              void navigation.nextQuestion(to.nextQuestionIn, identity);
             else
               void navigation.navigateToDatum(identity, to.reference, to.datum, {
                 focus: to.focus ?? false,

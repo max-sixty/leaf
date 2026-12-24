@@ -11,7 +11,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
-import { servedOnListRow, servedState } from "../served.mjs";
+import { servedWorkListRow, servedState } from "../served.mjs";
 import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
@@ -208,13 +208,13 @@ test("a dial restored at Skim draws folded the question its first reading answer
     const rows = questions
       .filter((item) => item.next_actor === "user" && item.state !== "ended")
       .map((item) =>
-        servedOnListRow(item, { subject: { kind: "widget", id: item.source.id } }),
+        servedWorkListRow(item, { subject: { kind: "widget", id: item.source.id } }),
       );
     applicationState.identify(1);
     assert.ok(
       applicationState.adopt(
         servedState({
-          browser: { views: { 1: { questions, on_lists: { on_user: rows } } } },
+          browser: { views: { 1: { questions, work_lists: { questions: rows } } } },
         }),
         doc(),
       ),

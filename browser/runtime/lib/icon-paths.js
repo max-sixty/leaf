@@ -87,7 +87,8 @@ const ICONS                                      = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: On Me in the panel, tabs, margin, and Page Map.
+  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and
+  // Page Map.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
@@ -134,7 +135,7 @@ const ICONS                                      = {
       "M7 5.5V2.75L2.25 7.25L7 11.75V9c3.25 0 5.25 1 6.75 3.75-.45-4.75-2.75-7.25-6.75-7.25Z",
     ),
   ],
-  retry: [path("M12.5 5.25V2.75M12.5 2.75H10M12.35 3.1A5 5 0 1 0 13 9")],
+  retry: [path("M12.5 6.75v-2.5M12.5 4.25H10M12.35 4.6A5 5 0 1 0 13 10.5")],
   save: [
     path(
       "M3 4.25A1.25 1.25 0 0 1 4.25 3h6.5L13 5.25v6.5A1.25 1.25 0 0 1 11.75 13h-7.5A1.25 1.25 0 0 1 3 11.75zM5.5 3v2.5h4V3",
@@ -267,7 +268,7 @@ const ACTIONS                                                 = {
   // the page's own (panel/field.ts, `pressReading`), in the title case the
   // user asked for.
   "next-change": { name: "Next change", icon: "next" },
-  "next-on-me": { name: "Next On Me", icon: "inbox" },
+  "next-question": { name: "Next question", icon: "inbox" },
   "next-thread": { name: "Next thread", icon: "next" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
@@ -277,7 +278,7 @@ const ACTIONS                                                 = {
   "show-annotations": { name: "Show annotations", icon: "locate" },
   "show-changes": { name: "Show changes", icon: "locate" },
   "show-on-page": { name: "Show on page", icon: "locate" },
-  "on-me": { name: "On Me", icon: "inbox" },
+  question: { name: "Questions", icon: "inbox" },
   pause: { name: "Pause", icon: "pause" },
   play: { name: "Play", icon: "play" },
   previous: { name: "Previous", icon: "previous" },

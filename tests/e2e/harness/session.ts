@@ -1,4 +1,5 @@
 /** Per-test isolated Leaf environment and shared suite timing/path constants. */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,30 +42,34 @@ const FAILING_HARNESS_PROGRAMS = path.join(
 
 export const LINUX_FONTCONFIG = path.join(REPO_ROOT, "tests", "fonts.conf");
 
-// Scrub every harness identity and sandbox variable so tests never act as or leak
-// into the developer's live session (matches `harness.IDENTITY_VARIABLES` and
-// `machine.SANDBOX_REMEDIES`).
-const SCRUBBED_ENV_VARS = [
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-  "CLAUDE_CODE_SESSION_ID",
-  "CLAUDE_PID",
-  "CLAUDE_JOB_DIR",
-  "CLAUDE_CODE_HOST_SESSION_ID",
-  "LEAF_SESSION_ID",
-  "CODEX_THREAD_ID",
-  "PI_SESSION_ID",
-  "LEAF_PI_PID",
-  "ANTIGRAVITY_CONVERSATION_ID",
-  "ANTIGRAVITY_AGENT",
-  "ANTIGRAVITY_LS_ADDRESS",
-  "ANTIGRAVITY_CSRF_TOKEN",
-  "ANTIGRAVITY_AGENTAPI_EXE",
-  "ANTIGRAVITY_APP_DATA_DIR",
-  "LEAF_AGENT",
-  "SANDBOX_RUNTIME",
-  "CODEX_SANDBOX",
-  "CODEX_SANDBOX_NETWORK_DISABLED",
-] as const;
+let cachedScrubbedEnvVars: readonly string[] | undefined;
+
+/** Read harness identity and sandbox env names once per worker from their
+ *  canonical Python homes (`leaf.base.harness.IDENTITY_VARIABLES` and
+ *  `leaf.base.machine.SANDBOX_REMEDIES`). Switch to a direct TypeScript import
+ *  once Stage 3 retires Python's harness modules. */
+function scrubbedEnvVars(): readonly string[] {
+  if (cachedScrubbedEnvVars !== undefined) return cachedScrubbedEnvVars;
+  const query =
+    "import json; from leaf.base import harness, machine; " +
+    "print(json.dumps(sorted((*harness.IDENTITY_VARIABLES, *machine.SANDBOX_REMEDIES))))";
+  const [exec, args]: readonly [string, readonly string[]] = fs.existsSync(VENV_PYTHON)
+    ? [VENV_PYTHON, ["-P", "-c", query]]
+    : [
+        "uv",
+        ["run", "-q", "--no-dev", "--project", REPO_ROOT, "python", "-P", "-c", query],
+      ];
+  const stdout = execFileSync(exec, args, {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    timeout: SERVED_TIMEOUT_MS,
+  });
+  cachedScrubbedEnvVars = [
+    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+    ...(JSON.parse(stdout) as string[]),
+  ];
+  return cachedScrubbedEnvVars;
+}
 
 export interface IsolatedSession {
   readonly dir: string;
@@ -83,7 +88,7 @@ export function createIsolatedSession(): IsolatedSession {
   }
 
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of SCRUBBED_ENV_VARS) {
+  for (const key of scrubbedEnvVars()) {
     delete env[key];
   }
 

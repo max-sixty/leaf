@@ -22,6 +22,7 @@ from interact_support import (
     inlined,
     read_record,
     record_claim,
+    server_processes,
     start_server_command,
     vendored_at_another_protocol,
     wait_for,
@@ -155,7 +156,6 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
     fixture_service(page_dir, available_loopback_port(), "session", server_id="")
     stopping = threading.Thread(target=lambda: hosting_model.cmd_stop(page_dir))
     capsys.readouterr()
-    others = psutil.Process().children()
     with cleanup_model.flocked(page_dir / "server.lock"):
         # The start waits for this lock, and the hook finds its deadline past.
         with monkeypatch.context() as late:
@@ -170,7 +170,7 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
             for _ in range(2):
                 prompt()
         assert capsys.readouterr().out == ""
-        starting = [p for p in psutil.Process().children() if p not in others]
+        starting = server_processes(page_dir)
         assert len(starting) == 1, "a later prompt started another beside the first"
         if then == "stopped":
             stopping.start()

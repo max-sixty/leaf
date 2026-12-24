@@ -12,7 +12,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import psutil
 import pytest
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
@@ -28,6 +27,7 @@ from interact_support import (
     page_packages,
     read_record,
     serve_page,
+    server_processes,
     stamp_version,
     start_server_command,
     wait_for,
@@ -652,11 +652,7 @@ def test_a_restarted_server_keeps_its_lifetime_as_the_harness_ends_its_watch(
     )
     first = server_model.running_server(page_dir)
     assert first is not None
-    [server] = [
-        process
-        for process in psutil.process_iter(["cmdline"])
-        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
-    ]
+    [server] = server_processes(page_dir)
     server.send_signal(signal.SIGTERM)
     restarted = wait_for(
         lambda: server_model.running_server(page_dir),

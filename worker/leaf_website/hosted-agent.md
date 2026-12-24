@@ -94,9 +94,9 @@ answer again only if one is wrong.
 An event whose `answer.kind` is `status` is something they saved or picked with a control
 instead of writing. There is no project here to change, and a reply is refused, so show
 them on the page what would come of it, where they pressed. With `apply_patch`, put a
-paragraph like this in `index.html`, as the last thing inside the option they picked. Where
-they pressed something else, such as a playground's button, put it right after the element
-the event names:
+paragraph like this in `index.html`, as the last thing inside the `lf-option` they picked.
+For anything else, such as a playground with its presets, put it right after the closing tag
+of the element the event names:
 
 ```html
 <p id="demo-choice">

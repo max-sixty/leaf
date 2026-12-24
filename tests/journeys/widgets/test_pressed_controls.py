@@ -112,7 +112,7 @@ STATES = {
 
 # The packages with widgets whose worked examples show no control to press, by
 # directory, so a sweep that finds none anywhere else has lost its controls.
-UNPRESSABLE = {"diagram", "file-tree", "monitoring", "motion", "work"}
+UNPRESSABLE = {"diagram", "file-tree", "inbox", "monitoring", "motion", "work"}
 
 # The widgets whose presses could flicker, which the sweep must reach sending.
 REACHED = {"lf-playground", "lf-options", "lf-suggestion"}

@@ -12,9 +12,10 @@ Each harness's end keeps the conversation. Leaf must also read it as the session
 (`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
 live:
 
-- **Claude Code**: `claude rm` for a background job. `claude stop` would leave the job's
-  record, which Leaf reads as a live session. `claude rm` also deletes a worktree Claude
-  Code made for the job, and refuses where that holds unpushed work. `claude stop`
+- **Claude Code**: `claude rm` for a background job, which also deletes a worktree Claude
+  Code made for the job. Where it refuses, as it does while that worktree holds unpushed
+  work, `claude stop`, which keeps the worktree and the job's record. Leaf reads that
+  record as a live session, so `leaf session end` then says it ended. `claude stop`
   doesn't reach a session in a terminal, so that one gets SIGTERM, on which it runs its
   SessionEnd hooks and exits.
 - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
@@ -42,6 +43,7 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
+    leaf,
     leaf_pages,
     own_sessions,
     run,
@@ -81,10 +83,19 @@ def end_claude_code(session: str, env: dict[str, str]) -> str:
         raise HarnessError(f"`claude agents` lists no session {session}")
     resume = f"`claude --resume {session}` reopens its conversation"
     if entry.get("kind") == "background":
-        removed = run(["claude", "rm", entry["id"]], env)
-        if removed.returncode:
-            raise failure("claude rm", removed)
-        return f"Removed the background job {entry['id']}; {resume}."
+        job = entry["id"]
+        if not run(["claude", "rm", job], env).returncode:
+            return f"Removed the background job {job}; {resume}."
+        stopped = run(["claude", "stop", job], env)
+        if stopped.returncode:
+            raise failure("claude stop", stopped)
+        leaf("session", "end", session)
+        return (
+            f"Stopped the background job {job}. Its worktree stays, with its commits and"
+            f" any uncommitted changes, since `claude rm {job}` refused to remove it;"
+            f" running that says why and how to remove it. `claude attach {job}` reopens"
+            " its conversation."
+        )
     pid = entry.get("pid")
     if not isinstance(pid, int):
         raise HarnessError(f"`claude agents` names no process for session {session}")

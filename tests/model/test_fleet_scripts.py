@@ -490,6 +490,40 @@ def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
     assert len(runs(bin_dir, "claude")) == 3
 
 
+def test_a_background_job_claude_rm_refuses_is_stopped_and_ended_in_leaf(
+    tmp_path: Path,
+) -> None:
+    """`claude rm` refuses a job whose worktree holds unpushed work, and `claude stop`
+    keeps the record Leaf reads as a live session."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    agents = [{"kind": "background", "id": "1a2b3c4d", "sessionId": "job"}]
+    fake(
+        bin_dir,
+        "claude",
+        f"if sys.argv[1] == 'agents':\n    print(json.dumps({agents!r}))\n"
+        "if sys.argv[1] == 'rm':\n    sys.exit('kept: --discard-unpushed')\n",
+    )
+    holder = {
+        "harness": "claude-code",
+        "session_alive": True,
+        "claim_session": "job",
+    }
+
+    code, result = end_held(bin_dir, holder)
+
+    assert code == 0 and "Its worktree stays" in result["ended"]
+    assert "--discard-unpushed" not in result["ended"]
+    assert [run["argv"] for run in runs(bin_dir, "claude")][1:] == [
+        ["rm", "1a2b3c4d"],
+        ["stop", "1a2b3c4d"],
+    ]
+    assert [run["argv"] for run in runs(bin_dir, "leaf")] == [
+        ["page", "list"],
+        ["session", "end", "job"],
+    ]
+
+
 def test_codex_archives_a_chat_unless_another_process_writes_it(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -791,7 +825,7 @@ def antigravity_app(home: Path, port: int) -> None:
 
 
 def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
-    tmp_path: Path, monkeypatch, sessions
+    tmp_path: Path, monkeypatch, capsys, sessions
 ) -> None:
     bin_dir = tmp_path / "bin"
     agents = [
@@ -887,7 +921,8 @@ for line in sys.stdin:
         antigravity_app(home, server.server_address[1])
         # Run by Fleet's agent, whose page is Fleet's own.
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "fleet-agent")
-        listed = sessions.running_sessions()
+        assert sessions.main(["list"]) == 0
+    listed = json.loads(capsys.readouterr().out)["sessions"]
 
     def session(harness, session, name, cwd, acted):
         return {
@@ -940,6 +975,7 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     monkeypatch.setenv("LEAF_BIN", str(leaf))
     page = tmp_path / "fleet"
     chat = {"harness": "codex", "session": "chat-1", "name": "", "cwd": None}
+    monkeypatch.setenv("CODEX_THREAD_ID", "chat-1")
     readings = iter([[{**chat, "acted": 1}], [{**chat, "acted": 2}], []])
     monkeypatch.setattr(sessions, "running_sessions", lambda: next(readings))
     pauses = []
@@ -958,7 +994,10 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     # page without it refuses the write and the watcher says so.
     data_set = ["data", "set", str(page), "fleet-sessions"]
     one = [{**chat, "changes": []}]
-    assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
+    assert written == [
+        (data_set, {"agent": "chat-1", "sessions": one}),
+        (data_set, {"agent": None, "sessions": []}),
+    ]
 
 
 class Work:

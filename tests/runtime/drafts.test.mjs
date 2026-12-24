@@ -410,11 +410,11 @@ test("words given back with none of their own bring only the reply under them", 
   saveDraft("reply:reacted", "Also check the cap.", {});
   await writesSettled();
   const passage = { anchor: { says: "the cap" } };
-  giveBackWords("comment:reacted", "", passage, "reply:reacted");
+  giveBackWords("comment:reacted", "", passage, { under: "reply:reacted" });
   assert.equal(loadDraft("comment:reacted")?.text, "Also check the cap.");
   assert.deepEqual(loadDraft("comment:reacted")?.payload, passage);
   assert.equal(loadDraft("reply:reacted"), null);
-  giveBackWords("comment:untouched", "", passage, "reply:none");
+  giveBackWords("comment:untouched", "", passage, { under: "reply:none" });
   assert.equal(loadDraft("comment:untouched"), null);
 });
 

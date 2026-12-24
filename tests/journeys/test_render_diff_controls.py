@@ -114,7 +114,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
 
     def conversation_fits():
         viewport = reader.bounding_box()
-        box = diff.locator(".lf-diff-thread-outlet").bounding_box()
+        box = diff.locator("[data-lf-thread-surface]").bounding_box()
         assert viewport["x"] <= box["x"], (viewport, box)
         assert box["x"] + box["width"] <= viewport["x"] + viewport["width"] + 1, (
             viewport,

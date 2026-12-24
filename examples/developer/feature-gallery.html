@@ -3944,6 +3944,31 @@ flag or command it touches, such as `--config`.
           });
         </script>
       </section>
+
+      <section id="focus-slice">
+        <h2>Focused slice (<code>?focus=</code>)</h2>
+        <p>
+          Append <code>?focus=focus-slice-ask</code> to this page’s URL to isolate the
+          single decision below without reloading or detaching page scripts, keeping the
+          enclosing <code>&lt;section&gt;</code> because it holds one asking group. An
+          embedding host (such as <code>&lt;lf-inbox&gt;</code>) can also toggle
+          <code>expanded</code> or switch targets over <code>leaf-embed</code>’s
+          <code>focus</code> message.
+        </p>
+        <p>
+          <a href="?focus=focus-slice-ask">Open this decision in focus mode</a>
+        </p>
+        <lf-group id="focus-slice-ask" label="Focus slice sample">
+          <lf-options id="focus-slice-choice">
+            <lf-option id="focus-slice-keep" label="Keep focus slice"
+              >Keep focus slice</lf-option
+            >
+            <lf-option id="focus-slice-full" label="Show full page"
+              >Show full page</lf-option
+            >
+          </lf-options>
+        </lf-group>
+      </section>
     </main>
   </body>
 </html>

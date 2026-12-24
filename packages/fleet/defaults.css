@@ -402,7 +402,7 @@ lf-fleet {
     gap: var(--lf-sp-1);
     padding-inline-start: 11px;
     min-inline-size: 0;
-    mask-image: var(--lf-fleet-sub-mask, none);
+    mask-image: var(--lf-fleet-end-mask, none);
   }
 
   /* Under a title with no mark before it, the second line starts where the title does. */
@@ -487,6 +487,17 @@ lf-fleet {
     inset-block: 0;
   }
 
+  /* There it takes the place of the last count, or of a title's end that nothing
+   * follows. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-count:last-child {
+    opacity: var(--lf-fleet-end-opacity, 1);
+    transition: opacity var(--lf-motion-disclosure);
+  }
+
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row-title:last-child {
+    mask-image: var(--lf-fleet-end-mask, none);
+  }
+
   .lf-fleet-more-btn {
     inline-size: var(--lf-aim-floor);
     block-size: var(--lf-aim-floor);
@@ -504,29 +515,22 @@ lf-fleet {
   @media not (pointer: coarse) {
     .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
     .lf-fleet-row-shell[data-lf-popover-open="1"] {
-      --lf-fleet-age-opacity: 0;
-      --lf-fleet-sub-mask: linear-gradient(
+      --lf-fleet-end-opacity: 0;
+      --lf-fleet-end-mask: linear-gradient(
         to right,
         var(--lf-ink) calc(100% - 2rem),
         transparent calc(100% - 1.25rem)
       );
-      --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
-    }
-
-    /* A page's one line keeps its counts clear of the ··· that stands at its end. */
-    .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
-      padding-inline-end: var(--lf-fleet-line-clear, var(--lf-sp-2));
     }
 
     @media (hover: hover) {
       .lf-fleet-row-shell:hover {
-        --lf-fleet-age-opacity: 0;
-        --lf-fleet-sub-mask: linear-gradient(
+        --lf-fleet-end-opacity: 0;
+        --lf-fleet-end-mask: linear-gradient(
           to right,
           var(--lf-ink) calc(100% - 2rem),
           transparent calc(100% - 1.25rem)
         );
-        --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
       }
 
       .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -964,7 +968,7 @@ lf-fleet .lf-fleet-sub-end {
   font: var(--lf-font-fine);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
-  opacity: var(--lf-fleet-age-opacity, 1);
+  opacity: var(--lf-fleet-end-opacity, 1);
   transition: opacity var(--lf-motion-disclosure);
 }
 
@@ -1061,14 +1065,14 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 }
 
 /* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
-   and the row keeps its age and subtitle rather than clearing room for the hidden slot. */
+   and the row keeps what stands where the ··· would show. */
 [data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
   display: none;
 }
 
 [data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
-  --lf-fleet-age-opacity: 1;
-  --lf-fleet-sub-mask: none;
+  --lf-fleet-end-opacity: 1;
+  --lf-fleet-end-mask: none;
 }
 
 @position-try --lf-fleet-popover-under {

@@ -560,7 +560,7 @@ def test_a_refused_thread_choice_replays_recorded_and_recordless_history(
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     assert [(event["verb"], event["detail"]) for event in actions(serve.page_dir)] == [
         ("choose", {"value": ["tq-logs"]}),
-        ("answer", {}),
+        ("answer", {"value": ["tq-logs"], "words": []}),
     ]
     consume_browser_errors(page, http_error_console(400))
 
@@ -601,6 +601,7 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
 
     expect(page.locator("#tq-logs")).not_to_have_attribute("selected", "")
     expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/1")
     second_attempt = held[1].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[1].fulfill(
@@ -615,6 +616,7 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
 
     expect(done).not_to_have_attribute("aria-busy", "true")
     expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/1")
     assert actions(serve.page_dir) == []
     consume_browser_errors(page, http_error_console(400))
 

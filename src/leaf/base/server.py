@@ -289,10 +289,10 @@ def page_root(page_dir: Path, token: str) -> str:
     as long as the page's directory and the key do, and which only the key's holder can
     work out. A tab whose link carries the key takes this address (`bootstrap.js`).
 
-    A browser sends the key's cookie with a tab another site sends here, so the cookie
-    can't tell the user opening the page from another site opening it under their
-    hands. The address can (`http_security.check_key_authorization`), since no other
-    site knows it. It is no key: it opens one page, in a browser that holds the
+    A browser sends the key's Lax cookie with a tab another site sends here, so that
+    cookie can't tell the user opening the page from another site opening it under
+    their hands. The address can (`http_security.check_key_authorization`), since no
+    other site knows it. It is no key: it opens one page, in a browser that holds the
     cookie."""
     tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
     return f"/{tag[:16]}"

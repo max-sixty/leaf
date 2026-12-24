@@ -13,7 +13,8 @@ import {
   createGoToSequence,
   goToLayer,
 } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Margin } from "/runtime/annotations/overlay.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
@@ -44,7 +45,7 @@ after(
 const goTo = createGoToSequence({
   heldByMode: () => false,
   openPageMap: () => {},
-  marginEntries: null,
+  margin: Effect.runSync(Margin),
   commentBox: () => null,
 });
 // The keyboard, with Go-to's keys as the chrome draws them, which press the sequence.

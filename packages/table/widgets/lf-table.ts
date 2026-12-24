@@ -3,12 +3,15 @@
  * The user agrees with most of what the agent proposes, changes the few rows that are
  * wrong, says why on some, and sends what they have. So agreeing is a press of its own, and
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
- * leave a user partway down the list with nothing true to press. The rows they leave wait,
- * and Done sends again once they answer more. No control answers several rows at once.
+ * leave a user partway down the list with nothing true to press. Done closes the question
+ * whatever rows they leave, since a page may ask only about the rows they care about, and
+ * the line under the table still counts those. Answering another opens it until the next
+ * Done. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
- * row is still the user's, so Done sends it, and a hidden row nobody answered is one the
- * line under the table counts as left. The arrows and Enter pass the hidden rows by.
+ * row is still the user's, so Done sends it. The line under the table counts the hidden
+ * rows nobody answered apart from those left to answer where the user is. The arrows,
+ * Enter and that line's links pass the hidden rows by.
  *
  * Each answer is a column after the author's own, so a row's evidence is read before its
  * proposal and the page's `td:nth-child()` rules keep their cells. Where the columns don't
@@ -19,13 +22,12 @@
  * Enter does in a spreadsheet, and after the last it lands on Done. It stays on a row the
  * agent proposes nothing for until the user answers it, so nobody holding to Enter passes
  * the rows that need them most. A mark takes no focus, so a press on one leaves the user
- * on its row, for the same keys.
+ * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
+ * its number, as it does an option.
  *
  * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a proposal, leaves the user's rulings alone. `done` carries
- * the answers as the user sent them, and holds until one differs from what it says. It
- * asks for the agent's attention itself (`attention`), since a Done with rows left changes
- * no question, and such an action reaches no agent otherwise. */
+ * the answers as the user sent them, and holds until one differs from what it says. */
 import {
   Command,
   Effect,
@@ -56,6 +58,7 @@ import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.j
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -75,7 +78,16 @@ const elements = (
       typeof child !== "string" && tags.includes(child.tag),
   );
 const cellsOf = (row: SourceElement) => elements(row, "td", "th");
-const words = (node: SourceNode) => labelWords(sourceText(node));
+/** What `node` says, short of what a disclosure in it holds. */
+const words = (node: SourceElement) =>
+  labelWords(
+    sourceText({
+      ...node,
+      children: node.children.filter(
+        (child) => typeof child === "string" || child.tag !== "details",
+      ),
+    }),
+  );
 
 function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const problems: string[] = [];
@@ -168,6 +180,8 @@ const Walk = Command.make(
 
 const TableMessage = UiSchema.TaggedEnum({
   Reached: { row: Schema.String },
+  /** The rows that a filter or a fold of the page's keeps from showing. */
+  Hid: { rows: Schema.Array(Schema.String) },
   /** `row` is null for a key, which answers the row the user is on. */
   Answered: { row: Schema.NullOr(Schema.String), answer: Schema.String },
   Agreed: {},
@@ -176,8 +190,11 @@ const TableMessage = UiSchema.TaggedEnum({
 });
 type TableMessage = typeof TableMessage.Type;
 
-/** Hears which row the user is on, which the view can't, since Leaf draws the author's
- *  rows, and tells the author what in the markup takes no answer. */
+/** Hears which row the user is on and which rows show, which the view can't, since Leaf
+ *  draws the author's rows, and tells the author what in the markup takes no answer. A
+ *  filter can swap one row for another and leave the table its size, so each row's own
+ *  size is watched too. The count under the table can resize it, so it's sent in the next
+ *  frame, once the sizes that changed it are delivered. */
 const Attend = Mount.makeStream(
   "AttendTable",
   { args: { problems: Schema.Array(Schema.String) } },
@@ -192,6 +209,22 @@ const Attend = Mount.makeStream(
           },
           { signal },
         );
+        let hid = "";
+        const watched = new WeakSet<Element>();
+        const look = () => {
+          const rows = [...root.querySelectorAll<HTMLElement>(ROW)];
+          for (const row of rows)
+            if (!watched.has(row)) {
+              watched.add(row);
+              sizes.observe(row);
+            }
+          const gone = rows.filter((row) => !row.checkVisibility()).map(({ id }) => id);
+          if (hid === (hid = gone.join(" "))) return;
+          say(TableMessage.Hid({ rows: gone }));
+        };
+        const sizes = sizeObserver(() => nextRender(look));
+        sizes.observe(root);
+        return () => sizes.disconnect();
       }),
       changes.pipe(
         Stream.tap(({ problems }) =>
@@ -209,19 +242,17 @@ const Attend = Mount.makeStream(
 const live = ({ exhibit, state }: TableProps) =>
   !exhibit && Boolean(state?.answer?.available);
 
-// Gives the row `answer`. The answer it already has stands, so a second press or key never
-// undoes the first; Undo does.
-const rule = (props: TableProps, id: string | null, answer?: string) => {
-  const row = read(props).list.find((each) => each.id === id);
-  if (!row || !answer || answer === row.ruling || !live(props)) return [];
-  return [
-    RecordAction.make({
-      verb: "answer",
-      detail: { row: row.id, answer },
-      says: `${answer}: ${row.name}`,
-    }).pipe(Command.asNoop),
-  ];
-};
+// Gives the row `answer`, or clears the one it has.
+const rule = (props: TableProps, row: Row, answer: string | null) =>
+  live(props)
+    ? [
+        RecordAction.make({
+          verb: "answer",
+          detail: { row: row.id, answer },
+          says: `${answer ?? "Cleared"}: ${row.name}`,
+        }).pipe(Command.asNoop),
+      ]
+    : [];
 
 const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
   title: "In the table",
@@ -261,20 +292,27 @@ const Table = Html.component({
   name: "Table",
   props: TableProps,
   // The row the user last stood on, the rows' one Tab stop.
-  model: Schema.Struct({ at: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    at: Schema.NullOr(Schema.String),
+    hidden: Schema.Array(Schema.String),
+  }),
   message: TableMessage,
 }).make({
-  init: () => ({ at: null }),
+  init: () => ({ at: null, hidden: [] }),
   update: {
     Reached: ($, { row }) => $.evolve({ at: row }),
-    Answered: ($, { row, answer }) =>
-      $.run(...rule($.props, row ?? $.model.at, answer)),
+    Hid: ($, { rows }) => $.evolve({ hidden: rows }),
+    Answered: ($, { row: id, answer }) => {
+      const row = read($.props).list.find((each) => each.id === (id ?? $.model.at));
+      if (!row) return $.model;
+      return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
+    },
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
       if (!row?.ruling && !row?.proposal) return $.model;
       return $.run(
-        ...rule($.props, at, row.ruling || row.proposal),
+        ...(row.ruling ? [] : rule($.props, row, row.proposal)),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },
@@ -301,7 +339,7 @@ const Table = Html.component({
       );
     },
   },
-  view: (h, { at }) => {
+  view: (h, { at, hidden }) => {
     const { exhibit, children } = h.props;
     const {
       answers,
@@ -322,7 +360,9 @@ const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
-    const stop = list.find(({ id }) => id === at) ?? left[0] ?? list[0];
+    const shows = ({ id }: Row) => !hidden.includes(id);
+    const stop =
+      [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
 
     // One answer's cell on one row, the whole of which takes the press.
     const mark = (row: Row, answer: string) => {
@@ -372,6 +412,11 @@ const Table = Html.component({
     const drawRow = (keys: WidgetKeys, node: SourceElement) => {
       const row = rows.get(node);
       const cells = cellsOf(node);
+      // The keys go from row to row, so each says its facts and where its answer stands.
+      const says = cells.map((cell, index) => {
+        const fact = words(cell);
+        return fact && fact !== row?.name ? [columns[index], fact].join(": ") : "";
+      });
       return drawSource(h, node, {
         attrs: row
           ? {
@@ -380,7 +425,14 @@ const Table = Html.component({
                 : changed.includes(row)
                   ? "changed"
                   : "answered",
-              ...(!exhibit && { ...keys.field, tabindex: row === stop ? "0" : "-1" }),
+              ...(!exhibit && {
+                ...keys.field,
+                tabindex: row === stop ? "0" : "-1",
+                "aria-label": [row.name, ...says].filter(Boolean).join(", "),
+                "aria-description": row.ruling
+                  ? `answered ${row.ruling}`
+                  : row.proposal && `proposed ${row.proposal}`,
+              }),
             }
           : {},
         children: [
@@ -409,14 +461,15 @@ const Table = Html.component({
       });
     };
 
-    // How many rows stand one way, with a way to the first of them.
-    const counted = (rows: readonly Row[], says: string) =>
-      rows[0] &&
-      h.span
+    // How many rows stand one way, with a way to the first of them that shows.
+    const counted = (rows: readonly Row[], says: string) => {
+      if (!rows.length) return null;
+      const said = `${rows.length} ${says}`;
+      const first = rows.find(shows);
+      return h.span
         .key(says)
-        .children(
-          h.a.attr("href", `#${rows[0].id}`).children(`${rows.length} ${says}`),
-        );
+        .children(first ? h.a.attr("href", `#${first.id}`).children(said) : said);
+    };
     // Done opens it, clear of Leaf's own button at the window's bottom right.
     const foot = h.tfoot
       .key("lf-table-foot")
@@ -454,7 +507,11 @@ const Table = Html.component({
                         `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
                       ),
                   counted(changed, "changed"),
-                  counted(left, "left"),
+                  counted(left.filter(shows), "left"),
+                  counted(
+                    left.filter((row) => !shows(row)),
+                    "hidden",
+                  ),
                 ),
             ),
           ),
@@ -500,9 +557,5 @@ const readSource = (source: unknown, state: WidgetState) =>
 export default defineWidget("lf-table", Table, {
   answerWords: (_value: unknown, source: unknown, state: WidgetState) =>
     readSource(source, state).tally,
-  // Rows left keep the question open, however often the user has pressed Done.
-  answered: (state: WidgetState, source: unknown) => {
-    const { done, left } = readSource(source, state);
-    return done && !left.length;
-  },
+  answered: (state: WidgetState, source: unknown) => readSource(source, state).done,
 });

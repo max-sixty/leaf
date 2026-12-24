@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from browser.controls.test_press_away import swipe
+from browser.controls import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
 from in_page import diff_holds, page_holds_still

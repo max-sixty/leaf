@@ -9,6 +9,9 @@ their hosts.
 pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
 each of the other things two setups can both write:
 
+- **The machine's Bun runtime.** Two setups installing Bun at once would race on the
+  same binary, so `ensure_bun` serializes updates behind `bun.lock` and returns at once
+  without locking when `bin/leaf` accepts the host's Bun.
 - **The machine's browsers and system packages.** Playwright and apt each keep a second
   run out, but Playwright's fails after waiting several minutes, which a download can
   outlast, and apt's fails at once. Behind this lock a setup waits until the one before
@@ -37,17 +40,49 @@ from urllib.request import Request, urlopen
 
 import click
 
-from leaf.base.state import flocked, state_home
+from leaf.base.state import flocked, launcher, state_home
 from leaf_dev import ROOT
 from leaf_dev.leaf_assets import pinned_assets
 
 BROWSERS = ("chromium", "webkit", "firefox")
 PLAYWRIGHT = ("uv", "run", "--frozen", "playwright")
+BUN_INSTALL_COMMAND = ("sh", "-c", "curl -fsSL https://bun.sh/install | bash")
 
 
 def run(*command: str, check: bool = True) -> int:
     click.echo(f"$ {shlex.join(command)}")
     return subprocess.run(command, cwd=ROOT, check=check).returncode
+
+
+def _check_bun() -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        (str(launcher()), "--root"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def ensure_bun() -> None:
+    """Install or update Bun when `bin/leaf` refuses the host's Bun."""
+    check = _check_bun()
+    if check.returncode == 0:
+        return
+    if check.returncode != 127:
+        raise click.ClickException(
+            check.stderr.strip()
+            or f"bin/leaf --root exited with status {check.returncode}"
+        )
+    with flocked(state_home() / "bun.lock"):
+        if _check_bun().returncode == 0:
+            return
+        run(*BUN_INSTALL_COMMAND)
+        check = _check_bun()
+        if check.returncode != 0:
+            raise click.ClickException(
+                check.stderr.strip()
+                or f"bin/leaf --root exited with status {check.returncode}"
+            )
 
 
 def install_system_packages() -> None:
@@ -110,6 +145,7 @@ def setup() -> None:
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with flocked(ROOT / ".tmp" / "node_modules.lock"):
             run("pnpm", "install", "--frozen-lockfile")
+        ensure_bun()
         click.echo(f"✓ {pinned_assets()}")
         with flocked(state_home() / "browsers.lock"):
             if sys.platform == "linux":

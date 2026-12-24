@@ -230,9 +230,10 @@ export const putAwayDraftsAtom = Atom.make((get) => {
 // watching the draft is where it resumes, so a widget's own field needs no `resume`.
 // No editor node is stored as identity.
 const prefixHosts = new Map<string, DraftHost>();
+const LISTED_HOST = "";
 export function findDraftHost(ctx: string): DraftHost | null {
   for (const [prefix, host] of prefixHosts) {
-    if (ctx.startsWith(prefix)) return host;
+    if (prefix && ctx.startsWith(prefix)) return host;
   }
   const views = editorsByContext.get(ctx) ?? [];
   for (const view of views) {
@@ -293,16 +294,26 @@ export function registerDraftHost(prefix: string, host: DraftHost) {
   };
 }
 
-// Whether the user stands on the box `ctx` is written in, as the thread walk leaves them
-// (`showDraft`), rather than in its editor: only a draft whose host declares a destination
-// with a `frame` has such a box. The walk puts the box away once it has taken the
-// user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
+// Fallback destination for a listed draft whose owner holds no box on the page
+// (panel/threads.ts, `listedDestination`), stored under `LISTED_HOST` so `findDraftHost`
+// skips it and Resume writing still relocates boxless drafts into the page comment box.
+export const registerListedDraftDestination = (
+  destination: (ctx: string) => EditorDestination | null,
+) => registerDraftHost(LISTED_HOST, { destination });
+export function draftDestination(ctx: string): EditorDestination | null {
+  const own = findDraftHost(ctx)?.destination?.(ctx) ?? null;
+  return own?.frame ? own : (prefixHosts.get(LISTED_HOST)?.destination?.(ctx) ?? own);
+}
+
+// Whether the user stands on the frame `ctx` opens on, as the thread walk leaves them
+// (`showDraft`), rather than in its editor: a draft box's frame, or its row in Threads
+// where no box stands on the page. The walk puts it away once it has taken the user on
+// to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsOnDraft(ctx: string, get: AtomRead = readAtom) {
-  const frame = findDraftHost(ctx)?.destination?.(ctx)?.frame?.();
+  const frame = draftDestination(ctx)?.frame?.();
   return Boolean(frame) && focused(get) === frame;
 }
-export const closeDraft = (ctx: string) =>
-  findDraftHost(ctx)?.destination?.(ctx)?.close?.();
+export const closeDraft = (ctx: string) => draftDestination(ctx)?.close?.();
 
 // A subscription owns its editor's context and lifetime. A context's root editor is
 // the box it is written in directly, which takes the caret back after a revision.
@@ -344,7 +355,7 @@ export function draftFocus(
     if (view.mirrored) continue;
     const box = view.box();
     if (!box || !renderedUnder(at, box)) continue;
-    const frame = findDraftHost(view.ctx)?.destination?.(view.ctx)?.frame?.();
+    const frame = draftDestination(view.ctx)?.frame?.();
     return {
       draft: view.ctx,
       box: true,

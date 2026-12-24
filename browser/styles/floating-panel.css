@@ -304,8 +304,8 @@
     scale: 0.92;
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
-     one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
-     the dotted Leaf icon opens to is the one it marks. */
+     one dot, on the Leaf icon's corner, the Menu tab's and the menu's Errors, so it leads
+     the user from the icon to the tab to the row. */
   .lf-fp-error-dot {
     display: none;
     width: 7px;
@@ -349,6 +349,12 @@
   .lf-fp-label > .lf-fp-error-dot {
     vertical-align: text-top;
     margin-inline-start: 2px;
+  }
+  /* Over the Menu tab's end padding, so a dot that comes or goes moves no tab. */
+  .lf-fp-tab > .lf-fp-error-dot {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 2px;
   }
   .lf-fp-field {
     position: relative;
@@ -1435,6 +1441,7 @@
     );
   }
   .lf-fp-filters > .lf-fp-tab {
+    position: relative;
     flex: none;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px);
     font: var(--lf-font-small);

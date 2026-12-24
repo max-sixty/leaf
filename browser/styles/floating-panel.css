@@ -2110,6 +2110,8 @@
     align-items: baseline;
     padding: 3px 0;
     font: var(--lf-font-compact);
+    /* A list item takes its list's side, in Firefox and Safari whatever its words. */
+    text-align: start;
   }
   .lf-fp-plan-step > .lf-fp-running,
   .lf-fp-plan-step > .lf-fp-plan-detail,

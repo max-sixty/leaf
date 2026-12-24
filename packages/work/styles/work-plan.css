@@ -104,8 +104,11 @@ lf-work-plan button.lf-plan-line {
   column-gap: var(--lf-sp-1);
   font: var(--lf-font-small);
 }
+.lf-plan-title,
 .lf-plan-detail {
   display: block;
+}
+.lf-plan-detail {
   color: var(--lf-muted);
   font: var(--lf-font-small);
 }

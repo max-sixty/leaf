@@ -88,7 +88,7 @@ from leaf.agents.inference.base import RateLimited
 from leaf.agents.inference.dispatch import harness_generator
 from leaf.base.event_reader import read_events
 from leaf.base.harness import claim_harness
-from leaf.base.leases import follower_up
+from leaf.base.leases import lane_up
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused
 from leaf.log.events import spoken_messages
@@ -343,7 +343,7 @@ def _name_thread(
 def _can_infer(harness) -> bool:
     """Whether `harness` can answer a lazy background title request now."""
     if harness.inference in ("claude-completion", "pi-completion"):
-        return follower_up(harness.session)
+        return lane_up(harness.session)
     return harness.inference is not None
 
 

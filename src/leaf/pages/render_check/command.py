@@ -292,7 +292,6 @@ def browser_check(
     window, when opened for a screen, as one with a widget whose module fails only on a
     phone, fails the check: the reading gains findings that say which screens, and no
     screens are saved."""
-    artifact = snapshot.artifact(snapshot.active_revision())
     gates = ["page code", "render check"] if render else ["page code"]
     desktop = desktop_viewport(page_dir)
     scheme = user_scheme(page_dir)
@@ -318,7 +317,6 @@ def browser_check(
             url,
             desktop=desktop.viewport,
             scheme=scheme,
-            page_declarations=artifact.page_declarations,
             page_code=errors,
         )
         if errors and not reading.complete:

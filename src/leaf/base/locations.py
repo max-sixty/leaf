@@ -1,4 +1,4 @@
-"""Filesystem path identity, containment, overlap, and the locks named by a path."""
+"""Filesystem path identity, containment, and the locks named by a path."""
 
 import contextlib
 import fcntl
@@ -16,16 +16,8 @@ class PathLocation(NamedTuple):
     `lineage` is the filesystem identity — `samefile`'s own pair — of the deepest
     existing ancestor and of every ancestor above it, deepest first; `tail` is
     the components below that ancestor which don't exist yet, as they were spelled.
-    Two of these answer every question below by comparison alone.
-
-    That is the whole point of the form. The callers are set intersections: every
-    package input against every other, every input against every page
-    destination — 786 containment tests over the shipped layer's thirty-six
-    distinct paths. Asked path-by-path, each test re-resolved both paths and
-    stat'd its way up both ancestor chains, so `page init` spent two thirds of
-    itself on some 37,000 `stat` calls. Canonicalising each path once leaves the
-    syscalls proportional to the paths rather than to the tests, which halves
-    `page init` and takes two thirds off its system time."""
+    Two of these answer every question below by comparison alone, so a caller
+    comparing many paths reads each from disk once."""
 
     lineage: tuple
     tail: tuple
@@ -64,43 +56,6 @@ def location_is_within(here: PathLocation, there: PathLocation) -> bool:
         here.lineage[0] == there.lineage[0]
         and here.tail[: len(there.tail)] == there.tail
     )
-
-
-def locations_overlap(left: PathLocation, right: PathLocation) -> bool:
-    return location_is_within(left, right) or location_is_within(right, left)
-
-
-def first_overlap(lefts: list, rights: list):
-    """The first `(left, right)` pair of two lists of paths, each path beside its
-    location, whose locations overlap, in the order a loop over `lefts` holding a loop
-    over `rights` meets them, or None.
-
-    Containment of an existing path is membership of its identity in the other's
-    lineage, so the rights are indexed by identity and by every identity above them,
-    and each left asks the index rather than every right. A right that doesn't exist
-    yet is compared with each left directly."""
-    first_at: dict[tuple, int] = {}
-    first_below: dict[tuple, int] = {}
-    pending = []
-    for index, (_right, at) in enumerate(rights):
-        if at.tail:
-            pending.append(index)
-            continue
-        first_at.setdefault(at.lineage[0], index)
-        for identity in at.lineage:
-            first_below.setdefault(identity, index)
-    for left, left_at in lefts:
-        candidates = [
-            first_at[identity] for identity in left_at.lineage if identity in first_at
-        ]
-        if not left_at.tail and left_at.lineage[0] in first_below:
-            candidates.append(first_below[left_at.lineage[0]])
-        candidates.extend(
-            index for index in pending if locations_overlap(left_at, rights[index][1])
-        )
-        if candidates:
-            return left, rights[min(candidates)][0]
-    return None
 
 
 def path_is_within(path: Path, root: Path) -> bool:

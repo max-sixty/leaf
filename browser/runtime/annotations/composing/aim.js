@@ -19,7 +19,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { coarsePointer, eventSource, pointerAt } from "../../base/pointer.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  eventInvalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
@@ -97,7 +102,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
       // page rather than the press, since the two can answer differently on an edge two
       // boxes share, and the user presses on what the box marks.
       const armedTarget = (get          ) => {
-        const { x, y } = pointerAt(get);
+        const { x, y } = pointerAt();
         const hit = elementFromPointAcross(x, y);
         const at = designStands(get) ? hit : onPage(hit);
         const target =
@@ -105,9 +110,14 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
         return target ? { target, at } : null;
       };
 
+      // Heard after the page's own listeners, since a chart says what stands under the
+      // pointer from its own.
+      const moves = ["pointermove", "pointerout"].map((type) =>
+        eventInvalidation(document, type),
+      );
       const pointed = Atom.make((get)          => {
-        get(pageMoved);
-        const { x, y } = pointerAt(get);
+        for (const move of [pageMoved, ...moves]) get         (move);
+        const { x, y } = pointerAt();
         const pointerMode = pointerModeStands(get);
         const design = designStands(get);
         const shows = armed(get);

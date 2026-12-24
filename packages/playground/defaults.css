@@ -401,9 +401,14 @@ lf-playground[controls="rail"] {
       align-items: stretch;
       gap: var(--lf-sp-3);
     }
-    :where(:scope > *, fieldset fieldset, fieldset > label) {
+    :where(
+      :scope > :not(footer),
+      fieldset fieldset,
+      fieldset > label:not(:has(> [type="radio"]))
+    ) {
       flex: none;
-      inline-size: auto;
+      box-sizing: border-box;
+      inline-size: 100%;
       max-inline-size: none;
     }
     :where(textarea) {

@@ -3,7 +3,7 @@
  *  that goes on a press elsewhere is held to that one press, so a drag between it and the
  *  page leaves it standing, a finger's tap away and a mouse's click away both put it away,
  *  a finger scrolling the page does not, and Escape, its keyboard route, puts it away too. */
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
@@ -11,6 +11,7 @@ import {
   dispatchTouch,
   openDevtools,
   postUserEvent,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -89,22 +90,6 @@ async function openQuestions(page: Page): Promise<void> {
     await tab.click();
   }
   await page.locator(panelView("work-list")).waitFor();
-}
-
-async function write(box: Locator, text: string): Promise<void> {
-  await expect(box).toBeVisible();
-  await box.focus();
-  await box.evaluate((el: HTMLElement & { select(): void }) => el.select());
-  const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";
-  if (
-    (!text || isFirefox) &&
-    (await box.evaluate((el: HTMLElement & { value?: string }) => Boolean(el.value)))
-  ) {
-    await box.page().keyboard.press("Delete");
-  }
-  if (text) {
-    await box.page().keyboard.insertText(text);
-  }
 }
 
 async function storedDraftText(page: Page, ctx: string): Promise<string | null> {
@@ -220,7 +205,7 @@ test("a press away ends a reply's composition", async ({
   await page.keyboard.press("c");
   const field = thread.locator("leaf-text");
   await expect(field).toBeFocused();
-  await write(field, "A reply still being written.");
+  await writeField(field, "A reply still being written.");
 
   // A resolved thread draws its reply box only while the reply's composition lasts.
   await runLeaf(["thread", "resolve", served.pageDir, root.id], isolatedSession.env);

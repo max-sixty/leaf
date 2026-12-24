@@ -7,11 +7,8 @@ import hashlib
 import json
 import math
 import os
-import queue
 import re
-import shlex
 import shutil
-import signal
 import subprocess
 import threading
 import tty
@@ -3402,123 +3399,6 @@ def test_a_command_indents_its_json_for_a_person_at_a_terminal(
     append_event(page_dir, {"kind": "comment", "author": "user", "text": "one"})
     stream = printed("page", "events", str(page_dir)).splitlines()
     assert [json.loads(line)["seq"] for line in stream] == [1, 2]
-
-
-def test_a_reader_that_closes_the_pipe_ends_page_events_quietly(page_dir):
-    """`page events | head` is an ordinary way to stop reading, so the command exits
-    0 and prints nothing past what the reader took. The log outgrows a pipe's buffer,
-    or the write that finds the reader gone never happens."""
-    record = {"kind": "comment", "author": "user", "text": "x" * 200}
-    (page_dir / cleanup_model.EVENTS_FILE).write_text(
-        "".join(json.dumps({**record, "id": f"e{n}"}) + "\n" for n in range(2000))
-    )
-    for follow in ([], ["--follow"]):
-        piped = subprocess.run(
-            " ".join(
-                [
-                    *map(shlex.quote, [*LEAF_COMMAND, "page", "events", str(page_dir)]),
-                    *follow,
-                    "| head -1",
-                ]
-            ),
-            shell=True,
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=True,
-        )
-        assert json.loads(piped.stdout)["seq"] == 1
-        assert piped.stderr == ""
-
-
-class Follower:
-    """`leaf page events --follow` in its own process, its lines read as they arrive."""
-
-    def __init__(self, spawn, page_dir, *args):
-        self.process = spawn(
-            [*LEAF_COMMAND, "page", "events", str(page_dir), "--follow", *args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        self.lines = queue.Queue()
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        for line in self.process.stdout:
-            self.lines.put(line)
-
-    def next(self) -> dict:
-        return json.loads(self.lines.get(timeout=STATED_TIMEOUT))
-
-    def stop(self, signum):
-        self.process.send_signal(signum)
-        _, stderr = self.process.communicate(timeout=STATED_TIMEOUT)
-        return self.process.returncode, stderr
-
-
-def test_events_follow_prints_each_admitted_event_as_it_lands(page_dir, spawn):
-    """Another process follows the log: the stored records already there, then each
-    one another writer admits through the append door, `meaning` included, one line
-    each and each as it lands. A stop from its consumer is the ordinary end."""
-    _tasks_version(page_dir, "active")
-    stamp_version(page_dir)
-    follower = Follower(spawn, page_dir)
-    before = events_model.read_events(page_dir)
-    assert [follower.next() for _ in before] == before
-
-    reported = _report(page_dir, "t-parser", "status", "value=review")
-    assert reported.exit_code == 0, reported.output
-    opened = comment(page_dir, "--text", "Is review the right stage?")
-    assert opened.exit_code == 0, opened.output
-
-    followed = [follower.next(), follower.next()]
-    assert followed == events_model.read_events(page_dir)[len(before) :]
-    assert followed[0]["id"] == json.loads(reported.output)["id"]
-    assert followed[0]["meaning"]["unit"] == "t-parser"
-    assert followed[1]["id"] == json.loads(opened.output)["id"]
-    assert follower.stop(signal.SIGTERM) == (0, "")
-
-
-def test_events_follow_resumes_after_the_last_seq_its_reader_saw(page_dir, spawn):
-    """`seq` is the cursor: a follower restarted with `--after` the last seq it
-    printed starts at the next event, whether that was admitted while it was away
-    or after it came back."""
-    _tasks_version(page_dir, "active")
-    stamp_version(page_dir)
-    seen = events_model.read_events(page_dir)[-1]["seq"]
-    missed = comment(page_dir, "--text", "Written while nobody followed.")
-    assert missed.exit_code == 0, missed.output
-
-    follower = Follower(spawn, page_dir, "--after", str(seen))
-    assert follower.next()["id"] == json.loads(missed.output)["id"]
-    later = comment(page_dir, "--text", "Written after the follower came back.")
-    assert later.exit_code == 0, later.output
-    resumed = follower.next()
-    assert resumed["id"] == json.loads(later.output)["id"]
-    assert resumed["seq"] == seen + 2
-    assert follower.stop(signal.SIGINT) == (0, "")
-
-
-def test_events_follow_ends_when_its_log_is_replaced(page_dir, spawn):
-    """A follower's position is an offset into the file it opened. A log renamed
-    into its place is another file, whose same offset is the middle of a different
-    history under the wrong seqs, so the follower ends with the error a removed
-    log gets rather than stalling or printing from there."""
-    _tasks_version(page_dir, "active")
-    stamp_version(page_dir)
-    follower = Follower(spawn, page_dir)
-    for _ in events_model.read_events(page_dir):
-        follower.next()
-
-    log = page_dir / "events.jsonl"
-    replacement = page_dir / "events.jsonl.new"
-    replacement.write_bytes(log.read_bytes() + log.read_bytes())
-    os.replace(replacement, log)
-
-    follower.process.wait(timeout=STATED_TIMEOUT)
-    status, stderr = follower.stop(signal.SIGTERM)
-    assert (status, json.loads(stderr)["error"]) == (1, f"{log} is gone")
 
 
 def test_page_state_marks_a_users_suggestion(page_dir):

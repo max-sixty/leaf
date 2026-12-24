@@ -8,7 +8,7 @@ import { openPage } from "../harness/waits.ts";
 
 declare global {
   interface Window {
-    __held: (() => void)[];
+    __slices: (() => void)[];
     __release: () => void;
   }
 }
@@ -31,14 +31,14 @@ const holdSlices = (page: Page) =>
       scheduler: { postTask?: (task: () => void) => Promise<unknown> };
     };
     const post = scheduler.postTask!.bind(scheduler);
-    window.__held = [];
+    window.__slices = [];
     scheduler.postTask = (task) => {
-      window.__held.push(task);
+      window.__slices.push(task);
       return Promise.resolve();
     };
     window.__release = () => {
       delete scheduler.postTask;
-      for (const task of window.__held.splice(0)) void post(task);
+      for (const task of window.__slices.splice(0)) void post(task);
     };
   });
 const release = (page: Page) => page.evaluate(() => window.__release());
@@ -48,7 +48,7 @@ const runUntilLanded = (page: Page) =>
   page.waitForFunction(() => {
     if (/ of /.test(document.querySelector(".lf-page-search-status")!.textContent))
       return true;
-    window.__held.shift()?.();
+    window.__slices.shift()?.();
     return false;
   });
 
@@ -85,8 +85,8 @@ test("matches and their marks stay while a changed page is searched again", asyn
   await page.evaluate(() => {
     document.getElementById("opening")!.textContent = "An opening needle.";
   });
-  await page.waitForFunction(() => window.__held.length > 0);
-  await page.evaluate(() => window.__held.shift()!());
+  await page.waitForFunction(() => window.__slices.length > 0);
+  await page.evaluate(() => window.__slices.shift()!());
   await expect(status).toHaveAttribute("aria-busy", "true");
   await expect(status).toHaveText("3 of 5");
   expect(await marks(page)).toEqual({
@@ -113,8 +113,8 @@ test("Enter selects nothing where the page has lost the match stood on", async (
   await page.evaluate(() => {
     (document.getElementById("p2")!.firstChild as Text).data = "Note 2 on the noodle.";
   });
-  await page.waitForFunction(() => window.__held.length > 0);
-  await page.evaluate(() => window.__held.shift()!());
+  await page.waitForFunction(() => window.__slices.length > 0);
+  await page.evaluate(() => window.__slices.shift()!());
   await expect(status).toHaveAttribute("aria-busy", "true");
   await page.keyboard.press("Enter");
   await expect(status).toHaveText("…");
@@ -186,7 +186,7 @@ test("n goes on to the next match though the page changes while it waits", async
   await holdSlices(page);
   await change("Opening line two.");
   await page.keyboard.press("n");
-  await page.waitForFunction(() => window.__held.length > 0);
+  await page.waitForFunction(() => window.__slices.length > 0);
   await change("Opening line three.");
   await release(page);
   await expect

@@ -512,7 +512,13 @@ test("what waits is named by its first question, or else its first unread thread
         page_key: "b",
         on_user_items: [
           { id: "w:1", kind: "widget", title: "", target: "w1", thread: null },
-          { id: "w:2", kind: "widget", title: "Pick a port", target: "w2", thread: null },
+          {
+            id: "w:2",
+            kind: "widget",
+            title: "Pick a port",
+            target: "w2",
+            thread: null,
+          },
         ],
       }),
     ],

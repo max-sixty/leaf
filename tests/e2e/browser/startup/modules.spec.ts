@@ -449,11 +449,7 @@ test("a page with a diff loads the renderer when it draws lines", async ({
       input: MULTI_HUNK_PATCH,
     },
   );
-  await runLeaf(
-    ["data", "set", served.pageDir, "review-patch", "--file", "-"],
-    isolatedSession.env,
-    { input: manifest },
-  );
+  await served.setData("review-patch", JSON.parse(manifest));
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const asked = trackAsked(context);

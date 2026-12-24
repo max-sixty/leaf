@@ -309,6 +309,8 @@ interface ServedPage {
   appendEvent(event: SeedEvent): void;
   nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
+  /** Store a data source's value, raw where it is text, and return its revision. */
+  setData(source: string, value: unknown): Promise<string>;
   stop(): Promise<void>;
 }
 
@@ -536,6 +538,15 @@ export function createServeFixture(
       },
       readEvents() {
         return readEvents(pageDir, env);
+      },
+      async setData(source, value) {
+        const raw = typeof value === "string";
+        const stdout = await runLeaf(
+          ["data", "set", pageDir, source, "--file", "-", ...(raw ? ["--raw"] : [])],
+          env,
+          { input: raw ? value : JSON.stringify(value) },
+        );
+        return (JSON.parse(stdout) as { revision: string }).revision;
       },
       stop: running.stop,
     };

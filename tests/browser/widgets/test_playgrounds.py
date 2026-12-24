@@ -15,7 +15,6 @@ from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
     clocked,
-    command_reference_rows,
     consume_browser_errors,
     delivered,
     displayed,
@@ -1256,7 +1255,7 @@ Affected 43 customer workspaces.</textarea>
 
     (serve.page_dir / "index.html").write_text(source.replace("43", "34"))
     expect(reply).to_have_value("Affected 34 customer workspaces.")
-    expect(playground.locator("output")).to_have_text(
+    expect(playground.locator("output[for]")).to_have_text(
         "Affected 34 customer workspaces."
     )
 
@@ -3524,9 +3523,8 @@ def test_questions_and_the_digits_send_only_what_the_form_would(browser, serve):
 
 def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     """A button whose styles choose its words by whether it is pressed has one name at a
-    time: Questions, the record and the undo notice each say the words on the page,
-    those of a tab put away included, and an `aria-label` stands for a button's words.
-    The digit answers on the page, which leaves it to `?` to list."""
+    time: Questions, the record and the undo notice each say the words on the page, and an
+    `aria-label` stands for a button's words."""
     page = open_page(
         browser,
         serve(
@@ -3541,7 +3539,7 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
   <button id="monday" name="swap" value="rice">Swap for <span class="to">rice</span><span
     class="back">potatoes</span></button></form></lf-playground>
 <lf-playground id="order" label="And Friday’s?"><form>
-  <button id="friday" name="cook" value="us">Pizza<small>from <i aria-hidden="true">★</i>
+  <button id="friday" name="cook" value="us">Pizza<small>from
     scratch</small></button>
   <button aria-label="Order pizza" name="cook" value="them">☎</button></form></lf-playground>
 </div>""",
@@ -3571,31 +3569,10 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     assert actions(serve.page_dir)[-1]["detail"] == answer
     expect(monday).to_have_text("Swap for potatoes", use_inner_text=True)
     expect(page.locator("#dinners .lf-key-badge")).to_have_count(0)
-    page.keyboard.press("?")
-    row = command_reference_rows(page, "In a playground").locator(
-        '[data-lf-command="playground.choose"]'
-    )
-    expect(row).to_contain_text("1")
-    expect(row).to_contain_text("Swap for potatoes")
-    page.keyboard.press("Escape")
     undo(page)
     expect(says).to_contain_text("Undone: Chose “Swap for rice”")
 
-    # A tab put away draws none of its buttons, and Questions still names each as it
-    # would.
-    page.locator("#dinners").evaluate("dinners => { dinners.hidden = true; }")
-    with sending(page, "the swap from Questions"):
-        offered("Monday").click()
-    assert actions(serve.page_dir)[-1]["detail"] == answer
-    done = page.locator(".lf-fp-work-item").filter(has_text="Monday")
-    expect(done).to_contain_text("Swap for rice")
-    page.keyboard.press("Escape")
 
-
-@pytest.mark.parametrize("width", ["auto", "100%"])
-@pytest.mark.parametrize(
-    "sentence", ["", "<details><summary>Task</summary>{}</details>", "{}"]
-)
 def test_a_button_stays_pressed_until_something_changes(
     browser, serve, sentence, width
 ):

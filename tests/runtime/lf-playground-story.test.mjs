@@ -34,7 +34,7 @@ const verbs = ({ tune = null, choose = null, available = true } = {}) => ({
 
 const START = { title: "Field note", tone: "quiet", width: "wide" };
 // The form as it stands with `set` over what the page starts on.
-const read = (set = {}, { start = START, user = true, seen = 1 } = {}) =>
+const read = (set = {}, { start = START, by = "user", seen = 1 } = {}) =>
   Message.Read({
     fields: Object.entries(start).map(([name, value]) => ({
       name,
@@ -46,9 +46,10 @@ const read = (set = {}, { start = START, user = true, seen = 1 } = {}) =>
       disabled: false,
     })),
     seen,
-    user,
+    by,
+    only: null,
     needs: false,
-    shut: [],
+    buttons: [],
   });
 
 // What the tab keeps until the log has it is written at once.
@@ -89,7 +90,7 @@ const story = (state, body, kept) =>
         return made.pending;
       },
     };
-    s.send(read({ ...state.tune.detail.values, ...kept }, { user: false }));
+    s.send(read({ ...state.tune.detail.values, ...kept }, { by: "page" }));
     body(s);
     for (const { command } of [...s.pending])
       s.resolve(
@@ -163,7 +164,7 @@ test("another tab's settings and an undo replace what this one shows, but no uns
 
 test("a script's sums stand beside the user's settings, and what it clears comes back", () =>
   story(verbs({ tune: { title: "Ridge note", tone: "loud" } }), (s) => {
-    s.send(read({ title: "", tone: "louder" }, { user: false }));
+    s.send(read({ title: "", tone: "louder" }, { by: "script" }));
     assert.deepEqual(s.model.mine, { title: "Ridge note", tone: "louder" });
     assert.equal(s.model.unsent, false);
   }));

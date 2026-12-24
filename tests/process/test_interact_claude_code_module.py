@@ -256,8 +256,9 @@ def test_the_band_opens_a_page_from_the_keyboard(
 ):
     """In the terminal each line of the band ends with a button, the first focused
     as the band takes the keyboard. On the user's own machine it opens the page in
-    the browser, which in WSL is Windows's. Over SSH a browser started here would open on the wrong machine,
-    so it copies the link to the user's clipboard instead, and says so."""
+    the browser, which in WSL is Windows's. Over SSH a browser started here would
+    open on the wrong machine, so it copies the link to the user's clipboard instead,
+    and says so."""
     opened = tmp_path / "opened"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

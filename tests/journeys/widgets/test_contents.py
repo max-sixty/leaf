@@ -1,13 +1,13 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_contents import ROWS, contents, rows, sections
 from in_page import focus
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
     dwelt,
+    leaf_page,
     open_page,
     preview_parts,
     resized,
@@ -19,6 +19,47 @@ from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+ROWS = """toc => [...toc.querySelectorAll('li')].map(row => {
+  const link = row.querySelector('a'), marker = row.querySelector('.lf-toc-marker');
+  const words = getComputedStyle(link), dot = getComputedStyle(marker);
+  const [box, at] = [link, marker].map(node => node.getBoundingClientRect());
+  const stretch = getComputedStyle(row, '::after');
+  return {
+    label: link.textContent.trim(),
+    href: link.getAttribute('href'),
+    current: link.getAttribute('aria-current') === 'location',
+    on: link.checkVisibility({visibilityProperty: true}),
+    top: box.top, bottom: box.bottom, x: at.x + at.width / 2, y: at.y + at.height / 2,
+    words: box.top + parseFloat(words.paddingTop) + parseFloat(words.lineHeight) / 2,
+    size: at.width, fill: dot.backgroundColor, ring: dot.borderTopColor,
+    halo: dot.boxShadow !== 'none',
+    stretch: stretch.content === 'none' ? null : stretch.backgroundColor,
+  };
+})"""
+
+
+def contents(title, body, *, attrs="", layout="column", head=""):
+    return leaf_page(
+        title,
+        f'<lf-toc id="contents" {attrs}></lf-toc>{body}',
+        layout=layout,
+        head=head,
+    )
+
+
+def sections(*names, tall=700):
+    return "".join(
+        f'<section><h2 id="{name.lower()}">{name}</h2>'
+        f'<p id="{name.lower()}-words">Words.</p>'
+        f'<div style="height: {tall}px"></div></section>'
+        for name in names
+    )
+
+
+def rows(page):
+    rendered(page)
+    return [row for row in page.locator("#contents").evaluate(ROWS) if row["on"]]
 
 
 @pytest.mark.watch_shifts

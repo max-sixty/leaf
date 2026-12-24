@@ -1,10 +1,9 @@
 /** How a screenshot comparison fits a box that scrolls, where scrollbars take room,
  *  as they do on Windows and Linux. */
-import crypto from "node:crypto";
-import zlib from "node:zlib";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, resized } from "../../harness/waits.ts";
+import { mediaPath, solidPng } from "./helpers.ts";
 
 // Chromium without `--hide-scrollbars`, so classic scrollbar gutters take room.
 test.use({
@@ -16,42 +15,6 @@ test.use({
   ],
 });
 
-function pngChunk(tag: string, data: Uint8Array): Buffer {
-  const type = Buffer.from(tag, "ascii");
-  const body = Buffer.concat([type, data]);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(zlib.crc32(body), 0);
-  return Buffer.concat([length, body, crc]);
-}
-
-function solidPng(
-  width: number,
-  height: number,
-  rgb: readonly [number, number, number],
-): Buffer {
-  const row = Buffer.alloc(1 + width * 3);
-  row[0] = 0;
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 3] = rgb[0];
-    row[2 + x * 3] = rgb[1];
-    row[3 + x * 3] = rgb[2];
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlib.deflateSync(raw)),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 const SCROLLBAR = `(() => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(\`* { scrollbar-width: auto !important; scrollbar-color: auto !important; }
@@ -61,8 +24,8 @@ const SCROLLBAR = `(() => {
 
 const BEFORE_PNG = solidPng(1200, 700, [210, 220, 235]);
 const AFTER_PNG = solidPng(1200, 700, [235, 215, 205]);
-const BEFORE_PATH = `/media/${crypto.createHash("sha256").update(BEFORE_PNG).digest("hex").slice(0, 16)}.png`;
-const AFTER_PATH = `/media/${crypto.createHash("sha256").update(AFTER_PNG).digest("hex").slice(0, 16)}.png`;
+const BEFORE_PATH = mediaPath(BEFORE_PNG);
+const AFTER_PATH = mediaPath(AFTER_PNG);
 const CAPTURES: Readonly<Record<string, Uint8Array>> = {
   [BEFORE_PATH]: BEFORE_PNG,
   [AFTER_PATH]: AFTER_PNG,

@@ -2460,14 +2460,6 @@ def show_done(page):
     return items
 
 
-def band_over(row):
-    """The band naming the group `row` stands in, in a list of groups: the nearest band
-    before it among the list's rows (panel/panel-helpers.js, `BandedGroups`)."""
-    return row.locator(
-        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
-    )
-
-
 def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
     (`thread_reading.open_thread_count`).

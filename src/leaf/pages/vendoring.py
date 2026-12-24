@@ -192,9 +192,9 @@ def renew_layer(
     its threads and decisions, its source and its selection, so it asks nothing of
     the agent's judgment, and the first Leaf to act for the page's session makes it
     instead: a write command naming the page (`cli.resolve_dir`, `cli.claim`,
-    `renew_for_serve`), the prompt hook
-    serving the page again (`reconnect`), or a hook that reads the session's pages
-    (`renew_held`). A command that only reads the page leaves it as it is.
+    `cli.start`, `cli.run`), the prompt hook serving the page again (`reconnect`), or a
+    hook that reads the session's pages (`renew_held`). A command that only reads the
+    page leaves it as it is.
     Only the session holding the page renews it, or any caller while no live
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
@@ -231,21 +231,6 @@ def renew_layer(
             "renewal-refused", values={"page": str(page_dir), "error": str(error)}
         )
     return _unready(page_dir, errors)
-
-
-def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
-    """`renew_layer` before `server start` or `server run` serves the page, refusing
-    a page at an older page protocol that a session other than `harness`'s holds
-    (`service.refuse_held`). Only the holding session renews such a page, so
-    another takes it over first with `leaf page claim`, which renews it, and the
-    refusal names that claim: the serve's own refusal of the old layer would name
-    `leaf page init`, which refuses a held page in turn."""
-    from leaf.records.event_contracts import write_refusal
-
-    refusal = write_refusal(page_dir)
-    if refusal is not None and refusal.code == "foreign-layer":
-        refuse_held(page_dir, harness)
-    return renew_layer(page_dir, harness)
 
 
 def renew_held(

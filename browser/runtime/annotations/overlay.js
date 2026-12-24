@@ -4,8 +4,6 @@
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
 import { Context } from "/vendor/effect-ui.js";
-import { createStateAtom } from "../base/state-atom.js";
-
 
 
 /** What the page asks of its margin: the target a control in it stands for and whether a
@@ -31,8 +29,12 @@ import { createStateAtom } from "../base/state-atom.js";
 
 
 /** The floating box's placement as the box's view holds it (box-view.js,
- *  `FloatingPlace`): what the box's acts ask of it, and its view's own starting afresh,
- *  letting go of where the box stood, and letting go of the box. */
+ *  `FloatingPlace`): placing the box, starting afresh, letting go of where the box stood,
+ *  and letting go of the box. */
+
+
+
+
 
 
 
@@ -54,9 +56,6 @@ export const Margin = Context.Reference               ("leaf/Margin", {
     flushLayout: nothing,
     placeComment: () => ({
       place: nothing,
-      frame: () => null,
-      ready: () => false,
-      placed: createStateAtom               (null),
       restart: nothing,
       clear: nothing,
       letGo: nothing,

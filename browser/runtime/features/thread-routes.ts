@@ -91,7 +91,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { type AtomRead, firstReading, readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -697,10 +697,7 @@ export function createThreadRoutes(
   const seatUndrawn = (get: AtomRead, id: string, part: Standing["part"]) =>
     get(seatedThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
   const seatDraws = (id: string, part: Standing["part"]) =>
-    Stream.runForEachWhile(
-      Atom.toStream(Atom.make((get) => seatUndrawn(get, id, part))),
-      (undrawn) => Effect.succeed(undrawn),
-    );
+    firstReading((get) => (seatUndrawn(get, id, part) ? null : true));
   // Where in the drawing of the thread `landed` stands in a user who stood on a message
   // or a control of it goes back to: the same place, by the key history names it by
   // (records/carry.js), else the thread.

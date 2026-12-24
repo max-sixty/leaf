@@ -685,7 +685,7 @@ export function applicationLayer({
           versionsShown: (get) => panelShows("versions", get),
         }),
         openThreadLayer,
-        pressMapItemLayer({ act: actOn, margin }),
+        pressMapItemLayer(actOn),
         visualActionsLayer(commentOnTarget),
         walkQuestionsLayer,
         goToLayer,

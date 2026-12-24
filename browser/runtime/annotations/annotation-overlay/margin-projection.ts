@@ -1975,12 +1975,12 @@ export function createMarginProjection({
         const registry = yield* AtomRegistry.AtomRegistry;
         // The thread card may cover a box floating on a new passage, and the user has
         // moved on from its thread to a comment.
-        let passage = box.peek().on?.draft;
+        const floating = Atom.make((get) =>
+          get(commentSeatAtom) ? null : (get(box.atom).on?.draft ?? null),
+        );
         yield* registered(() =>
-          registry.subscribe(box.atom, ({ on }) => {
-            const opened = on !== null && on.draft !== passage;
-            passage = on?.draft;
-            if (opened && !registry.get(commentSeatAtom)) closeCard();
+          registry.subscribe(floating, (draft) => {
+            if (draft !== null) closeCard();
           }),
         );
         yield* registered(() =>

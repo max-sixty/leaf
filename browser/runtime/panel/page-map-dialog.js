@@ -135,7 +135,7 @@ import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messag
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
-
+import { Margin } from "../annotations/overlay.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
@@ -456,24 +456,23 @@ class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
 /** `PressMapItem` running the item's act (features/annotation-inventory.js,
  *  `createItemActs`), with what the margin does where it stands: letting go of its own
  *  hold on the entry, and its place for the entry, which the user lands on. */
-export const pressMapItemLayer = ({
-  act,
-  margin,
-}
-
-
- ) =>
-  PressMapItem.toLayer(({ item, entry, target, returnTo }) =>
-    Effect.gen(function* () {
-      margin.releaseForMap(entry);
-      const destination = margin.mapFocusTarget(entry);
-      yield* handOn(readAtom, DialogRef, () =>
-        !destination && target?.isConnected
-          ? focusDestination(target, "move")
-          : handBack(destination, returnTo),
-      );
-      act(item, entry);
-    }),
+export const pressMapItemLayer = (act            ) =>
+  PressMapItem.toLayer(
+    Effect.map(
+      Margin,
+      ({ releaseForMap, mapFocusTarget }) =>
+        ({ item, entry, target, returnTo }) =>
+          Effect.gen(function* () {
+            releaseForMap(entry);
+            const destination = mapFocusTarget(entry);
+            yield* handOn(readAtom, DialogRef, () =>
+              !destination && target?.isConnected
+                ? focusDestination(target, "move")
+                : handBack(destination, returnTo),
+            );
+            act(item, entry);
+          }),
+    ),
   );
 
 /** Press a contributed row. A disclosure that owns another contributed control unfolds

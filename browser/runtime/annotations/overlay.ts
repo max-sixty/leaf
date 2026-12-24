@@ -4,9 +4,7 @@
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
 import { Context } from "/vendor/effect-ui.js";
-import { createStateAtom } from "../base/state-atom.js";
 import type { InventoryRow } from "../features/annotation-inventory.js";
-import type { BoxPlacement } from "./composing/box.js";
 
 /** What the page asks of its margin: the target a control in it stands for and whether a
  *  target's row holds a node, the entries it shows, what each says and its press, the
@@ -31,10 +29,14 @@ export type MarginService = Readonly<{
   placeComment: (box: HTMLElement) => FloatingPlacement;
 }>;
 /** The floating box's placement as the box's view holds it (box-view.js,
- *  `FloatingPlace`): what the box's acts ask of it, and its view's own starting afresh,
- *  letting go of where the box stood, and letting go of the box. */
-export type FloatingPlacement = BoxPlacement &
-  Readonly<{ restart: () => void; clear: () => void; letGo: () => void }>;
+ *  `FloatingPlace`): placing the box, starting afresh, letting go of where the box stood,
+ *  and letting go of the box. */
+export type FloatingPlacement = Readonly<{
+  place: () => void;
+  restart: () => void;
+  clear: () => void;
+  letGo: () => void;
+}>;
 
 const nothing = () => {};
 export const Margin = Context.Reference<MarginService>("leaf/Margin", {
@@ -54,9 +56,6 @@ export const Margin = Context.Reference<MarginService>("leaf/Margin", {
     flushLayout: nothing,
     placeComment: () => ({
       place: nothing,
-      frame: () => null,
-      ready: () => false,
-      placed: createStateAtom<string | null>(null),
       restart: nothing,
       clear: nothing,
       letGo: nothing,

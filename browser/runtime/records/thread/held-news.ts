@@ -355,7 +355,9 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     was.messages.flatMap(({ key, progress }) => (progress ? [] : [key])),
   );
   const answers =
-    was.source.tasks.some(({ next_actor }) => next_actor === "agent") &&
+    was.source.tasks.some(
+      ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
+    ) &&
     said.isSubsetOf(new Set(now.messages.map(({ key }) => key))) &&
     !settled &&
     !news.messages &&

@@ -1475,14 +1475,17 @@ test("news answers only a user turn that still stands", async () => {
     author: "user",
     body: "And this?",
   };
-  const reading = (messages, words) => ({
+  const reading = (messages, words, kind = "update") => ({
     messages,
-    source: { msgs: messages, tasks: [{ next_actor: "agent" }] },
+    source: { msgs: messages, tasks: [{ source: { kind }, next_actor: "agent" }] },
     summaries: [],
     working: { words },
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
+  // Work the agent put on its own list is no answer the user waits for.
+  const own = reading([root, turn], "Working", "task");
+  assert.equal(threadChange(own, reading([root, turn], "More work")).answers, false);
   // Undo removes the interjection while work on the original question continues.
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });

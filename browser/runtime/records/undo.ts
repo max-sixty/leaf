@@ -940,14 +940,13 @@ export function createUndo({
           written &&
           !(event.kind === "edit" && moveEditOver(written.ctx, event.id, event.base))
         )
-          giveBackWords(
-            written.ctx,
-            written.text,
-            written.payload,
-            written.under && !threadNamed(event.id, readAtom(threadStateAtom))
-              ? written.under
-              : null,
-          );
+          giveBackWords(written.ctx, written.text, written.payload, {
+            under:
+              written.under && !threadNamed(event.id, readAtom(threadStateAtom))
+                ? written.under
+                : null,
+            selected: event.kind === "comment",
+          });
         if (event.attempt) {
           const kept = new Map(gestures.peek());
           kept.delete(event.attempt);

@@ -257,8 +257,7 @@ const closeBox = (editor         , closed         ) => {
   closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a mode stands: it asks `closed` rather than `readOnly`, which an upload in
- *  flight also sets on a box that `c` may still move to another passage. */
+ *  while a mode stands. */
 export const takesNoWords = (get          , field                            ) =>
   Boolean(field && get(closedBoxes.atom).has(field));
 

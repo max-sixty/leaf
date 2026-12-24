@@ -553,9 +553,11 @@ const reading = (
           if (loaded || signal.aborted) return;
           loaded = true;
           const fields = [...fieldsIn(host)];
-          for (const [name, all] of fields)
-            if (!(name in args.mine))
-              starts.set(name, { markup: authored(all), start: read(all) });
+          for (const [name, all] of fields) {
+            const start = read(all);
+            if (!(name in args.mine) || !same(start, args.mine[name]))
+              starts.set(name, { markup: authored(all), start });
+          }
           fill();
           tell(
             fields.flatMap(([name, all]) =>
@@ -588,6 +590,12 @@ const reading = (
           args = next;
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           shown = next.mine;
+          const writing = document.activeElement;
+          const caret =
+            writing instanceof HTMLInputElement ||
+            writing instanceof HTMLTextAreaElement
+              ? ([writing.selectionStart, writing.selectionEnd] as const)
+              : null;
           const moved = fill();
           if (redrawn) {
             // A script hears the values a new version starts its fields on.
@@ -607,6 +615,9 @@ const reading = (
           // What a script only clears in answer comes back, unless the user's own press is
           // what it answers.
           if (loaded && !next.acted) tell(fill(true));
+          // The user goes on writing where they were.
+          if (caret && caret[0] !== (writing as HTMLInputElement).selectionStart)
+            (writing as HTMLInputElement).setSelectionRange(...caret);
           report(!loaded ? "page" : next.acted ? "user" : "script");
         }),
       );

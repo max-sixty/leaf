@@ -3573,6 +3573,10 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     expect(says).to_contain_text("Undone: Chose “Swap for rice”")
 
 
+@pytest.mark.parametrize("width", ["auto", "100%"])
+@pytest.mark.parametrize(
+    "sentence", ["", "<details><summary>Task</summary>{}</details>", "{}"]
+)
 def test_a_button_stays_pressed_until_something_changes(
     browser, serve, sentence, width
 ):

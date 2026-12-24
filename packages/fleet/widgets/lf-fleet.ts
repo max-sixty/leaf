@@ -1095,7 +1095,10 @@ function menuChanges(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) 
           .class("lf-fleet-pop-change")
           .attr("role", "listitem")
           .children(
-            h.span.class("lf-fleet-pop-change-name").onMount(TitleWhereCut({})).children(name),
+            h.span
+              .class("lf-fleet-pop-change-name")
+              .onMount(TitleWhereCut({}))
+              .children(name),
             landed
               ? h.span.class("lf-fleet-landed").children("landed")
               : lineCounts(h, added, removed),

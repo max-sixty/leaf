@@ -1928,24 +1928,32 @@ def test_turning_a_phone_leaves_a_drafts_caret_in_view(iphone, serve):
     page.touchscreen.tap(120, 340)
     page.evaluate("window.__cover(330)")
     page.keyboard.insert_text("Hello")
-    page.evaluate("window.__cover(0)")
-    page.set_viewport_size({"width": 744, "height": 402})
     page.evaluate("window.__cover(230)")
+    page.set_viewport_size({"width": 744, "height": 402})
     clear = """([node, foot]) => {
       const { left, top, bottom } = node.caretBox;
       return bottom <= foot && node.contains(
         document.elementFromPoint(left, (top + bottom) / 2));
     }"""
-    page.wait_for_function(clear, arg=[field.element_handle(), 172])
+
+    def stays_clear_above(foot):
+        reading = [field.element_handle(), foot]
+        page.wait_for_function(clear, arg=reading)
+        # The editor scrolls by what its lines gained or lost only once it is back in the
+        # window, a frame or two after the caret first shows.
+        for _ in range(3):
+            rendered(page)
+        assert page.evaluate(clear, reading)
+
+    stays_clear_above(172)
     # Safari pans the window up behind the keyboard as the user types, as far as its foot,
     # so the panel stands past that.
     rendered(page)
     assert page.locator(PANEL).bounding_box()["y"] >= 402
 
-    page.evaluate("window.__cover(0)")
-    page.set_viewport_size({"width": 402, "height": 714})
     page.evaluate("window.__cover(330)")
-    page.wait_for_function(clear, arg=[field.element_handle(), 384])
+    page.set_viewport_size({"width": 402, "height": 714})
+    stays_clear_above(384)
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])

@@ -206,9 +206,9 @@ export const revealOnShrink = Layer.effectDiscard(
     // The box being typed in as the phone was turned, until the user's next input. The
     // browser scrolls the page more than once as it turns, and an editor scrolls it again
     // by what its lines gained or lost at the new width, so each scroll is answered.
-    let turned: HTMLElement | null = null;
+    let turned: Element | null = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
-    const reveal = (box: HTMLElement) => {
+    const reveal = (box: Element) => {
       cancelRender(frame);
       frame = nextRender(() => {
         frame = 0;

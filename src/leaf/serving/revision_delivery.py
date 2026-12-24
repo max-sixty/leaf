@@ -358,19 +358,9 @@ def wrap_source_template(doc: SourceDocument) -> str:
         moved_scripts.append(source[start:end])
         edits.append((start, end, ""))
     open_at = wrapper_tags["body"][1]
-    close_at = len(source)
-    for tag in ("body", "html"):
-        element = tree.find(tag)
-        if element and (location := element.source_location) and location.end_tag:
-            close_at = doc.offsets(location.end_tag)[0]
-            break
     opening = '<template id="lf-source">' + "".join(moved_scripts)
-    if open_at == close_at:
-        edits.append((open_at, open_at, opening + "</template>"))
-    else:
-        edits.append((open_at, open_at, opening))
-        edits.append((close_at, close_at, "</template>"))
-    return splice(source, edits)
+    edits.append((open_at, open_at, opening))
+    return splice(source, edits) + "</template>"
 
 
 def unwrap_source_template(source: str) -> str:

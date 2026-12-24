@@ -122,14 +122,14 @@ lf-filter {
 .lf-filter-numbers {
   flex-basis: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--room), 100%), 1fr));
   gap: var(--lf-sp-2) var(--lf-sp-4);
   margin-block-end: var(--lf-sp-2);
+  font: var(--lf-font-small);
+  font-variant-numeric: tabular-nums;
 }
 .lf-filter-number {
   max-inline-size: 22rem;
-  font: var(--lf-font-small);
-  font-variant-numeric: tabular-nums;
 }
 .lf-filter-head {
   display: flex;

@@ -470,24 +470,44 @@ const reading = (
           );
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
+        const pressedFromPreview = (event       ) => {
+          const at = document.activeElement;
+          const form = (event.target           )
+            .closest(
+              `button:not([${STANDING}]), label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]`,
+            )
+            ?.closest("form");
+          return Boolean(
+            form &&
+            within(host, form) &&
+            at &&
+            at !== host &&
+            host.contains(at) &&
+            !at.closest("form"),
+          );
+        };
         host.addEventListener(
           "mousedown",
           (event) => {
-            const at = document.activeElement;
-            const form = (event.target           )
-              .closest(
-                `button:not([${STANDING}]), label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]`,
-              )
-              ?.closest("form");
+            if (pressedFromPreview(event)) event.preventDefault();
+          },
+          { signal },
+        );
+        host.addEventListener(
+          "click",
+          (event) => {
+            const target = event.target           ;
+            const control = target.closest("label")?.control;
             if (
-              form &&
-              within(host, form) &&
-              at &&
-              at !== host &&
-              host.contains(at) &&
-              !at.closest("form")
+              event.defaultPrevented ||
+              !control ||
+              target.closest("a, button, input") ||
+              !pressedFromPreview(event)
             )
-              event.preventDefault();
+              return;
+            // A label moves focus to its control as it presses it, and `click` doesn't.
+            event.preventDefault();
+            control.click();
           },
           { signal },
         );

@@ -651,7 +651,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
         "<fieldset> in <form id=shifting-aside>",
-        "<button id=preset-tall>",
+        "<form id=preset-aside>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -669,7 +669,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<button id=preset-tall>"]
+    preset_shift = by_form["<form id=preset-aside>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55

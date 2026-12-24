@@ -22,11 +22,11 @@ interface NavigationProbeWindow extends Window {
 async function contentFrameOf(iframe: Locator): Promise<Frame> {
   const handle = await iframe.elementHandle();
   try {
-    const frame = await handle?.contentFrame();
+    const frame = await handle.contentFrame();
     if (!frame) throw new Error("iframe has no contentFrame");
     return frame;
   } finally {
-    await handle?.dispose();
+    await handle.dispose();
   }
 }
 

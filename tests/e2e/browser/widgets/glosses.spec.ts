@@ -34,14 +34,8 @@ test("another auto popover can dismiss a gloss before its open is reported", asy
   await expect(mark).toHaveAttribute("aria-expanded", "false");
 
   await card.evaluate(async (el: HTMLElement) => {
-    const toggled = new Promise<string>((resolve) => {
-      el.addEventListener(
-        "toggle",
-        (event) => {
-          resolve((event as ToggleEvent).newState);
-        },
-        { once: true },
-      );
+    const toggled = new Promise<void>((resolve) => {
+      el.addEventListener("toggle", () => resolve(), { once: true });
     });
     el.showPopover();
     const other = document.querySelector<HTMLElement>("#other");
@@ -128,76 +122,79 @@ test("a closed gloss's explanation is no part of its sentence", async ({
   );
 });
 
-test("an open card leaves the window with its phrase", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "gloss scrolled away",
-      `
+test(
+  "an open card leaves the window with its phrase",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "gloss scrolled away",
+        `
 <h1>Rollout</h1>${GLOSS_FILLER}
 <p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>A thin,
 end-to-end path through the real system.</span></lf-gloss>.</p>${GLOSS_FILLER}
 `,
-    ),
-  );
-  await openPage(page, served.url);
+      ),
+    );
+    await openPage(page, served.url);
 
-  const phrase = page.locator("#gloss-path");
-  await phrase.scrollIntoViewIfNeeded();
-  await phrase.click({ position: { x: 20, y: 8 } });
-  const mark = page.getByRole("button", { name: "Explain “walking skeleton”" });
-  await expect(mark).toHaveAttribute("aria-expanded", "true");
+    const phrase = page.locator("#gloss-path");
+    await phrase.scrollIntoViewIfNeeded();
+    await phrase.click({ position: { x: 20, y: 8 } });
+    const mark = page.getByRole("button", { name: "Explain “walking skeleton”" });
+    await expect(mark).toHaveAttribute("aria-expanded", "true");
 
-  // Retain the card handle across the scroll loop so a replaced card fails.
-  const held = await page.locator("#gloss-path [popover]").elementHandle();
-  if (!held) throw new Error("missing gloss card");
-  try {
-    // Whether the card takes a press in the window: a card hidden by its anchor's
-    // visibility takes none in every engine, though Chromium's computed `visibility`
-    // does not report it.
-    const waitCardDrawn = async (expected: boolean) => {
-      const handle = await page.waitForFunction(
-        ({ card, drawn }) => {
-          const box = card.getBoundingClientRect();
-          const left = Math.max(box.left, 0);
-          const right = Math.min(box.right, window.innerWidth);
-          const top = Math.max(box.top, 0);
-          const bottom = Math.min(box.bottom, window.innerHeight);
-          const visible =
-            left < right &&
-            top < bottom &&
-            document
-              .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
-              .some((hit) => card.contains(hit));
-          return visible === drawn;
-        },
-        { card: held, drawn: expected },
-      );
-      await handle.dispose();
-    };
+    // Retain the card handle across the scroll loop so a replaced card fails.
+    const held = await page.locator("#gloss-path [popover]").elementHandle();
+    try {
+      // Whether the card takes a press in the window: a card hidden by its anchor's
+      // visibility takes none in every engine, though Chromium's computed `visibility`
+      // does not report it.
+      const waitCardDrawn = async (expected: boolean) => {
+        const handle = await page.waitForFunction(
+          ({ card, drawn }) => {
+            const box = card.getBoundingClientRect();
+            const left = Math.max(box.left, 0);
+            const right = Math.min(box.right, window.innerWidth);
+            const top = Math.max(box.top, 0);
+            const bottom = Math.min(box.bottom, window.innerHeight);
+            const visible =
+              left < right &&
+              top < bottom &&
+              document
+                .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+                .some((hit) => card.contains(hit));
+            return visible === drawn;
+          },
+          { card: held, drawn: expected },
+        );
+        await handle.dispose();
+      };
 
-    await waitCardDrawn(true);
-
-    // Past the phrase, so it stands above the window, then back before it, so it stands below.
-    for (const away of [2000, -2000]) {
-      await page.mouse.move(5, 300);
-      await page.mouse.wheel(0, away);
-      await expect(phrase).not.toBeInViewport();
-      await waitCardDrawn(false);
-      await page.mouse.wheel(0, -away);
-      await expect(phrase).toBeInViewport();
       await waitCardDrawn(true);
-      const apart = await phrase.evaluate((pEl, cEl) => {
-        const p = pEl.getBoundingClientRect();
-        const c = cEl.getBoundingClientRect();
-        return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
-      }, held);
-      expect(apart, `the card stands ${apart}px from its phrase`).toBeLessThan(16);
+
+      // Past the phrase, so it stands above the window, then back before it, so it stands below.
+      for (const away of [2000, -2000]) {
+        await page.mouse.move(5, 300);
+        await page.mouse.wheel(0, away);
+        await expect(phrase).not.toBeInViewport();
+        await waitCardDrawn(false);
+        await page.mouse.wheel(0, -away);
+        await expect(phrase).toBeInViewport();
+        await waitCardDrawn(true);
+        const apart = await phrase.evaluate((pEl, cEl) => {
+          const p = pEl.getBoundingClientRect();
+          const c = cEl.getBoundingClientRect();
+          return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
+        }, held);
+        expect(apart, `the card stands ${apart}px from its phrase`).toBeLessThan(16);
+      }
+    } finally {
+      await held.dispose();
     }
-  } finally {
-    await held.dispose();
-  }
-  await expect(mark).toHaveAttribute("aria-expanded", "true");
-});
+    await expect(mark).toHaveAttribute("aria-expanded", "true");
+  },
+);
 
 test("a card longer than the window scrolls to its last words", async ({
   page,

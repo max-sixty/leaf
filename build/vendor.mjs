@@ -197,6 +197,9 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // check, as in 6.44.2, the document's last line is read with a break after it: on
       // an iPhone, where the browser deletes before the editor does, Delete on a new
       // empty line then takes the letter before it.
+      // 6.44.4 looks on as this does, in `isAtDocEnd`, but never past a block widget:
+      // where one stands below the line, a typed letter throws `Invalid array length`
+      // and is lost. Keep an edit here until a release steps past it.
       [
         `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
         let tile = Tile.get(node);`,

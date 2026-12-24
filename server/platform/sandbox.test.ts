@@ -81,6 +81,7 @@ describe("platform/sandbox", () => {
             operation: "open",
             errno: os.constants.errno.EPERM,
             message: "open(/tmp/denied): EPERM",
+            cause: Object.assign(new Error("EPERM"), { code: "EPERM" }),
           }),
         });
         const lockWorded = yield* sandboxRefusal(lockRefusal).pipe(

@@ -7,37 +7,26 @@
  * variable and how to run Leaf outside it, instead of surfacing a raw stack
  * trace.
  */
-import { Config, Effect, type FileSystem, Option, Path, PlatformError } from "effect";
+import {
+  Config,
+  Effect,
+  type FileSystem,
+  Path,
+  PlatformError,
+  Predicate,
+} from "effect";
 import * as net from "node:net";
-import * as os from "node:os";
 import { pluginRoot } from "../storage/files";
 import { FileLockError } from "./file-lock";
 import { RefusedError } from "./refusals";
 
-const SANDBOX_ERRNOS = new Set<number>([
-  os.constants.errno.EPERM,
-  os.constants.errno.EROFS,
-]);
-const SANDBOX_CODES = new Set<string>(["EPERM", "EROFS"]);
+const SANDBOX_CODES: ReadonlySet<unknown> = new Set(["EPERM", "EROFS"]);
 
-const readEnv = (name: string): Effect.Effect<string | undefined> =>
-  Config.option(Config.String(name)).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-    Effect.map((opt) =>
-      Option.isSome(opt) && opt.value.length > 0 ? opt.value : undefined,
-    ),
+const readEnv = (name: string): Effect.Effect<string> =>
+  Config.String(name).pipe(
+    Config.withDefault(""),
+    Effect.orElseSucceed(() => ""),
   );
-
-const sandboxDocsPath: Effect.Effect<string, never, FileSystem.FileSystem | Path.Path> =
-  Effect.gen(function* () {
-    const pathService = yield* Path.Path;
-    const root = yield* pluginRoot().pipe(
-      Effect.catchCause(() =>
-        Effect.succeed(pathService.resolve(import.meta.dirname, "../..")),
-      ),
-    );
-    return pathService.join(root, "skills", "leaf", "references", "harnesses.md");
-  });
 
 const probeTcpConnect = (
   host: string,
@@ -45,52 +34,26 @@ const probeTcpConnect = (
   timeoutMs: number,
 ): Effect.Effect<string | undefined> =>
   Effect.callback<string | undefined>((resume) => {
-    let settled = false;
-    const finish = (err: string | undefined) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resume(Effect.succeed(err));
-    };
-    const socket = net.createConnection({ host, port });
-    socket.setTimeout(timeoutMs);
-    socket.once("connect", () => finish(undefined));
-    socket.once("timeout", () => finish("timed out"));
-    socket.once("error", (err) => finish(err.message));
-    return Effect.sync(() => {
-      settled = true;
-      socket.destroy();
-    });
+    const socket = net.createConnection({ host, port, timeout: timeoutMs });
+    socket.once("connect", () => resume(Effect.undefined));
+    socket.once("timeout", () => resume(Effect.succeed("timed out")));
+    socket.once("error", (error) => resume(Effect.succeed(error.message)));
+    return Effect.sync(() => socket.destroy());
   });
-
-const parseHostPort = (
-  address: string,
-): { readonly host: string; readonly port: number } | undefined => {
-  let parsed: URL;
-  try {
-    parsed = new URL(`http://${address}`);
-  } catch {
-    return undefined;
-  }
-  const host = parsed.hostname.replace(/^\[(.*)\]$/, "$1");
-  const port = Number(parsed.port);
-  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
-    return undefined;
-  }
-  return { host, port };
-};
 
 const antigravitySandboxRemedy = (
   docsPath: string,
 ): Effect.Effect<string | undefined> =>
   Effect.gen(function* () {
-    const agent = yield* readEnv("ANTIGRAVITY_AGENT");
-    if (agent === undefined) return undefined;
+    if (!(yield* readEnv("ANTIGRAVITY_AGENT"))) return undefined;
     const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
-    if (address === undefined) return undefined;
-    const endpoint = parseHostPort(address);
-    if (endpoint === undefined) return undefined;
-    const failure = yield* probeTcpConnect(endpoint.host, endpoint.port, 1000);
+    const endpoint = URL.parse(`http://${address}`);
+    if (!endpoint?.port) return undefined;
+    const failure = yield* probeTcpConnect(
+      endpoint.hostname,
+      Number(endpoint.port),
+      1000,
+    );
     if (failure === undefined) return undefined;
     return (
       `cannot reach Antigravity at ${address} (${failure}) because this command ` +
@@ -110,7 +73,10 @@ export const sandboxRemedy: Effect.Effect<
   never,
   FileSystem.FileSystem | Path.Path
 > = Effect.gen(function* () {
-  const docsPath = yield* sandboxDocsPath;
+  const docsPath = (yield* Path.Path).join(
+    yield* pluginRoot().pipe(Effect.orDie),
+    "skills/leaf/references/harnesses.md",
+  );
   const codexRemedy =
     "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside " +
     "the sandbox; if Codex refuses that call for want of approval, ask the user to " +
@@ -126,63 +92,26 @@ export const sandboxRemedy: Effect.Effect<
   ];
   for (const [name, remedy] of remedies) {
     const value = yield* readEnv(name);
-    if (value !== undefined) {
+    if (value) {
       return `this command runs in an agent's sandbox (${name}=${value}), so ${remedy}`;
     }
   }
   return yield* antigravitySandboxRemedy(docsPath);
 });
 
-const rawErrorMessage = (value: unknown): string | undefined => {
-  if (typeof value === "object" && value !== null && "message" in value) {
-    const msg = (value as { message?: unknown }).message;
-    if (typeof msg === "string" && msg.length > 0) return msg;
-  }
-  return undefined;
-};
-
-const isSandboxOsCause = (cause: unknown): boolean => {
-  if (typeof cause !== "object" || cause === null) return false;
-  const record = cause as { readonly code?: unknown; readonly errno?: unknown };
-  if (typeof record.code === "string" && SANDBOX_CODES.has(record.code)) {
-    return true;
-  }
-  if (
-    typeof record.errno === "number" &&
-    Number.isInteger(record.errno) &&
-    SANDBOX_ERRNOS.has(Math.abs(record.errno))
-  ) {
-    return true;
-  }
-  return false;
-};
-
+/** What the OS said where `error`, or what a refusal was raised from, is a sandbox's denial. */
 const sandboxErrorMessage = (error: unknown): string | undefined => {
   if (error instanceof RefusedError) {
-    return error.cause !== undefined && sandboxErrorMessage(error.cause) !== undefined
-      ? error.reason
+    return sandboxErrorMessage(error.cause) === undefined ? undefined : error.reason;
+  }
+  const cause = PlatformError.isPlatformError(error)
+    ? error.reason.cause
+    : error instanceof FileLockError
+      ? error.cause
       : undefined;
-  }
-  if (PlatformError.isPlatformError(error)) {
-    const cause = error.reason.cause;
-    if (isSandboxOsCause(cause)) {
-      return rawErrorMessage(cause) ?? error.message;
-    }
-    return undefined;
-  }
-  if (error instanceof FileLockError) {
-    if (
-      (error.errno !== undefined && SANDBOX_ERRNOS.has(Math.abs(error.errno))) ||
-      isSandboxOsCause(error.cause)
-    ) {
-      return error.message;
-    }
-    return undefined;
-  }
-  if (isSandboxOsCause(error)) {
-    return rawErrorMessage(error) ?? String(error);
-  }
-  return undefined;
+  return Predicate.hasProperty(cause, "code") && SANDBOX_CODES.has(cause.code)
+    ? String(Predicate.hasProperty(cause, "message") ? cause.message : cause)
+    : undefined;
 };
 
 /**

@@ -82,6 +82,7 @@ export const holdMode = Effect.fn("stateHome.holdMode")(function* (
 });
 
 export interface StateHomeService {
+  readonly root: string;
   readonly sessionsDir: string;
   readonly claimsHome: string;
   readonly claimsLockPath: string;
@@ -103,6 +104,7 @@ export interface StateHomeService {
   readonly deliveryPath: (deliveryId: string) => string;
   readonly pageListingPath: (canonicalPageDir: string) => string;
   readonly bridgePath: (bridgeKey: string, suffix: string) => string;
+  readonly pageFiles: (kind: string, name: string, canonicalPageDir: string) => string;
 }
 
 export class StateHome extends Context.Service<StateHome, StateHomeService>()(
@@ -145,6 +147,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`);
 
       return StateHome.of({
+        root,
         sessionsDir,
         claimsHome,
         claimsLockPath,
@@ -175,6 +178,12 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
           ),
         bridgePath: (bridgeKey, suffix) =>
           pathService.join(bridgeDir, `${bridgeKey}.${suffix}`),
+        pageFiles: (kind, name, canonicalPageDir) =>
+          pathService.join(
+            root,
+            kind,
+            `${name}-${pageKeyOfCanonical(canonicalPageDir).slice(0, 12)}`,
+          ),
       });
     }),
   );

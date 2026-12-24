@@ -57,6 +57,9 @@
       ],
       "parse5": [
         "./parse5.js"
+      ],
+      "playwright-core": [
+        "./playwright-core.js"
       ]
     }
   }

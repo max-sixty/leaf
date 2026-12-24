@@ -1,4 +1,4 @@
-/* Compiled from render_words_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_words_watch.py runs inside the page: rendering work
+/* Compiled from render_words_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/render-words-watch.spec.ts runs inside the page: rendering work
    scheduled by each of the runtime's schedulers (lib/frame-pass.ts, `nextRender`;
    base/rendering.ts, `afterScript`), as a press or nothing at all asks for it. */
 import { afterScript } from "/runtime/check-api.js";

@@ -1,4 +1,6 @@
 /** Shared fixtures and helpers reused across margin Playwright specs. */
+import fs from "node:fs";
+import path from "node:path";
 import {
   type Browser,
   type BrowserContextOptions,
@@ -10,8 +12,10 @@ import {
 import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import { openPage } from "../../harness/waits.ts";
+import { takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
   Pick<typeof Contributions, "drawn" | "presses" | "withdraw">
@@ -164,4 +168,92 @@ export async function serveQuestionCommented(serve: ServeFixture) {
     commentOn("bracket", "Check whether these jobs can share one visit."),
   );
   return served;
+}
+
+export const MARGIN_ACTIONS_PAGE = leafPage(
+  "Margin actions",
+  `<h1 id="t">Margin actions</h1>
+<p id="change-forms">
+  <span><strong>Replace.</strong> The sample meeting starts at
+    <lf-suggestion id="s-replace"><lf-old>nine.</lf-old><lf-new>ten.</lf-new></lf-suggestion></span>
+  <span><strong>Insert.</strong> Bring a notebook.
+    <lf-suggestion id="s-insert"><lf-new> A pencil is useful too.</lf-new></lf-suggestion></span>
+  <span><strong>Delete.</strong> The room is upstairs.
+    <lf-suggestion id="s-delete"><lf-old> Please arrive an hour early.</lf-old></lf-suggestion></span>
+</p>
+<p id="editing-guide">Edit the draft below, then save it.</p>
+<lf-draft id="d-draft"><pre>Write a **different invitation** here.</pre></lf-draft>
+<p id="crowded-line">Use the
+  <lf-suggestion id="s-crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion>
+  for the practice session.</p>`,
+);
+
+export async function unfold(item: Locator): Promise<void> {
+  if (
+    (await item.getAttribute("data-lf-folded")) !== null &&
+    (await item.getAttribute("data-lf-options-open")) === null
+  ) {
+    await item.locator(".lf-margin-more").click();
+  }
+}
+
+let cachedAxeSource: string | undefined;
+export function loadAxeSource(): string {
+  if (cachedAxeSource !== undefined) return cachedAxeSource;
+  const libDir = path.join(REPO_ROOT, ".venv", "lib");
+  for (const entry of fs.readdirSync(libDir)) {
+    const p = path.join(
+      libDir,
+      entry,
+      "site-packages/axe_playwright_python/axe.min.js",
+    );
+    if (fs.existsSync(p)) return (cachedAxeSource = fs.readFileSync(p, "utf8"));
+  }
+  throw new Error(`axe.min.js not found under ${libDir}`);
+}
+
+/** Words axe could not check contrast for because another box overlaps them (`bgOverlap`). */
+export async function overlappedWords(page: Page): Promise<string[]> {
+  await page.evaluate((src) => {
+    if (!("axe" in window)) (0, eval)(src);
+  }, loadAxeSource());
+  return page.evaluate(async () => {
+    const { axe } = window as unknown as {
+      axe: {
+        run: (o: unknown) => Promise<{
+          incomplete: Array<{
+            nodes: Array<{
+              target: string[];
+              any: Array<{ data?: { messageKey?: string } }>;
+            }>;
+          }>;
+        }>;
+      };
+    };
+    const result = await axe.run({
+      runOnly: { type: "rule", values: ["color-contrast"] },
+      resultTypes: ["incomplete"],
+      iframes: false,
+    });
+    return result.incomplete
+      .flatMap((r) => r.nodes)
+      .filter((n) => n.any.some((c) => c.data?.messageKey === "bgOverlap"))
+      .map((n) => n.target.join(" >>> "));
+  });
+}
+
+/** Poll browser problems recorded on `page` until `expected.length` arrive, then assert
+ *  exact count, kind, and order via `toMatchObject`. */
+export async function expectReported(
+  page: Page,
+  ...expected: Record<string, unknown>[]
+): Promise<void> {
+  const seen: ReturnType<typeof takeBrowserErrors> = [];
+  await expect
+    .poll(() => {
+      seen.push(...takeBrowserErrors(page));
+      return seen.length;
+    })
+    .toBeGreaterThanOrEqual(expected.length);
+  expect(seen).toMatchObject(expected);
 }

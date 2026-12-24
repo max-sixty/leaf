@@ -195,6 +195,5 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           "is not an initialized page",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    60_000,
   );
 });

@@ -15,6 +15,7 @@ from playwright.sync_api import expect
 from render_harness import (
     ROOT,
     TOKEN,
+    cursor_at,
     leaf_page,
 )
 
@@ -375,63 +376,6 @@ PROPOSED_PAGE = leaf_page(
   </lf-suggestion></p>
 """,
 )
-# A proposal inside an exhibition: the change is a phrase in one of the cases, so the
-# variant holding it is as terse as the one beside it. A suggestion is also the one
-# family a decision is taken back by rebuilding — no verb can state its authored value,
-# so undo hands the widget a pristine clone of the version's markup, and everything the
-# runtime had painted on it is on the node the clone replaced.
-REBUILT_INLINE_PAGE = leaf_page(
-    "stores",
-    """
-<h1 id="h">Session store</h1>
-<div id="cmp-stores" class="cells">
-  <section id="v-service"><lf-suggestion id="sug-store"><lf-old>Redis</lf-old><lf-new>Valkey</lf-new></lf-suggestion
-    >, one hop from the app</section>
-  <section id="v-cookie">A signed cookie, with nothing to run</section>
-</div>
-""",
-    head=CELLS,
-)
-SWAP_PAGE = leaf_page(
-    "swap",
-    """
-<h1 id="h">Feeder notes</h1>
-<p id="swapped">Plans changed.
-  <lf-suggestion id="sug-swap">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>The cameras watch seed levels overnight instead.</lf-new>
-  </lf-suggestion></p>
-""",
-)
-COLLAPSED_PAGE = leaf_page(
-    "collapsed",
-    """
-<h1 id="h">Winter</h1>
-<p id="stocked">The feeders are stocked.
-  <lf-suggestion id="sug-now">
-    <lf-new>Thistle goes out in October.</lf-new>
-  </lf-suggestion></p>
-<details id="later"><summary id="sum">Deferred</summary>
-<p id="deferred">Nest boxes wait for spring.
-  <lf-suggestion id="sug-boxes">
-    <lf-new>Order them in February.</lf-new>
-  </lf-suggestion></p>
-</details>
-""",
-)
-SHORT_SUGGESTION = leaf_page(
-    "short suggestion",
-    """
-<h1 id="t">Short</h1>
-<section id="s">
-<lf-suggestion id="sug">
-  <lf-old><p id="was">Retry twice.</p></lf-old>
-  <lf-new><p id="now">Retry three times.</p></lf-new>
-</lf-suggestion>
-<p id="after">The backoff is unchanged either way.</p>
-</section>
-""",
-)
 # Every animation the page starts, held at time zero so a test can read it rather than
 # race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
 # started synchronously inside the gesture that causes it, and the floating panel's own
@@ -531,13 +475,6 @@ QUESTIONS_PAGE = leaf_page(
 </lf-sample>
 """,
 )
-QUESTIONS_IN_ORDER = [
-    "live-question-decision",
-    "sug-refill",
-    "t-baffles-decision",
-    "t-bath-decision",
-]
-ALL_QUESTIONS_IN_ORDER = [*QUESTIONS_IN_ORDER, "honored-decision"]
 # The user's pick that answers `honored-decision`.
 HONORED_PICK = {
     "kind": "action",
@@ -577,80 +514,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
 """,
 )
-
-
-# A question that declares no group of its own: the change is a phrase inside a sentence,
-# and what explains it is that sentence, the block holding it. One question, so the
-# walk stays on it and a second press can be asked what it does to a page the user has
-# already adjusted.
-SUGGESTION_IN_CONTEXT_PAGE = leaf_page(
-    "suggestion with context",
-    f"""
-<h1 id="sc-h">What changed</h1>
-{"".join(f"<p id='sc-lead-{i}'>Earlier note {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
-<section id="sc-api">
-  <h2 id="sc-api-heading">API</h2>
-  <p id="sc-api-why">The v1 header is deprecated rather than gone, and this note has to
-  say which. Clients that still send it get the same answers for another two releases,
-  and the gateway logs each request that carries it, so the teams behind those clients
-  hear about it from their own dashboards before the header stops working.
-  <lf-suggestion id="sc-sug"
-    ><lf-old>The Sunset header does the announcing.</lf-old
-    ><lf-new>The Sunset header announces it, and the guide carries the detail.</lf-new
-  ></lf-suggestion></p>
-</section>
-{"".join(f"<p id='sc-tail-{i}'>Later note {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
-""",
-)
-
-
-# A question inside a scroller of its own, below that scroller's own band, in a group
-# that holds the scroller. The arrival places the group, and the box that moves for a
-# region is whichever one scrolls it — for the group out on the page, never this card's. So
-# the question has to be brought into its card by the reveal that runs first, or the
-# ring lands on a group whose answer the card hides.
-QUESTION_IN_A_CARD_PAGE = leaf_page(
-    "ask in a card",
-    f"""
-<h1 id="ac-h">Bracket order</h1>
-{"".join(f"<p id='ac-lead-{i}'>Earlier note {i}. " + "Background. " * 14 + "</p>" for i in range(3))}
-<lf-group id="ac-section" label="Which feeder goes up first?">
-  <h2 id="ac-heading">Which feeder goes up first?</h2>
-  <div id="ac-card" style="overflow: auto; max-height: 240px; border: 1px solid">
-    <div id="ac-spacer" style="height: 400px"></div>
-    <lf-options id="ac-pick">
-      <lf-option id="ac-north" label="North"><strong>North</strong></lf-option>
-      <lf-option id="ac-south" label="South"><strong>South</strong></lf-option>
-    </lf-options>
-  </div>
-</lf-group>
-{"".join(f"<p id='ac-tail-{i}'>Later note {i}. " + "Background. " * 14 + "</p>" for i in range(6))}
-""",
-)
-# The decision at the current location. One decision wears the mark, on however many boxes it
-# shows through — every shipped widget draws one, and a wrapper a page styles boxless
-# hangs it on the boxes its contents make — so what says the walk is in one place is
-# the outermost page element wearing it, never the count of elements that do. Scoped to
-# main because the tabbed view's row mirrors the same fact in the chrome.
-CURRENT_QUESTION = "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
-
-
-# What each item of the panel's tabbed view says, as Questions' card or Tasks' line: its
-# record's id, the list it stands in ("user", "agent" or "done"), its title, its
-# prompt where its card is open, and what it says of its ending (such as "Answered: …"),
-# each null where the item has none, and its box.
-WORK_ITEM_SAYS = """() => [...document.querySelectorAll(
-    '.lf-fp-view[data-lf-route="work-list"] .lf-fp-work-item')].map((c) => ({
-  id: c.dataset.lfKey,
-  list: c.dataset.lfList,
-  title: c.querySelector('.lf-fp-work-title, .lf-fp-work-line .lf-fp-label')?.textContent
-    ?? null,
-  prompt: c.querySelector('.lf-fp-prompt')?.textContent ?? null,
-  said: (c.querySelector('.lf-fp-said')
-    ?? c.querySelector('.lf-fp-work-says > .lf-fp-value'))?.textContent ?? null,
-  w: Math.round(c.getBoundingClientRect().width),
-  h: Math.round(c.getBoundingClientRect().height),
-}))"""
 CHANGE_SHAPES_PAGE = leaf_page(
     "retry policy",
     """
@@ -772,27 +635,6 @@ def live_url(version_url):
     return version_url.split("/versions/", 1)[0] + f"/?t={TOKEN}"
 
 
-# A live page a user is mid-press on when the next revision lands: hyperlinks for the
-# generated target map, and a decision whose pick marks take digits.
-# The second revision adds a paragraph above everything and takes the middle link away,
-# so a restored place has moved and a target has gone; the third adds another.
-#
-# The first two links are set a clause apart rather than side by side. Generated chips
-# still have to remain distinct where their source boxes are close: every visible target
-# belongs in the map while the page is moving under a press.
-LIVE_KEYS_V1 = leaf_page(
-    "Live keys first",
-    """
-<h1 id="lk-title">Live keys</h1>
-<p id="lk-lead">See <a id="lk-link-one" href="#lk-title">the title</a> and the sentence that carries it, <a id="lk-link-two" href="#lk-lead">this lead</a>, and the decision below it.</p>
-<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>
-<lf-options id="lk-options">
-  <lf-option id="lk-one">One</lf-option>
-  <lf-option id="lk-two">Two</lf-option>
-</lf-options></lf-group>
-<p id="lk-para">A closing paragraph with <a id="lk-link-three" href="#lk-para">a link to itself</a>.</p>
-""",
-)
 # The ring, read as a computed style: whether it is drawn, how thick, and in what
 # colour. The band is the fact under test, so the three are taken together — a stroke
 # that matched in width and not in colour would be two rings that look like one.
@@ -1153,28 +995,6 @@ KEYBOARD_HINT_REGISTRY = {
 SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
 
 
-# A block proposal whose new text holds a question of its own.
-NESTED_PROPOSAL_PAGE = leaf_page(
-    "nested proposal",
-    """
-<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new>
-    <p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route">
-        <lf-option id="route-garden">Through the garden</lf-option>
-        <lf-option id="route-river">Along the river</lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>
-""",
-)
-
-
 # Three anchored threads in reading order: one with only its opening question, one
 # whose newest turn is a question on the user, and one resolved; prose after them
 # lets the page scroll past every thread.
@@ -1338,3 +1158,37 @@ def package_workspace(
     ]:
         append_carried_log_record(serve.page_dir, event)
     return url
+
+
+STROKE = ((0.22, 0.62), (0.5, 0.25), (0.78, 0.62))
+
+
+def pressed(box, point):
+    """The viewport pixel a gesture presses for `point`, a fraction of `box`."""
+    x, y = point
+    return round(box["x"] + box["width"] * x), round(box["y"] + box["height"] * y)
+
+
+def stroke_over(page, locator, *, steps=8, points=STROKE):
+    """Drag one stroke through `points`, fractions of the locator's box, in Draw mode."""
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    start, middle, end = [pressed(box, point) for point in points]
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*middle, steps=steps)
+    page.mouse.move(*end, steps=steps)
+    page.mouse.up()
+    return start
+
+
+def draw_over(page, locator, *, steps=8, points=STROKE):
+    """Enter Draw mode with the pointer at the stroke's start, then draw it."""
+    locator.scroll_into_view_if_needed()
+    start = pressed(locator.bounding_box(), points[0])
+    page.mouse.move(*start)
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    assert cursor_at(page, *start) == "crosshair"
+    expect(page.locator("[data-lf-aimed]")).to_have_count(0)
+    return stroke_over(page, locator, steps=steps, points=points)

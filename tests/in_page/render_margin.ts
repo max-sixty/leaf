@@ -1,6 +1,7 @@
-/* What tests/browser/test_render_margin.py and its journeys namesake do inside the
-   page: where the reader stands across a pass of the margin, which it says it laid out
-   with `lf-margin-layout` (annotation-overlay/margin-layout.ts). */
+/* What tests/e2e/browser/render-margin.spec.ts and
+   tests/journeys/test_render_margin.py do inside the page: where the reader stands
+   across a pass of the margin, which it says it laid out with `lf-margin-layout`
+   (annotation-overlay/margin-layout.ts). */
 import { nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));

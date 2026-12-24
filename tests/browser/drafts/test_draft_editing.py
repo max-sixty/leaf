@@ -10,7 +10,7 @@ import pytest
 from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import HOLD_MOTION, live_url
+from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
 from render_cases_navigation import DRAFT_TEXT, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -3178,6 +3178,34 @@ def test_a_first_save_near_the_foot_of_a_draft_keeps_the_readers_place(browser, 
     expect(page.locator("#note .lf-draft-body")).to_contain_text("ring you on Friday")
     scroll_settled(page)
     assert page.evaluate("scrollY") == pytest.approx(before, abs=2)
+
+
+def test_a_comments_mark_stays_beside_its_words_as_their_draft_opens(browser, serve):
+    """The words a comment is about stay laid out under the open editor."""
+    paragraphs = [f"Paragraph {n}. " + "Words " * 60 for n in range(3)]
+    paragraphs[2] += "Ring us on Friday."
+    url = serve(
+        leaf_page(
+            "Letter",
+            '<h1>Reply</h1><lf-draft id="note"><pre>'
+            + "\n\n".join(paragraphs)
+            + "</pre></lf-draft>",
+        )
+    )
+    panel_comment(
+        serve.page_dir, "Or Monday?", {"element": "note", "quote": "Ring us on Friday."}
+    )
+    page = open_page(browser, url)
+    mark = page.locator(".lf-margin-entry:visible")
+    expect(mark).to_have_count(1)
+    scroll_settled(page)
+    before = mark.bounding_box()["y"]
+    assert before > page.locator("#note .lf-draft-body p").last.bounding_box()["y"]
+    draft_control(page, "edit", "note").click()
+    expect(page.locator("#note .lf-draft-edit")).to_be_focused()
+    rendered(page)
+    expect(mark).to_have_count(1)
+    assert mark.bounding_box()["y"] == pytest.approx(before, abs=2)
 
 
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(

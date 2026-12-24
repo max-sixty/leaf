@@ -267,6 +267,7 @@ describe("agents/claims", () => {
         const mockState = Layer.succeed(
           StateHome,
           StateHome.of({
+            root: "/state/leaf",
             sessionsDir: "/state/leaf/sessions",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
@@ -290,6 +291,7 @@ describe("agents/claims", () => {
             deliveryPath: (id) => `/state/leaf/deliveries/${id}.json`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
             bridgePath: (k, s) => `/state/leaf/bridge/${k}.${s}`,
+            pageFiles: (kind, name, p) => `/state/leaf/${kind}/${name}-${p}`,
           }),
         );
         const fsAndPath = Layer.mergeAll(deniedFs, Path.layer);

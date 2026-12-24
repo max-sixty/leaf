@@ -68,7 +68,7 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
-import { PRESS, plainPress } from "/runtime/lib/keys.js";
+import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   defineWidget,
@@ -395,7 +395,7 @@ const DrawTrees = Mount.makeStream(
           (event) => {
             if (
               !event.defaultPrevented &&
-              !event.isComposing &&
+              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&

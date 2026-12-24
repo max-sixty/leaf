@@ -14,6 +14,7 @@ import {
   type Route,
 } from "playwright/test";
 import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as PanelSeat from "../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -59,6 +60,7 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
+const panelSeatInPage = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
@@ -817,6 +819,17 @@ export async function closePanelMenu(page: Page): Promise<void> {
   await panelSettled(page, false);
 }
 
+/** Wait until the floating panel's passing-words seat includes (or excludes) `words`. */
+export async function expectPanelSays(
+  page: Page,
+  words: string,
+  says = true,
+): Promise<void> {
+  await panelSeatInPage.waitFor("says", page, [words, says], {
+    polling: PROBE_POLL_MS,
+  });
+}
+
 /** Open Versions through `g V` and return its settled view. */
 export async function goToVersions(page: Page): Promise<Locator> {
   await page.keyboard.press("g");
@@ -1065,4 +1078,24 @@ export async function contentFrameOf(iframe: Locator): Promise<Frame> {
   } finally {
     await handle.dispose();
   }
+}
+
+interface LiveRegionWindow extends Window {
+  __lfLiveRegionChanges?: string[];
+}
+
+/** Record every mutation of `.lf-live` from now on and return a reader for the
+ *  collected announcements. */
+export async function observeLiveRegion(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const live = document.querySelector(".lf-live");
+    if (!live) throw new Error("missing .lf-live");
+    const changes: string[] = [];
+    (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
+    new MutationObserver(() => {
+      changes.push(live.textContent ?? "");
+    }).observe(live, { childList: true, characterData: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as LiveRegionWindow).__lfLiveRegionChanges ?? []);
 }

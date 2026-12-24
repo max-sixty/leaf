@@ -20,6 +20,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_settled,
+    render_revision,
     resized,
     root_overflow,
     scroll_settled,
@@ -35,7 +36,6 @@ from leaf.log import event_log as events_model
 from leaf.log import events as thread_model
 from leaf.log.events import logged_fragment
 from leaf.pages.hosting import TemporaryPageServer
-from leaf.pages.render_check import version as render_check_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
@@ -576,7 +576,7 @@ def test_the_render_check_names_a_wide_widget_drawn_over_the_pages_own_margin(
         "#sprint { width: 1080px; max-inline-size: none; } "
         "</style></head>",
     )
-    failures = render_check_model.render_revision(browser, serve(source)).findings
+    failures = render_revision(browser, serve(source)).findings
 
     assert [
         f
@@ -605,7 +605,7 @@ def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve)
         '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
         layout="column",
     )
-    findings = render_check_model.render_revision(browser, serve(source)).findings
+    findings = render_revision(browser, serve(source)).findings
     over_margin = [f for f in findings if f.code == "over-margin"]
     assert over_margin == [], findings
 

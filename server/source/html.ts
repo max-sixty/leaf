@@ -180,7 +180,7 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
-const sortJsonValue = (value: unknown): unknown => {
+export const sortJsonValue = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(sortJsonValue);
   }

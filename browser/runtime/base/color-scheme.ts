@@ -38,13 +38,13 @@ export function otherGround(element: Element) {
   const unlessOwn = (ground: string) =>
     ground === shownScheme(element) ? null : ground;
   // Words straight inside a widget stand on what its shadow tree paints round its slot.
-  const slot = Array.from(element.childNodes).find(isText)?.assignedSlot;
+  const words = Array.from(element.childNodes).find(isText)?.assignedSlot ?? element;
   paint.globalCompositeOperation = "destination-over";
-  for (let at: Element | null = slot ?? element; at; at = renderedParent(at)) {
+  for (let at: Element | null = words; at; at = renderedParent(at)) {
     const { backgroundColor, backgroundImage } = getComputedStyle(at);
     if (backgroundImage !== "none") {
       paint.globalCompositeOperation = "copy";
-      const ink = painted(getComputedStyle(element).color).reads;
+      const ink = painted(getComputedStyle(words).color).reads;
       return unlessOwn(ink === "dark" ? "light" : "dark");
     }
     const { solid, reads } = painted(backgroundColor);

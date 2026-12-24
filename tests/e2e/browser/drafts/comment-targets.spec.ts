@@ -546,6 +546,28 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   ).toEqual([[words, { element: "p3" }]]);
 });
 
+test("Alt-clicking another passage from an open draft opens an empty draft and announces Draft kept", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  const mark = page.locator(".lf-fp-leaf");
+
+  await chooseCommentTarget(page, "#p9");
+  await writeField(field, "About the ninth paragraph.");
+  await expectPanelSays(page, "Draft kept", false);
+
+  await page.locator("#p3").scrollIntoViewIfNeeded();
+  await page.locator("#p3").click({ modifiers: ["Alt"] });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(field).toHaveAttribute("aria-label", /Paragraph 3/);
+  await expectPanelSays(page, "Draft kept");
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
+});
+
 test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, and live Page Map", async ({
   page,
   serve,

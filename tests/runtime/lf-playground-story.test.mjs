@@ -20,7 +20,7 @@ const parseChildren = (html) => {
   tpl.innerHTML = html;
   return walkSource(tpl.content, {
     declarations: {
-      "lf-playground-output": undefined,
+      "output[name=summary]": undefined,
       "lf-playground-preset": undefined,
       "lf-playground-setting": undefined,
     },
@@ -55,7 +55,7 @@ const defaultChildren = parseChildren(`
     <input name="tone" value="quiet">
     <button>Use it</button>
   </form>
-  <lf-playground-output>Build it.</lf-playground-output>
+  <output name="summary">Build it.</output>
 `);
 
 const props = (state, children = defaultChildren) => ({
@@ -197,7 +197,7 @@ test("Reset while no tune can be recorded holds only what the record has to let 
       state: verbs({ tune }),
       children: parseChildren(`
         <form><input name="title" value="Scree note"><input name="tone" value="calm"><button>Use it</button></form>
-        <lf-playground-output>Build it.</lf-playground-output>`),
+        <output name="summary">Build it.</output>`),
     }));
     s.send(Message.ReadTune());
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "calm" });
@@ -215,10 +215,8 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
         <input name="tone" value="quiet">
         <button>Use it</button>
   </form>
-      <lf-playground-preset label="Bold">
-        <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
-      </lf-playground-preset>
-      <lf-playground-output>Build it.</lf-playground-output>
+      <button  commandfor="pg" command="--set" value="tone=bold">Bold</button>
+      <output name="summary">Build it.</output>
     `);
     const s = yield* Story.make(
       Playground,
@@ -344,11 +342,8 @@ test("a preset sets a control and a hidden field's data in one tune step", () =>
             <input type="hidden" name="filters" value='{"level":"info"}'>
             <button>Use it</button>
   </form>
-          <lf-playground-preset id="p-errors" label="Errors">
-            <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
-            <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-output>Build it.</lf-playground-output>
+          <button id="p-errors" commandfor="pg" command="--set" value='tone=bold&amp;filters={"level":"error"}'>Errors</button>
+          <output name="summary">Build it.</output>
         `),
       ),
     );
@@ -522,7 +517,7 @@ test("revising authored field defaults refreshes untouched values while keeping 
       <input name="tone" value="bold">
       <button>Use it</button>
   </form>
-    <lf-playground-output>Build it.</lf-playground-output>
+    <output name="summary">Build it.</output>
   `);
   // Untouched fields adopt the new defaults on live revision.
   story(verbs(), (s) => {
@@ -552,7 +547,7 @@ test("revising authored field defaults refreshes untouched values while keeping 
           <input name="radius" value="8">
           <button>Use it</button>
   </form>
-        <lf-playground-output>Build it.</lf-playground-output>
+        <output name="summary">Build it.</output>
       `),
     }));
     s.send(Message.ReadTune());
@@ -605,7 +600,7 @@ const conversation = (s, choose = null) => {
         ...current,
         children: parseChildren(`
           <form><input name="title" value="${title}"><input name="tone" value="${tone}"><button>Use it</button></form>
-          <lf-playground-output>Build it.</lf-playground-output>`),
+          <output name="summary">Build it.</output>`),
       }));
       s.send(Message.ReadTune());
     },

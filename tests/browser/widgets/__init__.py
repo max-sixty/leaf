@@ -78,11 +78,7 @@ PLAYGROUND_PAGE = leaf_page(
   <h2 id="card-playground-ask-h">How should the card look?</h2>
   <lf-playground id="card-playground" controls="top">
     <form>
-    <lf-playground-preset id="preset-dense" label="Dense">
-      <lf-playground-setting for="radius" value="4"></lf-playground-setting>
-      <lf-playground-setting for="compact" value="true"></lf-playground-setting>
-      <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
-    </lf-playground-preset>
+    <button id="preset-dense" commandfor="card-playground" command="--set" value="radius=4&amp;compact=true&amp;tone=bold">Dense</button>
 
       <label id="radius">Corner radius <input type="range" name="radius"
         min="0" max="28" value="12"></label>
@@ -99,13 +95,13 @@ PLAYGROUND_PAGE = leaf_page(
         placeholder="Card title"></label>
     <button type="reset">Reset</button><button>Use these settings</button></form>
     <article id="playground-card"><strong>Card preview</strong><p>Open until dusk.</p></article>
-    <lf-playground-output id="card-instruction">Use a
+    <output name="summary" id="card-instruction">Use a
       <output for="radius"></output>px radius,
       compact spacing set to <output for="compact"></output>,
       a <output for="tone"></output> tone,
       <output for="accent"></output> accents, and the title
       <output for="title"></output>.
-    </lf-playground-output>
+    </output>
   </lf-playground>
 </lf-group>
 """,

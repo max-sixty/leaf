@@ -137,7 +137,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     submit = playground.locator("[data-lf-playground-submit]")
     field = page.get_by_role("textbox", name="Region filter")
     field.fill("us-east-1")
-    expect(playground.locator("lf-playground-output")).to_have_text(
+    expect(playground.locator("output[name=summary]")).to_have_text(
         "Implement checkout alerts for region us-east-1."
     )
     field.press("ArrowLeft")
@@ -358,7 +358,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
       </select>
     <button>Use these settings</button></form>
     <p>Active: <output for="persist"></output></p>
-    <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
+    <output name="summary">Use <output for="persist"></output>.</output>
   </lf-playground>
 </lf-group>""",
     )
@@ -458,7 +458,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         <details><summary>Open preview</summary><p>Preview details</p></details>
       </div>
     </fieldset>
-  <lf-playground-output>Build the <output for="format"></output>.</lf-playground-output>
+  <output name="summary">Build the <output for="format"></output>.</output>
 </lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))

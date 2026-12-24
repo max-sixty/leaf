@@ -722,7 +722,7 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
         "aria-pressed", "false"
     )
     playground.get_by_role("button", name="Dense").click()
-    instruction = playground.locator("lf-playground-output")
+    instruction = playground.locator("output[name=summary]")
     expect(instruction).to_have_text(
         "Use a 4px radius, compact spacing set to on, a bold tone, #4f766f accents, "
         "and the title Field note."
@@ -1376,8 +1376,8 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
           <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
         </template>
       </lf-sample>
-    <lf-playground-output id="tone-instruction">Use the
-      <output for="tone"></output> tone.</lf-playground-output>
+    <output name="summary" id="tone-instruction">Use the
+      <output for="tone"></output> tone.</output>
   </lf-playground>
 </lf-group>
 """,
@@ -1478,9 +1478,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
   <h2 id="ring-ask-h">Which ring?</h2>
   <lf-playground id="ring-playground" controls="top">
     <form>
-    <lf-playground-preset id="preset-wide" label="Wide">
-      <lf-playground-setting for="width" value="4"></lf-playground-setting>
-    </lf-playground-preset>
+    <button id="preset-wide" commandfor="ring-playground" command="--set" value="width=4">Wide</button>
 
       <fieldset id="ring"><legend>Ring</legend>
         <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
@@ -1497,8 +1495,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
           <button id="child-button" type="button">The current location</button>
         </template>
       </lf-sample>
-    <lf-playground-output>Use the
-      <output for="ring"></output> ring.</lf-playground-output>
+    <output name="summary">Use the
+      <output for="ring"></output> ring.</output>
   </lf-playground>
 </lf-group>
 """,

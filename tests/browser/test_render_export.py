@@ -429,7 +429,7 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
 <lf-playground id="venue">
 <form><label id="note">Note <input type="text" name="note"></label>
 <button>Send my answer</button></form>
-<lf-playground-output>Book it.</lf-playground-output>
+<output name="summary">Book it.</output>
 </lf-playground></lf-group>
 <form id="food"><input type="hidden" name="year" value="2027">
 <label>Diet <input name="method"></label>

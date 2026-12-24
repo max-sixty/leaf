@@ -3829,7 +3829,7 @@ def playground_option_tip(page: Page) -> None:
 def playground_instruction(page: Page) -> None:
     """The playground's instruction opened under its preview."""
     page.get_by_text("Instruction to agent", exact=True).click()
-    expect(page.locator("lf-playground-output")).to_be_visible()
+    expect(page.locator("output[name=summary]")).to_be_visible()
     page.mouse.move(0, 0)
 
 

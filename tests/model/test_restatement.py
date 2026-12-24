@@ -411,7 +411,7 @@ def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
         f'''<lf-playground id="choice"{restated}><form>
 <label>Worktop <input name="worktop" value="{worktop}"></label>
 <label>Tap <input name="tap" value="brass"></label></form>
-<lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
+<output name="summary">Build it.</output></lf-playground>''',
     )
     documents = {1: page("laminate"), 2: page("oak", " restated")}
     registry = model.model_layer("playground")
@@ -448,7 +448,7 @@ def test_a_rewritten_field_takes_back_a_send_and_keeps_its_values():
         f'''<lf-playground id="choice"><form><p id="tops"{restated}>
 <label>Worktop <input name="worktop" value="laminate"></label></p>
 <label>Tap <input name="tap" value="brass"></label><button>Send</button></form>
-<lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
+<output name="summary">Build it.</output></lf-playground>''',
     )
     state = model.reading(
         {1: page(), 2: page(" restated")},

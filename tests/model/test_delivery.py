@@ -1164,7 +1164,7 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
         '<lf-group id="kitchen-q" label="Which kitchen?">'
         f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
         '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
-        "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
+        "<output name='summary'>Build it.</output></lf-playground>"
         "</lf-group></main></body></html>"
     )
     stamp_version(page_dir)
@@ -1822,7 +1822,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
             f'<form><label id="{ident}-radius">Radius <input type="range" name="radius" '
             'value="8" max="20" /></label><button>Use these settings</button></form>'
             f'<p id="{card}">Deployed.</p>'
-            "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
+            "<output name='summary'>Build it.</output></lf-playground>"
             "</lf-group>"
         )
 
@@ -2406,7 +2406,7 @@ def test_a_message_keeps_the_settings_it_was_written_beside():
         return (
             '<lf-group id="q" label="Which?"><lf-playground id="play"><aside>'
             '<label id="size">Size <input type="range" name="size"></label></aside>'
-            f"{inside}<lf-playground-output>Use it</lf-playground-output>"
+            f"{inside}<output name='summary'>Use it</output>"
             f"</lf-playground></lf-group>{beside}"
         )
 

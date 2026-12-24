@@ -122,7 +122,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         expect(page.locator("#drawing input")).to_have_count(5)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
-        expect(page.locator("lf-playground-output")).to_contain_text(title)
+        expect(page.locator("output[name=summary]")).to_contain_text(title)
         # Each of the page's two galleries draws its own projection, under ids of its
         # own.
         for id in ("faces-one", "faces-two"):

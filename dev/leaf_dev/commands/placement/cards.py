@@ -530,7 +530,7 @@ cost.</lf-option>
 </fieldset>
 <button>Use these settings</button></form>
 <div class="toolbar-stage"><p>Live preview canvas below the sticky top bar.</p></div>
-<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>
+<output name="summary">Use <output for="look"></output>.</output>
 </lf-playground>
 </lf-group>
 {after}""",

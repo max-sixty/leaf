@@ -69,16 +69,14 @@ FILTERS_PAGE = leaf_page(
 <lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
 <lf-playground id="query-config" controls="top">
   <form>
-  <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
-    <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="preset-checkout-stream" commandfor="query-config" command="--set" value="stream=checkout">Checkout stream</button>
 
   <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
   <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
   <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
   <button type="reset">Reset</button><button>Use these settings</button></form>
   <p>Preview</p>
-  <lf-playground-output><span id="task"></span></lf-playground-output>
+  <output name="summary"><span id="task"></span></output>
 </lf-playground></lf-group>
 <script type="module">
   const form = document.querySelector("#query-config form");
@@ -157,7 +155,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
     start = FILTERS_PAGE.index('  <fieldset id="stream">')
     end = FILTERS_PAGE.index('  <input type="hidden"')
     source = FILTERS_PAGE[:start] + FILTERS_PAGE[end:]
-    start = source.index("  <lf-playground-preset")
+    start = source.index("  <button id=\"preset")
     end = source.index('  <input type="hidden"')
     page = open_page(browser, serve(source[:start] + source[end:]))
     playground = page.locator("#query-config")
@@ -302,14 +300,14 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
         """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="1" /></label>
   <button type="reset">""",
     ).replace(
-        "  <lf-playground-output>",
+        "  <output name='summary'>",
         """  <label>Candidate<input id="candidate-input" value="Focus treatment"></label>
   <lf-sample id="candidate-sample" label="Sample candidate">
     <template id="candidate-document" data-sample>
       <input id="sample-input" value="Sample focus treatment">
     </template>
   </lf-sample>
-  <lf-playground-output>""",
+  <output name="summary">""",
     )
     page = open_page(request.getfixturevalue(browser_fixture), serve(source))
 
@@ -483,7 +481,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     stream.press("Escape")
     stream.press("b")
     expect(stream).to_have_value("billing")
-    expect(playground.locator("lf-playground-output")).to_have_text(
+    expect(playground.locator("output[name=summary]")).to_have_text(
         "Implement billing alerts for region eu-west-1."
     )
     page.reload()
@@ -523,23 +521,22 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     source = leaf_page(
         "Rollout regions",
         '<lf-group id="rollout-q" label="Which regions?"><lf-playground id="rollout" controls="top">'
-        '<form><lf-playground-preset id="preset-east" label="East">'
-        '<lf-playground-setting for="regions" value="ap-south us-east">'
-        "</lf-playground-setting></lf-playground-preset>"
+        '<form><button id="preset-east" commandfor="deployment-regions" command="--set"'
+        ' value="regions=ap-south&amp;regions=us-east">East</button>'
         '<label id="regions">Regions <select name="regions" multiple>'
         '<option value="eu-west" selected>EU West</option>'
         '<option value="us-east">US East</option>'
         '<option value="ap-south">AP South</option></select></label>'
         "<button>Use these settings</button></form>"
         "<p>Preview</p>"
-        '<lf-playground-output>Roll out to <output for="regions"></output>.'
-        "</lf-playground-output></lf-playground></lf-group>",
+        '<output name="summary">Roll out to <output for="regions"></output>.'
+        "</output></lf-playground></lf-group>",
     )
     page = open_page(browser, serve(source))
     playground = page.locator("#rollout")
     regions = playground.get_by_role("listbox", name="Regions")
     regions.select_option(["eu-west", "ap-south"])
-    expect(playground.locator("lf-playground-output")).to_have_text(
+    expect(playground.locator("output[name=summary]")).to_have_text(
         "Roll out to eu-west, ap-south."
     )
     expect(playground).to_have_attribute(
@@ -894,7 +891,7 @@ DINNER_ASKS = (
 def _dinner_form(ask, widget, fields, again=""):
     return f"""<lf-group id="{ask}-ask"><h2>The {ask} ask</h2>
 <lf-playground id="{widget}" {again}><form>{fields}<button>Send it</button></form>
-<lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>"""
+<output name="summary">Cook these.</output></lf-playground></lf-group>"""
 
 
 def _dinner_asks(turn):
@@ -1024,7 +1021,7 @@ def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
             f"""<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
 <lf-playground id="kitchen" {again}><form>{worktops}
 <label>Tap <input name="tap" value="{tap}"></label><button>Send</button></form>
-<lf-playground-output>Build it.</lf-playground-output></lf-playground></lf-group>""",
+<output name="summary">Build it.</output></lf-playground></lf-group>""",
         )
 
     offered = ("laminate", "ash", "oak", "quartz")
@@ -1071,7 +1068,7 @@ def test_a_sent_form_with_one_setting_asked_again_keeps_the_rest(browser, serve)
 <input name="tap" value="steel"></label></p>
 <label>Letter <textarea name="letter">Dear both,</textarea></label>
 <button>Send</button></form>
-<lf-playground-output>Order it.</lf-playground-output></lf-playground></lf-group>""",
+<output name="summary">Order it.</output></lf-playground></lf-group>""",
         )
 
     page = open_page(browser, live_url(serve(source())))
@@ -1137,8 +1134,8 @@ def test_a_number_beside_a_slider_follows_it_after_a_save_changes_it(browser, se
             f"""<h1>Rows</h1><lf-playground id="rows" label="How many rows?"><form>
 <label>Rows <input type="range" name="row" min="1" max="9" value="{rows}"></label>
 <output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows tall</output>
-<button>Use it</button></form><lf-playground-output>Draw <output for="row">{drawn}</output>
-rows.</lf-playground-output></lf-playground>""",
+<button>Use it</button></form><output name="summary">Draw <output for="row">{drawn}</output>
+rows.</output></lf-playground>""",
         ).replace(
             "</body>",
             """<script>
@@ -1157,7 +1154,7 @@ rows.</lf-playground-output></lf-playground>""",
     def says(rows):
         expect(slider).to_have_value(str(rows))
         expect(page.locator("#number")).to_have_text(str(rows))
-        expect(page.locator("#rows lf-playground-output")).to_have_text(
+        expect(page.locator("#rows output[name=summary]")).to_have_text(
             f"Draw {rows} rows."
         )
 
@@ -1203,8 +1200,8 @@ def test_words_a_page_script_writes_in_a_playground_stay_its_own(
 value="{shelves}"></label><label for="wood" class="said">{words}</label>
 <select name="wood" id="wood"><option value="pine" class="said">{words}</option></select>
 <p class="said">{words}</p><button class="said">{words}</button></form>
-<lf-playground-output>Put up <b class="said">{words}</b>:
-<output for="count" class="said">{words}</output>.</lf-playground-output></lf-playground>""",
+<output name="summary">Put up <b class="said">{words}</b>:
+<output for="count" class="said">{words}</output>.</output></lf-playground>""",
         ).replace(
             "</body>",
             f"""<script>
@@ -1253,7 +1250,7 @@ def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
     <textarea id="reply-body" name="reply" rows="3">
 Affected 43 customer workspaces.</textarea>
   <button>Record approved reply</button></form>
-    <lf-playground-output>Record: <output for="reply"></output></lf-playground-output></lf-playground>
+    <output name="summary">Record: <output for="reply"></output></output></lf-playground>
 </lf-group>""",
     )
     page = open_page(browser, live_url(serve(source)))
@@ -1412,8 +1409,8 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
 <label>Packers <input type="number" name="packers"></label>
 <label><input type="checkbox" name="lift"> Tail lift</label>
 <label>Note <input name="note"></label>
-<lf-playground-output>Book <output for="packers"></output> packers, with the tail lift
-<output for="lift"></output>.</lf-playground-output>
+<output name="summary">Book <output for="packers"></output> packers, with the tail lift
+<output for="lift"></output>.</output>
 <button>Book it</button><button type="reset">Reset</button></form>
 <p id="cost"></p></lf-playground>{tag}
   const {{ packers, lift }} = document.getElementById("van-form").elements;
@@ -1427,7 +1424,7 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
     )
     page = open_page(browser, live_url(serve(source)))
     packers, lift = page.get_by_label("Packers"), page.get_by_label("Tail lift")
-    note, sentence = page.get_by_label("Note"), page.locator("lf-playground-output")
+    note, sentence = page.get_by_label("Note"), page.locator("output[name=summary]")
 
     def shows(number, ticked, words, cost):
         expect(packers).to_have_value(number)
@@ -1560,7 +1557,7 @@ def _slow_van(serve, late=""):
 <label>Packers <input type="number" name="packers"></label>
 <label>Note <input name="note"></label>
 <label><input type="checkbox" name="lift"> Tail lift</label>
-<lf-playground-output>Book <output for="packers"></output> packers.</lf-playground-output>
+<output name="summary">Book <output for="packers"></output> packers.</output>
 <button>Book it</button><button type="reset">Reset</button></form></lf-playground>
 <script>
   const { packers } = document.getElementById("van-form").elements;
@@ -1599,7 +1596,7 @@ def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
         )
     wait_until_ready(page)
     expect(note).to_have_value("Back gate")
-    expect(page.locator("lf-playground-output")).to_contain_text("Book 5 packers.")
+    expect(page.locator("output[name=summary]")).to_contain_text("Book 5 packers.")
     with sending(page, "the lift"):
         page.get_by_label("Tail lift").check()
     assert _last_values(serve.page_dir) == [{"note": "Back gate", "lift": True}]
@@ -1715,7 +1712,7 @@ def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
   <label>Monday <input name="monday" value="Tomato soup"></label>
   <label>Tuesday <input name="tuesday" value="{squid}"></label>
   <label>Wednesday <input name="wednesday" value="Mushroom pie"></label>
-<button>Send it</button></form><lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>""",
+<button>Send it</button></form><output name="summary">Cook these.</output></lf-playground></lf-group>""",
         )
 
     page = open_page(browser, live_url(serve(dinners("Grilled squid"))))
@@ -1797,8 +1794,7 @@ def test_a_script_may_clear_what_the_user_picked_as_they_press_a_preset(browser,
                 """<h1>Trip</h1><lf-playground id="trip" label="Where?"><form id="trip-form">
 <label>Country <input name="country" value="France"></label>
 <label>City <input name="city"></label>
-<lf-playground-preset id="japan" label="Go to Japan"><lf-playground-setting for="country"
- value="Japan"></lf-playground-setting></lf-playground-preset>
+<button id="japan" commandfor="trip" command="--set" value="country=Japan">Go to Japan</button>
 <button>Go there</button></form></lf-playground><script>
   const { country, city } = document.getElementById("trip-form").elements;
   country.addEventListener("input", () => { if (city.value) city.value = ""; });
@@ -1839,10 +1835,8 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
 <label id="cheese-keep"><input type="radio" name="cheese" value="keep"> Keep</label>
 <label id="cheese-drop"><input type="radio" name="cheese" value="drop"> Drop</label>
 </fieldset><label id="covers">Covers <input name="covers"></label>
-<lf-playground-preset id="as-planned" label="Soup as planned">
-<lf-playground-setting for="soup" value="true"></lf-playground-setting>
-</lf-playground-preset><button>Send my menu</button></form><p>Preview</p>
-<lf-playground-output>Print the menu.</lf-playground-output></lf-playground></lf-group>""",
+<button id="as-planned" commandfor="menu" command="--set" value="soup=true">Soup as planned</button><button>Send my menu</button></form><p>Preview</p>
+<output name="summary">Print the menu.</output></lf-playground></lf-group>""",
         )
 
     page = open_page(browser, live_url(serve(menu(""))))
@@ -1875,7 +1869,7 @@ def test_a_page_reports_a_preview_that_cannot_draw_an_edit(browser, serve):
     playground goes on holding the edit, which its instruction states."""
     page = open_page(browser, serve(FILTERS_PAGE))
     field = page.get_by_role("textbox", name="Region filter")
-    output = page.locator("#query-config lf-playground-output")
+    output = page.locator("#query-config output[name=summary]")
     expect(output).to_have_text("Implement checkout alerts for region eu-west-1.")
     with sending(page, "the preview's drawing failure"):
         field.fill("broken-region")
@@ -1906,7 +1900,7 @@ def test_an_artifact_that_changes_height_leaves_the_stage_where_it_stands(
         "</fieldset><button>Use these settings</button></form>"
         '<div id="first">First</div>'
         '<div id="artifact" style="height: 200px">Artifact</div>'
-        "<lf-playground-output>Use the chosen density.</lf-playground-output>"
+        "<output name='summary'>Use the chosen density.</output>"
         "</lf-playground></lf-group>",
         layout="workspace",
     )
@@ -2046,8 +2040,8 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
             f"{radios}</fieldset>"
             f'<label id="{ident}-kept"><input type="radio" name="kept" value="x"'
             ' form="outer"> Kept apart</label><button>Use these settings</button></form><p>Preview</p>'
-            f'<lf-playground-output id="{ident}-task">Use'
-            ' <output for="mode"></output>.</lf-playground-output></lf-playground></lf-group>'
+            f'<output name="summary" id="{ident}-task">Use'
+            ' <output for="mode"></output>.</output></lf-playground></lf-group>'
         )
 
     source = leaf_page(
@@ -2078,14 +2072,12 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
-        '<lf-playground-preset id="preset-plum" label="Plum">'
-        '<lf-playground-setting for="accent" value="#8B4A5F"></lf-playground-setting>'
-        "</lf-playground-preset>"
+        '<button id="preset-plum" commandfor="tuned" command="--set" value="accent=#8B4A5F">Plum</button>'
         '<label id="count">Count <input type="number" name="count" value="5"></label>'
         '<label id="accent">Accent <input type="color" name="accent"'
         ' value="#4f766f"></label><button type="reset">Reset</button><button>Use these settings</button></form>'
         "<p>Preview</p>"
-        '<lf-playground-output>Use <output for="count"></output>.</lf-playground-output>'
+        '<output name="summary">Use <output for="count"></output>.</output>'
         "</lf-playground></lf-group>",
     )
     page = open_page(browser, serve(source))
@@ -2137,11 +2129,7 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
         "Preset marks",
         f'<lf-group id="tone-q" label="Which tone?"><lf-playground id="tone" controls="{controls}">'
         "<form>"
-        '<lf-playground-preset id="preset-loud" label="Loud">'
-        '<lf-playground-setting for="size" value="large"></lf-playground-setting>'
-        '<lf-playground-setting for="weight" value="light"></lf-playground-setting>'
-        '<lf-playground-setting for="caps" value="true"></lf-playground-setting>'
-        "</lf-playground-preset><fieldset><legend>Size</legend>"
+        '<button id="preset-loud" commandfor="tone" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button><fieldset><legend>Size</legend>'
         '<label><input type="radio" name="size" value="small" checked> Small</label>'
         '<label><input type="radio" name="size" value="large"> Large</label>'
         "</fieldset><fieldset><legend>Weight</legend>"
@@ -2149,7 +2137,7 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
         '<label><input type="radio" name="weight" value="bold"> Bold</label>'
         '</fieldset><label><input type="checkbox" name="caps"> Capitals</label><button>Use these settings</button></form>'
         "<p>Preview</p>"
-        '<lf-playground-output>Use <output for="size"></output>.</lf-playground-output>'
+        '<output name="summary">Use <output for="size"></output>.</output>'
         "</lf-playground></lf-group>",
     )
     page = open_page(browser, serve(source))
@@ -2195,8 +2183,8 @@ def test_a_playground_refuses_a_preset_its_field_cannot_hold(browser, serve):
     where the page's checks read failures, rather than leaving a preset that never
     shows pressed."""
     source = PLAYGROUND_PAGE.replace(
-        '<lf-playground-setting for="radius" value="4">',
-        '<lf-playground-setting for="radius" value="40">',
+        "radius=4&amp;",
+        "radius=40&amp;",
     )
     assert source != PLAYGROUND_PAGE
     page = open_page(browser, serve(source))
@@ -2327,7 +2315,7 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.locator("input")).to_have_count(6)
     expect(playground.locator("input:enabled")).to_have_count(0)
     expect(playground.get_by_role("slider", name="Corner radius")).to_have_value("12")
-    expect(playground.locator("lf-playground-preset:visible")).to_have_count(0)
+    expect(playground.locator("button[command^='--set']:visible")).to_have_count(0)
     expect(playground.locator("#playground-card")).to_be_visible()
     expect(playground.locator("#playground-card")).to_have_css("border-radius", "12px")
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
@@ -2350,9 +2338,7 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         """<lf-group id="word-ask" label="Which word should a box say?"><h2 id="word-ask-h">Which word should a box say?</h2>
 <lf-playground id="word-playground" controls="top">
   <form id="word-playground-settings">
-  <lf-playground-preset id="match-existing" label="Match existing">
-    <lf-playground-setting for="word" value="existing"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="match-existing" commandfor="word-playground" command="--set" value="word=existing">Match existing</button>
 <fieldset id="word"><legend>At rest</legend><label id="word-existing"><input type="radio" name="word" value="existing" checked /> Reply, and Comment beside a target</label><label id="word-verb"><input type="radio" name="word" value="verb" /> Reply, Comment</label></fieldset><button>Use these settings</button></form>
     <fieldset id="shape"><legend>Shape</legend>
       <div id="shape-round"><label><input form="word-playground-settings" type="radio" name="shape" value="round" checked /> Round</label>
@@ -2362,9 +2348,9 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         <p>A square box.</p>
       </div>
     </fieldset>
-  <lf-playground-output>
+  <output name="summary">
     Say <output for="word"></output>.
-  </lf-playground-output>
+  </output>
 </lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))
@@ -2460,12 +2446,12 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
         value="4"></label>
         <label><input type="checkbox" name="compact"> Inner compact</label><button>Use these settings</button></form>
       <article id="inner-preview"><p>Inner preview.</p></article>
-      <lf-playground-output id="inner-out">Inner <output for="radius"></output>px
-      </lf-playground-output>
+      <output name="summary" id="inner-out">Inner <output for="radius"></output>px
+      </output>
     </lf-playground>
     </lf-group></article>
-  <lf-playground-output id="outer-out">Outer <output for="radius"></output>px
-  </lf-playground-output>
+  <output name="summary" id="outer-out">Outer <output for="radius"></output>px
+  </output>
 </lf-playground>
 </lf-group>""",
     )
@@ -2693,8 +2679,8 @@ TICKET_PAGE = leaf_page(
   <label>Never <input type="radio" name="when" value="never"></label>
   <label>Pounds <input type="number" name="pounds" min="500" max="5000"></label>
   <label>Note <textarea name="note"></textarea></label>
-  <lf-playground-output>Do it <output for="when"></output> for
-    <output for="pounds"></output>: <output for="note"></output></lf-playground-output>
+  <output name="summary">Do it <output for="when"></output> for
+    <output for="pounds"></output>: <output for="note"></output></output>
   <button>Send it</button>
   <button type="reset">Start again</button>
 </form></lf-playground>""",
@@ -2710,7 +2696,7 @@ def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
     sent beside what has changed since. The one reset button undoes the changes, then
     resets, then undoes that."""
     page = open_page(browser, serve(TICKET_PAGE))
-    words = page.locator("#ticket lf-playground-output")
+    words = page.locator("#ticket output[name=summary]")
     note = page.get_by_label("Note")
     send = page.get_by_role("button", name="Send it")
 
@@ -2898,8 +2884,8 @@ def test_a_phone_keeps_each_button_that_sends_in_reach(
             leaf_page(
                 "Phone",
                 f"""<h1>Phone</h1><lf-playground id="phone" label="What now?" controls="rail">
-<form>{settings}<footer><lf-playground-output>Set <output for="s0"></output> and tell me which
-setting changed the look most.</lf-playground-output>{buttons}<button type="reset">Start
+<form>{settings}<footer><output name="summary">Set <output for="s0"></output> and tell me which
+setting changed the look most.</output>{buttons}<button type="reset">Start
 again</button></footer></form><form><label>Theme <input name="theme"></label></form>
 <div>{"<p>The preview runs past the window.</p>" * 30}</div></lf-playground>""",
             )
@@ -2987,7 +2973,7 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     """On a phone each button is as wide as its words. There and in a desk's column, each
     stands where it did before the form was sent, once it is sent and once it has changed."""
     output = (
-        "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
+        "<output name='summary'>Set <output for='s0'></output></output>"
     )
     settings = "".join(
         f'<label>Setting {n} <input type="range" name="s{n}" max="9" value="5"></label>'
@@ -3253,7 +3239,7 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
         return leaf_page(
             "Shifts",
             f"""<h1>Shifts</h1><lf-playground id="shifts" label="Which shifts?"{attrs}><form>
-{fields}<lf-playground-output>Book <output for="day"></output>.</lf-playground-output>
+{fields}<output name="summary">Book <output for="day"></output>.</output>
 <button>Save</button><button type="reset">Start again</button></form></lf-playground>""",
         )
 
@@ -3319,7 +3305,7 @@ SILENT_PAGE = leaf_page(
   <label>Thursday <input name="{escape(LONG_NAME)}"></label>
   <label id="gone">Gone <input name="gone"></label><span id="rows"></span>
   <input type="hidden" name="total" value="">
-  <lf-playground-output>Book it for £<output for="total"></output>.</lf-playground-output>
+  <output name="summary">Book it for £<output for="total"></output>.</output>
   <button name="act" value="book">Book it</button></form></lf-playground>
 <script>
   const form = document.getElementById("stall-form");
@@ -3650,7 +3636,7 @@ def test_a_button_stays_pressed_until_something_changes(
     change makes it one to press once more. A second Enter, a key held down or the second
     click of a double click leaves the answer."""
     output = (
-        '<lf-playground-output>Set <output for="size"></output></lf-playground-output>'
+        '<output name="summary">Set <output for="size"></output></output>'
     )
     page = open_page(
         browser,
@@ -3891,8 +3877,7 @@ def test_a_form_with_no_submit_button_records_its_settings_and_asks_nothing(
         source = source.replace(button, "")
     source = source.replace(
         "<output",
-        '<lf-playground-preset id="big" label="Big team"><lf-playground-setting'
-        ' for="seats" value="9"></lf-playground-setting></lf-playground-preset><output',
+        '<button id="big" commandfor="t" command="--set" value="seats=9">Big team</button><output',
     )
     page = open_page(browser, serve(source))
     url = page.url
@@ -3995,7 +3980,7 @@ def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, ser
     page.get_by_role("button", name="Hold").focus()
     stamp_page(serve.page_dir, source.replace("Do it", "Now do it"), "reworded")
     wait_for_revision(page, 2)
-    expect(playground.locator("lf-playground-output")).to_contain_text("Now do it")
+    expect(playground.locator("output[name=summary]")).to_contain_text("Now do it")
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("hold")
     )
@@ -4016,9 +4001,7 @@ def _ring_explorers(script, key, points):
   <label>Points <input type="number" name="points" value="{points}"></label>
   <label>Servers <input type="number" name="servers" value="4"></label>
 </form>
-<lf-playground-preset id="{ring}-busy" label="Busy">
-  <lf-playground-setting for="servers" value="9"></lf-playground-setting>
-</lf-playground-preset>
+<button id="{ring}-busy" commandfor="{ring}" command="--set" value="servers=9">Busy</button>
 <p>Ring {ring}</p></lf-playground>"""
         for ring in ("first", "second")
     )
@@ -4102,7 +4085,7 @@ def test_a_second_form_keeps_what_the_user_set_and_the_choice_leaves_it_out(
   {"" if kind == "explorer" else "<button>Use these settings</button>"}<button type="reset">Reset</button></form>
 <p id="{kind}-says"><output for="theme"></output>, <output for="grid"></output>,
   <output for="caption"></output>, <output for="zoom"></output></p>
-<lf-playground-output>Use radius <output for="radius"></output>.</lf-playground-output>
+<output name="summary">Use radius <output for="radius"></output>.</output>
 </lf-playground></lf-group>"""
                 for kind in ("explorer", "sender")
             )
@@ -4222,16 +4205,16 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
             f'<label>Setting {n} <input type="range" name="s{n}" value="5" max="9"></label>'
             for n in range(24)
         )
-        + "<footer><lf-playground-output>Set <output for='s0'></output> then "
+        + "<footer><output name="summary">Set <output for='s0'></output> then "
         + ", ".join(f"<output for='s{n}'></output>" for n in range(1, 24))
-        + ".</lf-playground-output><button>Use these settings</button>"
+        + ".</output><button>Use these settings</button>"
         + "<button type='reset'>Reset</button></footer></form><div>"
         + "<p>The preview runs past the window.</p>" * 60
         + """</div></lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))
     form = page.locator("#tall > form")
-    sentence = page.locator("#tall lf-playground-output")
+    sentence = page.locator("#tall output[name=summary]")
     send = page.get_by_role("button", name="Use these settings")
     for width, height in ((1280, 800), (390, 844)):
         resized(page, width, height)
@@ -4333,8 +4316,8 @@ def test_tab_brings_each_setting_out_from_under_the_buttons(
             leaf_page(
                 "Column",
                 f"""<h1>Column</h1><lf-playground id="column" label="Which?" controls="{controls}"
-data-width="available"><form>{fields}<footer><lf-playground-output>Set
-<output for="s0"></output> first.</lf-playground-output><button>Use these</button>
+data-width="available"><form>{fields}<footer><output name="summary">Set
+<output for="s0"></output> first.</output><button>Use these</button>
 <button type="reset">Reset</button></footer></form><p>Preview</p></lf-playground>""",
             )
         ),

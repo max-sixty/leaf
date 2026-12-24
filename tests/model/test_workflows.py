@@ -781,7 +781,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
         '<label id="tone-urgent"><input type="radio" name="tone" value="urgent" /> Urgent</label>'
         "</fieldset><button>Use these settings</button></form>"
         "<p>Deployed.</p>"
-        "<lf-playground-output>Build it.</lf-playground-output>"
+        "<output name='summary'>Build it.</output>"
         "</lf-playground></lf-group>",
         packages=("playground",),
     )

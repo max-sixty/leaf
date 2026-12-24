@@ -461,48 +461,9 @@
           <form>
             <fieldset>
               <legend>Presets</legend>
-              <lf-playground-preset id="preset-soft" label="Blue ring">
-                <lf-playground-setting
-                  for="model"
-                  value="soft-ring"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="offset"
-                  value="tight"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="accent"
-                  value="blue"
-                ></lf-playground-setting>
-              </lf-playground-preset>
-              <lf-playground-preset id="preset-brackets" label="Teal brackets">
-                <lf-playground-setting
-                  for="model"
-                  value="brackets"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="offset"
-                  value="airy"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="accent"
-                  value="teal"
-                ></lf-playground-setting>
-              </lf-playground-preset>
-              <lf-playground-preset id="preset-contrast" label="Amber outline">
-                <lf-playground-setting
-                  for="model"
-                  value="solid-ink"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="offset"
-                  value="tight"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="accent"
-                  value="amber"
-                ></lf-playground-setting>
-              </lf-playground-preset>
+              <button id="preset-soft" commandfor="focus-playground" command="--set" value="model=soft-ring&amp;offset=tight&amp;accent=blue">Blue ring</button>
+              <button id="preset-brackets" commandfor="focus-playground" command="--set" value="model=brackets&amp;offset=airy&amp;accent=teal">Teal brackets</button>
+              <button id="preset-contrast" commandfor="focus-playground" command="--set" value="model=solid-ink&amp;offset=tight&amp;accent=amber">Amber outline</button>
             </fieldset>
 
             <fieldset id="focus-model">
@@ -557,12 +518,11 @@
               </select></label
             >
             <footer>
-              <lf-playground-output
+              <output name="summary"
                 >Apply the <output for="model"></output> focus indicator with
                 <output for="offset"></output> offset and
                 <output for="accent"></output> accent across interactive
-                controls.</lf-playground-output
-              >
+                controls.</output>
               <button>Use this focus style</button>
               <button type="reset">Reset</button>
             </footer>

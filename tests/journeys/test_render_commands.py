@@ -624,13 +624,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
 <h1>How far apart should lines stand?</h1>
 <lf-playground id="leading" controls="top">
   <form>
-  <lf-playground-preset id="open" label="Open">
-    <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="open" commandfor="leading" command="--set" value="gap=1.8">Open</button>
 <label id="gap">Line height
     <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label><button>Use these settings</button></form>
   <p id="sample">Two lines of the same paragraph.</p>
-  <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
+  <output name="summary">Use line height <output for="gap"></output>.</output>
 </lf-playground></lf-group>""",
     )
     serve(source)

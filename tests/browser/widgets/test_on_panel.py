@@ -173,8 +173,8 @@ Adds --dry-run to every mutating command.
     <label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label>
   </fieldset><button>Use these settings</button></form>
   <p id="tone-preview">The notification.</p>
-  <lf-playground-output>Build the <output for="format"></output>
-  notification.</lf-playground-output>
+  <output name="summary">Build the <output for="format"></output>
+  notification.</output>
 </lf-playground></lf-group>
 """,
         )
@@ -214,7 +214,7 @@ Adds --dry-run to every mutating command.
         )
         assert posted.ok, posted.text()
     expect_questions_answered(page, "4/4")
-    output = page.locator("#tone lf-playground-output")
+    output = page.locator("#tone output[name=summary]")
     expect(output).to_contain_text("strip")
     page.locator("#tone").get_by_role("radio", name="Banner").click()
     expect(output).to_contain_text("banner")

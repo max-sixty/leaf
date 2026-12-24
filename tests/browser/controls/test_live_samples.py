@@ -111,7 +111,7 @@ def test_a_press_on_a_playground_control_takes_the_ring_off_its_sample(browser, 
       <button id="child-button" type="button">The current location</button>
     </template>
   </lf-sample>
-  <lf-playground-output>Use the <output for="ring"></output> ring.</lf-playground-output>
+  <output name="summary">Use the <output for="ring"></output> ring.</output>
 </lf-playground>
 </lf-group>
 """,

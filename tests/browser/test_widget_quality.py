@@ -166,7 +166,7 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
     for id in ("views", "more", "drawing", "faces-one", "faces-two"):
         expect(page.locator(f"#{id}")).to_be_visible()
     expect(page.locator("#drawing input")).to_have_count(5)
-    expect(page.locator("#drawing lf-playground-output")).to_contain_text("Field note")
+    expect(page.locator("#drawing output[name=summary]")).to_contain_text("Field note")
     # Each gallery draws its own projection.
     for id in ("faces-one", "faces-two"):
         expect(page.locator(f"#{id} .margin-entry-gallery-projection")).to_have_count(1)
@@ -199,9 +199,9 @@ INITIAL_DRAWING_PAGE = """
     </fieldset>
   <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
-  <lf-playground-output>Build <output for="title"></output> with
+  <output name="summary">Build <output for="title"></output> with
     <output for="radius"></output>px corners and
-    <output for="tone"></output> emphasis.</lf-playground-output>
+    <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
 <lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
 <lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>

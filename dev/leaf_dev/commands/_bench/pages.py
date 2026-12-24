@@ -195,17 +195,15 @@ def playground_sections(n: int) -> str:
             f'<section id="s{g}"><h2>Card {g}</h2>'
             f'<lf-group id="q{g}" label="Which card {g}?">'
             f'<lf-playground id="p{g}" controls="top"><form>'
-            f'<lf-playground-preset id="preset-{g}" label="Round">'
-            '<lf-playground-setting for="radius" value="20"></lf-playground-setting>'
-            "</lf-playground-preset>"
+            f'<button id="preset-{g}" commandfor="p{g}" command="--set" value="radius=20">Round</button>'
             f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
             ' max="24" value="10" /></label>'
             f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
             "<button>Use these settings</button></form>"
             f'<article id="card-{g}"><p>A card with <output for="radius"></output>px'
             " corners.</p></article>"
-            "<lf-playground-output>Build the card with"
-            ' <output for="radius"></output>px corners.</lf-playground-output>'
+            "<output name='summary'>Build the card with"
+            ' <output for="radius"></output>px corners.</output>'
             "</lf-playground></lf-group></section>"
             for g in range(1, n + 1)
         ),

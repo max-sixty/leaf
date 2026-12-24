@@ -579,15 +579,13 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
             '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a" controls="top">'
             '<form><input type="range" name="size" max="4" value="2" /><button>Use these settings</button></form>'
             f"{preset}"
-            "<lf-playground-output>Use it.</lf-playground-output>"
+            "<output name='summary'>Use it.</output>"
             "</lf-playground></lf-group>"
         )
 
     def preset(ident):
         return (
-            f'<lf-playground-preset{ident} label="Loud">'
-            '<lf-playground-setting for="size" value="4"></lf-playground-setting>'
-            "</lf-playground-preset>"
+            f'<button {ident} commandfor="a" command="--set" value="size=4">Loud</button>'
         )
 
     def reply(markup):

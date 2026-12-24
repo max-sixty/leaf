@@ -348,7 +348,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
       </div>
-      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="policy"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
@@ -357,9 +357,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       <lf-playground-preset id="preset-base" label="Base">
         <lf-playground-setting for="scale" value="1"></lf-playground-setting>
       </lf-playground-preset>
-      <lf-playground-preset id="preset-tall" label="Tall">
-        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
-      </lf-playground-preset>
+      <button id="preset-tall" commandfor="preset-pg" command="--set" value="scale=3">Tall</button>
 
         <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
       <button>Use preset</button></form>
@@ -367,7 +365,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
       </div>
-      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+      <output name="summary">Use scale <output for="scale"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
@@ -383,7 +381,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
       </div>
-      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="mode"></output>.</output>
     </lf-playground>
   </lf-group>
 </section>

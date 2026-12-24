@@ -121,6 +121,7 @@ import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
+import { dismissReply } from "./replies.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { Notifications } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
@@ -226,8 +227,9 @@ export function releaseRewrite(id        , surface        ) {
 }
 
 /** Open a rewrite of `id`, a message of thread `thread`, in `surface`. Another surface
- *  drawing `id` stops drawing its editor reactively, and any unchanged open rewrite on
- *  another message in `thread` closes in the same batch. */
+ *  drawing `id` stops drawing its editor reactively, any unchanged open rewrite on
+ *  another message in `thread` closes in the same batch, and the user is no longer
+ *  writing the thread's reply, which keeps its words. */
 export function openRewrite(id        , surface        , thread        ) {
   Atom.batch(() => {
     for (const other of [...openIds]) {
@@ -237,6 +239,7 @@ export function openRewrite(id        , surface        , thread        ) {
       if (isUnchanged(other)) closeRewrite(other, { discard: true });
     }
     setOpen(id, { owner: surface, thread });
+    dismissReply(thread);
   });
 }
 

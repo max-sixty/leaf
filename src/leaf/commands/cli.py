@@ -620,27 +620,26 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Count a page's words and list its CSS and scripts."
-)
-@page_argument(renew=False)
-@click.option(
-    "--revision",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="inspect revision N instead of the saved source",
-)
-def inspect_page(page_dir: Path, revision: int | None) -> dict:
-    """Count the words of a page's source and list its CSS, scripts and own widgets.
+def _bun_handoff(name: str, short_help: str) -> click.Command:
+    """Declare a `page` subcommand ported to Bun so `leaf page --help` lists it and any
+    direct Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
 
-    `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
-    under `hidden`, and words `scanned` in short blocks such as headings and labels; each
-    `coverage` says what its counts leave out. These are measurements, not a check.
-    Opens no browser and leaves the saved source as it is.
-    """
-    from leaf.serving.page_inspection import cmd_inspect
+    @page.command(
+        name,
+        cls=PrintsItself,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
+    )
+    @click.pass_context
+    def _command(ctx: click.Context) -> None:
+        target = str(launcher())
+        os.execv(target, [target, "page", name, *ctx.args])
 
-    return cmd_inspect(page_dir, revision)
+    return _command
+
+
+_bun_handoff("inspect", "Count a page's words and list its CSS and scripts.")
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -662,18 +661,7 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the elements a page may use, and how to use them.")
-@page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: what its packages and the
-    page itself declare.
-
-    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
-    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
-    and then package."""
-    from leaf.source.vocabulary import cmd_reference
-
-    return cmd_reference(page_dir)
+_bun_handoff("reference", "Print the elements a page may use, and how to use them.")
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")
@@ -858,24 +846,6 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
     from leaf.records.reports import cmd_report
 
     return cmd_report(page_dir, widget, verb, fields)
-
-
-def _bun_handoff(name: str, short_help: str) -> click.Command:
-    """Declare a command ported to Bun so `leaf page --help` lists it and any direct
-    Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
-
-    @page.command(
-        name,
-        cls=PrintsItself,
-        short_help=short_help,
-        add_help_option=False,
-        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
-    )
-    def _command() -> None:
-        target = str(launcher())
-        os.execv(target, [target, *sys.argv[1:]])
-
-    return _command
 
 
 _bun_handoff("events", "Print the event log as JSON lines.")

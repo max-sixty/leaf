@@ -8,12 +8,16 @@ export const getMainTs = Path.Path.useSync((pathService) =>
 export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-export const runMainCli = (args: ReadonlyArray<string>) =>
+export const runMainCli = (
+  args: ReadonlyArray<string>,
+  options?: { readonly env?: Record<string, string | undefined> },
+) =>
   Effect.gen(function* () {
     const mainTs = yield* getMainTs;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const handle = yield* spawner.spawn(
       ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
+        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",

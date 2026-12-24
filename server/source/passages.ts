@@ -3,13 +3,14 @@
  * Pure-JS passage reading and page word counting.
  *
  * Uses a single `parse5` parse walked once for arrival and once for all
- * content, with `markdown-it` + `markdown-it-task-lists` keeping only the
- * Leaf dialect rules that affect block boundaries and word counts.
+ * content, sharing Leaf's canonical Markdown dialect with the browser runtime
+ * (`browser/runtime/lib/markdown-dialect.ts`).
  */
 import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
 import {
   type HtmlElement,
   type HtmlNode,
@@ -51,69 +52,40 @@ const UNQUOTABLE: ReadonlySet<string> = new Set([
   "textarea",
   "noscript",
 ]);
-const LINE_MARK_RE = /^(?:(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)|#{1,6}$)/;
 
 // A block shorter than a short sentence, such as a heading, a label or a table
 // cell holding a value, is scanned rather than read, so its words count apart.
 const SENTENCE_WORDS = 12;
 
-const md = new MarkdownIt({ html: false, breaks: true }).use(taskLists, {
-  enabled: false,
-});
-md.disable(["lheading", "code"]);
+const renderedWords = (markup: string, imageAlt = false): string => {
+  const read = (nodes: ReadonlyArray<HtmlNode>): string =>
+    nodes
+      .map((n) => {
+        if (isHtmlText(n)) return n.value;
+        if (!isHtmlElement(n)) return "";
+        if (n.tagName === "br") return "\n";
+        if (imageAlt && n.tagName === "img") {
+          const alt = elementAttrs(n).alt?.trim() ?? "";
+          return alt || "Image";
+        }
+        return read(n.childNodes);
+      })
+      .join("");
+  return read(parse5.parseFragment(markup).childNodes);
+};
 
-const paragraphRule = md.block.ruler.getRules("").at(-1);
-if (paragraphRule !== undefined) {
-  md.block.ruler.before(
-    "list",
-    "line_start",
-    (state, line, end, silent) => {
-      const start = state.bMarks[line]!;
-      const at = start + state.tShift[line]!;
-      const words = state.src.slice(at, state.eMarks[line]);
-      const mark = LINE_MARK_RE.exec(words)?.[0];
-      const lone = mark !== undefined && mark === words;
-      if (silent) {
-        return (
-          (state.parentType === "paragraph" &&
-            mark !== undefined &&
-            !lone &&
-            state.skipSpaces(at + mark.length) === state.eMarks[line] &&
-            (mark.length === 1 || Number(mark.slice(0, -1)) === 1)) ||
-          state.parentType === "blockquote" ||
-          (state.parentType === "list" && lone) ||
-          state.sCount[line]! < state.blkIndent
-        );
-      }
-      return (
-        mark !== undefined &&
-        (lone || /\S/.test(state.src.slice(start, at))) &&
-        paragraphRule(state, line, end, silent)
-      );
-    },
-    { alt: ["paragraph", "list", "blockquote"] },
-  );
-}
-
-md.core.ruler.after("block", "fence_words", (state) => {
-  for (const token of state.tokens) {
-    const words = token.info.trim();
-    if (token.type !== "fence" || !words) continue;
-    if (token.content && !/\s/.test(words)) continue;
-    token.content = `${words}\n${token.content}`;
-    token.info = "";
-  }
+const md = createMarkdownDialect({
+  Parser: MarkdownIt,
+  taskLists,
+  baseUrl: "https://page.invalid/",
+  renderedWords,
 });
+
+/** Render a Leaf Markdown body through the shared dialect (HTML string). */
+export const renderMarkdownBody = (source: string): string => md.render(source, {});
 
 const mdNodes = (source: string): ReadonlyArray<HtmlNode> =>
-  parse5.parseFragment(md.render(source)).childNodes;
-
-const textOf = (nodes: ReadonlyArray<HtmlNode>): string =>
-  nodes
-    .map((n) =>
-      isHtmlText(n) ? n.value : isHtmlElement(n) ? textOf(n.childNodes) : "",
-    )
-    .join("");
+  parse5.parseFragment(renderMarkdownBody(source)).childNodes;
 
 const hasAttr = (el: HtmlElement, name: string): boolean =>
   el.attrs.some((a) => a.name === name);
@@ -187,7 +159,7 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
         if (parent && !parent.silenced && !parent.withheld) {
           write(
             entryFor(registry, parent.node.tagName).content === "markdown"
-              ? textOf(mdNodes(node.value))
+              ? renderedWords(renderMarkdownBody(node.value))
               : node.value,
             parent,
           );

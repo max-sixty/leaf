@@ -9,8 +9,8 @@
  * `reading` StateField.
  */
 import { ChangeSet, StateField } from "/vendor/codemirror.esm.js";
+import { LEAF } from "../../lib/markdown-dialect.js";
 import {
-  LEAF,
   markdownWords,
   placedMarkdownTokens,
   isBlockPlacement,

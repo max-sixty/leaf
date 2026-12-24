@@ -329,8 +329,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   - Deleted Python `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
     `composed_instructions` / `LayerVocabulary.instructions` (`src/leaf/source/layer.py`),
     `cmd_inspect` (`src/leaf/serving/page_inspection.py`, keeping `inspect_artifact` for
-    `http_routes.py`), and `tests/{model,process}/test_page_inspection.py` (keeping thin
-    Click stubs in `cli.py` that hand off to `bin/leaf`).
+    `http_routes.py`), and `tests/model/test_page_inspection.py` (keeping
+    `tests/process/test_page_inspection.py` for `/api/inspect` and thin Click stubs in
+    `cli.py` that hand off to `bin/leaf`).
 - **Next ordered streams (after Stage 2C+2D lands):**
   1. **Effect polish on `server/source/registry.ts`:** derive declarations from one
      Effect `Schema`, return typed finding arrays instead of throw/catch

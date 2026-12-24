@@ -326,22 +326,38 @@
       padding: 0;
       border: 0;
     }
+    /* The track. Each option draws a piece of it, so it ends with the last option however
+     * long the legend is, and draws it on a layer of its own, since the track's corners
+     * are not those of the option's marks. A layout whose options fill the rows they take
+     * puts one track under every row and its pieces: it gives the fieldset's `content`,
+     * and rounds each piece so none reaches past the track's corners. A fieldset's box
+     * starts below its legend. */
     fieldset:has(> label > input[type="radio"])::before,
-    fieldset > label:has(> input[type="radio"]) {
+    fieldset > label:has(> input[type="radio"])::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border: 1px solid transparent;
+      border-radius: var(--lf-r);
       /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
       background: light-dark(
         color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
         oklab(from var(--lf-ground) calc(l - 0.032) a b)
       );
+      pointer-events: none;
     }
-    /* One track under every row, for a layout whose options fill the rows they take. The
-     * layout gives it `content` and clears the options' own. A fieldset's box starts below
-     * its legend. */
-    fieldset:has(> label > input[type="radio"])::before {
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      border-radius: var(--lf-r);
+    fieldset > label:has(> input[type="radio"])::before {
+      content: "";
+    }
+    fieldset > label:has(> input[type="radio"]):not(:first-child, legend + *)::before {
+      border-inline-start: 0;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+    fieldset > label:has(> input[type="radio"]):not(:last-child)::before {
+      border-inline-end: 0;
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
     }
     fieldset > legend {
       float: none;
@@ -358,38 +374,29 @@
       justify-content: center;
       gap: var(--lf-sp-1);
       margin: 0;
-      padding: 4px 10px;
+      padding: 5px 10px;
       min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
       min-inline-size: var(--lf-aim-floor);
       box-sizing: border-box;
-      border-block: 1px solid transparent;
-      border-inline: 0;
-      border-radius: 0;
+      border-radius: var(--lf-r);
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
       white-space: normal;
       overflow-wrap: anywhere;
-      --lf-ring-at: 0px;
+      --lf-ring-at: var(--lf-focus-ring-inset);
     }
-    fieldset > label:has(> input[type="radio"])::before {
+    /* The option's face, inside its marks. It takes the aim's veil (element-marks.css),
+     * which the track covers on the option itself. */
+    fieldset > label:has(> input[type="radio"])::after {
       content: "";
       position: absolute;
-      inset: 2px;
+      inset: 3px;
       border: 1px solid transparent;
       border-radius: var(--lf-r-s);
+      box-shadow: inherit;
       z-index: -1;
       pointer-events: none;
-    }
-    fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
-      border-inline-start: 1px solid transparent;
-      border-start-start-radius: var(--lf-r);
-      border-end-start-radius: var(--lf-r);
-    }
-    fieldset > label:has(> input[type="radio"]):last-child {
-      border-inline-end: 1px solid transparent;
-      border-start-end-radius: var(--lf-r);
-      border-end-end-radius: var(--lf-r);
     }
     /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {
@@ -406,7 +413,6 @@
       outline: none;
     }
     fieldset > label:has(> input[type="radio"]:focus-visible) {
-      z-index: 2;
       outline: var(--lf-focus-ring);
       clip-path: none;
       --lf-band-w: var(--lf-focus-ring-w);
@@ -415,7 +421,7 @@
     fieldset > label:has(> input[type="radio"]:checked) {
       color: var(--lf-accent);
     }
-    fieldset > label:has(> input[type="radio"]:checked)::before {
+    fieldset > label:has(> input[type="radio"]:checked)::after {
       border-color: var(--lf-rule);
       background: var(--lf-radio-thumb);
     }
@@ -427,14 +433,14 @@
     fieldset > label:has(> input[type="radio"]:checked:disabled) {
       color: color-mix(in srgb, var(--lf-accent) 50%, transparent);
     }
-    fieldset > label:has(> input[type="radio"]:checked:disabled)::before {
+    fieldset > label:has(> input[type="radio"]:checked:disabled)::after {
       opacity: 0.5;
     }
     @media (hover: hover) {
       fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover {
         color: var(--lf-ink);
       }
-      fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover::before {
+      fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover::after {
         background: var(--lf-radio-hover);
       }
     }

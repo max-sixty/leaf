@@ -77,7 +77,6 @@ lf-playground {
     > label:has(
       > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
     ) {
-    z-index: 1;
     outline: 2px dotted var(--lf-accent);
   }
 }
@@ -114,7 +113,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     color: var(--lf-accent);
     box-shadow: none;
 
-    &::before {
+    &::after {
       border: 1px dashed var(--lf-accent);
       background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
     }
@@ -569,8 +568,8 @@ lf-playground[controls="rail"] {
  * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
-    /* The group's one track lies under every row, where each option's own would round its
-     * corners in the middle of an edge. */
+    /* The group's one track lies under every row, where the options' own pieces would
+     * round its corners in the middle of an edge. */
     :where(:scope fieldset:has(> label > input[type="radio"])) {
       inline-size: 100%;
 
@@ -580,8 +579,10 @@ lf-playground[controls="rail"] {
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
-      border-radius: var(--lf-r);
-      background: none;
+
+      &::before {
+        border-radius: var(--lf-r);
+      }
     }
     :where(legend) {
       flex: 1 0 100%;

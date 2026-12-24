@@ -190,7 +190,7 @@ const readEverything = () => {
   outlineOf();
   readingElements(TAGS.join(", "));
   pageText();
-  pageRuns(() => true);
+  pageRuns();
 };
 
 const by = (id) => document.getElementById(id);
@@ -730,7 +730,7 @@ const readings = () => {
     parts: readingParts(),
     elements: readingElements(TAGS.join(", ")),
     outline: outlineOf(),
-    runs: pageRuns(() => true).map(({ block, segments }) => [
+    runs: pageRuns().map(({ block, segments }) => [
       block,
       segments.map(({ node }) => node),
     ]),

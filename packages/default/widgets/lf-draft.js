@@ -482,9 +482,9 @@ const HostDraft = Mount.makeStream(
             arming.reset();
             if (!editor || event.target !== editor) return;
             const text = editor.value;
-            const kept = edit.read();
+            const kept = unsentEdit(args.id);
             if (kept?.text !== text)
-              edit.save(text, { over: unsentEdit(args.id)?.over ?? over, typed: true });
+              edit.save(text, { over: kept?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },

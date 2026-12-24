@@ -2574,6 +2574,24 @@ def test_undone_words_stay_out_of_the_next_edit(browser, serve):
     assert saved_edits(serve.page_dir)[1:] == ["Open Monday. Ask for Mel."]
 
 
+def test_undone_words_typed_again_are_saved(browser, serve):
+    """The user adds one letter, saves and undoes it, then opens the draft and types that
+    letter again. The draft then holds the very words they undid, and the save sends them."""
+    page = open_page(browser, serve(email_page("Open Monday")))
+    shown = page.locator("#email .lf-draft-body")
+    for _ in range(2):
+        expect(shown).to_have_text("Open Monday")
+        draft_control(page, "edit", "email").click()
+        page.keyboard.press("ControlOrMeta+End")
+        page.keyboard.type(".")
+        with sending(page, "the save"):
+            press_draft_control(page, "save", "email")
+        expect(shown).to_have_text("Open Monday.")
+        if not saved_edits(serve.page_dir)[1:]:
+            undo(page)
+    assert saved_edits(serve.page_dir) == ["Open Monday.", "Open Monday."]
+
+
 def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
     """The user changes one paragraph, takes another out, saves and undoes it, and the
     agent adds a paragraph. The page reloads with the draft closed, and Resume writing

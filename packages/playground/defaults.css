@@ -384,8 +384,14 @@ lf-playground[controls="rail"] {
   :where(label:has(> textarea)) {
     grid-template-columns: minmax(0, auto);
   }
+  :where(legend) {
+    padding: 0;
+    color: var(--lf-ink-2);
+    font: var(--lf-font-status);
+  }
   /* The presets head the form, over a rule, as they set what stands below it. */
   :where(fieldset:has(> lf-playground-preset)) {
+    --lf-playground-presets: 1;
     order: -2;
     flex: 1 1 100%;
     display: flex;
@@ -398,10 +404,12 @@ lf-playground[controls="rail"] {
         --lf-playground-heading-rule,
         color-mix(in srgb, var(--lf-accent) 18%, transparent)
       );
-
-    & > legend {
+  }
+  @container style(--lf-playground-presets: 1) {
+    :where(legend) {
       float: inline-start;
       margin: 0 var(--lf-sp-1) 0 0;
+      padding-block: 3px;
       color: var(--lf-playground-heading, var(--lf-accent));
       font: var(--lf-font-heading);
       letter-spacing: 0.06em;
@@ -411,7 +419,7 @@ lf-playground[controls="rail"] {
   /* What an option means shows as the user points at it (`aims`, lf-playground.ts), and
    * under its name on a screen nobody points at. */
   @media screen and (hover: hover) {
-    :where(fieldset > label:has(> input[type="radio"])) > small {
+    :where(fieldset > label > input[type="radio"] ~ small) {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
@@ -431,11 +439,6 @@ lf-playground[controls="rail"] {
   :where(small) {
     color: var(--lf-muted);
     font: var(--lf-font-small);
-  }
-  :where(legend) {
-    padding: 0;
-    color: var(--lf-ink-2);
-    font: var(--lf-font-status);
   }
   /* The finish: the words the agent gets beside the buttons, or over them where the form
    * is too narrow for both. It stays in reach where the form scrolls. */
@@ -515,7 +518,7 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* A column of settings, each as wide as the column, with the finish at its foot. */
+/* A column of settings, each as wide as the column. */
 @container style(--lf-playground-stacks: 1) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
     :where(:scope > *) {
@@ -529,20 +532,17 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
-    :where(footer) {
-      margin-block-start: auto;
-    }
-    /* The button that sends is as wide as the settings. The reset's words, which stand in
-     * from its edge, start where theirs do. */
+    /* The button that sends takes the row, or what the reset leaves of it. Where they
+     * don't fit one, each takes its own. */
     :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
-      display: grid;
-      justify-items: start;
-
       & > [data-lf-playground-submit] {
-        justify-self: stretch;
+        flex: 999 1 auto;
       }
       & > [type="reset"] {
-        margin-inline-start: calc(-1 * var(--lf-control-pad));
+        flex: 1 1 auto;
+      }
+      & .lf-playground-says {
+        justify-items: center;
       }
     }
     @media screen {
@@ -554,14 +554,14 @@ lf-playground[controls="rail"] {
 }
 /* Options that take more than one row fill each of them, so the group keeps one edge. */
 @container style(--lf-playground-fills: 1) {
-  @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
+  @scope (lf-playground[controls] > form) to (lf-playground) {
     :where(:scope fieldset:has(> label > input[type="radio"])) {
       inline-size: 100%;
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
     }
-    fieldset:has(> lf-playground-preset) > legend {
+    :where(legend) {
       flex: 1 0 100%;
     }
   }
@@ -577,6 +577,7 @@ lf-playground[controls="rail"] {
       display: flex;
       flex-direction: column;
       reading-flow: flex-visual;
+      --lf-playground-fills: 1;
       /* The settings stand at the window's edge even under a short preview, so a preview
          that grows as the user types moves none of them. */
       min-block-size: calc(100dvh - var(--lf-playground-top));
@@ -589,7 +590,6 @@ lf-playground[controls="rail"] {
         border: 0 solid var(--lf-ground);
         border-block-end-width: var(--lf-foot-room);
         --lf-more-fade: 0px;
-        --lf-playground-fills: 1;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }

@@ -51,18 +51,14 @@ const examplePng = (name: string) =>
 const mediaName = (data: Uint8Array, ext: string) =>
   `${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}${ext}`;
 
-const SHOTS = {
-  before: examplePng(OTHER_PNG),
-  after: examplePng(PAIR_PNG),
-} as const;
 const SHOT_SRC = {
   before: `/media/${OTHER_PNG}`,
   after: `/media/${PAIR_PNG}`,
 } as const;
-const SHOT_FILES: Readonly<Record<string, Uint8Array>> = {
-  [`media/${OTHER_PNG}`]: SHOTS.before,
-  [`media/${PAIR_PNG}`]: SHOTS.after,
-};
+const shotFiles = (): Readonly<Record<string, Uint8Array>> => ({
+  [`media/${OTHER_PNG}`]: examplePng(OTHER_PNG),
+  [`media/${PAIR_PNG}`]: examplePng(PAIR_PNG),
+});
 const DIAGRAM_SVG = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200" fill="#cde"/></svg>',
 );
@@ -463,7 +459,7 @@ test("Left and Right step through the images the page opens", async ({
         `<details><summary>Folded</summary>${img(after, "Folded")}</details>` +
         `<p><img id="solo" src="${after}" width="120" height="60" alt="Solo"></p>`,
     ),
-    { files: SHOT_FILES },
+    { files: shotFiles() },
   );
   const page = await openSized(browser, served.url, 520, 480);
   const viewer = viewerOf(page);
@@ -626,7 +622,12 @@ test("a step from an enlarged image to one that cannot show still steps", async 
       `<h1>Images</h1><p><img id="drawn" src="${SHOT_SRC.before}" width="120" height="60" alt="Drawn"></p>` +
         `<p><img src="/media/${name}" width="120" height="60" alt="Broken"></p>`,
     ),
-    { files: { [SHOT_SRC.before.slice(1)]: SHOTS.before, [`media/${name}`]: broken } },
+    {
+      files: {
+        [SHOT_SRC.before.slice(1)]: examplePng(OTHER_PNG),
+        [`media/${name}`]: broken,
+      },
+    },
   );
   const page = await openSized(browser, served.url, 520, 480);
   const viewer = viewerOf(page);
@@ -659,7 +660,7 @@ test("replacing a preview retires its pending decode", async ({ page, serve }) =
     )
     .join("");
   const served = await serve(leafPage("Images", `<h1>Images</h1>${links}`), {
-    files: SHOT_FILES,
+    files: shotFiles(),
   });
   await openPage(page, served.url);
   await page.evaluate((src) => {
@@ -1332,7 +1333,7 @@ test(
         `<h1>Viewer keys</h1><p><img id="first" src="${SHOT_SRC.before}" width="120" height="60" alt="First"></p>` +
           `<p><img id="second" src="${SHOT_SRC.after}" width="120" height="60" alt="Second"></p>`,
       ),
-      { files: SHOT_FILES },
+      { files: shotFiles() },
     );
     await openPage(page, served.url);
     const viewer = viewerOf(page);
@@ -1365,7 +1366,7 @@ test(
           `<p id="discussed"><img id="third" src="${SHOT_SRC.before}" width="120" height="60" alt="Third"></p>` +
           `<dialog id="modal"><img id="fourth" src="${SHOT_SRC.after}" width="120" height="60" alt="Fourth"></dialog>`,
       ),
-      { files: SHOT_FILES },
+      { files: shotFiles() },
     );
     const thread = appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
@@ -1464,7 +1465,7 @@ test("standalone media images zoom by click and keyboard", async ({ page, serve 
         `<label><input id="chk" type="checkbox"><img id="in-label" src="${shot}" width="60" height="30" alt="Toggle box"></label>` +
         `<lf-shot id="pair" view="slider" before="${shot}" after="${after}" alt="Before and after"></lf-shot>`,
     ),
-    { files: SHOT_FILES },
+    { files: shotFiles() },
   );
   await openPage(page, served.url);
   const viewer = viewerOf(page);

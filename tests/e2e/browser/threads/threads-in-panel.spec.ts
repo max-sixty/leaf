@@ -369,7 +369,7 @@ test("p moves a thread whose reply holds words the user left", async ({
   await expect(reply).toHaveJSProperty("value", "Halfway through a reply");
 });
 
-test("moving a thread while writing carries words, selection, caret, and undo history both ways", async ({
+test("moving a thread while writing carries words, selection, and undo history both ways", async ({
   page,
   serve,
 }) => {

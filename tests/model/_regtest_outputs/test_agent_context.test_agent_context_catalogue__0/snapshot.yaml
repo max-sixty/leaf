@@ -62,7 +62,6 @@ budget_summary:
     owed_update: 96
     due_promise: 324
     running_list: 126
-    running_check: 386
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -74,7 +73,6 @@ budget_summary:
     wake_input: 93
     wake_owed_update: 293
     wake_due_task: 324
-    wake_running_check: 386
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
@@ -412,12 +410,6 @@ remedies:
   running_list: >-
     <page>: 1 item you marked running reads On it until you answer or settle it:
     u1 (“A worker is checking the diff”, for 40 min).
-  running_check: >-
-    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
-    a command or a wait on CI, say what with `leaf task status <page> <id> running
-    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -457,12 +449,6 @@ wakes:
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
-  wake_running_check: >-
-    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
-    a command or a wait on CI, say what with `leaf task status <page> <id> running
-    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-

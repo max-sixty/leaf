@@ -279,8 +279,9 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     physical_reading = reading(page.locator(".lf-margin-preview .lf-msg-body").first)
     sent_insets = page.locator(".lf-margin-preview .lf-msg-text").first.evaluate(
         """node => {
-          const style = getComputedStyle(node);
-          return {block: style.paddingTop, end: style.paddingInlineEnd};
+          const end = node.closest('.lf-msg-body').getBoundingClientRect().right -
+            node.getBoundingClientRect().right;
+          return {block: getComputedStyle(node).paddingTop, end: `${end}px`};
         }"""
     )
     assert sent_insets == {"block": "12px", "end": text_end}

@@ -375,8 +375,7 @@ const PAGE_RETURN_KEYS = ["p"];
 const PAGE_EDGE_KEYS = PAGE_EDGES.map(({ binding }) => binding);
 const FILTER_KEYS = TARGET_FILTERS.map(({ key }) => key);
 // Every key a row of the sequence's own declares, the map's letters apart: each
-// destination's among them, as its row names Go-to its door. The letter of one that takes
-// Shift is among them too, so letting go of Shift early activates nothing.
+// destination's among them, as its row names Go-to its door.
 const ownKeys = (get: AtomRead) =>
   new Set([
     ...THREAD_EDGE_KEYS,
@@ -384,16 +383,17 @@ const ownKeys = (get: AtomRead) =>
     ...PAGE_EDGE_KEYS,
     ...FILTER_KEYS,
     ...destinationRows(get).flatMap(({ through }) =>
-      through ? [through.binding, through.binding.replace("Shift+", "")] : [],
+      through ? [through.binding] : [],
     ),
     "Tab",
     "Shift+Tab",
     "Enter",
     "Escape",
   ]);
-// The map's letters: the alphabet's but those a row of the sequence's own binds.
+// The map's letters: the alphabet's but those a row of the sequence's own binds, with
+// Shift or without, so letting go of Shift early takes no target.
 const goToHintKeys = (own: ReadonlySet<string>) =>
-  HINT_KEYS.filter((key) => !own.has(key));
+  HINT_KEYS.filter((key) => !own.has(key) && !own.has(`Shift+${key}`));
 // Every complete route starts with the same stable prefix. A partial generated hint is
 // added to the live sequence so the chips can paint how far it has advanced.
 const sequenceKeys = (get: AtomRead) => [

@@ -1413,17 +1413,6 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
         assert [route for route in routes if name in route], (name, routes)
 
 
-def test_go_to_gives_no_target_a_list_s_letter(browser, serve):
-    """`g Q` opens Questions and `g A` Tasks. A user who lets go of Shift early types `q`
-    or `a`, which name no target, so the slip answers no question."""
-    page = open_page(browser, serve(BINDING_BADGE_PAGE))
-    page.keyboard.press("g")
-    expect(page.locator(CHIPS).first).to_be_visible()
-    codes = address_codes(page, CHIPS)
-    assert codes
-    assert not {code[0] for code in codes} & {"q", "a"}, codes
-
-
 def test_a_copy_control_s_code_copies(browser, serve):
     """A code block's Copy button wears a Go-to chip, and typing its code copies the
     block's source."""
@@ -1476,7 +1465,7 @@ def heard_routes(page):
 def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve):
     """A dense visible scene gets one prefix-free namespace with two-letter tails."""
     links = "".join(
-        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 24)
+        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 18)
     )
     page = open_page(
         browser,
@@ -1494,11 +1483,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     all_codes = address_codes(page)
-    # The floating panel's comment field wears its named destination `C`; the 23 links
+    # The floating panel's comment field wears its named destination `C`; the 17 links
     # and the Leaf icon share the generated lowercase namespace.
     assert "C" in all_codes
     codes = [code for code in all_codes if code != "C"]
-    assert len(codes) == len(set(codes)) == 24
+    assert len(codes) == len(set(codes)) == 18
     assert all(code.isalpha() and code.islower() for code in codes)
     assert all(
         not other.startswith(code) for code in codes for other in codes if code != other

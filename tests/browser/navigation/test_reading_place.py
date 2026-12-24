@@ -560,7 +560,9 @@ def test_a_followed_link_moves_the_pages_target(request, serve, engine):
     expect(open_page(browser, f"{url}#login").locator("#login")).to_be_visible()
 
     page = open_page(browser, url)
-    login, help_, section = (page.locator(f"#{i}") for i in ("login", "help", "section"))
+    login, help_, section = (
+        page.locator(f"#{i}") for i in ("login", "help", "section")
+    )
     page.locator("#to-login").click()
     expect(login).to_be_visible()
     page.locator("#to-help").click()

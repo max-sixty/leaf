@@ -1,4 +1,4 @@
-/* What tests/browser/startup/test_thread_surfaces.py does inside the page. */
+/* What tests/e2e/browser/startup/thread-surfaces.spec.ts does inside the page. */
 import { whenApplicationPresented } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 

@@ -19,7 +19,8 @@ forgive.
 
 Start `claude` with the detached worktree as its plugin (`--plugin-dir`), and ask it for
 each page in this person's words. Where a page lacks something the job needs, ask for it
-as they would.
+as they would. A session that Leaf itself starts, as Fleet does, gets no `--plugin-dir`, so
+for a person who does that, install the plugin from the worktree in their home instead.
 
 Two kinds of person need more from a cloud machine. For one who listens, Orca runs under
 Xvfb, `openbox` and `dbus`, started with the system's Python (`/usr/bin/python3.12

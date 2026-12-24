@@ -787,13 +787,18 @@ def test_the_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     ]
 
 
+@pytest.mark.parametrize("reading", [True, False], ids=["reading", "no theme"])
 def test_a_refusal_reads_over_the_field_whatever_the_page_makes_of_paragraphs(
-    browser, serve
+    browser, serve, reading
 ):
     """The words of a refused paste are readable over the field in a page that spaces its
-    own paragraphs, as most do."""
+    own paragraphs, as most do, and in one with no theme, whose lines are shorter than
+    the refusal's."""
     spaced = "<style>main p { margin: 0 0 12px }</style></head>"
-    page = open_page(browser, serve(QUESTION_PAGE.replace("</head>", spaced)))
+    page = open_page(
+        browser,
+        serve(QUESTION_PAGE.replace("</head>", spaced), reading=reading),
+    )
     form = page.locator("#jobs .lf-options-write")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     text_field(form, name="Something else", exact=True).evaluate(

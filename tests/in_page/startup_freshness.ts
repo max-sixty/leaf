@@ -1,4 +1,4 @@
-/* What tests/browser/startup/test_freshness.py reads and draws inside the page. */
+/* What tests/e2e/browser/startup/freshness.spec.ts reads and draws inside the page. */
 import { readApplication } from "/runtime/check-api.js";
 import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
 import { prepare } from "./widget_preparation.js";

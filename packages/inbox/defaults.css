@@ -66,10 +66,21 @@ lf-inbox {
     background: var(--lf-field);
   }
 
+  /* The Leaf icon stands in this corner over whichever bar is at the top. */
   .lf-inbox-seat {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--lf-sp-1);
     display: inline-flex;
-    align-items: center;
-    margin-inline-start: calc(-1 * var(--lf-sp-2));
+  }
+
+  .lf-inbox-seat > lf-leaf-icon {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+
+  .lf-inbox-shell[data-lf-seated] .lf-inbox-bar {
+    padding-inline-start: calc(2.75rem + var(--lf-sp-3));
   }
 
   .lf-inbox-brand {
@@ -443,6 +454,10 @@ lf-inbox {
     .lf-inbox-provenance {
       padding: var(--lf-sp-1) var(--lf-sp-2);
       gap: var(--lf-sp-1);
+    }
+
+    .lf-inbox-shell[data-lf-seated] .lf-inbox-provenance {
+      padding-inline-start: calc(2.75rem + var(--lf-sp-2));
     }
 
     .lf-inbox-prov-meta {

@@ -59,7 +59,7 @@ type check refuses a place named with a space (`key-reading.ts`, `PLACES`). Beca
 scopes follow the DOM tree, a thread rendered in the margin, the panel, or a widget
 inherits whatever scopes surround it, and moving focus notifies only the scopes entered
 or left. When one logical scope appears in several places (such as a question whose
-number keys work from its thread, its On Me card, and the authored group around the
+number keys work from its thread, its Questions card, and the authored group around the
 widget), each of those elements names that scope in `data-lf-key-scope`. One exception
 reaches outside the DOM climb, from a selected tab to its panel's question
 (`key-location.ts` header).

@@ -395,7 +395,7 @@ export function holdPlace(
 // rests, since typing may grow a field but never moves it (browser/AGENTS.md), and the
 // pointer names a control a press acts on, never the page's background
 // (dom/control-selectors.js, `PRESSES`), or, on Leaf's own surfaces, the box a click
-// there would focus, as an On Me card is for the words on it (`pointed`). Either names
+// there would focus, as a question card is for the words on it (`pointed`). Either names
 // a place while any of it is shown and it rides in a scroller, not stuck there, as a
 // Page Map row or a message in a margin card's transcript does, and a search field in
 // a dialog's fixed head does not. A container the user is on, as a thread they sent from
@@ -469,7 +469,7 @@ const caretPlace = (node: Element): Range | null => {
   return scroller && !stuckBox(holder, scroller) ? caret : null;
 };
 // The control under a resting pointer, as the browser hit-tests it: on the page, or on a
-// surface of Leaf's over it, such as On Me's cards in the floating panel. A mouse that
+// surface of Leaf's over it, such as Questions' cards in the floating panel. A mouse that
 // left the window stands at no point in it (base/pointer.js), where the hit test finds
 // nothing, and whether the user sees the control is `placeOf`'s to answer. On Leaf's own
 // surfaces the pointer also names the box a click there would focus, so a card read

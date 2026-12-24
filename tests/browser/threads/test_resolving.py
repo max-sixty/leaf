@@ -991,7 +991,7 @@ def test_r_settles_the_thread_shown_for_the_element_the_user_stands_on(
 ):
     """An element and the thread its card shows are one place (glossary, Current
     target), so `r` on the element settles that thread as it does from the card: on
-    the question `m` lands on, or on any element the keyboard stands on. The card
+    the question `q` lands on, or on any element the keyboard stands on. The card
     closes and the user stays on the element. Leaf's panel stands at no place, so `r`
     there leaves the card's thread alone though the card stays up."""
     section = "cache-ask" if arrival == "walk" else "passage"
@@ -1006,7 +1006,7 @@ def test_r_settles_the_thread_shown_for_the_element_the_user_stands_on(
 
     def arrive():
         if arrival == "walk":
-            page.keyboard.press("m")
+            page.keyboard.press("q")
         else:
             page.keyboard.press("Shift")
             element.focus()

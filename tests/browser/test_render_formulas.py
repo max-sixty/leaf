@@ -121,10 +121,10 @@ def test_a_formula_temml_refuses_keeps_its_source_and_says_why(browser, serve):
 
 def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, serve):
     r"""Echoed `<code class="language-math">` in headings (`lf-toc`), figure captions
-    (`MediaViewer`), Threads rows, and On Me options renders as the same Temml MathML
-    `code[data-lf-formula="inline"]` as authored prose, handles repeated identical
-    formulas and malformed echoes silently, and replaces cleanly on live revisions
-    (`x^2` → `\frac{a}{b}` → plain `<code>hello</code>`)."""
+    (`MediaViewer`), Threads rows, and Questions options renders as the same Temml
+    MathML `code[data-lf-formula="inline"]` as authored prose, handles repeated
+    identical formulas and malformed echoes silently, and replaces cleanly on live
+    revisions (`x^2` → `\frac{a}{b}` → plain `<code>hello</code>`)."""
     body = f"""
       <h1>Formula echoes</h1>
       <lf-toc id="toc" open></lf-toc>
@@ -209,11 +209,11 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
         )
     ).to_have_count(2)
 
-    # 4. On Me prompt & choice buttons: valid formula typesets, malformed stays raw code
-    # without firing another error.
+    # 4. Questions prompt & choice buttons: valid formula typesets, malformed stays raw
+    # code without firing another error.
     page.locator(".lf-fp-exit").click()
-    panel_control(page, "on-list").click()
-    card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-math"]')
+    panel_control(page, "work-list").click()
+    card = page.locator('.lf-fp-work-item[data-lf-key="widget:opt-math"]')
     expect(
         card.locator(
             '.lf-fp-prompt .lf-phrasing code.language-math[data-lf-formula="inline"]'
@@ -226,7 +226,7 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
     ).to_have_count(1)
     malformed = page.evaluate(
         math_info,
-        '.lf-fp-on-item[data-lf-key="widget:opt-math"] .lf-fp-answer .lf-phrasing code.language-math',
+        '.lf-fp-work-item[data-lf-key="widget:opt-math"] .lf-fp-answer .lf-phrasing code.language-math',
     )
     assert [m["hasMath"] for m in malformed] == [True, False]
     assert malformed[1]["text"] == "\\frac{a}{"

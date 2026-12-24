@@ -689,7 +689,7 @@ export function keptOpenSummaries(
 /** The places that draw a thread: a card, named by its surface, a widget's seat
  *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
  *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts
- *  drawn of the thread, its messages and reply box, by a primary reader or by On Me's
+ *  drawn of the thread, its messages and reply box, by a primary reader or by Questions'
  *  list (message-part.ts). */
 export const SEAT = "outlet";
 export const FLOATING = "margin";

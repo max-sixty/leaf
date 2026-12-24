@@ -525,7 +525,7 @@ def hide_from_git(page_dir: Path) -> None:
 
 def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
-    stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
+    stands (`questions`, `tasks`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`.
 
     Updates still owed an answer are noted with the command that answers each.
@@ -556,10 +556,10 @@ def handoff_page(page_dir: Path) -> dict:
         if active is not None and served["browser"] is not None
         else None
     )
-    lists = view["on_lists"] if view is not None else {"on_user": [], "on_agent": []}
+    lists = view["work_lists"] if view is not None else {"questions": [], "tasks": []}
     result = {
-        "on_user": len(lists["on_user"]),
-        "on_agent": len(lists["on_agent"]),
+        "questions": len(lists["questions"]),
+        "tasks": len(lists["tasks"]),
         "source_error": activation.error,
     }
     return {"user_instructions": instructions, **result} if instructions else result

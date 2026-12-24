@@ -742,6 +742,7 @@ summary {
 }
 @media screen and (pointer: coarse) {
   summary {
+    box-sizing: border-box;
     min-block-size: var(--lf-aim-floor);
   }
 }

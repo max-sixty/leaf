@@ -296,9 +296,9 @@ def _asking_widget_groups(document: SourceDocument, registry: dict):
 
 
 def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each widget a page asks with has a question to show on On Me: the name of the
+    """Each widget a page asks with has a question to show in Questions: the name of the
     named group round it (`question_sources.widget_groups`), else the widget's own
-    `label` (`passages.element_name`), the words On Me lists and the agent hears. A
+    `label` (`passages.element_name`), the words Questions lists and the agent hears. A
     question with no words, as where neither the widget nor a group round it has a
     non-empty `label` or (for a group) opening heading, is refused (`unnamed-question`).
     A widget set among words (`inline`) is named by them, so it needs no group. A
@@ -421,7 +421,7 @@ def invoker_errors(parser: SourceDocument, ids: set) -> list[Finding]:
 
 def suggestion_errors(lf_elements: list, registry: dict) -> list[Finding]:
     """Each suggestion holding none of its slots, which draws nothing and so stands on
-    the user's On Me list with nothing to answer it by."""
+    the user's Questions list with nothing to answer it by."""
     slots = {
         tag
         for tags in retirement_slots(registry).get("lf-suggestion", {}).values()

@@ -131,12 +131,15 @@ No other website can reach a local page's server. Two things keep it out
   browser sends it with a tab another site sends here, and what the user goes on typing
   or clicking there would land in the page as theirs. So each page is served under a
   path made from the key and the page (`server.page_root`), and at any other address a
-  tab, window or frame opens the page only if its link carries the key or the request
-  carries the key's `SameSite=Strict` cookie. A browser sends that cookie with an
-  address the user types or has bookmarked, and not with a tab another site sends. A
-  page's own script may spell an address from the server's root: a fetch is answered
-  there, and a tab or frame, which names the page in `Referer`, is sent on to the page's
-  address.
+  tab, window or frame opens the page only if its link carries the key, or if the
+  address names no page, as the host and port alone do, and the request carries the
+  key's `SameSite=Strict` cookie. A browser sends that cookie with an address the user
+  types or has bookmarked, and not with a tab another site sends. It opens nothing at
+  another page's address, since a port passes to another page's server while a tab of
+  the first page stays open, and reloading that tab would replace its page with this
+  one. A page's own script may spell an address from the server's root: a fetch is
+  answered there, and a tab or frame, which names the page in `Referer`, is sent on to
+  the page's address.
 
 Another site can still open a page in two ways. It can send a tab Back to a page the
 user left in that tab for it, since the browser keeps the page's address. A link that
@@ -147,7 +150,8 @@ sends the `Strict` cookie there; Firefox and WebKit don't.
 
 Cookies ignore ports, so another server on the page's host receives the key's cookies
 and can do what the key's holder can. A site at another host under the page's
-registrable domain counts as the same site, so a tab it sends here opens the page.
+registrable domain, on the same scheme, counts as the same site, so a tab it sends here
+opens the page.
 
 A JSON route takes only a body declared `application/json`, which a browser
 sends to another origin only once that origin allows it, as only a live sample's routes do.

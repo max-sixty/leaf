@@ -150,14 +150,11 @@ def key_cookie_name(token: str) -> str:
 def key_cookies(token: str, headers: Mapping[str, str], scheme: str) -> list[str]:
     """The `Set-Cookie` values that hold the key in a browser that has shown it.
 
-    The Lax one is sent with whatever opens the page. A browser withholds a Strict
-    cookie from a reload or a restored tab whose entry another site opened, and iOS
-    WebKit counts every tab it restores after a relaunch as opened by another site, so
-    with that alone a phone's tab would be refused each time iOS reclaims the browser.
-    Lax keeps the key off the fetches, frames and form posts another site's page makes.
-    It rides on a tab another site sends here, and opens nothing there without the
-    page's address. The Strict one stays off that tab too, so it opens the page at any
-    address the user types (`check_key_authorization`)."""
+    `validation.md`, "Delivery policy", says what each opens. The Strict one can't do
+    the Lax one's work: a browser withholds it from a reload or a restored tab whose
+    entry another site opened, and iOS WebKit counts every tab it restores after a
+    relaunch as opened by another site, so a phone's tab would be refused each time iOS
+    reclaims the browser."""
     name = key_cookie_name(token)
     host = (headers.get("Host") or "").split(":", 1)[0].lower()
     framed = headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
@@ -179,18 +176,11 @@ def key_cookies(token: str, headers: Mapping[str, str], scheme: str) -> list[str
 
 
 def check_key_authorization(
-    token: str, query_token: str, cookies: Mapping[str, str], *, sent_by_user: bool
+    token: str, query_token: str, cookies: Mapping[str, str], counted: str | None
 ) -> tuple[bool, bool]:
-    """Verify the handover key from the query or cookie.
-
-    The Lax cookie says whose browser asks. It doesn't say who sent the browser, since
-    a tab another site sends here carries it too, and the page would then take the rest
-    of what the user types or clicks as theirs. So it counts only where the request
-    shows `sent_by_user`: it is a page's own fetch, which another site can't make with
-    the cookie, or it opens a tab or frame at or from the page's own address, which
-    another site can't know (`server.page_root`). Elsewhere the Strict cookie shows it,
-    since the browser sends that one with an address the user types or bookmarked and
-    not with a tab another site sends (`key_cookies`).
+    """Verify the handover key from the query or from the cookie named `counted`, the
+    one that shows the user sent this request, or None where no cookie does
+    (`http.PageEndpoint.authorized`).
 
     Returns `(authorized, set_cookie)`: a query arrival earns a cookie so
     subsequent fetches and keyless reloads authenticate without the
@@ -200,10 +190,11 @@ def check_key_authorization(
     expected = token.encode("utf-8")
     if secrets.compare_digest(query_token.encode("utf-8"), expected):
         return True, True
-    name = key_cookie_name(token) + ("" if sent_by_user else STRICT)
+    if counted is None:
+        return False, False
     if any(
         secrets.compare_digest(cookies.get(candidate, "").encode("utf-8"), expected)
-        for candidate in (name, f"__Secure-{name}")
+        for candidate in (counted, f"__Secure-{counted}")
     ):
         return True, False
     return False, False

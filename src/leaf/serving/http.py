@@ -74,9 +74,11 @@ from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
     SAMPLE_POLICY,
+    STRICT,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
+    key_cookie_name,
     key_cookies,
     sample_cors_headers,
 )
@@ -412,13 +414,18 @@ class PageEndpoint:
         bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
-        to use the cookie."""
+        to use the cookie.
+
+        Which cookie counts depends on what else shows that the user sent the request
+        (`validation.md`, "Delivery policy"). None opens a tab at another page's
+        address, such as one still open on the page this port served before."""
         assert self.token is not None
+        cookie = key_cookie_name(self.token)
+        if self._opens_a_tab() and not (self.addressed or self.sent_by_page):
+            names_no_page = self.path == self.request.scope["path"]
+            cookie = cookie + STRICT if names_no_page else None
         ok, set_cookie = check_key_authorization(
-            self.token,
-            self.query.get("t", [""])[0],
-            self.request.cookies,
-            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
+            self.token, self.query.get("t", [""])[0], self.request.cookies, cookie
         )
         if not ok:
             return False

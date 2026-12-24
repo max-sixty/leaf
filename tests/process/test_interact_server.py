@@ -4935,10 +4935,11 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
 def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
     """A browser sends the key's Lax cookie with a tab another site sends here, so that
     cookie opens a page only at the address made from the key, which that site can't
-    know. A link that carries the key opens the page at any address, as does the Strict
-    cookie, which comes only with a tab the user opened, and the tab takes the page's
-    own. What a page asks for itself is answered where it asked, and a tab
-    of the page this port served before hears that another is served here now."""
+    know. The Strict cookie, which comes only with a tab the user opened, also opens it
+    at an address that names no page. A link that carries the key opens the page at any
+    address, and the tab takes the page's own. A tab of the page this port served before
+    keeps its address when reloaded, and hears that another is served here now. What a
+    page asks for itself is answered where it asked."""
     (page_dir / "page").mkdir(exist_ok=True)
     (page_dir / "page/a b.html").write_text("<!doctype html><p>beside</p>")
     stamp_version(page_dir)
@@ -4946,7 +4947,7 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
     another = server_model.page_root(page_dir.parent, TOKEN)
     name = http_security_model.key_cookie_name(TOKEN)
     held = {"Cookie": f"{name}={TOKEN}"}
-    typed = {"Cookie": f"{name}{http_security_model.STRICT}={TOKEN}"}
+    typed = {"Cookie": f"{held['Cookie']}; {name}{http_security_model.STRICT}={TOKEN}"}
     tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
     canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'.encode()
 
@@ -4961,8 +4962,8 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
         assert answer(own + page, tab) == 401
         for elsewhere in (another, own[:-1]) if page == "" else ("", another, own[:-1]):
             assert answer(elsewhere + page, held | tab) == 401
-            named = 404 if elsewhere == own[:-1] else 200
-            assert answer(elsewhere + page, typed | tab) == named
+            opens = {"": 200, another: 401, own[:-1]: 404}[elsewhere]
+            assert answer(elsewhere + page, typed | tab) == opens
     for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
         for elsewhere in ("", another):
             assert answer(elsewhere + page, tab) == 200
@@ -5000,7 +5001,7 @@ def test_non_ascii_handover_key_refuses_with_401(server):
     cookie = http_security_model.key_cookie_name(TOKEN)
     for query_token, cookies in (("é", {}), ("", {cookie: "é"})):
         assert http_security_model.check_key_authorization(
-            TOKEN, query_token, cookies, sent_by_user=True
+            TOKEN, query_token, cookies, cookie
         ) == (False, False)
 
 

@@ -1183,6 +1183,7 @@ export const Draft = Html.component({
             )
             .ref(DraftRoot)
             .attr("data-lf-focus-face", "")
+            .attr("data-lf-editing", editing ? "" : undefined)
             .attr(
               "data-lf-armed",
               armed && !editing && available && submitted === null ? "" : undefined,

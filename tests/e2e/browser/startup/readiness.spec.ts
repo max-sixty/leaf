@@ -14,12 +14,19 @@ import {
   pageComment,
   PANEL_THREAD,
   panelField,
+  reviseSource,
+  saveSource,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { SUGGESTION_PAGE } from "../../harness/pages.ts";
+import {
+  HELD_WIDGET,
+  HELD_WIDGET_MODULE,
+  QUESTION_PAGE,
+  SUGGESTION_PAGE,
+} from "../../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -50,15 +57,9 @@ import {
   askedAgain,
   blurActive,
   collectErrorTexts,
-  HELD_WIDGET,
-  HELD_WIDGET_MODULE,
-  hideAndShow,
   pagePath,
   setVisibility,
   widgetFixture,
-  withBlankPage,
-  withContext,
-  withPage,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -84,13 +85,6 @@ type Served = Awaited<ReturnType<ServeFixture>>;
 const SHORT_SUGGESTION = leafPage(
   "short suggestion",
   '<h1 id="t">Short</h1><section id="s"><lf-suggestion id="sug"><lf-old><p id="was">Retry twice.</p></lf-old><lf-new><p id="now">Retry three times.</p></lf-new></lf-suggestion><p id="after">The backoff is unchanged either way.</p></section>',
-);
-const QUESTION_PAGE = leafPage(
-  "question",
-  '<h1 id="h">Three jobs</h1><lf-group id="jobs-decision" label="Which jobs are worth starting?"><h2 id="jobs-decision-h">Which jobs are worth starting?</h2><lf-options id="jobs" multiple><lf-option id="job-mounts" for="sec-mounts">Replace the <code>M8</code> mounts</lf-option><lf-option id="job-heater" for="sec-heater"><small class="lf-tag ok">reversible</small>Heat the bird bath</lf-option><lf-option id="job-camera">Neither — the camera first</lf-option></lf-options></lf-group>' +
-    '<section id="sec-mounts"><h2>The mounts</h2><p id="mounts-p">Plastic, and one came down in January.</p></section><section id="sec-heater"><h2>The bird bath</h2><p id="heater-p">Frozen eleven mornings last winter.</p></section>' +
-    '<lf-group id="bracket-decision" label="Which bracket should we use?"><h2 id="bracket-decision-h">Which bracket should we use?</h2><lf-options id="bracket"><lf-option id="br-steel" label="Steel"><strong>Steel</strong> Galvanised, drop-in.</lf-option><lf-option id="br-cedar" label="Cedar"><strong>Cedar</strong> Cheap; needs sealing.</lf-option></lf-options></lf-group>' +
-    '<lf-group id="tools-decision" label="Which tools should we bring?"><h2 id="tools-decision-h">Which tools should we bring?</h2><lf-options id="tools" multiple><lf-option id="tl-clamp" label="Bar clamp"><strong>Bar clamp</strong> Holds the rail while it sets.</lf-option><lf-option id="tl-torque" label="Torque wrench"><strong>Torque wrench</strong> The mounts are rated.</lf-option></lf-options></lf-group>',
 );
 const CHART_PAGE = leafPage(
   "charts",
@@ -131,10 +125,6 @@ const filler = (label: string, count = 40) =>
 const reloadReady = async (page: Page) => {
   await page.reload();
   await waitUntilReady(page);
-};
-const writeAndTell = async (page: Page, served: Served, html: string) => {
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
-  await told(page);
 };
 
 async function openLive(
@@ -223,16 +213,6 @@ async function expectSuggestionFallback(page: Page) {
   await expect(page.locator("#sug lf-old")).toBeVisible();
 }
 
-async function reviseLive(page: Page, served: Served, source: string) {
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), source, "utf8");
-  const response = await page.request.get(`${new URL(page.url()).origin}/api/state`);
-  try {
-    expect(response.ok()).toBe(true);
-  } finally {
-    await response.dispose();
-  }
-}
-
 async function reloadIntoRevision(page: Page, served: Served, source: string) {
   const response = await page.request.get(`${new URL(page.url()).origin}/api/state`);
   const left = String(
@@ -243,7 +223,7 @@ async function reloadIntoRevision(page: Page, served: Served, source: string) {
     if (r.request().headers()["leaf-view-revision"] !== left) await r.fallback();
   });
   try {
-    await reviseLive(page, served, source);
+    await reviseSource(served, source);
     await reloadReady(page);
   } finally {
     await route.dispose().catch(() => {});
@@ -281,7 +261,6 @@ async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<void>> 
 
 function wakePage(served: Served, text = "Wake.") {
   served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
-  served.nudge();
 }
 
 async function restartUnderAnotherRuntime(page: Page, served: Served) {
@@ -489,15 +468,12 @@ async function runMakeAgain(
   }
 }
 
-function readAllFiles(dir: string): string {
-  let combined = "";
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) combined += readAllFiles(full);
-    else if (entry.isFile()) combined += fs.readFileSync(full).toString("utf8");
-  }
-  return combined;
-}
+const readAllFiles = (dir: string) =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"))
+    .join("");
 
 test("startup succeeds with blocked storage and zero-height reopened draft", async ({
   browser,
@@ -505,64 +481,57 @@ test("startup succeeds with blocked storage and zero-height reopened draft", asy
 }) => {
   await test.step("refusing storage and cookies does not block startup", async () => {
     const served = await serve(SHORT_SUGGESTION);
-    await withPage(
-      browser,
-      served.url,
-      async (page) => {
-        await expect(page.locator("main")).toBeVisible();
-        const scope = await page.locator("html").getAttribute("data-lf-page-scope");
-        expect(await startupReadiness.call("keptForTheTab", page, "refused")).toEqual({
-          before: null,
-          after: 1,
-          where: { store: "session", key: `${scope}refused` },
-        });
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
-        await page.locator("body").focus();
-        await page.keyboard.press(".");
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-        await hideAndShow(page);
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-      },
-      {
-        initScript:
-          "for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });" +
-          "Object.defineProperty(Document.prototype, 'cookie', { configurable: true, get() { return ''; }, set() {} });",
-      },
+    const page = await browser.newPage();
+    await page.addInitScript(
+      "for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });" +
+        "Object.defineProperty(Document.prototype, 'cookie', { configurable: true, get() { return ''; }, set() {} });",
     );
+    await openPage(page, served.url);
+    await expect(page.locator("main")).toBeVisible();
+    const scope = await page.locator("html").getAttribute("data-lf-page-scope");
+    expect(await startupReadiness.call("keptForTheTab", page, "refused")).toEqual({
+      before: null,
+      after: 1,
+      where: { store: "session", key: `${scope}refused` },
+    });
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
+    await page.locator("body").focus();
+    await page.keyboard.press(".");
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+    await setVisibility(page, "hidden", "visible");
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
   });
 
   await test.step("page goes live though reopened draft has no room", async () => {
     const served = await serve(LONG_PAGE);
-    await withPage(browser, served.baseUrl, async (page) => {
-      await compose(page, "#p0");
-      await writeField(page.locator(".lf-response-control"), "Half a thought");
-      await storedDrafts(page);
-      await page.setViewportSize({ width: 1200, height: 8 });
-      await page.reload();
-      await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
-      const box = page.locator(".lf-anchored-comment-box");
-      await expect(box).toHaveCount(1);
-      await expect(box).not.toHaveAttribute("data-lf-placement", /.+/);
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    await compose(page, "#p0");
+    await writeField(page.locator(".lf-response-control"), "Half a thought");
+    await storedDrafts(page);
+    await page.setViewportSize({ width: 1200, height: 8 });
+    await page.reload();
+    await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
+    const box = page.locator(".lf-anchored-comment-box");
+    await expect(box).toHaveCount(1);
+    await expect(box).not.toHaveAttribute("data-lf-placement", /.+/);
 
-      served.appendEvent({
-        kind: "comment",
-        author: "agent",
-        agent: "Claude",
-        revision: 1,
-        text: "The agent's note",
-        anchor: { element: "p1" },
-      });
-      served.nudge();
-      await told(page);
-      await expect(
-        page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
-      ).toHaveCount(1);
-
-      await resized(page, 1200, 900);
-      const field = page.locator(".lf-anchored-comment-box .lf-response-control");
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "Half a thought");
+    served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "The agent's note",
+      anchor: { element: "p1" },
     });
+    await told(page);
+    await expect(
+      page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
+    ).toHaveCount(1);
+
+    await resized(page, 1200, 900);
+    const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveJSProperty("value", "Half a thought");
   });
 });
 
@@ -586,33 +555,32 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
       detail: { value: ["recorded-b"] },
       answered: true,
     });
-    await withBlankPage(browser, async (page) => {
-      await page.addInitScript(() => {
-        const states: string[] = [];
-        Object.assign(window, { __lfPickStates: states });
-        new MutationObserver(() => {
-          const shown = document
-            .querySelector("#recorded-b .lf-pick")
-            ?.getAttribute("aria-checked");
-          if (shown != null && states.at(-1) !== shown) states.push(shown);
-        }).observe(document, { subtree: true, childList: true, attributes: true });
-      });
-      await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
-        await page.goto(served.url, { waitUntil: "commit" });
-        await held;
-        await page.waitForFunction(() => document.body.hasAttribute("data-lf-reading"));
-      });
-      await waitUntilReady(page);
-      await expect(page.locator("#recorded-b .lf-pick")).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      expect(
-        await page.evaluate(
-          () => (window as Window & { __lfPickStates?: string[] }).__lfPickStates,
-        ),
-      ).toEqual(["true"]);
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      const states: string[] = [];
+      Object.assign(window, { __lfPickStates: states });
+      new MutationObserver(() => {
+        const shown = document
+          .querySelector("#recorded-b .lf-pick")
+          ?.getAttribute("aria-checked");
+        if (shown != null && states.at(-1) !== shown) states.push(shown);
+      }).observe(document, { subtree: true, childList: true, attributes: true });
     });
+    await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
+      await page.goto(served.url, { waitUntil: "commit" });
+      await held;
+      await page.waitForFunction(() => document.body.hasAttribute("data-lf-reading"));
+    });
+    await waitUntilReady(page);
+    await expect(page.locator("#recorded-b .lf-pick")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(
+      await page.evaluate(
+        () => (window as Window & { __lfPickStates?: string[] }).__lfPickStates,
+      ),
+    ).toEqual(["true"]);
   });
 
   await test.step("option pressed as it first draws is recorded", async () => {
@@ -623,20 +591,19 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
           '<lf-options id="pressed"><lf-option id="pressed-a">Red</lf-option><lf-option id="pressed-b">Blue</lf-option></lf-options></lf-group>',
       ),
     );
-    await withBlankPage(browser, async (page) => {
-      await page.goto(served.url, { waitUntil: "commit" });
-      const pick = page.locator("#pressed-b .lf-pick");
-      await pick.waitFor({ state: "attached" });
-      await pick.dispatchEvent("click");
-      await roundTrip(page);
-      expect(
-        (await eventsOf(served, "action"))
-          .filter((e) => e["widget"] === "pressed")
-          .map((e) => (e["detail"] as { value: string[] }).value),
-      ).toEqual([["pressed-b"]]);
-      await waitUntilReady(page);
-      await expect(pick).toHaveAttribute("aria-checked", "true");
-    });
+    const page = await browser.newPage();
+    await page.goto(served.url, { waitUntil: "commit" });
+    const pick = page.locator("#pressed-b .lf-pick");
+    await pick.waitFor({ state: "attached" });
+    await pick.dispatchEvent("click");
+    await roundTrip(page);
+    expect(
+      (await eventsOf(served, "action"))
+        .filter((e) => e["widget"] === "pressed")
+        .map((e) => (e["detail"] as { value: string[] }).value),
+    ).toEqual([["pressed-b"]]);
+    await waitUntilReady(page);
+    await expect(pick).toHaveAttribute("aria-checked", "true");
   });
 
   const ifaceScript =
@@ -652,20 +619,20 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
       true,
     ],
   ] as const) {
-    await test.step(`lf-page-interface fires once drawn (${id})`, () =>
-      withBlankPage(browser, async (page) => {
-        await openLive(page, serve, ifaceScript + body);
-        await page.waitForFunction(
-          () =>
-            ((window as Window & { heardInterface?: unknown[] }).heardInterface
-              ?.length ?? 0) > 0,
-        );
-        expect(
-          await page.evaluate(
-            () => (window as Window & { heardInterface?: unknown[] }).heardInterface,
-          ),
-        ).toEqual([{ upgraded: false, tally: hasWidget ? true : null }]);
-      }));
+    await test.step(`lf-page-interface fires once drawn (${id})`, async () => {
+      const page = await browser.newPage();
+      await openLive(page, serve, ifaceScript + body);
+      await page.waitForFunction(
+        () =>
+          ((window as Window & { heardInterface?: unknown[] }).heardInterface?.length ??
+            0) > 0,
+      );
+      expect(
+        await page.evaluate(
+          () => (window as Window & { heardInterface?: unknown[] }).heardInterface,
+        ),
+      ).toEqual([{ upgraded: false, tally: hasWidget ? true : null }]);
+    });
   }
 });
 
@@ -675,29 +642,24 @@ test("visual comment controls wait for all charts and report invalid visual part
 }) => {
   await test.step("visual comments arrive only once every chart has drawn", async () => {
     const served = await serve(CHART_PAGE);
-    await withPage(
-      browser,
-      served.url,
-      async (page) => {
-        await expect(page.locator("lf-chart[data-lf-rendered]")).toHaveCount(5);
-        await expect(page.locator(".lf-visual-actions")).toHaveCount(5);
-        const insertions = await page.evaluate(
-          () =>
-            (window as Window & { __lfVisualActionInsertions?: boolean[] })
-              .__lfVisualActionInsertions ?? [],
-        );
-        expect(insertions.length).toBeGreaterThan(0);
-        expect(insertions.every(Boolean)).toBe(true);
-      },
-      {
-        initScript:
-          "window.__lfVisualActionInsertions = []; new MutationObserver(rs => { for (const r of rs) for (const n of r.addedNodes) {" +
-          " if (!(n instanceof Element)) continue;" +
-          " for (const _ of [...(n.matches('.lf-visual-actions') ? [n] : []), ...n.querySelectorAll('.lf-visual-actions')])" +
-          " window.__lfVisualActionInsertions.push(!document.querySelector('lf-chart:not([data-lf-rendered])'));" +
-          "} }).observe(document, { childList: true, subtree: true });",
-      },
+    const page = await browser.newPage();
+    await page.addInitScript(
+      "window.__lfVisualActionInsertions = []; new MutationObserver(rs => { for (const r of rs) for (const n of r.addedNodes) {" +
+        " if (!(n instanceof Element)) continue;" +
+        " for (const _ of [...(n.matches('.lf-visual-actions') ? [n] : []), ...n.querySelectorAll('.lf-visual-actions')])" +
+        " window.__lfVisualActionInsertions.push(!document.querySelector('lf-chart:not([data-lf-rendered])'));" +
+        "} }).observe(document, { childList: true, subtree: true });",
     );
+    await openPage(page, served.url);
+    await expect(page.locator("lf-chart[data-lf-rendered]")).toHaveCount(5);
+    await expect(page.locator(".lf-visual-actions")).toHaveCount(5);
+    const insertions = await page.evaluate(
+      () =>
+        (window as Window & { __lfVisualActionInsertions?: boolean[] })
+          .__lfVisualActionInsertions ?? [],
+    );
+    expect(insertions.length).toBeGreaterThan(0);
+    expect(insertions.every(Boolean)).toBe(true);
   });
 
   await test.step("invalid visual part ids report package error without presenting", async () => {
@@ -727,27 +689,25 @@ test("visual comment controls wait for all charts and report invalid visual part
         },
       },
     );
-    await withBlankPage(browser, async (page) => {
-      await Promise.all([
-        page.waitForEvent("console", (msg) =>
-          msg.text().includes("page failed to start"),
-        ),
-        page.goto(askedAgain(served.url), { waitUntil: "load" }),
-      ]);
-      await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
-      served.appendEvent({
-        kind: "comment",
-        author: "agent",
-        agent: "Claude",
-        revision: 1,
-        text: "The agent's note",
-      });
-      served.nudge();
-      await expect(page.locator(".lf-live")).toContainText("The agent's note");
-      await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
-      await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
-      await consumeBrowserErrors(page, "Visual part 1 has no single-token id");
+    const page = await browser.newPage();
+    await Promise.all([
+      page.waitForEvent("console", (msg) =>
+        msg.text().includes("page failed to start"),
+      ),
+      page.goto(askedAgain(served.url), { waitUntil: "load" }),
+    ]);
+    await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
+    served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "The agent's note",
     });
+    await expect(page.locator(".lf-live")).toContainText("The agent's note");
+    await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
+    await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
+    await consumeBrowserErrors(page, "Visual part 1 has no single-token id");
   });
 });
 
@@ -765,16 +725,15 @@ test("post-body markup, inline document.write no-op, and unavailable inspection 
         `</body>\n<footer id="foot">${foot}</footer><script>window.found = !!document.getElementById('words')</script>\n`,
       );
     const served = await serve(source("First foot"));
-    await withPage(browser, served.baseUrl, async (page) => {
-      const foot = page.locator("body > #foot");
-      await expect(foot).toHaveText("First foot");
-      expect(
-        await page.evaluate(() => (window as Window & { found?: boolean }).found),
-      ).toBe(true);
-      await writeAndTell(page, served, source("Second foot"));
-      await expect(foot).toHaveText("Second foot");
-      await expect(page.locator("#words")).toHaveText("Words.");
-    });
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    const foot = page.locator("body > #foot");
+    await expect(foot).toHaveText("First foot");
+    expect(
+      await page.evaluate(() => (window as Window & { found?: boolean }).found),
+    ).toBe(true);
+    await saveSource(served, page, source("Second foot"));
+    await expect(foot).toHaveText("Second foot");
+    await expect(page.locator("#words")).toHaveText("Words.");
   });
 
   await test.step("inline classic script calling document.write leaves page intact", async () => {
@@ -784,50 +743,46 @@ test("post-body markup, inline document.write no-op, and unavailable inspection 
         "</main><script>document.write('<p id=\"written\">wiped</p>'); window.afterWrite = true;</script>",
       ),
     );
-    await withPage(browser, served.url, async (page) => {
-      expect(
-        await page.evaluate(
-          () => (window as Window & { afterWrite?: boolean }).afterWrite,
-        ),
-      ).toBe(true);
-      await expect(page.locator("#words")).toHaveText("Words.");
-      await expect(page.locator("#written")).toHaveCount(0);
-      await expect(page.locator(".lf-chrome").first()).toBeAttached();
-      await consumeBrowserErrors(page, "asynchronously-loaded external script");
-    });
+    const page = await openPage(await browser.newPage(), served.url);
+    expect(
+      await page.evaluate(
+        () => (window as Window & { afterWrite?: boolean }).afterWrite,
+      ),
+    ).toBe(true);
+    await expect(page.locator("#words")).toHaveText("Words.");
+    await expect(page.locator("#written")).toHaveCount(0);
+    await expect(page.locator(".lf-chrome").first()).toBeAttached();
+    await consumeBrowserErrors(page, "asynchronously-loaded external script");
   });
 
   await test.step("unavailable inspection probes create no agent work", async () => {
     const served = await serve(SUGGESTION_PAGE);
-    await withBlankPage(browser, async (page) => {
-      await page.route("**/probes/view.js", refuse);
-      await page.goto(served.url, { waitUntil: "load" });
-      await waitUntilReady(page);
-      const inspection = await panelControl(page, "inspection");
-      await Promise.all([
-        page.waitForEvent("requestfailed", (req) =>
-          req.url().endsWith("/probes/view.js"),
-        ),
-        inspection.click(),
-      ]);
-      const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
-      await expect(dialog).toBeVisible();
-      await expect(dialog).toContainText("Layout probes unavailable");
-      await page.keyboard.press("Escape");
-      await expect(dialog).not.toBeVisible();
-      await sending(page, "the suggestion decision", () =>
-        page
-          .locator(
-            "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]",
-          )
-          .click(),
-      );
-      await expect(page.locator("#sug-refill")).toHaveAttribute(
-        "data-lf-state",
-        "accept",
-      );
-      expect(await eventsOf(served, "error")).toEqual([]);
-    });
+    const page = await browser.newPage();
+    await page.route("**/probes/view.js", refuse);
+    await page.goto(served.url, { waitUntil: "load" });
+    await waitUntilReady(page);
+    const inspection = await panelControl(page, "inspection");
+    await Promise.all([
+      page.waitForEvent("requestfailed", (req) =>
+        req.url().endsWith("/probes/view.js"),
+      ),
+      inspection.click(),
+    ]);
+    const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Layout probes unavailable");
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await sending(page, "the suggestion decision", () =>
+      page
+        .locator("[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]")
+        .click(),
+    );
+    await expect(page.locator("#sug-refill")).toHaveAttribute(
+      "data-lf-state",
+      "accept",
+    );
+    expect(await eventsOf(served, "error")).toEqual([]);
   });
 });
 
@@ -836,35 +791,30 @@ test("older browser without URL.parse is told what starts Leaf without booting",
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  await withBlankPage(
-    browser,
-    async (page) => {
-      await page.addInitScript(() => {
-        Reflect.deleteProperty(URL, "parse");
-      });
-      const booted: string[] = [];
-      page.on("request", (req) => {
-        if (req.url().includes("/registry.json")) booted.push(req.url());
-      });
-      for (const address of [served.url, served.url.split("?")[0]!]) {
-        await page.goto(address, { waitUntil: "load" });
-        const notice = page.getByRole("status");
-        await expect(notice).toContainText("This browser is too old for Leaf");
-        await expect(notice.getByRole("button")).toHaveCount(0);
-        await expect(page.locator("#mounts-p")).toBeVisible();
-        await page.evaluate(() =>
-          import(
-            document.querySelector<HTMLScriptElement>(
-              "script[type=module][data-lf-runtime]",
-            )!.src
-          ).then(() => null),
-        );
-        expect(booted).toEqual([]);
-        await expect(page.locator(PANEL)).toHaveCount(0);
-      }
-    },
-    { viewport: { width: 390, height: 844 } },
-  );
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(URL, "parse");
+  });
+  const booted: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/registry.json")) booted.push(req.url());
+  });
+  for (const address of [served.url, served.url.split("?")[0]!]) {
+    await page.goto(address, { waitUntil: "load" });
+    const notice = page.getByRole("status");
+    await expect(notice).toContainText("This browser is too old for Leaf");
+    await expect(notice.getByRole("button")).toHaveCount(0);
+    await expect(page.locator("#mounts-p")).toBeVisible();
+    await page.evaluate(() =>
+      import(
+        document.querySelector<HTMLScriptElement>(
+          "script[type=module][data-lf-runtime]",
+        )!.src
+      ).then(() => null),
+    );
+    expect(booted).toEqual([]);
+    await expect(page.locator(PANEL)).toHaveCount(0);
+  }
 });
 
 test("page whose state the server cannot read opens as written and recovers once readable", async ({
@@ -884,29 +834,33 @@ test("page whose state the server cannot read opens as written and recovers once
   const validEvents = fs.readFileSync(eventsPath);
   fs.appendFileSync(eventsPath, '{"kind":"action","author":"user"}\n');
 
-  await withBlankPage(browser, async (page) => {
-    try {
-      await page.goto(served.url, { waitUntil: "load" });
-      await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
-        "aria-label",
-        /Hit a problem/,
-      );
-      await expect(page.locator("#mounts-p")).toBeVisible();
-      await page.locator("#br-cedar .lf-pick").dispatchEvent("click");
-      await expect(page.locator("#bracket .lf-pick[aria-checked=true]")).toHaveCount(0);
-      await consumeBrowserErrors(page, httpErrorConsole(500));
-    } finally {
-      fs.writeFileSync(eventsPath, validEvents);
-      served.nudge();
-    }
-    await expect(page.locator("#br-steel .lf-pick")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await waitUntilReady(page);
-    expect(await eventsOf(served, "action")).toHaveLength(1);
-    drainBrowserErrors(page, httpErrorConsole(500));
+  const page = await browser.newPage();
+  const eventPosts: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/event")) eventPosts.push(req.url());
   });
+  try {
+    await page.goto(served.url, { waitUntil: "load" });
+    await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+      "aria-label",
+      /Hit a problem/,
+    );
+    await expect(page.locator("#mounts-p")).toBeVisible();
+    await page.locator("#br-cedar .lf-pick").dispatchEvent("click");
+    await expect(page.locator("#bracket .lf-pick[aria-checked=true]")).toHaveCount(0);
+    await consumeBrowserErrors(page, httpErrorConsole(500));
+    expect(eventPosts).toEqual([]);
+  } finally {
+    fs.writeFileSync(eventsPath, validEvents);
+    served.nudge();
+  }
+  await expect(page.locator("#br-steel .lf-pick")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await waitUntilReady(page);
+  expect(await eventsOf(served, "action")).toHaveLength(1);
+  drainBrowserErrors(page, httpErrorConsole(500));
 });
 
 test("startup faults leave authored content readable and report the first fault", async ({
@@ -923,137 +877,135 @@ test("startup faults leave authored content readable and report the first fault"
       detail: { outcome: "accept" },
       answered: true,
     });
-    await withBlankPage(browser, async (page) => {
-      await page.route("**/registry.json", (route) =>
-        route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
-      );
-      await Promise.all([
-        page.waitForEvent("console", (msg) =>
-          msg.text().includes("page failed to start"),
-        ),
-        page.goto(askedAgain(served.url), { waitUntil: "load" }),
-      ]);
-      await expectSuggestionFallback(page);
-      await expect(page.getByRole("status")).toBeVisible();
-      expect(
-        await page.evaluate(() => getComputedStyle(document.body, "::after").content),
-      ).toBe("none");
-      await consumeBrowserErrors(page, (p) =>
-        /page failed to start: .*\bidentity\b/.test(
-          String(p.values["text"] ?? "").split("\n")[0] ?? "",
-        ),
-      );
-    });
+    const page = await browser.newPage();
+    await page.route("**/registry.json", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
+    );
+    await Promise.all([
+      page.waitForEvent("console", (msg) =>
+        msg.text().includes("page failed to start"),
+      ),
+      page.goto(askedAgain(served.url), { waitUntil: "load" }),
+    ]);
+    await expectSuggestionFallback(page);
+    await expect(page.getByRole("status")).toBeVisible();
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body, "::after").content),
+    ).toBe("none");
+    await consumeBrowserErrors(page, (p) =>
+      /page failed to start: .*\bidentity\b/.test(
+        String(p.values["text"] ?? "").split("\n")[0] ?? "",
+      ),
+    );
   });
 
   await test.step("unreadable carried first answer leaves page readable and logs fault", async () => {
     const served = await serve(SHORT_SUGGESTION);
-    await withBlankPage(browser, async (page) => {
-      await page.route("**/*", async (route) => {
-        if (
-          route.request().isNavigationRequest() &&
-          route.request().frame() === page.mainFrame()
-        ) {
-          const response = await route.fetch();
-          const body = (await response.text()).replace(
-            /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
-            "$1not-json$2",
-          );
-          await route.fulfill({ response, body });
-        } else {
-          await route.fallback();
-        }
-      });
-      await Promise.all([
-        page.waitForEvent("console", (msg) =>
-          msg.text().includes("page failed to start"),
-        ),
-        page.goto(askedAgain(served.url), { waitUntil: "load" }),
-      ]);
-      const malformedWords = await page.evaluate(() => {
-        try {
-          JSON.parse("not-json");
-          return "";
-        } catch (error) {
-          return (error as Error).message;
-        }
-      });
-      await expectSuggestionFallback(page);
-      await expect
-        .poll(async () =>
-          (await eventsOf(served, "error")).some((e) =>
-            String(e["text"] ?? "").includes(malformedWords),
-          ),
-        )
-        .toBe(true);
-      await consumeBrowserErrors(page, malformedWords, "page failed to start");
+    const page = await browser.newPage();
+    await page.route("**/*", async (route) => {
+      if (
+        route.request().isNavigationRequest() &&
+        route.request().frame() === page.mainFrame()
+      ) {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(
+          /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+          "$1not-json$2",
+        );
+        await route.fulfill({ response, body });
+      } else {
+        await route.fallback();
+      }
     });
+    await Promise.all([
+      page.waitForEvent("console", (msg) =>
+        msg.text().includes("page failed to start"),
+      ),
+      page.goto(askedAgain(served.url), { waitUntil: "load" }),
+    ]);
+    const malformedWords = await page.evaluate(() => {
+      try {
+        JSON.parse("not-json");
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    });
+    await expectSuggestionFallback(page);
+    await expect
+      .poll(async () =>
+        (await eventsOf(served, "error")).some((e) =>
+          String(e["text"] ?? "").includes(malformedWords),
+        ),
+      )
+      .toBe(true);
+    await consumeBrowserErrors(page, malformedWords, "page failed to start");
   });
 
   const shared = await serve(SHORT_SUGGESTION);
 
-  await test.step("broken root module leaves authored document readable", () =>
-    withBlankPage(browser, async (page) => {
-      await page.route("**/leaf.js", (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: "text/javascript",
-          body: "throw new Error('root module failed')",
-        }),
-      );
-      await page.goto(shared.url, { waitUntil: "load" });
-      await consumeBrowserErrors(page, "root module failed");
-      await expect(page.locator("main")).toBeVisible();
-      await expect(page.locator("h1")).toHaveText("Short");
-      expect(
-        await page.evaluate(() => getComputedStyle(document.body, "::after").content),
-      ).toBe("none");
-    }));
+  await test.step("broken root module leaves authored document readable", async () => {
+    const page = await browser.newPage();
+    await page.route("**/leaf.js", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: "throw new Error('root module failed')",
+      }),
+    );
+    await page.goto(shared.url, { waitUntil: "load" });
+    await consumeBrowserErrors(page, "root module failed");
+    await expect(page.locator("main")).toBeVisible();
+    await expect(page.locator("h1")).toHaveText("Short");
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body, "::after").content),
+    ).toBe("none");
+  });
 
-  await test.step("first startup fault names the page and later faults leave it alone", () =>
-    withBlankPage(browser, async (page) => {
-      await page.route("**/leaf.js", (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: "text/javascript",
-          body:
-            "for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
-            " setTimeout(() => { window.dispatchEvent(new CustomEvent('lf-startup-failed', { detail: { reason: 'declared fault' } })); window.faulted = true; });",
-        }),
-      );
-      await page.goto(askedAgain(shared.url), { waitUntil: "load" });
-      await page.waitForFunction(() =>
-        Boolean((window as Window & { faulted?: boolean }).faulted),
-      );
-      const root = page.locator("html");
-      await expect(root).toHaveAttribute("data-lf-startup-error", /first fault/);
-      expect(await startupReadiness.call("startupFault", page)).toBe("first fault");
-      await expect(root).not.toHaveAttribute("data-lf-interactive", "");
-      const seen = await collectErrorTexts(
-        page,
-        ["Error: first fault", "Error: later fault"],
-        3,
-      );
-      expect(seen.map((e) => e.firstLine)).toEqual([
-        expect.stringContaining("Error: first fault"),
-        expect.stringContaining("Error: first fault"),
-        expect.stringContaining("Error: later fault"),
-      ]);
-    }));
+  await test.step("first startup fault names the page and later faults leave it alone", async () => {
+    const page = await browser.newPage();
+    await page.route("**/leaf.js", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body:
+          "for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
+          " setTimeout(() => { window.dispatchEvent(new CustomEvent('lf-startup-failed', { detail: { reason: 'declared fault' } })); window.faulted = true; });",
+      }),
+    );
+    await page.goto(askedAgain(shared.url), { waitUntil: "load" });
+    await page.waitForFunction(() =>
+      Boolean((window as Window & { faulted?: boolean }).faulted),
+    );
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-lf-startup-error", /first fault/);
+    expect(await startupReadiness.call("startupFault", page)).toBe("first fault");
+    await expect(root).not.toHaveAttribute("data-lf-interactive", "");
+    const seen = await collectErrorTexts(
+      page,
+      ["Error: first fault", "Error: later fault"],
+      3,
+    );
+    expect(seen.map((e) => e.firstLine)).toEqual([
+      expect.stringContaining("Error: first fault"),
+      expect.stringContaining("Error: first fault"),
+      expect.stringContaining("Error: later fault"),
+    ]);
+  });
 
-  await test.step("boot failing after an await names the startup fault", () =>
-    withBlankPage(browser, async (page) => {
-      await page.route(/annotation-overlay(\/index)?\.js$/, refuse);
-      await page.goto(askedAgain(shared.url), { waitUntil: "load" });
-      await expect(page.locator("html")).toHaveAttribute(
-        "data-lf-startup-error",
-        /dynamically imported module/,
-      );
-      expect(await startupReadiness.call("startupFault", page)).toContain(
-        "annotation-overlay",
-      );
-      await consumeBrowserErrors(page, "dynamically imported module");
-    }));
+  await test.step("boot failing after an await names the startup fault", async () => {
+    const page = await browser.newPage();
+    await page.route(/annotation-overlay(\/index)?\.js$/, refuse);
+    await page.goto(askedAgain(shared.url), { waitUntil: "load" });
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-lf-startup-error",
+      /dynamically imported module/,
+    );
+    expect(await startupReadiness.call("startupFault", page)).toContain(
+      "annotation-overlay",
+    );
+    await consumeBrowserErrors(page, "dynamically imported module");
+  });
 });
 
 test("failed entry locks editing, preserves copyable carried words, and recovers on reload", async ({
@@ -1062,45 +1014,36 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
 }) => {
   const editableServed = await serve(leafPage("Restarted", EVERY_EDITABLE));
 
-  await test.step("failed entry reads and opens disclosures but blocks typing until recovery", () =>
-    withPage(browser, editableServed.baseUrl, async (page) => {
-      await recoverFromFailedEntry(page, "starts", async () => {
-        await expect(page.locator("#town")).toBeDisabled();
-        await expect(page.locator('[name="who"]')).toBeDisabled();
-        await expect(page.locator("#go")).toBeDisabled();
-        await expect(page.locator("#notes")).toHaveJSProperty(
-          "isContentEditable",
-          false,
-        );
-        await page.getByText("More").click();
-        await expect(page.locator("details")).toHaveJSProperty("open", true);
-        await page.locator("h1").selectText();
-        expect(await page.evaluate(() => getSelection()?.toString())).toBe("Form");
-      });
-      await expect(page.locator("#town")).toBeEditable();
-      await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", true);
-    }));
+  await test.step("failed entry reads and opens disclosures but blocks typing until recovery", async () => {
+    const page = await openPage(await browser.newPage(), editableServed.baseUrl);
+    await recoverFromFailedEntry(page, "starts", async () => {
+      await expect(page.locator("#town")).toBeDisabled();
+      await expect(page.locator('[name="who"]')).toBeDisabled();
+      await expect(page.locator("#go")).toBeDisabled();
+      await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", false);
+      await page.getByText("More").click();
+      await expect(page.locator("details")).toHaveJSProperty("open", true);
+      await page.locator("h1").selectText();
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Form");
+    });
+    await expect(page.locator("#town")).toBeEditable();
+    await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", true);
+  });
 
-  await test.step("early error before failed entry keeps page locked and carried words visible", () =>
-    withPage(
-      browser,
-      editableServed.baseUrl,
-      async (page) => {
-        await page.locator("#town").fill("Paris");
-        await recoverFromFailedEntry(page, "starts", async () => {
-          await expect(page.locator("#town")).toBeDisabled();
-          await expect(page.locator("#notes")).toHaveJSProperty(
-            "isContentEditable",
-            false,
-          );
-          const kept = page.locator("label[data-lf-runtime] textarea");
-          await expect(kept).toHaveCount(1);
-          await expect(kept).toHaveValue("Town: Paris");
-        });
-        await expect(page.locator("#town")).toHaveValue("Paris");
-      },
-      { initScript: EARLY_THROW },
-    ));
+  await test.step("early error before failed entry keeps page locked and carried words visible", async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(EARLY_THROW);
+    await openPage(page, editableServed.baseUrl);
+    await page.locator("#town").fill("Paris");
+    await recoverFromFailedEntry(page, "starts", async () => {
+      await expect(page.locator("#town")).toBeDisabled();
+      await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", false);
+      const kept = page.locator("label[data-lf-runtime] textarea");
+      await expect(kept).toHaveCount(1);
+      await expect(kept).toHaveValue("Town: Paris");
+    });
+    await expect(page.locator("#town")).toHaveValue("Paris");
+  });
 
   await test.step("contenteditable body locks on failure and Reload button triggers navigation", async () => {
     const served = await serve(
@@ -1110,60 +1053,53 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
       ),
     );
     const page = await openPage(await browser.newPage(), served.baseUrl);
-    try {
-      await page.route("**/runtime/base/rendering.js", (route) =>
-        route.abort("failed"),
-      );
-      await page.route("**/registry.json", async (route) => {
-        if (pagePath(route.request().url()) !== "/registry.json")
-          await route.continue();
-      });
-      await page.reload({ waitUntil: "commit" });
-      const notice = page.getByText(WAITING);
-      await expect(notice).toHaveJSProperty("isContentEditable", false);
-      await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
-        notice.getByRole("button", { name: "Reload" }).click(),
-      ]);
-    } finally {
-      await page.close();
-      drainBrowserErrors(page, () => true);
-    }
+    await page.route("**/runtime/base/rendering.js", (route) =>
+      route.abort("internetdisconnected"),
+    );
+    await page.route("**/registry.json", async (route) => {
+      if (pagePath(route.request().url()) !== "/registry.json") await route.continue();
+    });
+    await page.reload({ waitUntil: "commit" });
+    const notice = page.getByText(WAITING);
+    await expect(notice).toHaveJSProperty("isContentEditable", false);
+    await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
+    await page.unroute("**/runtime/base/rendering.js");
+    await page.unroute("**/registry.json");
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "commit" }),
+      notice.getByRole("button", { name: "Reload" }).click(),
+    ]);
+    await waitUntilReady(page);
+    drainBrowserErrors(page, ...FAILED_ENTRY_ERRORS);
   });
 
   for (const replacement of ["starts", "fails too"] as const) {
-    await test.step(`carried words stay copyable across failed entry (${replacement})`, () =>
-      withPage(browser, editableServed.baseUrl, async (page) => {
-        await typeEverywhere(page);
-        const kept = page.locator("label[data-lf-runtime] textarea");
-        const shown = `Town: Paris\n\n${TYPED_KEPT}`;
-        await recoverFromFailedEntry(page, replacement, () =>
-          expect(kept).toHaveValue(shown),
-        );
-        if (replacement === "fails too") {
-          await expect(kept).toHaveValue(shown);
-        } else {
-          await expect(page.locator("#town")).toHaveValue("Paris");
-          await expectDraft(page, TYPED_KEPT);
-        }
-      }));
+    await test.step(`carried words stay copyable across failed entry (${replacement})`, async () => {
+      const page = await openPage(await browser.newPage(), editableServed.baseUrl);
+      await typeEverywhere(page);
+      const kept = page.locator("label[data-lf-runtime] textarea");
+      const shown = `Town: Paris\n\n${TYPED_KEPT}`;
+      await recoverFromFailedEntry(page, replacement, () =>
+        expect(kept).toHaveValue(shown),
+      );
+      if (replacement === "fails too") {
+        await expect(kept).toHaveValue(shown);
+      } else {
+        await expect(page.locator("#town")).toHaveValue("Paris");
+        await expectDraft(page, TYPED_KEPT);
+      }
+    });
   }
 
   await test.step("recovery reloads cleanly when sessionStorage is refused and nothing was typed", async () => {
     const served = await serve(leafPage("Restarted", NAME_AND_TOWN));
-    await withPage(
-      browser,
-      served.baseUrl,
-      async (page) => {
-        await recoverFromFailedEntry(page, "starts", async () => {});
-        await expect(page.locator("#who")).toHaveValue("");
-      },
-      {
-        initScript:
-          "Object.defineProperty(window, 'sessionStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });",
-      },
+    const page = await browser.newPage();
+    await page.addInitScript(
+      "Object.defineProperty(window, 'sessionStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });",
     );
+    await openPage(page, served.baseUrl);
+    await recoverFromFailedEntry(page, "starts", async () => {});
+    await expect(page.locator("#who")).toHaveValue("");
   });
 });
 
@@ -1172,43 +1108,42 @@ test("words typed before the root fails come back after its reload", async ({
   serve,
 }) => {
   const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
-  await withContext(browser, undefined, async (context) => {
-    await context.route("**/runtime/document-root.js*", async (route) => {
-      const body = await (await route.fetch()).text();
-      const failing = body.replace(
-        "...drawNodes(h, h.reads.nodes),",
-        '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : drawNodes(h, h.reads.nodes)),',
-      );
-      expect(failing).not.toBe(body);
-      await route.fulfill({
-        body: failing,
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      });
-    });
-    const page = await openPage(await context.newPage(), served.baseUrl);
-    await typeEverywhere(page);
-    await page.evaluate(() => Object.assign(globalThis, { lfFailRoot: true }));
-    await Promise.all([
-      page.waitForNavigation(),
-      served.publish(
-        2,
-        leafPage("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
-        "Revise",
-      ),
-    ]);
-    await waitUntilReady(page);
-    drainBrowserErrors(
-      page,
-      ...["Paris", "Grace", "Notes for MondayTwo"].map((words) => ({
-        code: "words-left-screen",
-        words,
-      })),
+  const context = await browser.newContext();
+  await context.route("**/runtime/document-root.js*", async (route) => {
+    const body = await (await route.fetch()).text();
+    const failing = body.replace(
+      "...drawNodes(h, h.reads.nodes),",
+      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : drawNodes(h, h.reads.nodes)),',
     );
-    await expect(page.locator("details p")).toHaveText("Revised.");
-    await expect(page.locator("#town")).toHaveValue("Paris");
-    await expect(page.locator('[name="who"]')).toHaveValue("");
-    await expectDraft(page, TYPED_KEPT);
+    expect(failing).not.toBe(body);
+    await route.fulfill({
+      body: failing,
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
   });
+  const page = await openPage(await context.newPage(), served.baseUrl);
+  await typeEverywhere(page);
+  await page.evaluate(() => Object.assign(globalThis, { lfFailRoot: true }));
+  await Promise.all([
+    page.waitForNavigation(),
+    served.publish(
+      2,
+      leafPage("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
+      "Revise",
+    ),
+  ]);
+  await waitUntilReady(page);
+  drainBrowserErrors(
+    page,
+    ...["Paris", "Grace", "Notes for MondayTwo"].map((words) => ({
+      code: "words-left-screen",
+      words,
+    })),
+  );
+  await expect(page.locator("details p")).toHaveText("Revised.");
+  await expect(page.locator("#town")).toHaveValue("Paris");
+  await expect(page.locator('[name="who"]')).toHaveValue("");
+  await expectDraft(page, TYPED_KEPT);
 });
 
 test("reloads preserve select choices, form resets, slider silence, named-body defaults, and outrank initial scripts", async ({
@@ -1371,9 +1306,9 @@ test("rewritten editable boxes show author words and move user edits to the page
         if (edits) await editTheNote(page);
         const next = rewriteTheNote(source);
         if (mode === "live") {
-          await writeAndTell(
-            page,
+          await saveSource(
             served,
+            page,
             next
               .replace('<section id="part">', '<article id="part">')
               .replace("</section>", "</article>"),
@@ -1400,7 +1335,7 @@ test("rewritten editable boxes show author words and move user edits to the page
     await page.locator("#notes p").first().click();
     await page.keyboard.press("End");
     await page.keyboard.type(" for Monday");
-    await writeAndTell(page, served, source.replace("After.", "After, revised."));
+    await saveSource(served, page, source.replace("After.", "After, revised."));
     await expect(page.locator("#after")).toHaveText("After, revised.");
     await expect(page.locator("#notes p")).toHaveText(["Notes for Monday", "Two"]);
     await expect(page.locator("#notes")).toBeFocused();
@@ -1424,7 +1359,7 @@ test("rewritten editable boxes show author words and move user edits to the page
       await page.keyboard.type(" plans");
     }
     const next = source.replace("<p>Original</p>", "<p>Replacement</p>");
-    await writeAndTell(page, served, next);
+    await saveSource(served, page, next);
     await page.keyboard.type(" too");
     await expect(page.locator("#notes p")).toHaveText([
       "Original plans",
@@ -1435,7 +1370,7 @@ test("rewritten editable boxes show author words and move user edits to the page
     await expect(page.locator("#notes p").first()).toHaveText("Replacement");
     const kept = "Original plans\nSecond plans too";
     await expectDraft(page, kept);
-    await writeAndTell(page, served, next.replace("After.", "Later."));
+    await saveSource(served, page, next.replace("After.", "Later."));
     await expect(page.locator("#after")).toHaveText("Later.");
     await expectDraft(page, kept);
     await consumeBrowserErrors(page, {
@@ -1458,9 +1393,9 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
     );
     await page.getByLabel("Plan").fill("Paris trip");
     await blurActive(page);
-    await writeAndTell(
-      page,
+    await saveSource(
       served,
+      page,
       source
         .replace('<section id="part">', '<article id="part">')
         .replace("</section>", "</article>"),
@@ -1487,10 +1422,10 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
     await expect(page.locator("#editor p")).toHaveText("DraftABC");
     await blurActive(page);
     const next = source.replace("<p>Draft</p>", "<p>New</p>");
-    await writeAndTell(page, served, next);
+    await saveSource(served, page, next);
     await expect(page.locator("#editor p")).toContainText("New");
     await expectDraft(page, "DraftABC");
-    await writeAndTell(page, served, next.replace("After.", "Later."));
+    await saveSource(served, page, next.replace("After.", "Later."));
     await expect(page.locator("#after")).toHaveText("Later.");
     await expectDraft(page, "DraftABC");
   });
@@ -1503,9 +1438,9 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
     );
     await page.getByLabel("Plan").click();
     await page.keyboard.type("Paris");
-    await writeAndTell(
-      page,
+    await saveSource(
       served,
+      page,
       source.replace(
         '<p><label>Plan <input name="plan" autocomplete="off"></label></p>',
         "",
@@ -1522,20 +1457,19 @@ test("live revisions and arrival faults preserve words in replaced, removed, and
 
   await test.step("carried words reach draft even when caret restoration throws", async () => {
     const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
-    await withPage(browser, served.baseUrl, async (fresh) => {
-      await fresh.locator('[name="who"]').fill("Grace");
-      await fresh.locator("#town").click();
-      await fresh.keyboard.type("Paris");
-      await fresh.addInitScript(() => {
-        HTMLInputElement.prototype.setSelectionRange = () => {
-          throw new Error("caret refused");
-        };
-      });
-      await reloadReady(fresh);
-      const [err] = await consumeBrowserErrors(fresh, "caret refused");
-      expect(String(err!.values["text"] ?? "")).toContain("Revision continuity failed");
-      await expectDraft(fresh, "Name: Grace");
+    const fresh = await openPage(await browser.newPage(), served.baseUrl);
+    await fresh.locator('[name="who"]').fill("Grace");
+    await fresh.locator("#town").click();
+    await fresh.keyboard.type("Paris");
+    await fresh.addInitScript(() => {
+      HTMLInputElement.prototype.setSelectionRange = () => {
+        throw new Error("caret refused");
+      };
     });
+    await reloadReady(fresh);
+    const [err] = await consumeBrowserErrors(fresh, "caret refused");
+    expect(String(err!.values["text"] ?? "")).toContain("Revision continuity failed");
+    await expectDraft(fresh, "Name: Grace");
   });
 });
 
@@ -1560,7 +1494,7 @@ test("words in an id field a revision removes or changes type join the page draf
         await page.getByLabel("Plan").fill("Paris trip");
         await blurActive(page);
         const next = transform(source);
-        if (arrives === "live") await writeAndTell(page, served, next);
+        if (arrives === "live") await saveSource(served, page, next);
         else await reloadIntoRevision(page, served, next);
         await expectDraft(page, "Plan: Paris trip");
         await rendered(page);
@@ -1589,7 +1523,7 @@ test("fields turning secret keep words in place without leaking to drafts or dis
         await blurActive(page);
         const secret = PLAN.replace('autocomplete="off"', 'autocomplete="cc-number"');
         const next = source.replace(PLAN, moved ? `<div>${secret}</div>` : secret);
-        if (arrives === "live") await reviseLive(page, served, next);
+        if (arrives === "live") await reviseSource(served, next);
         else await reloadIntoRevision(page, served, next);
         await expect(page.locator("[autocomplete=cc-number]")).toHaveValue("4000-0000");
         await expectDraft(page, "");
@@ -1671,7 +1605,7 @@ test("passwords, payment codes, and one-time codes never reach drafts or full-tr
           await expect(page.getByLabel(`Secret ${n}`)).toHaveValue("");
         }
       } else {
-        await reviseLive(page, served, leafPage("Pay", "<h1>Pay</h1><p>Paid.</p>"));
+        await reviseSource(served, leafPage("Pay", "<h1>Pay</h1><p>Paid.</p>"));
         await expect(page.getByLabel("Note")).toHaveCount(0);
         await rendered(page);
         drainBrowserErrors(page, { code: "words-left-screen" });
@@ -1895,45 +1829,45 @@ test(
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Restarted", NAME_AND_TOWN));
 
-    await test.step("words typed while Leaf reload loads come back", () =>
-      withPage(browser, served.baseUrl, async (page) => {
-        const who = page.locator("#who");
-        await who.fill("Ada");
-        await blurActive(page);
-        const box = (await who.boundingBox())!;
-        const release = Promise.withResolvers<void>();
-        const cleanup = await reloadHeldByLeaf(page, served, async (route) => {
-          await release.promise;
-          await route.continue().catch(() => {});
-        });
-        await typeIntoWho(page, box, " Lovelace");
-        await Promise.all([
-          page.waitForNavigation({ waitUntil: "commit" }),
-          Promise.resolve().then(() => release.resolve()),
-        ]);
-        await cleanup();
-        await waitUntilReady(page);
-        expect(await page.evaluate(() => sessionStorage.getItem("lf-test-left"))).toBe(
-          "Ada Lovelace",
-        );
-        await expect(who).toHaveValue("Ada Lovelace");
-      }));
+    await test.step("words typed while Leaf reload loads come back", async () => {
+      const page = await openPage(await browser.newPage(), served.baseUrl);
+      const who = page.locator("#who");
+      await who.fill("Ada");
+      await blurActive(page);
+      const box = (await who.boundingBox())!;
+      const release = Promise.withResolvers<void>();
+      const cleanup = await reloadHeldByLeaf(page, served, async (route) => {
+        await release.promise;
+        await route.continue().catch(() => {});
+      });
+      await typeIntoWho(page, box, " Lovelace");
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "commit" }),
+        Promise.resolve().then(() => release.resolve()),
+      ]);
+      await cleanup();
+      await waitUntilReady(page);
+      expect(await page.evaluate(() => sessionStorage.getItem("lf-test-left"))).toBe(
+        "Ada Lovelace",
+      );
+      await expect(who).toHaveValue("Ada Lovelace");
+    });
 
-    await test.step("reload answered with 204 leaves page taking typing across user reload", () =>
-      withPage(browser, served.baseUrl, async (page) => {
-        const who = page.locator("#who");
-        await who.fill("Ada");
-        await blurActive(page);
-        const box = (await who.boundingBox())!;
-        const cleanup = await reloadHeldByLeaf(page, served, (route) =>
-          route.fulfill({ status: 204 }),
-        );
-        await cleanup();
-        await typeIntoWho(page, box, " Lovelace");
-        await expect(who).toHaveValue("Ada Lovelace");
-        await reloadReady(page);
-        await expect(who).toHaveValue("Ada Lovelace");
-      }));
+    await test.step("reload answered with 204 leaves page taking typing across user reload", async () => {
+      const page = await openPage(await browser.newPage(), served.baseUrl);
+      const who = page.locator("#who");
+      await who.fill("Ada");
+      await blurActive(page);
+      const box = (await who.boundingBox())!;
+      const cleanup = await reloadHeldByLeaf(page, served, (route) =>
+        route.fulfill({ status: 204 }),
+      );
+      await cleanup();
+      await typeIntoWho(page, box, " Lovelace");
+      await expect(who).toHaveValue("Ada Lovelace");
+      await reloadReady(page);
+      await expect(who).toHaveValue("Ada Lovelace");
+    });
   },
 );
 
@@ -1944,128 +1878,128 @@ test("checkpoints survive hidden tabs, pre-start hiding, back-to-entry, recovery
   const served = await serve(leafPage("Restarted", NAME_AND_TOWN));
 
   for (const arrives of ["back at its entry", "at another entry"] as const) {
-    await test.step(`checkpoint hidden before Leaf starts restores only ${arrives}`, () =>
-      withPage(browser, served.baseUrl, async (page) => {
-        await page.locator("#who").fill("Ada");
-        await blurActive(page);
-        await holdRuntimeReloadAtLeaf(page, served, async () => {
-          await page.waitForFunction(() =>
-            [
-              ...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]"),
-            ].every((l) => Boolean(l.sheet)),
-          );
-          await setVisibility(page, "hidden");
-          await page.evaluate(() =>
-            addEventListener("pagehide", (e) => e.stopImmediatePropagation(), {
-              capture: true,
-            }),
-          );
-          await page.goto("about:blank");
-        });
-        if (arrives === "back at its entry") {
-          await page.goBack();
-          expect(
-            await page.evaluate(
-              () =>
-                (
-                  performance.getEntriesByType(
-                    "navigation",
-                  )[0] as PerformanceNavigationTiming
-                ).type,
-            ),
-          ).toBe("back_forward");
-        } else {
-          await page.goto(served.baseUrl);
-        }
-        await waitUntilReady(page);
-        await expect(page.locator("#who")).toHaveValue(
-          arrives === "back at its entry" ? "Ada" : "",
+    await test.step(`checkpoint hidden before Leaf starts restores only ${arrives}`, async () => {
+      const page = await openPage(await browser.newPage(), served.baseUrl);
+      await page.locator("#who").fill("Ada");
+      await blurActive(page);
+      await holdRuntimeReloadAtLeaf(page, served, async () => {
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
+            (l) => Boolean(l.sheet),
+          ),
         );
-      }));
+        await setVisibility(page, "hidden");
+        await page.evaluate(() =>
+          addEventListener("pagehide", (e) => e.stopImmediatePropagation(), {
+            capture: true,
+          }),
+        );
+        await page.goto("about:blank");
+      });
+      if (arrives === "back at its entry") {
+        await page.goBack();
+        expect(
+          await page.evaluate(
+            () =>
+              (
+                performance.getEntriesByType(
+                  "navigation",
+                )[0] as PerformanceNavigationTiming
+              ).type,
+          ),
+        ).toBe("back_forward");
+      } else {
+        await page.goto(served.baseUrl);
+      }
+      await waitUntilReady(page);
+      await expect(page.locator("#who")).toHaveValue(
+        arrives === "back at its entry" ? "Ada" : "",
+      );
+    });
   }
 
-  await test.step("page starting hidden keeps its checkpoint", () =>
-    withPage(browser, served.baseUrl, async (page) => {
-      await page.locator("#who").fill("Ada");
-      await blurActive(page);
-      await page.addInitScript(() => {
-        Object.defineProperty(document, "visibilityState", {
-          value: "hidden",
-          configurable: true,
-        });
+  await test.step("page starting hidden keeps its checkpoint", async () => {
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    await page.locator("#who").fill("Ada");
+    await blurActive(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(document, "visibilityState", {
+        value: "hidden",
+        configurable: true,
       });
-      let stored: Record<string, string | null> = {};
-      await holdRuntimeReloadAtLeaf(page, served, async () => {
-        expect(await page.evaluate(() => document.visibilityState)).toBe("hidden");
-        stored = await checkpoint.call("carriedValues", page);
-      });
-      expect(stored).toEqual({ who: "Ada" });
-    }));
+    });
+    let stored: Record<string, string | null> = {};
+    await holdRuntimeReloadAtLeaf(page, served, async () => {
+      expect(await page.evaluate(() => document.visibilityState)).toBe("hidden");
+      stored = await checkpoint.call("carriedValues", page);
+    });
+    expect(stored).toEqual({ who: "Ada" });
+  });
 
-  await test.step("page hidden before Leaf starts keeps reload values and restores on start", () =>
-    withPage(browser, served.baseUrl, async (page) => {
-      await page.locator("#who").fill("Ada");
-      await page.locator("#town").fill("Paris");
-      await blurActive(page);
-      let hidden: Record<string, string | null> = {};
-      await holdRuntimeReloadAtLeaf(page, served, async () => {
-        await page.mouse.click(10, 10);
-        await setVisibility(page, "hidden");
-        hidden = await checkpoint.call("carriedValues", page);
-        await setVisibility(page, "visible");
-      });
-      await waitUntilReady(page);
-      expect(hidden).toEqual({ who: "Ada", town: "Paris" });
-      await expect(page.locator("#who")).toHaveValue("Ada");
-      await expect(page.locator("#town")).toHaveValue("Paris");
-    }));
-
-  await test.step("startup recovery reload carries on values a Leaf reload brought", () =>
-    withPage(browser, served.baseUrl, async (page) => {
-      await page.locator("#who").fill("Ada");
-      await page.locator("#town").fill("Paris");
-      await blurActive(page);
-      await withFailedEntry(
-        page,
-        { initialRuntimeReload: true },
-        async ({ probeHeld, releaseProbe }) => {
-          await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
-          await probeHeld;
-          const nav = page.waitForNavigation({ waitUntil: "commit" });
-          releaseProbe();
-          await nav;
-          await waitUntilReady(page);
-        },
-      );
-      await expect(page.locator("#town")).toHaveValue("Paris");
-      await expect(page.locator("#who")).toHaveValue("Ada");
-    }));
-
-  await test.step("page hidden after stay prompt writes newer value to checkpoint", () =>
-    withPage(browser, served.baseUrl, async (page) => {
-      await page.locator("#who").fill("Ada");
-      await blurActive(page);
-      await restartUnderAnotherRuntime(page, served);
-      await expect(page.locator("#who")).toHaveValue("Ada");
-      await page.locator("#who").click();
-      await page.locator("#who").fill("Grace");
-      await blurActive(page);
-      page.on("dialog", (dialog) => void dialog.dismiss());
-      await page.evaluate(() => {
-        addEventListener("beforeunload", (event) => {
-          event.preventDefault();
-          event.returnValue = "";
-        });
-      });
-      const unroute = await answerAsAnotherRuntime(page);
-      try {
-        await afterWake(page.waitForEvent("dialog"), served, "Again.");
-      } finally {
-        await unroute();
-      }
+  await test.step("page hidden before Leaf starts keeps reload values and restores on start", async () => {
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    await page.locator("#who").fill("Ada");
+    await page.locator("#town").fill("Paris");
+    await blurActive(page);
+    let hidden: Record<string, string | null> = {};
+    await holdRuntimeReloadAtLeaf(page, served, async () => {
+      await page.mouse.click(10, 10);
       await setVisibility(page, "hidden");
-      expect((await checkpoint.call("carriedValues", page))["who"]).toBe("Grace");
-    }));
+      hidden = await checkpoint.call("carriedValues", page);
+      await setVisibility(page, "visible");
+    });
+    await waitUntilReady(page);
+    expect(hidden).toEqual({ who: "Ada", town: "Paris" });
+    await expect(page.locator("#who")).toHaveValue("Ada");
+    await expect(page.locator("#town")).toHaveValue("Paris");
+  });
+
+  await test.step("startup recovery reload carries on values a Leaf reload brought", async () => {
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    await page.locator("#who").fill("Ada");
+    await page.locator("#town").fill("Paris");
+    await blurActive(page);
+    await withFailedEntry(
+      page,
+      { initialRuntimeReload: true },
+      async ({ probeHeld, releaseProbe }) => {
+        await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+        await probeHeld;
+        const nav = page.waitForNavigation({ waitUntil: "commit" });
+        releaseProbe();
+        await nav;
+        await waitUntilReady(page);
+      },
+    );
+    await expect(page.locator("#town")).toHaveValue("Paris");
+    await expect(page.locator("#who")).toHaveValue("Ada");
+  });
+
+  await test.step("page hidden after stay prompt writes newer value to checkpoint", async () => {
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    await page.locator("#who").fill("Ada");
+    await blurActive(page);
+    await restartUnderAnotherRuntime(page, served);
+    await expect(page.locator("#who")).toHaveValue("Ada");
+    await page.locator("#who").click();
+    await page.locator("#who").fill("Grace");
+    await blurActive(page);
+    page.on("dialog", (dialog) => void dialog.dismiss());
+    await page.evaluate(() => {
+      addEventListener("beforeunload", (event) => {
+        event.preventDefault();
+        event.returnValue = "";
+      });
+    });
+    const unroute = await answerAsAnotherRuntime(page);
+    try {
+      await afterWake(page.waitForEvent("dialog"), served, "Again.");
+    } finally {
+      await unroute();
+    }
+    await setVisibility(page, "hidden");
+    expect((await checkpoint.call("carriedValues", page))["who"]).toBe("Grace");
+  });
 });
 
 test("key typed while a value-only recovery reload starts ends thread arrival", async ({
@@ -2252,7 +2186,7 @@ test(
       await tick.focus();
       await expect(tick).toBeFocused();
       const origin = await timeOrigin(page);
-      await writeAndTell(page, served, revision("", "second"));
+      await saveSource(served, page, revision("", "second"));
       await page.waitForFunction((before) => performance.timeOrigin !== before, origin);
       await waitUntilReady(page);
       await expect(tick).toHaveCount(0);
@@ -2269,33 +2203,32 @@ test("runtime reloads defer while typing, flush sends and picks, and restore pan
 }) => {
   await test.step("words typed in panel box defer reload and carry unasked on Escape", async () => {
     const served = await serve(leafPage("Restarted", "<h1>Rehearsal</h1>"));
-    await withPage(browser, served.baseUrl, async (fresh) => {
-      const prompts: string[] = [];
-      fresh.on("dialog", (d) => {
-        prompts.push(d.type());
-        void d.dismiss();
-      });
-      const field = panelField(fresh);
-      await writeField(field, "Hello");
-      const origin = await timeOrigin(fresh);
-      const unroute = await answerAsAnotherRuntime(fresh);
-      try {
-        await Promise.all([
-          fresh.waitForResponse((res) => res.url().endsWith("/api/draft")),
-          fresh.keyboard.insertText(" world"),
-        ]);
-        expect(await timeOrigin(fresh)).toBe(origin);
-        await expect(field).toBeFocused();
-        await expectDraft(fresh, "Hello world");
-        await Promise.all([fresh.waitForNavigation(), fresh.keyboard.press("Escape")]);
-        await waitUntilReady(fresh);
-      } finally {
-        await unroute();
-      }
-      expect(prompts).toEqual([]);
-      expect(await timeOrigin(fresh)).not.toBe(origin);
-      await expectDraft(fresh, "Hello world");
+    const fresh = await openPage(await browser.newPage(), served.baseUrl);
+    const prompts: string[] = [];
+    fresh.on("dialog", (d) => {
+      prompts.push(d.type());
+      void d.dismiss();
     });
+    const field = panelField(fresh);
+    await writeField(field, "Hello");
+    const origin = await timeOrigin(fresh);
+    const unroute = await answerAsAnotherRuntime(fresh);
+    try {
+      await Promise.all([
+        fresh.waitForResponse((res) => res.url().endsWith("/api/draft")),
+        fresh.keyboard.insertText(" world"),
+      ]);
+      expect(await timeOrigin(fresh)).toBe(origin);
+      await expect(field).toBeFocused();
+      await expectDraft(fresh, "Hello world");
+      await Promise.all([fresh.waitForNavigation(), fresh.keyboard.press("Escape")]);
+      await waitUntilReady(fresh);
+    } finally {
+      await unroute();
+    }
+    expect(prompts).toEqual([]);
+    expect(await timeOrigin(fresh)).not.toBe(origin);
+    await expectDraft(fresh, "Hello world");
   });
 
   await test.step("runtime reload defers in authored input and restores value and scroll on blur", async () => {
@@ -2507,69 +2440,67 @@ test("page leave prompts hold runtime reloads, keep typing live, and restore Lea
         `${NAME_AND_TOWN}<script>addEventListener('beforeunload', (event) => { event.returnValue = 'Leave?'; });</script>`,
       ),
     );
-    await withPage(browser, served.baseUrl, async (page) => {
-      const who = page.locator("#who");
-      await who.fill("Ada");
-      await blurActive(page);
-      page.on("dialog", (d) => void d.dismiss());
-      const unroute = await answerAsAnotherRuntime(page);
-      try {
-        await afterWake(page.waitForEvent("dialog"), served);
-      } finally {
-        await unroute();
-      }
-      await typeIntoWho(page, (await who.boundingBox())!, " Lovelace");
-      await expect(who).toHaveValue("Ada Lovelace");
-    });
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    const who = page.locator("#who");
+    await who.fill("Ada");
+    await blurActive(page);
+    page.on("dialog", (d) => void d.dismiss());
+    const unroute = await answerAsAnotherRuntime(page);
+    try {
+      await afterWake(page.waitForEvent("dialog"), served);
+    } finally {
+      await unroute();
+    }
+    await typeIntoWho(page, (await who.boundingBox())!, " Lovelace");
+    await expect(who).toHaveValue("Ada Lovelace");
   });
 
   await test.step("staying at page prompt restores Leaf beforeunload guard for unsaved words", async () => {
     const served = await serve(leafPage("Restarted", "<h1>Rehearsal</h1>"));
-    await withPage(browser, served.baseUrl, async (page) => {
-      const prompts: string[] = [];
-      page.on("dialog", (d) => {
-        prompts.push(d.type());
-        void d.dismiss();
-      });
-      await page.evaluate(() => {
-        const ownPrompt = (event: BeforeUnloadEvent) => {
-          event.preventDefault();
-          event.returnValue = "";
-        };
-        Object.assign(window, { ownPrompt });
-        addEventListener("beforeunload", ownPrompt);
-      });
-      const field = panelField(page);
-      await writeField(field, "Hello");
-      const unroute = await answerAsAnotherRuntime(page);
-      try {
-        await Promise.all([
-          page.waitForResponse((res) => res.url().endsWith("/api/draft")),
-          page.keyboard.insertText(" world"),
-        ]);
-        await Promise.all([page.waitForEvent("dialog"), page.keyboard.press("Escape")]);
-      } finally {
-        await unroute();
-      }
-      await page.evaluate(() => {
-        const win = window as Window & { ownPrompt?: EventListener };
-        if (win.ownPrompt) removeEventListener("beforeunload", win.ownPrompt);
-      });
-      await page.route("**/api/draft", refuse);
-      await Promise.all([
-        page.waitForEvent("requestfailed"),
-        writeField(field, "Hello world!"),
-      ]);
-      await page.waitForFunction(
-        () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
-      );
-      await Promise.all([
-        page.waitForEvent("dialog"),
-        page.evaluate(() => location.reload()),
-      ]);
-      expect(prompts).toEqual(["beforeunload", "beforeunload"]);
-      await expectDraft(page, "Hello world!");
+    const page = await openPage(await browser.newPage(), served.baseUrl);
+    const prompts: string[] = [];
+    page.on("dialog", (d) => {
+      prompts.push(d.type());
+      void d.dismiss();
     });
+    await page.evaluate(() => {
+      const ownPrompt = (event: BeforeUnloadEvent) => {
+        event.preventDefault();
+        event.returnValue = "";
+      };
+      Object.assign(window, { ownPrompt });
+      addEventListener("beforeunload", ownPrompt);
+    });
+    const field = panelField(page);
+    await writeField(field, "Hello");
+    const unroute = await answerAsAnotherRuntime(page);
+    try {
+      await Promise.all([
+        page.waitForResponse((res) => res.url().endsWith("/api/draft")),
+        page.keyboard.insertText(" world"),
+      ]);
+      await Promise.all([page.waitForEvent("dialog"), page.keyboard.press("Escape")]);
+    } finally {
+      await unroute();
+    }
+    await page.evaluate(() => {
+      const win = window as Window & { ownPrompt?: EventListener };
+      if (win.ownPrompt) removeEventListener("beforeunload", win.ownPrompt);
+    });
+    await page.route("**/api/draft", refuse);
+    await Promise.all([
+      page.waitForEvent("requestfailed"),
+      writeField(field, "Hello world!"),
+    ]);
+    await page.waitForFunction(
+      () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+    await Promise.all([
+      page.waitForEvent("dialog"),
+      page.evaluate(() => location.reload()),
+    ]);
+    expect(prompts).toEqual(["beforeunload", "beforeunload"]);
+    await expectDraft(page, "Hello world!");
   });
 });
 
@@ -2587,31 +2518,30 @@ test(
         '<lf-group id="ship-q" label="When?"><lf-options id="ship"><lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option></lf-options></lf-group>',
       ),
     );
-    await withBlankPage(browser, async (page) => {
-      for (const pattern of ["**/widgets/lf-options.js", "**/elsewhere"])
-        await page.route(pattern, () => {});
-      await Promise.all([
-        page.waitForRequest("**/widgets/lf-options.js"),
-        page.goto(served.url, { waitUntil: "commit" }),
-      ]);
-      await Promise.all([
-        page.waitForEvent("requestfailed", (req) =>
-          req.url().endsWith("/widgets/lf-options.js"),
-        ),
-        page.evaluate(() => {
-          location.href = "elsewhere";
-        }),
-      ]);
+    const page = await browser.newPage();
+    for (const pattern of ["**/widgets/lf-options.js", "**/elsewhere"])
+      await page.route(pattern, () => {});
+    await Promise.all([
+      page.waitForRequest("**/widgets/lf-options.js"),
+      page.goto(served.url, { waitUntil: "commit" }),
+    ]);
+    await Promise.all([
+      page.waitForEvent("requestfailed", (req) =>
+        req.url().endsWith("/widgets/lf-options.js"),
+      ),
+      page.evaluate(() => {
+        location.href = "elsewhere";
+      }),
+    ]);
+    await page.evaluate(
+      () => new Promise<void>((done) => setTimeout(() => setTimeout(done))),
+    );
+    expect(
       await page.evaluate(
-        () => new Promise<void>((done) => setTimeout(() => setTimeout(done))),
-      );
-      expect(
-        await page.evaluate(
-          () => document.documentElement.dataset["lfStartupError"] ?? null,
-        ),
-      ).toBeNull();
-      expect(await eventsOf(served, "error")).toEqual([]);
-    });
+        () => document.documentElement.dataset["lfStartupError"] ?? null,
+      ),
+    ).toBeNull();
+    expect(await eventsOf(served, "error")).toEqual([]);
   },
 );
 
@@ -2634,56 +2564,50 @@ test(
   async ({ browser, browserName, serve }) => {
     test.skip(browserName !== "webkit", "Safari 18 compatibility check runs on WebKit");
     const served = await serve(QUESTION_PAGE);
-    await withBlankPage(
-      browser,
-      async (page) => {
-        await page.addInitScript(SAFARI_18);
-        await page.goto(served.url, { waitUntil: "load" });
-        await waitUntilReady(page);
-        expect(
-          await page.evaluate(() =>
-            [
-              (window as Window & { navigation?: unknown }).navigation,
-              (document as Document & { caretPositionFromPoint?: unknown })
-                .caretPositionFromPoint,
-              (
-                getComputedStyle(document.body) as CSSStyleDeclaration & {
-                  positionAnchor?: unknown;
-                }
-              ).positionAnchor,
-            ].map((had) => typeof had),
-          ),
-        ).toEqual(["undefined", "undefined", "undefined"]);
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await page.addInitScript(SAFARI_18);
+    await page.goto(served.url, { waitUntil: "load" });
+    await waitUntilReady(page);
+    expect(
+      await page.evaluate(() =>
+        [
+          (window as Window & { navigation?: unknown }).navigation,
+          (document as Document & { caretPositionFromPoint?: unknown })
+            .caretPositionFromPoint,
+          (
+            getComputedStyle(document.body) as CSSStyleDeclaration & {
+              positionAnchor?: unknown;
+            }
+          ).positionAnchor,
+        ].map((had) => typeof had),
+      ),
+    ).toEqual(["undefined", "undefined", "undefined"]);
 
-        const heater = page.locator("#job-heater");
-        await sending(page, "the answer", () => heater.locator(".lf-pick").click());
-        await expect(heater).toHaveAttribute("selected", "");
-        await sending(page, "the comment", async () => {
-          await writeField(await pageComment(page), "Does the heater need a socket?");
-          await page.keyboard.press("Enter");
-        });
-        const [comment] = await eventsOf(served, "comment");
-        expect(comment).toBeDefined();
-        served.appendEvent({
-          kind: "reply",
-          author: "agent",
-          agent: "Codex",
-          parent: comment!["id"],
-          text: "It runs off the panel.",
-        });
-        served.nudge();
-        await told(page);
-        await expect(page.getByText("It runs off the panel.").first()).toBeVisible();
+    const heater = page.locator("#job-heater");
+    await sending(page, "the answer", () => heater.locator(".lf-pick").click());
+    await expect(heater).toHaveAttribute("selected", "");
+    await sending(page, "the comment", async () => {
+      await writeField(await pageComment(page), "Does the heater need a socket?");
+      await page.keyboard.press("Enter");
+    });
+    const [comment] = await eventsOf(served, "comment");
+    expect(comment).toBeDefined();
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Codex",
+      parent: comment!["id"],
+      text: "It runs off the panel.",
+    });
+    await told(page);
+    await expect(page.getByText("It runs off the panel.").first()).toBeVisible();
 
-        await page.reload({ waitUntil: "load" });
-        await waitUntilReady(page);
-        await expect(heater).toHaveAttribute("selected", "");
-        await page.keyboard.press("?");
-        await expect(page.locator(".lf-command-reference")).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.locator(".lf-command-reference")).toBeHidden();
-      },
-      { viewport: { width: 1200, height: 900 } },
-    );
+    await page.reload({ waitUntil: "load" });
+    await waitUntilReady(page);
+    await expect(heater).toHaveAttribute("selected", "");
+    await page.keyboard.press("?");
+    await expect(page.locator(".lf-command-reference")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-command-reference")).toBeHidden();
   },
 );

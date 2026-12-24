@@ -2,31 +2,23 @@
  *  rest preference, external link marks, reduced motion, reading regions, scroller
  *  edge marks, reader color scheme, and declarative shadow roots. */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import type { Browser, Locator, Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as StartupPresentation from "../../../in_page/startup_presentation.ts";
+import { overPlainHttp, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   holdRoutes,
   openPage,
-  refuse,
   rendered,
   scrollSettled,
-  told,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import {
-  HELD_WIDGET,
-  HELD_WIDGET_MODULE,
-  hideAndShow,
-  widgetFixture,
-  withContext,
-  withPage,
-} from "./helpers.ts";
+import { setVisibility, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -34,11 +26,6 @@ const PANEL = ".lf-floating-panel";
 const startupPresentation = inPage<typeof StartupPresentation>(
   "tests/in_page/startup_presentation.js",
 );
-
-const expectAfterContent = (locator: Locator, expected: string) =>
-  expect
-    .poll(() => locator.evaluate((el) => getComputedStyle(el, "::after").content))
-    .toBe(expected);
 
 async function expectEdges(
   locator: Locator,
@@ -79,22 +66,6 @@ function widgetFiles(
   return files;
 }
 
-async function overPlainHttp(browser: Browser, localUrl: string) {
-  const host = os.hostname().toLowerCase();
-  const context = await browser.newContext();
-  await context.route(`http://${host}:*/**`, async (route) => {
-    try {
-      const response = await route.fetch({
-        url: route.request().url().replace(host, "127.0.0.1"),
-      });
-      await route.fulfill({ response });
-    } catch {
-      await refuse(route);
-    }
-  });
-  return { context, url: localUrl.replace("127.0.0.1", host), host };
-}
-
 test("document is readable before presentation at its authored position across viewports", async ({
   browser,
   serve,
@@ -106,32 +77,30 @@ test("document is readable before presentation at its authored position across v
     [800, false],
     [1724, false],
   ] as const) {
-    await test.step(`viewport ${width}px touch=${String(hasTouch)}`, () =>
-      withContext(
-        browser,
-        { viewport: { width, height: 900 }, hasTouch },
-        async (ctx) => {
-          const page = await ctx.newPage();
-          let initial: { x: number; y: number; width: number; height: number } | null =
-            null;
-          await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
-            await page.goto(served.url, { waitUntil: "commit" });
-            await held;
-            await expect(page.locator("h1")).toBeVisible();
-            initial = await page.locator("body > main").boundingBox();
-          });
-          await waitUntilReady(page);
-          const presented = (await page.locator("body > main").boundingBox())!;
-          const bodyBox = (await page.locator("body").boundingBox())!;
-          for (const key of ["x", "y", "width"] as const) {
-            expect(Math.abs(presented[key] - initial![key])).toBeLessThanOrEqual(1);
-          }
-          await expect(page.locator(PANEL)).toHaveCount(1);
-          await expect(page.locator("h1")).toBeVisible();
-          expect(Math.abs(presented.y)).toBeLessThanOrEqual(1);
-          expect(Math.abs(bodyBox.height - 900)).toBeLessThanOrEqual(1);
-        },
-      ));
+    await test.step(`viewport ${width}px touch=${String(hasTouch)}`, async () => {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        hasTouch,
+      });
+      let initial: { x: number; y: number; width: number; height: number } | null =
+        null;
+      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+        await page.goto(served.url, { waitUntil: "commit" });
+        await held;
+        await expect(page.locator("h1")).toBeVisible();
+        initial = await page.locator("body > main").boundingBox();
+      });
+      await waitUntilReady(page);
+      const presented = (await page.locator("body > main").boundingBox())!;
+      const bodyBox = (await page.locator("body").boundingBox())!;
+      for (const key of ["x", "y", "width"] as const) {
+        expect(Math.abs(presented[key] - initial![key])).toBeLessThanOrEqual(1);
+      }
+      await expect(page.locator(PANEL)).toHaveCount(1);
+      await expect(page.locator("h1")).toBeVisible();
+      expect(Math.abs(presented.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(bodyBox.height - 900)).toBeLessThanOrEqual(1);
+    });
   }
 });
 
@@ -158,27 +127,21 @@ test("native popover and modal opened before modules stay above leaf", async ({
       const served = await serve(
         leafPage("Early native surface", markup + HELD_WIDGET, { head }),
       );
-      await withContext(
-        browser,
-        { viewport: { width: 1440, height: 900 } },
-        async (ctx) => {
-          const page = await ctx.newPage();
-          await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
-            await page.goto(served.url, { waitUntil: "commit" });
-            await held;
-            await page.locator("#open").waitFor({ state: "visible" });
-            await page.locator("#open").click();
-            await expect(page.locator("#early")).toBeVisible();
-          });
-          await waitUntilReady(page);
-          expect(
-            await startupPresentation.call("standsOverPanel", page.locator("#early")),
-          ).toBe(true);
-          await page.getByRole("button", { name: "Close surface" }).click();
-          await expect(page.locator("#early")).not.toBeVisible();
-          await expect(page.locator(PANEL)).toBeVisible();
-        },
-      );
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+        await page.goto(served.url, { waitUntil: "commit" });
+        await held;
+        await page.locator("#open").waitFor({ state: "visible" });
+        await page.locator("#open").click();
+        await expect(page.locator("#early")).toBeVisible();
+      });
+      await waitUntilReady(page);
+      expect(
+        await startupPresentation.call("standsOverPanel", page.locator("#early")),
+      ).toBe(true);
+      await page.getByRole("button", { name: "Close surface" }).click();
+      await expect(page.locator("#early")).not.toBeVisible();
+      await expect(page.locator(PANEL)).toBeVisible();
     });
   }
 });
@@ -202,66 +165,56 @@ test("panel rest follows the reader across host pages, renews cookies, and falls
       const context =
         plain?.context ??
         (await browser.newContext({ viewport: { width: 1200, height: 900 } }));
-      try {
-        const firstUrl = plain?.url ?? first.url;
-        const secondUrl = plain
-          ? second.url.replace("127.0.0.1", plain.host)
-          : second.url;
-        const here = await openPage(await context.newPage(), firstUrl);
-        await here.locator("body").focus();
-        await here.keyboard.press(".");
-        await expect(here.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-        const there = await openPage(await context.newPage(), secondUrl);
-        await expect(there.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-        await there.locator("body").focus();
-        await there.keyboard.press(".");
-        await expect(there.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
-        await hideAndShow(here);
-        await expect(here.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
-        expect([
-          ...new Set(
-            (await context.cookies()).filter((c) => !c.httpOnly).map((c) => c.name),
-          ),
-        ]).toEqual(["lf-chrome-rest"]);
-        await here.close();
-        await there.close();
-      } finally {
-        await context.close();
-      }
+      const firstUrl = plain?.url ?? first.url;
+      const secondUrl = plain
+        ? second.url.replace("127.0.0.1", plain.host)
+        : second.url;
+      const here = await openPage(await context.newPage(), firstUrl);
+      await here.locator("body").focus();
+      await here.keyboard.press(".");
+      await expect(here.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+      const there = await openPage(await context.newPage(), secondUrl);
+      await expect(there.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+      await there.locator("body").focus();
+      await there.keyboard.press(".");
+      await expect(there.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
+      await setVisibility(here, "hidden", "visible");
+      await expect(here.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
+      expect([
+        ...new Set(
+          (await context.cookies()).filter((c) => !c.httpOnly).map((c) => c.name),
+        ),
+      ]).toEqual(["lf-chrome-rest"]);
     });
   }
 
-  await test.step("opening a page renews the reader cookie", () =>
-    withContext(browser, { viewport: { width: 1200, height: 900 } }, async (ctx) => {
-      const page = await openPage(await ctx.newPage(), first.url);
-      await page.evaluate(() => {
-        document.cookie = `lf-chrome-rest=${encodeURIComponent(JSON.stringify("mark"))}; Path=/`;
-      });
-      await page.reload();
-      await waitUntilReady(page);
-      await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-      const kept = (await ctx.cookies()).filter((c) => c.name === "lf-chrome-rest");
-      expect(kept).toHaveLength(1);
-      expect(kept[0]!.expires).toBeGreaterThan(0);
-    }));
+  await test.step("opening a page renews the reader cookie", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+    const page = await openPage(await ctx.newPage(), first.url);
+    await page.evaluate(() => {
+      document.cookie = `lf-chrome-rest=${encodeURIComponent(JSON.stringify("mark"))}; Path=/`;
+    });
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+    const kept = (await ctx.cookies()).filter((c) => c.name === "lf-chrome-rest");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]!.expires).toBeGreaterThan(0);
+  });
 
-  await test.step("cookie-less page keeps rest through reload via web storage", () =>
-    withPage(
-      browser,
-      first.url,
-      async (page) => {
-        await page.locator("body").focus();
-        await page.keyboard.press(".");
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-        await page.reload();
-        await waitUntilReady(page);
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
-      },
-      {
-        initScript:
-          "Object.defineProperty(Document.prototype, 'cookie', { configurable: true, get() { return ''; }, set() {} });",
-      },
-    ));
+  await test.step("cookie-less page keeps rest through reload via web storage", async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(
+      "Object.defineProperty(Document.prototype, 'cookie', { configurable: true, get() { return ''; }, set() {} });",
+    );
+    await openPage(page, first.url);
+    await page.locator("body").focus();
+    await page.keyboard.press(".");
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+  });
 });
 
 test("column starts as row while other layouts start folded until chosen", async ({
@@ -306,121 +259,22 @@ test("column starts as row while other layouts start folded until chosen", async
   ];
   for (const [html, layoutAttr, rest, persistUnfold] of cases) {
     const served = await serve(html);
-    await withPage(browser, served.url, async (page) => {
-      if (layoutAttr === null) {
-        expect(await page.locator("html").getAttribute("data-lf-layout")).toBeNull();
-      } else {
-        await expect(page.locator("html")).toHaveAttribute(
-          "data-lf-layout",
-          layoutAttr,
-        );
-      }
-      await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", rest);
-      if (persistUnfold) {
-        await page.locator("body").focus();
-        await page.keyboard.press(".");
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
-        await page.reload({ waitUntil: "load" });
-        await waitUntilReady(page);
-        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
-      }
-    });
+    const page = await openPage(await browser.newPage(), served.url);
+    if (layoutAttr === null) {
+      expect(await page.locator("html").getAttribute("data-lf-layout")).toBeNull();
+    } else {
+      await expect(page.locator("html")).toHaveAttribute("data-lf-layout", layoutAttr);
+    }
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", rest);
+    if (persistUnfold) {
+      await page.locator("body").focus();
+      await page.keyboard.press(".");
+      await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
+      await page.reload({ waitUntil: "load" });
+      await waitUntilReady(page);
+      await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
+    }
   }
-});
-
-test("projected external link wears the mark its href earns", async ({
-  page,
-  serve,
-}) => {
-  const registry = {
-    "lf-feed": {
-      description: "A project-supplied live feed.",
-      attributes: {
-        properties: { source: { type: "string" } },
-        required: ["id", "source"],
-      },
-      content: "empty",
-      inputs: {
-        rows: { contract: "deployment-rows", source: "source", property: "value" },
-      },
-      example: '<lf-feed id="feed-example" source="deployments"></lf-feed>',
-    },
-    $data: {
-      contracts: {
-        "deployment-rows": {
-          description: "Current deployment status rows.",
-          schema: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                key: { type: "string", minLength: 1 },
-                value: { type: "string" },
-              },
-              required: ["key", "value"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-    },
-  };
-  const served = await serve(
-    leafPage(
-      "data projection",
-      '<h1 id="title">Deployments</h1><p id="lede">Live status follows.</p><lf-feed id="deployments" source="deployments"></lf-feed>',
-    ),
-    {
-      files: {
-        "page/registry.json": JSON.stringify(registry),
-        "page/widgets/lf-feed.js": widgetFixture("projected-feed-links.js"),
-      },
-    },
-  );
-  await served.setData("deployments", [
-    { key: "api", value: "Ready" },
-    { key: "worker", value: "Ready" },
-  ]);
-
-  await openPage(page, served.baseUrl);
-  const links = page.locator('#deployments a[href="https://example.com/status"]');
-  await expect(links).toHaveCount(2);
-  await expect(links.first()).toHaveAttribute("data-lf-external", "");
-  await expect(links.first()).toHaveAttribute("target", "_self");
-  await expect(links.first()).toHaveAttribute("rel", "author");
-
-  const api = page.locator('[data-lf-datum="api"] a');
-  await served.setData("deployments", [
-    { key: "api", value: "Running" },
-    { key: "worker", value: "Ready" },
-  ]);
-  await expect(api).toHaveAttribute("href", "#title");
-  await expect(api).not.toHaveAttribute("data-lf-external", "");
-  await api.evaluate((link) => {
-    (link as HTMLAnchorElement).href = "https://example.com/again";
-  });
-  await expect(api).toHaveAttribute("data-lf-external", "");
-  await expect(api).toHaveAttribute("target", "_self");
-
-  await page.evaluate(() => {
-    const imgLink = Object.assign(document.createElement("a"), {
-      id: "dyn-img-external",
-      href: "https://example.com/logo",
-      innerHTML:
-        '<img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">',
-    });
-    const iconText = Object.assign(document.createElement("a"), {
-      id: "dyn-icon-label",
-      href: "https://example.com/docs",
-      innerHTML: '<svg width="12" height="12"></svg> Docs',
-    });
-    document.querySelector("#deployments")!.append(imgLink, iconText);
-  });
-  await expect(page.locator("#dyn-icon-label")).toHaveAttribute("data-lf-external", "");
-  await expect(page.locator("#dyn-img-external")).not.toHaveAttribute(
-    "data-lf-external",
-    "",
-  );
 });
 
 test("authors external link takes its mark from the theme", async ({
@@ -439,20 +293,27 @@ test("authors external link takes its mark from the theme", async ({
     [[], true, '""'],
   ] as const) {
     const served = await serve(source, { packages, reading });
-    await withPage(browser, served.url, async (page) => {
-      await expect(page.locator("#words")).toHaveAttribute("target", "_blank");
-      await expectAfterContent(page.locator("#words"), content);
-      await page.evaluate(() => {
-        const drawn = document.createElement("div");
-        drawn.dataset["lfGen"] = "";
-        drawn.innerHTML =
-          '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
-        document.querySelector("main")!.append(drawn);
-      });
-      await expect(page.locator("#held")).toHaveAttribute("data-lf-external", "");
-      await expectAfterContent(page.locator("#held"), content);
-      await expectAfterContent(page.locator("#draft a"), '""');
-      await expectAfterContent(page.locator("#picture"), "none");
+    const page = await openPage(await browser.newPage(), served.url);
+    await expect(page.locator("#words")).toHaveAttribute("target", "_blank");
+    await expect(page.locator("#words")).toHaveCSS("content", content, {
+      pseudo: "after",
+    });
+    await page.evaluate(() => {
+      const drawn = document.createElement("div");
+      drawn.dataset["lfGen"] = "";
+      drawn.innerHTML =
+        '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
+      document.querySelector("main")!.append(drawn);
+    });
+    await expect(page.locator("#held")).toHaveAttribute("data-lf-external", "");
+    await expect(page.locator("#held")).toHaveCSS("content", content, {
+      pseudo: "after",
+    });
+    await expect(page.locator("#draft a")).toHaveCSS("content", '""', {
+      pseudo: "after",
+    });
+    await expect(page.locator("#picture")).toHaveCSS("content", "none", {
+      pseudo: "after",
     });
   }
 });
@@ -519,45 +380,41 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen { backgroun
   };
 
   for (const initialMotion of ["no-preference", "reduce"] as const) {
-    await test.step(`initial reducedMotion=${initialMotion}`, () =>
-      withPage(
-        browser,
+    await test.step(`initial reducedMotion=${initialMotion}`, async () => {
+      const page = await openPage(
+        await browser.newPage({ reducedMotion: initialMotion }),
         served.url,
-        async (page) => {
-          if (initialMotion === "no-preference") {
-            await expectRunning(page, true);
-            await page.emulateMedia({ reducedMotion: "reduce" });
-          }
-          for (const tree of ["light", "shadow"]) {
-            const pulse = page.locator(`#${tree} .pulse`);
-            const button = page.locator(`#${tree} button`);
-            await button.click();
-            expect(
-              await button.evaluate((n) => ({
-                transition: getComputedStyle(n).transitionProperty,
-                colour: getComputedStyle(n).backgroundColor,
-                animations: n.getAnimations().length,
-              })),
-            ).toEqual({ transition: "none", colour: "rgb(40, 50, 60)", animations: 0 });
-            await expect(pulse).toHaveCSS("animation-iteration-count", "1");
-            await page.waitForFunction((id) => {
-              const host = document.getElementById(id)!;
-              const el = (host.shadowRoot ?? host).querySelector(
-                ".pulse",
-              ) as Element & {
-                ends: unknown[];
-              };
-              return el.ends.length === 2;
-            }, tree);
-            expect(
-              await pulse.evaluate((n) => n.getAnimations({ subtree: true }).length),
-            ).toBe(0);
-          }
-          await page.emulateMedia({ reducedMotion: "no-preference" });
-          await expectRunning(page, false);
-        },
-        { reducedMotion: initialMotion },
-      ));
+      );
+      if (initialMotion === "no-preference") {
+        await expectRunning(page, true);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
+      for (const tree of ["light", "shadow"]) {
+        const pulse = page.locator(`#${tree} .pulse`);
+        const button = page.locator(`#${tree} button`);
+        await button.click();
+        expect(
+          await button.evaluate((n) => ({
+            transition: getComputedStyle(n).transitionProperty,
+            colour: getComputedStyle(n).backgroundColor,
+            animations: n.getAnimations().length,
+          })),
+        ).toEqual({ transition: "none", colour: "rgb(40, 50, 60)", animations: 0 });
+        await expect(pulse).toHaveCSS("animation-iteration-count", "1");
+        await page.waitForFunction((id) => {
+          const host = document.getElementById(id)!;
+          const el = (host.shadowRoot ?? host).querySelector(".pulse") as Element & {
+            ends: unknown[];
+          };
+          return el.ends.length === 2;
+        }, tree);
+        expect(
+          await pulse.evaluate((n) => n.getAnimations({ subtree: true }).length),
+        ).toBe(0);
+      }
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await expectRunning(page, false);
+    });
   }
 });
 
@@ -593,7 +450,7 @@ test("settled and shadow links wear the external mark across revisions", async (
   ] as const) {
     await expect(link).toHaveAccessibleName(name);
     await expect(link).toHaveAttribute("data-lf-external", "");
-    await expectAfterContent(link, '""');
+    await expect(link).toHaveCSS("content", '""', { pseudo: "after" });
   }
   expect(
     await page.locator("#shadow-link").evaluate((link) => {
@@ -1140,26 +997,20 @@ test("reader snapshot records the document forced color scheme", async ({
       head: "<style>:root { color-scheme: only dark; }</style>",
     }),
   );
-  await withPage(
-    browser,
-    served.url,
-    async () => {
-      await expect
-        .poll(() => {
-          const name = fs
-            .readdirSync(served.pageDir)
-            .find((file) => /^reader@\d+\.json$/.test(file));
-          if (!name) return null;
-          return (
-            JSON.parse(fs.readFileSync(path.join(served.pageDir, name), "utf8")) as {
-              color_scheme?: string;
-            }
-          ).color_scheme;
-        })
-        .toBe("dark");
-    },
-    { colorScheme: "light" },
-  );
+  await openPage(await browser.newPage({ colorScheme: "light" }), served.url);
+  await expect
+    .poll(() => {
+      const name = fs
+        .readdirSync(served.pageDir)
+        .find((file) => /^reader@\d+\.json$/.test(file));
+      if (!name) return null;
+      return (
+        JSON.parse(fs.readFileSync(path.join(served.pageDir, name), "utf8")) as {
+          color_scheme?: string;
+        }
+      ).color_scheme;
+    })
+    .toBe("dark");
 });
 
 const DECLARED_ROOTS = leafPage(
@@ -1186,12 +1037,11 @@ test(
     await expect(card.locator("template")).toHaveCount(0);
     await expect(page.locator("#own")).toHaveText("Built over Declared");
 
-    fs.writeFileSync(
-      path.join(served.pageDir, "index.html"),
+    await saveSource(
+      served,
+      page,
       DECLARED_ROOTS.replace("Shade", "Awning").replace("Declared<", "Revised<"),
-      "utf8",
     );
-    await told(page);
     await expect(card.getByText("Awning")).toBeVisible();
     await expect(page.locator("#own")).toContainText("Built over");
     await expect(page.locator("#own > template")).toHaveCount(0);

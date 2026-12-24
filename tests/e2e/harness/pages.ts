@@ -2,6 +2,12 @@
 import { leafPage, type ServeFixture } from "./serve.ts";
 import { postUserEvent } from "./actions.ts";
 
+export const HELD_WIDGET =
+  '<section id="held-queue"><p>Queued.</p></section>' +
+  '<lf-tally id="held-tally" for="held-queue"></lf-tally>';
+
+export const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
+
 export const PANEL_PAGE = leafPage(
   "panel",
   `

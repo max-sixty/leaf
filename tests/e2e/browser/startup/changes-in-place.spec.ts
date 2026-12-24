@@ -5,16 +5,21 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as StartupChangesInPlace from "../../../in_page/startup_changes_in_place.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
-import { panelField, selectWords, writeField } from "../../harness/actions.ts";
+import {
+  panelField,
+  reviseSource,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   compareWith,
+  expectPanelSays,
   oneFrame,
   openPage,
   rendered,
@@ -24,10 +29,9 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { blurActive, withPage } from "./helpers.ts";
+import { blurActive } from "./helpers.ts";
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 const startupChanges = inPage<typeof StartupChangesInPlace>(
   "tests/in_page/startup_changes_in_place.js",
 );
@@ -47,21 +51,12 @@ type Served = Awaited<ReturnType<ServeFixture>>;
 const revised = (html: string, ...edits: readonly (readonly [string, string])[]) =>
   edits.reduce((acc, [oldText, newText]) => acc.replace(oldText, newText), html);
 
-async function revise(
+function revise(
   served: Served,
   ...edits: readonly (readonly [string, string])[]
 ): Promise<number> {
   const indexPath = path.join(served.pageDir, "index.html");
-  fs.writeFileSync(indexPath, revised(fs.readFileSync(indexPath, "utf8"), ...edits));
-  const parsed = new URL(served.baseUrl);
-  const stateUrl = new URL("api/state", parsed);
-  const token = parsed.searchParams.get("t");
-  if (token !== null) stateUrl.searchParams.set("t", token);
-  const response = await fetch(stateUrl);
-  if (!response.ok) throw new Error(`GET /api/state failed (${response.status})`);
-  const body = (await response.json()) as { active: { revision: number } };
-  served.nudge();
-  return body.active.revision;
+  return reviseSource(served, revised(fs.readFileSync(indexPath, "utf8"), ...edits));
 }
 
 const insBlocks = (page: Page) => page.locator("main [data-lf-ins-block]");
@@ -85,8 +80,6 @@ const waitForSeen = (served: Served, revisions: readonly number[]) =>
         .map((e) => e["revision"]),
     )
     .toEqual(revisions);
-const expectPanelSays = (page: Page, words: string, says = true) =>
-  panelSeat.waitFor("says", page, [words, says]);
 
 function addTask(served: Served, id: string, title: string) {
   const taskId = crypto.randomBytes(4).toString("hex");
@@ -98,7 +91,6 @@ function addTask(served: Served, id: string, title: string) {
     subject: { kind: "element", id },
     title,
   });
-  served.nudge();
   return taskId;
 }
 
@@ -140,7 +132,6 @@ function commentOn(
     text,
     anchor: { element: section, quote: words },
   });
-  served.nudge();
   return id;
 }
 
@@ -153,7 +144,6 @@ function startWork(served: Served, item: string, text: string, ts?: string) {
     text,
     ...(ts ? { id: "stalled1", ts } : {}),
   });
-  served.nudge();
 }
 
 test(
@@ -167,68 +157,68 @@ test(
     const served = await serve(source);
     await revise(served, DELTA);
 
-    await test.step("brings distant change into view alone and during PageDown", () =>
-      withPage(browser, served.baseUrl, async (page) => {
-        await compareWith(page, 1);
-        await expect(insBlocks(page)).toHaveCount(1);
-        const delta = page.locator("#d");
-        await expect(delta).not.toBeInViewport();
-        await page.keyboard.press("h");
-        await expect(delta).toBeFocused();
-        await expect(delta).toBeInViewport();
-        await rendered(page);
-        const landing = await page.evaluate(() => scrollY);
+    await test.step("brings distant change into view alone and during PageDown", async () => {
+      const page = await openPage(await browser.newPage(), served.baseUrl);
+      await compareWith(page, 1);
+      await expect(insBlocks(page)).toHaveCount(1);
+      const delta = page.locator("#d");
+      await expect(delta).not.toBeInViewport();
+      await page.keyboard.press("h");
+      await expect(delta).toBeFocused();
+      await expect(delta).toBeInViewport();
+      await rendered(page);
+      const landing = await page.evaluate(() => scrollY);
 
-        await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-        await rendered(page);
-        await page.keyboard.press("PageDown");
-        await page.waitForFunction(() => scrollY > 0);
-        await page.keyboard.press("h");
-        await expect(delta).toBeFocused();
-        await scrollSettled(page);
-        expect(
-          Math.abs((await page.evaluate(() => scrollY)) - landing),
-        ).toBeLessThanOrEqual(2);
-      }));
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await rendered(page);
+      await page.keyboard.press("PageDown");
+      await page.waitForFunction(() => scrollY > 0);
+      await page.keyboard.press("h");
+      await expect(delta).toBeFocused();
+      await scrollSettled(page);
+      expect(
+        Math.abs((await page.evaluate(() => scrollY)) - landing),
+      ).toBeLessThanOrEqual(2);
+    });
 
-    await test.step("lands on its change when a scroll lands late", () =>
-      withPage(browser, served.baseUrl, async (page) => {
-        await page.emulateMedia({ reducedMotion: "no-preference" });
-        await compareWith(page, 1);
-        await expect(insBlocks(page)).toHaveCount(1);
-        const delta = page.locator("#d");
-        await page.keyboard.press("h");
-        await expect(delta).toBeFocused();
-        await scrollSettled(page);
-        const landing = await page.evaluate(() => scrollY);
-        await page.evaluate(() => {
-          scrollTo({ top: 200, behavior: "instant" });
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              document.addEventListener(
-                "scroll",
-                () => {
-                  Object.assign(window, { __passed: scrollY });
-                  scrollTo({ top: 0, behavior: "instant" });
-                },
-                { once: true },
-              );
-            }),
-          );
-        });
-        await rendered(page);
-        await scrollSettled(page);
-        await blurActive(page);
-        await page.keyboard.press("h");
-        await page.waitForFunction(
-          () => ((window as Window & { __passed?: number }).__passed ?? 0) > 200,
+    await test.step("lands on its change when a scroll lands late", async () => {
+      const page = await openPage(await browser.newPage(), served.baseUrl);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await compareWith(page, 1);
+      await expect(insBlocks(page)).toHaveCount(1);
+      const delta = page.locator("#d");
+      await page.keyboard.press("h");
+      await expect(delta).toBeFocused();
+      await scrollSettled(page);
+      const landing = await page.evaluate(() => scrollY);
+      await page.evaluate(() => {
+        scrollTo({ top: 200, behavior: "instant" });
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            document.addEventListener(
+              "scroll",
+              () => {
+                Object.assign(window, { __passed: scrollY });
+                scrollTo({ top: 0, behavior: "instant" });
+              },
+              { once: true },
+            );
+          }),
         );
-        await expect(delta).toBeFocused();
-        await scrollSettled(page);
-        expect(
-          Math.abs((await page.evaluate(() => scrollY)) - landing),
-        ).toBeLessThanOrEqual(2);
-      }));
+      });
+      await rendered(page);
+      await scrollSettled(page);
+      await blurActive(page);
+      await page.keyboard.press("h");
+      await page.waitForFunction(
+        () => ((window as Window & { __passed?: number }).__passed ?? 0) > 200,
+      );
+      await expect(delta).toBeFocused();
+      await scrollSettled(page);
+      expect(
+        Math.abs((await page.evaluate(() => scrollY)) - landing),
+      ).toBeLessThanOrEqual(2);
+    });
   },
 );
 
@@ -1140,7 +1130,6 @@ test("agent at-work bars mark active passage comments and element tasks while ig
       revision: 1,
       text: "The other way.",
     });
-    served.nudge();
     await expect(bars).toHaveCount(0);
   });
 

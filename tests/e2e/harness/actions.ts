@@ -1,6 +1,11 @@
 /** Shared HTTP event admission, panel navigation, and CDP touch helpers for
  *  Playwright browser specs. */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
+  type Browser,
+  type BrowserContext,
   type CDPSession,
   expect,
   type FrameLocator,
@@ -18,8 +23,10 @@ import {
   panelSettled,
   panelTab,
   panelView,
+  refuse,
   scrollSettled,
   sending,
+  told,
 } from "./waits.ts";
 
 const PANEL = ".lf-floating-panel";
@@ -37,6 +44,70 @@ export interface AdmittedEvent {
   readonly id: string;
   readonly kind: string;
   readonly [key: string]: unknown;
+}
+
+/** Write `html` to `served.pageDir/index.html` and wait for `page` to adopt it. */
+export async function saveSource(
+  served: { readonly pageDir: string },
+  page: Page,
+  html: string,
+): Promise<void> {
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
+  await told(page);
+}
+
+/** Write `html` to `served.pageDir/index.html`, trigger server activation through
+ *  `GET /api/state`, verify no activation error, and return the active revision. */
+export async function reviseSource(
+  served: { readonly pageDir: string; readonly baseUrl: string },
+  html: string,
+): Promise<number> {
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
+  const parsed = new URL(served.baseUrl);
+  const stateUrl = new URL("api/state", parsed);
+  const token = parsed.searchParams.get("t");
+  if (token !== null) stateUrl.searchParams.set("t", token);
+  const response = await fetch(stateUrl);
+  if (!response.ok) throw new Error(`GET /api/state failed (${response.status})`);
+  const body = (await response.json()) as {
+    active?: { revision?: number } | null;
+    source_error?: string | null;
+  };
+  if (body.source_error) {
+    throw new Error(`activating revised source failed: ${body.source_error}`);
+  }
+  if (typeof body.active?.revision !== "number") {
+    throw new Error(
+      `GET /api/state returned no active revision: ${JSON.stringify(body)}`,
+    );
+  }
+  return body.active.revision;
+}
+
+/** Open a plain-HTTP context addressing `localUrl` by the machine's non-loopback
+ *  hostname (routing back to `127.0.0.1`), where the browser treats the origin as
+ *  non-secure (`window.isSecureContext === false`). */
+export async function overPlainHttp(
+  browser: Browser,
+  localUrl: string,
+): Promise<{
+  readonly context: BrowserContext;
+  readonly host: string;
+  readonly url: string;
+}> {
+  const host = os.hostname().toLowerCase();
+  const context = await browser.newContext();
+  await context.route(`http://${host}:*/**`, async (route) => {
+    try {
+      const response = await route.fetch({
+        url: route.request().url().replace(host, "127.0.0.1"),
+      });
+      await route.fulfill({ response });
+    } catch {
+      await refuse(route);
+    }
+  });
+  return { context, host, url: localUrl.replace("127.0.0.1", host) };
 }
 
 /** Admit a user event through the served page's `/api/event` endpoint without going

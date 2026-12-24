@@ -2,26 +2,11 @@
  *  peek, visibility toggles, aria-details comment notes, and hover previews. */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  type Browser,
-  type BrowserContext,
-  type BrowserContextOptions,
-  expect,
-  type Frame,
-  type Locator,
-  type Page,
-} from "playwright/test";
+import { expect, type Frame, type Locator, type Page } from "playwright/test";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
-
-export const HELD_WIDGET =
-  '<section id="held-queue"><p>Queued.</p></section>' +
-  '<lf-tally id="held-tally" for="held-queue"></lf-tally>';
-
-export const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
 
 export const askedAgain = (url: string) =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
@@ -40,72 +25,22 @@ export const readiness = (target: Page | Frame): Promise<string | null> =>
       : "started";
   });
 
-export const setVisibility = (page: Page, visibility: "hidden" | "visible") =>
-  page.evaluate((value) => {
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => value,
-    });
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-  }, visibility);
-
-export const hideAndShow = (page: Page) =>
-  page.evaluate(() => {
-    for (const value of ["hidden", "visible"] as const) {
+export const setVisibility = (
+  page: Page,
+  ...states: readonly ("hidden" | "visible")[]
+) =>
+  page.evaluate((values) => {
+    for (const value of values) {
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
         get: () => value,
       });
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     }
-  });
+  }, states);
 
 export const blurActive = (page: Page) =>
   page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-
-export async function withBlankPage<T>(
-  browser: Browser,
-  run: (page: Page) => Promise<T>,
-  options?: BrowserContextOptions,
-): Promise<T> {
-  const page = await browser.newPage(options);
-  try {
-    return await run(page);
-  } finally {
-    if (!page.isClosed()) await page.close();
-  }
-}
-
-export async function withPage<T>(
-  browser: Browser,
-  url: string,
-  run: (page: Page) => Promise<T>,
-  options?: BrowserContextOptions & { readonly initScript?: string },
-): Promise<T> {
-  const { initScript, ...contextOpts } = options ?? {};
-  return withBlankPage(
-    browser,
-    async (page) => {
-      if (initScript) await page.addInitScript(initScript);
-      await openPage(page, url);
-      return run(page);
-    },
-    contextOpts,
-  );
-}
-
-export async function withContext<T>(
-  browser: Browser,
-  options: BrowserContextOptions | undefined,
-  run: (context: BrowserContext) => Promise<T>,
-): Promise<T> {
-  const context = await browser.newContext(options);
-  try {
-    return await run(context);
-  } finally {
-    await context.close();
-  }
-}
 
 export async function expectPreviewWords(
   target: Locator,

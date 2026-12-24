@@ -1085,7 +1085,9 @@ export function createVersionContinuity({
           | (CapturedView & { newestShown: number })
           | null);
     const fragment = fragmentTarget(url.hash);
-    const passage = elementOf(threadNamed(threadId ?? "", get(threadStateAtom))?.anchor);
+    const passage = elementOf(
+      threadNamed(threadId ?? "", get(threadStateAtom))?.anchor,
+    );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,

@@ -1156,7 +1156,6 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
             {"parent": comment["id"], "responds": comment["id"]},
             "Recorded.",
             identity=agent,
-            validate_source=True,
         )
 
     with serving(ROOT, state, page) as url:

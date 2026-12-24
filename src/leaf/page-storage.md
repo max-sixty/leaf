@@ -138,8 +138,8 @@ In the state home:
   `leaf page state` and `--part` take from it the parts that each visual drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
-  when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
-  reading above so that drawing one never marks a revision as checked.
+  when `leaf page state <page> <id>` asked, which `--part` reads too. It is kept apart
+  from the reading above so that drawing one never marks a revision as checked.
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`delivery.py`). It is outside pages because one can carry input from several. It never

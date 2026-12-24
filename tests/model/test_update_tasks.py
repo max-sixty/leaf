@@ -185,11 +185,12 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
     handed_back = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "C"}
     )
-    thread_model.post_reply(
+    thread_model.fail_answer(
         claimed,
-        {"parent": handed_back["id"], "responds": handed_back["id"]},
+        handed_back["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     board = append_carried_log_record(
         claimed,

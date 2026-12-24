@@ -2301,7 +2301,7 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
         "Starting a follow-up.",
-        task="Run full replay suite",
+        task={"title": "Run full replay suite"},
     )
     tid = reply["id"]
     live.update(state="busy", since=datetime.now().astimezone().isoformat())

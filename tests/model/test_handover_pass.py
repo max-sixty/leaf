@@ -709,18 +709,17 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     from leaf.commands import cli as cli_model
     from leaf.pages.render_check import drawn_anchor as drawn_anchor_model
     from leaf.records import render_reading as render_reading_model
-    from leaf.source.anchor_capture import Drawing
 
     (claimed / "index.html").write_text(FLOW_PAGE)
     assert activate_source(claimed).error is None
     calls = []
 
-    def stub_drawn(page_dir, revision, *, document=None):
+    def stub_drawn(page_dir, revision):
         calls.append((page_dir, revision))
         render_reading_model.write_visuals(
             page_dir, read_digest(page_dir), data_version(page_dir), DRAWN
         )
-        return Drawing(DRAWN, "drawn")
+        return DRAWN
 
     monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
 

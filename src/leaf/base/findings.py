@@ -300,9 +300,6 @@ _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
 _ACTIVATES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
-_TASK_ANSWERS = (
-    "a decision on the page is settled with `leaf task status <page> <action> done`"
-)
 _IN_THREAD = (
     "the questions, tasks and changes a message carries stay shown in its thread"
 )
@@ -2280,7 +2277,7 @@ _TEXT = {
     # draw (`anchor_capture.drawn_part`): one the page shows on the whole visual, and
     # one no drawing of the page could check.
     "part-on-whole": lambda at, v: (
-        f"#{v['element']} drew no part {v['part']!r} {v['when']}, so the thread"
+        f"#{v['element']} drew no part {v['part']!r} when the page was last drawn, so the thread"
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
@@ -2304,8 +2301,9 @@ _TEXT = {
         ),
     ),
     "unchecked-part": lambda at, v: (
-        f"Leaf couldn't read what #{v['element']} draws, so it didn't check part"
-        f" {v['part']!r}"
+        f"nothing has drawn #{v['element']} as the page now stands, so Leaf didn't"
+        f" check part {v['part']!r}; `leaf page state <page> {v['element']}` draws it"
+        " and lists its parts"
     ),
     "superseded-reply": _refuses(
         _SHOWN,
@@ -2341,25 +2339,12 @@ _TEXT = {
             " only settles an update you owe an answer"
         ),
     ),
-    "not-a-reply": _refuses(
-        _TASK_ANSWERS,
-        lambda at, v: (
-            f"response {v['reference']!r} requires {v['answer']}, not a reply"
-            if v["answer"]
-            else f"response {v['reference']!r} is settled with `leaf task status`, not"
-            " a reply, and nothing is owed for it now"
-        ),
-    ),
     "ephemeral-content": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            "--ephemeral is for progress text; it cannot ask the user, open a task, hold"
-            " a widget, report failure, or move the thread"
+            "--ephemeral is for progress text, which the answer replaces; it cannot hold"
+            " a widget"
         ),
-    ),
-    "detach-with-target": _refuses(
-        _PLAIN,
-        lambda at, v: "--detach cannot be combined with --quote, --element, or --part",
     ),
     "held-anchor": _refuses(
         _HELD,
@@ -2403,10 +2388,6 @@ _TEXT = {
         " what a change of yours does, try a case that its words cover and"
         " you haven't tried. Where the case fails, or you can't try it, correct the page"
         " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
-    ),
-    "decision-returned-to-on-me": lambda at, v: (
-        f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"
-        f" `{v['command']}` gates the decision(s) off On Me until the task ends"
     ),
     "rewritten-anchor": _refuses(
         _PLACED,

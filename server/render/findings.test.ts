@@ -9,12 +9,7 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import {
-  PageNotReadyError,
-  type ProbeTarget,
-  tryPlaywright,
-  waitUntilReady,
-} from "./probes";
+import { tryPlaywright } from "./probes";
 
 describe("render/findings", () => {
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {
@@ -86,7 +81,7 @@ describe("render/findings", () => {
   );
 
   it.effect(
-    "fails immediately when servedJson gets HTTP 500 or waitUntilReady gets a missing state reading",
+    "fails immediately when servedJson gets HTTP 500 and disposes the response",
     () =>
       Effect.gen(function* () {
         let disposed = false;
@@ -112,22 +107,6 @@ describe("render/findings", () => {
         assert.isTrue(disposed);
         assert.include(httpErr.message, "HTTP 500 from /api/state");
         assert.include(httpErr.message, "missing id");
-
-        let waitCalled = false;
-        const fakeTarget: ProbeTarget = Object.assign(Object.create(null), {
-          waitForFunction: async () => {
-            waitCalled = true;
-            throw new Error("should not be called");
-          },
-        });
-        const readyErr = yield* waitUntilReady(
-          fakeTarget,
-          { reading: undefined, taken: undefined },
-          { timeoutMs: 60_000 },
-        ).pipe(Effect.flip);
-        assert.instanceOf(readyErr, PageNotReadyError);
-        assert.strictEqual(readyErr.stage, "state");
-        assert.isFalse(waitCalled);
       }),
   );
 });

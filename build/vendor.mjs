@@ -1275,7 +1275,12 @@ export async function serverVendorOutputs(
     logLevel: "warning",
   });
 
-  const allowedDynamicImports = new Set(["playwright-core"]);
+  const allowedDynamicImports = new Set([
+    "playwright-core",
+    "effect",
+    "effect/cli",
+    "@effect/platform-bun",
+  ]);
   /** @type {Set<string>} */
   const lazySpecs = new Set();
   for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
@@ -1289,11 +1294,17 @@ export async function serverVendorOutputs(
         .slice(imp.moduleRequest.start, imp.moduleRequest.end)
         .trim();
       const literal = /^(["'])([^"']+)\1$/.exec(raw);
-      if (!literal || !allowedDynamicImports.has(literal[2]))
+      if (!literal)
         throw new Error(
-          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal import("playwright-core") is allowed`,
+          `${relInput}: server/vendor forbids non-literal dynamic import(${raw})`,
         );
-      lazySpecs.add(literal[2]);
+      const spec = literal[2];
+      if (spec.startsWith("./") || spec.startsWith("../")) continue;
+      if (!allowedDynamicImports.has(spec))
+        throw new Error(
+          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal relative imports and approved vendor specifiers are allowed`,
+        );
+      lazySpecs.add(spec);
     }
   }
 

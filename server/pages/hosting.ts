@@ -1,6 +1,6 @@
 /**
  * Managed page server hosting, detached startup/restart, stop, claim/release/close,
- * revive/move operations, and the live `ServerControl` layer (`ServerControlLiveLayer`).
+ * and revive/move operations.
  *
  * Uses Leaf's ONE Effect-scoped `PageServer` (`server/serving/page-server.ts`)
  * and unified `@1` `PageServices`, `Claims`, and `Leases`.
@@ -9,7 +9,6 @@ import {
   Duration,
   Effect,
   FileSystem,
-  Layer,
   Option,
   Path,
   type PlatformError,
@@ -30,7 +29,6 @@ import { Inference } from "../agents/inference/index";
 import { agentFindings, formatUnanswered } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import type { PageClaim, ResolvedClaim } from "../agents/schemas";
-import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
 import { noteFindings } from "../platform/command-result";
 import {
@@ -702,7 +700,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       yield* endServer(canonicalDir);
     }
 
-    let nudgeListing: Effect.Effect<void> = Effect.void;
     const handle = yield* startPageServer({
       mode: "live",
       pageDir: canonicalDir,
@@ -710,7 +707,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       bindHost: serviceOptions.bind,
       port: requestedPort,
       token,
-      onAdmitted: Effect.suspend(() => nudgeListing),
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"
@@ -741,14 +737,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     });
 
     const handover = yield* startHandoverPass({ pageDir: canonicalDir });
-    const publisher = yield* startListingPublisher({
+    yield* startListingPublisher({
       pageDir: canonicalDir,
       serverId: handle.serverId,
       url: handle.url,
       readListing: handle.source.pageListing,
       onMoved: handover.notifyMoved,
+      onFileChange: handle.source.watchChanges(false),
     });
-    nudgeListing = publisher.nudge;
 
     // Best-effort background housekeeping on startup.
     yield* Effect.forkIn(expireObservations([canonicalDir]), scope);
@@ -1030,7 +1026,7 @@ const meantToServe = Effect.fnUntraced(function* (
  * Revive a stopped-but-enabled server for `pageDir` at its recorded address
  * unless a server is already running once `serving.lock` is acquired.
  */
-const revivePage = Effect.fn("hosting.revivePage")(function* (
+export const revivePage = Effect.fn("hosting.revivePage")(function* (
   pageDir: string,
   harness: HarnessInstance | null = null,
   options?: {
@@ -1107,7 +1103,7 @@ const revivePage = Effect.fn("hosting.revivePage")(function* (
  * Have this copy of Leaf replace `pageDir`'s running server at its recorded
  * address without blocking on startup completion.
  */
-const movePageServer = Effect.fn("hosting.movePageServer")(function* (
+export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   pageDir: string,
   held?: StartLock,
 ): Effect.fn.Return<
@@ -1152,41 +1148,6 @@ const movePageServer = Effect.fn("hosting.movePageServer")(function* (
         )
   ).pipe(Effect.ignore);
 });
-
-/**
- * Live `ServerControl` layer wiring `Reconnect` and `watch` loops onto managed
- * `PageServer` hosting.
- */
-export const ServerControlLiveLayer: Layer.Layer<
-  ServerControl,
-  never,
-  | FileSystem.FileSystem
-  | Path.Path
-  | Leases
-  | PageServices
-  | Claims
-  | ChildProcessSpawner.ChildProcessSpawner
-> = Layer.effect(
-  ServerControl,
-  Effect.gen(function* () {
-    const deps = yield* Effect.context<
-      | FileSystem.FileSystem
-      | Path.Path
-      | Leases
-      | PageServices
-      | Claims
-      | ChildProcessSpawner.ChildProcessSpawner
-    >();
-    const provide = Effect.provideContext(deps);
-
-    return ServerControl.of({
-      revive: (pageDir, harness, options) =>
-        provide(revivePage(pageDir, harness ?? null, options)),
-
-      moveServer: (pageDir, held) => provide(movePageServer(pageDir, held)),
-    });
-  }),
-);
 
 /**
  * Hold the page's server down while `use` runs (e.g., `page init` rewriting

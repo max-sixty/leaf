@@ -513,7 +513,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               }
             >();
             let shown: string | undefined;
+            let lastLiveJson: string | undefined;
             let passes = 0;
+            let changed = true;
+            let heldSet = new Set<string>();
+            let lineInstructions: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+            let completionItems: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+            let waiting = false;
             const feed = yield* provide(
               openWatchFeed({
                 extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
@@ -526,38 +532,81 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return yield* new ExitStatusError({ exitCode: EX_TEMPFAIL });
               }
 
-              yield* feed.reset;
-              const heldList = yield* claims
-                .list(sid)
-                .pipe(Effect.orElseSucceed(() => []));
-              const heldSet = new Set<string>();
-              for (const r of heldList) {
-                heldSet.add(
-                  yield* provide(canonicalPath(r.claim.page)).pipe(
-                    Effect.orElseSucceed(() => r.claim.page),
-                  ),
-                );
-              }
-
-              if (forking) {
-                forking =
-                  Option.isSome(laneLock) &&
-                  (yield* laneLock.value.stillNamed.pipe(
-                    Effect.orElseSucceed(() => false),
-                  ));
-              }
-
-              yield* feed.sync({
-                pageDirs: forking ? [...heldSet] : [],
-                extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
-              });
-
-              if (claude) {
-                const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
-                if (newlyNoted.length > 0) {
-                  yield* provide(recordFollower(newlyNoted, sid, "pages"));
-                  for (const p of newlyNoted) noted.add(p);
+              if (changed) {
+                yield* feed.reset;
+                const heldList = yield* claims
+                  .list(sid)
+                  .pipe(Effect.orElseSucceed(() => []));
+                heldSet = new Set<string>();
+                for (const r of heldList) {
+                  heldSet.add(
+                    yield* provide(canonicalPath(r.claim.page)).pipe(
+                      Effect.orElseSucceed(() => r.claim.page),
+                    ),
+                  );
                 }
+
+                if (forking) {
+                  forking =
+                    Option.isSome(laneLock) &&
+                    (yield* laneLock.value.stillNamed.pipe(
+                      Effect.orElseSucceed(() => false),
+                    ));
+                }
+
+                yield* feed.sync({
+                  pageDirs: forking ? [...heldSet] : [],
+                  extraDirs: [home.sessionsDir, home.pageListingsDir, home.claimsHome],
+                });
+
+                if (claude) {
+                  const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
+                  if (newlyNoted.length > 0) {
+                    yield* provide(recordFollower(newlyNoted, sid, "pages"));
+                    for (const p of newlyNoted) noted.add(p);
+                  }
+                }
+
+                const nextLineInstructions: Array<Readonly<Record<string, unknown>>> =
+                  [];
+                if (forking) {
+                  for (const pageDir of heldSet) {
+                    const srcStamp = yield* provide(
+                      sourceStamp(pageDir, { includeShippedPackages: false }),
+                    ).pipe(Effect.orElseSucceed(() => undefined));
+                    if (srcStamp === undefined) {
+                      looked.delete(pageDir);
+                      continue;
+                    }
+                    const eventsStamp =
+                      (yield* provide(
+                        fileStamp(pathService.join(pageDir, EVENTS_FILE)),
+                      )) ?? "-";
+                    const stamp = `${srcStamp}\n${eventsStamp}`;
+                    const prev = looked.get(pageDir);
+                    if (prev !== undefined && prev.stamp === stamp) {
+                      nextLineInstructions.push(...prev.requests);
+                      continue;
+                    }
+                    const [requests, after] = yield* provide(
+                      lineLook(sid, pageDir, prev !== undefined ? prev.after : null),
+                    );
+                    const asRecords = requests.map(
+                      (r) => ({ ...r }) as Readonly<Record<string, unknown>>,
+                    );
+                    looked.set(pageDir, { stamp, after, requests: asRecords });
+                    nextLineInstructions.push(...asRecords);
+                  }
+                }
+                lineInstructions = nextLineInstructions;
+
+                completionItems = yield* completions
+                  .listed(sid)
+                  .pipe(Effect.orElseSucceed(() => []));
+                waiting =
+                  claude && heldSet.size > 0
+                    ? yield* hookTransport.stepWaits(sid)
+                    : false;
               }
 
               const live =
@@ -566,59 +615,24 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       .livePages(heldSet)
                       .pipe(Effect.orElseSucceed(() => []))
                   : [];
+              const liveJson = JSON.stringify(live);
 
-              const lineInstructions: Array<Readonly<Record<string, unknown>>> = [];
-              if (forking) {
-                for (const pageDir of heldSet) {
-                  const srcStamp = yield* provide(sourceStamp(pageDir)).pipe(
-                    Effect.orElseSucceed(() => undefined),
-                  );
-                  if (srcStamp === undefined) {
-                    looked.delete(pageDir);
-                    continue;
-                  }
-                  const eventsStamp =
-                    (yield* provide(
-                      fileStamp(pathService.join(pageDir, EVENTS_FILE)),
-                    )) ?? "-";
-                  const stamp = `${srcStamp}\n${eventsStamp}`;
-                  const prev = looked.get(pageDir);
-                  if (prev !== undefined && prev.stamp === stamp) {
-                    lineInstructions.push(...prev.requests);
-                    continue;
-                  }
-                  const [requests, after] = yield* provide(
-                    lineLook(sid, pageDir, prev !== undefined ? prev.after : null),
-                  );
-                  const asRecords = requests.map(
-                    (r) => ({ ...r }) as Readonly<Record<string, unknown>>,
-                  );
-                  looked.set(pageDir, { stamp, after, requests: asRecords });
-                  lineInstructions.push(...asRecords);
+              if (changed || liveJson !== lastLiveJson) {
+                lastLiveJson = liveJson;
+                const listingObj = yield* formatPagesListing(
+                  sid,
+                  claude,
+                  live,
+                  [...completionItems, ...lineInstructions],
+                  true,
+                  waiting,
+                );
+                const serialized = JSON.stringify(listingObj);
+                if (serialized !== shown) {
+                  const wrote = yield* emitLine(serialized);
+                  if (!wrote) return;
+                  shown = serialized;
                 }
-              }
-
-              const completionItems = yield* completions
-                .listed(sid)
-                .pipe(Effect.orElseSucceed(() => []));
-              const waiting =
-                claude && heldSet.size > 0
-                  ? yield* hookTransport.stepWaits(sid)
-                  : false;
-
-              const listingObj = yield* formatPagesListing(
-                sid,
-                claude,
-                live,
-                [...completionItems, ...lineInstructions],
-                true,
-                waiting,
-              );
-              const serialized = JSON.stringify(listingObj);
-              if (serialized !== shown) {
-                const wrote = yield* emitLine(serialized);
-                if (!wrote) return;
-                shown = serialized;
               }
 
               if (heldSet.size === 0) return;
@@ -626,7 +640,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return;
               }
 
-              yield* feed.awaitChange(PRESENCE_CACHE_TTL);
+              changed = yield* feed.awaitChange(PRESENCE_CACHE_TTL);
             }
           }),
         );

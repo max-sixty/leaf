@@ -575,7 +575,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const bodyRes = yield* readJsonPost(request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
         const written = yield* writeDraft(ctx.source.pageDir, bodyRes.success);
-        yield* ctx.source.notifyChanged;
+        yield* ctx.source.notifyDrafts({
+          store: written.store,
+          version: written.version,
+        });
         return jsonOk(written);
       }).pipe(catchRefused(400)),
       { uninterruptible: true },

@@ -32,7 +32,8 @@ import { Hooks } from "../agents/hooks";
 import { Sessions } from "../agents/sessions";
 import { Thread } from "../agents/thread";
 import { threadCommand } from "../commands/thread";
-import { LiveLayer, LiveServingLayer } from "../live-layer";
+import { LiveLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import {
   cmdClaim,
   cmdClose,

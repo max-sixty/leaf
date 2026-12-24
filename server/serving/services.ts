@@ -5,6 +5,7 @@
 import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
 import type { LiveFacts } from "../agents/presence";
+import type { ResolvedClaim } from "../agents/schemas";
 import { ThreadTitles } from "../agents/thread-titles";
 import { Wake } from "../agents/wake";
 import { FileLock } from "../platform/file-lock";
@@ -20,7 +21,10 @@ export interface WakeNotifierService {
     admittedEvent: EventRecord,
   ) => Effect.Effect<void>;
   readonly wakeInterrupted: (pageDir: string, live: LiveFacts) => Effect.Effect<void>;
-  readonly wakeRetryAt: (pageDir: string) => Effect.Effect<number | null>;
+  readonly wakeRetryAt: (
+    pageDir: string,
+    claim?: ResolvedClaim | null,
+  ) => Effect.Effect<number | null>;
   readonly nameAdmittedThread: (
     pageDir: string,
     eventId: string,
@@ -83,8 +87,8 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
         wakeInterrupted: (pageDir, live) =>
           wake.wakeInterrupted(pageDir, live).pipe(Effect.asVoid, Effect.ignore),
 
-        wakeRetryAt: (pageDir) =>
-          claims.read(pageDir).pipe(
+        wakeRetryAt: (pageDir, claim) =>
+          (claim !== undefined ? Effect.succeed(claim) : claims.read(pageDir)).pipe(
             Effect.flatMap((resolved) => wake.wakeRetryAt(resolved)),
             // `Wake.wakeRetryAt` returns POSIX epoch seconds; listing publisher compares epoch ms.
             Effect.map((seconds) => (seconds !== null ? seconds * 1000 : null)),

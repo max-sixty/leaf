@@ -166,6 +166,8 @@ describe("render/screens & browser-check gating", () => {
             goto: async () => ({ status: () => 200 }),
             request: {
               get: async () => ({
+                ok: () => true,
+                status: () => 200,
                 json: async () => ({ reading: "r1", taken: 0 }),
                 dispose: async () => undefined,
               }),

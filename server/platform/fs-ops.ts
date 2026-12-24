@@ -331,6 +331,43 @@ export const readFdAll = (
     catch: (cause) => fdSystemError("read", fd, cause),
   });
 
+/** Positional read of `length` bytes at `offset` from an already-open descriptor. */
+export const preadFdRange = (
+  fd: number,
+  offset: number,
+  length: number,
+): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
+  length <= 0
+    ? Effect.succeed(new Uint8Array(0))
+    : Effect.try({
+        try: () => {
+          const buffer = new Uint8Array(length);
+          let total = 0;
+          while (total < length) {
+            const n = fs.readSync(fd, buffer, total, length - total, offset + total);
+            if (n <= 0) break;
+            total += n;
+          }
+          return total === length ? buffer : buffer.subarray(0, total);
+        },
+        catch: (cause) => fdSystemError("pread", fd, cause),
+      });
+
+/** `fstat` inode and byte size on an already-open descriptor. */
+export const fstatFdIdentity = (
+  fd: number,
+): Effect.Effect<
+  { readonly ino: bigint; readonly size: number },
+  PlatformError.PlatformError
+> =>
+  Effect.try({
+    try: () => {
+      const st = fs.fstatSync(fd, { bigint: true });
+      return { ino: st.ino, size: Number(st.size) };
+    },
+    catch: (cause) => fdSystemError("fstat", fd, cause),
+  });
+
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
  * `pwrite` + async `fsync`, rolling back via `ftruncate(fd, offset)` on failure.

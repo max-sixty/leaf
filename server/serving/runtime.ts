@@ -724,7 +724,7 @@ export class ServingRuntime extends Context.Service<
       > {
         const canonicalDir = yield* provideFs(canonicalPath(pageDir));
         const pkgStamp = yield* provideFs(
-          packageStamp(artifact.packages, canonicalDir),
+          packageStamp(artifact.packages, canonicalDir, { includeShipped: false }),
         );
         const key = new ExecCacheKey({
           canonicalDir,

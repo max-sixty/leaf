@@ -111,6 +111,23 @@ export const isPageInput = (
   return TREES_SET.has(top) || parts.length === 2;
 };
 
+/**
+ * Whether an absolute path under `pageDir` is a top-level drafts record
+ * (`drafts.json` / `drafts@*.json`, excluding staged temp files and locks).
+ */
+const isDraftsInput = (
+  pageDir: string,
+  changedPath: string,
+  pathService: Path.Path,
+): boolean => {
+  if (changedPath === pageDir || isWithinDir(pageDir, changedPath)) return false;
+  const rel = pathService.relative(pageDir, changedPath);
+  const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0 && part !== ".");
+  if (parts.length !== 1) return false;
+  const top = parts[0]!;
+  return !STAGED_NAME_RE.test(top) && recordName(top) === DRAFTS_FILE;
+};
+
 export interface WatchFeedSpec {
   readonly pageDirs?: ReadonlyArray<string> | undefined;
   readonly extraDirs?: ReadonlyArray<string> | undefined;
@@ -118,6 +135,11 @@ export interface WatchFeedSpec {
 
 export interface WatchFeedOptions extends WatchFeedSpec {
   readonly includeDrafts?: boolean | undefined;
+  /**
+   * Optional separate callback fired on `drafts@*.json` changes using the same
+   * OS directory watch without waking the main page feed queue.
+   */
+  readonly onDrafts?: Effect.Effect<void> | undefined;
 }
 
 export interface WatchFeed {
@@ -190,6 +212,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const includeDrafts = options.includeDrafts === true;
+  const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
   const entries = new Map<string, Scope.Closeable>();
@@ -236,9 +259,16 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           };
 
           const runExit = yield* fs.watch(watchDir, { onReady: onWatchReady }).pipe(
-            Stream.filter((ev) => accepts(ev.path)),
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
+                if (pageDir !== null && onDrafts !== undefined) {
+                  const changed = resolveChanged(ev.path);
+                  if (isDraftsInput(pageDir, changed, pathService)) {
+                    yield* onDrafts;
+                    return;
+                  }
+                }
+                if (!accepts(ev.path)) return;
                 if (pageDir !== null && ev._tag !== "Remove") {
                   const changed = resolveChanged(ev.path);
                   if (!entries.has(`page:${pageDir}\0${changed}`)) {
@@ -407,33 +437,58 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
   return stamps;
 });
 
+const claimIdCache = new WeakMap<
+  FileSystem.FileSystem,
+  Map<string, { readonly stamp: string | null; readonly claimId: string | null }>
+>();
+
 /**
  * Collect stamps for claim, session lifecycle, and bound files outside `pageDir`.
  */
 const outsideStamps = Effect.fnUntraced(function* (
   pageDir: string,
+  canonical = false,
 ): Effect.fn.Return<
   ReadonlyArray<readonly [string, unknown]>,
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
 > {
+  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
-  const canonicalDir = yield* canonicalPath(pageDir);
+  const canonicalDir = canonical ? pageDir : yield* canonicalPath(pageDir);
   const stamps: Array<readonly [string, unknown]> = [];
 
   const claimBasePath = home.claimPath(canonicalDir);
   const claimFilePath = PAGE_CLAIM.file(claimBasePath, pathService);
-  stamps.push(["$claim", yield* fileStamp(claimFilePath)]);
+  const claimStamp = yield* fileStamp(claimFilePath);
+  stamps.push(["$claim", claimStamp]);
 
-  const claim = yield* PAGE_CLAIM.read(claimBasePath);
-  if (claim !== undefined) {
+  let byPath = claimIdCache.get(fs);
+  if (byPath === undefined) {
+    byPath = new Map();
+    claimIdCache.set(fs, byPath);
+  }
+  const cached = byPath.get(claimFilePath);
+  let claimId: string | null;
+  if (cached !== undefined && cached.stamp === claimStamp) {
+    claimId = cached.claimId;
+  } else if (claimStamp === null) {
+    claimId = null;
+    byPath.set(claimFilePath, { stamp: null, claimId: null });
+  } else {
+    const claim = yield* PAGE_CLAIM.read(claimBasePath);
+    claimId = claim?.id ?? null;
+    byPath.set(claimFilePath, { stamp: claimStamp, claimId });
+  }
+
+  if (claimId !== null) {
     const lifecycleFilePath = SESSION_LIFECYCLE.file(
-      home.sessionFile(claim.id, LIFECYCLE_SUFFIX),
+      home.sessionFile(claimId, LIFECYCLE_SUFFIX),
       pathService,
     );
     const stateFilePath = SESSION_STATE.file(
-      home.sessionFile(claim.id, STATE_SUFFIX),
+      home.sessionFile(claimId, STATE_SUFFIX),
       pathService,
     );
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
@@ -452,20 +507,20 @@ const outsideStamps = Effect.fnUntraced(function* (
 });
 
 /**
- * Unleased page reading token across every page input + claim/session/bound files
- *. Safe inside a page transaction or hot
- * SSE refresh without acquiring `events.jsonl`'s lock.
+ * Unleased page reading token across every page input + claim/session/bound files.
+ * Safe inside a page transaction or hot SSE refresh without acquiring `events.jsonl`'s lock.
  */
 export const unleasedPageReading = Effect.fn("pageInputs.unleasedPageReading")(
   function* (
     pageDir: string,
+    options?: { readonly canonical?: boolean | undefined },
   ): Effect.fn.Return<
     string,
     RecordCorruptError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
     const own = yield* pageStamps(pageDir);
-    const external = yield* outsideStamps(pageDir);
+    const external = yield* outsideStamps(pageDir, options?.canonical === true);
     return hashStamps([...own, ...external]);
   },
 );
@@ -486,7 +541,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   return yield* fileLock.withLock(
     pathService.join(canonicalDir, EVENTS_FILE),
-    () => unleasedPageReading(canonicalDir),
+    () => unleasedPageReading(canonicalDir, { canonical: true }),
     { openExisting: true },
   );
 });

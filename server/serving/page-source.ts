@@ -15,6 +15,7 @@ import {
   type PlatformError,
   Predicate,
   PubSub,
+  Queue,
   Ref,
   Scope,
   Stream,
@@ -61,16 +62,27 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { canonicalPath } from "../storage/files";
+import { DRAFTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
-import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presence";
+import {
+  type LiveFacts,
+  PRESENCE_CACHE_TTL,
+  Presence,
+  presenceFingerprint,
+} from "../agents/presence";
 import { threadCounts } from "../records/activity";
-import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
+import {
+  DRAFTS_RECORD,
+  type DraftsHostError,
+  type DraftsReading,
+  readDrafts,
+} from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
   compactActivity,
+  pagesReading,
   questionRows,
   unreadThreadHeaders,
 } from "./listing-publisher";
@@ -98,6 +110,27 @@ interface PageLayerInfo {
   readonly identity: string;
 }
 
+export interface DraftsSummary {
+  readonly store: string;
+  readonly version: number;
+}
+
+export type NewsPushEvent =
+  | {
+      readonly _tag: "frame";
+      readonly event: "news" | "pages";
+      readonly data: string;
+    }
+  | {
+      readonly _tag: "error";
+      readonly error: PageSourceError;
+    };
+
+export interface NewsSubscription {
+  readonly initial: Readonly<Record<string, string>>;
+  readonly updates: Stream.Stream<NewsPushEvent>;
+}
+
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
@@ -115,12 +148,14 @@ export interface PageSource {
   ) => Effect.Effect<number | null, PageSourceError>;
   readonly executingFor: (
     revision: number,
+    preloadedEvents?: ReadonlyArray<EventRecord>,
   ) => Effect.Effect<ExecutingArtifact, PageSourceError>;
   readonly executingByIdentity: (
     identity: string,
   ) => Effect.Effect<ExecutingArtifact | undefined, PageSourceError>;
   readonly layerFor: (
     revision: number | null,
+    preloadedEvents?: ReadonlyArray<EventRecord>,
   ) => Effect.Effect<PageLayerInfo, PageSourceError>;
   readonly events: Effect.Effect<ReadonlyArray<EventRecord>, PageSourceError>;
   readonly drafts: Effect.Effect<DraftsReading, PageSourceError>;
@@ -159,8 +194,15 @@ export interface PageSource {
     },
     PageSourceError
   >;
-  /** Publish an immediate change notification to all connected SSE subscribers (0 ms). */
+  /** Publish an immediate page/event change notification to all connected SSE subscribers (0 ms). */
   readonly notifyChanged: Effect.Effect<void>;
+  /** Push a drafts update directly to all open SSE tabs with zero extra file reads. */
+  readonly notifyDrafts: (drafts: DraftsSummary) => Effect.Effect<void>;
+  /** Subscribe to the shared single-reading SSE news/pages broadcaster. */
+  readonly subscribeNews: (options: {
+    readonly includePages: boolean;
+    readonly isSample: boolean;
+  }) => Effect.Effect<NewsSubscription, PageSourceError, Scope.Scope>;
   /** Subscribe to change notifications (returns a scoped Stream; empty for static snapshots). */
   readonly watchChanges: (
     includePages: boolean,
@@ -194,7 +236,7 @@ const loadNeededRevisions = Effect.fnUntraced(function* (
   }
   for (const rev of revisionsToLoad) {
     if (loaded.has(rev)) continue;
-    loaded.set(rev, yield* cache.load(pageDir, rev, events));
+    loaded.set(rev, yield* cache.load(pageDir, rev, events, { includeShipped: false }));
   }
   return loaded;
 });
@@ -274,15 +316,127 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const listingsChangeBus = yield* PubSub.sliding<void>(1);
 
+  // Shared single-reading SSE broadcaster (zero disk I/O while `newsSubs === 0`).
+  const newsBus = yield* PubSub.sliding<NewsPushEvent>(8);
+  const pagesBus = yield* PubSub.sliding<NewsPushEvent>(4);
+  const pageTriggerQueue = yield* Queue.sliding<void>(1);
+  const draftsTriggerQueue = yield* Queue.sliding<void>(1);
+  const listingsTriggerQueue = yield* Queue.sliding<void>(1);
+  const draftsPath = pathService.join(canonicalDir, DRAFTS_FILE);
+
+  let newsSubs = 0;
+  let pagesSubs = 0;
+  let lastFilesToken: string | null = null;
+  let lastReading: string | null = null;
+  let lastDrafts: DraftsSummary | null = null;
+  let lastNewsJson: string | null = null;
+  let lastPagesJson: string | null = null;
+
+  const newsToken: Effect.Effect<string, PageSourceError> = provideAll(
+    Effect.gen(function* () {
+      const files = yield* unleasedPageReading(canonicalDir, { canonical: true });
+      lastFilesToken = files;
+      const pres = yield* presence.presenceReading(canonicalDir, files);
+      return joinReading(files, pres);
+    }),
+  );
+
+  // Presence-only refresh for quiet 2s heartbeats when no page file changed.
+  const presenceNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
+    Effect.gen(function* () {
+      const files =
+        lastFilesToken ??
+        (yield* unleasedPageReading(canonicalDir, { canonical: true }));
+      lastFilesToken = files;
+      const pres = yield* presence.presenceReading(canonicalDir, files);
+      return joinReading(files, pres);
+    }),
+  );
+
+  const publishNewsIfChanged = (
+    reading: string,
+    drafts: DraftsSummary,
+  ): Effect.Effect<void> => {
+    const data = JSON.stringify({ reading, drafts });
+    if (data === lastNewsJson) return Effect.void;
+    lastNewsJson = data;
+    return PubSub.publish(newsBus, {
+      _tag: "frame",
+      event: "news",
+      data,
+    }).pipe(Effect.asVoid);
+  };
+
+  const publishPagesIfChanged = (
+    listed: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): Effect.Effect<void> => {
+    const data = JSON.stringify({ reading: pagesReading(listed), pages: listed });
+    if (data === lastPagesJson) return Effect.void;
+    lastPagesJson = data;
+    return PubSub.publish(pagesBus, {
+      _tag: "frame",
+      event: "pages",
+      data,
+    }).pipe(Effect.asVoid);
+  };
+
+  const broadcastNewsError = (error: PageSourceError): Effect.Effect<void> => {
+    lastNewsJson = null;
+    return PubSub.publish(newsBus, { _tag: "error", error }).pipe(Effect.asVoid);
+  };
+
+  const broadcastPagesError = (error: PageSourceError): Effect.Effect<void> => {
+    lastPagesJson = null;
+    return PubSub.publish(pagesBus, { _tag: "error", error }).pipe(Effect.asVoid);
+  };
+
+  const refreshPageNews = Effect.gen(function* () {
+    const [reading, drafts] = yield* Effect.all([
+      newsToken,
+      provideAll(readDrafts(canonicalDir)),
+    ]);
+    const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
+    lastReading = reading;
+    lastDrafts = summary;
+    yield* publishNewsIfChanged(reading, summary);
+  }).pipe(Effect.catch(broadcastNewsError));
+
+  const refreshDraftsFromWatch = Effect.gen(function* () {
+    const existing = yield* provideAll(DRAFTS_RECORD.read(draftsPath));
+    if (
+      existing !== undefined &&
+      lastDrafts !== null &&
+      existing.store === lastDrafts.store &&
+      existing.version === lastDrafts.version
+    ) {
+      return;
+    }
+    const drafts = yield* provideAll(readDrafts(canonicalDir));
+    const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
+    lastDrafts = summary;
+    const reading = lastReading ?? (yield* newsToken);
+    lastReading = reading;
+    yield* publishNewsIfChanged(reading, summary);
+  }).pipe(Effect.catch(broadcastNewsError));
+
+  const refreshListings = Effect.gen(function* () {
+    const listed = yield* provideAll(presence.otherPages(canonicalDir));
+    yield* publishPagesIfChanged(listed);
+  }).pipe(Effect.catch(broadcastPagesError));
+
   const pageFeed = yield* openWatchFeed({
     pageDirs: [canonicalDir],
     extraDirs: [stateHome.claimsHome, stateHome.sessionsDir],
-    includeDrafts: true,
+    includeDrafts: false,
+    onDrafts: Queue.offer(draftsTriggerQueue, undefined).pipe(Effect.asVoid),
   });
   yield* Effect.forever(
     pageFeed
       .awaitChange()
-      .pipe(Effect.andThen(PubSub.publish(pageChangeBus, undefined))),
+      .pipe(
+        Effect.andThen(PubSub.publish(pageChangeBus, undefined)),
+        Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
+      ),
   ).pipe(Effect.forkIn(scope));
 
   const listingsFeed = yield* openWatchFeed({
@@ -291,15 +445,84 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   yield* Effect.forever(
     listingsFeed
       .awaitChange()
-      .pipe(Effect.andThen(PubSub.publish(listingsChangeBus, undefined))),
+      .pipe(
+        Effect.andThen(PubSub.publish(listingsChangeBus, undefined)),
+        Effect.andThen(Queue.offer(listingsTriggerQueue, undefined)),
+      ),
   ).pipe(Effect.forkIn(scope));
+
+  yield* Effect.forever(
+    Queue.take(pageTriggerQueue).pipe(
+      Effect.andThen(
+        Effect.suspend(() => (newsSubs > 0 ? refreshPageNews : Effect.void)),
+      ),
+    ),
+  ).pipe(Effect.forkIn(scope));
+
+  yield* Effect.forever(
+    Queue.take(draftsTriggerQueue).pipe(
+      Effect.andThen(
+        Effect.suspend(() => (newsSubs > 0 ? refreshDraftsFromWatch : Effect.void)),
+      ),
+    ),
+  ).pipe(Effect.forkIn(scope));
+
+  yield* Effect.forever(
+    Queue.take(listingsTriggerQueue).pipe(
+      Effect.andThen(
+        Effect.suspend(() => (pagesSubs > 0 ? refreshListings : Effect.void)),
+      ),
+    ),
+  ).pipe(Effect.forkIn(scope));
+
+  yield* Effect.forever(
+    Effect.sleep(PRESENCE_CACHE_TTL).pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          Effect.gen(function* () {
+            if (newsSubs > 0) {
+              const reading = yield* presenceNewsToken.pipe(
+                Effect.tapError(broadcastNewsError),
+                Effect.option,
+              );
+              if (reading._tag === "Some") {
+                lastReading = reading.value;
+                const drafts =
+                  lastDrafts ??
+                  (yield* provideAll(readDrafts(canonicalDir)).pipe(
+                    Effect.map((d): DraftsSummary => ({
+                      store: d.store,
+                      version: d.version,
+                    })),
+                    Effect.tapError(broadcastNewsError),
+                    Effect.option,
+                    Effect.map((opt) => (opt._tag === "Some" ? opt.value : null)),
+                  ));
+                if (drafts !== null) {
+                  lastDrafts = drafts;
+                  yield* publishNewsIfChanged(reading.value, drafts);
+                }
+              }
+            }
+            if (pagesSubs > 0) {
+              yield* refreshListings;
+            }
+          }),
+        ),
+      ),
+    ),
+  ).pipe(Effect.forkIn(scope));
+
   const executingFor = (
     revision: number,
+    preloadedEvents?: ReadonlyArray<EventRecord>,
   ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        const events = yield* readEvents(canonicalDir);
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+        const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events, {
+          includeShipped: false,
+        });
         return yield* runtime.executing(loaded.artifact, canonicalDir);
       }),
     );
@@ -314,7 +537,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         const events = yield* readEvents(canonicalDir);
         const revs = [...listRevisions(events)].sort((a, b) => b - a);
         for (const rev of revs) {
-          const exec = yield* executingFor(rev).pipe(
+          const exec = yield* executingFor(rev, events).pipe(
             Effect.catchTag("RefusedError", () => Effect.undefined),
           );
           if (exec !== undefined && exec.identity === identity) {
@@ -327,11 +550,12 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const layerFor = (
     revision: number | null,
+    preloadedEvents?: ReadonlyArray<EventRecord>,
   ): Effect.Effect<PageLayerInfo, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
         if (revision !== null) {
-          const exec = yield* executingFor(revision);
+          const exec = yield* executingFor(revision, preloadedEvents);
           return {
             packages: exec.artifact.packages,
             identity: exec.layerIdentity,
@@ -366,7 +590,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           canonicalDir,
           (ctx) =>
             use(ctx).pipe(Effect.map((value) => ({ value, nextHeld: ctx.held }))),
-          { held: held ?? undefined },
+          { held: held ?? undefined, includeShippedPackages: false },
         );
         yield* Ref.set(heldRef, nextHeld);
         return value;
@@ -379,7 +603,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     viewRevision: number | undefined,
   ) =>
     Effect.gen(function* () {
-      const files = yield* unleasedPageReading(canonicalDir);
+      const files = yield* unleasedPageReading(canonicalDir, { canonical: true });
       const events = ctx.tx.events;
       const allRevs = new Set(listRevisions(events));
       const activeRev = ctx.activation.revision;
@@ -455,8 +679,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             : yield* layerFor(null);
         const activeRegistry =
           base.activeLoaded !== null
-            ? (yield* runtime.executing(base.activeLoaded.artifact, canonicalDir))
-                .registry
+            ? base.shown === base.activeRev && shownExec !== null
+              ? shownExec.registry
+              : (yield* runtime.executing(base.activeLoaded.artifact, canonicalDir))
+                  .registry
             : EMPTY_COMPOSED_REGISTRY;
         const data = yield* readData(canonicalDir, activeRegistry);
         const filesMap = yield* grantedFiles(canonicalDir);
@@ -479,10 +705,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           sourceError,
           viewRevision: base.shown,
         });
+        const stateReading = joinReading(base.files, presenceFingerprint(base.present));
+        lastFilesToken = base.files;
+        lastReading = stateReading;
         return {
           layer: { ...layerInfo, producer },
           ...reading,
-          reading: joinReading(base.files, presenceFingerprint(base.present)),
+          reading: stateReading,
           ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
@@ -506,7 +735,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             reason: `unknown view revision r${revision}`,
           });
         }
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events, {
+          includeShipped: false,
+        });
         const filteredEvents = events.filter((e) => e.seq <= throughSeq);
         const folded = foldPageReading(loaded.reading, filteredEvents, revision);
         return { document: browserDocument(folded) };
@@ -565,7 +796,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     provideAll(
       withPageTransaction(canonicalDir, {}, (tx) =>
         Effect.gen(function* () {
-          const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events);
+          const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events, {
+            includeShipped: false,
+          });
           const exec = yield* runtime.executing(loaded.artifact, canonicalDir);
           const data = yield* readData(canonicalDir, exec.registry);
           return { executing: exec, events: tx.events, data };
@@ -600,20 +833,72 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     events: provideAll(readEvents(canonicalDir)),
     drafts: provideAll(readDrafts(canonicalDir)),
     otherPages: provideAll(presence.otherPages(canonicalDir)),
-    newsToken: provideAll(
-      Effect.gen(function* () {
-        const files = yield* unleasedPageReading(canonicalDir);
-        const pres = yield* presence.presenceReading(canonicalDir, files);
-        return joinReading(files, pres);
-      }),
-    ),
+    newsToken,
     stateFor,
     formatStateDelivery: (state, opts) =>
       tailStore.formatDelivery(state, { ...opts, remember: true }),
     viewComparison,
     pageListing,
     sampleInputs,
-    notifyChanged: PubSub.publish(pageChangeBus, undefined).pipe(Effect.asVoid),
+    notifyChanged: PubSub.publish(pageChangeBus, undefined).pipe(
+      Effect.andThen(Queue.offer(pageTriggerQueue, undefined)),
+      Effect.asVoid,
+    ),
+    notifyDrafts: (drafts) =>
+      Effect.suspend(() => {
+        const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
+        lastDrafts = summary;
+        if (newsSubs > 0 && lastReading !== null) {
+          return publishNewsIfChanged(lastReading, summary);
+        }
+        return Effect.void;
+      }),
+    subscribeNews: ({ includePages, isSample }) =>
+      Effect.gen(function* () {
+        const wantPages = includePages && !isSample;
+        const newsSub = yield* PubSub.subscribe(newsBus);
+        const pagesSub = wantPages ? yield* PubSub.subscribe(pagesBus) : undefined;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            newsSubs += 1;
+            if (wantPages) pagesSubs += 1;
+          }),
+          () =>
+            Effect.sync(() => {
+              newsSubs = Math.max(0, newsSubs - 1);
+              if (wantPages) pagesSubs = Math.max(0, pagesSubs - 1);
+            }),
+        );
+        const [reading, drafts] = yield* Effect.all([
+          newsToken,
+          provideAll(readDrafts(canonicalDir)),
+        ]);
+        const summary: DraftsSummary = { store: drafts.store, version: drafts.version };
+        lastReading = reading;
+        lastDrafts = summary;
+        const newsData = JSON.stringify({ reading, drafts: summary });
+        lastNewsJson = newsData;
+        const initial: Record<string, string> = { news: newsData };
+        if (includePages) {
+          const listed = isSample
+            ? []
+            : yield* provideAll(presence.otherPages(canonicalDir));
+          const pagesData = JSON.stringify({
+            reading: pagesReading(listed),
+            pages: listed,
+          });
+          if (!isSample) lastPagesJson = pagesData;
+          initial["pages"] = pagesData;
+        }
+        const updates =
+          pagesSub !== undefined
+            ? Stream.merge(
+                Stream.fromSubscription(newsSub),
+                Stream.fromSubscription(pagesSub),
+              )
+            : Stream.fromSubscription(newsSub);
+        return { initial, updates };
+      }),
     watchChanges: (includePages) =>
       Effect.gen(function* () {
         const pageSub = yield* PubSub.subscribe(pageChangeBus);
@@ -719,5 +1004,19 @@ export const makeSnapshotPageSource = (snapshot: SnapshotSourceInput): PageSourc
       })),
     ),
   notifyChanged: Effect.void,
+  notifyDrafts: () => Effect.void,
+  subscribeNews: ({ includePages }) =>
+    Effect.succeed({
+      initial: {
+        news: JSON.stringify({
+          reading: snapshot.reading,
+          drafts: { store: snapshot.drafts.store, version: snapshot.drafts.version },
+        }),
+        ...(includePages
+          ? { pages: JSON.stringify({ reading: pagesReading([]), pages: [] }) }
+          : {}),
+      },
+      updates: Stream.empty,
+    }),
   watchChanges: () => Effect.succeed(Stream.empty),
 });

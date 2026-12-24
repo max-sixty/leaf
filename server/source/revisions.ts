@@ -468,7 +468,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     pageDir: string,
     document: SourceDocument,
     registry: ComposedRegistry,
-    layerFiles: ReadonlyMap<string, LayerFileResource>,
+    layerFiles: ReadonlySet<string> | ReadonlyMap<string, LayerFileResource>,
     publicModules: ReadonlySet<string>,
   ): Effect.fn.Return<
     RevisionArtifact,
@@ -1088,6 +1088,7 @@ export interface RevisionCacheService {
     pageDir: string,
     revision: number,
     events: ReadonlyArray<EventRecord>,
+    options?: { readonly includeShipped?: boolean | undefined },
   ) => Effect.Effect<
     LoadedRevision,
     RefusedError | PlatformError.PlatformError,
@@ -1123,7 +1124,7 @@ export class RevisionCache extends Context.Service<
       });
 
       const load: RevisionCacheService["load"] = Effect.fn("RevisionCache.load")(
-        function* (pageDir, revision, events) {
+        function* (pageDir, revision, events, options) {
           const resolvedPageDir = yield* canonicalPath(pageDir);
           const revEvent = revisionEvents(events).get(revision);
           if (revEvent === undefined || revEvent.activation === undefined) {
@@ -1139,7 +1140,9 @@ export class RevisionCache extends Context.Service<
             pkgs = manifestRecord.layer?.packages ?? [];
             manifestPackages.set(manifestKey, pkgs);
           }
-          const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir);
+          const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir, {
+            includeShipped: options?.includeShipped,
+          });
           const key = new RevisionCacheKey({
             pageDir: resolvedPageDir,
             revision,

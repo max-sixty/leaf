@@ -44,6 +44,7 @@ describe("server/serving/page-inputs", () => {
           isPageInput(pageDir, at("revisions/r1-0123456789abcdef.html"), pathService),
         ).toBe(false);
         expect(isPageInput(pageDir, at(".leaf-0123abcd.tmp"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at(".leaf-ojuZzO"), pathService)).toBe(false);
         expect(isPageInput(pageDir, at("data/.leaf-0123abcd.tmp"), pathService)).toBe(
           false,
         );

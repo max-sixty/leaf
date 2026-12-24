@@ -3,7 +3,7 @@
  */
 import { Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { LiveServingLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import { cmdPackageCheckRender } from "../pages/page-check";
 import {
   cmdPackageCheck,

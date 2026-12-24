@@ -5,7 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { LiveServingLayer } from "../../server/live-layer";
+import { LiveServingLayer } from "../../server/serving-layer";
 import { runLeafCliMain } from "../../server/platform/cli-presenter";
 import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";

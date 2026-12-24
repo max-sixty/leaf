@@ -26,7 +26,7 @@ export const DRAFTS_FILE = "drafts.json";
 export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
 export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
-export const STAGED_NAME_RE = /^\.leaf-[0-9a-f]+\.tmp$/;
+export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
 export { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK };
 
@@ -39,23 +39,46 @@ const KernelProtocolSchema = Schema.fromJsonString(
 );
 const decodeKernelProtocol = Schema.decodeUnknownOption(KernelProtocolSchema);
 
+const installedProtocolCache = new WeakMap<
+  FileSystem.FileSystem,
+  Map<string, { readonly stamp: string; readonly protocol: number | undefined }>
+>();
+
 /**
  * Read the page protocol of the Leaf installation at `rootDir` from disk, or
- * `undefined` if unreadable.
+ * `undefined` if unreadable. Cached by `(fs, path, fileStamp)` so periodic
+ * checks avoid re-reading and parsing `kernel-registry.json` when unchanged.
  */
 export const installedProtocol = Effect.fn("files.installedProtocol")(function* (
   rootDir: string,
 ): Effect.fn.Return<number | undefined, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const registryPath = pathService.join(
+    rootDir,
+    "browser",
+    "runtime",
+    "kernel-registry.json",
+  );
+  const stamp = yield* fileStamp(registryPath).pipe(Effect.orElseSucceed(() => null));
+  if (stamp === null) return undefined;
+  let byPath = installedProtocolCache.get(fs);
+  if (byPath === undefined) {
+    byPath = new Map();
+    installedProtocolCache.set(fs, byPath);
+  }
+  const cached = byPath.get(registryPath);
+  if (cached !== undefined && cached.stamp === stamp) {
+    return cached.protocol;
+  }
   const text = yield* fs
-    .readFileString(
-      pathService.join(rootDir, "browser", "runtime", "kernel-registry.json"),
-    )
+    .readFileString(registryPath)
     .pipe(Effect.orElseSucceed(() => undefined));
   if (text === undefined) return undefined;
   const parsed = decodeKernelProtocol(text);
-  return Option.isSome(parsed) ? parsed.value.$events.protocol : undefined;
+  const protocol = Option.isSome(parsed) ? parsed.value.$events.protocol : undefined;
+  byPath.set(registryPath, { stamp, protocol });
+  return protocol;
 });
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
@@ -100,10 +123,12 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   OBSERVATIONS_ARCHIVE_DIR,
 ]);
 
+const pluginRootCache = new WeakMap<FileSystem.FileSystem, string>();
+
 /**
  * Locate the installed Leaf plugin root by walking upward until `bin/leaf` is
- * found, so both source runs and single-file bundles resolve it without
- * assuming directory depth.
+ * found, memoized per `FileSystem` service instance so both source runs and
+ * single-file bundles resolve it without repeated stat walks.
  */
 export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.Return<
   string,
@@ -111,12 +136,16 @@ export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
+  const cached = pluginRootCache.get(fs);
+  if (cached !== undefined) return cached;
   const pathService = yield* Path.Path;
   const startDir = import.meta.dirname;
   let dir = pathService.resolve(startDir);
   while (true) {
     if (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) {
-      return yield* fs.realPath(dir);
+      const resolved = yield* fs.realPath(dir);
+      pluginRootCache.set(fs, resolved);
+      return resolved;
     }
     const parent = pathService.dirname(dir);
     if (parent === dir) {

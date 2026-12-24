@@ -628,10 +628,7 @@ class HandoverProgress {
 
 export const waitUntilReady = (
   target: ProbeTarget,
-  state?:
-    | HeldServerState
-    | { readonly reading?: unknown; readonly taken?: unknown }
-    | null,
+  state?: HeldServerState | null,
   options?: {
     readonly through?: string | undefined;
     readonly timeoutMs?: number | undefined;
@@ -639,20 +636,8 @@ export const waitUntilReady = (
   },
 ): Effect.Effect<void, PageNotReadyError | PlaywrightOpError> =>
   Effect.gen(function* () {
-    const held =
-      state == null
-        ? null
-        : typeof state.reading === "string" && typeof state.taken === "number"
-          ? { reading: state.reading, taken: state.taken }
-          : undefined;
-    if (held === undefined) {
-      return yield* new PageNotReadyError({
-        stage: "state",
-        message: "the server returned no state reading",
-      });
-    }
     const asked: ReadinessAskedArg = {
-      held,
+      held: state == null ? null : { reading: state.reading, taken: state.taken },
       through: options?.through ?? null,
     };
     const timeoutMs = options?.timeoutMs ?? HANDOVER_DEADLINE_MS;

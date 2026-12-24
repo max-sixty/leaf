@@ -539,9 +539,20 @@ def test_a_host_without_bun_is_told_how_to_install_or_upgrade_it(
         assert "~/.bun/bin" in refused.stderr
         assert "uv" not in refused.stderr
 
-    # 2. Old bun (1.3.5) -> bun upgrade refusal.
+    # 2. Old bun (1.3.5): under WSL (or multi-bun PATH) the launcher itself probes
+    #    `--print Bun.version` and refuses with `bun upgrade`. (On native macOS/Linux
+    #    with a single bun, `bin/leaf` execs it directly and `server/main.ts` enforces
+    #    `Bun.version >= 1.4.5` before importing Effect.)
     _write_bun_stub(bun_path, version="1.3.5")
-    old_bun = leaf("--version")
+    old_bun = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+        input="{}",
+        env=without_tools | {"WSL_DISTRO_NAME": "Ubuntu"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
     assert (old_bun.returncode, old_bun.stdout) == (127, "")
     assert old_bun.stderr.count("\n") == 1
     assert "1.4.5" in old_bun.stderr and "1.3.5" in old_bun.stderr
@@ -567,11 +578,14 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     _write_bun_stub(old_second / "bun", version="1.2.0", body='echo "old-second"')
     _write_bun_stub(good_later / "bun", version="1.4.5", body='echo "good-later"')
 
-    def run_with_path(*dirs):
+    def run_with_path(*dirs, extra_env=None):
         path = os.pathsep.join([*(str(d) for d in dirs), without_tools["PATH"]])
+        env = without_tools | {"PATH": path}
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             [str(PLUGIN_ROOT / "bin/leaf"), "page", "events", "/tmp/demo"],
-            env=without_tools | {"PATH": path},
+            env=env,
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
@@ -587,11 +601,16 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     )
 
     # A bun that can't run here, as Windows's in WSL -> uses the later bun, and without
-    # one says that none is installed.
+    # one under WSL says that none is installed.
     windows = tmp_path / "windows"
     _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
-    assert run_with_path(windows, good_later).stdout == "good-later\n"
-    only_windows = run_with_path(windows)
+    assert (
+        run_with_path(
+            windows, good_later, extra_env={"WSL_DISTRO_NAME": "Ubuntu"}
+        ).stdout
+        == "good-later\n"
+    )
+    only_windows = run_with_path(windows, extra_env={"WSL_DISTRO_NAME": "Ubuntu"})
     assert (only_windows.returncode, only_windows.stdout) == (127, "")
     assert INSTALL_BUN in only_windows.stderr
 
@@ -651,7 +670,16 @@ def test_without_bun_a_harness_hears_why_from_its_hooks(tmp_path, without_tools)
 
     # With old bun (1.3.5), Codex SessionStart names `bun upgrade`.
     _write_bun_stub(tmp_path / "home/.bun/bin/bun", version="1.3.5")
-    old_bun = run_hook("codex", "SessionStart")
+    old_bun = subprocess.run(
+        ["/bin/sh", "-c", _registered_hook_command("codex", "SessionStart")],
+        input=json.dumps({"hook_event_name": "SessionStart", "session_id": "s"}),
+        cwd=PLUGIN_ROOT,
+        env=without_tools | {"WSL_DISTRO_NAME": "Ubuntu"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
     assert (old_bun.returncode, old_bun.stderr) == (0, "")
     assert "bun upgrade" in json.loads(old_bun.stdout)["systemMessage"]
 
@@ -760,7 +788,7 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1", "NO_PROXY": "localhost"})
         assert (res.returncode, res.stderr) == (0, "")
         lines = res.stdout.splitlines()
-        assert lines[0] == "NO_PROXY=localhost|no_proxy=unset|UV="
+        assert lines[0] == "NO_PROXY=localhost|no_proxy=unset|UV=unset"
         assert lines[1:] == [*expected_prefix, *cmd]
 
     # 2. All other commands dispatch via `_bridge-run` under SANDBOX_RUNTIME=1
@@ -784,7 +812,8 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
         )
         assert (bridged.returncode, bridged.stderr) == (0, "")
         bridged_lines = bridged.stdout.splitlines()
-        assert bridged_lines[0] == "NO_PROXY=unset|no_proxy=unset|UV="
+        expected_uv = "" if cmd[0] == "package" else "unset"
+        assert bridged_lines[0] == f"NO_PROXY=unset|no_proxy=unset|UV={expected_uv}"
         assert bridged_lines[1:] == [*expected_prefix, "_bridge-run", *cmd]
 
         direct = run(*cmd)

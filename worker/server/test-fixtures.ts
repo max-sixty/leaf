@@ -18,7 +18,7 @@ import {
   Scope,
 } from "effect";
 import { packTar } from "modern-tar";
-import { LiveServingLayer } from "../../server/live-layer";
+import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";

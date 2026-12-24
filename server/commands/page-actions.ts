@@ -4,7 +4,8 @@
 import { Duration, Effect, Layer, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
-import { LiveLayer, LiveServingLayer } from "../live-layer";
+import { LiveLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import {
   InProcessHandoverRunnerLayer,
   READ_DEADLINE_SECONDS,

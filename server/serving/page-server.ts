@@ -35,7 +35,7 @@ import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { readLayerPackages, readLayerRecord } from "../source/layer";
-import { RevisionCache } from "../source/revisions";
+import { RevisionCache, latestRevision, revisionEvents } from "../source/revisions";
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -153,21 +153,20 @@ export const resolveNamedLayer = Effect.fnUntraced(function* (
   headers: Headers.Headers,
 ): Effect.fn.Return<string | undefined> {
   const requested = requestedViewRevision(searchParams, headers);
+  const events = yield* source.events.pipe(Effect.orElseSucceed(() => [] as const));
   let revision: number | null = null;
   if (Result.isSuccess(requested)) {
-    if (requested.success !== undefined) {
-      const revNames = yield* source.revisionNames.pipe(
-        Effect.orElseSucceed(() => new Map<number, string>()),
-      );
-      revision = revNames.has(requested.success)
-        ? requested.success
-        : yield* source.activeRevision.pipe(Effect.orElseSucceed(() => null));
+    if (
+      requested.success !== undefined &&
+      revisionEvents(events).has(requested.success)
+    ) {
+      revision = requested.success;
     } else {
-      revision = yield* source.activeRevision.pipe(Effect.orElseSucceed(() => null));
+      revision = latestRevision(events);
     }
   }
   const info = yield* source
-    .layerFor(revision)
+    .layerFor(revision, events)
     .pipe(Effect.orElseSucceed(() => undefined));
   return info?.identity;
 });

@@ -4,7 +4,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { LiveServingLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { resultCommand } from "../platform/command-result";

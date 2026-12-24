@@ -389,6 +389,45 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
 });
 
 /**
+ * Logical served paths a composed layer provides (`/theme.css`, `/shadow.css`,
+ * `/chrome.css`, `/icon.svg`, `/widgets/*`, `/vendor/*`) without reading file
+ * contents or parsing stylesheets.
+ */
+export const layerServedPaths = Effect.fn("layerSheets.layerServedPaths")(function* (
+  packages: ReadonlyArray<PackageSnapshot>,
+): Effect.fn.Return<
+  ReadonlySet<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const paths = new Set<string>(["/theme.css", "/shadow.css", "/chrome.css"]);
+  for (let idx = 0; idx < packages.length; idx++) {
+    const pkg = packages[idx]!;
+    const rels =
+      pkg.bytes !== undefined
+        ? [...pkg.bytes.keys()]
+        : [
+            ...(idx === 0
+              ? (yield* statIfExists(pathService.join(pkg.root, "icon.svg"))) !==
+                undefined
+                ? ["icon.svg"]
+                : []
+              : yield* readPackageFiles(pkg.root, [], PACKAGE_ASSET_DIRS)),
+            ...pkg.files,
+          ];
+    for (const rel of rels) {
+      if (rel.startsWith("widgets/") || rel.startsWith("vendor/")) {
+        paths.add(`/${rel}`);
+      } else if (idx === 0 && rel === "icon.svg") {
+        paths.add("/icon.svg");
+      }
+    }
+  }
+  return paths;
+});
+
+/**
  * Load served layer files (`/theme.css`, `/shadow.css`, `/chrome.css`,
  * `/widgets/*`, `/vendor/*`, `/icon.svg`) from validated `PackageSnapshot`s.
  */

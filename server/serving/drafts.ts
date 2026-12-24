@@ -21,7 +21,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { readEvents } from "../records/events";
+import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
@@ -139,28 +139,6 @@ export const noDrafts = (): DraftsStore => ({
   cancelled: {},
 });
 
-const admittedAttempts = Effect.fnUntraced(function* (
-  pageDir: string,
-  candidates: ReadonlyArray<string>,
-): Effect.fn.Return<
-  ReadonlySet<string>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (candidates.length === 0) return new Set();
-  const wanted = new Set(candidates);
-  const events = yield* readEvents(pageDir).pipe(
-    Effect.orElseSucceed(() => [] as const),
-  );
-  const found = new Set<string>();
-  for (const event of events) {
-    if (event.attempt !== undefined && wanted.has(event.attempt)) {
-      found.add(event.attempt);
-    }
-  }
-  return found;
-});
-
 const cancelledKeys = (record: {
   readonly attempt: string;
   readonly heldAttempt?: string | undefined;
@@ -185,6 +163,21 @@ const cloneStore = (store: DraftsStore): MutableDraftsStore => ({
   cancelled: { ...store.cancelled },
 });
 
+const evictAdmitted = (
+  stored: MutableDraftsStore,
+  admitted: ReadonlySet<string>,
+  checkOnly = false,
+): boolean => {
+  const sentContexts = Object.entries(stored.drafts)
+    .filter(([, rec]) => admitted.has(rec.attempt))
+    .map(([ctx]) => ctx);
+  if (sentContexts.length > 0 && !checkOnly) {
+    for (const ctx of sentContexts) delete stored.drafts[ctx];
+    stored.version += 1;
+  }
+  return sentContexts.length > 0;
+};
+
 const settleSent = Effect.fnUntraced(function* (
   pageDir: string,
   stored: MutableDraftsStore,
@@ -197,14 +190,7 @@ const settleSent = Effect.fnUntraced(function* (
   const attempts = Object.values(stored.drafts).map((rec) => rec.attempt);
   if (attempts.length === 0) return false;
   const admitted = yield* admittedAttempts(pageDir, attempts);
-  const sentContexts = Object.entries(stored.drafts)
-    .filter(([, rec]) => admitted.has(rec.attempt))
-    .map(([ctx]) => ctx);
-  if (sentContexts.length > 0 && !checkOnly) {
-    for (const ctx of sentContexts) delete stored.drafts[ctx];
-    stored.version += 1;
-  }
-  return sentContexts.length > 0;
+  return evictAdmitted(stored, admitted, checkOnly);
 });
 
 const changeStore = <T>(
@@ -332,36 +318,43 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   const rawSettled = "settled" in rawRecord && rawRecord.settled === true;
   const heldAttempt = rawRecord.heldAttempt;
 
-  const isAdmitted = (yield* admittedAttempts(pageDir, [attempt])).has(attempt);
-  const effectiveSettled = rawSettled || isAdmitted;
-  const effectiveRecord: {
-    readonly attempt: string;
-    readonly settled?: true | undefined;
-    readonly text?: string | undefined;
-    readonly payload?: Readonly<Record<string, unknown>> | undefined;
-    readonly held?: string | undefined;
-    readonly heldAttempt?: string | undefined;
-  } =
-    isAdmitted && !rawSettled
-      ? { attempt, settled: true }
-      : "settled" in rawRecord
-        ? {
-            attempt,
-            settled: true as const,
-            ...(heldAttempt !== undefined ? { heldAttempt } : {}),
-          }
-        : {
-            attempt,
-            ...(effectiveSettled ? { settled: true as const } : {}),
-            text: rawRecord.text,
-            ...(rawRecord.payload !== undefined ? { payload: rawRecord.payload } : {}),
-            ...(rawRecord.held !== undefined ? { held: rawRecord.held } : {}),
-            ...(heldAttempt !== undefined ? { heldAttempt } : {}),
-          };
-
   const [stored, outcome] = yield* changeStore(pageDir, (working) =>
     Effect.gen(function* () {
-      const changed = yield* settleSent(pageDir, working, false);
+      const candidateAttempts = [
+        attempt,
+        ...Object.values(working.drafts).map((rec) => rec.attempt),
+      ];
+      const admitted = yield* admittedAttempts(pageDir, candidateAttempts);
+      const isAdmitted = admitted.has(attempt);
+      const effectiveSettled = rawSettled || isAdmitted;
+      const effectiveRecord: {
+        readonly attempt: string;
+        readonly settled?: true | undefined;
+        readonly text?: string | undefined;
+        readonly payload?: Readonly<Record<string, unknown>> | undefined;
+        readonly held?: string | undefined;
+        readonly heldAttempt?: string | undefined;
+      } =
+        isAdmitted && !rawSettled
+          ? { attempt, settled: true }
+          : "settled" in rawRecord
+            ? {
+                attempt,
+                settled: true as const,
+                ...(heldAttempt !== undefined ? { heldAttempt } : {}),
+              }
+            : {
+                attempt,
+                ...(effectiveSettled ? { settled: true as const } : {}),
+                text: rawRecord.text,
+                ...(rawRecord.payload !== undefined
+                  ? { payload: rawRecord.payload }
+                  : {}),
+                ...(rawRecord.held !== undefined ? { held: rawRecord.held } : {}),
+                ...(heldAttempt !== undefined ? { heldAttempt } : {}),
+              };
+
+      const changed = evictAdmitted(working, admitted, false);
       let current: StoredDraftRecord | null = working.drafts[context] ?? null;
       const keys = new Set(cancelledKeys(effectiveRecord));
       if (!isAdmitted && [...keys].every((key) => working.cancelled[key] === true)) {

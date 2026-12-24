@@ -905,20 +905,28 @@ const PACKAGE_STAMP_DIRS = ["widgets", "instructions", "vendor"] as const;
 /**
  * Metadata-only fingerprint of the kernel, default, and selected packages'
  * vocabulary and served asset files (`registry.json`, stylesheets, `icon.svg`,
- * `widgets/`, `instructions/`, `vendor/`).
+ * `widgets/`, `instructions/`, `vendor/`). When `includeShipped` is `false`,
+ * skips shipped `browser/` and bundled `packages/` (already snapshotted by
+ * `ServingRuntime` at startup).
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
   pageDir: string,
+  options?: { readonly includeShipped?: boolean | undefined },
 ): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
+  const includeShipped = options?.includeShipped ?? true;
+  if (!includeShipped && selected.length === 0) {
+    return "sel:";
+  }
   const pathService = yield* Path.Path;
   const root = yield* pluginRoot();
   const assetsDir = pathService.join(root, "browser");
-  const defaultPackageDir = pathService.join(root, "packages", "default");
+  const bundledPackagesDir = pathService.join(root, "packages");
+  const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
   const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
   if (Result.isFailure(extraResult)) {
     if (extraResult.failure._tag === "RefusedError") {
@@ -927,10 +935,22 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
     return yield* extraResult.failure;
   }
 
+  const roots = includeShipped
+    ? [assetsDir, defaultPackageDir, ...extraResult.success]
+    : extraResult.success.filter(
+        (pkgRoot) =>
+          pkgRoot !== assetsDir &&
+          pkgRoot !== defaultPackageDir &&
+          pathService.dirname(pkgRoot) !== bundledPackagesDir,
+      );
+  if (roots.length === 0) {
+    return `sel:${selected.join(",")}`;
+  }
+
   const files: Array<readonly [string, string]> = [];
   const dirs: Array<{ readonly prefix: string; readonly path: string }> = [];
 
-  for (const pkgRoot of [assetsDir, defaultPackageDir, ...extraResult.success]) {
+  for (const pkgRoot of roots) {
     for (const fileName of PACKAGE_STAMP_FILES) {
       files.push([`${pkgRoot}/${fileName}`, pathService.join(pkgRoot, fileName)]);
     }

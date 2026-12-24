@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { appendFdAtomic, readFdAll } from "../platform/fs-ops";
+import { appendFdAtomic } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
 import { type RevisionCache, listRevisions } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
@@ -33,9 +33,9 @@ import {
 import {
   type EventRecord,
   acknowledged,
-  countNewlines,
   loggedIds,
-  parseEvents,
+  readLockedEvents,
+  recordAppendedEvents,
 } from "./events";
 import { type EventRefusedError, eventRefused } from "./findings";
 
@@ -100,31 +100,14 @@ export interface PageTransactionHandle {
   >;
 }
 
-const utf8FatalDecoder = new TextDecoder("utf-8", { fatal: true });
 const utf8Encoder = new TextEncoder();
-const NEWLINE = Uint8Array.of(0x0a);
-
-/**
- * Whether `bytes` ends in a complete valid JSON value missing only its trailing
- * LF byte (`event_log.only_newline_missing`), checked purely on the buffer already
- * read from `lock.fd`.
- */
-const trailingChunkIsValidJson = (bytes: Uint8Array): boolean => {
-  if (bytes.byteLength === 0 || bytes[bytes.byteLength - 1] === 0x0a) return false;
-  const lastLf = bytes.lastIndexOf(0x0a);
-  try {
-    JSON.parse(utf8FatalDecoder.decode(bytes.subarray(lastLf + 1)));
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Run `use` under an exclusive `flock(2)` lease on `<pageDir>/events.jsonl`
- * (`openExisting: true`), reading the locked descriptor once, repairing a valid
- * trailing JSON line missing its newline, and exposing atomic append methods
- * with `ftruncate` rollback on write/fsync failure.
+ * (`openExisting: true`), reading the locked descriptor incrementally via the
+ * per-`FileSystem` tail cache, repairing a valid trailing JSON line missing its
+ * newline, and exposing atomic append methods with `ftruncate` rollback on
+ * write/fsync failure.
  */
 export const withPageTransaction = <A, E, R>(
   pageDir: string,
@@ -136,6 +119,7 @@ export const withPageTransaction = <A, E, R>(
   R | FileLock | FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const pathService = yield* Path.Path;
     const eventsPath = pathService.join(resolvedPageDir, EVENTS_FILE);
@@ -155,22 +139,11 @@ export const withPageTransaction = <A, E, R>(
       eventsPath,
       (lock) =>
         Effect.gen(function* () {
-          let bytes = yield* readFdAll(lock.fd);
-          let needsLeadingNewline = false;
-
-          if (bytes.byteLength > 0 && bytes[bytes.byteLength - 1] !== 0x0a) {
-            if (trailingChunkIsValidJson(bytes)) {
-              yield* appendFdAtomic(lock.fd, NEWLINE, bytes.byteLength);
-              bytes = Buffer.concat([bytes, NEWLINE]);
-            } else {
-              // Torn non-JSON fragment: leave untouched until an append ends it.
-              needsLeadingNewline = true;
-            }
-          }
-
-          let byteLength = bytes.byteLength;
-          let lineCount = countNewlines(bytes);
-          let currentEvents: Array<EventRecord> = [...parseEvents(bytes)];
+          const initial = yield* readLockedEvents(eventsPath, lock.fd);
+          let byteLength = initial.byteLength;
+          let lineCount = initial.lineCount;
+          let needsLeadingNewline = initial.needsLeadingNewline;
+          let currentEvents: Array<EventRecord> = initial.events;
 
           const appendRecords: PageTransactionHandle["appendRecords"] = Effect.fn(
             "PageTransaction.appendRecords",
@@ -199,11 +172,12 @@ export const withPageTransaction = <A, E, R>(
               lines.push(`${jsonlLine(stored)}\n`);
             }
 
-            const prefix = needsLeadingNewline ? "\n" : "";
+            const hadLeadingNewline = needsLeadingNewline;
+            const prefix = hadLeadingNewline ? "\n" : "";
             const payload = utf8Encoder.encode(`${prefix}${lines.join("")}`);
             yield* appendFdAtomic(lock.fd, payload, byteLength);
 
-            const beforeLines = lineCount + (needsLeadingNewline ? 1 : 0);
+            const beforeLines = lineCount + (hadLeadingNewline ? 1 : 0);
             const numbered: Array<EventRecord> = records.map((record, index) => ({
               ...record,
               seq: beforeLines + index + 1,
@@ -212,6 +186,7 @@ export const withPageTransaction = <A, E, R>(
             lineCount = beforeLines + records.length;
             needsLeadingNewline = false;
             currentEvents = [...currentEvents, ...numbered];
+            recordAppendedEvents(fs, eventsPath, payload, numbered, hadLeadingNewline);
             return numbered;
           });
 

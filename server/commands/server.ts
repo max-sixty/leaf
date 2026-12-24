@@ -9,7 +9,8 @@ import { Effect, Option, Schema, Scope } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
-import { LiveLayer, LiveServingLayer } from "../live-layer";
+import { LiveLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import {
   type ManagedServerHandle,
   type ManagedServerOptions,

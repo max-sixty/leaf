@@ -520,11 +520,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return false;
       });
 
-      const leaseStamp = (pageDir: string): Effect.Effect<string> =>
+      const leaseStampFor = (
+        pageDir: string,
+        resolved: ResolvedClaim | null,
+      ): Effect.Effect<string> =>
         Effect.gen(function* () {
-          const resolved = yield* claims
-            .read(pageDir)
-            .pipe(Effect.orElseSucceed(() => null));
           const leasePath =
             resolved !== null && isSessionLive(resolved.session)
               ? home.sessionLeasePath(resolved.claim.id, "wait")
@@ -537,13 +537,17 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           return `${String(info.size)}:${String(mtime)}`;
         }).pipe(Effect.orElseSucceed(() => ""));
 
+      const pendingResolved = new Map<string, ResolvedClaim | null>();
       const presenceCache = yield* Cache.make({
         capacity: 128,
         timeToLive: PRESENCE_CACHE_TTL,
         lookup: (key: string) => {
           const pageDir = key.slice(0, key.indexOf("\0"));
           return Effect.gen(function* () {
-            const resolved = yield* claims.read(pageDir);
+            const hasPending = pendingResolved.has(key);
+            const resolved = hasPending
+              ? (pendingResolved.get(key) ?? null)
+              : yield* claims.read(pageDir);
             const facts = yield* liveFacts(pageDir, resolved);
             return presenceFingerprint(facts);
           });
@@ -554,8 +558,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         pageDir: string,
         filesStamp: string,
       ): Effect.fn.Return<string, RecordCorruptError | PlatformError.PlatformError> {
-        const lStamp = yield* leaseStamp(pageDir);
-        return yield* Cache.get(presenceCache, `${pageDir}\0${filesStamp}\0${lStamp}`);
+        const resolved = yield* claims.read(pageDir);
+        const lStamp = yield* leaseStampFor(pageDir, resolved);
+        const key = `${pageDir}\0${filesStamp}\0${lStamp}`;
+        pendingResolved.set(key, resolved);
+        return yield* Cache.get(presenceCache, key).pipe(
+          Effect.ensuring(Effect.sync(() => pendingResolved.delete(key))),
+        );
       });
 
       const neighborCandidates: Effect.Effect<
@@ -606,12 +615,34 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         ReadonlyArray<readonly [string, LivePageListing]>,
         PlatformError.PlatformError
       > {
-        const candidates = yield* neighborCandidates;
+        let candidates: ReadonlyArray<PageListingCandidate>;
+        if (among !== undefined) {
+          const targeted: Array<PageListingCandidate> = [];
+          for (const pageDir of [...among].sort()) {
+            let candidate = yield* withFsPath(
+              readPageListing(home.pageListingPath(pageDir)),
+            );
+            if (candidate === undefined) {
+              const canonicalDir = yield* withFsPath(canonicalPath(pageDir)).pipe(
+                Effect.orElseSucceed(() => pageDir),
+              );
+              if (canonicalDir !== pageDir) {
+                candidate = yield* withFsPath(
+                  readPageListing(home.pageListingPath(canonicalDir)),
+                );
+              }
+            }
+            if (candidate !== undefined) targeted.push(candidate);
+          }
+          candidates = targeted;
+        } else {
+          candidates = yield* neighborCandidates;
+        }
+
         const live: Array<readonly [string, LivePageListing]> = [];
         const seen = new Set<string>();
 
         for (const candidate of candidates) {
-          if (among !== undefined && !among.has(candidate.page)) continue;
           if (seen.has(candidate.page)) continue;
           const serverLock = pathService.join(candidate.page, SERVER_LOCK);
           const servingLock = pathService.join(candidate.page, SERVING_LOCK);

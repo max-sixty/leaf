@@ -22,7 +22,7 @@ import {
 import { declaredDataBindings, readContracts } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
+import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
@@ -980,12 +980,12 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
 
   let artifact: RevisionArtifact | null = null;
   if (registry !== null && pageCandidate !== null) {
-    const [layerFiles, publicModules] = yield* Effect.all(
-      [composeLayerFiles(pageCandidate.packages), readPublicModules()],
+    const [layerPaths, publicModules] = yield* Effect.all(
+      [layerServedPaths(pageCandidate.packages), readPublicModules()],
       { concurrency: "unbounded" },
     );
     const captureResult = yield* Effect.result(
-      captureCandidateArtifact(pageDir, document, registry, layerFiles, publicModules),
+      captureCandidateArtifact(pageDir, document, registry, layerPaths, publicModules),
     );
     if (Result.isSuccess(captureResult)) {
       artifact = captureResult.success;

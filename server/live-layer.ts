@@ -1,50 +1,66 @@
 /**
- * Production Effect `Layer` composition roots for Leaf CLI commands and live
- * page servers.
+ * Fast CLI & hook Effect `Layer` composition root (`LiveLayer`).
  *
- * - `LiveLayer`: fast CLI + hook + `wait` + `server start`/`stop` + `page claim`
- *   graph (`LiveAgentsLayer` + `ServerControlLiveLayer` + `Reconnect` + `Hooks`).
- *   Never constructs `ServingRuntime`, keeping hook startup free of browser-tree
- *   hashing.
- * - `LiveServingLayer`: extends `LiveLayer` with `ServingRuntime`,
- *   `WakeNotifier.liveLayer`, `HandoverRunnerLiveLayer`, `PictureBrowser.liveLayer`,
- *   and `StaticExportBrowser.liveLayer` for commands that host, export, picture,
- *   or render-check pages. `playwright-core` is loaded lazily only when a browser
- *   is actually launched.
+ * Keeps `ServingRuntime`, `PageServer`, `pages/hosting`, `pages/exporting`,
+ * `pages/page-check`, `pages/picture`, and `server/render/` completely out of
+ * the static import graph so hooks, `wait`, `thread`, and state commands boot
+ * fast; `ServerControl` loads `pages/hosting` dynamically only when a dead
+ * page server actually needs reviving or moving.
  */
-import { Layer } from "effect";
+import { Effect, type FileSystem, Layer, type Path } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
+import { Claims } from "./agents/claims";
 import { Hooks } from "./agents/hooks";
 import { LiveAgentsLayer } from "./agents/live-layer";
 import { Reconnect } from "./agents/reconnect";
-import { StaticExportBrowser } from "./pages/exporting";
-import { ServerControlLiveLayer } from "./pages/hosting";
-import { HandoverRunnerLiveLayer } from "./pages/page-check";
-import { PictureBrowser } from "./pages/picture";
-import { ServingRuntime } from "./serving/runtime";
-import { WakeNotifier } from "./serving/services";
+import { ServerControl } from "./agents/server-control";
+import { Leases } from "./platform/leases";
+import { PageServices } from "./serving/service-record";
 
-const ControlLayer = ServerControlLiveLayer.pipe(Layer.provideMerge(LiveAgentsLayer));
+const LazyServerControlLayer: Layer.Layer<
+  ServerControl,
+  never,
+  | FileSystem.FileSystem
+  | Path.Path
+  | Leases
+  | PageServices
+  | Claims
+  | ChildProcessSpawner.ChildProcessSpawner
+> = Layer.effect(
+  ServerControl,
+  Effect.gen(function* () {
+    const deps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | Leases
+      | PageServices
+      | Claims
+      | ChildProcessSpawner.ChildProcessSpawner
+    >();
+    const provide = Effect.provideContext(deps);
+
+    return ServerControl.of({
+      revive: (pageDir, harness, options) =>
+        Effect.promise(() => import("./pages/hosting")).pipe(
+          Effect.flatMap((hosting) =>
+            provide(hosting.revivePage(pageDir, harness ?? null, options)),
+          ),
+        ),
+      moveServer: (pageDir, held) =>
+        Effect.promise(() => import("./pages/hosting")).pipe(
+          Effect.flatMap((hosting) => provide(hosting.movePageServer(pageDir, held))),
+        ),
+    });
+  }),
+);
+
+const ControlLayer = LazyServerControlLayer.pipe(Layer.provideMerge(LiveAgentsLayer));
 
 /**
- * Fast command & hook layer (no `ServingRuntime` / no browser asset hashing).
+ * Fast command & hook layer (no `ServingRuntime`, no `PageServer`, no browser
+ * asset hashing or render modules in the static import graph).
  */
 export const LiveLayer = Hooks.layer.pipe(
   Layer.provideMerge(Reconnect.layer),
   Layer.provideMerge(ControlLayer),
 );
-
-const ServingBaseLayer = Layer.mergeAll(
-  ServingRuntime.layer,
-  WakeNotifier.liveLayer,
-).pipe(Layer.provideMerge(LiveLayer));
-
-/**
- * Full serving & browser-backed layer (zero stub layers) for `server run`,
- * `server _serve`, `page export`, `page picture`, `page check`, `page _read`,
- * and `package check --render`.
- */
-export const LiveServingLayer = Layer.mergeAll(
-  HandoverRunnerLiveLayer,
-  PictureBrowser.liveLayer,
-  StaticExportBrowser.liveLayer,
-).pipe(Layer.provideMerge(ServingBaseLayer));

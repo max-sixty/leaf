@@ -10,7 +10,7 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { LiveServingLayer } from "../live-layer";
+import { LiveServingLayer } from "../serving-layer";
 import {
   PictureBrowser,
   PictureBrowserError,

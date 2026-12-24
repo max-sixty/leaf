@@ -12,10 +12,12 @@ import {
   Effect,
   Equal,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Queue,
   Scope,
+  Stream,
 } from "effect";
 import type {
   ServedActivity,
@@ -25,6 +27,7 @@ import type {
 } from "../../browser/types/contract";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
+import type { ResolvedClaim } from "../agents/schemas";
 import { FileLock } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { unreadOpenThreads } from "../records/activity";
@@ -168,6 +171,9 @@ export const startListingPublisher = Effect.fn(
     unknown
   >;
   readonly onMoved?: Effect.Effect<void> | undefined;
+  readonly onFileChange?:
+    | Effect.Effect<Stream.Stream<void>, never, Scope.Scope>
+    | undefined;
 }): Effect.fn.Return<
   ListingPublisherHandle,
   PlatformError.PlatformError,
@@ -194,91 +200,126 @@ export const startListingPublisher = Effect.fn(
   yield* fs.makeDirectory(pathService.dirname(outPath), { recursive: true });
 
   const wakeQueue = yield* Queue.sliding<void>(1);
+  if (options.onFileChange !== undefined) {
+    const changes = yield* options.onFileChange;
+    yield* Stream.runForEach(changes, () =>
+      Queue.offer(wakeQueue, undefined).pipe(Effect.asVoid),
+    ).pipe(Effect.forkIn(scope));
+  }
 
   let lastReading: string | null = null;
+  let lastClaim: ResolvedClaim | null | undefined = undefined;
   let lastLive: LiveFacts | null = null;
   let liveUntilMs = 0;
   let transitionMs: number | null = null;
   let lastListing: PageListingPayload | null = null;
   let titledFor: readonly [string, string] | null = null;
 
-  const refresh: Effect.Effect<void, unknown> = Effect.gen(function* () {
-    const reading = yield* pageReading(canonicalDir);
-    const claim = yield* claims.read(canonicalDir);
-    const claimId = claim?.claim.id ?? null;
-    if (
-      claimId !== null &&
-      (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
-    ) {
-      const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
-      if (titled) titledFor = [reading, claimId];
-    }
+  const runRefresh = (fileChanged: boolean): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const scanFiles =
+        fileChanged ||
+        options.onFileChange === undefined ||
+        lastReading === null ||
+        lastClaim === undefined;
 
-    const nowMs = yield* Clock.currentTimeMillis;
-    let live = lastLive;
-    if (reading !== lastReading || nowMs >= liveUntilMs || live === null) {
-      live = yield* presence.liveFacts(canonicalDir, claim);
-      liveUntilMs = nowMs + PRESENCE_CACHE_MS;
-    }
+      let reading: string;
+      let claim: ResolvedClaim | null;
+      if (scanFiles) {
+        reading = yield* pageReading(canonicalDir);
+        claim = yield* claims.read(canonicalDir);
+        lastClaim = claim;
+        const claimId = claim?.claim.id ?? null;
+        if (
+          claimId !== null &&
+          (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
+        ) {
+          const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
+          if (titled) titledFor = [reading, claimId];
+        }
+      } else {
+        reading = lastReading!;
+        claim = lastClaim!;
+      }
 
-    const due = transitionMs !== null && nowMs >= transitionMs;
-    const exists = (yield* statIfExists(outPath))?.type === "File";
-    if (
-      reading === lastReading &&
-      lastLive !== null &&
-      Equal.equals(live, lastLive) &&
-      !due &&
-      exists
-    ) {
-      return;
-    }
+      const nowMs = yield* Clock.currentTimeMillis;
+      let live = lastLive;
+      if (reading !== lastReading || nowMs >= liveUntilMs || live === null) {
+        live = yield* presence.liveFacts(canonicalDir, claim);
+        liveUntilMs = nowMs + PRESENCE_CACHE_MS;
+      }
 
-    yield* wakeNotifier.wakeInterrupted(canonicalDir, live);
-    const folded = yield* options.readListing;
-    lastReading = folded.reading;
-    lastLive = folded.live;
-    if (options.onMoved !== undefined) yield* options.onMoved;
+      const due = transitionMs !== null && nowMs >= transitionMs;
+      const exists = (yield* statIfExists(outPath))?.type === "File";
+      if (
+        reading === lastReading &&
+        lastLive !== null &&
+        Equal.equals(live, lastLive) &&
+        !due &&
+        exists
+      ) {
+        return;
+      }
 
-    const deadlines: Array<number> = [];
-    const nextIso = folded.listing.activity.next_transition_at;
-    if (nextIso !== null) {
-      const parsed = Date.parse(nextIso);
-      if (Number.isFinite(parsed) && parsed > nowMs) deadlines.push(parsed);
-    }
-    const retryDueMs = yield* wakeNotifier.wakeRetryAt(canonicalDir);
-    if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
-    transitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
+      yield* wakeNotifier.wakeInterrupted(canonicalDir, live);
+      const folded = yield* options.readListing;
+      lastReading = folded.reading;
+      lastLive = folded.live;
+      if (!scanFiles) {
+        lastClaim = yield* claims.read(canonicalDir);
+      }
+      if (options.onMoved !== undefined) yield* options.onMoved;
 
-    if (lastListing === null || !Equal.equals(folded.listing, lastListing) || !exists) {
-      const payload = {
-        page: canonicalDir,
-        server_id: options.serverId,
-        url: options.url,
-        ...folded.listing,
-      };
-      yield* atomicReplaceFiles([
-        {
-          path: outPath,
-          data: textEncoder.encode(`${JSON.stringify(payload)}\n`),
-        },
-      ]);
-      lastListing = folded.listing;
-    }
-  }).pipe(
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, pathService),
-    Effect.provideService(FileLock, fileLock),
-    Effect.provideService(StateHome, stateHome),
-    Effect.provideService(Claims, claims),
-    Effect.provideService(Presence, presence),
-    Effect.provideService(WakeNotifier, wakeNotifier),
-  );
+      const deadlines: Array<number> = [];
+      const nextIso = folded.listing.activity.next_transition_at;
+      if (nextIso !== null) {
+        const parsed = Date.parse(nextIso);
+        if (Number.isFinite(parsed) && parsed > nowMs) deadlines.push(parsed);
+      }
+      const retryDueMs = yield* wakeNotifier.wakeRetryAt(
+        canonicalDir,
+        lastClaim ?? null,
+      );
+      if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
+      transitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
+
+      if (
+        lastListing === null ||
+        !Equal.equals(folded.listing, lastListing) ||
+        !exists
+      ) {
+        const payload = {
+          page: canonicalDir,
+          server_id: options.serverId,
+          url: options.url,
+          ...folded.listing,
+        };
+        yield* atomicReplaceFiles([
+          {
+            path: outPath,
+            data: textEncoder.encode(`${JSON.stringify(payload)}\n`),
+          },
+        ]);
+        lastListing = folded.listing;
+      }
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, pathService),
+      Effect.provideService(FileLock, fileLock),
+      Effect.provideService(StateHome, stateHome),
+      Effect.provideService(Claims, claims),
+      Effect.provideService(Presence, presence),
+      Effect.provideService(WakeNotifier, wakeNotifier),
+    );
+
+  const refresh = runRefresh(true);
 
   const loop = Effect.gen(function* () {
     let failures = 0;
     let lastError: string | null = null;
+    let fileChanged = true;
     while (true) {
-      const result = yield* refresh.pipe(Effect.result);
+      const result = yield* runRefresh(fileChanged).pipe(Effect.result);
       if (result._tag === "Failure") {
         failures += 1;
         lastError = yield* noteServerFault(
@@ -291,6 +332,7 @@ export const startListingPublisher = Effect.fn(
         yield* Queue.take(wakeQueue).pipe(
           Effect.timeoutOption(Duration.seconds(retryDelaySeconds(failures))),
         );
+        fileChanged = true;
         continue;
       }
       failures = 0;
@@ -300,7 +342,10 @@ export const startListingPublisher = Effect.fn(
       if (transitionMs !== null) {
         delayMs = Math.min(delayMs, Math.max(0, transitionMs - nowMs));
       }
-      yield* Queue.take(wakeQueue).pipe(Effect.timeoutOption(Duration.millis(delayMs)));
+      const woken = yield* Queue.take(wakeQueue).pipe(
+        Effect.timeoutOption(Duration.millis(delayMs)),
+      );
+      fileChanged = Option.isSome(woken);
     }
   }).pipe(
     Effect.provideService(FileSystem.FileSystem, fs),

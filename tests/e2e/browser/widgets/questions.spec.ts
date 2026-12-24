@@ -672,7 +672,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   await expect(first).not.toHaveAttribute("tabindex", /.*/);
 
   const landed = page.locator(`#${QUESTIONS_IN_ORDER[2]}`);
-  // Suppressing the next focus event mimics landing without focus.
+  // Suppressing the next focus event mimics a landing that takes focus while the window lacks system focus.
   await page.evaluate(() =>
     addEventListener("focus", (e) => e.stopImmediatePropagation(), {
       capture: true,

@@ -76,10 +76,7 @@ const rows = async (page: Page) => {
 };
 
 const contents = (title: string, body: string, opts?: Parameters<typeof leafPage>[2]) =>
-  leafPage(title, `<lf-toc id="contents"></lf-toc>${body}`, {
-    layout: "column",
-    ...opts,
-  });
+  leafPage(title, `<lf-toc id="contents"></lf-toc>${body}`, opts);
 
 const sections = (names: readonly string[], tall = 700) =>
   names
@@ -420,10 +417,10 @@ for (const direction of ["ltr", "rtl"] as const) {
       page,
       serve,
     }) => {
-      const source = leafPage("gutter", body, {
-        layout: "column",
-        ...opts,
-      }).replace('<html lang="en">', `<html lang="en" dir="${direction}">`);
+      const source = leafPage("gutter", body, opts).replace(
+        '<html lang="en">',
+        `<html lang="en" dir="${direction}">`,
+      );
       const served = await serve(source);
       await openPage(page, served.baseUrl);
       for (const [width, mapped] of widths) {

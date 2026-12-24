@@ -194,8 +194,11 @@ lf-draft > pre {
   lf-draft[aria-busy="true"] {
     cursor: progress;
   }
+  /* Hidden in place, since Safari on iOS can lay the page out once with the editor gone
+     and these words not yet back, which shortens the page and scrolls a reader near its
+     end up. So the box keeps at least its saved words' height while they're edited. */
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    display: none;
+    visibility: hidden;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its

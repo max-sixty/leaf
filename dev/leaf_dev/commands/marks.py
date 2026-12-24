@@ -588,7 +588,7 @@ GROUPS = (
         (
             Tile(
                 "h-question",
-                "Press m · question focused",
+                "Press q · question focused",
                 "Focus ring on the question",
                 question,
                 QUESTION,
@@ -708,7 +708,7 @@ GROUPS = (
         (
             Tile(
                 "h-card",
-                "Press m, then t",
+                "Press q, then t",
                 "Green ring around the thread card",
                 thread_card,
                 CARD,

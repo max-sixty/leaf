@@ -57,9 +57,9 @@ import {
   panelRouteOver,
   pathToRoute,
   type PanelRoute,
-  type WorkListTab,
   threadOf,
 } from "./panel-routes.js";
+import type { WorkListOwner } from "../state/work-lists.js";
 
 export interface PanelUiState {
   readonly trail: readonly PanelRoute[];
@@ -67,7 +67,7 @@ export interface PanelUiState {
   readonly query: string;
   readonly queryEdit: number;
   readonly searching: boolean;
-  readonly workListTab: WorkListTab;
+  readonly workListTab: WorkListOwner;
   readonly threadExpanded: boolean;
   readonly fieldExpanded: boolean;
   readonly unfolded: ReadonlySet<string>;
@@ -135,7 +135,7 @@ export type PanelAction =
   | { readonly _tag: "CloseThreadsSearch" }
   | {
       readonly _tag: "SelectWorkListTab";
-      readonly tab: WorkListTab;
+      readonly tab: WorkListOwner;
       readonly entry?: PanelEntering;
     }
   | { readonly _tag: "ToggleExpand" }
@@ -607,7 +607,7 @@ export const dropErrors = (id: number | null) => act({ _tag: "ReplaceErrors", id
 export const setQuery = (query: string) => act({ _tag: "SetQuery", query });
 export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
 export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
-export const selectWorkListTab = (tab: WorkListTab, entry?: PanelEntering) =>
+export const selectWorkListTab = (tab: WorkListOwner, entry?: PanelEntering) =>
   act({ _tag: "SelectWorkListTab", tab, ...(entry ? { entry } : {}) });
 export const toggleExpand = () => act({ _tag: "ToggleExpand" });
 export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });

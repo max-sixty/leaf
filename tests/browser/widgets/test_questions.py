@@ -684,7 +684,7 @@ def test_the_question_reading_counts_completed_questions_against_the_active_tota
 
 
 def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
-    """t/T step the open threads; m/M step the things the page is waiting on the user
+    """t/T step the open threads; q/Q step the things the page is waiting on the user
     for. The category letter stays under one finger: lowercase advances and Shift goes
     back. Both walks repeat when held because walking often takes several presses.
     Both come round from either end to the other, so a press past the last question carries
@@ -922,7 +922,7 @@ def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serv
 
 
 def test_the_question_itself_binds_each_contributed_action(browser, serve):
-    """m lands semantic focus on the question; digits work its exact action list there.
+    """q lands semantic focus on the question; digits work its exact action list there.
 
     The list is contributed by the decision widget rather than inferred from generated
     descendants: options own controls inside the question, while a suggestion's margin entries are

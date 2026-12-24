@@ -381,7 +381,7 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     on the thread, where `q` walks. With the caret back in the card's reply box, where
     `q` is a letter typed, Next question clears until Escape returns focus to the card.
     On the one item waiting, where `q` would leave the user where they are, and once
-    nothing waits Questions, the resting field end offers no external press (returning
+    Questions is empty, the resting field end offers no external press (returning
     to Comment… rather than falling through to Next thread)."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir

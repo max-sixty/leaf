@@ -2,7 +2,7 @@
    which its state and every part of it share (`panel.ts`). */
 
 import { inlineText } from "../lib/inline.js";
-import { workList } from "../state/work-lists.js";
+import { WORK_LIST_NAMES,                    } from "../state/work-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
@@ -22,6 +22,14 @@ export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"]    
 
 
 
+// What each tab is called, which a press on the Leaf icon that opens it says too
+// (leaf-press.js, `opens`).
+export const TAB_LABELS = Object.freeze({
+  menu: "Menu",
+  ...WORK_LIST_NAMES,
+  threads: "Threads",
+}         );
+
 export const TAB_DOORS = Object.freeze({
   user: "navigation.panel.user",
   agent: "navigation.panel.agent",
@@ -35,13 +43,6 @@ export const TABBED_VIEWS                                  = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "Questions",
-  threads: "Threads",
-}         );
-
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
 // The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
@@ -54,11 +55,6 @@ export const HELD_ELSEWHERE                    = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
 ]);
-
-
-/** The name of a work list's tab, for the page's `agent`. */
-export const tabLabel = (tab             , agent        ) =>
-  workList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
 

@@ -294,7 +294,7 @@ import {
   TABBED_VIEWS,
   type PanelRoute,
   type PanelTabId,
-  tabLabel,
+  TAB_LABELS,
   threadOf,
 } from "./panel-routes.js";
 import {
@@ -401,7 +401,6 @@ import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
 import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
-import { agentAtom } from "../state/semantic-state.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
@@ -648,17 +647,14 @@ function panelCore({
   // in its place (`turnPanelTab`). The user chose the menu as the first tab,
   // over a menu of its own standing over the Leaf icon, which reaches neither list nor
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
-  const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function tabsProps(current: PanelTabId, get: AtomRead) {
     const lists = get(workLists.lists);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(workListsAtom).phase === "ready";
-    const agent = get(agentAtom);
     return PANEL_TABS.map((tab) => ({
       id: tab,
-      label:
-        tab === "menu" || tab === "threads" ? TAB_LABELS[tab] : tabLabel(tab, agent),
+      label: TAB_LABELS[tab],
       current: current === tab,
       count:
         tab === "menu"

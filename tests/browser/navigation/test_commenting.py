@@ -569,7 +569,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     the cursor.
 
     Where they are located is the unanswered decision first, because that is what the page
-    has already told them: Leaf rings the whole question when m/M lands on its control.
+    has already told them: Leaf rings the whole question when q/Q lands on its control.
     Below a decision it is the innermost item, which is the aim's own reading — so a focused
     link speaks for the paragraph holding it, no id of its own being what an anchor needs.
 

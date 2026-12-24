@@ -58,6 +58,7 @@ import {
   itemEnding,
   itemNoun,
   itemOutcome,
+
 } from "../state/work-lists.js";
 
 import { agentAtom } from "../state/semantic-state.js";
@@ -80,7 +81,6 @@ import {
   QUESTION_GROUPINGS,
   questionStop,
 } from "./question-walk.js";
-
 
 
 // Questions' items in their seats, under the route it stands as, and what each card
@@ -191,7 +191,7 @@ const planCards = (goals                     , get          ) =>
 
 // What the agent's list calls an item: a task of its own, or the reply or answer it
 // owes.
-const agentNoun = (item                   ) => {
+const agentNoun = (item                     ) => {
   const noun = itemNoun(item);
   return noun === "task" ? "" : capitalized(noun);
 };
@@ -199,7 +199,7 @@ const agentNoun = (item                   ) => {
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
-const workOn = (item                   , agent        ) => ({
+const workOn = (item                     , agent        ) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
@@ -249,8 +249,8 @@ const answerGesture = (item                 , get           = readAtom) => {
 };
 
 // A work list's empty text (state/work-lists.js, `emptyWorkList`), as a sentence.
-const emptyListText = (name        , get           = readAtom) =>
-  `${emptyWorkList(get(workListsAtom).phase, name)}.`;
+const emptyListText = (owner               , get           = readAtom) =>
+  `${emptyWorkList(get(workListsAtom).phase, owner)}.`;
 
 // The stop the `q` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in Questions wears the ring a focused row wears, and the list
@@ -342,7 +342,7 @@ export function createWorkLists({
   // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
   function itemOf(
     get          ,
-    item                   ,
+    item                     ,
     list               ,
     drawing             ,
     card
@@ -602,7 +602,7 @@ export function createWorkLists({
   function questionList(lists       , get          ) {
     const { items, carrying } = get(seatsAtom) ?? seated(lists, null);
     const drawing = new Set        ();
-    const listOf = ({ id }                   ) =>
+    const listOf = ({ id }                     ) =>
       lists.standing.get(id)?.list ?? "done";
     const grouping = questions.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
@@ -641,7 +641,7 @@ export function createWorkLists({
     return {
       kind: "list"         ,
       latest: null,
-      empty: items.length ? null : emptyListText("me", get),
+      empty: items.length ? null : emptyListText("user", get),
       groups,
     };
   }
@@ -698,18 +698,17 @@ export function createWorkLists({
         items: open ? planCards(goals, get) : [],
       });
     }
-    const agentLabel = get(agentAtom);
     return {
       kind: "list"         ,
       latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      empty: agent.length ? null : emptyListText(agentLabel, get),
+      empty: agent.length ? null : emptyListText("agent", get),
       groups,
     };
   }
 
   // A closed history still shows the most recent outcome, including a failure or
   // an explicit withdrawal. A title alone would imply that the work succeeded.
-  function latestResult(item                   , get          ) {
+  function latestResult(item                     , get          ) {
     const { ended } = itemEnding(item);
     return {
       title: workListTitleWith(get, item.record),

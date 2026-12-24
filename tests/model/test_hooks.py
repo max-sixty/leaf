@@ -269,7 +269,7 @@ def test_pages_follower_lists_the_name_that_shows_questions(
     listed, released = map(json.loads, capsys.readouterr().out.splitlines())
     assert listed.get("title") == first
     expected_leaf = {
-        **{k: v for k, v in leaf.items() if k != "questions"},
+        **leaf,
         "questions": questions,
         "question_names": [],
         "preview": False,

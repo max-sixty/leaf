@@ -9,22 +9,23 @@ import { agentSays, saidBy } from "../base/voice.js";
 
 
 
-// A work list's name, for whoever it is on: the user's Questions, or Tasks. A list's
-// name is in title case, as a tab's is.
-/** @param whom `me`, or the agent's name */
-export const workList = (whom        ) => (whom === "me" ? "Questions" : "Tasks");
+// The work lists' names, by whose move their items are.
+export const WORK_LIST_NAMES = Object.freeze({
+  user: "Questions",
+  agent: "Tasks",
+}         );
+
 
 // What a work list says while it lists nothing, by the reading's `phase`: that nothing
 // waits on whoever it is on, or while the page holds no reading, that the list couldn't
 // be loaded, as Threads says of its list.
 // Questions' words are its empty view's, `q` pressed over it, and what the live region
 // says of a reading that empties it (host/semantic-news.js).
-/** @param whom `me`, or the agent's name */
-export const emptyWorkList = (phase        , whom        ) =>
+export const emptyWorkList = (phase        , owner               ) =>
   phase === "ready"
-    ? `No ${workList(whom).toLowerCase()}`
-    : `${workList(whom)} couldn't be loaded`;
-export const NO_QUESTIONS = emptyWorkList("ready", "me");
+    ? `No ${WORK_LIST_NAMES[owner].toLowerCase()}`
+    : `${WORK_LIST_NAMES[owner]} couldn't be loaded`;
+export const NO_QUESTIONS = emptyWorkList("ready", "user");
 
 // Whether a list item asks something of the user, whose row draws its question's
 // prompt and the controls that answer or complete it. A task is answered by a reply or

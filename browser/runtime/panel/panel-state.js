@@ -57,9 +57,9 @@ import {
   panelRouteOver,
   pathToRoute,
 
-
   threadOf,
 } from "./panel-routes.js";
+
 
 
 
@@ -607,7 +607,7 @@ export const dropErrors = (id               ) => act({ _tag: "ReplaceErrors", id
 export const setQuery = (query        ) => act({ _tag: "SetQuery", query });
 export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
 export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
-export const selectWorkListTab = (tab             , entry                ) =>
+export const selectWorkListTab = (tab               , entry                ) =>
   act({ _tag: "SelectWorkListTab", tab, ...(entry ? { entry } : {}) });
 export const toggleExpand = () => act({ _tag: "ToggleExpand" });
 export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });

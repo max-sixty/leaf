@@ -260,8 +260,8 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
 // the instructions Leaf has for the module, whether anything waits for the turn's next
-// step (`hook_transport.step_waits`), and the name the session takes to show how much is
-// On the user, where its name must change.
+// step (`hook_transport.step_waits`), and the name the session takes to show how much
+// waits on the user, where its name must change.
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands

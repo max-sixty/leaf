@@ -187,8 +187,8 @@ def _dot_places(browser, serve, events, counted):
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     """A control's dot stands where it stood without a count once a count shows beside
     it: a margin entry's unread dot beside its count of threads, in the rail and as a
-    pin, and the news dot of the folded panel's Leaf icon beside its count of what is
-    On me (`.lf-badges`, controls.css)."""
+    pin, and the news dot of the folded panel's Leaf icon beside its count of
+    questions (`.lf-badges`, controls.css)."""
     answer = {
         "kind": "comment",
         "author": "agent",

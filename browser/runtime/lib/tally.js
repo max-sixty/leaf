@@ -7,8 +7,8 @@
    The open ones split by the server's next actor. Those waiting on the user, which Next
    question walks (`readWork(get).user`), are "left to answer". Those whose next actor is
    the agent, such as a question the user commented on and whose reply the agent owes
-   (`questions.discussed`), are counted under the agent's name, as its work list names
-   it (`agentName`): "7 left to answer", "2 left to answer · 1 waiting on Claude",
+   (`questions.discussed`), are counted under the agent's name (`agentName`):
+   "7 left to answer", "2 left to answer · 1 waiting on Claude",
    "1 waiting on Claude". So the words say something is the user's to answer exactly when
    Next question is enabled. A thread widget's question in a resolved thread is open with
    no next actor, so it counts on neither side, and a set of only such ones reads "1

@@ -2,7 +2,7 @@
    which its state and every part of it share (`panel.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
-import { workList } from "../state/work-lists.js";
+import { WORK_LIST_NAMES, type WorkListOwner } from "../state/work-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -22,6 +22,14 @@ export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"] as 
 
 export type PanelTabId = (typeof PANEL_TABS)[number];
 
+// What each tab is called, which a press on the Leaf icon that opens it says too
+// (leaf-press.js, `opens`).
+export const TAB_LABELS = Object.freeze({
+  menu: "Menu",
+  ...WORK_LIST_NAMES,
+  threads: "Threads",
+} as const);
+
 export const TAB_DOORS = Object.freeze({
   user: "navigation.panel.user",
   agent: "navigation.panel.agent",
@@ -34,13 +42,6 @@ export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
   "work-list",
   "threads",
 ]);
-
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "Questions",
-  threads: "Threads",
-} as const);
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
@@ -55,13 +56,8 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   `command:${FOLD}`,
 ]);
 
-export type WorkListTab = "user" | "agent";
-/** The name of a work list's tab, for the page's `agent`. */
-export const tabLabel = (tab: WorkListTab, agent: string) =>
-  workList(tab === "agent" ? agent : "me");
-
 // What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
-export type PanelDoor = "menu" | "threads" | WorkListTab | "versions";
+export type PanelDoor = "menu" | "threads" | WorkListOwner | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }

@@ -306,7 +306,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
 def test_the_band_lists_questions_under_a_pages_line_and_folds_it_back(
     spawn, sessionless, tmp_path
 ):
-    """While something is On the user, a page's line has a button that lists Questions
+    """While Questions has entries, a page's line has a button that lists Questions
     under the line, a name to a row, leaving the line to the agent's status and the
     unread threads; pressed again, it folds the list back into the line."""
     launcher = tmp_path / "bin" / "leaf"
@@ -1063,7 +1063,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     """As a main-loop turn the model answered ends in a session holding a live page,
     the module forks the conversation with the turn-end check's question and hands the answer
     back, makes the completion that writes the thread for each ask it names, and
-    Leaf asks it Questions, in a thread of its own. A subagent's turn, or an interrupted
+    Leaf adds it to Questions in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
     page = page_dir.resolve()
     reply = json.dumps(

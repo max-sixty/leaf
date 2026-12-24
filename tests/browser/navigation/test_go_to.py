@@ -1226,7 +1226,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         middle = (chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
         assert middle[0] > tab["x"] + 2 and middle[1] > tab["y"] + 2, (name, chip, tab)
 
-    assert routes["Control, Questions 0"] == "M", routes
+    assert routes["Control, Questions 0"] == "Q", routes
     assert routes["Control, Find a thread or message"] == "/", routes
 
     page.keyboard.press("Escape")

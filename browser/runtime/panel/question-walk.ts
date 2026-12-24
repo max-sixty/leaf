@@ -346,7 +346,7 @@ export const walkQuestionsLayer = WalkQuestions.toLayer(
       Effect.sync(() => {
         const reading = registry.get(workListsAtom);
         if (reading.questions.length) void walks.walk(dir);
-        else notifications.notice(emptyWorkList(reading.phase, "me"));
+        else notifications.notice(emptyWorkList(reading.phase, "user"));
       });
   }),
 );

@@ -49,7 +49,7 @@ import { clockTime } from "../lib/clock-time.js";
 import {
   planAtom,
   workListsAtom,
-  type WorkLists,
+  type CurrentWorkListItem,
   type PlanStep,
 } from "../state/work-list-api.js";
 import {
@@ -58,6 +58,7 @@ import {
   itemEnding,
   itemNoun,
   itemOutcome,
+  type WorkListOwner,
 } from "../state/work-lists.js";
 import type { Question, Task } from "../state/semantic-application.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -81,14 +82,13 @@ import {
   questionStop,
 } from "./question-walk.js";
 
-type PanelWorkListItem = WorkLists["questions"][number] | WorkLists["done"][number];
-type PanelWorkList = "user" | "agent" | "done";
+type PanelWorkList = WorkListOwner | "done";
 // Questions' items in their seats, under the route it stands as, and what each card
 // carries.
 type QuestionSeats = Readonly<{
   route: PanelRoute;
   shown: boolean;
-  items: readonly PanelWorkListItem[];
+  items: readonly CurrentWorkListItem[];
   carrying: ReadonlyMap<string, readonly string[]>;
 }>;
 
@@ -191,7 +191,7 @@ const planCards = (goals: readonly PlanStep[], get: AtomRead) =>
 
 // What the agent's list calls an item: a task of its own, or the reply or answer it
 // owes.
-const agentNoun = (item: PanelWorkListItem) => {
+const agentNoun = (item: CurrentWorkListItem) => {
   const noun = itemNoun(item);
   return noun === "task" ? "" : capitalized(noun);
 };
@@ -199,7 +199,7 @@ const agentNoun = (item: PanelWorkListItem) => {
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
-const workOn = (item: PanelWorkListItem, agent: string) => ({
+const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
@@ -249,8 +249,8 @@ const answerGesture = (item: Question | Task, get: AtomRead = readAtom) => {
 };
 
 // A work list's empty text (state/work-lists.js, `emptyWorkList`), as a sentence.
-const emptyListText = (name: string, get: AtomRead = readAtom) =>
-  `${emptyWorkList(get(workListsAtom).phase, name)}.`;
+const emptyListText = (owner: WorkListOwner, get: AtomRead = readAtom) =>
+  `${emptyWorkList(get(workListsAtom).phase, owner)}.`;
 
 // The stop the `q` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in Questions wears the ring a focused row wears, and the list
@@ -289,7 +289,7 @@ export function createWorkLists({
     // Where each item stands, by its id: the first of the lists that holds it.
     const standing = new Map<
       string,
-      { item: PanelWorkListItem; list: PanelWorkList }
+      { item: CurrentWorkListItem; list: PanelWorkList }
     >();
     for (const list of ["done", "agent", "user"] as const)
       for (const item of lists[list]) standing.set(item.id, { item, list });
@@ -342,7 +342,7 @@ export function createWorkLists({
   // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
   function itemOf(
     get: AtomRead,
-    item: PanelWorkListItem,
+    item: CurrentWorkListItem,
     list: PanelWorkList,
     drawing: Set<string>,
     card: {
@@ -602,7 +602,7 @@ export function createWorkLists({
   function questionList(lists: Lists, get: AtomRead) {
     const { items, carrying } = get(seatsAtom) ?? seated(lists, null);
     const drawing = new Set<string>();
-    const listOf = ({ id }: PanelWorkListItem) =>
+    const listOf = ({ id }: CurrentWorkListItem) =>
       lists.standing.get(id)?.list ?? "done";
     const grouping = questions.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
@@ -641,7 +641,7 @@ export function createWorkLists({
     return {
       kind: "list" as const,
       latest: null,
-      empty: items.length ? null : emptyListText("me", get),
+      empty: items.length ? null : emptyListText("user", get),
       groups,
     };
   }
@@ -698,18 +698,17 @@ export function createWorkLists({
         items: open ? planCards(goals, get) : [],
       });
     }
-    const agentLabel = get(agentAtom);
     return {
       kind: "list" as const,
       latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      empty: agent.length ? null : emptyListText(agentLabel, get),
+      empty: agent.length ? null : emptyListText("agent", get),
       groups,
     };
   }
 
   // A closed history still shows the most recent outcome, including a failure or
   // an explicit withdrawal. A title alone would imply that the work succeeded.
-  function latestResult(item: PanelWorkListItem, get: AtomRead) {
+  function latestResult(item: CurrentWorkListItem, get: AtomRead) {
     const { ended } = itemEnding(item);
     return {
       title: workListTitleWith(get, item.record),

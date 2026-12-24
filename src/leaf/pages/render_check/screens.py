@@ -217,8 +217,8 @@ def _questions_in_turn(page, into: Path) -> tuple[list[Path], bool]:
     """The window at each open question `q` reaches from the top, as far as
     MOST_SCREENS, and whether the walk goes on past them. Which question a press reached
     is the runtime's own mark, so the walk covers whatever `q` does, a suggestion as
-    much as a question. The walk stops at its last item rather than wrapping, so a press
-    that reaches an item it has already stood on has reached the end."""
+    much as a question. The walk comes round from its last item to its first, so a
+    press that reaches an item it has already stood on has shown them all."""
     shots, seen = [], set()
     while True:
         page.keyboard.press("q")

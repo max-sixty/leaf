@@ -53,7 +53,6 @@ import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { offlineInteractive } from "../state/context.js";
-import { agentName } from "../state/semantic-state.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createLeaf } from "./leaf-press.js";
 import type { createWorkLists } from "./work-lists.js";
@@ -63,7 +62,7 @@ import {
   LATEST_VERSION_COMMAND,
   LEAF,
   type PanelDoor,
-  tabLabel,
+  TAB_LABELS,
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 
@@ -153,7 +152,7 @@ export function createPanelKeys(
     const shows = doorShows(opens, get);
     const name =
       opens === "user" || opens === "agent"
-        ? tabLabel(opens, agentName(get))
+        ? TAB_LABELS[opens]
         : viewTitle({ view: opens }, get);
     return [
       {

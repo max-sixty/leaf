@@ -422,8 +422,8 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [summer],
         ),
         "a link to a heading": (follow_the_heading, heading, [summer]),
-        "q to a question": (lambda: press("Shift+q"), question, [winter, summer]),
-        "m to a question, from the page": (
+        "Shift+q to a question": (lambda: press("Shift+q"), question, [winter, summer]),
+        "Shift+q to a question, from the page": (
             lambda: press("g", "p", "Shift+q"),
             question,
             [winter, summer],

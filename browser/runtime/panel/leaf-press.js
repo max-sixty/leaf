@@ -15,7 +15,7 @@ import { isNews } from "../state/thread/model.js";
 import { passing,                  } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
-import { LEAF_PRESSES } from "./panel-routes.js";
+import { TAB_LABELS,                 } from "./panel-routes.js";
 
 export function createLeaf(field                                ) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
@@ -47,7 +47,7 @@ export function createLeaf(field                                ) {
   // else Questions while anything waits on the user; else Threads while a thread holds a
   // reply they have not read or a draft they put away, or the fold hides the page's,
   // which the field under Threads shows; else the menu.
-  function opens(get           = readAtom)                            {
+  function opens(get           = readAtom)             {
     const { onUser, news, kept, unseen } = get(marks);
     if (modeSays(get) !== null || unseen) return "menu";
     return onUser ? "user" : news || kept ? "threads" : "menu";
@@ -87,7 +87,7 @@ export function createLeaf(field                                ) {
     if (leafCloses) return "Close";
     if (folded && (anchored ? unfolds(get) : door !== "user"))
       return "Unfold the panel";
-    return LEAF_PRESSES[door];
+    return TAB_LABELS[door];
   }
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
@@ -98,7 +98,7 @@ export function createLeaf(field                                ) {
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
     // Over an open view the icon keeps the view's name, since `expanded` says it is open.
-    const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
+    const name = anchored || !leafCloses ? pressName(get) : TAB_LABELS[opens(get)];
     // What the icon's dot stands for; its badge already shows what waits on the user.
     const dot = news
       ? counted(news, "unread thread")

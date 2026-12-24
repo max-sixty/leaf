@@ -410,7 +410,7 @@ def test_questions_s_tabs_stand_where_a_view_names_itself(browser, serve):
     assert page.locator(".lf-fp-head").bounding_box()["height"] == 0
 
 
-def test_show_on_a_card_goes_where_m_arrives_and_only_where_that_is_elsewhere(
+def test_show_on_a_card_goes_where_q_arrives_and_only_where_that_is_elsewhere(
     browser, serve
 ):
     """Every Questions card whose item has somewhere to go offers Show, a question

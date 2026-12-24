@@ -23,7 +23,7 @@ def test_the_band_follows_the_pages_the_session_holds(
 ):
     """Above the prompt, in the terminal and the desktop app alike, each page the
     session holds is a link with the marks its floating panel makes that aren't zero:
-    what is On the user, with the name of the first of it, then the threads
+    what waits on the user, with the name of the first of it, then the threads
     holding words the user hasn't read; an open thread alone makes no mark. The band
     redraws as the listing changes, and empties once the session holds no page."""
 

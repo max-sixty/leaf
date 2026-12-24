@@ -23,7 +23,6 @@ import { leavePageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { agentAtom } from "../state/semantic-state.js";
 
 import { contentTop } from "./box-motion.js";
 import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
@@ -33,7 +32,7 @@ import {
 
 
 
-  tabLabel,
+  TAB_LABELS,
   threadTitle,
 
 
@@ -144,7 +143,7 @@ const VIEWS             = Object.freeze({
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
   },
   "work-list": {
-    title: (_route, get) => tabLabel(get(panelAtom).workListTab, get(agentAtom)),
+    title: (_route, get) => TAB_LABELS[get(panelAtom).workListTab],
     quiet: () => true,
   },
   versions: {

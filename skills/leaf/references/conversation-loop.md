@@ -131,7 +131,7 @@ judgment, not only the one you recommend. Register each by a route below (groupe
 status lines, and chat don't appear in Questions, and informational material
 doesn't belong there.
 
-Questions also lists updates of the user's that failed to send. Your own list is
+Questions also lists updates the user needs to send again. Your own list is
 **Tasks**. Leaf adds no Done control to Questions: the user answers through the widget or
 thread, and you clear a question they answered anywhere else.
 
@@ -162,7 +162,8 @@ leaf page state <page> | jq '{source, questions, tasks, work_lists}'
 ```
 
 `work_lists` is what the page shows: `questions` in it is the user's list and `tasks`
-yours. The `questions` and `tasks` beside it hold every record, ended ones included.
+yours. The `questions` and `tasks` beside it hold every open record, and with `--all`
+the ended ones too.
 `source.error` is set where `index.html` is invalid or missing, and the lists then may
 not show what you wrote. An empty Questions list means you need nothing from the user
 now, so finish the work they authorized without asking again. Leave another session's

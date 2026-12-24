@@ -621,7 +621,7 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_function("() => scrollY > 0")
-    # Let m's landing glide settle before checking that answering adds no shift.
+    # Let q's landing glide settle before checking that answering adds no shift.
     scroll_settled(page)
     before = page.evaluate("""() => ({
         y: Math.round(scrollY),

@@ -38,7 +38,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import time
 import weakref
 from collections.abc import Callable, Iterable
@@ -1314,13 +1313,6 @@ def refuse(route):
     route.abort("aborted")
 
 
-def next_control(engine):
-    """The key that moves focus to the next control. Safari on a Mac passes over links
-    and buttons on Tab, and reaches them with Option-Tab."""
-    mac_safari = engine == "webkit_browser" and sys.platform == "darwin"
-    return "Alt+Tab" if mac_safari else "Tab"
-
-
 # The page going hidden or shown, as when the user switches tabs, which no page of a
 # headless browser does, since each counts as shown; a hidden tab the browser discards
 # goes with no `pagehide`, so what the tab holds then is what its next load finds. The
@@ -1342,18 +1334,6 @@ def hide_and_show(page):
       showAs("hidden");
       showAs("visible");
     }}""")
-
-
-def prefer_rest(page, rest):
-    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
-    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
-    again."""
-    page.evaluate(
-        "(rest) => { document.cookie = "
-        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
-        rest,
-    )
-    page.reload()
 
 
 def preferred_rest(page):

@@ -39,12 +39,9 @@ import {
 } from "../source/package-lint";
 import {
   declarationAdvice,
-  formatFindingRefusal,
   HTML_NAME,
-  isRegistryFindingCode,
   parseRegistryDeclarations,
   quotePy,
-  type RegistryFinding,
   type RegistryObject,
   type SourceFinding,
   SourceFindingSchema,
@@ -131,8 +128,9 @@ export const PackageCheckResultSchema = Schema.Struct({
   findings: Schema.Array(SourceFindingSchema).annotateKey({
     description: "error and advice findings for the package",
   }),
-  browser: Schema.Null.annotateKey({
-    description: "browser check summary, null for static package checks",
+  browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
+    description:
+      "browser check summary when --render is passed, null for static checks",
   }),
 });
 export type PackageCheckResult = typeof PackageCheckResultSchema.Type;
@@ -153,7 +151,7 @@ const PACKAGE_COMPOSES_KEEPS =
  * Derive runtime-set CSS custom properties, shipped motion variables, and
  * Layout class names solely from `browser/` CSS and JS assets.
  */
-const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFacts")(
+export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFacts")(
   function* (): Effect.fn.Return<
     ShippedBrowserFacts,
     PlatformError.PlatformError,
@@ -197,44 +195,17 @@ const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFacts")(
   },
 );
 
-const formatRefusedFindings = (error: RefusedError): Array<SourceFinding> => {
-  if (!error.findings?.length) {
-    return [
-      {
-        code: "package",
-        severity: "error",
-        values: { text: error.reason },
-        text: `${error.reason} (refused so that ${PACKAGE_COMPOSES_KEEPS})`,
-      },
-    ];
-  }
-  return error.findings.map((entry): SourceFinding => {
-    const rec = Predicate.isObject(entry) ? entry : {};
-    const code = Predicate.isString(rec["code"]) ? rec["code"] : "package";
-    const severity = rec["severity"] === "advice" ? "advice" : "error";
-    const at = Predicate.isString(rec["at"]) ? rec["at"] : undefined;
-    const values = Predicate.isObject(rec["values"])
-      ? (rec["values"] as Readonly<Record<string, unknown>>)
-      : {};
-    const text = Predicate.isString(rec["text"])
-      ? rec["text"]
-      : isRegistryFindingCode(code)
-        ? formatFindingRefusal({
-            code,
-            severity: "error",
-            ...(at !== undefined ? { at } : {}),
-            values,
-          } as RegistryFinding)
-        : error.reason;
-    return {
-      code,
-      severity,
-      ...(at !== undefined ? { at } : {}),
-      values,
-      text,
-    };
-  });
-};
+const refusedFindings = (error: RefusedError): ReadonlyArray<SourceFinding> =>
+  error.findings?.length
+    ? error.findings
+    : [
+        {
+          code: "package",
+          severity: "error",
+          values: { text: error.reason },
+          text: `${error.reason} (refused so that ${PACKAGE_COMPOSES_KEEPS})`,
+        },
+      ];
 
 /**
  * Starter declaration written by `package init --widget`: a `choose` verb
@@ -549,7 +520,9 @@ const withPackageLock = Effect.fnUntraced(function* <A, E, R>(
   const pathService = yield* Path.Path;
   return yield* Effect.scoped(
     lock.acquire(pathService.dirname(root), { directory: true }).pipe(
-      Effect.mapError((error) => new RefusedError({ reason: error.message })),
+      Effect.mapError(
+        (error) => new RefusedError({ reason: error.message, cause: error }),
+      ),
       Effect.andThen(use),
     ),
   );
@@ -595,7 +568,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     Effect.catchTag("RefusedError", (error) =>
       Effect.succeed({
         status: 1,
-        findings: formatRefusedFindings(error),
+        findings: refusedFindings(error),
         browser: null,
       }),
     ),

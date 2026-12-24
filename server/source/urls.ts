@@ -73,13 +73,6 @@ export const captureFinding = (
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
 
-/** Structured finding payload for `RefusedError.findings` (`Finding.json(text=False)`). */
-export const findingJson = (finding: SourceFinding) => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-});
-
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
  * literal (matching Python's `urllib.parse.unquote` without throwing).

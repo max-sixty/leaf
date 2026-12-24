@@ -9,7 +9,7 @@
  *
  * Pure TypeScript functions: zero Effect, zero `node:*`.
  */
-import { buildLineIndex, type CssLocation } from "./css";
+import { buildLineIndex } from "./css";
 import { astChildren, type AstNode, isAstNode, parseProgram } from "./scripts";
 import type { SourceFinding } from "./urls";
 
@@ -441,18 +441,16 @@ export const lintJs = (
   const program = parseProgram(source);
   if (program === undefined) return [];
 
-  const isPackage = options?.isPackage ?? true;
-  const isBoundEndWidget = options?.isBoundEndWidget ?? false;
-  const allowFocus = options?.allowFocus ?? false;
-  const allowScrollAssign = options?.allowScrollAssign ?? false;
-  const allowRenderingGlobals = options?.allowRenderingGlobals ?? false;
-  const onlyRules = options?.onlyRules;
-
-  let toLoc: ((offset: number) => CssLocation) | undefined;
-  const lineOf = (offset: number): number => {
-    toLoc ??= buildLineIndex(source);
-    return toLoc(offset).row;
-  };
+  const {
+    allowFocus = false,
+    allowRenderingGlobals = false,
+    allowScrollAssign = false,
+    isBoundEndWidget = false,
+    isPackage = true,
+    onlyRules,
+  } = options ?? {};
+  const locate = buildLineIndex(source);
+  const lineOf = (offset: number): number => locate(offset).row;
 
   const findings: Array<SourceFinding> = [];
   const add = (
@@ -480,7 +478,13 @@ export const lintJs = (
     const { node, parent, inFunction, inPattern } = stack.pop()!;
     const line = lineOf(node.start);
 
-    // js-top-level-await
+    // --- js-top-level-await ---
+    // A module that awaits outside every function, anywhere in a rolldown build,
+    // turns off the build's chunk optimization (`mergeCommonChunks`,
+    // `avoidRedundantChunkLoads`) for every module in it, since that is how rolldown
+    // keeps a waiting module's execution order, and the build says nothing. When
+    // `leaf.js` awaited at its top level, every page loaded eleven more kernel chunks
+    // before it presented.
     if (
       !inFunction &&
       (node.type === "AwaitExpression" ||
@@ -490,6 +494,13 @@ export const lintJs = (
       add("js-top-level-await", line);
     }
 
+    // --- js-scroll-write (assignments) ---
+    // A script moves a box through the scroll owners (`readings/landing-scroll.js`
+    // `scrollIntoView`, bounded `within` the one box that may move; `dom/scrolling.js`
+    // `scrollToEnd`/`moveScrollerBy`). A sum written into `scrollTop` or `scrollLeft`
+    // hand-rolls a reveal with its own reading of the band and edge; a script that
+    // sets an offset outright says so with `scrollTo`, which the runtime hears by
+    // its scroll events (`runtime/dom/arrivals.js`).
     if (node.type === "AssignmentExpression") {
       if (!allowScrollAssign) {
         const [, prop] = memberParts(node["left"]);
@@ -558,7 +569,10 @@ export const lintJs = (
           : undefined;
       const [objName, propName] = memberParts(callee);
 
-      // js-children-spread
+      // --- js-children-spread ---
+      // Effect UI's `.children` takes a list as one argument and flattens one level
+      // of arrays; a spread copies the list into call arguments and exceeds the
+      // engine's argument limit on long lists.
       if (propName === "children") {
         for (const arg of args) {
           if (isAstNode(arg) && arg.type === "SpreadElement") {
@@ -567,7 +581,17 @@ export const lintJs = (
         }
       }
 
-      // js-placement
+      // --- js-placement ---
+      // Every focus the runtime and packages place says what moved the user there
+      // (`focusDestination(node, cause)` in `dom/focus.js`, or `HtmlCommand.focus`),
+      // since that call is the only place that knows whether it is a route or a
+      // return. A plain `.focus()` publishes as the user's own move. The rule knows
+      // the element method by its shape (no arg or an options object), so a method
+      // taking a key like `focus(entryKey, cause)` stays allowed, and `window.focus()`,
+      // which brings a framed document input and puts the user on no element, too.
+      // CodeMirror's `EditorView.scrollIntoView` and Effect UI's
+      // `HtmlCommand.scrollIntoView` (resolved from `/vendor/*.js` imports) are not
+      // the native DOM method.
       if (propName === "scrollIntoView" || propName === "scrollIntoViewIfNeeded") {
         if (
           !(
@@ -591,7 +615,11 @@ export const lintJs = (
         add("js-placement", line, { kind: "focus" });
       }
 
-      // js-scroll-write (calls)
+      // --- js-scroll-write (calls) ---
+      // Every `scrollTo`/`scroll`/`scrollBy` says how it moves the box (`behavior`);
+      // left out, the box's own `scroll-behavior` decides, which a page may set to
+      // smooth so a writer reading layout right after reads before the glide ends.
+      // Widgets declaring `"bound": "end"` follow new entries automatically.
       const called = fnIdent ?? propName;
       if (called === "scrollTo" || called === "scroll" || called === "scrollBy") {
         const firstArg = args[0];
@@ -620,7 +648,12 @@ export const lintJs = (
         }
       }
 
-      // js-focus-listener & js-widget-keyboard
+      // --- js-focus-listener, js-widget-keyboard ---
+      // A listener on the whole page that hears an element's focus (`focusin` and
+      // `focusout` in either phase, `focus` and `blur` in capture) reads where the
+      // user is, which `dom/focus.js` owns; its header says why. The window's own
+      // `focus` and `blur`, in the bubble phase, say whether the window has focus.
+      // A widget's keys go through `withKeys` rather than a page-wide `keydown`.
       const target =
         args.length > 0
           ? pageListener(callee, fnIdent, args, declaredLocals)

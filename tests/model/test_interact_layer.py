@@ -3964,6 +3964,26 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     assert unknown.returncode == 1
     assert "unknown package 'tallies'" in unknown.stderr
 
+    # Click's `_bun_handoff` (used by `bridge.py` / `python -m leaf`) keeps `--` intact.
+    bridged = subprocess.run(
+        [
+            *LEAF_COMMAND,
+            "package",
+            "run",
+            "tally",
+            "count.py",
+            "main...HEAD",
+            "--",
+            "path",
+        ],
+        input="",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bridged.returncode == 0, bridged.stderr
+    assert json.loads(bridged.stdout)["args"] == ["main...HEAD", "--", "path"]
+
 
 def test_every_bundled_package_says_when_to_select_it():
     """`package list` is where an author learns what each package is for, Leaf's

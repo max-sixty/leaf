@@ -9,10 +9,14 @@
  * cross-declaration relations -> derive states, decisions, retractions, and
  * goals.
  */
-import { Effect, Equal, Predicate, Schema } from "effect";
+import { Effect, Equal, Predicate } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { RefusedError } from "../platform/refusals";
+import {
+  RefusedError,
+  type SourceFinding,
+  SourceFindingSchema,
+} from "../platform/refusals";
 import {
   checkSchema,
   dereferenceSchema,
@@ -28,14 +32,7 @@ import {
   withLeafResources,
 } from "./schema";
 
-export const SourceFindingSchema = Schema.Struct({
-  code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
-  at: Schema.optionalKey(Schema.String),
-  values: Schema.Record(Schema.String, Schema.Unknown),
-  text: Schema.String,
-}).annotate({ identifier: "SourceFinding" });
-export type SourceFinding = typeof SourceFindingSchema.Type;
+export { type SourceFinding, SourceFindingSchema };
 
 export type RegistryObject = Record<string, unknown>;
 
@@ -698,9 +695,6 @@ const FINDING_TEMPLATES = {
 
 export type RegistryFindingCode = keyof typeof FINDING_TEMPLATES;
 
-export const isRegistryFindingCode = (code: string): code is RegistryFindingCode =>
-  Object.hasOwn(FINDING_TEMPLATES, code);
-
 export interface RegistryFinding {
   readonly code: RegistryFindingCode;
   readonly severity: "error";
@@ -740,7 +734,11 @@ export class RegistryError extends Error {
   toRefusedError(): RefusedError {
     return new RefusedError({
       reason: this.message,
-      findings: this.findings,
+      findings: this.findings.map((finding) => ({
+        ...finding,
+        values: finding.values ?? {},
+        text: formatFindingRefusal(finding),
+      })),
     });
   }
 }

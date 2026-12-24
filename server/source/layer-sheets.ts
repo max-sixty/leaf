@@ -29,7 +29,6 @@ import {
   parsePackageDeclarations,
   readPackage,
   readPackageFiles,
-  wrapLayerUnavailable,
 } from "./layer";
 import {
   composeRegistry,
@@ -46,7 +45,6 @@ import {
   captureFinding,
   decodeUtf8Strict,
   dependencyReference,
-  findingJson,
   posixExtname,
   resourceType,
 } from "./urls";
@@ -109,9 +107,6 @@ interface PackageSheetRoot {
   readonly bytes?: ReadonlyMap<string, Uint8Array>;
 }
 
-const failSheet = (reason: string, wrapUnavailable: boolean): RefusedError =>
-  wrapUnavailable ? wrapLayerUnavailable(reason) : new RefusedError({ reason });
-
 const readSheetBytes = Effect.fnUntraced(function* (
   pkg: PackageSheetRoot,
   relPath: string,
@@ -137,7 +132,6 @@ const readSheetBytes = Effect.fnUntraced(function* (
 const expandPackageSheet = (
   pkg: PackageSheetRoot,
   relPath: string,
-  wrapUnavailable: boolean,
   importers: ReadonlyArray<string> = [],
 ): Effect.Effect<
   string,
@@ -149,15 +143,15 @@ const expandPackageSheet = (
     const sourcePath = `${pkg.root}/${relPath}`;
     const raw = yield* readSheetBytes(pkg, relPath);
     if (raw === undefined) {
-      return yield* failSheet(`${sourcePath} is missing`, wrapUnavailable);
+      return yield* new RefusedError({ reason: `${sourcePath} is missing` });
     }
     const decoded = decodeUtf8Strict(raw);
     if (Result.isFailure(decoded)) {
-      return yield* failSheet(`${sourcePath} must be UTF-8`, wrapUnavailable);
+      return yield* new RefusedError({ reason: `${sourcePath} must be UTF-8` });
     }
     const { syntaxErrors, parts } = readPackageCss(decoded.success, sourcePath);
     if (syntaxErrors.length > 0) {
-      return yield* failSheet(syntaxErrors[0]!.text, wrapUnavailable);
+      return yield* new RefusedError({ reason: syntaxErrors[0]!.text });
     }
     const out: Array<string> = [];
     for (const part of parts) {
@@ -167,27 +161,25 @@ const expandPackageSheet = (
       }
       const parsed = parsePackageImport(part, sourcePath);
       if (Result.isFailure(parsed)) {
-        return yield* failSheet(parsed.failure, wrapUnavailable);
+        return yield* new RefusedError({ reason: parsed.failure });
       }
       const { target: importName, layer } = parsed.success;
       const target = besidePath(relPath, importName);
       if ((yield* readSheetBytes(pkg, target)) === undefined) {
-        return yield* failSheet(
-          `${sourcePath} imports ${JSON.stringify(importName)}, which is no file in ${pkg.root}`,
-          wrapUnavailable,
-        );
+        return yield* new RefusedError({
+          reason: `${sourcePath} imports ${JSON.stringify(importName)}, which is no file in ${pkg.root}`,
+        });
       }
       const cycleStart = opened.indexOf(target);
       if (cycleStart >= 0) {
         const cycle = [...opened.slice(cycleStart), target]
           .map((p) => `${pkg.root}/${p}`)
           .join(" -> ");
-        return yield* failSheet(
-          `stylesheets import each other: ${cycle}`,
-          wrapUnavailable,
-        );
+        return yield* new RefusedError({
+          reason: `stylesheets import each other: ${cycle}`,
+        });
       }
-      const nested = yield* expandPackageSheet(pkg, target, wrapUnavailable, opened);
+      const nested = yield* expandPackageSheet(pkg, target, opened);
       out.push(layer ? `@layer ${layer} {\n${nested}}\n` : nested);
     }
     const serialized = out.join("");
@@ -196,7 +188,6 @@ const expandPackageSheet = (
 
 const composeLayerSheets = Effect.fnUntraced(function* (
   inputs: ReadonlyArray<PackageSheetRoot>,
-  wrapUnavailable: boolean,
 ): Effect.fn.Return<
   ReadonlyMap<string, string>,
   RefusedError | PlatformError.PlatformError,
@@ -204,13 +195,11 @@ const composeLayerSheets = Effect.fnUntraced(function* (
 > {
   const [kernel, ...packages] = inputs;
   if (kernel === undefined || !kernel.presentSheets.has("base.css")) {
-    return yield* failSheet("the incoming layer has no base.css", wrapUnavailable);
+    return yield* new RefusedError({ reason: "the incoming layer has no base.css" });
   }
 
   const sheet = (pkg: PackageSheetRoot, name: string) =>
-    pkg.presentSheets.has(name)
-      ? expandPackageSheet(pkg, name, wrapUnavailable)
-      : Effect.succeed("");
+    pkg.presentSheets.has(name) ? expandPackageSheet(pkg, name) : Effect.succeed("");
 
   const place = (
     target: Array<string>,
@@ -219,7 +208,7 @@ const composeLayerSheets = Effect.fnUntraced(function* (
     name: string,
   ) =>
     pkg.presentSheets.has(name)
-      ? expandPackageSheet(pkg, name, wrapUnavailable).pipe(
+      ? expandPackageSheet(pkg, name).pipe(
           Effect.map((css) => {
             target.push(`@layer ${tier} {\n${css}}\n`);
           }),
@@ -290,7 +279,7 @@ const composeLayerSheets = Effect.fnUntraced(function* (
     yield* place(parts, "lf-base", pkg, "defaults.css");
     for (const name of ["theme.css", "defaults.css"] as const) {
       if (pkg.presentSheets.has(name)) {
-        const css = yield* expandPackageSheet(pkg, name, wrapUnavailable);
+        const css = yield* expandPackageSheet(pkg, name);
         shadow.push(
           `@layer lf-shadow {\n@scope (.lf-thread-transcript) {\n${css}}\n}\n`,
         );
@@ -299,11 +288,11 @@ const composeLayerSheets = Effect.fnUntraced(function* (
     yield* place(parts, "lf-overrides", pkg, "overrides.css");
     if (pkg.presentSheets.has("chrome.css")) {
       const restyled = restyleChromeCss(
-        yield* expandPackageSheet(pkg, "chrome.css", wrapUnavailable),
+        yield* expandPackageSheet(pkg, "chrome.css"),
         `${pkg.root}/chrome.css`,
       );
       if (Result.isFailure(restyled)) {
-        return yield* failSheet(restyled.failure, wrapUnavailable);
+        return yield* new RefusedError({ reason: restyled.failure });
       }
       chrome.push(restyled.success);
     }
@@ -393,7 +382,6 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
  */
 export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(function* (
   packages: ReadonlyArray<PackageSnapshot>,
-  options?: { readonly wrapUnavailable?: boolean },
 ): Effect.fn.Return<
   ReadonlyMap<string, LayerFileResource>,
   RefusedError | PlatformError.PlatformError,
@@ -401,7 +389,6 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const wrapUnavailable = options?.wrapUnavailable ?? true;
   const files = new Map<string, LayerFileResource>();
   const sheetInputs: Array<PackageSheetRoot> = [];
 
@@ -416,10 +403,6 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
               pkg.root,
               idx === 0 ? KERNEL_ASSET_FILES : PACKAGE_ASSET_FILES,
               idx === 0 ? [] : PACKAGE_ASSET_DIRS,
-            ).pipe(
-              Effect.catchTag("RefusedError", (error) =>
-                Effect.fail(failSheet(error.reason, wrapUnavailable)),
-              ),
             )),
             ...pkg.files,
           ];
@@ -450,7 +433,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
     });
   }
 
-  const sheets = yield* composeLayerSheets(sheetInputs, wrapUnavailable);
+  const sheets = yield* composeLayerSheets(sheetInputs);
   for (const [logical, cssText] of sheets) {
     files.set(logical, { data: textEncoder.encode(cssText), mime: "text/css" });
   }
@@ -459,7 +442,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
 });
 
 const refuseFinding = (finding: SourceFinding): RefusedError =>
-  new RefusedError({ reason: finding.text, findings: [findingJson(finding)] });
+  new RefusedError({ reason: finding.text, findings: [finding] });
 
 const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
@@ -597,7 +580,7 @@ export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(func
   const layer = yield* packageLayer(pkg);
   const registry = yield* composeLayerRegistry(layer);
   yield* checkPackageModules(pkg, layer, registry);
-  const files = yield* composeLayerFiles(layer, { wrapUnavailable: false });
+  const files = yield* composeLayerFiles(layer);
   return { registry, files };
 });
 

@@ -35,6 +35,8 @@ def lint_page_packages(page_dir: Path) -> list[Finding]:
     `page/widgets/*.js` modules, leaving ordinary authored page scripts and
     styles outside `widgets/` untouched (`skills/leaf/SOUL.md`, "Primitives, not
     a template")."""
+    if not local_packages(page_dir) and not (page_dir / "page" / "widgets").is_dir():
+        return []
     completed = subprocess.run(
         [str(launcher()), "page", "_lint-packages", str(page_dir)],
         capture_output=True,

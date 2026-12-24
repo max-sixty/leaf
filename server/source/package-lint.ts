@@ -12,7 +12,6 @@ import {
   collectSetProperties,
   formatUnsetPropertyFinding,
   hasProperty,
-  mergePropertySets,
   type PropertySet,
   unguardedReads,
 } from "./styles";
@@ -200,11 +199,9 @@ export const unsetProperties = (
       });
     }
   }
-  const allProps = mergePropertySets(
-    runtimeProps,
-    collectSetProperties(composedSources, true),
-  );
-  const isSet = (name: string): boolean => hasProperty(allProps, name);
+  const composedProps = collectSetProperties(composedSources, true);
+  const isSet = (name: string): boolean =>
+    hasProperty(runtimeProps, name) || hasProperty(composedProps, name);
 
   const findings: Array<SourceFinding> = [];
   for (const [rel, data] of pkg.bytes) {

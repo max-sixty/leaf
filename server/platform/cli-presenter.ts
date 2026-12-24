@@ -12,7 +12,16 @@
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
  *   any domain `RefusedError` raised by shared helpers.
  */
-import { Console, Context, Effect, Layer, Option, Ref } from "effect";
+import {
+  Console,
+  Context,
+  Effect,
+  type FileSystem,
+  Layer,
+  Option,
+  type Path,
+  Ref,
+} from "effect";
 import {
   CliConfig,
   CliError,
@@ -29,6 +38,7 @@ import {
   type RefusalJson,
   toRefusalJson,
 } from "./refusals";
+import { sandboxRefusal } from "./sandbox";
 
 export interface CliRunResult {
   readonly exitCode: number;
@@ -191,7 +201,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       Effect.catch(
         (
           error,
-        ): Effect.Effect<CliRunResult, Exclude<E, RefusedError | ExitStatusError>> => {
+        ): Effect.Effect<
+          CliRunResult,
+          Exclude<E, RefusedError | ExitStatusError>,
+          FileSystem.FileSystem | Path.Path
+        > => {
           if (CliError.isCliError(error) && error._tag === "ShowHelp") {
             return Effect.gen(function* () {
               const captured = yield* Ref.get(capturedHelpRef);
@@ -222,13 +236,27 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           if (error instanceof RefusedError) {
             return Effect.gen(function* () {
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const refusal = toRefusalJson(error);
+              const sandboxed = yield* sandboxRefusal(error);
+              const base = toRefusalJson(error);
+              const refusal =
+                sandboxed !== undefined ? { ...base, error: sandboxed } : base;
               yield* emitRefusal(refusal, toStderr);
               return { exitCode: error.exitCode ?? 1, refusal };
             });
           }
 
-          return Effect.fail(error as Exclude<E, RefusedError | ExitStatusError>);
+          return Effect.gen(function* () {
+            const sandboxed = yield* sandboxRefusal(error);
+            if (sandboxed !== undefined) {
+              const toStderr = yield* Ref.get(activePrintsItselfRef);
+              const refusal: RefusalJson = { error: sandboxed, findings: [] };
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: 1, refusal };
+            }
+            return yield* Effect.fail(
+              error as Exclude<E, RefusedError | ExitStatusError>,
+            );
+          });
         },
       ),
     );

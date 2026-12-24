@@ -227,6 +227,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       }
       const checkHelp = yield* runMainCli(["package", "check", "--help"]);
       assert.include(checkHelp.stdout, "--render");
+      assert.include(checkHelp.stdout, "browser");
+      assert.include(checkHelp.stdout, "null");
       const runHelp = yield* runMainCli(["package", "run", "--help"]);
       assert.strictEqual(runHelp.exitCode, 0, runHelp.stderr);
       assert.include(runHelp.stdout, "leaf package run");
@@ -449,6 +451,110 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.isTrue(codes.has("js-children-spread"));
         assert.isTrue(codes.has("js-widget-keyboard"));
         assert.isFalse(codes.has("js-widget-state"));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
+    () =>
+      Effect.gen(function* () {
+        const sandboxExec = Bun.which("sandbox-exec");
+        if (sandboxExec === null) return;
+
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const leafBin = yield* launcher();
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-sandbox-" });
+        const denied = pathService.join(tmp, "denied");
+        yield* fs.makeDirectory(denied);
+        const deniedReal = yield* fs.realPath(denied);
+        const sourcePkg = pathService.join(tmp, "ok-kit");
+        const initOk = yield* runMainCli(["package", "init", sourcePkg]);
+        assert.strictEqual(initOk.exitCode, 0, initOk.stderr);
+
+        const profile = `(version 1)(allow default)(deny file-write* (subpath "${deniedReal}"))`;
+        const codexEnv = {
+          SANDBOX_RUNTIME: undefined,
+          CODEX_SANDBOX: "seatbelt",
+          XDG_STATE_HOME: pathService.join(deniedReal, "state"),
+          LEAF_STDERR_APART: "0",
+        };
+
+        // `bin/leaf package init` denied inside Seatbelt -> clean JSON refusal with Codex remedy.
+        const initDenied = yield* runProcess(
+          sandboxExec,
+          [
+            "-p",
+            profile,
+            leafBin,
+            "package",
+            "init",
+            pathService.join(deniedReal, "kit"),
+          ],
+          { env: codexEnv },
+        );
+        assert.strictEqual(initDenied.exitCode, 1);
+        assert.strictEqual(initDenied.stderr, "");
+        const initJson = JSON.parse(initDenied.stdout.trim()) as {
+          error: string;
+          findings: ReadonlyArray<unknown>;
+        };
+        assert.deepStrictEqual(initJson.findings, []);
+        assert.include(initJson.error, "EPERM");
+        assert.include(initJson.error, "(CODEX_SANDBOX=seatbelt)");
+
+        // `bin/leaf package install` denied writing state home -> clean JSON refusal.
+        const installDenied = yield* runProcess(
+          sandboxExec,
+          ["-p", profile, leafBin, "package", "install", sourcePkg],
+          { env: codexEnv },
+        );
+        assert.strictEqual(installDenied.exitCode, 1);
+        assert.strictEqual(installDenied.stderr, "");
+        const installJson = JSON.parse(installDenied.stdout.trim()) as {
+          error: string;
+          findings: ReadonlyArray<unknown>;
+        };
+        assert.deepStrictEqual(installJson.findings, []);
+        assert.include(installJson.error, "EPERM");
+        assert.include(installJson.error, "(CODEX_SANDBOX=seatbelt)");
+
+        // Direct Bun invocation under SANDBOX_RUNTIME=1 -> clean JSON refusal with Claude remedy.
+        const mainTs = yield* getMainTs;
+        const claudeDenied = yield* runProcess(
+          sandboxExec,
+          [
+            "-p",
+            profile,
+            process.execPath,
+            "--no-install",
+            mainTs,
+            "package",
+            "install",
+            sourcePkg,
+          ],
+          {
+            env: {
+              SANDBOX_RUNTIME: "1",
+              CODEX_SANDBOX: undefined,
+              CODEX_SANDBOX_NETWORK_DISABLED: undefined,
+              XDG_STATE_HOME: pathService.join(deniedReal, "state"),
+              LEAF_STDERR_APART: "0",
+            },
+          },
+        );
+        assert.strictEqual(claudeDenied.exitCode, 1);
+        assert.strictEqual(claudeDenied.stderr, "");
+        const claudeJson = JSON.parse(claudeDenied.stdout.trim()) as {
+          error: string;
+          findings: ReadonlyArray<unknown>;
+        };
+        assert.deepStrictEqual(claudeJson.findings, []);
+        assert.include(claudeJson.error, "EPERM");
+        assert.include(
+          claudeJson.error,
+          "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

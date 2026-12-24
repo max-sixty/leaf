@@ -11,12 +11,11 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BunServices } from "@effect/platform-bun";
+import { Effect } from "effect";
+import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
-import {
-  extractLayoutClasses,
-  lintCss,
-  motionVarsFromCss,
-} from "../../../server/source/css-lint.ts";
+import { lintCss } from "../../../server/source/css-lint.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
 import {
   packageCssOptions,
@@ -24,6 +23,7 @@ import {
   packageJsOptions,
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
+import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 
@@ -86,90 +86,31 @@ const authoredFiles = (root) => {
   return files.sort();
 };
 
-const readDirTree = (rootDir, relDir, out) => {
-  const dir = path.join(rootDir, relDir);
-  let entries;
-  try {
-    entries = readdirSync(dir, { recursive: true, withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (!entry.isFile() || entry.name.endsWith(".ts")) continue;
-    const full = path.join(entry.parentPath, entry.name);
-    const rel = toPosix(path.relative(rootDir, full));
-    out.set(rel, new Uint8Array(readFileSync(full)));
-  }
-};
+const run = (effect) =>
+  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
 
-const readPackageMap = (pkgRoot) => {
-  const bytes = new Map();
-  for (const file of [
-    "registry.json",
-    "theme.css",
-    "widget-shadow.css",
-    "defaults.css",
-    "overrides.css",
-    "chrome.css",
-  ]) {
-    const full = path.join(pkgRoot, file);
-    if (isFile(full)) bytes.set(file, new Uint8Array(readFileSync(full)));
-  }
-  for (const dir of ["widgets", "vendor", "styles"]) {
-    readDirTree(pkgRoot, dir, bytes);
-  }
-  return bytes;
-};
-
-const readBrowserFacts = (root) => {
+/** Leaf's own sheets that style the page, by repository path. */
+const readBrowserPageSide = (root) => {
   const browserRoot = path.join(root, "browser");
-  const cssBytes = new Map();
-  const nonVendorCss = [];
-  let layoutsCss = "";
-  for (const entry of readdirSync(browserRoot, {
-    recursive: true,
-    withFileTypes: true,
-  })) {
-    if (!entry.isFile() || !entry.name.endsWith(".css")) continue;
-    const full = path.join(entry.parentPath, entry.name);
-    const rel = toPosix(path.relative(browserRoot, full));
-    const data = new Uint8Array(readFileSync(full));
-    cssBytes.set(rel, data);
-    const text = new TextDecoder("utf-8").decode(data);
-    if (!rel.split("/").includes("vendor")) nonVendorCss.push(text);
-    if (rel === "layouts.css") layoutsCss = text;
-  }
-  const pageSideRels = packageImportedSheets(
-    cssBytes,
-    browserRoot,
-    BROWSER_PAGE_SIDE_ENTRIES,
+  const sheets = new Map(
+    readdirSync(browserRoot, { recursive: true })
+      .filter((rel) => rel.endsWith(".css"))
+      .map((rel) => [toPosix(rel), readFileSync(path.join(browserRoot, rel))]),
   );
-  const browserPageSide = new Set(
-    [...pageSideRels].map((rel) => path.resolve(browserRoot, rel)),
-  );
-  return {
-    browserPageSide,
-    defaults: {
-      shippedMotionVars: motionVarsFromCss(nonVendorCss),
-      layoutClasses: extractLayoutClasses(layoutsCss),
-    },
-  };
+  const found = packageImportedSheets(sheets, browserRoot, BROWSER_PAGE_SIDE_ENTRIES);
+  return new Set([...found].map((rel) => `browser/${rel}`));
 };
 
-const lintRepoFiles = (root, rawPaths) => {
-  const { browserPageSide, defaults } = readBrowserFacts(root);
+const lintRepoFiles = async (root, rawPaths) => {
+  const browserPageSide = readBrowserPageSide(root);
+  const defaults = await run(readShippedBrowserFacts());
   const pkgContexts = new Map();
-  const pkgCtx = (name) => {
-    let ctx = pkgContexts.get(name);
-    if (ctx === undefined) {
-      const pkgRoot = path.join(root, "packages", name);
-      ctx = packageLintContext(
-        { root: pkgRoot, bytes: readPackageMap(pkgRoot) },
-        defaults,
-      );
-      pkgContexts.set(name, ctx);
+  const pkgCtx = async (name) => {
+    if (!pkgContexts.has(name)) {
+      const pkg = await run(readPackageBytes(path.join(root, "packages", name)));
+      pkgContexts.set(name, packageLintContext(pkg, defaults));
     }
-    return ctx;
+    return pkgContexts.get(name);
   };
 
   let targets;
@@ -205,7 +146,7 @@ const lintRepoFiles = (root, rawPaths) => {
 
     if (ext === ".css") {
       if (rel.startsWith("browser/styles/vendor/")) {
-        if (browserPageSide.has(full)) {
+        if (browserPageSide.has(rel)) {
           findings.push(
             ...lintCss(readFileSync(full, "utf8"), rel, {
               checkSelectorSubjectKey: true,
@@ -227,7 +168,7 @@ const lintRepoFiles = (root, rawPaths) => {
             disallowMediaWidth: rel === "browser/layouts.css",
             isLayoutsCss: rel === "browser/layouts.css",
             isPackage: false,
-            checkSelectorSubjectKey: browserPageSide.has(full),
+            checkSelectorSubjectKey: browserPageSide.has(rel),
             motionVars: defaults.shippedMotionVars,
             layoutClasses: defaults.layoutClasses,
           }),
@@ -235,7 +176,9 @@ const lintRepoFiles = (root, rawPaths) => {
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
         const pkgName = parts[1];
         const pkgRel = parts.slice(2).join("/");
-        findings.push(...lintCss(css, rel, packageCssOptions(pkgRel, pkgCtx(pkgName))));
+        findings.push(
+          ...lintCss(css, rel, packageCssOptions(pkgRel, await pkgCtx(pkgName))),
+        );
       } else if (rel.startsWith("docs/") || rel.startsWith("examples/")) {
         findings.push(
           ...lintCss(css, rel, {
@@ -293,7 +236,9 @@ const lintRepoFiles = (root, rawPaths) => {
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
         const pkgName = parts[1];
         const pkgRel = parts.slice(2).join("/");
-        findings.push(...lintJs(js, rel, packageJsOptions(pkgRel, pkgCtx(pkgName))));
+        findings.push(
+          ...lintJs(js, rel, packageJsOptions(pkgRel, await pkgCtx(pkgName))),
+        );
       } else if (rel.includes(".page/widgets/") && rel.startsWith("examples/")) {
         findings.push(
           ...lintJs(js, rel, {
@@ -314,7 +259,7 @@ const lintRepoFiles = (root, rawPaths) => {
   return findings;
 };
 
-const findings = lintRepoFiles(ROOT, process.argv.slice(2));
+const findings = await lintRepoFiles(ROOT, process.argv.slice(2));
 if (findings.length > 0) {
   for (const finding of findings) {
     console.error(`[${finding.code}] ${finding.text}`);

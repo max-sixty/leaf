@@ -147,7 +147,7 @@ th[scope="row"] {
    focus is in it by a style query on the container the table names, so a focus move
    elsewhere on the page restyles none of the table
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
-   `css-no-has-focus` says why). */
+   `css-no-has-focus` in `server/source/css-lint.ts` says why). */
 table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
   isolation: isolate;
   --lf-more-fade-start: 0px;

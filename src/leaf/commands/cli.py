@@ -492,7 +492,11 @@ def _bun_handoff(
         cls=PrintsItself,
         short_help=short_help,
         add_help_option=False,
-        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
+        context_settings={
+            "ignore_unknown_options": True,
+            "allow_extra_args": True,
+            "allow_interspersed_args": False,
+        },
     )
     @click.pass_context
     def _command(ctx: click.Context) -> None:

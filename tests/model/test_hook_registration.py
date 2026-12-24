@@ -832,7 +832,7 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         f"{project}/server/main.ts",
     ]
 
-    # 1. Switched `page` and read/workspace-only `package` commands bypass SANDBOX_RUNTIME and uv.
+    # 1. Switched `page` and read-only `package` commands bypass SANDBOX_RUNTIME and uv.
     for cmd in (
         ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
         ("page", "inspect", "/tmp/demo", "--revision", "1"),
@@ -840,7 +840,6 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         ("page", "observations", "/tmp/demo", "--type", "event"),
         ("page", "reference", "/tmp/demo"),
         ("package", "list"),
-        ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
         ("package", "check", "/tmp/kit"),
     ):
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
@@ -848,9 +847,10 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         assert res.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
 
-    # 1b. `package install` and `package run` use the bridge under SANDBOX_RUNTIME=1
-    #     (state-home writes / uv script execution) and run directly on Bun outside it.
+    # 1b. `package init`, `package install`, and `package run` use the bridge under SANDBOX_RUNTIME=1
+    #     (workspace/state-home writes and uv script execution) and run directly on Bun outside it.
     for cmd in (
+        ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
         ("package", "install", "/tmp/kit"),
         ("package", "run", "playwright", "import_trace.py", "--help"),
     ):

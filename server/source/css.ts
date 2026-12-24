@@ -104,17 +104,22 @@ const textEncoder = new TextEncoder();
  * LF, CRLF, and CR line endings consistently.
  */
 export const buildLineIndex = (source: string): ((offset: number) => CssLocation) => {
-  const lineStarts: Array<number> = [0];
-  for (let i = 0; i < source.length; i++) {
-    const ch = source.charCodeAt(i);
-    if (ch === 0x0d) {
-      if (source.charCodeAt(i + 1) === 0x0a) i++;
-      lineStarts.push(i + 1);
-    } else if (ch === 0x0a) {
-      lineStarts.push(i + 1);
+  let lineStarts: Array<number> | undefined;
+  const index = (): Array<number> => {
+    const lineStarts = [0];
+    for (let i = 0; i < source.length; i++) {
+      const ch = source.charCodeAt(i);
+      if (ch === 0x0d) {
+        if (source.charCodeAt(i + 1) === 0x0a) i++;
+        lineStarts.push(i + 1);
+      } else if (ch === 0x0a) {
+        lineStarts.push(i + 1);
+      }
     }
-  }
+    return lineStarts;
+  };
   return (rawOffset: number): CssLocation => {
+    lineStarts ??= index();
     const offset = rawOffset < 0 ? source.length : Math.min(rawOffset, source.length);
     let lo = 0;
     let hi = lineStarts.length - 1;
@@ -866,21 +871,19 @@ const hasScopeAtKeyword = (cvs: ReadonlyArray<ComponentValue>): boolean => {
   return false;
 };
 
-/** Yield every declaration among `nodes` at any depth of nested rules. */
-export function* cssDeclarations(
-  nodes: ReadonlyArray<CssBlockItem | CssRuleNode>,
-): Generator<CssDeclaration> {
+/** Yield every node among `nodes` at any depth of nested rules. */
+export function* cssNodes(nodes: ReadonlyArray<CssBlockItem>): Generator<CssBlockItem> {
   for (const node of nodes) {
-    if (node.type === "declaration") {
-      yield node;
-    } else if (
-      (node.type === "qualified-rule" || node.type === "at-rule") &&
-      node.content !== undefined
-    ) {
-      yield* cssDeclarations(parseCssBlockContents(node.content));
+    yield node;
+    if ("content" in node && node.content !== undefined) {
+      yield* cssNodes(parseCssBlockContents(node.content));
     }
   }
 }
+
+/** Yield every declaration among `nodes` at any depth of nested rules. */
+export const cssDeclarations = (nodes: ReadonlyArray<CssBlockItem>) =>
+  cssNodes(nodes).filter((node) => node.type === "declaration");
 
 /**
  * Extract every valid relative `@import` specifier from `cssText`, ignoring

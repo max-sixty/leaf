@@ -15,14 +15,11 @@ import {
 import * as acorn from "acorn";
 import {
   buildLineIndex,
-  type CssBlockItem,
-  type CssLocation,
-  type CssRuleNode,
   componentStartOffset,
   cssDeclarations,
+  cssNodes,
   isIdent,
   meaningfulValues,
-  parseCssBlockContents,
   parseStylesheet,
 } from "./css";
 import type { SourceFinding } from "./urls";
@@ -45,30 +42,14 @@ export const extractCssSetProperties = (css: string): ReadonlySet<string> => {
   const names = new Set<string>();
   if (!HAS_CUSTOM_PROP_RE.test(css)) return names;
 
-  const walk = (nodes: ReadonlyArray<CssBlockItem | CssRuleNode>): void => {
-    for (const node of nodes) {
-      if (node.type === "declaration") {
-        if (node.name.startsWith("--")) names.add(node.name);
-      } else if (node.type === "at-rule") {
-        if (node.lowerName === "property") {
-          const first = meaningfulValues(node.prelude)[0];
-          if (
-            first !== undefined &&
-            isIdent(first) &&
-            first.value[4].value.startsWith("--")
-          ) {
-            names.add(first.value[4].value);
-          }
-        }
-        if (node.content !== undefined) {
-          walk(parseCssBlockContents(node.content));
-        }
-      } else if (node.type === "qualified-rule") {
-        walk(parseCssBlockContents(node.content));
-      }
+  for (const node of cssNodes(parseStylesheet(css))) {
+    if (node.type === "declaration") {
+      if (node.name.startsWith("--")) names.add(node.name);
+    } else if (node.type === "at-rule" && node.lowerName === "property") {
+      const first = meaningfulValues(node.prelude)[0];
+      if (first !== undefined && isIdent(first)) names.add(first.value[4].value);
     }
-  };
-  walk(parseStylesheet(css));
+  }
   return names;
 };
 
@@ -161,13 +142,6 @@ export const collectSetProperties = (
   return { names, prefixes: [...prefixes].sort() };
 };
 
-export const mergePropertySets = (a: PropertySet, b: PropertySet): PropertySet => {
-  const names = new Set<string>(a.names);
-  for (const name of b.names) names.add(name);
-  const prefixes = [...new Set([...a.prefixes, ...b.prefixes])].sort();
-  return { names, prefixes };
-};
-
 export const hasProperty = (props: PropertySet, name: string): boolean =>
   props.names.has(name) || props.prefixes.some((prefix) => name.startsWith(prefix));
 
@@ -184,11 +158,8 @@ export const unguardedReads = (
   isSet: (name: string) => boolean,
 ): Array<{ readonly name: string; readonly row: number }> => {
   const found: Array<{ readonly name: string; readonly row: number }> = [];
-  let toLoc: ((offset: number) => CssLocation) | undefined;
-  const lineOf = (offset: number): number => {
-    toLoc ??= buildLineIndex(css);
-    return toLoc(offset).row;
-  };
+  const locate = buildLineIndex(css);
+  const lineOf = (offset: number): number => locate(offset).row;
 
   const visitValues = (cvs: ReadonlyArray<ComponentValue>): void => {
     for (const cv of cvs) {

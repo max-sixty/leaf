@@ -514,8 +514,16 @@ export const layerWidgets = (
   return [...found].sort();
 };
 
-export const wrapLayerUnavailable = (reason: string): RefusedError =>
+const wrapLayerUnavailable = (reason: string): RefusedError =>
   registryError("layer-unavailable", undefined, "", { error: reason }).toRefusedError();
+
+/** Words a refusal while reading a page's layer as that layer being unavailable. */
+export const orLayerUnavailable = <A, E, R>(
+  read: Effect.Effect<A, E | RefusedError, R>,
+) =>
+  Effect.mapError(read, (error) =>
+    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+  );
 
 /**
  * Resolve and inventory all ordered `PackageSnapshot`s for `record` relative to
@@ -541,11 +549,7 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
       [assetsDir, defaultPackageDir, ...extraRoots],
       readPackage,
     );
-  }).pipe(
-    Effect.catchTag("RefusedError", (error) =>
-      Effect.fail(wrapLayerUnavailable(error.reason)),
-    ),
-  );
+  }).pipe(orLayerUnavailable);
 });
 
 /**

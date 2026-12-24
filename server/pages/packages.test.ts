@@ -3,8 +3,6 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { selectablePackages } from "../source/layer";
-import { checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
-import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   cmdPackageInit,
@@ -167,29 +165,7 @@ describe("pages/packages (resolveUvBinary)", () => {
   );
 });
 
-describe("pages/packages (init, install, list, run, and bundled validation)", () => {
-  it.live("validates every bundled package through composePackageLayer", () =>
-    Effect.gen(function* () {
-      const pathService = yield* Path.Path;
-      const root = yield* pluginRoot();
-      const bundledDir = pathService.join(root, "packages");
-      const fs = yield* FileSystem.FileSystem;
-      const entries = yield* fs.readDirectoryEntries(bundledDir);
-      const dirs = entries
-        .filter((e) => e.type === "Directory")
-        .map((e) => e.name)
-        .sort();
-      assert.isTrue(dirs.includes("default"));
-      assert.isTrue(dirs.includes("diff"));
-      assert.isTrue(dirs.includes("ui"));
-
-      for (const name of dirs) {
-        const pkg = yield* readPackageBytes(pathService.join(bundledDir, name));
-        yield* checkPackageLayer(pkg);
-      }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
+describe("pages/packages (init, install, list, and run)", () => {
   it.live(
     "package init creates starter files, merges existing packages, deduplicates --widget, and refuses invalid inputs without writing",
     () =>
@@ -377,7 +353,7 @@ describe("pages/packages (init, install, list, run, and bundled validation)", ()
   );
 
   it.live(
-    "package install validates before creating store, stages under store/tmp/, holds one lock, copies @import CSS and scripts, and atomically replaces snapshots",
+    "package install validates before creating store, copies @import CSS and scripts, and atomically replaces snapshots",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

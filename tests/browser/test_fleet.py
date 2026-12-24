@@ -164,6 +164,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     expect(sweep.locator(".lf-fleet-sweep-count")).to_have_text("1 of 3")
     expect(sweep).to_contain_text("Fit the baffles · Question waiting in the terminal")
     expect(shown).to_contain_text("Fit the baffles")
+    expect(frame).to_be_focused()
 
     # ...and its Next opens the next page at its question.
     sweep.get_by_role("button", name="Next question").click()

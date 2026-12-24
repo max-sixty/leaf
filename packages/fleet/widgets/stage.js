@@ -6,8 +6,10 @@
  * handoff). Returning to a loaded frame with no deep-link leaves `iframe.src` untouched
  * so scroll position and in-frame state stay intact; passing `target` or `thread` writes
  * only the hash-updated URL for a same-document jump (including re-clicking the same
- * deep link, detected via `focusSeq`, while leaving unrelated page updates alone); a
- * changed origin (such as a server restart on a new port) reloads with the fresh URL.
+ * deep link, detected via `focusSeq`, while leaving unrelated page updates alone), and
+ * going to a `target` asks the page to put the user on that question
+ * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
+ * port) reloads with the fresh URL.
  * A shown page that leaves the list, as while its server restarts, comes with no title
  * or URL, and its frame stands as it is.
  *
@@ -122,12 +124,19 @@ export function makeStageMount     (callbacks
 
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
-              pool.focusActive(active);
+              const { target, thread } = args;
+              pool.focusActive(active, (entry) => {
+                if (target !== null && thread === null)
+                  pool.postFocus(entry, { target, expanded: true, land: true });
+              });
             }
           };
 
-          const stopLocation = onCurrentLocation((node) => {
-            send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
+          // A user who lets go of what they were on stands at nothing, where Fleet's keys
+          // don't answer, so they return to Fleet as from a page.
+          const stopLocation = onCurrentLocation((node, cause) => {
+            if (node === null && cause !== "drop") send(callbacks.onReturn());
+            else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
           });
 
           sync(initial);

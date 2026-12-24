@@ -658,6 +658,23 @@ export function syncRailOrder(
   return { order: next, seq: nextSeq };
 }
 
+/** The keys `j` and `k` step through. Answering the shown page's last question moves its
+ *  row away, so from there they go on from where it stood as the reader went into the
+ *  page (`entered`), to the pages next to it then. */
+export function steppingOrder(
+  visible: readonly FleetPage[],
+  shown: string | null,
+  entered: readonly string[] | null,
+): readonly string[] {
+  const keys = visible.map((page) => page.page_key);
+  const needed = visible.some(
+    (page) => page.page_key === shown && needsAttention(page),
+  );
+  return entered === null || needed
+    ? keys
+    : entered.filter((key) => key === shown || keys.includes(key));
+}
+
 const compareEntries = (a: RailEntry, b: RailEntry) => {
   const byTitle = a.title.localeCompare(b.title);
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);

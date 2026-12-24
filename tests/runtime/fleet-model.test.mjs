@@ -33,6 +33,7 @@ import {
   priorityCounters,
   railEntries,
   rowSubtitle,
+  steppingOrder,
   sweepStopAnswered,
   sweepStops,
   syncRailOrder,
@@ -311,6 +312,30 @@ function sections(pages, railOrder, order = {}, search = "") {
 }
 
 const keys = (section) => section.entries.map((entry) => entry.key);
+
+test("j and k go on from where an answered page's row stood", () => {
+  const listed = (asking) =>
+    normalizePages(
+      ["a", "b", "c", "d"].map((page_key) =>
+        livePage({ page_key, questions: asking.includes(page_key) ? [QUESTION] : [] }),
+      ),
+      BASE,
+    );
+  const entered = ["a", "b", "c", "d"];
+  // While `b` still asks, they step through the rows as they stand.
+  assert.deepEqual(steppingOrder(listed(["b", "c"]), "b", entered), [
+    "b",
+    "c",
+    "a",
+    "d",
+  ]);
+  // Once it doesn't, through those still listed as they stood, wherever its row is now,
+  // so `c`, a page of the same session, is next though it now stands above.
+  assert.deepEqual(steppingOrder(listed(["c"]), "b", entered), entered);
+  const folded = listed(["c"]).filter(({ page_key }) => page_key === "c");
+  assert.deepEqual(steppingOrder(folded, "b", entered), ["b", "c"]);
+  assert.deepEqual(steppingOrder(listed([]), "b", null), entered);
+});
 
 test("Needs attention puts sessions idle until the user answers above working ones", () => {
   const pages = normalizePages(

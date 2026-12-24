@@ -56,10 +56,12 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 
+import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { layoutWindow, seenRect } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
@@ -190,8 +192,9 @@ function caretIn(box         ) {
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window or covered by the floating panel, or when a phone is turned. A box in the page's flow can reach past
- *  the keyboard, as a file or a draft does, so there it is the caret that is revealed. */
+ *  the window or covered by the floating panel, or when a phone is turned. A box in the
+ *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
+ *  caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -200,34 +203,48 @@ export const revealOnShrink = Layer.effectDiscard(
     let lastHeight = windowHeight();
     let lastWidth = layoutWindow().right;
     let frame = 0;
+    // The box being typed in as the phone was turned, until the user's next input. The
+    // browser scrolls the page more than once as it turns, and an editor scrolls it again
+    // by what its lines gained or lost at the new width, so each scroll is answered.
+    let turned                     = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
+    const reveal = (box             ) => {
+      cancelRender(frame);
+      frame = nextRender(() => {
+        frame = 0;
+        if (focused(read) !== box || !box.isConnected) return;
+        if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
+        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+      });
+    };
+    const stopInputs = onUserInput(() => (turned = null));
+    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopInputs();
+        stopScrolls();
+      }),
+    );
     for (const target of [window, window.visualViewport])
       target?.addEventListener(
         "resize",
         () => {
-          const was = lastHeight;
+          const height = lastHeight;
+          const width = lastWidth;
           lastHeight = windowHeight();
-          const { right: width } = layoutWindow();
-          const turned = coarsePointer.matches && width !== lastWidth;
-          lastWidth = width;
-          if (lastHeight >= was && !turned) return;
+          lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
-          const floating = offFlow(active);
+          if (coarsePointer.matches && lastWidth !== width) turned = active;
+          if (turned === active) return reveal(active);
+          if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.
-          const stood = floating ? active : caretIn(active);
+          const stood = offFlow(active) ? active : caretIn(active);
           if (!stood) return;
           const { top, bottom } = stood.getBoundingClientRect();
-          if (!turned && (bottom <= 0 || top >= was)) return;
-          cancelRender(frame);
-          frame = nextRender(() => {
-            frame = 0;
-            if (focused(read) !== active || !active.isConnected) return;
-            if (floating) bringBackSurfaceOf(active, coarsePointer.matches);
-            else landTarget(caretIn(active), { block: "nearest", sideways: false });
-          });
+          if (bottom > 0 && top < height) reveal(active);
         },
         { passive: true, signal },
       );

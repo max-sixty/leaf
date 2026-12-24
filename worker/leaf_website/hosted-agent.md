@@ -75,6 +75,9 @@ as your finished answer. That command waits for step 3.
    copy the lines themselves to their passage. Edit `index.html` with `apply_patch`, which
    fails when a passage isn't there, where a script's replace changes nothing and says
    nothing. A patch with no added or removed line succeeds and says nothing too.
+   A frame draws a file under `page/`. Where you change that file, or a stylesheet or
+   script it loads, give the frame's address in `index.html` a new query too, as in
+   `src="/page/drawer.html?2"`. Without it the visitor goes on seeing the old one.
 3. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`. The line about the demo ends your first reply.

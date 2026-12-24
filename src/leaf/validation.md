@@ -134,10 +134,10 @@ No other website can reach a local page's server. Two things keep it out
   tab, window or frame opens the page only if its link carries the key, or if the
   address names no page, as the host and port alone do, and the request carries the
   key's `SameSite=Strict` cookie. A browser sends that cookie with an address the user
-  types or has bookmarked, and not with a tab another site sends. It opens nothing at
-  another page's address, since a port passes to another page's server while a tab of
-  the first page stays open, and reloading that tab would replace its page with this
-  one. A page's own script may spell an address from the server's root: a fetch is
+  types or has bookmarked, and withholds it from a tab another site sends, apart from
+  the cases below. It opens nothing at another page's address, since a port passes to
+  another page's server while a tab of the first page stays open, and reloading that
+  tab would replace its page with this one. A page's own script may spell an address from the server's root: a fetch is
   answered there, and a tab or frame, which names the page in `Referer`, is sent on to
   the page's address.
 

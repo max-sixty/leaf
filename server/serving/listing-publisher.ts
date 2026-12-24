@@ -144,13 +144,6 @@ export const pagesReading = (
   pages: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => sha256Hex(JSON.stringify(pages)).slice(0, 16);
 
-export interface ListingPublisherHandle {
-  /** Wake the publisher loop immediately after a local mutation. */
-  readonly nudge: Effect.Effect<void>;
-  /** Run one publication pass immediately (used in tests and startup). */
-  readonly refresh: Effect.Effect<void, unknown>;
-}
-
 /**
  * Start a scoped background Effect fiber that keeps `<state-home>/page-listings/<key>.json`
  * current, wakes interrupted turns, triggers untitled-thread naming, and signals
@@ -175,7 +168,7 @@ export const startListingPublisher = Effect.fn(
     | Effect.Effect<Stream.Stream<void>, never, Scope.Scope>
     | undefined;
 }): Effect.fn.Return<
-  ListingPublisherHandle,
+  void,
   PlatformError.PlatformError,
   | Scope.Scope
   | FileSystem.FileSystem
@@ -263,11 +256,7 @@ export const startListingPublisher = Effect.fn(
 
       yield* wakeNotifier.wakeInterrupted(canonicalDir, live);
       const folded = yield* options.readListing;
-      lastReading = folded.reading;
-      lastLive = folded.live;
-      if (!scanFiles) {
-        lastClaim = yield* claims.read(canonicalDir);
-      }
+      const nextClaim = scanFiles ? claim : yield* claims.read(canonicalDir);
       if (options.onMoved !== undefined) yield* options.onMoved;
 
       const deadlines: Array<number> = [];
@@ -276,10 +265,7 @@ export const startListingPublisher = Effect.fn(
         const parsed = Date.parse(nextIso);
         if (Number.isFinite(parsed) && parsed > nowMs) deadlines.push(parsed);
       }
-      const retryDueMs = yield* wakeNotifier.wakeRetryAt(
-        canonicalDir,
-        lastClaim ?? null,
-      );
+      const retryDueMs = yield* wakeNotifier.wakeRetryAt(canonicalDir, nextClaim);
       if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
       transitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
 
@@ -302,6 +288,12 @@ export const startListingPublisher = Effect.fn(
         ]);
         lastListing = folded.listing;
       }
+
+      // Advance cached state only after publication succeeds so a transient write
+      // error over an existing listing retries cleanly on the next tick.
+      lastReading = folded.reading;
+      lastLive = folded.live;
+      lastClaim = nextClaim;
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, pathService),
@@ -311,8 +303,6 @@ export const startListingPublisher = Effect.fn(
       Effect.provideService(Presence, presence),
       Effect.provideService(WakeNotifier, wakeNotifier),
     );
-
-  const refresh = runRefresh(true);
 
   const loop = Effect.gen(function* () {
     let failures = 0;
@@ -354,9 +344,4 @@ export const startListingPublisher = Effect.fn(
   );
 
   yield* Effect.forkIn(loop, scope);
-
-  return {
-    nudge: Queue.offer(wakeQueue, undefined).pipe(Effect.asVoid),
-    refresh,
-  };
 });

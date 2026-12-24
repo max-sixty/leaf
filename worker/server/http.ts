@@ -544,7 +544,6 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
           serverId,
           token: "",
           shutdownSignal,
-          onAdmitted: undefined,
           noteEventFindings: (codes) => {
             if (codes.length > 0) eventFindingCodes = codes;
           },
@@ -564,7 +563,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
 
       const firstRestored = yield* publications.open(
         pageDir,
-        holder.source.watchChanges(false),
+        holder.source.watchChanges,
       );
       if (firstRestored && agentHarness !== null) {
         yield* agentHarness.takeUp(

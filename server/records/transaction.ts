@@ -30,13 +30,7 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import {
-  type EventRecord,
-  acknowledged,
-  loggedIds,
-  readLockedEvents,
-  recordAppendedEvents,
-} from "./events";
+import { type EventRecord, acknowledged, loggedIds, readLockedEvents } from "./events";
 import { type EventRefusedError, eventRefused } from "./findings";
 
 export class DuplicateEventIdError extends Schema.TaggedError<
@@ -119,7 +113,6 @@ export const withPageTransaction = <A, E, R>(
   R | FileLock | FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const pathService = yield* Path.Path;
     const eventsPath = pathService.join(resolvedPageDir, EVENTS_FILE);
@@ -186,7 +179,6 @@ export const withPageTransaction = <A, E, R>(
             lineCount = beforeLines + records.length;
             needsLeadingNewline = false;
             currentEvents = [...currentEvents, ...numbered];
-            recordAppendedEvents(fs, eventsPath, payload, numbered, hadLeadingNewline);
             return numbered;
           });
 

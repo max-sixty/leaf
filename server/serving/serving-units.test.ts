@@ -403,7 +403,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const leaseA = yield* fileLock.acquire(pathService.join(canonA, SERVER_LOCK));
           yield* writeLeaseFd(leaseA.fd, "srv-A");
 
-          const pub = yield* startListingPublisher({
+          yield* startListingPublisher({
             pageDir: canonA,
             serverId: "srv-A",
             url: "http://127.0.0.1:12345/abcd/?t=tok",
@@ -446,9 +446,11 @@ describe("server/serving/listing-publisher & lifetime", () => {
               },
             }),
           });
-          yield* pub.refresh;
 
           const listingFileA = yield* pageListingPath(canonA);
+          while (!(yield* fs.exists(listingFileA))) {
+            yield* Effect.sleep("20 millis");
+          }
           expect(yield* fs.exists(listingFileA)).toBe(true);
 
           // From pageB, pageA appears as a live neighbor!

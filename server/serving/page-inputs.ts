@@ -449,7 +449,10 @@ const outsideStamps = Effect.fnUntraced(function* (
   pageDir: string,
   canonical = false,
 ): Effect.fn.Return<
-  ReadonlyArray<readonly [string, unknown]>,
+  {
+    readonly stamps: ReadonlyArray<readonly [string, unknown]>;
+    readonly hasBoundFiles: boolean;
+  },
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
 > {
@@ -503,8 +506,30 @@ const outsideStamps = Effect.fnUntraced(function* (
     const target = bindings.get(name)!;
     stamps.push([`$file:${name}`, yield* observedFile(target)]);
   }
-  return stamps;
+  return { stamps, hasBoundFiles: sortedNames.length > 0 };
 });
+
+/**
+ * Unleased page reading token together with whether any external bound files
+ * (`files.json`) exist outside `pageDir` and must be polled on quiet ticks.
+ */
+export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
+  function* (
+    pageDir: string,
+    options?: { readonly canonical?: boolean | undefined },
+  ): Effect.fn.Return<
+    { readonly reading: string; readonly hasBoundFiles: boolean },
+    RecordCorruptError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | StateHome
+  > {
+    const own = yield* pageStamps(pageDir);
+    const { stamps: external, hasBoundFiles } = yield* outsideStamps(
+      pageDir,
+      options?.canonical === true,
+    );
+    return { reading: hashStamps([...own, ...external]), hasBoundFiles };
+  },
+);
 
 /**
  * Unleased page reading token across every page input + claim/session/bound files.
@@ -519,9 +544,7 @@ export const unleasedPageReading = Effect.fn("pageInputs.unleasedPageReading")(
     RecordCorruptError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
-    const own = yield* pageStamps(pageDir);
-    const external = yield* outsideStamps(pageDir, options?.canonical === true);
-    return hashStamps([...own, ...external]);
+    return (yield* unleasedPageReadingMeta(pageDir, options)).reading;
   },
 );
 

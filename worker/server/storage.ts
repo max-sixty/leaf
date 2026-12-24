@@ -606,7 +606,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       serverId,
       token: "",
       shutdownSignal,
-      onAdmitted: undefined,
       noteEventFindings: undefined,
       extraHead,
       extraDeliveryHeaders,

@@ -15,6 +15,7 @@ import {
   type PlatformError,
   Predicate,
   Schema,
+  Semaphore,
 } from "effect";
 import {
   appendFdAtomic,
@@ -412,33 +413,37 @@ export const readTail = Effect.fn("events.readTail")(function* (
   return { state: advanced.state, events: advanced.events };
 });
 
-interface CachedEventLog {
-  tail: TailState;
-  events: Array<EventRecord>;
-  attempts: Set<string>;
+interface EventLogSnapshot {
+  readonly tail: TailState;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly attempts: ReadonlySet<string>;
 }
 
-const eventLogCache = new WeakMap<FileSystem.FileSystem, Map<string, CachedEventLog>>();
+interface EventLogSlot {
+  readonly lock: Semaphore.Semaphore;
+  snapshot: EventLogSnapshot | undefined;
+}
 
-const cacheForFs = (fs: FileSystem.FileSystem): Map<string, CachedEventLog> => {
+const eventLogCache = new WeakMap<FileSystem.FileSystem, Map<string, EventLogSlot>>();
+
+const slotForPath = (fs: FileSystem.FileSystem, logPath: string): EventLogSlot => {
   let byPath = eventLogCache.get(fs);
   if (byPath === undefined) {
-    byPath = new Map<string, CachedEventLog>();
+    byPath = new Map<string, EventLogSlot>();
     eventLogCache.set(fs, byPath);
   }
-  return byPath;
+  let slot = byPath.get(logPath);
+  if (slot === undefined) {
+    slot = { lock: Semaphore.makeUnsafe(1), snapshot: undefined };
+    byPath.set(logPath, slot);
+  }
+  return slot;
 };
 
-const lastCompleteLine = (bytes: Uint8Array): Uint8Array => {
-  if (bytes.byteLength === 0) return new Uint8Array(0);
-  const prevLf = bytes.subarray(0, bytes.byteLength - 1).lastIndexOf(0x0a);
-  return bytes.slice(prevLf + 1);
-};
-
-const makeCachedLog = (
+const makeSnapshot = (
   tail: TailState,
   events: ReadonlyArray<EventRecord>,
-): CachedEventLog => {
+): EventLogSnapshot => {
   const attempts = new Set<string>();
   for (const ev of events) {
     if (typeof ev.attempt === "string" && ev.attempt.length > 0) {
@@ -448,69 +453,85 @@ const makeCachedLog = (
   return { tail, events: [...events], attempts };
 };
 
-const appendToCachedLog = (
-  cached: CachedEventLog,
+const extendSnapshot = (
+  prev: EventLogSnapshot,
   nextTail: TailState,
   added: ReadonlyArray<EventRecord>,
-): void => {
-  cached.tail = nextTail;
+): EventLogSnapshot => {
+  if (added.length === 0) {
+    return { tail: nextTail, events: prev.events, attempts: prev.attempts };
+  }
+  let attempts = prev.attempts;
+  let copied: Set<string> | undefined;
   for (const ev of added) {
-    cached.events.push(ev);
     if (typeof ev.attempt === "string" && ev.attempt.length > 0) {
-      cached.attempts.add(ev.attempt);
+      if (copied === undefined) {
+        copied = new Set(prev.attempts);
+        attempts = copied;
+      }
+      copied.add(ev.attempt);
     }
   }
+  return {
+    tail: nextTail,
+    events: [...prev.events, ...added],
+    attempts,
+  };
 };
 
 const readCachedLog = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
-  CachedEventLog | undefined,
+  EventLogSnapshot | undefined,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const logPath = pathService.join(pageDir, EVENTS_FILE);
-  const byPath = cacheForFs(fs);
-  const cached = byPath.get(logPath);
+  const slot = slotForPath(fs, logPath);
 
-  if (cached !== undefined) {
-    const step = yield* readTail(logPath, cached.tail).pipe(Effect.result);
-    if (step._tag === "Success") {
-      if (
-        step.success.events.length > 0 ||
-        step.success.state.offset !== cached.tail.offset
-      ) {
-        appendToCachedLog(cached, step.success.state, step.success.events);
+  return yield* slot.lock.withPermits(1)(
+    Effect.gen(function* () {
+      const prev = slot.snapshot;
+      if (prev !== undefined) {
+        const step = yield* readTail(logPath, prev.tail).pipe(Effect.result);
+        if (step._tag === "Success") {
+          const next =
+            step.success.events.length > 0 ||
+            step.success.state.offset !== prev.tail.offset
+              ? extendSnapshot(prev, step.success.state, step.success.events)
+              : prev;
+          slot.snapshot = next;
+          return next;
+        }
+        if (step.failure._tag !== "LogGoneError") {
+          return yield* step.failure;
+        }
+        slot.snapshot = undefined;
+        if (step.failure.reason === "missing") {
+          return undefined;
+        }
       }
-      return cached;
-    }
-    if (step.failure._tag !== "LogGoneError") {
-      return yield* step.failure;
-    }
-    byPath.delete(logPath);
-    if (step.failure.reason === "missing") {
-      return undefined;
-    }
-  }
 
-  const fresh = yield* readTail(logPath, initialTailState()).pipe(Effect.result);
-  if (fresh._tag === "Success") {
-    const entry = makeCachedLog(fresh.success.state, fresh.success.events);
-    byPath.set(logPath, entry);
-    return entry;
-  }
-  if (fresh.failure._tag === "LogGoneError") {
-    return undefined;
-  }
-  return yield* fresh.failure;
+      const fresh = yield* readTail(logPath, initialTailState()).pipe(Effect.result);
+      if (fresh._tag === "Success") {
+        const next = makeSnapshot(fresh.success.state, fresh.success.events);
+        slot.snapshot = next;
+        return next;
+      }
+      if (fresh.failure._tag === "LogGoneError") {
+        return undefined;
+      }
+      return yield* fresh.failure;
+    }),
+  );
 });
 
 /**
  * Read and parse `<pageDir>/events.jsonl` incrementally without taking the log
  * lock, returning `[]` when absent. Unchanged logs parse 0 lines; appended logs
- * parse only the newly written bytes.
+ * parse only the newly written bytes; concurrent readers serialize per path.
  */
 export const readEvents = Effect.fn("events.readEvents")(function* (
   pageDir: string,
@@ -569,8 +590,8 @@ export interface LockedEventsState {
 
 /**
  * Read a locked `events.jsonl` descriptor using the per-`FileSystem` incremental
- * tail cache whenever inode, offset, and `lastLine` still match; repairs a valid
- * trailing JSON record missing its trailing LF.
+ * tail cache via `advanceTail` whenever inode, offset, and `lastLine` still
+ * match; repairs a valid trailing JSON record missing its trailing LF.
  */
 export const readLockedEvents = Effect.fn("events.readLockedEvents")(function* (
   eventsPath: string,
@@ -581,126 +602,94 @@ export const readLockedEvents = Effect.fn("events.readLockedEvents")(function* (
   FileSystem.FileSystem
 > {
   const fs = yield* FileSystem.FileSystem;
-  const byPath = cacheForFs(fs);
-  const { ino, size } = yield* fstatFdIdentity(fd);
-  const cached = byPath.get(eventsPath);
+  const slot = slotForPath(fs, eventsPath);
 
-  if (
-    cached !== undefined &&
-    cached.tail.inode === ino &&
-    size >= cached.tail.offset &&
-    cached.tail.offset - cached.tail.lastLine.byteLength >= 0
-  ) {
-    const heldPrefix = yield* preadFdRange(
-      fd,
-      cached.tail.offset - cached.tail.lastLine.byteLength,
-      cached.tail.lastLine.byteLength,
-    );
-    if (Equal.equals(heldPrefix, cached.tail.lastLine)) {
-      if (size === cached.tail.offset) {
-        return {
-          events: [...cached.events],
-          byteLength: size,
-          lineCount: cached.tail.lines,
-          needsLeadingNewline: false,
-        };
+  return yield* slot.lock.withPermits(1)(
+    Effect.gen(function* () {
+      const { ino, size } = yield* fstatFdIdentity(fd);
+      const prev = slot.snapshot;
+
+      if (
+        prev !== undefined &&
+        prev.tail.inode === ino &&
+        size >= prev.tail.offset &&
+        prev.tail.offset - prev.tail.lastLine.byteLength >= 0
+      ) {
+        const heldPrefix = yield* preadFdRange(
+          fd,
+          prev.tail.offset - prev.tail.lastLine.byteLength,
+          prev.tail.lastLine.byteLength,
+        );
+        if (Equal.equals(heldPrefix, prev.tail.lastLine)) {
+          if (size === prev.tail.offset) {
+            return {
+              events: [...prev.events],
+              byteLength: size,
+              lineCount: prev.tail.lines,
+              needsLeadingNewline: false,
+            };
+          }
+          let delta = yield* preadFdRange(
+            fd,
+            prev.tail.offset,
+            size - prev.tail.offset,
+          );
+          let byteLength = size;
+          let needsLeadingNewline = false;
+          if (delta.byteLength > 0 && delta[delta.byteLength - 1] !== 0x0a) {
+            if (trailingChunkIsValidJson(delta)) {
+              yield* appendFdAtomic(fd, NEWLINE_BYTE, byteLength);
+              delta = Buffer.concat([delta, NEWLINE_BYTE]);
+              byteLength += 1;
+            } else {
+              needsLeadingNewline = true;
+            }
+          }
+          const advanced = advanceTail(prev.tail, {
+            inode: ino,
+            heldPrefix,
+            appended: delta,
+          });
+          if (advanced._tag === "ok") {
+            const next = extendSnapshot(prev, advanced.state, advanced.events);
+            slot.snapshot = needsLeadingNewline ? undefined : next;
+            return {
+              events: [...next.events],
+              byteLength,
+              lineCount: advanced.state.lines,
+              needsLeadingNewline,
+            };
+          }
+        }
       }
-      let delta = yield* preadFdRange(
-        fd,
-        cached.tail.offset,
-        size - cached.tail.offset,
-      );
-      let byteLength = size;
+
+      let bytes = yield* readFdAll(fd);
       let needsLeadingNewline = false;
-      if (delta.byteLength > 0 && delta[delta.byteLength - 1] !== 0x0a) {
-        if (trailingChunkIsValidJson(delta)) {
-          yield* appendFdAtomic(fd, NEWLINE_BYTE, byteLength);
-          delta = Buffer.concat([delta, NEWLINE_BYTE]);
-          byteLength += 1;
+      if (bytes.byteLength > 0 && bytes[bytes.byteLength - 1] !== 0x0a) {
+        if (trailingChunkIsValidJson(bytes)) {
+          yield* appendFdAtomic(fd, NEWLINE_BYTE, bytes.byteLength);
+          bytes = Buffer.concat([bytes, NEWLINE_BYTE]);
         } else {
           needsLeadingNewline = true;
         }
       }
-      const lastLf = delta.lastIndexOf(0x0a);
-      const complete =
-        lastLf === -1 ? new Uint8Array(0) : delta.subarray(0, lastLf + 1);
-      const added = parseEvents(complete, cached.tail.lines);
-      const addedLines = countNewlines(complete);
-      const nextTail: TailState = {
+      const fresh = advanceTail(initialTailState(), {
         inode: ino,
-        offset: cached.tail.offset + complete.byteLength,
-        lines: cached.tail.lines + addedLines,
-        lastLine:
-          complete.byteLength > 0 ? lastCompleteLine(complete) : cached.tail.lastLine,
-      };
-      if (!needsLeadingNewline) {
-        appendToCachedLog(cached, nextTail, added);
-      } else {
-        byPath.delete(eventsPath);
-      }
+        heldPrefix: new Uint8Array(0),
+        appended: bytes,
+      });
+      const events = fresh._tag === "ok" ? [...fresh.events] : [...parseEvents(bytes)];
+      const lineCount = fresh._tag === "ok" ? fresh.state.lines : countNewlines(bytes);
+      slot.snapshot =
+        !needsLeadingNewline && fresh._tag === "ok"
+          ? makeSnapshot(fresh.state, events)
+          : undefined;
       return {
-        events: [...cached.events, ...(needsLeadingNewline ? added : [])],
-        byteLength,
-        lineCount: nextTail.lines,
+        events,
+        byteLength: bytes.byteLength,
+        lineCount,
         needsLeadingNewline,
       };
-    }
-  }
-
-  let bytes = yield* readFdAll(fd);
-  let needsLeadingNewline = false;
-  if (bytes.byteLength > 0 && bytes[bytes.byteLength - 1] !== 0x0a) {
-    if (trailingChunkIsValidJson(bytes)) {
-      yield* appendFdAtomic(fd, NEWLINE_BYTE, bytes.byteLength);
-      bytes = Buffer.concat([bytes, NEWLINE_BYTE]);
-    } else {
-      needsLeadingNewline = true;
-    }
-  }
-  const events = [...parseEvents(bytes)];
-  const lineCount = countNewlines(bytes);
-  if (!needsLeadingNewline) {
-    const tail: TailState = {
-      inode: ino,
-      offset: bytes.byteLength,
-      lines: lineCount,
-      lastLine: lastCompleteLine(bytes),
-    };
-    byPath.set(eventsPath, makeCachedLog(tail, events));
-  } else {
-    byPath.delete(eventsPath);
-  }
-  return {
-    events,
-    byteLength: bytes.byteLength,
-    lineCount,
-    needsLeadingNewline,
-  };
+    }),
+  );
 });
-
-/**
- * Advance the per-`FileSystem` cached event tail immediately after an atomic
- * append under `events.jsonl`'s lock so subsequent readers parse 0 lines.
- */
-export const recordAppendedEvents = (
-  fs: FileSystem.FileSystem,
-  eventsPath: string,
-  payload: Uint8Array,
-  appended: ReadonlyArray<EventRecord>,
-  hadLeadingNewline: boolean,
-): void => {
-  const byPath = cacheForFs(fs);
-  if (hadLeadingNewline) {
-    byPath.delete(eventsPath);
-    return;
-  }
-  const cached = byPath.get(eventsPath);
-  if (cached === undefined) return;
-  const nextTail: TailState = {
-    inode: cached.tail.inode,
-    offset: cached.tail.offset + payload.byteLength,
-    lines: cached.tail.lines + countNewlines(payload),
-    lastLine: payload.byteLength > 0 ? lastCompleteLine(payload) : cached.tail.lastLine,
-  };
-  appendToCachedLog(cached, nextTail, appended);
-};

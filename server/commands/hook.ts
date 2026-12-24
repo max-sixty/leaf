@@ -42,7 +42,7 @@ const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError>
 };
 
 /**
- * `leaf hook --harness <name> [--if-claimed] [--watch] [--rewake] [--pages] [--fork]`
+ * `leaf hook --harness <name> [--if-claimed] [--watch] [--pages] [--fork]`
  */
 export const hookCommand = Command.make(
   "hook",
@@ -58,12 +58,6 @@ export const hookCommand = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Watch claimed pages between turns until input arrives."),
     ),
-    rewake: Flag.Boolean("rewake").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription(
-        "Claude Code asyncRewake mode: check LEAF_DELIVERS == CLAUDE_PID and emit wake text on stderr with exit 2.",
-      ),
-    ),
     pages: Flag.Boolean("pages").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
@@ -77,18 +71,12 @@ export const hookCommand = Command.make(
       ),
     ),
   },
-  ({ fork, harness, ifClaimed, pages, rewake, watch }) =>
+  ({ fork, harness, ifClaimed, pages, watch }) =>
     Effect.gen(function* () {
       const modes = Number(watch) + Number(pages) + Number(fork);
       if (modes > 1) {
         return yield* new RefusedError({
           reason: "--watch, --pages and --fork are mutually exclusive",
-          exitCode: 1,
-        });
-      }
-      if (rewake && !watch) {
-        return yield* new RefusedError({
-          reason: "--rewake requires --watch",
           exitCode: 1,
         });
       }
@@ -98,7 +86,6 @@ export const hookCommand = Command.make(
       yield* hooks.dispatchHook(harness, payload, {
         ifClaimed,
         watch,
-        rewake,
         pages,
         fork,
       });

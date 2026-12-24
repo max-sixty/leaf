@@ -1263,4 +1263,85 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       ).pipe(Effect.provide(layer)),
     );
   });
+
+  it("delivers updates to an earlier tab even when a second tab connects first, and refreshes SSE when an external bound file changes", async () => {
+    const layer = makeTestLayer();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { tempRoot, pageDir } = yield* setupLivePage;
+
+          // Bind a file outside `pageDir` so the heartbeat must detect external edits.
+          const notePath = pathService.join(tempRoot, "external-note.md");
+          yield* fs.writeFileString(notePath, "# Version 1\n");
+          const canonNotePath = yield* canonicalPath(notePath);
+          const bindingsPath = yield* hostBindingsPath(pageDir);
+          yield* fs.makeDirectory(pathService.dirname(bindingsPath), {
+            recursive: true,
+          });
+          yield* FILE_BINDINGS_RECORD.write(
+            pathService.join(pageDir, FILE_BINDINGS_FILE),
+            { bindings: { note: canonNotePath } },
+          );
+          yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
+            bindings: { note: canonNotePath },
+          });
+
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const cookieHeader = `${server.cookieName}=${server.token}`;
+
+          // 1. Two-tab race: Tab A connects at R1, page moves to R2, Tab B connects
+          //    and reads R2 as its initial frame before Tab A has been notified;
+          //    Tab A must still receive R2.
+          const tabA = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: cookieHeader },
+          );
+          const aFirst = JSON.parse((yield* tabA.nextEvent("news")).data) as {
+            reading: string;
+          };
+
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "agent",
+              agent: "CLI",
+              revision: 1,
+              anchor: { element: "p1", quote: "Hello" },
+              text: "Change before Tab B connects",
+            }),
+          );
+          // Connect Tab B immediately so its initial read observes R2.
+          const tabB = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: cookieHeader },
+          );
+          const bFirst = JSON.parse((yield* tabB.nextEvent("news")).data) as {
+            reading: string;
+          };
+          expect(bFirst.reading).not.toBe(aFirst.reading);
+
+          // Notify broadcaster; Tab A must still receive R2 (never suppressed by Tab B's connect).
+          yield* server.notifyChanged;
+          const aSecond = JSON.parse((yield* tabA.nextEvent("news")).data) as {
+            reading: string;
+          };
+          expect(aSecond.reading).toBe(bFirst.reading);
+
+          // 2. Editing the external bound file outside `pageDir` refreshes SSE within the 2s heartbeat.
+          yield* fs.writeFileString(notePath, "# Version 2 (edited outside pageDir)\n");
+          const afterExternalEdit = JSON.parse(
+            (yield* tabA.nextEvent("news", 5_000)).data,
+          ) as { reading: string };
+          expect(afterExternalEdit.reading).not.toBe(aSecond.reading);
+
+          yield* tabA.close;
+          yield* tabB.close;
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
 });

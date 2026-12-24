@@ -389,6 +389,32 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
 });
 
 /**
+ * Enumerate the relative asset paths contributed by `pkg`, shared by both
+ * `layerServedPaths` and `composeLayerFiles` so served path discovery and
+ * composition never drift.
+ */
+const packageAssetRels = Effect.fnUntraced(function* (
+  pkg: PackageSnapshot,
+  isKernel: boolean,
+  includeSheets: boolean,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  if (pkg.bytes !== undefined) return [...pkg.bytes.keys()];
+  const files = includeSheets
+    ? isKernel
+      ? KERNEL_ASSET_FILES
+      : PACKAGE_ASSET_FILES
+    : isKernel
+      ? (["icon.svg"] as const)
+      : ([] as const);
+  const dirs = isKernel ? ([] as const) : PACKAGE_ASSET_DIRS;
+  return [...(yield* readPackageFiles(pkg.root, files, dirs)), ...pkg.files];
+});
+
+/**
  * Logical served paths a composed layer provides (`/theme.css`, `/shadow.css`,
  * `/chrome.css`, `/icon.svg`, `/widgets/*`, `/vendor/*`) without reading file
  * contents or parsing stylesheets.
@@ -400,22 +426,10 @@ export const layerServedPaths = Effect.fn("layerSheets.layerServedPaths")(functi
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
   const paths = new Set<string>(["/theme.css", "/shadow.css", "/chrome.css"]);
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
-    const rels =
-      pkg.bytes !== undefined
-        ? [...pkg.bytes.keys()]
-        : [
-            ...(idx === 0
-              ? (yield* statIfExists(pathService.join(pkg.root, "icon.svg"))) !==
-                undefined
-                ? ["icon.svg"]
-                : []
-              : yield* readPackageFiles(pkg.root, [], PACKAGE_ASSET_DIRS)),
-            ...pkg.files,
-          ];
+    const rels = yield* packageAssetRels(pkg, idx === 0, false);
     for (const rel of rels) {
       if (rel.startsWith("widgets/") || rel.startsWith("vendor/")) {
         paths.add(`/${rel}`);
@@ -446,17 +460,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
     const presentSheets = new Set<string>();
-    const rels =
-      pkg.bytes !== undefined
-        ? [...pkg.bytes.keys()]
-        : [
-            ...(yield* readPackageFiles(
-              pkg.root,
-              idx === 0 ? KERNEL_ASSET_FILES : PACKAGE_ASSET_FILES,
-              idx === 0 ? [] : PACKAGE_ASSET_DIRS,
-            )),
-            ...pkg.files,
-          ];
+    const rels = yield* packageAssetRels(pkg, idx === 0, true);
 
     for (const rel of rels) {
       const isWidgetOrVendor = rel.startsWith("widgets/") || rel.startsWith("vendor/");

@@ -549,9 +549,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             heldDataVersion: request.headers["leaf-data-version"],
           });
 
-          if (answer.ok && ctx.onAdmitted !== undefined) {
-            yield* ctx.onAdmitted;
-          }
           return jsonOk(withState(answer, wholeState, sentState), status, {
             "Leaf-Layer": wholeState.layer.identity,
           });

@@ -812,23 +812,14 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
         )
         assert (bridged.returncode, bridged.stderr) == (0, "")
         bridged_lines = bridged.stdout.splitlines()
-        expected_uv = "" if cmd[0] == "package" else "unset"
-        assert bridged_lines[0] == f"NO_PROXY=unset|no_proxy=unset|UV={expected_uv}"
+        assert bridged_lines[0] == "NO_PROXY=unset|no_proxy=unset|UV=unset"
         assert bridged_lines[1:] == [*expected_prefix, "_bridge-run", *cmd]
 
         direct = run(*cmd)
         assert (direct.returncode, direct.stderr) == (0, "")
         assert direct.stdout.splitlines()[1:] == [*expected_prefix, *cmd]
 
-    # 3. Optional `uv` in ~/.local/bin is forwarded as UV without being required.
-    uv_stub = _write_stub(tmp_path / "empty-home/.local/bin/uv", "exit 0")
-    with_uv = run("package", "run", "demo", "run.py")
-    assert (with_uv.returncode, with_uv.stderr) == (0, "")
-    assert (
-        with_uv.stdout.splitlines()[0] == f"NO_PROXY=unset|no_proxy=unset|UV={uv_stub}"
-    )
-
-    # 4. `_watch-rewake` launches hooks/scripts/background-watch.ts directly on Bun.
+    # 3. `_watch-rewake` launches hooks/scripts/background-watch.ts directly on Bun.
     rewake = run(
         "_watch-rewake", "hook", "--harness", "claude-code", "--if-claimed", "--watch"
     )

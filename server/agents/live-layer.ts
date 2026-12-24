@@ -74,6 +74,32 @@ const AdviceQueueLayer = Layer.effectDiscard(
   }),
 );
 
+const ProxyInfraLayer = Layer.mergeAll(
+  StateHome.layer,
+  FileLock.layer,
+  ProcessInfo.layer,
+  BunHttpClient.layer,
+);
+
+const ProxyBaseServicesLayer = Layer.mergeAll(
+  Leases.layerNoDeps,
+  Sessions.layer,
+  PageServices.layer,
+).pipe(Layer.provideMerge(ProxyInfraLayer));
+
+const ProxyHarnessLayer = Harnesses.layer.pipe(
+  Layer.provideMerge(ProxyBaseServicesLayer),
+);
+
+/**
+ * Minimal proxy-aware layer for `_bridge-run` inside Claude Code's sandbox.
+ * Uses default `BunHttpClient.layer` (proxy enabled) so `HTTP_PROXY` reaches
+ * the host bridge once `bin/leaf` unsets `NO_PROXY`/`no_proxy`.
+ */
+export const LiveBridgeClientLayer = SandboxBridge.layer.pipe(
+  Layer.provideMerge(ProxyHarnessLayer),
+);
+
 /**
  * Agent services + command advice queueing (without `ServingRuntime` or `ServerControl`).
  */

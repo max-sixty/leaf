@@ -1,7 +1,6 @@
 /**
- * Page watch, turn-boundary wake gate, `leaf wait`, between-turn watch, and
- * folded `--rewake` supervisor built on Effect `Scope`, `Leases.takeLease`,
- * and `openWatchFeed`.
+ * Page watch, turn-boundary wake gate, `leaf wait`, and between-turn watch
+ * built on Effect `Scope`, `Leases.takeLease`, and `openWatchFeed`.
  */
 import {
   Clock,
@@ -15,10 +14,9 @@ import {
 } from "effect";
 import { type FileLock, type HeldLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
-import { readEnv, shellQuote } from "../platform/util";
+import { shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
-  ExitStatusError,
   RefusedError,
   type StructuredFinding,
   findingToJson,
@@ -697,53 +695,20 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   return woke;
 });
 
-/**
- * Check whether Claude Code's rewake guard (`LEAF_DELIVERS === CLAUDE_PID`)
- * permits this background watch to run.
- */
-export const rewakePermitted: Effect.Effect<boolean> = Effect.gen(function* () {
-  const delivers = yield* readEnv("LEAF_DELIVERS");
-  const claudePid = yield* readEnv("CLAUDE_PID");
-  return (
-    delivers !== undefined &&
-    delivers.length > 0 &&
-    claudePid !== undefined &&
-    delivers === claudePid
-  );
-});
-
-/**
- * Emit a watch wake line:
- * - In `--rewake` mode (Claude Code asyncRewake): write wake text to stderr
- *   and exit with status 2 (`ExitStatusError`), or exit 0 quietly if empty.
- * - Otherwise (Pi / direct `--watch`): write wake text to stdout and exit 0.
- */
+/** Emit a non-empty watch wake line to stdout. */
 export const emitWatchOutcome = Effect.fn("watch.emitWatchOutcome")(function* (
   woke: string | null,
-  options: {
-    readonly rewake: boolean;
+  options?: {
     readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
-    readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
   },
-): Effect.fn.Return<void, ExitStatusError> {
+): Effect.fn.Return<void> {
   if (woke === null || woke.trim().length === 0) return;
   const out =
-    options.writeStdout ??
+    options?.writeStdout ??
     ((line: string) =>
       writeFdLine(1, line).pipe(
         Effect.catchTag("BrokenPipeError", () => Effect.void),
         Effect.orDie,
       ));
-  const err =
-    options.writeStderr ??
-    ((line: string) =>
-      writeFdLine(2, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ));
-  if (options.rewake) {
-    yield* err(woke);
-    return yield* new ExitStatusError({ exitCode: 2 });
-  }
   yield* out(woke);
 });

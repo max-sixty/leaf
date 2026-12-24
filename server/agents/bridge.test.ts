@@ -378,22 +378,9 @@ fs.closeSync(lockFd);
           const server = yield* bridge.startServer({ keepaliveInterval: "50 millis" });
 
           const bridgeMod = pathService.resolve(import.meta.dirname, "bridge.ts");
-          const harnessesMod = pathService.resolve(
+          const liveLayerMod = pathService.resolve(
             import.meta.dirname,
-            "harnesses/index.ts",
-          );
-          const sessionsMod = pathService.resolve(import.meta.dirname, "sessions.ts");
-          const fileLockMod = pathService.resolve(
-            import.meta.dirname,
-            "../platform/file-lock.ts",
-          );
-          const procMod = pathService.resolve(
-            import.meta.dirname,
-            "../platform/process-info.ts",
-          );
-          const stateMod = pathService.resolve(
-            import.meta.dirname,
-            "../storage/state-home.ts",
+            "live-layer.ts",
           );
           const effectMod = pathService.resolve(
             import.meta.dirname,
@@ -408,25 +395,12 @@ fs.closeSync(lockFd);
           yield* fs.writeFileString(
             clientScript,
             `
-import { BunHttpClient, BunServices } from ${JSON.stringify(bunMod)};
+import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { Harnesses } from ${JSON.stringify(harnessesMod)};
-import { Sessions } from ${JSON.stringify(sessionsMod)};
-import { FileLock } from ${JSON.stringify(fileLockMod)};
-import { ProcessInfo } from ${JSON.stringify(procMod)};
-import { StateHome } from ${JSON.stringify(stateMod)};
+import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
 
-const infra = Layer.mergeAll(
-  StateHome.layer,
-  FileLock.layer,
-  ProcessInfo.layer,
-  BunHttpClient.layer,
-);
-const layer = SandboxBridge.layer.pipe(
-  Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(Sessions.layer.pipe(Layer.provideMerge(infra))))),
-  Layer.provideMerge(BunServices.layer),
-);
+const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 const runOne = (args: ReadonlyArray<string>) =>
   SandboxBridge.use((b) =>
@@ -521,25 +495,12 @@ process.stdout.write(JSON.stringify(res) + "\\n");
             sleepClient,
             `
 import * as fs from "node:fs";
-import { BunHttpClient, BunServices } from ${JSON.stringify(bunMod)};
+import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { Harnesses } from ${JSON.stringify(harnessesMod)};
-import { Sessions } from ${JSON.stringify(sessionsMod)};
-import { FileLock } from ${JSON.stringify(fileLockMod)};
-import { ProcessInfo } from ${JSON.stringify(procMod)};
-import { StateHome } from ${JSON.stringify(stateMod)};
+import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
 
-const infra = Layer.mergeAll(
-  StateHome.layer,
-  FileLock.layer,
-  ProcessInfo.layer,
-  BunHttpClient.layer,
-);
-const layer = SandboxBridge.layer.pipe(
-  Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(Sessions.layer.pipe(Layer.provideMerge(infra))))),
-  Layer.provideMerge(BunServices.layer),
-);
+const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 await Effect.runPromise(
   SandboxBridge.use((b) =>

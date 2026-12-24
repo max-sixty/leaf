@@ -20,7 +20,7 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
       { BunServices },
       { Cause, Effect, Layer, References },
       { runBridgeClient, runBridgeServe },
-      { LiveAgentsLayer },
+      { LiveAgentsLayer, LiveBridgeClientLayer },
       { runMain },
     ] = await Promise.all([
       import("@effect/platform-bun"),
@@ -30,10 +30,10 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
       import("./platform/run-main"),
     ]);
 
-    const bridgeRuntimeLayer = LiveAgentsLayer.pipe(
-      Layer.provideMerge(BunServices.layer),
-    );
     if (first === "_bridge-run") {
+      const bridgeClientLayer = LiveBridgeClientLayer.pipe(
+        Layer.provideMerge(BunServices.layer),
+      );
       runMain(
         runBridgeClient(rawArgs.slice(1)).pipe(
           Effect.tap((exitCode) =>
@@ -46,18 +46,21 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
             Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
           ),
           Effect.provideService(References.LogToStderr, true),
-          Effect.provide(bridgeRuntimeLayer),
+          Effect.provide(bridgeClientLayer),
         ),
         { disableErrorReporting: true },
       );
     } else {
+      const bridgeServerLayer = LiveAgentsLayer.pipe(
+        Layer.provideMerge(BunServices.layer),
+      );
       runMain(
         runBridgeServe(rawArgs.slice(1)).pipe(
           Effect.tapCause((cause) =>
             Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
           ),
           Effect.provideService(References.LogToStderr, true),
-          Effect.provide(bridgeRuntimeLayer),
+          Effect.provide(bridgeServerLayer),
         ),
         { disableErrorReporting: true },
       );
@@ -81,94 +84,33 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs, protocol)) {
       import("./storage/files"),
     ]);
 
-    const loadSubcommand = async (name: string) => {
-      switch (name) {
-        case "server":
-          return (await import("./commands/server")).serverCommand;
-        case "page":
-          return (await import("./commands/page-events")).pageCommand;
-        case "package":
-          return (await import("./commands/package")).packageCommand;
-        case "data":
-          return (await import("./commands/data")).dataCommand;
-        case "file":
-          return (await import("./commands/file")).fileCommand;
-        case "connection":
-          return (await import("./commands/page-export")).connectionCommand;
-        case "session":
-          return (await import("./commands/session")).sessionCommand;
-        case "delivery":
-          return (await import("./commands/delivery")).deliveryCommand;
-        case "thread":
-          return (await import("./commands/thread")).threadCommand;
-        case "task":
-          return (await import("./commands/task")).taskCommand;
-        case "wait":
-          return (await import("./commands/wait")).waitCommand;
-        case "hook":
-          return (await import("./commands/hook")).hookCommand;
-        case "session-end":
-          return (await import("./commands/hook")).sessionEndCommand;
-        case "codex":
-          return (await import("./commands/hook")).codexCommand;
-        case "mcp":
-          return (await import("./agents/mcp")).mcpCommand;
-        default:
-          return undefined;
-      }
+    const subcommandLoaders = {
+      server: () => import("./commands/server").then((m) => m.serverCommand),
+      page: () => import("./commands/page-events").then((m) => m.pageCommand),
+      package: () => import("./commands/package").then((m) => m.packageCommand),
+      data: () => import("./commands/data").then((m) => m.dataCommand),
+      file: () => import("./commands/file").then((m) => m.fileCommand),
+      connection: () =>
+        import("./commands/page-export").then((m) => m.connectionCommand),
+      session: () => import("./commands/session").then((m) => m.sessionCommand),
+      delivery: () => import("./commands/delivery").then((m) => m.deliveryCommand),
+      thread: () => import("./commands/thread").then((m) => m.threadCommand),
+      task: () => import("./commands/task").then((m) => m.taskCommand),
+      wait: () => import("./commands/wait").then((m) => m.waitCommand),
+      hook: () => import("./commands/hook").then((m) => m.hookCommand),
+      "session-end": () => import("./commands/hook").then((m) => m.sessionEndCommand),
+      codex: () => import("./commands/hook").then((m) => m.codexCommand),
+      mcp: () => import("./agents/mcp").then((m) => m.mcpCommand),
     };
 
-    const loadAllSubcommands = async () => {
-      const [
-        { serverCommand },
-        { pageCommand },
-        { packageCommand },
-        { dataCommand },
-        { fileCommand },
-        { connectionCommand },
-        { sessionCommand },
-        { deliveryCommand },
-        { threadCommand },
-        { taskCommand },
-        { waitCommand },
-        { hookCommand, sessionEndCommand, codexCommand },
-        { mcpCommand },
-      ] = await Promise.all([
-        import("./commands/server"),
-        import("./commands/page-events"),
-        import("./commands/package"),
-        import("./commands/data"),
-        import("./commands/file"),
-        import("./commands/page-export"),
-        import("./commands/session"),
-        import("./commands/delivery"),
-        import("./commands/thread"),
-        import("./commands/task"),
-        import("./commands/wait"),
-        import("./commands/hook"),
-        import("./agents/mcp"),
-      ]);
-      return [
-        serverCommand,
-        pageCommand,
-        packageCommand,
-        dataCommand,
-        fileCommand,
-        connectionCommand,
-        sessionCommand,
-        deliveryCommand,
-        threadCommand,
-        taskCommand,
-        waitCommand,
-        hookCommand,
-        sessionEndCommand,
-        codexCommand,
-        mcpCommand,
-      ] as const;
-    };
-
-    const single = first !== undefined ? await loadSubcommand(first) : undefined;
-    const subcommands = single !== undefined ? [single] : await loadAllSubcommands();
+    const singleLoader =
+      first !== undefined && Object.hasOwn(subcommandLoaders, first)
+        ? subcommandLoaders[first as keyof typeof subcommandLoaders]
+        : undefined;
+    const subcommands =
+      singleLoader !== undefined
+        ? [await singleLoader()]
+        : await Promise.all(Object.values(subcommandLoaders).map((load) => load()));
 
     const rootFlag = GlobalFlag.Action({
       flag: Flag.Boolean("root").pipe(

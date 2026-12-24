@@ -249,7 +249,6 @@ const pageMiddleware =
     readonly release: string | null;
     readonly fallbackHost: string;
     readonly shutdownSignal: Deferred.Deferred<void>;
-    readonly onAdmitted: Effect.Effect<void> | undefined;
     readonly routeContext: Context.Context<PageRouteServices>;
   }) =>
   (
@@ -493,7 +492,6 @@ const pageMiddleware =
           serverId: options.serverId,
           token: options.token,
           shutdownSignal: options.shutdownSignal,
-          onAdmitted: options.onAdmitted,
           noteEventFindings: (codes) => {
             if (codes.length > 0) eventFindingCodes = codes;
           },
@@ -523,7 +521,6 @@ export interface StartPageServerOptions {
   readonly release?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly onAdmitted?: Effect.Effect<void> | undefined;
 }
 
 export interface PageServerHandle {
@@ -667,7 +664,6 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     release: options.release ?? null,
     fallbackHost: `${advertisedHost}:${port}`,
     shutdownSignal,
-    onAdmitted: options.onAdmitted,
     routeContext,
   })(routerEffect);
 

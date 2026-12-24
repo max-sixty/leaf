@@ -527,18 +527,6 @@ export const withActivatedPage = <A, E, R>(
 
     return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
       Effect.gen(function* () {
-        if (pre.checked === null && heldMatches(held, pre.stamp, tx.events)) {
-          const activation: Activation = { ...held.activation, created: false };
-          return yield* use({
-            tx,
-            stamp: pre.stamp,
-            activation,
-            held: { stamp: pre.stamp, activation, activeReading: held.activeReading },
-            checked: null,
-            activeReading: held.activeReading,
-          });
-        }
-
         const postStamp = yield* sourceStamp(tx.pageDir, { includeShippedPackages });
         if (heldMatches(held, postStamp, tx.events)) {
           const activation: Activation = { ...held.activation, created: false };

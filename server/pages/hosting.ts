@@ -743,7 +743,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       url: handle.url,
       readListing: handle.source.pageListing,
       onMoved: handover.notifyMoved,
-      onFileChange: handle.source.watchChanges(false),
+      onFileChange: handle.source.watchChanges,
     });
 
     // Best-effort background housekeeping on startup.

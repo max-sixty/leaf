@@ -372,9 +372,9 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           CLAUDE_PID: undefined,
         };
 
-        // Rarer #6: unknown flag on `hook --watch --rewake` exits 1 (NEVER 2!).
+        // Unknown flag on `hook --watch` exits 1 (NEVER 2!).
         const bogusWatchFlag = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch", "--rewake", "--bogus-flag"],
+          ["hook", "--harness", "claude-code", "--watch", "--bogus-flag"],
           "{}",
           { env: baseEnv },
         );

@@ -1,9 +1,6 @@
 /**
  * Unified agent-harness hook dispatcher: `cmdHook`, `reloadSkill`, `cmdWatch`,
  * `cmdPages`, `cmdFork`, and `dispatchHook`.
- *
- * Handles `--watch --rewake` directly with Effect `Scope` teardown and clean
- * exit-2 stderr wakeup.
  */
 import {
   Clock,
@@ -62,7 +59,7 @@ import {
   written as turnEndWritten,
 } from "./turn-end-check";
 import { Wake } from "./wake";
-import { emitWatchOutcome, rewakePermitted, watchBetweenTurns } from "./watch";
+import { emitWatchOutcome, watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -72,11 +69,9 @@ const SKILL_FILE = "skills/leaf/SKILL.md";
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
   readonly watch?: boolean | undefined;
-  readonly rewake?: boolean | undefined;
   readonly pages?: boolean | undefined;
   readonly fork?: boolean | undefined;
   readonly emitStdout?: ((line: string) => Effect.Effect<void>) | undefined;
-  readonly emitStderr?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly maxPasses?: number | undefined;
 }
 
@@ -763,17 +758,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         }
 
         if (options?.watch) {
-          const rewake = Boolean(options.rewake);
-          if (rewake && !(yield* rewakePermitted)) {
-            return;
-          }
           const woke = yield* cmdWatch(harnessName, rawPayload, {
             maxPasses: options.maxPasses,
           });
           yield* emitWatchOutcome(woke, {
-            rewake,
             writeStdout: options.emitStdout,
-            writeStderr: options.emitStderr,
           });
           return;
         }

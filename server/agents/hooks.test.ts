@@ -407,7 +407,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const afterStop = yield* sessions.readLifecycle("sess-cc");
           assert.strictEqual(isTurnClosed(afterStop), true);
 
-          // Append a second comment and verify folded `--watch --rewake` wakes with stderr + ExitStatusError(2)!
+          // Append a second comment and verify `--watch` emits the wake line on stdout.
           yield* withPageTransaction(pageDir, {}, (txn) =>
             txn.appendAdmitted({
               kind: "comment",
@@ -416,29 +416,24 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               text: "Wake me up now",
             }),
           );
-          const rewakeStderr: Array<string> = [];
-          const rewakeExit = yield* Effect.flip(
-            hooks.dispatchHook(
-              "claude-code",
-              {
-                session_id: "sess-cc",
-                hook_event_name: "Stop",
-              },
-              {
-                watch: true,
-                rewake: true,
-                maxPasses: 1,
-                emitStderr: (line) =>
-                  Effect.sync(() => {
-                    rewakeStderr.push(line);
-                  }),
-              },
-            ),
+          const watchStdout: Array<string> = [];
+          yield* hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: "sess-cc",
+              hook_event_name: "Stop",
+            },
+            {
+              watch: true,
+              maxPasses: 1,
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  watchStdout.push(line);
+                }),
+            },
           );
-          assert.strictEqual(rewakeExit._tag, "ExitStatusError");
-          assert.strictEqual(rewakeExit.exitCode, 2);
-          assert.strictEqual(rewakeStderr.length, 1);
-          assert.include(rewakeStderr[0]!, "Wake me up now");
+          assert.strictEqual(watchStdout.length, 1);
+          assert.include(watchStdout[0]!, "Wake me up now");
 
           // cmdPages emits a valid JSON listing with `pages`, `do`, and `waiting`.
           const pagesLines: Array<string> = [];

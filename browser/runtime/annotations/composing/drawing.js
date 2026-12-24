@@ -63,7 +63,7 @@ import {
 import { pointerAt } from "../../base/pointer.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
-import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
+import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -89,7 +89,7 @@ import { getService } from "../../base/document-context.js";
 import { draftDrawing, openBox, setDraftDrawing } from "./box-acts.js";
 import { boxDraftAtom } from "./box.js";
 import { visibleTargets } from "./select-mode.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 
 const MIN_DISTANCE = 2;
@@ -194,17 +194,13 @@ let session                            = null;
 // The draft the latest stroke went to, which the undo row's `when` reads through `get`.
 const lastDrawn = createStateAtom                           (null);
 
-export function setDrawMode(on         , { spoken = true }                       = {}) {
-  if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
-  else leavePageMode("draw");
-  session = null;
-  if (!on) drew(null);
-  // The words say what the mode does, and the reading the keys that leave it.
-  if (spoken)
-    getService(Notifications).announce(
-      on ? (get) => `Draw mode. ${sayKeys(get, DRAW_SAID)}` : "Draw mode off",
-    );
-}
+export const drawMode           = {
+  id: "draw",
+  stand: registered(() => () => {
+    session = null;
+    drew(null);
+  }),
+};
 
 // The target on screen nearest a point outside every target. A container is never
 // further than what it holds, so among the targets about as near as the nearest, one
@@ -611,14 +607,22 @@ const drawKeys = Atom.make((get)                      => {
 }).pipe(Atom.withEquality(Equal.equals));
 /** Draw mode's keys, for as long as the document's root stands. */
 export const drawingLayer = Layer.effectDiscard(
-  registered(() =>
-    declareKeys(drawKeys, (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      if (row.command === "draw.mode.enter") setDrawMode(true);
-      else if (row.command === "draw.mode.undo") undoStroke();
-      else if (row.command === "draw.mode.exit") setDrawMode(false);
-      else return;
-      sayRan(row, binding);
-    }),
-  ),
+  Effect.gen(function* () {
+    const modes = yield* PageModes;
+    const notifications = yield* Notifications;
+    yield* registered(() =>
+      declareKeys(drawKeys, (row, _scope, binding) => {
+        if (row.does !== "runs") return;
+        if (row.command === "draw.mode.enter") {
+          modes.enter(drawMode);
+          notifications.announce((get) => `Draw mode. ${sayKeys(get, DRAW_SAID)}`);
+        } else if (row.command === "draw.mode.undo") undoStroke();
+        else if (row.command === "draw.mode.exit") {
+          modes.leave("draw");
+          notifications.announce("Draw mode off");
+        } else return;
+        sayRan(row, binding);
+      }),
+    );
+  }),
 );

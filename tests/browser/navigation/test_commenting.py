@@ -1854,7 +1854,7 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
 
 def test_each_reading_surface_stands_a_comment_box_down_with_no_mode(browser, serve):
     """Opening a reading or writing surface stands a floating comment box down with no
-    page mode standing, each time one opens (dom/page-modes.js, `leavePageModes`): a
+    page mode standing, each time one opens (dom/page-modes.js, `leaveAll`): a
     box shown again after Threads closed gives way to Threads opening again, so Escape
     there closes Threads rather than the box."""
     page = open_page(browser, serve(TARGETS_PAGE))
@@ -1878,7 +1878,7 @@ def test_each_reading_surface_stands_a_comment_box_down_with_no_mode(browser, se
 
 
 def test_reloading_with_a_design_draft_keeps_design_mode(browser, serve):
-    """History draft restoration on reload does not call `leavePageModes()`, so Design
+    """History draft restoration on reload leaves the page modes standing, so Design
     mode and its draft survive reloading while writing a design comment in the anchored comment box."""
     url = serve(
         leaf_page(

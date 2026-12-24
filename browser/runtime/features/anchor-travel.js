@@ -124,6 +124,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
+import { PageModes,                       } from "../dom/page-modes.js";
 import { leaveCard, reportTravel } from "../records/thread/destination.js";
 
 import {
@@ -497,9 +498,11 @@ function createAnchorTravel({
   navigate,
   returnUnder,
   travellingTo,
+  modes,
   notifications,
   scope,
 }
+
 
 
 
@@ -916,6 +919,7 @@ function createAnchorTravel({
   });
 
   const threads = createThreadRoutes(opening, {
+    modes,
     navigate,
     travellingTo,
     arrive,
@@ -965,6 +969,7 @@ export const anchorTravelLayer = (
     Effect.gen(function* () {
       const { lifetime, ...travel } = createAnchorTravel({
         opening,
+        modes: yield* PageModes,
         notifications: yield* Notifications,
         scope: yield* Effect.scope,
         ...(yield* navigations),

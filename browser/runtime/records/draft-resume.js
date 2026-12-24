@@ -15,7 +15,7 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -132,8 +132,10 @@ function promoteSavedPageDraft(ctx        , selection              )          {
 // where the user stands (`travel: false`), as a press on its passage's margin marker
 // does (thread/destination.js).
 export function createWritingResume({
+  modes,
   arriveEditor,
 }
+
 
 
 
@@ -278,7 +280,7 @@ export function createWritingResume({
         (row, _scope, binding) => {
           if (row.does !== "runs") return;
           sayRan(row, binding);
-          leavePageModes();
+          modes.leaveAll();
           void resume();
         },
       ),

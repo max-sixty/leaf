@@ -34,7 +34,7 @@ import {
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
-import { pageSearchOpen } from "../annotations/composing/select-mode.js";
+import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -622,7 +622,7 @@ export const panelThread = (get           = readAtom) =>
   threadOf(panelTop(get), get(threadStateAtom));
 // While the menu stands the field is its search, so the user narrows the menu by
 // typing; Threads' search opens on `/` or its press; and the page's is
-// select mode's, which takes the field from either. The user chose the menu's search,
+// page search's, which takes the field from either. The user chose the menu's search,
 // with the menu as the tabbed view's first tab.
 export const panelSearch = (get           = readAtom)             =>
   pageSearchOpen(get)

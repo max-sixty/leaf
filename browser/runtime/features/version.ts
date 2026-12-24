@@ -73,7 +73,8 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { midUse } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
+import { registered } from "../lib/effect-helpers.js";
+import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
@@ -443,10 +444,12 @@ export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
 // again only when written, never when an atom it reads through `get` changes, so a
 // revision could not read it again.
 const comparisonLoad = ({
+  modes,
   notifications,
   errors,
   serverClient,
 }: {
+  modes: PageModesService;
   notifications: Context.Service.Shape<typeof Notifications>;
   errors: Context.Service.Shape<typeof Errors>;
   serverClient: ServerClientService;
@@ -457,7 +460,7 @@ const comparisonLoad = ({
     if (!base || !drawn) return Effect.void;
     const failed = (report?: () => void) =>
       Effect.sync(() => {
-        compare(OFF);
+        modes.leave("changes");
         report?.();
       });
     return Effect.scoped(
@@ -595,9 +598,8 @@ export function closeChangeCard() {
 
 // The comparison's one writer: its marks go on the page in place of the ones it stood
 // on, so a block that stays marked across a revision is written once, and the state is
-// published once they have settled. Ending it leaves the page mode it held.
+// published once they have settled.
 function compare(next: ComparisonState) {
-  if (next.phase === "off") leavePageMode("changes");
   const prior = shownReading(comparisonState.peek()).marked;
   const { marked } = shownReading(next);
   for (const block of prior)
@@ -612,10 +614,14 @@ function compare(next: ComparisonState) {
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
 // its rendering hold immediately.
+const changesMode: PageMode = {
+  id: "changes",
+  stand: registered(() => () => compare(OFF)),
+};
 export function showComparison(base: ComparisonBase) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
-  enterPageMode("changes", () => endComparison({ spoken: false }));
+  getService(PageModes).enter(changesMode);
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -647,7 +653,7 @@ export function changesSince(base: ComparisonBase) {
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
   if (comparisonState.peek().phase === "off") return;
-  compare(OFF);
+  getService(PageModes).leave("changes");
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
       about: "comparison",
@@ -835,7 +841,12 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           signal: yield* Effect.abortSignal,
         });
         yield* Atom.mount(
-          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
+          comparisonLoad({
+            modes: yield* PageModes,
+            notifications,
+            errors: yield* Errors,
+            serverClient,
+          }),
         );
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own

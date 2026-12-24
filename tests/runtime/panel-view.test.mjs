@@ -31,14 +31,14 @@ import {
 import {
   PressPicker,
   SearchSteps,
-} from "/runtime/annotations/composing/select-mode.js";
+} from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   LATEST_VERSION_COMMAND,
   VERSIONS_COMPARE_COMMAND,
 } from "/runtime/panel/panel-routes.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearchAsks } from "/runtime/annotations/composing/page-search.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -1548,7 +1548,7 @@ test("the open view stands at the height the box holds, and at what it fits once
 // The page's search asked for reaches the views hearing as it is asked, once: the view
 // it reaches takes its field afresh, its words cleared, and lands the user in it, and a
 // view drawn again after it, as one drawn again before the first heard it, lands no
-// one (select-mode.js, `PageSearchAsks`).
+// one (page-search.js, `PageSearchAsks`).
 test("the page's search asked for takes the field afresh and lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);

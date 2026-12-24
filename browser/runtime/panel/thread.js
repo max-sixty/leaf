@@ -43,7 +43,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
@@ -130,6 +130,7 @@ export const declareView = (view         ) => declareThreadParts(view, viewParts
 
 
 export function createPanelThread({
+  modes,
   threadActions,
   registerChromeThreadPresentation,
   threadOpening,
@@ -137,6 +138,7 @@ export function createPanelThread({
   moveThread,
   firstUnread,
 }
+
 
 
 
@@ -305,7 +307,7 @@ export function createPanelThread({
 
       = {},
   ) {
-    leavePageModes();
+    modes.leaveAll();
     if (panelTop()) closePanel();
     return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
@@ -324,7 +326,7 @@ export function createPanelThread({
   // lands on the thread, since the keyboard a reply takes would rise over what the user
   // opened to read, unless it pressed Reply (`reply`), which asks to write.
   function openRow(key        , reply         ) {
-    leavePageModes();
+    modes.leaveAll();
     const intent = retainUserIntent();
     const part = coarsePointer.matches && !reply ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
@@ -388,7 +390,7 @@ export function createPanelThread({
     threadArrived(key, { open: Boolean(shownView()), again });
     const { arrived } = visiting();
     visitWith({ arrived: true });
-    if (!arrived && !drawn?.placed) leavePageModes();
+    if (!arrived && !drawn?.placed) modes.leaveAll();
     if (arrived || again)
       return viewArrival().then((stood) => {
         if (stood) showOpened();

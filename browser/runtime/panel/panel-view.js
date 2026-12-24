@@ -115,7 +115,8 @@ import {
   PressPicker,
   SearchPage,
   SearchSteps,
-} from "../annotations/composing/select-mode.js";
+  SearchWaits,
+} from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
 import { standView } from "./panel-nodes.js";
@@ -299,7 +300,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Missed: {},
   // Something outside the view happened that lands the user in it (`HearOutside`).
   Acted: { act: PanelAct },
-  // The page's search asked for, standing already or not (select-mode.js,
+  // The page's search asked for, standing already or not (page-search.js,
   // `PageSearchAsks`), which takes the field afresh.
   SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
@@ -1296,13 +1297,14 @@ export const PageMatchCount = Html.component({
   props: Schema.Struct({}),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { search: PageSearch },
+  reads: { search: PageSearch, waits: SearchWaits },
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
     const { query, matches, active, finding } = h.reads.search;
-    const landing = finding && active < 0;
+    // A step that waits for the search reads as one that has yet to land.
+    const landing = h.reads.waits || (finding && active < 0);
     const position = `${matches.length ? active + 1 : 0} of ${matches.length}`;
     const label = landing
       ? "Searching"
@@ -1319,7 +1321,7 @@ export const PageMatchCount = Html.component({
 });
 
 // The page search's steps back and ahead, each the press of the picker's row for it
-// (annotations/composing/select-mode.js, `PressPicker`), as `Shift+Tab` and `Tab` step
+// (annotations/composing/page-search.js, `PressPicker`), as `Shift+Tab` and `Tab` step
 // in the search's field. They stand disabled while no search answers a step
 // (`SearchSteps`).
 const STEPS = [
@@ -1909,7 +1911,7 @@ export const FloatingPanelView = (
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
       // letter just typed before the props that carry it arrive.
-      // Words typed while the page's search stands are select mode's to find
+      // Words typed while the page's search stands are page search's to find
       // (`SearchPage`); any other search's are the panel's query.
       UpdatedQuery: ($, { value }) =>
         $.reads.panel.searchMode === "page"

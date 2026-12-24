@@ -6,7 +6,7 @@ import { layoutPx } from "../lib/keeps.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { inspected, refreshAim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
-import { designStands, setDesignMode } from "./design-mode.js";
+import { designMode, designStands } from "./design-mode.js";
 import { pageLaidOut, pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
@@ -35,6 +35,7 @@ import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";
 import { builtIn } from "../lib/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
+import { PageModes } from "../dom/page-modes.js";
 import type { Box } from "../base/box.js";
 import type { AimPlacement } from "../readings/target-paint.js";
 
@@ -106,9 +107,11 @@ class SetDesignMode extends Command.Service<SetDesignMode>()("leaf/SetDesignMode
 export const designModeLayer = SetDesignMode.toLayer(
   Effect.gen(function* () {
     const notifications = yield* Notifications;
+    const modes = yield* PageModes;
     return ({ on }) =>
       Effect.sync(() => {
-        setDesignMode(on);
+        if (on) modes.enter(designMode);
+        else modes.leave("design");
         notifications.announce(
           on
             ? (get) => `Design mode. ${sayKeys(get, [DESIGN_EXIT])}`

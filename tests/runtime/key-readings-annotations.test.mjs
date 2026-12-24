@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { Atom, Effect, Exit, Layer, Scope, Stream } from "/vendor/effect-ui.js";
+import { documentContextFor, getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import {
@@ -19,8 +20,8 @@ import {
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
-import { drawingLayer, setDrawMode } from "/runtime/annotations/composing/drawing.js";
-import { pageModeStands } from "/runtime/dom/page-modes.js";
+import { drawingLayer } from "/runtime/annotations/composing/drawing.js";
+import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
@@ -44,7 +45,11 @@ const read = (atom) => registry.get(atom);
 // document's root holds it for the page.
 function hold(t, layer) {
   const scope = Scope.makeUnsafe();
-  Effect.runSync(Layer.buildWithScope(layer, scope));
+  Effect.runSync(
+    Layer.buildWithScope(layer, scope).pipe(
+      Effect.provideContext(documentContextFor(document)),
+    ),
+  );
   t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 }
 
@@ -93,7 +98,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   t.after(() => {
     withdraw();
-    setDrawMode(false, { spoken: false });
+    getService(PageModes).leaveAll();
     pageScriptsRan.set(false);
   });
   await settled();

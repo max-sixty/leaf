@@ -7,7 +7,7 @@
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
@@ -268,10 +268,12 @@ const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export function createField({
+  modes,
   threadActions,
   resumeDraft,
   showThread,
 }: {
+  modes: PageModesService;
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // The thread a page comment starts, shown in the panel (threads.js).
@@ -837,7 +839,7 @@ export function createField({
   // `resumeDraft`). A caret this panel moved in its own commit would land after the
   // arrival's handoff, and read to it as the user going elsewhere.
   function openPageField() {
-    leavePageModes();
+    modes.leaveAll();
     clearPanelRow();
     goesToPage();
   }

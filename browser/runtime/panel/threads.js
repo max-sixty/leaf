@@ -7,7 +7,7 @@ import { threadByKey } from "./panel-routes.js";
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
@@ -57,6 +57,7 @@ export const threadHolds = (get          , thread              , words        ) 
     .includes(words.toLowerCase());
 
 export function createThreads(
+  modes                  ,
   resumeDraft                                                       ,
 ) {
   // The words Threads' search holds, and what of its list a hold lasts for: the opening,
@@ -365,7 +366,7 @@ export function createThreads(
   // A draft's row writes on in it, where its words stand.
   const resume = (context        ) =>
     putAwayThen(() => {
-      leavePageModes();
+      modes.leaveAll();
       void resumeDraft(context);
     });
   return { list, notice, settle, resume };

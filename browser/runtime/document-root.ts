@@ -104,7 +104,8 @@ import {
   GoToKeys,
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
-import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
+import { PickerKeys } from "./annotations/composing/page-search.js";
+import { PickerHints } from "./annotations/composing/select-mode.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";

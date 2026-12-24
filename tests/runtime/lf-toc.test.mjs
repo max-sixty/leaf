@@ -9,7 +9,7 @@ import { Locator } from "effect/ui/testing";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import "./boot.mjs";
-import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { buildPageSource } from "/runtime/records/leaf-root.js";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Effect } from "/vendor/effect-ui.js";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { PageMatchCount } from "/runtime/panel/panel-view.js";
-import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch, SearchWaits } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 
 test("the panel reports search progress, the active match, and an empty result", () =>
@@ -40,4 +40,15 @@ test("the panel reports search progress, the active match, and an empty result",
       assert.equal(node.attrs["aria-label"], label);
       assert.equal(node.attrs["aria-busy"], state.finding ? "true" : undefined);
     }
+    // A step waiting for more matches shows on the count, where nothing else moves.
+    scene.shared(PageSearch, {
+      open: true,
+      query: "leaf",
+      finding: true,
+      active: 0,
+      matches,
+    });
+    scene.shared(SearchWaits, true);
+    scene.expect(status).toHaveText("…");
+    assert.equal(scene.get(status).attrs["aria-label"], "Searching");
   }).pipe(Effect.scoped, Effect.runSync));

@@ -10,7 +10,7 @@ import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -462,7 +462,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     registry.mount(otherAtom),
   ];
   // What the page's search says, as Select mode's reading of its own state would say it
-  // (select-mode.js, `PageSearch`), set on the reading's node so the counts follow it.
+  // (page-search.js, `PageSearch`), set on the reading's node so the counts follow it.
   /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
   const showSearch = (state) =>
     registry.getNodes().get(PageSearch.atom)?.setValue(state);

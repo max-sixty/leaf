@@ -2,7 +2,7 @@
  * picker, together with their synchronous aim and crosshair paint and what the Design
  * label names (`inspected`; annotations/design.js). Each claims a complete press before
  * authored controls can act on it. */
-import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry,               Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { designName } from "../../base/design-readings.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -37,7 +37,7 @@ import { designStands, designTarget, takesDesignPress } from "../design-mode.js"
 import { Margin,                    } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { commentOnTarget } from "./box-acts.js";
-import { chooseTarget, choosingTarget } from "./select-mode.js";
+import { choosingTarget, SelectMode } from "./select-mode.js";
 
 
 
@@ -273,6 +273,7 @@ const PRESS_EVENTS
 // Each press's claim lives in the aim's Layer, for as long as it stands (`aimLayer`).
 function pressClaims(
   margin               ,
+  chooseTarget                                                    ,
   { aimedTarget, onPage }                            ,
 ) {
   let claimedPress                      = null;
@@ -363,7 +364,7 @@ export const aimLayer = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     document.addEventListener("pointermove", aim.pointerMove, { signal });
     document.addEventListener("pointerout", aim.pointerOut, { signal });
-    const claimPress = pressClaims(margin, aim);
+    const claimPress = pressClaims(margin, (yield* SelectMode).choose, aim);
     for (const type of PRESS_EVENTS)
       document.addEventListener(type, claimPress, { capture: true, signal });
     yield* registered(() =>

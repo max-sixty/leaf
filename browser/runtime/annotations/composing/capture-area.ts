@@ -47,7 +47,6 @@
 import {
   Atom,
   Command,
-  Component,
   Effect,
   Html,
   HtmlCommand,
@@ -60,13 +59,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
-import { contents, listenEvents, noop } from "../../lib/effect-helpers.js";
+import { contents, listenEvents, noop, registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { handBack } from "../../dom/focus-layers.js";
-import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
+import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { handOn } from "../../records/dialog-opening.js";
 import { pageImage } from "../../host/page-image.js";
@@ -106,40 +105,24 @@ const Openable = UiAtom.share(
   { name: "CaptureArea.openable" },
 );
 
-// End the capture keyed `key`, whose view has drawn it closed, and leave its mode.
-const ended = (key: number) => {
-  if (opening.peek()?.key !== key) return;
-  opening.set(null);
-  leavePageMode("capture-area");
+const captureMode: PageMode = {
+  id: "capture-area",
+  nestsIn: ["design"],
+  stand: registered(() => () => opening.set(null)),
 };
 
 // Stand a capture: its mode first, which puts open views and comment boxes away, then
 // its opening, from where the user then stands.
-const Open = Command.make("CaptureArea.open", { args: {} }, () =>
-  Effect.sync(() => {
-    const key = ++openings;
-    enterPageMode("capture-area", () => ended(key), { nestIn: "design" });
-    const at = focused(readAtom);
-    opening.set({ key, origin: at === document.body ? null : at });
-    return Component.noop;
-  }),
-);
+class Open extends Command.Service<Open>()("CaptureArea.open", { args: {} }) {}
 
 const OverlayRef = Html.ref("CaptureArea.overlay", "div");
 
 // Land the user as the capture keyed `key` closes: back where they stood as it opened,
-// or nowhere, where they already stand where they chose.
-const Leave = Command.make(
-  "CaptureArea.leave",
-  { args: { key: Schema.Number, back: Schema.Boolean } },
-  ({ key, back }) =>
-    Effect.gen(function* () {
-      const origin = opening.peek()?.origin ?? null;
-      if (back) yield* handOn(readAtom, OverlayRef, () => handBack(origin));
-      ended(key);
-      return Component.noop;
-    }),
-);
+// or nowhere, where they already stand where they chose. Its view has drawn it closed, so
+// its mode ends.
+class Leave extends Command.Service<Leave>()("CaptureArea.leave", {
+  args: { key: Schema.Number, back: Schema.Boolean },
+}) {}
 
 // A capture's pixels, as the page's image hands them over.
 const Picture = Schema.instanceOf(window.Blob);
@@ -282,6 +265,31 @@ class Raise extends Command.Service<Raise>()("CaptureArea.raise", {
 /** The Commands of Capture area's view that reach beyond its own nodes. The document's
  *  root provides them (document-root.js, `mountDocument`). */
 export const captureAreaCommands = Layer.mergeAll(
+  Open.toLayer(
+    Effect.gen(function* () {
+      const modes = yield* PageModes;
+      return () =>
+        Effect.sync(() => {
+          modes.enter(captureMode);
+          const at = focused(readAtom);
+          opening.set({
+            key: ++openings,
+            origin: at === document.body ? null : at,
+          });
+        });
+    }),
+  ),
+  Leave.toLayer(
+    Effect.gen(function* () {
+      const modes = yield* PageModes;
+      return ({ key, back }) =>
+        Effect.gen(function* () {
+          const origin = opening.peek()?.origin ?? null;
+          if (back) yield* handOn(readAtom, OverlayRef, () => handBack(origin));
+          if (opening.peek()?.key === key) modes.leave("capture-area");
+        });
+    }),
+  ),
   Capture.toLayer(({ box }) => {
     const revision = runtime.currentRevision;
     const anchor = anchorForBox(visibleTargets(), box);
@@ -307,13 +315,14 @@ export const captureAreaCommands = Layer.mergeAll(
   Attach.toLayer(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
+      const modes = yield* PageModes;
       return ({ key, blob, anchor, warnings }) =>
         Effect.gen(function* () {
           let adding: unknown;
           yield* handOn(readAtom, OverlayRef, () => {
             adding = openWithMedia(anchor as Anchor | null, [blob]);
           });
-          ended(key);
+          if (opening.peek()?.key === key) modes.leave("capture-area");
           if (warnings.length)
             void Promise.resolve(adding).then(() =>
               notifications.notice(`Captured — ${warnings.join(" ")}`),

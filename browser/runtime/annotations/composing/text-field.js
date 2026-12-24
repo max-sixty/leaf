@@ -186,7 +186,7 @@ import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
-import { holdPage } from "../../dom/on-screen-keyboard.js";
+import { stuckBox } from "../../dom/geometry.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 
@@ -716,9 +716,12 @@ class LeafText extends HTMLElement {
     this.#rest.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
     });
-    // However the focus came: a call, a press, or Safari's own as a finger lands.
+    // Safari on an iPhone scrolls the page to a field it focuses as a finger lands, even
+    // one in a box fixed to the window, and goes by the last focus asked for in the task.
     this.#frame.addEventListener("focusin", (event) => {
-      if (!this.#frame.contains(event.relatedTarget               )) holdPage(this);
+      if (this.#frame.contains(event.relatedTarget               )) return;
+      if (stuckBox(this))
+        (this.#view?.contentDOM ?? this.#rest).focus({ preventScroll: true });
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);

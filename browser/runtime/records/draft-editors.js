@@ -293,16 +293,32 @@ export function registerDraftHost(prefix        , host           ) {
   };
 }
 
-// Whether the user stands on the box `ctx` is written in, as the thread walk leaves them
-// (`showDraft`), rather than in its editor: only a draft whose host declares a destination
-// with a `frame` has such a box. The walk puts the box away once it has taken the
-// user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
+// Fallback destination for a listed draft whose owner holds no box on the page
+// (panel/threads.ts, `listedDestination`), kept apart from `findDraftHost` so Resume
+// writing still relocates boxless drafts into the page comment box.
+let listedDestination                                                     = null;
+export function registerListedDraftDestination(
+  destination                                           ,
+) {
+  listedDestination = destination;
+  return () => {
+    if (listedDestination === destination) listedDestination = null;
+  };
+}
+export function draftDestination(ctx        )                           {
+  const own = findDraftHost(ctx)?.destination?.(ctx) ?? null;
+  return own?.frame ? own : (listedDestination?.(ctx) ?? own);
+}
+
+// Whether the user stands on the frame `ctx` opens on, as the thread walk leaves them
+// (`showDraft`), rather than in its editor: a draft box's frame, or its row in Threads
+// where no box stands on the page. The walk puts it away once it has taken the user on
+// to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsOnDraft(ctx        , get           = readAtom) {
-  const frame = findDraftHost(ctx)?.destination?.(ctx)?.frame?.();
+  const frame = draftDestination(ctx)?.frame?.();
   return Boolean(frame) && focused(get) === frame;
 }
-export const closeDraft = (ctx        ) =>
-  findDraftHost(ctx)?.destination?.(ctx)?.close?.();
+export const closeDraft = (ctx        ) => draftDestination(ctx)?.close?.();
 
 // A subscription owns its editor's context and lifetime. A context's root editor is
 // the box it is written in directly, which takes the caret back after a revision.
@@ -344,7 +360,7 @@ export function draftFocus(
     if (view.mirrored) continue;
     const box = view.box();
     if (!box || !renderedUnder(at, box)) continue;
-    const frame = findDraftHost(view.ctx)?.destination?.(view.ctx)?.frame?.();
+    const frame = draftDestination(view.ctx)?.frame?.();
     return {
       draft: view.ctx,
       box: true,

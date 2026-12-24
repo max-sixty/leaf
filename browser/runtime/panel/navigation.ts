@@ -60,7 +60,8 @@ import {
   type WalkOrigin,
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
-import { draftAnchor, draftsAtom } from "../records/drafts.js";
+import { holdsDraft } from "../records/comment-field.js";
+import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { pageSelection } from "../annotations/composing/capture.js";
@@ -73,6 +74,7 @@ import { threadName } from "../records/thread/messages.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
+  draftThread,
   draftedThreads,
   threadCollectionAtom,
   threadNamed,
@@ -100,6 +102,7 @@ import type {
   createThreadDestinations,
   OpenThread,
 } from "../records/thread/destination.js";
+import { panelRow } from "./panel-state.js";
 
 type ThreadDestinations = Pick<
   ReturnType<typeof createThreadDestinations>,
@@ -110,7 +113,7 @@ type Stops = {
   keys: string[];
   state: ThreadState;
   placeOf: (key: string) => Element | null;
-  drafts: Map<string, Anchor>;
+  drafts: Map<string, Anchor | null>;
   marks: readonly StopMark[];
 };
 
@@ -121,18 +124,28 @@ const DRAFT_MARK: StopMark = Object.freeze({
   label: "Draft",
 });
 
-// The threads and anchored comment drafts that are stops of the thread walk, read from
-// the models without resolving DOM places.
+// The threads and drafts that are stops of the thread walk, read from the models without
+// resolving DOM places: each thread standing on the page (`standsOnPage`), every listed
+// draft without a live thread (anchored comments, orphaned replies/rewrites, displaced
+// widget drafts, saved page comments — replies/rewrites on live threads ride their thread
+// stop), and the page's own draft while the folded panel hides it (or while the user
+// stands on its frame). Every draft that dots the Leaf icon (panel/leaf-press.ts) is
+// therefore a stop of `t`.
 function threadStopSources(get: AtomRead) {
   const state = get(threadStateAtom);
   const listed = get(draftsAtom);
   const replies = get(engagedAtom);
   const drafted = draftedThreads(listed, state);
-  const drafts = new Map<string, Anchor>();
+  const drafts = new Map<string, Anchor | null>();
   for (const draft of listed) {
-    const anchor = draftAnchor(draft);
-    if (anchor) drafts.set(draft.context, anchor);
+    if (draftThread(draft, state)) continue;
+    drafts.set(draft.context, draftAnchor(draft));
   }
+  if (
+    holdsDraft(get, PAGE_DRAFT) &&
+    (panelRow(get).restsFolded || standsOnDraft(PAGE_DRAFT, get))
+  )
+    drafts.set(PAGE_DRAFT, null);
   const threads = state.collection.threads.filter((thread) =>
     standsOnPage(thread, replies, drafted),
   );
@@ -148,19 +161,13 @@ export function threadWalkLeads(get: AtomRead): boolean {
   return !currentStop({ keys, drafts, state }, currentLocationOrigin(get), get);
 }
 
-// The walk's stops, in the page's order (records/thread/placement.js,
-// `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
-// by its permanent key (`thread.key`, constant across pending -> canonical server ID
-// upgrades), and each comment the user began and hasn't sent, by its draft's context
-// (records/drafts.js, the drafts list), placed at its passage or element, so the walk
-// reaches every draft Threads lists. A reply or a rewrite is its thread's, whose stop
-// opens the thread, a resolved one included. A comment whose subject this revision no
-// longer shows stands after every placed stop, as a general thread does. Read from the
-// models rather than from any surface that draws them, so every route into the walk steps
-// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
-// from the readings a row of Threads draws (panel/threads.ts): a
-// comment's draft, else whether the thread is settled, waits on the user, or is open
-// with the move the agent's or no one's, as a thread's margin marker is
+// The walk's stops (`threadStopSources`), in page order (records/thread/placement.js,
+// `resolveThreadPlace`, `draftPlace`), with unplaced threads and drafts after placed
+// stops. Read from the models rather than from any surface that draws them, so every
+// route into the walk steps through the same list. Each stop's mark
+// (records/walk-position.js, `StopMark`) comes from the readings a row of Threads draws
+// (panel/threads.ts): a draft, else whether the thread is settled, waits on the user, or
+// is open with the move the agent's or no one's, as a thread's margin marker is
 // (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
 // the agent works on it now.
 const threadWalkStopsAtom = Atom.make((get): Stops => {
@@ -168,7 +175,7 @@ const threadWalkStopsAtom = Atom.make((get): Stops => {
   const { state, threads, drafts } = threadStopSources(get);
   for (const thread of threads) places.set(thread.key, resolveThreadPlace(get, thread));
   for (const [context, anchor] of drafts)
-    places.set(context, draftPlace(get, { context, anchor }));
+    places.set(context, anchor ? draftPlace(get, { context, anchor }) : null);
   const placeOf = (key: string) => places.get(key) ?? null;
   const keys = byRenderedOrder([...places.keys()], placeOf);
   const marks = keys.map((key): StopMark => {
@@ -187,11 +194,11 @@ const threadWalkStopsAtom = Atom.make((get): Stops => {
 }).pipe(Atom.keepAlive);
 const walkStops = (get: AtomRead = readAtom): Stops => get(threadWalkStopsAtom);
 
-// The stop the walk stands on. A thread's is the one the origin's current location is
-// in, wherever it is drawn; its target, with the thread's card beside it, is at the
-// thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
-// box the user stands on (records/draft-editors.js, `standsOnDraft`), as the walk's arrival leaves
-// them; in its editor, a walk key is a letter of the comment.
+// The stop the walk stands on. A draft's stop is the one whose frame holds focus
+// (records/draft-editors.js, `standsOnDraft`), so `t` walks on instead of typing into an
+// editor. A thread's stop is the one the origin's current location is in, wherever it is
+// drawn; its target, with the thread's card beside it, is at the thread, not on it
+// (records/current-target.js, `walkOrigin`).
 function currentStop(
   { keys, drafts, state }: Pick<Stops, "keys" | "drafts" | "state">,
   origin: WalkOrigin | null,
@@ -249,12 +256,10 @@ export const NEXT_THREAD = Object.freeze({
 });
 
 // t/T walk the stops in page order, coming round from either end to the other
-// (`ListNavigation.step`). A thread's stop opens the thread (`arriveAtThread`). A comment's
-// opens its box beside its passage or element, holding its words, and stands the user
-// on the box without putting the caret in it (records/draft-resume.js, `showDraft`), so the next `t`
-// walks on and `c` puts the caret after the words, as `c` opens a thread's reply box
-// from the thread (records/thread/landing.js). A walk that put the caret in the box would type
-// its next `t` there.
+// (`ListNavigation.step`). A thread's stop opens the thread (`arriveAtThread`). A
+// draft's stop opens its destination and stands the user on its frame without putting
+// the caret in an editor (records/draft-resume.js, `showDraft`), so the next `t` walks
+// on and `c` or Enter acts on it.
 //
 // From anywhere but a stop, the walk steps by the page walks' one rule (`stepFrom`,
 // records/current-target.js): a place on the page against each stop's place. A thread at the
@@ -339,7 +344,7 @@ function stepThread(
       jump: (index) => stepThread(1, deps, index),
     },
     onLanded: (closeLeft) => {
-      // Every comment box stepped off or through goes, as the last thread's view does
+      // Every draft surface stepped off or through goes, as the last thread's view does
       // when the walk opens another (records/thread/destination.js).
       for (const context of closeLeft) closeDraft(context);
     },

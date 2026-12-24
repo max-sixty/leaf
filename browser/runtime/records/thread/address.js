@@ -114,9 +114,13 @@ export function messageLink(id        ) {
 export function createThreadAddress({
   shown,
   registry = documentRuntime.registry,
+  listOpen = () => false,
+  closeList,
   putAway,
   openPageThread,
 }
+
+
 
 
 
@@ -180,30 +184,35 @@ export function createThreadAddress({
     const open = registry.get(shown);
     const kept = record?.thread ?? null;
     const list = record?.list ?? null;
+    const staleList = !list && listOpen();
     if (!id)
-      return open || list
+      return open || list || staleList
         ? async () => {
             await putAway(list, open?.id ?? null, intent);
             return false;
           }
         : null;
-    if (open?.id === id && (!kept || open.reader === kept.reader)) return null;
+    const sameThread = open?.id === id && (!kept || open.reader === kept.reader);
+    if (sameThread && !staleList) return null;
     // Under the intent of the restoration that asks (records/history.js), which a newer
     // navigation or the user's own input ends.
     return async () => {
       if (!intent()) return false;
-      if (!threadOrError(id)) return false;
-      // Where the user stands, moving no scroller: a passage the page no longer shows
-      // there, as one a revision moved into a closed tab, leaves the thread to the
-      // floating panel rather than reveal it under the user.
-      await openPageThread(id, {
-        part: "thread",
-        focus: false,
-        travel: false,
-        scroll: false,
-        intent,
-        reader: kept?.reader ?? null,
-      });
+      if (!sameThread) {
+        if (!threadOrError(id)) return false;
+        // Where the user stands, moving no scroller: a passage the page no longer shows
+        // there, as one a revision moved into a closed tab, leaves the thread to the
+        // floating panel rather than reveal it under the user.
+        await openPageThread(id, {
+          part: "thread",
+          focus: false,
+          travel: false,
+          scroll: false,
+          intent,
+          reader: kept?.reader ?? null,
+        });
+      }
+      if (intent() && !list && listOpen()) closeList?.();
       return false;
     };
   };

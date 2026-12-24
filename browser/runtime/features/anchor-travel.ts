@@ -125,7 +125,12 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
-import { leaveCard, reportTravel } from "../records/thread/destination.js";
+import {
+  drawnNow,
+  leaveCard,
+  release as releaseThread,
+  reportTravel,
+} from "../records/thread/destination.js";
 import type {
   ThreadCardOpen,
   ThreadPart,
@@ -339,8 +344,11 @@ async function arrive(
   if (!initial) return false;
   // Take over any native scroll before placing the destination. Read
   // geometry only after the stopped scroll's last compositor update has passed;
-  // another gesture during that wait retains the place it chose.
-  if (initial.scroll.length) await stopReadingScrolls();
+  // another gesture during that wait retains the place it chose. Stay synchronous
+  // when nothing is scrolling or awaiting reveal so `present` opens in the gesture's
+  // own task.
+  const stopped = initial.scroll.length ? stopReadingScrolls() : null;
+  if (stopped) await stopped;
   if (!intent()) return false;
   const first = resolve();
   if (!first || !intent()) return false;
@@ -353,7 +361,10 @@ async function arrive(
     ...(first.focus ? [focusElement(first.focus)] : []),
     ...(first.reveal ?? []),
   ];
-  await Promise.all(targets.map((target) => reveal(target, intent).ready));
+  const pending = targets
+    .map((target) => reveal(target, intent))
+    .filter((step) => step.pending);
+  if (pending.length) await Promise.all(pending.map((step) => step.ready));
   if (!intent()) return false;
   if (present && (await present()) === false) return false;
   if (!intent()) return false;
@@ -635,6 +646,12 @@ function createAnchorTravel({
                   if (opened) release = opened;
                 });
               await current.present?.();
+              // Stepping onto a draft frame leaves any open margin card before history
+              // records the new entry, so the entry carries no stale `?thread=`.
+              if (onFrame && mayArrive() && resolve()?.frame?.()) {
+                const card = drawnNow();
+                if (card?.at === "card") releaseThread(card.key);
+              }
             },
           },
         );

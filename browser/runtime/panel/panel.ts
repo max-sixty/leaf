@@ -840,6 +840,7 @@ function panelCore({
       field.bind(at),
       box.release,
       thread.bind(at),
+      threads.bind(),
       onLists.bind(),
       followLocation(focusedLeaf),
       followPagePlace(host),
@@ -973,7 +974,7 @@ function panelCore({
         panelTrail().at(-2)?.view === route.view
       )
         return goBack(list);
-      if (threadOf(top, readAtom(threadStateAtom))) closePanel();
+      if (threadOf(top, readAtom(threadStateAtom)) || (!list && top)) closePanel();
       const opened =
         route && !panelShows(route.view) ? openPanel(route, { focus: false }) : null;
       // With no list to return to, nothing the panel draws is waited on.

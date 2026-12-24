@@ -78,6 +78,7 @@ import {
   panelSearch,
   panelThread,
   panelTop,
+  restPanel,
   standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -804,12 +805,17 @@ export function createField({
     field.addEventListener("input", pass, { signal, capture: true });
     const input = () => fieldEditor(PAGE_BOX);
     const unhost = registerDraftHost(PAGE_DRAFT, {
-      destination: () => ({
-        where: input() ?? host,
-        input,
-        open: openPageField,
-        present: () => until((get) => get(pageBox.atom)),
-      }),
+      destination: (ctx) =>
+        ctx === PAGE_DRAFT
+          ? {
+              where: input() ?? host,
+              input,
+              frame: () => input()?.closest             (".lf-compose-field") ?? null,
+              close: () => restPanel("mark"),
+              open: openPageField,
+              present: () => until((get) => get(pageBox.atom)),
+            }
+          : null,
     });
     return () => {
       off.abort();

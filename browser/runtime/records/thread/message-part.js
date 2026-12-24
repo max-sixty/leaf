@@ -1,5 +1,5 @@
-/* Compiled from message-part.ts by build/typescript.mjs; edit that file. */ /* A thread's message drawn on its own, as On Me draws the question an agent's message
-   asks (panel/on-list-view.ts) and a package's reader draws a message part
+/* Compiled from message-part.ts by build/typescript.mjs; edit that file. */ /* A thread's message drawn on its own, as Questions draws the question an agent's message
+   asks (panel/work-list-view.ts) and a package's reader draws a message part
    (primary-reader.ts), and what the parts a view draws of a thread hold of its news.
 
    A message part is one of its thread's turns (state/thread/model.js, `turns`), drawn as
@@ -209,7 +209,7 @@ export const partsReply = (view            , key        ) => {
 
 /** What the message parts a view draws act by: the threads' acts `commands`, a press on
  *  a message's reactions showing what its thread holds, as in a card, and the rewrites
- *  `rewrites` opens over the parts, none by default. On Me draws the questions the
+ *  `rewrites` opens over the parts, none by default. Questions draws the questions the
  *  agent's messages ask, none of which is the user's for a rewrite to open on; a
  *  package's reader passes the rewrites over its parts (primary-reader.ts). */
 export const partCommands = (
@@ -371,7 +371,7 @@ export const MessagePart = Html.component({
  *  and holds the control they arrive on still (readings/user-place.js,
  *  `holdUserPlace`). Where `shows`, a thread the view comes to draw a part of shows what
  *  every place holds of it first, since what the place holds back may lack the part's
- *  message, as On Me's question; a view whose parts draw what the place shows, as a
+ *  message, as Questions' question; a view whose parts draw what the place shows, as a
  *  package's reader lays out the turns it is told of (primary-reader.ts), takes up what
  *  another place held instead, so the hold survives the move. A thread the view stops
  *  drawing leaves the place. Runs until its scope closes. */

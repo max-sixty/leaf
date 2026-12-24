@@ -376,7 +376,7 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
 // update of the user's opens, so a record made from them carries every field the
 // server sends.
 const ASKED = servedReading("question").browser.views["1"].questions[0];
-const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
+const UPDATE_TASK = servedReading("work lists on both sides").browser.views[
   "1"
 ].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",

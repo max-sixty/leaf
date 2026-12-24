@@ -29,7 +29,7 @@ export class PageNavigation extends Context.Service<
     ) => Promise<boolean | undefined> | ReturnType<ThreadActionMethods["open"]>;
     // The walk within the element the address `within` names, read from where `caller`
     // is drawn as `elementById` reads it; an address that names nothing walks nowhere.
-    nextOnMe: (within: string, caller: WidgetIdentity) => Promise<boolean>;
+    nextQuestion: (within: string, caller: WidgetIdentity) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
 

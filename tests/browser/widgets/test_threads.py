@@ -35,7 +35,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.browser import PANEL_THREAD, open_questions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -217,14 +217,14 @@ def test_a_drag_across_a_question_in_a_reply_is_not_a_passage_of_the_page(
     expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
-@pytest.mark.parametrize("reader", ["panel", "card", "on-me"])
+@pytest.mark.parametrize("reader", ["panel", "card", "question"])
 def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
     browser, serve, reader
 ):
     """Enter on an option's mark in an agent's reply puts the user in the reply box of
     the thread the reply stands in, the panel's or the card's, and Escape from the box
-    goes back to that thread, as from any reply box. On Me's card draws the reply with
-    no box under it, so Enter there opens the thread in the panel on its box."""
+    goes back to that thread, as from any reply box. Questions' card draws the reply
+    with no box under it, so Enter there opens the thread in the panel on its box."""
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -262,9 +262,9 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
             open_panel_thread(page, "c-store")
         thread = page.locator(PANEL_THREAD)
         box = page.locator('.lf-fp-field leaf-text[name="reply"]')
-    if reader == "on-me":
-        open_on_me(page)
-        panel_settled(page, view="on-list")
+    if reader == "question":
+        open_questions(page)
+        panel_settled(page, view="work-list")
         mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
     else:
         mark = thread.locator("#ps-redis").get_by_role("checkbox")

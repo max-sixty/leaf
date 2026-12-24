@@ -2,7 +2,7 @@
  * makes them answerable — without it the markup still reads as a decision, and nothing
  * here is load-bearing on the look (styles/options.css).
  *
- * An option's `label` is its name where Leaf calls it something, such as On Me, and
+ * An option's `label` is its name where Leaf calls it something, such as Questions, and
  * nothing draws it: the option shows the title its author writes in it, as a group shows
  * the heading written in it. An option without one is named by its words.
  *
@@ -508,7 +508,7 @@ const WalkMarks = Command.make(
     }),
 );
 
-// The group's keys: its answers, each option, the field and Done, which On Me draws as
+// The group's keys: its answers, each option, the field and Done, which Questions draws as
 // answer buttons and whose digits 1–9 answer the group wherever the user is in it
 // (effect-widget.js, `withKeys`, `decision`). Each mark and digit stands in its option's
 // own view, and the field, Done and their digits in the group's.

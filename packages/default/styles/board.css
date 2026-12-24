@@ -304,6 +304,10 @@ lf-card.lf-inhand {
 lf-card.lf-inhand > * {
   opacity: 0.4;
 }
+/* Bare words stand in a wrapper with no box, which opacity doesn't reach. */
+lf-card.lf-inhand > [data-lf-authored="text"] {
+  color: color-mix(in srgb, var(--lf-ink-2) 40%, transparent);
+}
 lf-card.lf-inhand::after {
   content: attr(data-lf-hand);
   position: fixed;

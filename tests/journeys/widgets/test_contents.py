@@ -82,7 +82,7 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     assert stretches()[0] not in (None, active)
 
 
-def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_stand(
+def test_each_contents_row_marks_where_its_section_s_threads_questions_and_changes_stand(
     browser, serve
 ):
     """The runbook fixture's threads, questions waiting on the user and changes since its
@@ -94,9 +94,9 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     held = {
         "Record the baseline": "thread",
         "Create the new credentials": "thread",
-        "Switch the services": "on-me",
+        "Switch the services": "question",
         "Ledger": "thread",
-        "Retire the old password": "on-me",
+        "Retire the old password": "question",
     }
 
     def marks():
@@ -141,7 +141,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     assert places() == stood
     ledger.focus()
     assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [
-        "1 waiting on me · 1 thread · 1 change"
+        "1 question · 1 thread · 1 change"
     ]
     focus.release_focus(page)
     colour = "row => getComputedStyle(row, '::after').backgroundColor"

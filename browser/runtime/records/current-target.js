@@ -7,7 +7,7 @@
 
    A presentation can represent its source target in authored flow or chrome, as its
    owner declares with `declareSide`: a margin cluster or thread card, a details shelf's
-   note, a floating panel's thread target, or an On card's question. A control inside
+   note, a floating panel's thread target, or a work-list card's question. A control inside
    such a presentation resolves through that declaration unless it belongs to a
    question of its own. Unclaimed chrome, including the panel's row, menu and lists,
    has no page target; a comment from there addresses the whole page.
@@ -16,7 +16,7 @@
    question source or the group it stands at alone; `c` and `e` use its semantic
    target; walks use its position in page order. An open question represented by its
    card still wears its ring and takes its digits. At an element represented by its own
-   thread, `c` continues the thread, `r` settles it, and `m` and `t` step from the target.
+   thread, `c` continues the thread, `r` settles it, and `q` and `t` step from the target.
    A thread's view stands at the thread's target but is in the question the thread asks
    now, where it asks one (`questionAsked`): that question wears the ring, takes the
    digits and is the walk's stop the user is on, from anywhere in the view.
@@ -32,7 +32,7 @@
    (`holdPagePlace`), returning null when none identifies a page location. A selected
    tab starts a walk inside its controlled panel without changing comment targets.
 
-   Every walk (`t`, `m`, a tally's Next On Me) pages through its stops by one rule, read
+   Every walk (`t`, `q`, a tally's Next question) pages through its stops by one rule, read
    from one origin (`walkOrigin`): the node the user's place was read from, the place
    it stands for, and whether that is a current location. The user is on a stop while
    their current location is in the stop's destination, where the walk's own arrival
@@ -99,7 +99,7 @@ import {
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { questionPlace, questionSource, readWork } from "./work/place.js";
-import { ON_CARD } from "./questions/view-elements.js";
+import { QUESTION_CARD } from "./questions/view-elements.js";
 import {
   builtIn,
   byRenderedOrder,
@@ -218,7 +218,7 @@ export const questionIn = (get          , node                         ) =>
 // does. Once none is open the thread asks nothing, and the view stands for the
 // question it is about again, so a digit there never revises an answer given in the
 // thread; Tab and a click reach the question for that. The thread asks what its newest
-// agent message asks: a question an older message left open stays in On Me, where `m`
+// agent message asks: a question an older message left open stays in Questions, where `q`
 // reaches it.
 export function questionAsked(get          , node                         ) {
   const view = closestAcross(node ?? null, THREAD);
@@ -262,7 +262,7 @@ function placeFrom(
 
 // The panel's views of one thread or one question, where a user stands even when the
 // thread or question has no place on the page.
-const PLACELESS = `${THREAD}, ${ON_CARD}`;
+const PLACELESS = `${THREAD}, ${QUESTION_CARD}`;
 
 // The page place a surface beside the page holds while the user stands in it, as the
 // floating panel holds where they stepped in from (`readPlace`, history.js). It is still
@@ -319,7 +319,7 @@ const cursor = createStateAtom        (IDLE);
 export function currentLocationOrigin(get           = readAtom)                    {
   for (const { node, place, thread } of locations(get)) {
     // A thread or a question with no page place, such as a general thread open in the
-    // panel or a task on the whole page on its On card, is still where a user in it is.
+    // panel or a task on the whole page on its Tasks card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
       const tab = place?.closest('[role="tab"][aria-selected="true"]');
       const panel = tab?.ariaControlsElements?.[0];
@@ -499,7 +499,7 @@ export function walkOrigin()             {
   return { node: block, place: block, kind: "view" };
 }
 
-// Drive one step of a page walk (`t`, `m`, `h`) through the shared walk-cursor state
+// Drive one step of a page walk (`t`, `q`, `h`) through the shared walk-cursor state
 // machine: chains rapid presses from the in-flight target, stays put when already on
 // the only stop, accumulates stops stepped off or through (`trackLeft`), and reports
 // the walk's position once the latest step settles (synchronously for sync arrivals).

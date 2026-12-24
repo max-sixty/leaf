@@ -742,7 +742,7 @@ def page_list() -> dict:
     `session_cwd`; `session_alive` says whether that session still exists, which it can
     with no process running, since a reply on the page resumes it. A session on an older
     Leaf can read as not alive while it works. A served page also has the number of
-    items On Me (`on_user`) and its open and unread `threads`."""
+    items in Questions (`questions`) and its open and unread `threads`."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}
@@ -782,7 +782,7 @@ def state(
 
     `active` names the live revision and its HTML `file`; `source` has the saved source's
     `digest`, and its `error` where it can't go live. `state` holds the widget actions in
-    force and `reports` the workers' reports. `on_lists`, `questions` and `tasks`
+    force and `reports` the workers' reports. `work_lists`, `questions` and `tasks`
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
@@ -1011,7 +1011,7 @@ def claim(page_dir: Path, alongside: bool) -> dict:
     The user's updates there then come to this session. A session that held PAGE loses it
     without being asked, so first see in `leaf page list` whether that session is alive
     (`session_alive`). Activates the saved source, and prints how many items wait on the user
-    (`on_user`) and on you (`on_agent`), and why the saved source can't go live
+    (`questions`) and on you (`tasks`), and why the saved source can't go live
     (`source_error`). Refuses while this session holds another page, unless --alongside.
     """
     from leaf.base.findings import note
@@ -1582,7 +1582,7 @@ def _check_reply_options(given: set[str]) -> None:
 @click.option(
     "--question",
     is_flag=True,
-    help="put the message On Me until the user answers it",
+    help="keep the message in Questions until the user answers it",
 )
 @parent_option("with --question: the task of yours that needs the answer")
 def thread_create(
@@ -1671,7 +1671,7 @@ def thread_create(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with --task: keep widget ID's question off On Me until the task ends; "
+    help="with --task: keep widget ID's question out of Questions until the task ends; "
     "repeat for more",
 )
 @click.option(
@@ -1687,8 +1687,8 @@ def thread_create(
     flag_value="",
     callback=_asked_questions,
     help=(
-        "answer: the reply asks the user something, and stays On Me until they answer "
-        "it; with the ID of a question their reply left standing, ask that again, "
+        "answer: the reply asks the user something, and stays in Questions until "
+        "they answer it; with the ID of a question their reply left standing, ask that again, "
         "repeated for more. Write it after the arguments, or it takes the next one as ID"
     ),
 )
@@ -1810,11 +1810,11 @@ def thread_edit(
 def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in.
 
-    This takes the questions asked in it off On Me, as where the user answered one
-    elsewhere, and drops any answer you owe there, until the thread is reopened.
-    The user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
-    thread current", says when you may. To add a last word in the same step, use `leaf
-    thread reply --resolve` instead.
+    This takes the questions asked in it out of Questions, as where the user answered
+    one elsewhere, and drops any answer you owe there, until the thread is reopened. The
+    user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
+    thread current", says when you may. To add a last word in the same step, use
+    `leaf thread reply --resolve` instead.
     """
     from leaf.agents.thread import cmd_resolve
 
@@ -1900,11 +1900,11 @@ def session_end_stated(session_id: str) -> dict:
 def task() -> None:
     """Create tasks and update the status of tasks on your list.
 
-    Your list, On <your name>, holds each update you owe an answer and each task you
+    Your list, Tasks, holds each update you owe an answer and each task you
     opened. What waits on the user is a question, never a task: ask it with `leaf thread
     create --question` or a widget. A write prints the record it appended. The Leaf skill's
-    references/conversation-loop.md, "Long-running work" and "The On lists", says when to use
-    each."""
+    references/conversation-loop.md, "Long-running work" and "Questions and Tasks", says
+    when to use each."""
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
@@ -1937,7 +1937,8 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="keep widget ID's question off On Me until this task ends; repeat for more",
+    help="keep widget ID's question out of Questions until this task ends; "
+    "repeat for more",
 )
 @parent_option("the task of yours this one is a step of")
 def task_create(
@@ -2008,8 +2009,8 @@ def task_show(page_dir: Path, item: str) -> dict:
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with running, waiting, later, or on_hold: keep widget ID's question off On Me "
-    "until the task ends, in place of any named before; repeat for more",
+    help="with running, waiting, later, or on_hold: keep widget ID's question out of "
+    "Questions until the task ends, in place of any named before; repeat for more",
 )
 def task_status(
     page_dir: Path,

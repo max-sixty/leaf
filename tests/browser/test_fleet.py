@@ -7,8 +7,9 @@ session holding several pages has a row of its own over a row for each, whose En
 session asks Fleet's agent to end the session, and each page's Close page to close that
 page alone, while a session holding one page ends from its page's row; Sessions without
 a page lists the running sessions holding no page Fleet lists, each of which Ask for a
-page asks Fleet's agent to get one; a session shows what it has changed; and each
-request leaves the list where the user pressed for it.
+page asks Fleet's agent to get one; a session shows what it has changed; each request
+leaves the list where the user pressed for it; and a row draws `>_` beside its
+Questions count when a terminal waits and softens that count while its session runs.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -704,3 +705,40 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
     expect(requests).to_have_count(0)
     _leave_sidebar(page)
     expect(requests).to_have_count(2)
+
+
+def test_row_counts_show_terminal_beside_questions_and_soften_while_running(
+    browser, serve
+):
+    """A terminal wait with open questions draws `>_` beside the solid Questions count,
+    and an idle page beneath a running session softens its Questions pill."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    prose = {"session": "prose", "name": "Campaign: prose"}
+    page = _listing(
+        browser,
+        [
+            _listed(
+                origin,
+                "a" * 32,
+                "Fit the baffles",
+                questions=("q1", "q2"),
+                state="running",
+                intervention="terminal",
+            ),
+            _listed(origin, "d" * 32, "Draft the minutes", questions=("q1",), **prose),
+            _listed(origin, "e" * 32, "Review the schema", state="running", **prose),
+        ],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    baffles_counts = page.locator(".lf-fleet-row", has_text="Fit the baffles").locator(
+        ".lf-fleet-count"
+    )
+    expect(baffles_counts).to_have_text([">_", "2"])
+
+    minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
+        ".lf-fleet-count"
+    )
+    expect(minutes_pill).to_have_attribute("data-lf-count-kind", "questions-running")

@@ -364,23 +364,7 @@ export function withKeys
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
       contents(h, [
-        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
-        question &&
-          keyed.length > 0 &&
-          KeyScopeHere(h, {
-            key: "answers",
-            props: {
-              scope: {
-                scope: question,
-                of: name,
-                title,
-                stands: "around",
-                rows: keyed.map((row) => keyRow(row, row.contextKeys ?? [])),
-              },
-            },
-            onEmit: pressed(keyed),
-          }),
         question &&
           OfferAnswers(h, {
             key: "offer",
@@ -416,6 +400,25 @@ export function withKeys
             ),
           }),
         ].flat(Infinity)                                            ),
+        // After the widget: each puts an empty text node in or takes one out as the user
+        // comes and goes, and Firefox restyles the whole of a page's first element when one
+        // stands before it.
+        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
+        question &&
+          keyed.length > 0 &&
+          KeyScopeHere(h, {
+            key: "answers",
+            props: {
+              scope: {
+                scope: question,
+                of: name,
+                title,
+                stands: "around",
+                rows: keyed.map((row) => keyRow(row, row.contextKeys ?? [])),
+              },
+            },
+            onEmit: pressed(keyed),
+          }),
       ]),
   });
 }

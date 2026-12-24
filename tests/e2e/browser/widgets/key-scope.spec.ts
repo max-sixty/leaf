@@ -1,6 +1,6 @@
-/** A widget with keys of its own leaves the page around it alone as the user comes and
- *  goes, once they have been in it: Firefox restyles the whole of a page's first element
- *  when a node, even an empty one, is put in before it. */
+/** A widget with keys of its own writes nothing before the page's first element or after
+ *  its last as the user comes and goes: Firefox then restyles the whole of that element,
+ *  even for an empty text node. */
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -9,7 +9,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import { openPage } from "../../harness/waits.ts";
 
 test(
-  "a widget's keys work while the user is in it, and write nothing beside it",
+  "a widget's keys work while the user is in it, and write nothing at the page's edges",
   { tag: "@firefox" },
   async ({ isolatedSession, page, serve }) => {
     const pageFilesDir = path.join(isolatedSession.dir, "count");
@@ -38,17 +38,23 @@ test(
     );
     await openPage(page, served.url);
     const raise = page.locator("#count button");
-    await raise.focus();
-    await page.locator("#out").focus();
     await page.locator("main").evaluate((main) => {
-      const written: string[] = [];
+      let atEdge = 0;
       new MutationObserver((records) => {
-        for (const { addedNodes, removedNodes } of records)
-          written.push(
-            ...[...addedNodes, ...removedNodes].map((node) => node.nodeName),
-          );
+        for (const { previousSibling, nextSibling } of records) {
+          const before = main.firstElementChild!;
+          const after = main.lastElementChild!;
+          if (
+            !previousSibling ||
+            !nextSibling ||
+            previousSibling.compareDocumentPosition(before) & 4 ||
+            nextSibling.compareDocumentPosition(after) & 2
+          )
+            atEdge++;
+        }
+        Object.assign(window, { atEdge });
       }).observe(main, { childList: true });
-      Object.assign(window, { written });
+      Object.assign(window, { atEdge });
     });
 
     await raise.focus();
@@ -59,8 +65,6 @@ test(
     await raise.focus();
     await page.keyboard.press("+");
     await expect(raise).toHaveText("Raise 2");
-    expect(
-      await page.evaluate(() => (window as { written?: string[] }).written),
-    ).toEqual([]);
+    expect(await page.evaluate(() => (window as { atEdge?: number }).atEdge)).toBe(0);
   },
 );

@@ -8,7 +8,7 @@
  * owner says it stands, which each reading's comment names. Where the user stands by a
  * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). Walk pips sit before these
- * words and leave the status readable (records/walk-position.ts). A mode such as Draw
+ * words and leave the status readable (records/walk-pips.ts). A mode such as Draw
  * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
  *

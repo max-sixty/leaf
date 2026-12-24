@@ -768,7 +768,7 @@ function prepareEntry() {
 // Travel's departure transaction, the one rule for whether a route that travels is a
 // Back step: it is where it moves the page, or lands the user on a stop they weren't
 // on, which is where its arrival puts focus on something the user's focus wasn't in
-// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// (records/walks.js). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
 // screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,

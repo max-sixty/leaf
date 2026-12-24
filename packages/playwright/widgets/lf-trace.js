@@ -435,7 +435,7 @@ const ShowEvidence = Command.make(
       if (open && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
       else if (travel && viewport && !alreadyShown(viewport))
-        scrollIntoView(viewport, { block: "center" });
+        scrollIntoView(viewport.closest(".lf-trace-stage") , { block: "center" });
       return Component.noop;
     }),
 );

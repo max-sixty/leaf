@@ -723,7 +723,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
     assert actions[-1]["widget"] == "tq-set" and actions[-1]["verb"] == "answer"
-    assert actions[-1]["detail"] == {}
+    assert actions[-1]["detail"] == {"value": ["tq-logs"], "words": []}
 
     # And a second tab reads it off the log, which is the only place it is written.
     # A user who made no gesture gets the same pressed press and the same closed

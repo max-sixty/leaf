@@ -61,7 +61,7 @@ class CodexHarness(EnvironmentHarness):
             path = Path(recorded)
             if path.is_file():
                 return path
-        return _native_transcript(session) or _native_transcript(session, archived=True)
+        return _native_transcript(session)
 
     def session_name(self) -> str | None:
         """The thread's name in Codex's session index (`codex_thread_names`)."""
@@ -221,11 +221,10 @@ def codex_home() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
-def _native_transcript(session: str, *, archived: bool = False) -> Path | None:
-    """Find the newest native rollout for the exact chat in one of Codex's stores."""
-    directory = "archived_sessions" if archived else "sessions/*/*/*"
+def _native_transcript(session: str) -> Path | None:
+    """The newest native rollout for the exact chat among Codex's sessions."""
     return max(
-        codex_home().glob(f"{directory}/rollout*-{escape(session)}.jsonl"),
+        codex_home().glob(f"sessions/*/*/*/rollout*-{escape(session)}.jsonl"),
         default=None,
     )
 

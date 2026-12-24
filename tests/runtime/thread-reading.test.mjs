@@ -6,7 +6,7 @@ import { drawRoot } from "/runtime/effect-widget.js";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
-const { Equal } = await import("/vendor/effect-ui.js");
+const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
@@ -542,7 +542,7 @@ async function placingRouter({
       if (reader !== undefined) router.record(id, reader);
       cardOpen.resolve();
       cardOpen = Promise.withResolvers();
-      return { presented: Promise.resolve(true) };
+      return { presented: Effect.succeed(true) };
     },
     focusTarget: () => card,
     accompanied: () => null,
@@ -819,7 +819,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     open: (id, { reader }) => {
       opened.push(reader);
       router.record(id, reader);
-      return { presented: presented.promise };
+      return { presented: Effect.promise(() => presented.promise) };
     },
     focusTarget: () => card,
     accompanied: () => null,

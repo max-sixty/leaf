@@ -82,7 +82,12 @@ import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
+import {
+  authored,
+  pageText,
+  quoteFrom,
+  textNodesUnder,
+} from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
 import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -2425,7 +2430,7 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
     assert.ok(p);
     assert.equal(authored(el)(output), false);
     assert.equal(authored(el)(p), true);
-    assert.equal(elementReading(readAtom, el, "wrote"), "authored");
+    assert.equal(quoteFrom(textNodesUnder(el, "wrote")), "authored");
     const root = el.firstElementChild;
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
@@ -2499,7 +2504,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
     assert.equal(authorWrote(repAuth), true);
-    assert.equal(elementReading(readAtom, repEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
     // the authored text stays in `wrote` while the prefix is fenced as generated.
@@ -2512,7 +2517,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
     assert.equal(authorWrote(adjAuth), true);
-    assert.equal(elementReading(readAtom, adjEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));

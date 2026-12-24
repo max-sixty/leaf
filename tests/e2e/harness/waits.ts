@@ -4,7 +4,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
-import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import {
+  type BrowserContext,
+  expect,
+  type Frame,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright/test";
+import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
 import { inPage } from "./in-page.ts";
@@ -39,6 +47,9 @@ const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   rendering: "the page's rendering never settled",
 };
 
+const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
+  "tests/in_page/copy_outcomes.js",
+);
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
 
@@ -81,18 +92,19 @@ async function requestFrame(target: ReadyTarget): Promise<number> {
  *  has run since the call (`render_probes.py:one_frame`). */
 async function oneFrame(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
-  await target.waitForFunction(
+  const handle = await target.waitForFunction(
     (frame: number) => globalThis.__leafRenderDriver.framePresented(frame),
     asked,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
+  await handle.dispose();
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
  *  (`render_probes.py:rendered`). */
 export async function rendered(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
-  await target.waitForFunction(
+  const handle = await target.waitForFunction(
     (frame: number) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
       const state = globalThis.__leafRenderDriver.renderingState();
@@ -106,6 +118,7 @@ export async function rendered(target: ReadyTarget): Promise<void> {
     asked,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
+  await handle.dispose();
 }
 
 class PageNotReadyError extends Error {
@@ -131,11 +144,20 @@ class HandoverProgress {
 
 type Standing = "ready" | readonly [stage: string, arrivalsLeft: number];
 
-/** Wait until the page states every readiness stage (`render_probes.py:wait_until_ready`). */
+interface HeldState {
+  readonly reading: string;
+  readonly taken: number;
+}
+
+/** Wait until the page states every readiness stage (`render_probes.py:wait_until_ready`),
+ *  or through the `state` stage when a held `/api/state` reading is supplied. */
 export async function waitUntilReady(
   target: ReadyTarget,
-  timeoutMs: number = HANDOVER_DEADLINE_MS,
+  held?: HeldState,
 ): Promise<void> {
+  const timeoutMs = HANDOVER_DEADLINE_MS;
+  const state = held ?? null;
+  const through = held ? "state" : undefined;
   const progress = new HandoverProgress();
   let standing: Standing | null = null;
   let stallsAt = Date.now() + timeoutMs;
@@ -144,7 +166,15 @@ export async function waitUntilReady(
   while (left > 0) {
     try {
       const handle = await target.waitForFunction(
-        (last: Standing | null): Standing | false => {
+        ({
+          last,
+          expected,
+          throughStage,
+        }: {
+          last: Standing | null;
+          expected: HeldState | null;
+          throughStage: string | undefined;
+        }): Standing | false => {
           const entry = document.querySelector<HTMLScriptElement>(
             "script[data-lf-entry]",
           );
@@ -152,7 +182,7 @@ export async function waitUntilReady(
           if (!entry?.lfReadiness) {
             now = ["started", 0];
           } else {
-            const stage = entry.lfReadiness(null);
+            const stage = entry.lfReadiness(expected, throughStage);
             now =
               stage === null || stage === undefined
                 ? "ready"
@@ -160,7 +190,7 @@ export async function waitUntilReady(
           }
           return JSON.stringify(now) !== JSON.stringify(last) ? now : false;
         },
-        standing,
+        { last: standing, expected: state, throughStage: through },
         { polling: PROBE_POLL_MS, timeout: left },
       );
       standing = (await handle.jsonValue()) as Standing;
@@ -188,14 +218,20 @@ export async function waitUntilReady(
   let stage = "answering";
   try {
     const handle = await target.waitForFunction(
-      () => {
+      ({
+        expected,
+        throughStage,
+      }: {
+        expected: HeldState | null;
+        throughStage: string | undefined;
+      }) => {
         const entry = document.querySelector<HTMLScriptElement>(
           "script[data-lf-entry]",
         );
         if (!entry?.lfReadiness) return "started";
-        return entry.lfReadiness(null) ?? "ready";
+        return entry.lfReadiness(expected, throughStage) ?? "ready";
       },
-      undefined,
+      { expected: state, throughStage: through },
       { timeout: STAGE_READ_MS },
     );
     stage = (await handle.jsonValue()) as string;
@@ -205,8 +241,147 @@ export async function waitUntilReady(
   }
 
   if (stage === "ready") return;
-  const words = UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`;
+  const words =
+    stage === "state" && state
+      ? `the runtime never applied the state the server held (reading ${state.reading})`
+      : (UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`);
   throw new PageNotReadyError(stage, `${words}: no progress in ${timeoutMs}ms`);
+}
+
+/** Wait until `page` has taken in everything the server now holds (`render_harness.py:told`).
+ *  Reads `/api/state` through `page.request` so page routes and the traffic watcher do
+ *  not see the probe. */
+export async function told(page: Page): Promise<void> {
+  const settled = await page.waitForFunction(() => {
+    const win = window as WatchGlobals;
+    return !win.lfInputRenderingOpen || !win.lfInputRenderingOpen();
+  });
+  await settled.dispose();
+  const origin = new URL(page.url()).origin;
+  const answer = await page.request.get(`${origin}/api/state`);
+  try {
+    if (!answer.ok()) {
+      throw new Error(`the server would not say what it holds: ${answer.status()}`);
+    }
+    const body = (await answer.json()) as HeldState;
+    await waitUntilReady(page, { reading: body.reading, taken: body.taken });
+  } finally {
+    await answer.dispose();
+  }
+}
+
+/** Wait until a live tab has installed and applied immutable `revision`. */
+export async function waitForRevision(page: Page, revision: number): Promise<void> {
+  await expect(page.locator("meta[name=lf-revision][data-lf-runtime]")).toHaveAttribute(
+    "content",
+    String(revision),
+  );
+  await told(page);
+}
+
+/** Resize `page` and wait for its resize listeners and next rendering update. */
+export async function resized(
+  page: Page,
+  width: number,
+  height: number,
+): Promise<void> {
+  const current = page.viewportSize();
+  if (current && current.width === width && current.height === height) return;
+  const pending = await page.evaluateHandle(() => ({
+    done: new Promise<void>((resolve) => {
+      addEventListener("resize", () => resolve(), { once: true });
+    }),
+  }));
+  try {
+    await page.setViewportSize({ width, height });
+    await pending.evaluate((wait) => wait.done);
+  } finally {
+    await pending.dispose();
+  }
+  await oneFrame(page);
+}
+
+/** Abort a request without adding console noise (`tests/AGENTS.md`, "Test-made noise"). */
+export function refuse(route: Route): Promise<void> {
+  return route.abort("aborted");
+}
+
+/** Hold matching routes on `page` while `body` runs. Resolves `held` on the first
+ *  matching request so callers can deterministically await interception, then releases
+ *  every held route and disposes only this handler on exit (leaving `/__lf_in_page/` and
+ *  outer routes intact). */
+export async function holdRoutes(
+  page: Page,
+  pattern: string,
+  body: (held: Promise<void>) => Promise<void>,
+): Promise<void> {
+  const firstMatch = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const disposable = await page.route(pattern, async (route) => {
+    firstMatch.resolve();
+    await release.promise;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await body(firstMatch.promise);
+  } finally {
+    release.resolve();
+    if (!page.isClosed()) {
+      await disposable.dispose().catch(() => {});
+    }
+  }
+}
+
+/** Drag and release a real pointer selection from `start` to `end`. The start point is
+ *  floored because a fractional start across a glyph caret boundary drops the selection. */
+export async function select(
+  page: Page,
+  start: readonly [number, number],
+  end: readonly [number, number],
+  steps: number = 8,
+): Promise<void> {
+  await page.mouse.move(Math.floor(start[0]), Math.floor(start[1]));
+  await page.mouse.down();
+  await page.mouse.move(end[0], end[1], { steps });
+  await page.mouse.up();
+}
+
+/** Center coordinates of the first drawn occurrence of `word` inside `locator`. */
+export function wordPoint(
+  locator: Locator,
+  word: string,
+): Promise<{ readonly x: number; readonly y: number }> {
+  return locator.evaluate((node, sought: string) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+      const start = (current.textContent ?? "").indexOf(sought);
+      if (start < 0) continue;
+      range.setStart(current, start);
+      range.setEnd(current, start + sought.length);
+      const box = range.getBoundingClientRect();
+      if (box.width) {
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }
+    }
+    throw new Error(`no drawn ${sought}`);
+  }, word);
+}
+
+/** Grant clipboard read/write permissions on Chromium; Firefox allows async clipboard via
+ *  `FIREFOX_PREFS` and rejects Chromium's permission names. */
+export async function allowClipboard(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+}
+
+/** Click `control`, wait for its copy event to settle, and read clipboard. */
+export async function copiedText(control: Locator): Promise<string> {
+  await copyOutcomesInPage.call("hear", control);
+  await control.click();
+  await copyOutcomesInPage.waitFor("count", control.page());
+  return control.page().evaluate(() => navigator.clipboard.readText());
 }
 
 /** Navigate a watched `page` to `url` and wait until it states readiness. */
@@ -254,11 +429,12 @@ async function waitTraffic(
       );
     }
     try {
-      await target.waitForFunction(
+      const handle = await target.waitForFunction(
         `was => { const read = ${READ_TRAFFIC_SOURCE.replace(/;$/, "")}; return read().painted !== was; }`,
         reading.painted,
         { timeout: remaining },
       );
+      await handle.dispose();
     } catch {
       // Loop re-reads traffic and checks deadline.
     }
@@ -293,7 +469,7 @@ export async function scrollSettled(
     delete (window as WatchGlobals).__lfScrollStill;
   });
   try {
-    await page.waitForFunction(
+    const handle = await page.waitForFunction(
       ([selector, dir, frames]: [string | null, "x" | "y", number]) => {
         const box = selector
           ? document.querySelector(selector)
@@ -309,6 +485,7 @@ export async function scrollSettled(
       [scroller, axis, SCROLL_STILL_FRAMES] as [string | null, "x" | "y", number],
       { timeout: SERVED_TIMEOUT_MS },
     );
+    await handle.dispose();
   } catch {
     const where = scroller ?? "the document";
     const held = await page.evaluate(
@@ -321,6 +498,7 @@ export async function scrollSettled(
 }
 
 const LEAF_ICON = ".lf-fp-leaf";
+const PANEL = ".lf-floating-panel";
 
 export function panelView(name: string): string {
   return `.lf-fp-view[data-lf-route="${name}"]`;
@@ -350,10 +528,9 @@ async function panelSettled(
   open: boolean = true,
   view: string | null = null,
 ): Promise<void> {
-  const handle = await panelMotionInPage.waitFor("settled", page, [open, view], {
+  await panelMotionInPage.waitFor("settled", page, [open, view], {
     polling: PROBE_POLL_MS,
   });
-  await handle.dispose();
 }
 
 async function pressVisible(page: Page, control: Locator): Promise<void> {
@@ -361,6 +538,52 @@ async function pressVisible(page: Page, control: Locator): Promise<void> {
   const box = await control.boundingBox();
   if (!box) throw new Error("control has no bounding box");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
+  if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
+    await panelSettled(page);
+    await control.scrollIntoViewIfNeeded();
+  }
+  await pressVisible(page, control);
+}
+
+async function menuTab(page: Page): Promise<Locator> {
+  await rendered(page);
+  const host = page.locator(PANEL);
+  const open = await host.getAttribute("data-lf-open");
+  if (open !== "menu" && open !== "on-list" && open !== "threads") {
+    const leaf = page.locator(LEAF_ICON);
+    await pressPanelTarget(page, leaf);
+    if ((await host.getAttribute("data-lf-open")) === null) {
+      await pressPanelTarget(page, leaf);
+    }
+  }
+  return page
+    .locator(".lf-fp-controls .lf-fp-filters button")
+    .filter({ hasText: "Menu" });
+}
+
+/** Open the Leaf menu by pointer and return its view once settled. */
+export async function panelMenu(page: Page): Promise<Locator> {
+  const menu = page.locator(panelView("menu"));
+  if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
+    const back = page
+      .locator(".lf-fp-head")
+      .getByRole("button", { name: "Back to Menu", exact: true });
+    const target = (await back.count()) > 0 ? back : await menuTab(page);
+    await pressPanelTarget(page, target);
+  }
+  await menu.waitFor();
+  await panelSettled(page, true, "menu");
+  return menu;
+}
+
+/** Open the Leaf menu and return its visible control row `key`. */
+export async function panelControl(page: Page, key: string): Promise<Locator> {
+  const control = (await panelMenu(page)).locator(`.lf-fp-item[data-lf-row="${key}"]`);
+  await expect(control).toBeVisible();
+  return control;
 }
 
 /** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */

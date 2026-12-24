@@ -22,12 +22,18 @@ import { pageModeStands } from "../../dom/page-modes.js";
 import { box, boxAnchor } from "./box.js";
 import { standingReactions } from "../margin-reactions.js";
 
-// The words a text box holds: a comment box's draft, pictures included
-// (records/comment-field.js), else the field's own value.
-const heldWords = (get          , box         ) => {
-  const draft = draftAt(box);
-  if (draft !== null) return activeDraft(get, draft)?.text ?? "";
-  return "value" in box ? String(box.value ?? "") : "";
+// Whether the user is writing in the field they stand in. A draft of the box it stands in
+// (records/comment-field.js) is theirs until a send or a discard ends it, also once they
+// have cleared its words to write others. A field Leaf keeps no draft of is one they have
+// changed, or a text box that holds words.
+const writing = (get          , field         ) => {
+  if (!typesText(field)) return false;
+  const draft = draftAt(field);
+  if (draft !== null) return activeDraft(get, draft) !== null;
+  return (
+    getService(UserInputs).edited(field) ||
+    (field.matches(TEXT_BOX) && "value" in field && field.value !== "")
+  );
 };
 
 // Admission says what its install leaves as the user has it (`intact`). A selected
@@ -60,14 +66,11 @@ export function midComposition(
     pageModeStands(get, "select-mode") ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
-    (active?.matches(TEXT_BOX) &&
-      !intact(active) &&
-      (replyDraft === true ||
-        heldWords(get, active) !== "" ||
-        (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
     (active !== null &&
-      typesText(active) &&
-      getService(UserInputs).edited(active) &&
-      !intact(active)),
+      !intact(active) &&
+      (writing(get, active) ||
+        (replyDraft === null &&
+          active.matches(TEXT_BOX) &&
+          active.hasAttribute("data-lf-offer")))),
   );
 }

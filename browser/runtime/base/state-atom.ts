@@ -30,17 +30,19 @@ export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
 
-/** Resolves with the first reading of `read` that isn't null, read now and again as
+/** Gives the first reading of `read` that isn't null, read now and again as
  *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
-export const until = <T>(read: (get: AtomRead) => T | null): Promise<T> =>
+export const firstReading = <T>(read: (get: AtomRead) => T | null): Effect.Effect<T> =>
   Atom.toStream(Atom.make(read)).pipe(
     Stream.filter((next) => next !== null),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
     Effect.provideService(Scheduler.Scheduler, syncScheduler),
     Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
-    Effect.runPromise,
   );
+/** `firstReading` as a promise, for a caller outside an Effect. */
+export const until = <T>(read: (get: AtomRead) => T | null): Promise<T> =>
+  firstReading(read).pipe(Effect.runPromise);
 
 export type StateHandle<T, W = T> = Readonly<{
   atom: Atom.Atom<T>;

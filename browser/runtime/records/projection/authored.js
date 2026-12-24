@@ -5,8 +5,7 @@
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
-import { elementReading } from "../../readings/passages.js";
-import { readAtom } from "../../base/state-atom.js";
+import { says } from "../../readings/passages.js";
 import { selectPart } from "../../state/semantic-state.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import { dataBody } from "../../lib/data-body.js";
@@ -91,7 +90,7 @@ export function domValue(el         , record             ) {
       .sort();
   if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
-  return elementReading(readAtom, el);
+  return says(el);
 }
 
 function initialState(

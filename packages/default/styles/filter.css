@@ -117,6 +117,181 @@ lf-filter {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
+/* A field of numbers (filter-numbers.ts): its name and range, its bars, and an axis. The
+   view states each place along the bars as a share of their width. */
+.lf-filter-numbers {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--lf-sp-2) var(--lf-sp-4);
+  margin-block-end: var(--lf-sp-2);
+}
+.lf-filter-number {
+  max-inline-size: 22rem;
+  font: var(--lf-font-small);
+  font-variant-numeric: tabular-nums;
+}
+.lf-filter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--lf-sp-2);
+}
+.lf-filter-name {
+  display: inline-flex;
+  align-items: center;
+}
+.lf-filter-off {
+  margin-block: -4px;
+}
+/* It keeps its room while there is nothing to clear, so setting a range moves nothing,
+   and stays while the keyboard is on it, so clearing drops no focus. */
+.lf-filter-number:not([data-lf-on]) .lf-filter-off:not(:focus-visible) {
+  visibility: hidden;
+}
+.lf-filter-range {
+  white-space: nowrap;
+}
+.lf-filter-end {
+  field-sizing: content;
+  box-sizing: content-box;
+  block-size: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.lf-filter-number:not([data-lf-on]) .lf-filter-range,
+.lf-filter-end[data-lf-open] {
+  color: var(--lf-muted);
+}
+.lf-filter-plot,
+.lf-filter-axis {
+  position: relative;
+  direction: ltr;
+}
+.lf-filter-plot {
+  display: flex;
+  block-size: 44px;
+  margin-block: 3px 10px;
+  border-block-end: 1px solid var(--lf-border);
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  forced-color-adjust: none;
+}
+.lf-filter-number[data-lf-on] .lf-filter-plot::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(100% * (1 - var(--to))) -2px calc(100% * var(--from));
+  border-block-end: 2px solid var(--lf-accent);
+  background: color-mix(in srgb, var(--lf-accent) 9%, transparent);
+  cursor: grab;
+}
+/* A bar is as tall as its share of every row, light, then dark up to the rows the other
+   filters leave, and in the accent up to those the range keeps. */
+.lf-filter-plot > i {
+  position: relative;
+  flex: 1;
+  margin-inline: 0.5px;
+  color: color-mix(in oklab, var(--lf-muted) 62%, var(--lf-ground));
+  background: linear-gradient(
+      to top,
+      var(--lf-accent) calc(100% * var(--kept)),
+      currentColor 0 max(100% * var(--open), min(2px, 1000px * var(--open))),
+      var(--lf-rule) 0 max(100% * var(--every), min(2px, 1000px * var(--every))),
+      transparent 0
+    )
+    center / min(100%, 22px) no-repeat;
+  pointer-events: none;
+}
+.lf-filter-number[data-lf-on] .lf-filter-plot > i {
+  color: color-mix(in oklab, var(--lf-muted) 34%, var(--lf-ground));
+}
+.lf-filter-plot > i[data-lf-said] {
+  box-shadow: var(--lf-offer-hover-shadow);
+}
+/* A knob stands on its edge with no width of its own. What a press takes is wider, as
+   tall as the bars once a range is on, and mostly outside the range, so neither knob of a
+   narrow range covers the other. */
+.lf-filter-knob {
+  position: absolute;
+  inset-block: auto -10px;
+  inset-inline-start: calc(100% * var(--from));
+  block-size: 20px;
+  color: var(--lf-muted);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.lf-filter-knob[data-lf-end="to"] {
+  inset-inline-start: calc(100% * var(--to));
+}
+.lf-filter-number[data-lf-on] .lf-filter-knob {
+  inset-block-start: 0;
+  block-size: auto;
+  color: var(--lf-accent);
+}
+.lf-filter-knob::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px 0 -15px;
+}
+.lf-filter-knob[data-lf-end="to"]::before {
+  inset-inline: -5px -15px;
+}
+.lf-filter-knob::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 5px;
+  box-sizing: border-box;
+  inline-size: 10px;
+  aspect-ratio: 1;
+  translate: -50%;
+  border: 1.5px solid;
+  border-radius: 50%;
+  background: var(--lf-card);
+}
+.lf-filter-axis {
+  block-size: 1.4em;
+  color: var(--lf-muted);
+}
+.lf-filter-axis > span {
+  position: absolute;
+  inset-inline-start: calc(100% * var(--at));
+  translate: calc(-100% * var(--at));
+  white-space: nowrap;
+}
+.lf-filter-axis b {
+  margin-inline-start: 0.6em;
+  color: var(--lf-ink);
+}
+@media (hover: hover) {
+  .lf-filter-number:not([data-lf-on], :hover, :focus-within) .lf-filter-knob {
+    opacity: 0;
+  }
+}
+/* Under a finger the range is set in a field's larger type, so it takes its own line. */
+@media (pointer: coarse) {
+  .lf-filter-head {
+    flex-direction: column;
+  }
+  .lf-filter-range {
+    font: var(--lf-font-ui);
+  }
+  .lf-filter-knob::before {
+    inset-inline-start: -20px;
+  }
+  .lf-filter-knob[data-lf-end="to"]::before {
+    inset-inline: -5px -20px;
+  }
+  .lf-filter-number[data-lf-on] .lf-filter-knob::after {
+    inline-size: 14px;
+    inset-block-end: 3px;
+  }
+}
 .lf-filter-results {
   display: flex;
   flex-basis: 100%;
@@ -128,6 +303,11 @@ lf-filter {
 }
 .lf-filter-results > [role="status"] {
   unicode-bidi: plaintext;
+}
+/* A collapsed row leaves its columns the widths they had, and `until-found` lets a link
+   bring it back. */
+:is(tr, tbody)[data-lf-filter-hidden][hidden="until-found"] {
+  visibility: collapse !important;
 }
 /* Nested options fill the filter's width so wide/workspace filtered lists stay flush. */
 lf-filter lf-options {

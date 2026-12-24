@@ -2145,6 +2145,10 @@ export function watchShifts({
         shapeRight: shape?.right ?? null,
         shapeBottom: shape?.bottom ?? null,
         scrollportY: hasBox && ["auto", "scroll", "hidden"].includes(style.overflowY),
+        sideways:
+          hasBox &&
+          style.overflowY === "hidden" &&
+          ["auto", "scroll"].includes(style.overflowX),
         paddingTop: range ? null : pixels(style.paddingTop),
         paddingBottom: range ? null : pixels(style.paddingBottom),
         reflow: range ? null : node.getAttribute("data-lf-reflow"),
@@ -3194,10 +3198,15 @@ export function watchShifts({
       const readings = around.map(({ at }) => paintAt(source, at));
       if (!readings.every((paint) => paint?.reflow === "append")) return [];
       // A floating container owns its following controls even when it clips
-      // without scrolling, or temporarily exposes its contents during motion.
+      // without scrolling, or temporarily exposes its contents during motion. A box
+      // that scrolls only sideways, as a diff's code does, grows down with what it
+      // holds.
       const containsAppend = (owner, at) => {
         const paint = paintAt(owner, at);
-        return paint?.scrollportY || ["fixed", "absolute"].includes(paint?.position);
+        return (
+          (paint?.scrollportY && !paint.sideways) ||
+          ["fixed", "absolute"].includes(paint?.position)
+        );
       };
       const port =
         ancestryAt(source, first).find(
@@ -3394,10 +3403,15 @@ export function watchShifts({
     if (!by && !rise) return false;
     // A following sticky row receives that carry only until its unchanged inset
     // meets the scrollport's padded content edge. Its descendants keep that exact
-    // clamped carry, so extra motion remains an independent finding.
-    const sticky = ancestry[2].find(
-      (owner) => paintAt(owner, last)?.position === "sticky",
-    );
+    // clamped carry, so extra motion remains an independent finding. A box that sticks
+    // only sideways takes the whole carry.
+    const sticky = ancestry[2].find((owner) => {
+      const paint = paintAt(owner, last);
+      return (
+        paint?.position === "sticky" &&
+        (paint.stickyTop !== null || paint.stickyBottom !== null)
+      );
+    });
     if (sticky) {
       const binding = paintAt(sticky, first);
       if (
@@ -5138,6 +5152,7 @@ export function watchShifts({
       const at = read(nativePerformance.now(), false);
       observedPaint.set(entry, {
         at,
+        on: focusHeld(),
         nodes: held,
         motion: frames[frame].motion,
       });

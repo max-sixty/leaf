@@ -299,11 +299,6 @@ const FleetModel = Schema.Struct({
   sessionsOpen: Schema.Boolean,
   popoverKey: Schema.NullOr(Schema.String),
   popoverSection: Schema.NullOr(Schema.String),
-  // The running sessions as the open menu found them, so that no change reported
-  // since moves the menu's actions from under the pointer.
-  popoverRunning: Schema.declare((value): value is readonly FleetSession[] =>
-    Array.isArray(value),
-  ),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
   pointerInRail: Schema.Boolean,
@@ -931,8 +926,15 @@ function openSectionOf(
 const liveAge = (h: Html.H<FleetMessage>, ts: string | null) =>
   ts ? h.el("lf-age").attr("datetime", ts) : null;
 
-/** A row's lines: its mark, title, unread dot and count, over its subtitle and age. A
- *  page's row beneath its session's draws no mark, and a second line only to say what
+const lineCounts = (h: Html.H<FleetMessage>, added: number, removed: number) => [
+  h.span.class("lf-fleet-added").children(`+${added.toLocaleString()}`),
+  " ",
+  h.span.class("lf-fleet-removed").children(`−${removed.toLocaleString()}`),
+];
+
+/** A row's lines: its mark, title, unread dot and count, over its subtitle and what its
+ *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
+ *  A page's row beneath its session's draws no mark, and a second line only to say what
  *  the user asked of the page. */
 function rowLines(
   h: Html.H<FleetMessage>,
@@ -943,10 +945,14 @@ function rowLines(
     readonly counter: PriorityCounter | null;
     readonly subtitle: RowSubtitle | null;
     readonly ts: string | null;
+    readonly changes?: FleetSession["changes"];
   },
 ) {
-  const { mark, title, unread, counter, subtitle, ts } = row;
+  const { mark, title, unread, counter, subtitle, ts, changes = [] } = row;
   const age = liveAge(h, ts);
+  const open = changes.filter(({ landed }) => !landed);
+  const added = open.reduce((sum, change) => sum + change.added, 0);
+  const removed = open.reduce((sum, change) => sum + change.removed, 0);
   return [
     h.div
       .class("lf-fleet-row-main")
@@ -986,7 +992,11 @@ function rowLines(
                 subtitle.tone === "default" ? undefined : subtitle.tone,
               )
               .children(subtitle.text, subtitle.dated && age ? [" ", age] : null),
-            subtitle.dated ? null : age?.attr("class", "lf-fleet-sub-age"),
+            added > 0 || removed > 0
+              ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
+              : subtitle.dated
+                ? null
+                : age?.attr("class", "lf-fleet-sub-end"),
           ),
   ];
 }
@@ -1066,8 +1076,8 @@ function menuHead(
 /** What a session has changed, in its menu: a line for each worktree or branch that adds
  *  or removes lines or has landed, named by its branch, or by its directory where HEAD
  *  is detached. */
-function menuChanges(h: Html.H<FleetMessage>, session: FleetSession | undefined) {
-  const listed = (session?.changes ?? []).filter(
+function menuChanges(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
+  const listed = changes.filter(
     ({ added, removed, landed }) => landed || added > 0 || removed > 0,
   );
   if (listed.length === 0) return null;
@@ -1085,24 +1095,10 @@ function menuChanges(h: Html.H<FleetMessage>, session: FleetSession | undefined)
           .class("lf-fleet-pop-change")
           .attr("role", "listitem")
           .children(
-            h.span
-              .class("lf-fleet-pop-change-name")
-              .onMount(TitleWhereCut({}))
-              .children(name),
-            h.span
-              .class("lf-fleet-pop-change-lines")
-              .children(
-                landed
-                  ? "landed"
-                  : [
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .children(`+${added} −${removed}`),
-                      h.span
-                        .class("lf-quiet")
-                        .children(`${added} added, ${removed} removed`),
-                    ],
-              ),
+            h.span.class("lf-fleet-pop-change-name").onMount(TitleWhereCut({})).children(name),
+            landed
+              ? h.span.class("lf-fleet-landed").children("landed")
+              : lineCounts(h, added, removed),
           );
       }),
     );
@@ -1202,10 +1198,10 @@ const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
       entry.pages.some((page) => page.page_key === about),
   );
 
-/** What the machine's list says of the session holding the entry, by the id its pages'
- *  listings name, since they name no harness. */
-const runningOf = (entry: RailEntry, running: readonly FleetSession[]) =>
-  running.find(({ session }) => session === entry.session);
+/** What the session holding the entry has changed, as the machine's list says of the id
+ *  its pages' listings name, since they name no harness. */
+const changesOf = (entry: RailEntry, running: readonly FleetSession[]) =>
+  running.find(({ session }) => session === entry.session)?.changes ?? [];
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row. Its menu
@@ -1222,6 +1218,7 @@ function renderPageRow(
   const active = selectedKey === page.page_key;
   const popoverOpen = popoverKey === page.page_key;
   const ending = entry && endingOf(entry.entry, requests);
+  const changes = entry ? changesOf(entry.entry, options.running) : [];
   const closing = requests.find(
     ({ verb, about, line }) =>
       verb === "close" && about === page.page_key && line === null,
@@ -1257,6 +1254,7 @@ function renderPageRow(
         counter: priorityCounter(page),
         subtitle,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
+        changes,
       }),
     );
   const row = tooltip(h, active ? shownRow.scope(button) : button, {
@@ -1283,7 +1281,7 @@ function renderPageRow(
     menu.trigger,
     menu.box.children(
       pageMenuItems(h, page, menu.popId, exhibit),
-      entry ? menuChanges(h, runningOf(entry.entry, options.running)) : null,
+      menuChanges(h, changes),
       h.div
         .class("lf-fleet-pop-foot")
         .children(
@@ -1335,6 +1333,7 @@ function renderSession(
   const { lead } = entry;
   const popoverOpen = popoverKey === entry.key;
   const ending = endingOf(entry, options.requests);
+  const changes = changesOf(entry, options.running);
   const shown = entry.pages.find((page) => page.page_key === selectedKey);
   const meta = pageMetaParts(lead);
   const age = liveAge(h, lead.activity.ts);
@@ -1363,6 +1362,7 @@ function renderSession(
           ? requestedLine("End requested")
           : rowSubtitle(lead, group, options.reason),
         ts: ending?.asked ?? lead.activity.ts,
+        changes,
       }),
     );
   const row = tooltip(h, button, {
@@ -1392,7 +1392,7 @@ function renderSession(
       menu.trigger,
       menu.box.children(
         menuHead(h, entry.title, meta, lead.activity.ts),
-        menuChanges(h, runningOf(entry, options.running)),
+        menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")
           .children(
@@ -1451,15 +1451,13 @@ function renderUnpaged(
           ? requestedLine("Page requested")
           : { text: place, voice: "interface", tone: "default", dated: false },
         ts: asking?.asked ?? null,
+        changes: session.changes,
       }),
     ),
     menu.trigger,
     menu.box.children(
       menuHead(h, name, [place], null),
-      menuChanges(
-        h,
-        options.running.find((each) => sessionKey(each) === key),
-      ),
+      menuChanges(h, session.changes),
       h.div.class("lf-fleet-pop-foot").children(
         menuAct(
           h,
@@ -1883,7 +1881,6 @@ const Fleet = Html.component({
     sessionsOpen: props.kept?.sessionsOpen === true,
     popoverKey: null,
     popoverSection: null,
-    popoverRunning: [],
     railOrder: {},
     railSeq: 0,
     pointerInRail: false,
@@ -2066,7 +2063,6 @@ const Fleet = Html.component({
       return $.evolve({
         popoverKey: sectionId !== null ? key : null,
         popoverSection: sectionId,
-        popoverRunning: runningSessions($.props),
       });
     },
     TogglePark: ($, { key }) => {
@@ -2465,7 +2461,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests,
-        running: popoverOpen ? model.popoverRunning : runningSessions(h.props),
+        running: runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);

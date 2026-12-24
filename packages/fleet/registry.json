@@ -89,7 +89,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and each session's changes in its row's menu.",
+        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
 
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.py watch`, as the fleet package's instructions say, rather than by hand."

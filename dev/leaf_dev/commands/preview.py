@@ -89,7 +89,6 @@ import click
 from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
-from leaf.base.schema import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
 from leaf.records.stamping import (
     authored_digest,
@@ -128,6 +127,7 @@ from leaf_dev.page_fixtures import (
     source_manifest_candidates,
     source_packages,
 )
+from leaf_dev.page_io import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf_dev.serving import STOP_SIGNALS, terminated
 
 TMP = ROOT / ".tmp"

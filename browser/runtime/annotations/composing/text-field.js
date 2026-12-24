@@ -186,6 +186,7 @@ import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
+import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 
@@ -714,6 +715,11 @@ class LeafText extends HTMLElement {
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
     this.#rest.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
+    // However the focus came: a call, a press, or Safari's own as a finger lands.
+    this.#frame.addEventListener("focusin", (event) => {
+      if (!this.#frame.contains(event.relatedTarget               ))
+        holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);

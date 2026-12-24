@@ -1109,8 +1109,8 @@ def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serv
 
 
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
-    """A revision colors, names, enlarges and filters the planets in the open window. The
-    reader's own filters stand until one changes `filters`, and what they set after it
+    """A revision colors, names, enlarges and filters the planets in the open window, and
+    chooses what the chart draws them by. The reader's own filters stand until one changes `filters`, and what they set after it
     outlasts a reload."""
     source = named_source("data-explorer")
     page = open_page(browser, live_url(serve(source)))
@@ -1189,6 +1189,33 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(showing).to_have_text("5,840")
+
+    # A box dragged on the chart narrows whichever two ranges it draws.
+    expect(explorer.locator(".neighbour")).to_have_count(6)
+    revise('x="distance" y="orbit"')
+    axes = explorer.locator(".axis")
+    expect(axes).to_have_text(["Orbit, days", "Distance from us, light-years"])
+    expect(explorer.locator(".neighbour")).to_have_count(0)
+    plot = explorer.locator(".plot").bounding_box()
+    page.mouse.move(plot["x"] + plot["width"] / 4, plot["y"] + plot["height"] / 4)
+    page.mouse.down()
+    page.mouse.move(
+        plot["x"] + plot["width"] / 2, plot["y"] + plot["height"] / 2, steps=4
+    )
+    page.mouse.up()
+    chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
+    expect(chips).to_have_count(2)
+
+
+def reset_drawn(playground):
+    """Press a playground's Reset and return once the first frame after the press has
+    begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
+    playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        }"""
+    )
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
@@ -1296,7 +1323,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
@@ -1311,7 +1338,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(page.locator(".query-result-count")).to_have_text("6 releases shown")
     playground.get_by_role("button", name="Up to 4 results").click()
     expect(page.locator(".query-result-count")).to_have_text("4 releases shown")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     rows.first.get_by_label("Value").fill("asia")
     expect(instruction).to_contain_text("region is asia and risk above 40")
 

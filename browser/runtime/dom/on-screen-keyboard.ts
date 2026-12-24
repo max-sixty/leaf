@@ -71,14 +71,14 @@ export function watchOnScreenKeyboard() {
  * it, leaves about 44% of the screen's height. Where that is wrong, the page moves by half
  * the error. */
 export function holdPage(field: HTMLElement, editable: HTMLElement) {
-  if (!MAC || !coarsePointer.matches || !stuckBox(field)) return;
+  // Focus can leave a field and come back before the frame, and then it is held already.
+  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field)) return;
   const middle = Math.min(windowHeight(), Math.floor(window.screen.height * 0.44)) / 2;
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();
   const flat = Math.min(1, middle / box.height);
   const centre = top + height / 2;
   const away = box.top + box.height / 2 - centre;
-  const authored = field.style.transform;
   field.style.transform = `translateY(${middle - centre - flat * away}px) scaleY(${flat})`;
-  nextRender(() => (field.style.transform = authored));
+  nextRender(() => (field.style.transform = ""));
 }

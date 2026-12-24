@@ -2198,6 +2198,17 @@ test(
     expect(long.drawn.caret).toBeCloseTo(long.rest.caret, 0);
     expect(long.drawn.scrolled).toBe(long.rest.scrolled);
 
+    // Focus that leaves and comes back before the frame.
+    await panel.evaluate((node) => {
+      const field = node as HTMLElement;
+      field.blur();
+      field.focus();
+      field.blur();
+      field.focus();
+    });
+    await rendered(page);
+    expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe("");
+
     const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
   },

@@ -8,7 +8,7 @@ import { SERVING_LOCK } from "../platform/leases";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
-import { PageServices, pageOrigin, pageRoot } from "./service-record";
+import { PageServices } from "./service-record";
 import { PresenceProvider } from "./services";
 
 const ORPHAN_GRACE_MS = 1_000;
@@ -16,8 +16,6 @@ const ORPHAN_GRACE_MS = 1_000;
 /** Page scope cookie/localStorage key `<page-key[:16]>/`. */
 export const pageScope = (canonicalPageDir: string): string =>
   `${pageKeyOfCanonical(canonicalPageDir).slice(0, 16)}/`;
-
-export { pageOrigin, pageRoot };
 
 const faultDetail = (error: unknown): string => {
   const raw =

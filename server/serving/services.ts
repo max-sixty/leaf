@@ -17,7 +17,6 @@ import {
   Scope,
 } from "effect";
 import { Claims } from "../agents/claims";
-import { Harnesses } from "../agents/harnesses/index";
 import { Inference } from "../agents/inference/index";
 import {
   type LiveFacts,
@@ -90,7 +89,9 @@ export class PresenceProvider extends Context.Service<
           liveFacts: (pageDir) =>
             claims
               .read(pageDir)
-              .pipe(Effect.flatMap((resolved) => presence.liveFacts(pageDir, resolved))),
+              .pipe(
+                Effect.flatMap((resolved) => presence.liveFacts(pageDir, resolved)),
+              ),
           presenceReading: (pageDir, filesToken) =>
             presence.presenceReading(pageDir, filesToken),
           claimantReading: (pageDir, events) =>
@@ -133,7 +134,6 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
     | Wake
     | ThreadTitles
     | Claims
-    | Harnesses
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -145,7 +145,6 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       const wake = yield* Wake;
       const threadTitles = yield* ThreadTitles;
       const claims = yield* Claims;
-      const harnesses = yield* Harnesses;
       const txnDeps = yield* Effect.context<
         FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
       >();
@@ -169,30 +168,15 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
           ),
 
         nameAdmittedThread: (pageDir, eventId) =>
-          Effect.gen(function* () {
-            const holder = yield* claims.holder(pageDir);
-            if (holder === null) return;
-            const harness = harnesses.fromClaim(holder.claim, holder.session);
-            if (harness === null) return;
-            if (harnesses.specFor(harness.name).inference === null) return;
-            yield* threadTitles
-              .nameAdmittedThread(
-                threadTitles.generatorForHarness(harness),
-                pageDir,
-                eventId,
-                harness.session,
-                harness.name,
-              )
-              .pipe(Effect.provideService(Scope.Scope, layerScope));
-          }).pipe(Effect.ignore),
+          threadTitles
+            .namePageMessage(pageDir, eventId)
+            .pipe(Effect.provideService(Scope.Scope, layerScope), Effect.ignore),
 
         titleUntitledThreads: (pageDir) =>
-          threadTitles
-            .titleUntitledThreads(pageDir)
-            .pipe(
-              Effect.provideService(Scope.Scope, layerScope),
-              Effect.orElseSucceed(() => false),
-            ),
+          threadTitles.titleUntitledThreads(pageDir).pipe(
+            Effect.provideService(Scope.Scope, layerScope),
+            Effect.orElseSucceed(() => false),
+          ),
       });
     }),
   );
@@ -207,7 +191,7 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
   });
 }
 
-export interface HandoverRunOutcome {
+interface HandoverRunOutcome {
   readonly outcome: "read" | "source-refused" | "unread" | "timed-out" | "failed";
   readonly dataVersion: string | null;
   readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -253,9 +237,7 @@ export class HandoverRunner extends Context.Service<
                 return {
                   outcome: "source-refused" as const,
                   dataVersion: null,
-                  findings: checked.errors.map((f) =>
-                    findingToJson(f, { text: true }),
-                  ),
+                  findings: checked.errors.map((f) => findingToJson(f, { text: true })),
                   visuals: {},
                   findingCodes: checked.errors.map((f) => f.code),
                 };
@@ -269,15 +251,13 @@ export class HandoverRunner extends Context.Service<
               };
             }),
           ).pipe(
-            Effect.orElseSucceed(
-              (): HandoverRunOutcome => ({
-                outcome: "failed",
-                dataVersion: null,
-                findings: [],
-                visuals: {},
-                findingCodes: [],
-              }),
-            ),
+            Effect.orElseSucceed((): HandoverRunOutcome => ({
+              outcome: "failed",
+              dataVersion: null,
+              findings: [],
+              visuals: {},
+              findingCodes: [],
+            })),
           ),
       });
     }),

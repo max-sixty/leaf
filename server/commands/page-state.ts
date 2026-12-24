@@ -1218,12 +1218,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | LockTimeoutError
   | FileLockError
   | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | Presence
-  | PageServices
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Presence | PageServices
 > {
   const { after, limit, nowIso, drawVisuals } = options;
   const includeFinished = options.includeFinished ?? false;

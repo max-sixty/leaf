@@ -17,11 +17,19 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { Claims } from "../agents/claims";
-import type { HarnessInstance } from "../agents/harnesses/index";
-import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
+import { Claims, claimantMatches } from "../agents/claims";
+import { preparingAdapter } from "../agents/codex-adapter";
+import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
+import {
+  ANSWER_INSTRUCTION,
+  SCRUBBED_IDENTITY_OVERLAY,
+} from "../agents/harnesses/types";
+import { agentFindings, formatUnanswered, readPageEvents } from "../agents/page-ops";
+import { Presence } from "../agents/presence";
+import type { PageClaim, ResolvedClaim } from "../agents/schemas";
 import { ServerControl } from "../agents/server-control";
-import { jsonlLine } from "../platform/command-result";
+import { Sessions } from "../agents/sessions";
+import { jsonlLine, noteFindings } from "../platform/command-result";
 import {
   StillStartingError,
   leafServerSpawnSpec,
@@ -41,14 +49,19 @@ import {
   type ServerChangingError,
 } from "../platform/leases";
 import { RefusedError, type SourceFinding, findingToJson } from "../platform/refusals";
+import { shellQuote } from "../platform/util";
+import { withActivatedPage } from "../records/activation";
+import { answerCommand, workLists } from "../records/activity";
+import { writeRefusal } from "../records/admission";
+import { acknowledged, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
+import { withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
 import { type PageServerHandle, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import {
-  type PageAddress,
   PageServices,
   SERVICE,
   SERVICE_FILE,
@@ -62,13 +75,21 @@ import {
   PresenceProvider,
   WakeNotifier,
 } from "../serving/services";
-import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
+import {
+  isRunningLeaf,
+  payloadProvenance,
+  readLayerRecord,
+  userInstructions,
+} from "../source/layer";
 import { RevisionCache } from "../source/revisions";
-import { canonicalPath, lstatIfExists, pluginRoot } from "../storage/files";
+import {
+  EVENTS_FILE,
+  canonicalPath,
+  lstatIfExists,
+  pluginRoot,
+} from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
-
-export type { PageAddress };
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,
@@ -157,7 +178,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
 });
 
 /** Summary returned beside a started server's URL. */
-export const serverReading = Effect.fn("hosting.serverReading")(function* (
+const serverReading = Effect.fn("hosting.serverReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   {
@@ -182,10 +203,436 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
     page: canonicalDir,
     lifetime,
     ...(lifetime === "persistent"
-      ? { stop: `leaf server stop ${JSON.stringify(canonicalDir)}` }
+      ? { stop: `leaf server stop ${shellQuote(canonicalDir)}` }
       : {}),
     runtime: service.runtime,
   };
+});
+
+/** Summary returned for a started server, including any active sidecar URL. */
+export const startedServer = Effect.fn("hosting.startedServer")(function* (
+  pageDir: string,
+  url: string,
+  harness?: HarnessInstance | null,
+): Effect.fn.Return<
+  {
+    readonly url: string;
+    readonly sidecar_url?: string;
+    readonly page: string;
+    readonly lifetime: string;
+    readonly stop?: string;
+    readonly runtime: unknown;
+  },
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | PageServices | Harnesses
+> {
+  const harnesses = yield* Harnesses;
+  const active = harness !== undefined ? harness : yield* harnesses.fromEnv;
+  const sidecar = active !== null ? yield* harnesses.sidecarUrl(active) : null;
+  if (sidecar !== null) {
+    yield* noteFindings(agentFindings.sidecarHandoff(sidecar));
+  }
+  const reading = yield* serverReading(pageDir);
+  return {
+    url,
+    ...(sidecar !== null ? { sidecar_url: sidecar } : {}),
+    ...reading,
+  };
+});
+
+/**
+ * Activate saved source and return compact handoff counts (`questions`, `tasks`,
+ * `source_error`) plus `user_instructions` when configured, noting any owed
+ * user updates via `AdviceCollector`.
+ */
+export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  {
+    readonly user_instructions?: string;
+    readonly questions?: number;
+    readonly tasks?: number;
+    readonly source_error?: string | null;
+  },
+  | RefusedError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Presence
+> {
+  const presence = yield* Presence;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  if ((yield* writeRefusal(canonicalDir)) !== null) return {};
+  const instructions = yield* userInstructions();
+  yield* hideFromGit(canonicalDir);
+
+  const summary = yield* withActivatedPage(canonicalDir, ({ tx, activation }) =>
+    Effect.gen(function* () {
+      const workReading = yield* presence.readWork(canonicalDir, tx.events);
+      const { work } = workReading;
+      const allRecords = [...work.durable.questions.all, ...work.tasks];
+      const lists = workLists(
+        work.workflows,
+        allRecords,
+        work.durable.threads,
+        work.durable.within,
+      );
+      return {
+        owed: work.answers,
+        questions: lists.questions.length,
+        tasks: lists.tasks.length,
+        sourceError: activation.error,
+      };
+    }),
+  ).pipe(
+    Effect.catchTags({
+      EventRefusedError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+      DuplicateEventIdError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+    }),
+  );
+
+  if (summary.owed.length > 0) {
+    yield* noteFindings(
+      agentFindings.pageOpenOwes(
+        summary.owed.map((item) => answerCommand(item.answer, canonicalDir)),
+      ),
+    );
+  }
+  return {
+    ...(instructions !== null ? { user_instructions: instructions } : {}),
+    questions: summary.questions,
+    tasks: summary.tasks,
+    source_error: summary.sourceError,
+  };
+});
+
+/** Refuse claiming `pageDir` while `harness`'s session holds another page. */
+const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
+  pageDir: string,
+  harness: HarnessInstance,
+  options?: { readonly offerPersistent?: boolean },
+): Effect.fn.Return<
+  void,
+  | RefusedError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Claims
+> {
+  const claims = yield* Claims;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const held = yield* claims.list(harness.session);
+  const others = held.filter((item) => item.claim.page !== canonicalDir);
+  if (others.length === 0) return;
+  const optionsText = [
+    ...(options?.offerPersistent
+      ? [
+          "to try a copy out, `--lifetime persistent` serves it and no session " +
+            "hears its input, until `leaf server stop`",
+        ]
+      : []),
+    "for a second page the user will use, `--alongside`",
+    "close each finished page with `leaf page close <page>`",
+  ];
+  const pagesText = others.map((item) => item.claim.page).join(", ");
+  return yield* new RefusedError({
+    reason:
+      `this session already holds ${pagesText}; ` +
+      `${optionsText.slice(0, -1).join("; ")}; or ${optionsText[optionsText.length - 1]!}`,
+  });
+});
+
+/** Publish `claim` under `pageDir`'s event log lock (`_publish`). */
+const publishClaimUnderLog = Effect.fnUntraced(function* (
+  pageDir: string,
+  claim: PageClaim,
+): Effect.fn.Return<
+  PageClaim,
+  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock | Claims
+> {
+  const claims = yield* Claims;
+  return yield* withPageTransaction(pageDir, {}, () => claims.publish(pageDir, claim));
+});
+
+/** Prepare `harness`'s delivery adapter if needed, then publish its claim on `pageDir`. */
+const claimForHarness = Effect.fn("hosting.claimForHarness")(function* (
+  pageDir: string,
+  harness: HarnessInstance,
+): Effect.fn.Return<
+  PageClaim,
+  | RefusedError
+  | ServerChangingError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | StateHome
+  | Sessions
+  | Harnesses
+  | Claims
+  | RevisionCache
+  | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const claims = yield* Claims;
+  const harnesses = yield* Harnesses;
+  const leases = yield* Leases;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const prepared = yield* claims.prepare(harness, canonicalDir, process.cwd());
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      if (harnesses.specFor(harness.name).adapter) {
+        yield* preparingAdapter(harness);
+      }
+      yield* leases.acquireServing(canonicalDir);
+      return yield* publishClaimUnderLog(canonicalDir, prepared);
+    }),
+  );
+});
+
+/** Claim `pageDir` for the active agent session without starting/stopping its server. */
+export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
+  pageDir: string,
+  options?: { readonly alongside?: boolean },
+): Effect.fn.Return<
+  {
+    readonly session: string;
+    readonly user_instructions?: string;
+    readonly questions?: number;
+    readonly tasks?: number;
+    readonly source_error?: string | null;
+  },
+  | RefusedError
+  | ServerChangingError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | StateHome
+  | Sessions
+  | Harnesses
+  | Claims
+  | Presence
+  | RevisionCache
+  | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const harnesses = yield* Harnesses;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const harness = yield* harnesses.fromEnv;
+  if (harness === null) {
+    return yield* new RefusedError({
+      reason: "only an agent session can claim a page",
+    });
+  }
+  const refusal = yield* writeRefusal(canonicalDir);
+  if (refusal !== null && refusal.code === "newer-layer") {
+    return yield* new RefusedError({
+      reason: refusal.text,
+      findings: [refusal],
+    });
+  }
+  if (!options?.alongside) {
+    yield* refuseOtherOwned(canonicalDir, harness);
+  }
+  yield* claimForHarness(canonicalDir, harness);
+  const handoff = yield* handoffPage(canonicalDir);
+  return { session: harness.session, ...handoff };
+});
+
+const withDroppingClaim = <A, E, R>(
+  pageDir: string,
+  verb: string,
+  use: (resolved: ResolvedClaim | null) => Effect.Effect<A, E, R>,
+): Effect.Effect<
+  A,
+  | E
+  | RefusedError
+  | ServerChangingError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  R | FileSystem.FileSystem | Path.Path | FileLock | Leases | Harnesses | Claims
+> =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
+    const leases = yield* Leases;
+    const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
+    const canonicalDir = yield* canonicalPath(pageDir);
+    const harness = yield* harnesses.fromEnv;
+
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        yield* leases.acquireServing(canonicalDir);
+        return yield* fileLock.withLock(
+          pathService.join(canonicalDir, EVENTS_FILE),
+          () =>
+            Effect.gen(function* () {
+              const active = yield* claims.holder(canonicalDir);
+              if (active !== null && !claimantMatches(active.claim, harness)) {
+                return yield* new RefusedError({
+                  reason: `${canonicalDir} is held by session ${active.claim.id}; only that session can ${verb} it`,
+                });
+              }
+              const current = yield* claims.read(canonicalDir);
+              const out = yield* use(current);
+              yield* claims.remove(canonicalDir);
+              return out;
+            }),
+        );
+      }),
+    );
+  });
+
+/** Drop this session's claim on `pageDir` when no unread input, owed answer, or own task remains. */
+export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  { readonly session: string | null },
+  | RefusedError
+  | ServerChangingError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | Harnesses
+  | Claims
+  | Presence
+  | RevisionCache
+> {
+  const harnesses = yield* Harnesses;
+  const presence = yield* Presence;
+  const claims = yield* Claims;
+  const canonicalDir = yield* canonicalPath(pageDir);
+
+  return yield* withDroppingClaim(canonicalDir, "close", (resolved) =>
+    Effect.gen(function* () {
+      const events = yield* readPageEvents(canonicalDir);
+      const present = yield* presence.presence(canonicalDir, events);
+      const { work } = yield* presence.readWork(canonicalDir, events);
+      const acked = acknowledged(events);
+      const unacked = unacknowledged(events, acked);
+      const owed = work.answers.filter((item) => item.seq <= acked && !item.queued);
+      const ownTasks = work.durable.log.openOwnTasks;
+
+      if (unacked.length > 0) {
+        const active =
+          resolved !== null && (yield* claims.isActive(resolved)) ? resolved : null;
+        const holderHarness =
+          active !== null ? harnesses.fromClaim(active.claim, active.session) : null;
+        const remedy =
+          holderHarness !== null
+            ? harnesses.inputUnpicked(holderHarness, canonicalDir, present.listening)
+            : "`leaf wait` prints them.";
+        return yield* new RefusedError({
+          reason:
+            `${unacked.length} event${unacked.length !== 1 ? "s" : ""} not acknowledged, ` +
+            `so the page cannot close yet. ${remedy}`,
+        });
+      }
+      if (owed.length > 0) {
+        return yield* new RefusedError({
+          reason:
+            `${formatUnanswered(owed, canonicalDir, { of: "acknowledged" })}; ` +
+            `answer before closing. ${ANSWER_INSTRUCTION}`,
+        });
+      }
+      if (ownTasks.length > 0) {
+        const named = ownTasks
+          .map((task) => `${task.id} (${task.prompt.text ?? task.id})`)
+          .join("; ");
+        return yield* new RefusedError({
+          reason:
+            `${ownTasks.length} open task${ownTasks.length !== 1 ? "s" : ""}: ${named}. ` +
+            "End each before closing with " +
+            '`leaf task status <page> <id> done --text "<where the result is>"`, or ' +
+            '`leaf task status <page> <id> dropped --text "<why>"`.',
+        });
+      }
+      return { session: resolved?.claim.id ?? null };
+    }),
+  );
+});
+
+/** Drop this session's claim on `pageDir`, noting any remaining work if readable. */
+export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  { readonly session: string | null },
+  | RefusedError
+  | ServerChangingError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | Harnesses
+  | Claims
+  | Presence
+  | RevisionCache
+> {
+  const presence = yield* Presence;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  let leftBehind:
+    | {
+        readonly page: string;
+        readonly unacknowledged: number;
+        readonly owed: number;
+        readonly tasks: number;
+      }
+    | undefined;
+
+  const result = yield* withDroppingClaim(canonicalDir, "release", (resolved) =>
+    Effect.gen(function* () {
+      if (resolved !== null && (yield* writeRefusal(canonicalDir)) === null) {
+        yield* Effect.gen(function* () {
+          const events = yield* readPageEvents(canonicalDir);
+          const { work } = yield* presence.readWork(canonicalDir, events);
+          const acked = acknowledged(events);
+          const unackedCount = unacknowledged(events, acked).length;
+          const owedCount = work.answers.filter(
+            (item) => item.seq <= acked && !item.queued,
+          ).length;
+          const tasksCount = work.durable.log.openOwnTasks.length;
+          if (unackedCount > 0 || owedCount > 0 || tasksCount > 0) {
+            leftBehind = {
+              page: canonicalDir,
+              unacknowledged: unackedCount,
+              owed: owedCount,
+              tasks: tasksCount,
+            };
+          }
+        }).pipe(Effect.ignore);
+      }
+      return { session: resolved?.claim.id ?? null };
+    }),
+  );
+
+  if (leftBehind !== undefined) {
+    yield* noteFindings(agentFindings.pageReleasedWithWork(leftBehind));
+  }
+  return result;
 });
 
 export interface ManagedServerOptions {
@@ -368,11 +815,15 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
     readonly port?: number | undefined;
     readonly persistent?: boolean | undefined;
     readonly hasClaim?: boolean | undefined;
+    readonly alongside?: boolean | undefined;
+    readonly claim?: PageClaim | null | undefined;
+    readonly harness?: HarnessInstance | null | undefined;
     readonly deadline?: Duration.Input | undefined;
   },
 ): Effect.fn.Return<
   {
     readonly url: string;
+    readonly sidecar_url?: string;
     readonly page: string;
     readonly lifetime: string;
     readonly stop?: string;
@@ -387,19 +838,43 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
   | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | Leases
+  | StateHome
+  | Sessions
+  | Harnesses
+  | Claims
   | PageServices
+  | RevisionCache
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const leases = yield* Leases;
   const pageServices = yield* PageServices;
+  const claims = yield* Claims;
+  const harnesses = yield* Harnesses;
   const canonicalDir = yield* canonicalPath(pageDir);
+  const claim = options?.claim ?? null;
+  const harness =
+    options?.harness !== undefined ? options.harness : yield* harnesses.fromEnv;
 
   const url = yield* Effect.scoped(
     Effect.gen(function* () {
+      if (
+        claim !== null &&
+        harness !== null &&
+        harnesses.specFor(harness.name).adapter
+      ) {
+        yield* preparingAdapter(harness, options?.deadline);
+      }
       const lock = yield* leases.acquireServing(canonicalDir, {
         deadline: options?.deadline,
       });
+      if (claim !== null && harness !== null) {
+        yield* claims.refuseHeld(canonicalDir, harness);
+        if (!options?.alongside) {
+          yield* refuseOtherOwned(canonicalDir, harness, { offerPersistent: true });
+        }
+      }
       const existing = yield* pageServices.readService(canonicalDir);
       const access = yield* pageServices.pageAccess(canonicalDir, {
         host: options?.host,
@@ -407,7 +882,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
       });
       const lifetime = resolveServiceLifetime({
         persistent: options?.persistent,
-        hasClaim: options?.hasClaim,
+        hasClaim: claim !== null ? true : options?.hasClaim,
         recordedLifetime: existing?.lifetime,
       });
       const running = yield* pageServices.runningServer(canonicalDir);
@@ -424,6 +899,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      let servedUrl: string;
       if (matches && running !== undefined) {
         const layer = yield* readLayerRecord(canonicalDir);
         if (layer === null) {
@@ -431,25 +907,31 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
             reason: `no layer.json in ${canonicalDir}; run \`leaf page init\` first`,
           });
         }
-        return pageUrl(canonicalDir, running.host, running.port, token);
+        servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
+      } else {
+        if (claim === null) {
+          yield* claims.refuseHeld(canonicalDir, harness);
+        }
+        servedUrl = yield* spawnDetachedServer(
+          canonicalDir,
+          {
+            host: access.host,
+            bind: access.bind,
+            ...(access.port !== undefined ? { port: access.port } : {}),
+            lifetime,
+          },
+          lock,
+          options?.deadline,
+        );
       }
-
-      return yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: access.host,
-          bind: access.bind,
-          ...(access.port !== undefined ? { port: access.port } : {}),
-          lifetime,
-        },
-        lock,
-        options?.deadline,
-      );
+      if (claim !== null) {
+        yield* publishClaimUnderLog(canonicalDir, claim);
+      }
+      return servedUrl;
     }),
   );
 
-  const reading = yield* serverReading(canonicalDir);
-  return { url, ...reading };
+  return yield* startedServer(canonicalDir, url, harness);
 });
 
 /**
@@ -497,7 +979,7 @@ const meantToServe = Effect.fnUntraced(function* (
  * Revive a stopped-but-enabled server for `pageDir` at its recorded address
  * unless a server is already running once `serving.lock` is acquired.
  */
-export const revivePage = Effect.fn("hosting.revivePage")(function* (
+const revivePage = Effect.fn("hosting.revivePage")(function* (
   pageDir: string,
   harness: HarnessInstance | null = null,
   options?: {
@@ -574,7 +1056,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
  * Have this copy of Leaf replace `pageDir`'s running server at its recorded
  * address without blocking on startup completion.
  */
-export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
+const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   pageDir: string,
   held?: StartLock,
 ): Effect.fn.Return<
@@ -629,9 +1111,14 @@ export const ServerControlLiveLayer: Layer.Layer<
   never,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | Leases
+  | StateHome
+  | Sessions
+  | Harnesses
   | PageServices
   | Claims
+  | RevisionCache
   | ChildProcessSpawner.ChildProcessSpawner
 > = Layer.effect(
   ServerControl,
@@ -639,9 +1126,14 @@ export const ServerControlLiveLayer: Layer.Layer<
     const deps = yield* Effect.context<
       | FileSystem.FileSystem
       | Path.Path
+      | FileLock
       | Leases
+      | StateHome
+      | Sessions
+      | Harnesses
       | PageServices
       | Claims
+      | RevisionCache
       | ChildProcessSpawner.ChildProcessSpawner
     >();
     const provide = Effect.provideContext(deps);

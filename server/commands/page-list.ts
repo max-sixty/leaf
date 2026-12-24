@@ -2,14 +2,7 @@
  * `leaf page list` CLI command, page-listing reader, and latest-revision title
  * extraction.
  */
-import {
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  type PlatformError,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Option, Path, type PlatformError, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as parse5 from "parse5";
 import { Claims } from "../agents/claims";

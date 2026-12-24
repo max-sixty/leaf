@@ -11,6 +11,8 @@
  */
 import { Deferred, Effect, Exit, FileSystem, Path, Schema, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { LiveServingLayer } from "../live-layer";
+import { cmdClaim, cmdClose, cmdRelease } from "../pages/hosting";
 import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
 import { linesCommand, resultCommand } from "../platform/command-result";
@@ -133,9 +135,93 @@ const pageLintPackagesCommand = resultCommand(
   ),
 );
 
+const PageClaimResultSchema = Schema.Struct({
+  session: Schema.String,
+  user_instructions: Schema.optionalKey(Schema.String),
+  questions: Schema.optionalKey(Schema.Int),
+  tasks: Schema.optionalKey(Schema.Int),
+  source_error: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+const PageReleaseResultSchema = Schema.Struct({
+  session: Schema.NullOr(Schema.String),
+});
+
+const pageClaimCommand = resultCommand(
+  "claim",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    alongside: Flag.Boolean("alongside").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Hold PAGE beside the pages this session already holds."),
+    ),
+  },
+  PageClaimResultSchema,
+  ({ alongside, page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* cmdClaim(pageDir, { alongside }).pipe(
+        Effect.catchTag("ServerChangingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.reason })),
+        ),
+      );
+    }).pipe(
+      Effect.provide(LiveServingLayer),
+      Effect.catchTag("PosixError", Effect.die),
+    ),
+).pipe(Command.withDescription("Hold a page, so its updates come to this session."));
+
+const pageReleaseCommand = resultCommand(
+  "release",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+  },
+  PageReleaseResultSchema,
+  ({ page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* cmdRelease(pageDir).pipe(
+        Effect.catchTag("ServerChangingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.reason })),
+        ),
+      );
+    }).pipe(
+      Effect.provide(LiveServingLayer),
+      Effect.catchTag("PosixError", Effect.die),
+    ),
+).pipe(Command.withDescription("Stop holding a page, whatever is left undone."));
+
+const pageCloseCommand = resultCommand(
+  "close",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+  },
+  PageReleaseResultSchema,
+  ({ page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* cmdClose(pageDir).pipe(
+        Effect.catchTag("ServerChangingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.reason })),
+        ),
+      );
+    }).pipe(
+      Effect.provide(LiveServingLayer),
+      Effect.catchTag("PosixError", Effect.die),
+    ),
+).pipe(Command.withDescription("Stop holding a page whose work is done."));
+
 export const pageCommand = Command.make("page").pipe(
   Command.withDescription("Create, check, and read pages."),
   Command.withSubcommands([
+    pageClaimCommand,
+    pageCloseCommand,
     pageEventsCommand,
     pageExportCommand,
     pageInitCommand,
@@ -145,6 +231,7 @@ export const pageCommand = Command.make("page").pipe(
     pageMediaCommand,
     pageObservationsCommand,
     pageReferenceCommand,
+    pageReleaseCommand,
     pageStateCommand,
   ]),
 );

@@ -24,7 +24,6 @@ export const FILE_BINDINGS_FILE = "files.json";
 export const READER_FILE = "reader.json";
 export const DRAFTS_FILE = "drafts.json";
 export const DRAFTS_LOCK = "drafts.lock";
-export const PREVIEW_FILE = "preview.json";
 export const PACKAGES_DIR = "package-copies";
 export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 export const STAGED_NAME_RE = /^\.leaf-[0-9a-f]+\.tmp$/;

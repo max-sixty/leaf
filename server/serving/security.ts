@@ -7,7 +7,6 @@ import { Effect, Option, Predicate, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
 import {
   concatBytes,
-  isIpAddress,
   isLoopbackIp,
   randomHex,
   timingSafeEqualString,
@@ -16,7 +15,7 @@ import { escapeHtml } from "../source/html";
 import { decodeUtf8Strict } from "../source/urls";
 import { sha256Hex } from "../storage/state-home";
 
-export { isIpAddress, isLoopbackIp, randomHex };
+export { randomHex };
 
 const MAX_POSTED_DEPTH = 64;
 const MAX_POSTED_BYTES = 10 * 1024 * 1024;

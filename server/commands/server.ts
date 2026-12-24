@@ -7,15 +7,18 @@
  */
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { Claims } from "../agents/claims";
+import { Harnesses } from "../agents/harnesses/index";
 import { LiveServingLayer } from "../live-layer";
 import {
   type ManagedServerOptions,
   cmdStop,
+  handoffPage,
   resolveServiceLifetime,
-  serverReading,
   startManagedPageServer,
   startPage,
   startTemporaryPageServer,
+  startedServer,
 } from "../pages/hosting";
 import { printsItself } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
@@ -30,10 +33,15 @@ const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1
 
 const ServerStartResultSchema = Schema.Struct({
   url: Schema.String,
+  sidecar_url: Schema.optionalKey(Schema.String),
   page: Schema.String,
   lifetime: Schema.String,
   stop: Schema.optionalKey(Schema.String),
   runtime: Schema.Unknown,
+  user_instructions: Schema.optionalKey(Schema.String),
+  questions: Schema.optionalKey(Schema.Int),
+  tasks: Schema.optionalKey(Schema.Int),
+  source_error: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 const ServerStopResultSchema = Schema.Struct({
@@ -68,15 +76,29 @@ const serverStartCommand = resultCommand(
       Flag.withDefault("session" as const),
       Flag.withDescription("Server lifetime policy (`session` or `persistent`)."),
     ),
+    alongside: Flag.Boolean("alongside").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Hold PAGE beside the pages this session already holds."),
+    ),
   },
   ServerStartResultSchema,
-  ({ host, lifetime, page, port }) =>
+  ({ alongside, host, lifetime, page, port }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* startPage(pageDir, {
+      const harnesses = yield* Harnesses;
+      const claims = yield* Claims;
+      const harness = yield* harnesses.fromEnv;
+      const taking = harness !== null && lifetime === "session";
+      const claim = taking
+        ? yield* claims.prepare(harness, pageDir, process.cwd())
+        : null;
+      const started = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
         persistent: lifetime === "persistent",
+        alongside,
+        claim,
+        harness,
       }).pipe(
         Effect.catchTags({
           ServerChangingError: (err) =>
@@ -85,7 +107,15 @@ const serverStartCommand = resultCommand(
             Effect.fail(new RefusedError({ reason: err.message })),
         }),
       );
-    }).pipe(Effect.provide(LiveServingLayer), Effect.catchTag("PosixError", Effect.die)),
+      if (claim !== null) {
+        const handoff = yield* handoffPage(pageDir);
+        return { ...started, ...handoff };
+      }
+      return started;
+    }).pipe(
+      Effect.provide(LiveServingLayer),
+      Effect.catchTag("PosixError", Effect.die),
+    ),
 ).pipe(Command.withDescription("Start a page's server and print its URL."));
 
 const serverRunCommand = Command.make(
@@ -138,6 +168,15 @@ const serverRunCommand = Command.make(
         }
 
         const pageServices = yield* PageServices;
+        const harnesses = yield* Harnesses;
+        const claims = yield* Claims;
+        const harness = yield* harnesses.fromEnv;
+        const taking = harness !== null && lifetime === "session";
+        const claim = taking
+          ? yield* claims.prepare(harness, pageDir, process.cwd())
+          : null;
+        yield* claims.refuseHeld(pageDir, harness);
+
         const existing = yield* pageServices.readService(pageDir);
         const access = yield* pageServices.pageAccess(pageDir, {
           host: hostVal,
@@ -145,7 +184,7 @@ const serverRunCommand = Command.make(
         });
         const effectiveLifetime = resolveServiceLifetime({
           persistent: lifetime === "persistent",
-          hasClaim: false,
+          hasClaim: claim !== null,
           recordedLifetime: existing?.lifetime,
         });
         const handle = yield* startManagedPageServer(pageDir, {
@@ -154,8 +193,11 @@ const serverRunCommand = Command.make(
           ...(access.port !== undefined ? { port: access.port } : {}),
           lifetime: effectiveLifetime,
         });
-        const reading = yield* serverReading(pageDir);
-        yield* writeFdLine(1, jsonlLine({ url: handle.url, ...reading })).pipe(
+        if (claim !== null) {
+          yield* claims.publish(pageDir, claim);
+        }
+        const started = yield* startedServer(pageDir, handle.url, harness);
+        yield* writeFdLine(1, jsonlLine(started)).pipe(
           Effect.catchTag("BrokenPipeError", () => Effect.void),
         );
         yield* handle.waitUntilEnded;
@@ -239,7 +281,10 @@ const serverStopCommand = resultCommand(
         ),
       );
       return { stopped };
-    }).pipe(Effect.provide(LiveServingLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(
+      Effect.provide(LiveServingLayer),
+      Effect.catchTag("PosixError", Effect.die),
+    ),
 ).pipe(Command.withDescription("Stop a page's server."));
 
 export const serverCommand = Command.make("server").pipe(

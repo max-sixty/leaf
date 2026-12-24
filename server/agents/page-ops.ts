@@ -18,6 +18,7 @@ import {
   RefusedError,
   type StructuredFinding,
   formatFindingText,
+  formatQuoted,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -234,7 +235,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "unknown-comment",
       "error",
-      `unknown message id ${JSON.stringify(name)}${held ? `; ${held}` : ""}; known: ${JSON.stringify(known)}`,
+      `unknown message id ${formatQuoted(name)}${held ? `; ${held}` : ""}; known: ${JSON.stringify(known)}`,
       { name, held, known },
       { refuses: true, keeps: KEEPS_NAMES },
     ),
@@ -242,7 +243,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "unknown-subject",
       "error",
-      `${JSON.stringify(subject)} names no thread, widget or element on this page; \`${page}\` names the page as a whole`,
+      `${formatQuoted(subject)} names no thread, widget or element on this page; \`${page}\` names the page as a whole`,
       { subject, page },
       { refuses: true, keeps: KEEPS_NAMES },
     ),
@@ -274,7 +275,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "unplaced-quote",
       "advice",
-      `Leaf's reading of the page's files finds ${JSON.stringify(quote)}` +
+      `Leaf's reading of the page's files finds ${formatQuoted(quote)}` +
         (found === 0 ? " nowhere" : ` ${found} times`) +
         (element ? ` in #${element}` : "") +
         ", so unless the page as drawn shows it once, the thread stands " +
@@ -287,7 +288,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "superseded-reply",
       "error",
-      `the thread has changed since event ${JSON.stringify(event)}; read it as it stands and write again: ${held}`,
+      `the thread has changed since event ${formatQuoted(event)}; read it as it stands and write again: ${held}`,
       { event, held },
       { refuses: true, keeps: KEEPS_SHOWN },
     ),
@@ -295,21 +296,21 @@ export const agentFindings = {
     makeStructuredFinding(
       "open-own-task",
       "advice",
-      `your task ${JSON.stringify(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
+      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
       { page, task, title },
     ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
       "advice",
-      `thread ${JSON.stringify(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
+      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
       { thread, answer },
     ),
   doneWhileOwed: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "done-while-owed",
       "error",
-      `thread ${JSON.stringify(thread)} still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
+      `thread ${formatQuoted(thread)} still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
       { thread, answer },
       { refuses: true, keeps: KEEPS_SHOWN },
     ),
@@ -317,7 +318,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "no-reply-nothing-owed",
       "error",
-      `thread ${JSON.stringify(thread)} has no unanswered update there, and \`--no-reply\` only settles an update you owe an answer`,
+      `thread ${formatQuoted(thread)} has no unanswered update there, and \`--no-reply\` only settles an update you owe an answer`,
       { thread },
       { refuses: true, keeps: KEEPS_IN_THREAD },
     ),
@@ -333,7 +334,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "held-anchor",
       "error",
-      `thread ${JSON.stringify(thread)} holds the widget its first comment was sent from, so its anchor cannot be moved or detached`,
+      `thread ${formatQuoted(thread)} holds the widget its first comment was sent from, so its anchor cannot be moved or detached`,
       { thread },
       { refuses: true, keeps: KEEPS_HELD },
     ),
@@ -349,7 +350,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "rewritten-anchor",
       "error",
-      `a revision dropped what thread ${JSON.stringify(thread)} pointed at and left it on element ${JSON.stringify(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
+      `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
     ),
@@ -357,14 +358,14 @@ export const agentFindings = {
     makeStructuredFinding(
       "stays-closed",
       "advice",
-      `the user resolved thread ${JSON.stringify(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
+      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
       { thread, command },
     ),
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
       "edit-answered-widget",
       "advice",
-      `the user has acted on ${at} in message ${JSON.stringify(message)}; their answer stays recorded against its ids` +
+      `the user has acted on ${at} in message ${formatQuoted(message)}; their answer stays recorded against its ids` +
         (kept
           ? ", so it shows on the markup this edit leaves there"
           : ", and this edit removes what it chose, so the thread no longer shows that answer"),
@@ -380,8 +381,44 @@ export const agentFindings = {
     makeStructuredFinding(
       "edit-under-summary",
       "advice",
-      `message ${JSON.stringify(message)} is folded under summary ${JSON.stringify(summary)}, which stands as you wrote it; if this edit changes what it reports, summarize ${JSON.stringify(from)} through ${JSON.stringify(through)} again with \`leaf thread summarize\``,
+      `message ${formatQuoted(message)} is folded under summary ${formatQuoted(summary)}, which stands as you wrote it; if this edit changes what it reports, summarize ${formatQuoted(from)} through ${formatQuoted(through)} again with \`leaf thread summarize\``,
       { message, summary, from, through },
+    ),
+  sidecarHandoff: (url: string): StructuredFinding =>
+    makeStructuredFinding(
+      "sidecar-handoff",
+      "advice",
+      `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
+      { url },
+    ),
+  pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "page-open-owes",
+      "advice",
+      `${answers.length} user update${answers.length !== 1 ? "s" : ""} with no answer (${answers.join("; ")}); serving or claiming the page does not answer them`,
+      { answers },
+    ),
+  pageReleasedWithWork: (v: {
+    readonly page: string;
+    readonly unacknowledged: number;
+    readonly owed: number;
+    readonly tasks: number;
+  }): StructuredFinding =>
+    makeStructuredFinding(
+      "page-released-with-work",
+      "advice",
+      `released ${v.page} with ` +
+        [
+          v.unacknowledged > 0
+            ? `${v.unacknowledged} unacknowledged event${v.unacknowledged !== 1 ? "s" : ""}`
+            : "",
+          v.owed > 0 ? `${v.owed} owed answer${v.owed !== 1 ? "s" : ""}` : "",
+          v.tasks > 0 ? `${v.tasks} open task${v.tasks !== 1 ? "s" : ""}` : "",
+        ]
+          .filter((part) => part.length > 0)
+          .join(", ") +
+        ` still on it; run \`leaf page claim ${v.page}\` to take it back`,
+      v,
     ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(

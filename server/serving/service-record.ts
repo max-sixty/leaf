@@ -96,7 +96,7 @@ export const PREVIEW = defineRecord({
   schema: PreviewRecordSchema,
 });
 
-export interface PageAddress {
+interface PageAddress {
   readonly host: string;
   readonly bind: string;
   readonly port?: number | undefined;

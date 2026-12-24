@@ -171,6 +171,10 @@ export interface ThreadTitlesService {
     sessionId: string,
     harnessName: string,
   ) => Effect.Effect<void, never, Scope.Scope>;
+  readonly namePageMessage: (
+    pageDir: string,
+    messageId: string,
+  ) => Effect.Effect<void, never, Scope.Scope>;
   readonly titleUntitledThreads: (
     pageDir: string,
   ) => Effect.Effect<boolean, never, Scope.Scope>;
@@ -475,6 +479,26 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         return Effect.succeed(true);
       };
 
+      const namePageMessage: ThreadTitlesService["namePageMessage"] = (
+        pageDir,
+        messageId,
+      ) =>
+        Effect.gen(function* () {
+          const holder = yield* claims
+            .holder(pageDir)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (holder === null) return;
+          const harness = harnesses.fromClaim(holder.claim, holder.session);
+          if (harness === null || !(yield* canInferNow(harness))) return;
+          yield* nameAdmittedThread(
+            generatorForHarness(harness),
+            pageDir,
+            messageId,
+            harness.session,
+            harness.name,
+          );
+        });
+
       const titleUntitledThreads: ThreadTitlesService["titleUntitledThreads"] = (
         pageDir,
       ) =>
@@ -521,6 +545,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         writeTitle,
         runTitleTask,
         nameAdmittedThread,
+        namePageMessage,
         titleUntitledThreads,
         generatorForHarness,
       });

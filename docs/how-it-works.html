@@ -599,7 +599,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep '[-]m leaf'
+          <pre><code class="language-bash">ps ax | grep -E '[-]m leaf|leaf.*[s]erver/main.ts'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s processes, apart from the side panel and the
@@ -812,11 +812,11 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             </table>
           </div>
           <p id="hooks-time">
-            A prompt’s hook took about 0.5 seconds in a session with a page. A hook that
-            the agent waits for is cut off after 20 seconds, or 3 at the session’s end.
-            Part of Claude Code’s comment watcher is a background hook, which can run
-            for a week. In a Codex session with no page, Leaf keeps a small record of
-            the session and deletes it when the session ends.
+            A prompt’s hook took about 0.5 seconds in a session with a page. The agent
+            waits at most 20 seconds for a hook, and less at the session’s end. Part of
+            Claude Code’s comment watcher is a background hook, which can run for a
+            week. In a Codex session with no page, Leaf keeps a small record of the
+            session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension

@@ -173,6 +173,22 @@ def engine_option(command):
     )(command)
 
 
+def playwright_disabled_features(playwright) -> str:
+    """The --disable-features switch Playwright passes its Chromium, which a launch
+    disabling more features must extend and ignore: Chromium keeps only the last of a
+    repeated switch, so a second one would turn Playwright's list back on. It is read
+    from a shell Playwright launched (CDP reads the command line only under
+    --enable-automation)."""
+    with playwright.chromium.launch(args=["--enable-automation"]) as plain:
+        return next(
+            switch
+            for switch in plain.new_browser_cdp_session().send(
+                "Browser.getBrowserCommandLine"
+            )["arguments"]
+            if switch.startswith("--disable-features=")
+        )
+
+
 @contextmanager
 def launch(engine: str, scheme: str = "light"):
     """The browser `engine` names, closed however the block is left: Playwright's
@@ -192,17 +208,7 @@ def launch(engine: str, scheme: str = "light"):
             yield driver
     elif engine == "chromium":
         with sync_playwright() as playwright:
-            # Chromium keeps only the last of a repeated switch, so ours extends the
-            # --disable-features Playwright passes, read from a shell it launched
-            # (CDP reads the command line only under --enable-automation).
-            with playwright.chromium.launch(args=["--enable-automation"]) as plain:
-                features = next(
-                    switch
-                    for switch in plain.new_browser_cdp_session().send(
-                        "Browser.getBrowserCommandLine"
-                    )["arguments"]
-                    if switch.startswith("--disable-features=")
-                )
+            features = playwright_disabled_features(playwright)
             with playwright.chromium.launch(
                 ignore_default_args=["--hide-scrollbars", features],
                 args=[f"{features},ScrollbarAnimations"],

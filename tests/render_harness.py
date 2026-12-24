@@ -1344,18 +1344,6 @@ def hide_and_show(page):
     }}""")
 
 
-def prefer_rest(page, rest):
-    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
-    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
-    again."""
-    page.evaluate(
-        "(rest) => { document.cookie = "
-        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
-        rest,
-    )
-    page.reload()
-
-
 def preferred_rest(page):
     """The reader's choice of where the panel rests, from the host's cookie, or None
     where the reader has made none."""
@@ -2467,14 +2455,6 @@ def show_done(page):
     items = dev_browser.show_done(page)
     panel_settled(page, view="work-list")
     return items
-
-
-def band_over(row):
-    """The band naming the group `row` stands in, in a list of groups: the nearest band
-    before it among the list's rows (panel/panel-helpers.js, `BandedGroups`)."""
-    return row.locator(
-        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
-    )
 
 
 def expect_open_threads(page, count):

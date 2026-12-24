@@ -1,4 +1,4 @@
-/* What tests/browser/widgets/test_questions_panel.py does inside the page. */
+/* What tests/e2e/browser/widgets/questions-panel.spec.ts does inside the page. */
 import { whenApplicationPresented } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 

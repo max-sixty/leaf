@@ -127,11 +127,22 @@ test("a source widget releases its fallback face when it renders", async ({
     });
 
   let fallback!: Awaited<ReturnType<typeof readFace>>;
+  const dataModules = [
+    "lf-code.js",
+    "lf-diagram.js",
+    "lf-diff.js",
+    "lf-source-view.js",
+  ];
   await holdRoutes(
     page,
     "**/widgets/lf-{code,diagram,diff,source-view}.js",
-    async (held) => {
-      await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
+    async () => {
+      await Promise.all([
+        ...dataModules.map((name) =>
+          page.waitForRequest((req) => req.url().endsWith(`/widgets/${name}`)),
+        ),
+        page.goto(served.url, { waitUntil: "commit" }),
+      ]);
       await expect(page.locator("#stage")).toHaveAttribute("data-lf-rendered", "");
       await expect(page.locator("#document pre")).toBeVisible();
       fallback = await readFace(page.locator("#document"));

@@ -11,9 +11,17 @@ import { evaluateProbe } from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
+export const SEAT = ".lf-test-threads";
 export const LANDING_WORDS =
   "This message has enough words in it to wrap over several lines in the panel, " +
   "so that a thread of a dozen of them is taller than the list's scrollport. ";
+export const SEAT_WORDS =
+  "This is a longer message that wraps onto a second line at a normal reading " +
+  "width, so a thread of a dozen of them is taller than a short window.";
+export const SEAT_FILLER = Array.from(
+  { length: 40 },
+  (_, n) => `<p>Filler paragraph ${n}, long enough to occupy a line of reading.</p>`,
+).join("");
 
 export const SEATED_QUESTION_PAGE = leafPage(
   "seated question",
@@ -47,6 +55,84 @@ export const widgetFiles = (
     "utf8",
   ),
 });
+
+export const VERDICT_FILES = widgetFiles(
+  "lf-verdict",
+  {
+    description: "A proposal settled with one press and talked over in a seat.",
+    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+    content: "markup",
+    verbs: {
+      settle: {
+        detail: {
+          properties: { answer: { type: "string", enum: ["yes", "no"] } },
+          required: ["answer"],
+        },
+        unit: "widget",
+      },
+    },
+    awaits: { value: "settle", when: { asks: [true] } },
+    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
+  },
+  "seated-ask.js",
+);
+
+export const waitNavIdle = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      (window as Window & { navigation?: { transition: unknown } }).navigation
+        ?.transition === null,
+  );
+
+interface MotionWin extends Window {
+  __lfAnim?: typeof Element.prototype.animate;
+  __lfHeld?: Animation[];
+}
+
+export const hasBlockAnim = (loc: Locator) =>
+  loc.evaluate((n) =>
+    n
+      .getAnimations()
+      .some((a) =>
+        (a.effect as KeyframeEffect | null)
+          ?.getKeyframes()
+          .some((k) => "blockSize" in k),
+      ),
+  );
+
+export const holdMotion = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as MotionWin;
+    w.__lfHeld = [];
+    const inner = (w.__lfAnim = Element.prototype.animate);
+    Element.prototype.animate = function (...args) {
+      const m = inner.apply(this, args);
+      if (
+        m.timeline !== document.timeline ||
+        m.effect?.getComputedTiming().endTime === Infinity
+      ) {
+        return m;
+      }
+      m.pause();
+      m.currentTime = 0;
+      w.__lfHeld!.push(m);
+      void m.finished.then(
+        () => {
+          const i = w.__lfHeld!.indexOf(m);
+          if (i >= 0) w.__lfHeld!.splice(i, 1);
+        },
+        () => {},
+      );
+      return m;
+    };
+  });
+
+export const releaseMotion = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as MotionWin;
+    if (w.__lfAnim) Element.prototype.animate = w.__lfAnim;
+    w.__lfHeld?.splice(0).forEach((a) => a.play());
+  });
 
 export function optionsGroup(
   gid: string,

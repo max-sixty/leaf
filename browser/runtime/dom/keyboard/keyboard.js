@@ -27,6 +27,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
+import { composingKey } from "../../lib/keys.js";
 import { offlineInteractive } from "../../state/context.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
@@ -310,7 +311,7 @@ const closeRequests = (layers        ) =>
           Effect.sync(() => {
             const hear = (event               ) => {
               if (event.key !== "Escape" || event.defaultPrevented) return;
-              if (event.repeat || event.isComposing) return;
+              if (event.repeat || composingKey(event)) return;
               event.preventDefault();
               ask();
             };

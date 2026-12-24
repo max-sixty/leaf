@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_question_walk.py does inside the page. */
+/* What tests/e2e/browser/navigation/question-walk.spec.ts does inside the page. */
 import { type Entry, stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { heldQuestion, placeOf, readAtom } from "/runtime/check-api.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";

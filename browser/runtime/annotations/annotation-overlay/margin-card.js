@@ -893,12 +893,8 @@ export function createMarginCard({
 
 
 
-
-
                ();
-              const cardAutoUpdate = (
-                base                                                      ,
-              ) => {
+              const cardAutoUpdate = (base                              ) => {
                 let wrapped = autoUpdates.get(base);
                 if (!wrapped) {
                   wrapped = (ref, fl, upd, opts) => {
@@ -1092,7 +1088,7 @@ export function createMarginCard({
                   driver.current(run) &&
                   Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(entry, thread, control);
-                const watch = (ui                                        ) =>
+                const watch = () =>
                   driver.watch(
                     element,
                     {
@@ -1112,8 +1108,8 @@ export function createMarginCard({
                         return new DOMRect(box.left, box.top, box.width, box.height);
                       },
                     },
-                    cardAutoUpdate(ui.autoUpdate),
-                    ui.getOverflowAncestors,
+                    cardAutoUpdate(floatingUi.autoUpdate),
+                    floatingUi.getOverflowAncestors,
                   );
                 if (!place) {
                   const withhold = () => {
@@ -1122,7 +1118,7 @@ export function createMarginCard({
                       card.style.visibility = "hidden";
                     }
                     cardAway.set(true);
-                    void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                    watch();
                   };
                   const target = targetFor(entry);
                   if (target && !target.isConnected) {
@@ -1143,7 +1139,7 @@ export function createMarginCard({
                 });
                 active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
-                  void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                  watch();
                   return false;
                 }
                 const { scroller } = boundary;
@@ -1160,7 +1156,7 @@ export function createMarginCard({
                   coarse: coarsePointer.matches,
                 });
                 const { side, fresh, opening } = seat;
-                void floatingUi()
+                void Promise.resolve(floatingUi)
                   .then((ui) => {
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
@@ -1262,7 +1258,7 @@ export function createMarginCard({
                         rises,
                       },
                     );
-                    watch(ui);
+                    watch();
                     return driver.position(
                       ui.computePosition,
                       commentReference(place, reference),

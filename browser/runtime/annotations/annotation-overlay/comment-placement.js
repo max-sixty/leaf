@@ -1501,10 +1501,9 @@ export function commentPlacement() {
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
       // first lands: a placement a newer one supersedes before it fits never opened it,
-      // and a card opened while Floating UI first loads is placed again before that, so
-      // only `opening` says it has yet to make room clear of its target. A choice after
-      // the first keeps what that one began, such as the transcript's reading, until
-      // the landing of the input that opened it, as a walk's, takes its subject
+      // so only `opening` says it has yet to make room clear of its target. A choice
+      // after the first keeps what that one began, such as the transcript's reading,
+      // until the landing of the input that opened it, as a walk's, takes its subject
       // somewhere else, and it opens there once more (`size-page-still`).
       const fresh = side === null;
       if (

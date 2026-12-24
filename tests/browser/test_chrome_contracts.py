@@ -59,6 +59,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -1860,6 +1861,110 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
+def test_a_keyboard_leaves_the_line_a_link_opened_in_view(
+    iphone, serve, tmp_path, keyboard
+):
+    """A link to a line of a file puts the caret there, which opens the keyboard. The box
+    reaches above the keyboard, so the browser sees nothing to reveal; the caret's line
+    still ends up clear of the keyboard and of the panel."""
+    file = tmp_path / "notes.txt"
+    file.write_text("\n".join(f"Line {n}" for n in range(1, 41)))
+    url = serve(
+        leaf_page(
+            "Notes",
+            "<h1>Notes</h1><p><a id='jump' href='#notes-file:notes:40'>line 40</a></p>"
+            "<lf-file-editor id='notes-file' source='notes'></lf-file-editor>"
+            "<div style='height: 1000px'></div>",
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(None, live_url(url), context=iphone, init_script=OVERLAID_KEYBOARD)
+    page.set_viewport_size({"width": 402, "height": 714})
+    editor = page.get_by_role("textbox", name="File contents", exact=True)
+    expect(editor).to_have_attribute("aria-readonly", "false")
+    page.locator("#jump").tap()
+    expect(editor).to_be_focused()
+    line = editor.locator(".cm-activeLine")
+    expect(line).to_have_text("Line 40")
+    rendered(page)
+    before = line.bounding_box()
+    assert before["y"] + before["height"] > 367, before
+    if keyboard == "shortens the window":
+        page.set_viewport_size({"width": 402, "height": 367})
+    else:
+        page.evaluate("window.__cover(347)")
+    page.wait_for_function(
+        """(line) => {
+          const { left, top, bottom } = line.getBoundingClientRect();
+          return bottom <= 367 && line.contains(
+            document.elementFromPoint(left + 20, (top + bottom) / 2));
+        }""",
+        arg=line.element_handle(),
+    )
+
+
+def test_turning_a_phone_leaves_a_drafts_caret_in_view(iphone, serve):
+    """The keyboard leaves less room above it on a phone turned on its side, which can
+    cover the line being written in a draft that reaches past both. Turned upright again,
+    the page above the draft wraps to far more lines, which takes that line screens
+    away."""
+    words = "Paragraph {} of the letter runs on for long enough to wrap on a phone."
+    paragraphs = [words.format(n) for n in range(1, 13)]
+    draft = "\n\n".join(paragraphs)
+    above = "".join(f"<p>{words}</p>" for words in paragraphs * 2)
+    page = open_page(
+        None,
+        live_url(
+            serve(
+                leaf_page(
+                    "Letter",
+                    f"<h1>Letter</h1>{above}"
+                    f"<lf-draft id='letter'><pre>{draft}</pre></lf-draft>"
+                    "<div style='height: 600px'></div>",
+                    head="<style>html { overflow-anchor: none }</style>",
+                )
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("lf-draft").get_by_role("button", name="Edit").tap()
+    field = page.locator("lf-draft leaf-text")
+    expect(field).to_be_focused()
+    page.touchscreen.tap(120, 340)
+    page.evaluate("window.__cover(330)")
+    page.keyboard.insert_text("Hello")
+    page.evaluate("window.__cover(230)")
+    page.set_viewport_size({"width": 744, "height": 402})
+    clear = """([node, foot]) => {
+      const { left, top, bottom } = node.caretBox;
+      return bottom <= foot && node.contains(
+        document.elementFromPoint(left, (top + bottom) / 2));
+    }"""
+
+    def stays_clear_above(foot):
+        reading = [field.element_handle(), foot]
+        page.wait_for_function(clear, arg=reading)
+        # The editor scrolls by what its lines gained or lost only once it is back in the
+        # window, a frame or two after the caret first shows.
+        for _ in range(3):
+            rendered(page)
+        assert page.evaluate(clear, reading)
+
+    stays_clear_above(172)
+    # Safari pans the window up behind the keyboard as the user types, as far as its foot,
+    # so the panel stands past that.
+    rendered(page)
+    assert page.locator(PANEL).bounding_box()["y"] >= 402
+
+    page.evaluate("window.__cover(330)")
+    page.set_viewport_size({"width": 402, "height": 714})
+    stays_clear_above(384)
+
+
+@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
 def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     iphone, serve, keyboard
 ):
@@ -2001,6 +2106,62 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     page.wait_for_function(f"({foot})() > 360")
     page.evaluate("window.__cover(0)")
     page.wait_for_function(f"({foot})() > 600")
+
+
+def test_a_comments_thread_opens_where_safari_misreports_the_keyboard(iphone, serve):
+    """The panel opens the thread Send starts partly behind the keyboard, before it rises
+    clear of it, and doesn't take the room Safari misreports there for something it covers."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Phone", "<h1>Phone</h1><p id='words'>The kiln held its heat.</p>"
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    rendered(page)
+    page.evaluate("window.__cover(230)")
+    write(field, "Did it hold through the second firing as well? " * 6)
+    page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
+    view = page.locator(".lf-floating-panel .lf-fp-view")
+    expect(view).to_be_focused()
+    expect(view).to_contain_text("Did it hold")
+
+
+def test_a_box_stays_above_the_keyboard_with_safaris_toolbar_folded(iphone, serve):
+    """Safari folds its toolbar as the page scrolls, and `clientHeight` stays what it was
+    with the toolbar open. A box being typed in still stands above the keyboard."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 754})
+    page.evaluate(
+        """Object.defineProperty(document.documentElement, "clientHeight", {
+          get: () => 714,
+        })"""
+    )
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(370)")
+    page.wait_for_function(
+        """() => {
+          const { bottom } = document.querySelector(".lf-floating-panel")
+            .getBoundingClientRect();
+          return bottom > 360 && bottom <= 384;
+        }"""
+    )
 
 
 @pytest.mark.parametrize(

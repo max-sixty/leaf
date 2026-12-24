@@ -235,6 +235,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
       id rather than wording it anew.
     - `started`: each item the agent has started, with the line it gave the start
       (`tasks.item_starts`).
+    - `owed`: the agent's other open tasks, each with what it waits on where it says.
     - `text`: the page's words as the user reads them (`page_text`)."""
     from leaf.base.files import latest_revision
     from leaf.records.tasks import item_starts
@@ -340,6 +341,14 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         else:
             continue
         started.append({"item": item, "about": about, "line": start["text"]})
+    owed = [
+        f'{task["id"]}, "{task["prompt"]["text"]}"'
+        + (f", on hold for: {task['waiting_on']}" if task["waiting_on"] else "")
+        for task in state["tasks"]
+        if task["source"]["kind"] == "task"
+        and task["state"] != "ended"
+        and not task["start"]
+    ]
     revision = latest_revision(page_dir)
     return {
         "title": state["title"],
@@ -348,6 +357,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         "gated": gated,
         "asked": list(asked.values()),
         "started": started,
+        "owed": owed,
         "text": ""
         if revision is None
         else page_text(page_repair.reading(page_dir, events, revision).passages()),
@@ -382,6 +392,11 @@ def _block(facts: dict) -> str:
             ]
         )
     )
+    if facts.get("owed"):
+        parts.append(
+            "The agent's other open tasks, which the page lists in Tasks:\n"
+            + lines(facts["owed"])
+        )
     if facts.get("text"):
         parts.append(
             "What the page says now, as the user reads it, one block per line:\n"

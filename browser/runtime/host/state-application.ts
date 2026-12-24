@@ -221,8 +221,7 @@ function buildStateApplication({
         messageBodies: bodies,
       };
       // The application stands before adoption publishes its reading, so no reader sees
-      // the reading adopted while nothing applies it (page-startup.js, the first
-      // presentation's wait).
+      // the reading adopted while nothing applies it.
       stateApplying.set(true);
       try {
         if (!applicationState.adopt(state, documentCapture)) {

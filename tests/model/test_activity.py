@@ -15,10 +15,12 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     claim_page,
+    clock_moves_on,
     consume_pending_input,
     declare_work,
     delivered,
     end_work,
+    fixture_service,
     harness_says,
     heard_next,
     inlined,
@@ -38,6 +40,7 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -633,6 +636,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     present = {
         "handover": {"ts": old},
         "listening": True,
+        "unanswered_wake": None,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
@@ -641,7 +645,6 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "turn_opened": old,
         "turn_closed": None,
         "turn_takes_input": False,
-        "input_reaches": True,
     }
     voice = {"author": "agent", "agent": "Agent", "session": "session-1"}
     events = [
@@ -812,9 +815,9 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
 
 def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     """`leaf page claim` (and `leaf server start`) activates source, returns the
-    handoff summary (`on_user`, `on_agent`, `source_error`), and notes
-    unanswered user updates so serving or claiming cannot pass for answering
-    them. Once answered, the note clears."""
+    handoff summary (`questions`, `tasks`, `source_error`), and notes unanswered user
+    updates so serving or claiming cannot pass for answering them. Once answered, the
+    note clears."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -826,8 +829,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     early_body = said(early.stdout)
     assert early_body["session"] == "s1"
     assert (
-        early_body["on_user"],
-        early_body["on_agent"],
+        early_body["questions"],
+        early_body["tasks"],
         early_body["source_error"],
     ) == (
         0,
@@ -860,8 +863,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert "findings" not in settled_body
     assert heard_next() == []
     assert (
-        settled_body["on_user"],
-        settled_body["on_agent"],
+        settled_body["questions"],
+        settled_body["tasks"],
         settled_body["source_error"],
     ) == (0, 0, None)
     snapshot.check(
@@ -889,8 +892,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert again.exit_code == 0, again.output
     assert events_model.read_events(claimed) == events_before
 
-    # A page with an On Me question and an invalid saved edit surfaces both in
-    # the handoff summary fields.
+    # A page with a question and an invalid saved edit surfaces both in the handoff
+    # summary fields.
     append_carried_log_record(
         claimed,
         {
@@ -907,8 +910,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     broken = CliRunner().invoke(cli_model.cli, handoff)
     assert broken.exit_code == 0, broken.output
     broken_body = json.loads(broken.stdout)
-    assert broken_body["on_user"] == 1
-    assert broken_body["on_agent"] == 0
+    assert broken_body["questions"] == 1
+    assert broken_body["tasks"] == 0
     assert broken_body["source_error"] is not None
 
 
@@ -918,15 +921,11 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     """Session `leaf server start` folds in page handoff without clearing active
     starts; `--lifetime persistent` neither claims the page nor notes unanswered
     updates."""
+    fixture_service(claimed, 1, server_id="")
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent, **_options: hosting_model.PageStart(
-            "http://127.0.0.1:1/",
-            service_model.page_claim(directory),
-            directory,
-            True,
-        ),
+        lambda directory, host, persistent, **_options: "http://127.0.0.1:1/",
     )
     runner = CliRunner()
     own_task = json.loads(
@@ -953,7 +952,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert started.exit_code == 0, started.output
     body = json.loads(started.stdout)
-    assert (body["url"], body["on_user"], body["on_agent"], body["source_error"]) == (
+    assert (body["url"], body["questions"], body["tasks"], body["source_error"]) == (
         "http://127.0.0.1:1/",
         0,
         1,
@@ -973,7 +972,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     )
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
-    assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert "questions" not in persistent_body and "findings" not in persistent_body
     assert heard_next() == []
 
     for name in harness_model.IDENTITY_VARIABLES:
@@ -981,7 +980,58 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     bare = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert bare.exit_code == 0, bare.output
     bare_body = json.loads(bare.stdout)
-    assert "on_user" not in bare_body and "findings" not in bare_body
+    assert "questions" not in bare_body and "findings" not in bare_body
+
+
+def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
+    """Leaf wakes Claude Code for a comment, and Claude goes idle again without the
+    comment, as while Leaf's hooks fail. The page doesn't say that Claude awaits, though
+    a watch runs, and an error the page logs afterward changes nothing. While the wake
+    is on its way, once Claude takes the comment in, and as soon as a turn of Leaf's
+    opens, it does."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    lease_path = leases_model.waiter_lease_path(claimed, claim["id"])
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path)
+    assert lease
+    try:
+        harness_says("idle")
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Shorten this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        append_carried_log_record(
+            claimed, {"kind": "error", "author": "page", "text": "a widget threw"}
+        )
+        assert activity_reading(claimed)["presence"] == "away"
+        assert _activity_at(claimed, 3)["intervention"] == "nudge"
+
+        with transaction_model.PageTransaction(claimed) as page:
+            delivery_model.record_pickup(page, [comment], phase="opened")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "And this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        clock_moves_on()
+        sessions_model.prompt_turn("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+    finally:
+        leases_model.release_lease(lease)
 
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):
@@ -1041,9 +1091,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(
     declaration, claim and turn the status tells apart; what each reading says is
     `tests/runtime/activity-words.test.mjs`'s."""
     d = page_dir
-    # Leaf brings the session its input, though no hook has run to say so.
-    claude = "leaf.base.harnesses.claude_code.ClaudeCodeHarness"
-    monkeypatch.setattr(f"{claude}.input_reaches", lambda harness: True)
     append_carried_log_record(
         d, {"kind": "comment", "author": "user", "revision": 1, "text": "Comment 0."}
     )
@@ -1300,7 +1347,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
     )
     assert activity["counts"]["undelivered"] == 0
     [view] = state["browser"]["views"].values()
-    assert [item["kind"] for item in view["on_lists"]["on_agent"]] == ["task"]
+    assert [item["kind"] for item in view["work_lists"]["tasks"]] == ["task"]
 
 
 def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):
@@ -1400,7 +1447,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
 
 
 def test_deferred_own_tasks_read_idle_while_due_ones_read_waiting(claimed):
-    """Deferred `later` own tasks remain open on On Agent without making the page's
+    """Deferred `later` own tasks remain open in Tasks without making the page's
     headline read `waiting`; a due own task switches the headline back to `waiting`."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)

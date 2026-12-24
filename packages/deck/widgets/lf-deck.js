@@ -11,8 +11,8 @@
  * tab moves it too. A comment that leaves the question with the agent, or a question
  * ended without an answer, leaves the card open. Back and Forward step through the
  * cards in authored order (and Forward from the last card opens the recap); the index
- * pips jump directly to any card or the recap, while answering a card or walking On Me
- * (`m`) moves to the next waiting card. At the end, the recap links to each question's
+ * pips jump directly to any card or the recap, while answering a card or walking Questions
+ * (`q`) moves to the next waiting card. At the end, the recap links to each question's
  * answer target, even when the card itself has no id.
  *
  * Single-tree Effect UI:

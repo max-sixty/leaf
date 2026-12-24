@@ -134,7 +134,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                           |
 | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
-| A question that waits on the user        | `awaits`, without which the widget is never on their On Me list                      |
+| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb)`                                |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
@@ -289,13 +289,18 @@ Call a function here that takes `get` in a `UiAtom` that the component names und
 `reads`, as `lf-tally.ts` does, so that the widget redraws as what it read changes.
 Outside a component, pass `readAtom` from `widget-api.js` instead, which reads once.
 
+The first draw already holds the user's recorded answers, and `onChange` tells only of
+later changes. A widget that compares a change with what stood before takes its first
+reading through a message from a `Mount` on its root, since `init`'s Commands can run
+before the widget's `reads` are bound.
+
 - **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
-  `"ready"` its lists are empty, so a count would say 0. In `work`, `on_user` holds what
+  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
   waits on the user: a row for each answer, which lists the questions it settles.
-  `answered` holds the questions that ended, the dropped ones too. `on_agent` holds open
+  `answered` holds the questions that ended, the dropped ones too. `tasks` holds open
   tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
   the task, the question it answers or `null`, where it stands in Leaf's words
   (`status.text`), and its current step or result. `plan` holds the agent's goals, the
@@ -308,7 +313,7 @@ Outside a component, pass `readAtom` from `widget-api.js` instead, which reads o
   `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
   lists.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
-  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.d.ts` lists
+  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Leave the URL's query as it is, since it holds the key that opens
   the page.
@@ -332,7 +337,7 @@ it. For a field that a library makes in a Mount, set `keys.field`'s attributes o
 an editor of existing content, `Mod+s` saves.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf then offers the answers on On Me and in the
+`chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
 question's thread, where the row's `contextKeys` work too.
 
 Leaf gives a click to the innermost handler, and a control with a tooltip has one of its
@@ -508,6 +513,24 @@ Which of a page's own rules reach these surfaces and the controls that widgets b
 in [page-authoring.md](page-authoring.md), "Style the page", and for a rule in a cascade
 layer in [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS and Leaf's
 controls".
+
+## Framing other Leaf pages (`?focus=` and `leaf-embed`)
+
+A workspace package that embeds other served Leaf pages on the same host (such as `fleet`
+or `inbox`) uses `/runtime/lib/embed-stage.js` (`createEmbedStagePool`) for the warm
+iframe pool and cross-port handshake with `browser/runtime/base/embed-host.ts`:
+
+- Append `?focus=<target>` to a served page URL to isolate one decision (an `<lf-group>`,
+  its enclosing `<section>`/`<article>`/pane when it is the sole asking group there, or
+  `thread:<id>` for an anchored thread) without detaching page scripts or reloading.
+- After an iframe loads, post `{ type: "leaf-embed", kind: "hello" }` to its exact origin
+  (never `"*"`). The framed page accepts messages only from an ancestor on the same
+  hostname or loopback.
+- Once connected, the host may post
+  `{ type: "leaf-embed", kind: "focus", target, expanded?, land? }` to switch targets,
+  toggle full-page view (`expanded: true`), or land keyboard focus on the slice's asking
+  control (`land: true`) without reloading, and listens for
+  `{ type: "leaf-embed", kind: "return" }` when Escape reaches the framed page's floor.
 
 ## Pages without Leaf
 

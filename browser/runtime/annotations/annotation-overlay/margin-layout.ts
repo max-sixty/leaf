@@ -6,7 +6,7 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
    drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
-   The maintainer chose rail-only display for status-only rows (`On Me`, `Queued`,
+   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
@@ -122,6 +122,7 @@ import {
   shiftedPin,
 } from "./margin-placement.js";
 import { clamp, shifted, union } from "../../lib/rect.js";
+import { DRAWING } from "../../lib/shown-box.js";
 import {
   passageBoxes,
   rangeContext,
@@ -864,8 +865,8 @@ function standLayout(
   // boxes stand in attributes this does not hear (base/page-paint.js); an anchor name it
   // writes inline into a box's style is heard as any other restyle. The head is watched
   // as the body's sibling, so a stylesheet put in or taken out there is heard. After
-  // load the runtime changes only what draws no box there, such as the tab's title as On
-  // Me fills and empties (document-root.js), a text change no element's geometry
+  // load the runtime changes only what draws no box there, such as the tab's title as
+  // Questions fills and empties (document-root.js), a text change no element's geometry
   // follows, so a change in the head that moves only Leaf's own nodes (`LEAF_SURFACE`) or
   // a title's words is not heard. Nor is one in `body` that moves only Leaf's own nodes,
   // the chrome and the probes that measure there (dom/element-frame.js,
@@ -892,12 +893,41 @@ function standLayout(
       const box = skipper(element);
       return box !== null && getComputedStyle(box).contentVisibility !== "auto";
     };
-    const movedPage = page.some(
-      (record) =>
+    // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
+    // it (pin-seating.js), so a change inside one moves only a row whose own subject
+    // stands there. A page's CSS can reach out of a drawing too, unheard.
+    const standsIn = (drawing: Element, options: RowOptions) => {
+      const anchor = options.anchor();
+      if (
+        !anchor ||
+        !(renderedUnder(anchor, drawing) || renderedUnder(drawing, anchor))
+      )
+        return false;
+      const subject = options.point() ?? wordsStart(options) ?? anchor;
+      return subject !== drawing && renderedUnder(subject, drawing);
+    };
+    // A frame of a drawing changes many of its marks, so the rows are read once for each
+    // drawing rather than for each change.
+    const holdsRow = new Map<Element, boolean>();
+    const insideDrawing = ({ type, target }: MutationRecord) => {
+      const drawing = closestAcross(
+        type === "childList" ? target : target.parentNode,
+        DRAWING,
+      );
+      if (!drawing) return false;
+      const holds =
+        holdsRow.get(drawing) ??
+        [...rows.values()].some(({ options }) => standsIn(drawing, options));
+      holdsRow.set(drawing, holds);
+      return !holds;
+    };
+    const movedPage = page.some((record) => {
+      const watched =
         (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-        covered.has(record.target.getRootNode()) ||
-        (record.type === "attributes" && !closedIn(record.target as Element)),
-    );
+        covered.has(record.target.getRootNode());
+      if (!watched && record.type !== "attributes") return false;
+      return !insideDrawing(record) && (watched || !closedIn(record.target as Element));
+    });
     // Each row climbs once from its target and its anchor, rather than asking of every
     // moved node whether it holds them: a first paint moves a node per widget.
     const moved = new Set<Node>(

@@ -2,7 +2,7 @@
 
 The document and log remain the authority. A server publishes their canonical
 activity fold to state-home page-listings/<page-key>.json, together with its title, its
-working directory, its agent name, the user's On Me items and open unread thread
+working directory, its agent name, the user's questions and open unread thread
 headers, and its thread counts, which neighbors, `leaf page list`, and Leaf's Claude
 Code band show.
 The listing names service.server_id and its address, so another server

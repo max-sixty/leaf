@@ -20,6 +20,7 @@ current pass has, lets its adapter lease go. The prompt doesn't wait for that.
 
 import sys
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
 
 from leaf.agents.codex import needs_turn
@@ -30,7 +31,7 @@ from leaf.agents.codex_adapter import (
     check_queue_command,
 )
 from leaf.agents.codex_dialog import CodexDialog
-from leaf.base.detached import Handshake, retry_delay
+from leaf.base.detached import retry_delay
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import release_lease, take_adapter_lease
 from leaf.base.loaded_copy import load_copy
@@ -42,14 +43,13 @@ from leaf.source.layer import payload_provenance
 
 
 def run_adapter(
-    harness: Harness, codex_path: str, handshake: Handshake | None = None
+    harness: Harness, codex_path: str, ready: Callable[[dict], None] | None = None
 ) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
     watch takes it, as the adapter of another copy of Leaf does.
 
-    A detached adapter announces its readiness through `handshake` once it holds the
-    watch and its queue command answers, and exits if `leaf page claim` left
-    without committing that start."""
+    A detached adapter calls `ready` once it holds the watch and its queue command
+    answers (`detached.answering`)."""
     with ExitStack() as resources:
         # Read before the load, whose check then covers it.
         running = payload_provenance(include_path=True)
@@ -63,10 +63,8 @@ def run_adapter(
         resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
-        if handshake is not None:
-            if not handshake.announce():
-                return 1
-            handshake.stands()
+        if ready is not None:
+            ready({})
         while lease is None:
             if not watch.holds():
                 return 0
@@ -107,8 +105,8 @@ def run_adapter(
                 dialog.close()
                 note_dialog(harness.session, False)
             if not offered:
-                # A second a pass, as well as each time a page moves: a turn's end and
-                # an unsettled start answer to Codex, not to the page's files.
+                # A second a pass, as well as each time a page moves: a turn's end
+                # answers to Codex, not to the page's files.
                 watch.await_news(mark, timeout=1)
         return 0
 

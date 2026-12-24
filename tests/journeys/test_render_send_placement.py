@@ -46,6 +46,7 @@ from in_page import landing, render_send_placement
 from interact_support import wait_for, yaml_document
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_cases_interaction import HOLD_MOTION
 from render_harness import (
     judge_watches,
     open_page,
@@ -74,6 +75,9 @@ def test_where_a_comment_stands_before_and_after_send(
     )
 
 
+MOTIONLESS = "card => card.getAnimations({subtree: true}).length === 0"
+
+
 @pytest.mark.parametrize(
     "subject", ["shot-fit", "shot-fit-at-foot", "shot-actual", "pane"]
 )
@@ -87,9 +91,11 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     card the shot or the pane cuts short. A shot spans both margins, so a comment
     ⌥-clicked into it stands above it, and the answer grows the card past the room above
     the shot into the window's room, over the shot's top, as a card beside its subject
-    rises past the window's foot (margin-card.js, `rises`). The window's head then
-    holds the card in, so it stands in the window's plane: a scroll of the page leaves
-    it where it stands and writes nothing to it (comment-placement.js, `plane`)."""
+    rises past the window's foot (margin-card.js, `rises`). The answer unfolds from
+    nothing, so the card grows from where it stood, not from where the whole answer
+    will stand it. The window's head then holds the card in, so it stands in the
+    window's plane: a scroll of the page leaves it where it stands and writes nothing to
+    it (comment-placement.js, `plane`)."""
     shot = None
     if subject.startswith("shot"):
         page = open_page(browser, serve(named_source("release-notes")))
@@ -142,16 +148,28 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
+    page.wait_for_function(MOTIONLESS, arg=card.element_handle())
+    stood = card.bounding_box()
     root = next(
         event
         for event in reversed(event_log.read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
+    page.evaluate("() => {" + HOLD_MOTION + "}")
     append_agent_reply(
         serve.page_dir, root, "Because each tenant restores alone. " * 12
     )
     told(page)
     expect(card.locator(".lf-msg")).to_have_count(2)
+    rendered(page)
+    assert card.bounding_box() == pytest.approx(stood, abs=0.5)
+    # The shift watch judges the step that grows the card past the window's edge on the
+    # reading after it.
+    for ms in (40, 80):
+        page.evaluate("ms => window.__lfHeld.forEach(m => { m.currentTime = ms; })", ms)
+        rendered(page)
+    page.evaluate("() => window.__lfHeld.splice(0).forEach(m => m.play())")
+    page.wait_for_function(MOTIONLESS, arg=card.element_handle())
     rendered(page)
     assert card.locator(".lf-thread-transcript").evaluate(
         "list => list.scrollHeight <= list.clientHeight + 1"

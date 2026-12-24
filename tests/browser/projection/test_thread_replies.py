@@ -22,7 +22,7 @@ from render_harness import (
     SAMPLE_TEXT,
     consume_browser_errors,
     draft_control,
-    expect_on_me,
+    expect_questions,
     expect_questions_answered,
     holding,
     http_error_console,
@@ -344,7 +344,7 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
 
 def test_a_question_in_a_reply_counts_in_the_reply_s_own_tally(browser, serve):
     """A region an agent's reply holds holds the question beside it in the reply, so
-    a tally there counts it as left to answer and offers its Next On Me."""
+    a tally there counts it as left to answer and offers its Next question."""
     url = serve(REPLY_HOST_PAGE)
     page = open_page(browser, live_url(url))
     append_carried_log_record(
@@ -465,7 +465,7 @@ def test_a_thread_answer_is_not_repainted_after_its_undo_arrives_with_it(
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(serve.page_dir, THREAD_QUESTIONS[1])
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     held = []
     page.route("**/api/event", lambda route: _hold_gesture(route, held))
     done = page.locator("#tq-set .lf-done")
@@ -507,7 +507,7 @@ def test_a_refused_thread_choice_replays_recorded_and_recordless_history(
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(serve.page_dir, THREAD_QUESTIONS[1])
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(PANEL_THREAD)).to_be_visible()
 
     held = []
@@ -560,7 +560,7 @@ def test_a_refused_thread_choice_replays_recorded_and_recordless_history(
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     assert [(event["verb"], event["detail"]) for event in actions(serve.page_dir)] == [
         ("choose", {"value": ["tq-logs"]}),
-        ("answer", {}),
+        ("answer", {"value": ["tq-logs"], "words": []}),
     ]
     consume_browser_errors(page, http_error_console(400))
 
@@ -571,7 +571,7 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(serve.page_dir, THREAD_QUESTIONS[1])
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     held = []
     page.route("**/api/event", lambda route: _hold_gesture(route, held))
     with page.expect_request(_gesture_request):
@@ -601,6 +601,7 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
 
     expect(page.locator("#tq-logs")).not_to_have_attribute("selected", "")
     expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/1")
     second_attempt = held[1].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[1].fulfill(
@@ -615,6 +616,7 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
 
     expect(done).not_to_have_attribute("aria-busy", "true")
     expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/1")
     assert actions(serve.page_dir) == []
     consume_browser_errors(page, http_error_console(400))
 
@@ -624,17 +626,17 @@ def test_escape_parks_on_the_question_when_its_thread_disappears(browser, serve)
     for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#tq-one-decision")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     question = page.locator("#tq-set-decision")
     expect(question).to_be_focused()
     page.keyboard.press("Escape")
     expect(question).to_have_count(0)
-    expect_walk_position(page, "2 waiting on me")
-    page.keyboard.press("m")
+    expect_walk_position(page, "2 questions")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
-    expect_walk_position(page, "2 of 2 waiting on me")
+    expect_walk_position(page, "Question 2 of 2")
 
 
 def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face(
@@ -647,11 +649,11 @@ def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face
     for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     # The walk counts the next press from where this one arrives, and the panel's thread
     # draws before the arrival's focus lands in it.
     expect(page.locator("#tq-one-decision")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#tq-set-decision")).to_be_focused()
     done = page.locator("#tq-set .lf-done")
     held = []
@@ -682,7 +684,7 @@ def test_closing_a_thread_withdraws_the_question_in_it(browser, serve):
     """A question in a thread is the thread's, so closing the thread takes the decision
     with it. The group is still there to read in the Resolved state, and still holds no
     answer — what went is the page's claim on the user, who would otherwise carry a
-    decision in force for the life of the page and have `m` step them into a closed
+    decision in force for the life of the page and have `q` step them into a closed
     hidden thread to reach it."""
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(serve.page_dir, THREAD_QUESTIONS[0])
@@ -693,7 +695,7 @@ def test_closing_a_thread_withdraws_the_question_in_it(browser, serve):
         serve.page_dir, {"kind": "resolve", "author": "agent", "thread": "c-which"}
     )
     told(page)
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
     view = open_panel_thread(page, "c-which")
     expect(view.locator("#tq-one")).to_have_count(1)
     expect(page.locator("#tq-redis")).not_to_have_attribute("selected", "")

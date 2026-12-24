@@ -176,13 +176,9 @@ function awaitingIn(get                 , key         ) {
     ? (sourceById(get, key.id, key.scope || undefined)                             )
     : undefined;
   const regional = selfSource ? readWork(get, selfSource) : null;
-  const phase = regional?.phase ?? page.phase;
-  if (phase !== "ready")
-    return {
-      phase,
-      awaiting: regional?.asks ? collectAskingKeys(get, key.children) : [],
-    };
-  const awaiting = (regional?.unanswered ?? [])
+  if ((regional?.phase ?? page.phase) !== "ready")
+    return regional?.asks ? collectAskingKeys(get, key.children) : [];
+  return (regional?.unanswered ?? [])
     .map(({ source }) =>
       source.kind === "widget"
         ? source.id
@@ -191,9 +187,7 @@ function awaitingIn(get                 , key         ) {
           : "",
     )
     .filter(Boolean);
-  return { phase, awaiting };
 }
-
 
 
 
@@ -204,13 +198,13 @@ function awaitingIn(get                 , key         ) {
 export const DialReading = UiAtom.family(
   Atom.family((key         ) =>
     Atom.make((get)                   => {
-      const { phase, awaiting } = awaitingIn(get, key);
+      const awaiting = awaitingIn(get, key);
       const standing = planSkim(key.children, new Set(awaiting), key.id, get);
       const plan =
         key.skimAwaiting && !sameKeys(key.skimAwaiting, awaiting)
           ? planSkim(key.children, new Set(key.skimAwaiting), key.id, get)
           : standing;
-      return { phase, awaiting, plan, sizes: sizesOf(standing) };
+      return { awaiting, plan, sizes: sizesOf(standing) };
     }),
   ),
   { name: "Dial.reading" },
@@ -684,7 +678,8 @@ const Turn = Schema.Union([
 
 const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
-  ReadingChanged: {},
+  // The page has drawn its folds, on arrival or for a revision.
+  Folded: {},
   Chosen: { depth: Depth },
   Turned: { seq: Schema.Number, depth: Depth },
   GapPressed: { gap: Schema.String },
@@ -698,6 +693,10 @@ const DialMessage = UiSchema.TaggedEnum({
 });
 const Message = DialMessage;
 
+
+const TellFolded = Command.make("Dial.tellFolded", {}, () =>
+  Effect.succeed(Message.Folded()),
+);
 
 // How long a pointer holds still on a depth before its sheets hang, so one crossing the
 // depths hangs none.
@@ -729,6 +728,7 @@ const DialPage = Mount.makeStream(
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const send = (message     ) => Queue.offerUnsafe(queue, message);
+        send(Message.Folded());
         // Find-in-page, a fragment or travel to a comment opening one folded block
         // opens the whole gap holding it.
         const found = (event       ) => {
@@ -920,10 +920,9 @@ const Dial = Html.component({
   model: Schema.Struct({
     depth: Depth,
     openGaps: Schema.Array(Schema.String),
-    // Snapshotted open-awaiting widget ids when Skim was settled, so answering a
-    // question while already at Skim keeps it visible until the reader turns the dial.
+    // The open questions as the page folded to Skim, so answering one there keeps it
+    // visible until the reader turns the dial.
     skimAwaiting: Schema.NullOr(Schema.Array(Schema.String)),
-    settledReady: Schema.Boolean,
     turn: Turn,
     // The `seq` of the last turn `update` made.
     turned: Schema.Number,
@@ -934,7 +933,6 @@ const Dial = Html.component({
     reading: {
       provider: DialReading,
       select: (model, props) => dialKeyFor(model, props),
-      onChange: () => Message.ReadingChanged(),
     },
   },
 }).make({
@@ -945,7 +943,6 @@ const Dial = Html.component({
       depth,
       openGaps: isGaps(kept?.openGaps) ? kept.openGaps : [],
       skimAwaiting: null,
-      settledReady: false,
       turn: { _tag: "Depth", seq: 0, depth },
       turned: 0,
       preview: null,
@@ -962,22 +959,14 @@ const Dial = Html.component({
   ],
   update: {
     Revised: ($) =>
+      $.evolve({ openGaps: [], skimAwaiting: null }).run(
+        TellFolded.make(),
+        keep($.props, "openGaps", []),
+      ),
+    Folded: ($) =>
       $.evolve({
-        openGaps: [],
-        skimAwaiting: null,
-        settledReady: $.reads.reading.phase === "ready",
-      }).run(keep($.props, "openGaps", [])),
-    ReadingChanged: ($) => {
-      const reading = $.reads.reading;
-      // When the first server reading arrives on a page restored at Skim, settle folds
-      // against the now-known open questions; later answers while at Skim keep their
-      // snapshotted awaiting set until the reader turns the dial again.
-      if ($.model.settledReady || reading.phase !== "ready") return $;
-      return $.evolve({
-        settledReady: true,
-        skimAwaiting: $.model.depth === "skim" ? [...reading.awaiting] : null,
-      });
-    },
+        skimAwaiting: $.model.depth === "skim" ? [...$.reads.reading.awaiting] : null,
+      }),
     Chosen: ($, { depth }) =>
       depth === $.model.depth && $.model.openGaps.length === 0
         ? $
@@ -990,7 +979,6 @@ const Dial = Html.component({
         depth,
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
-        settledReady: reading.phase === "ready",
         turned: seq,
         preview: preview ? depth : null,
       }).run(keep($.props, "depth", depth), keep($.props, "openGaps", []));

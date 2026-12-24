@@ -29,7 +29,7 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
 minutes on where it has none, its thread's events and everything the sessions did
 meanwhile. `--calls` adds every tool call and the agent's words in the terminal.
 
-The line per message comes from `leaf.records.page_timings`, so it times each step
+The line per message comes from `leaf_dev.page_timings`, so it times each step
 as `leaf-dev logs response-times` does: the fork and its outcome, the agent's first words
 on the page, the session's pickup and what it waited on (`reply_phases.pickup_wait`),
 its start and its answer, each in seconds after the message was admitted.
@@ -51,14 +51,14 @@ from leaf.base.state import now_iso
 from leaf.log.events import is_answer
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
-from leaf.records.page_timings import page_timings
-from leaf.records.reply_phases import (
+from leaf.source.registry.kernel import kinds_declaring
+from leaf_dev.page_timings import page_timings
+from leaf_dev.reply_phases import (
     claude_code_debug_records,
     claude_code_records,
     claude_code_transcript_path,
     transcript_records,
 )
-from leaf.source.registry.kernel import kinds_declaring
 
 # The page's records the timeline reads, besides its log's events.
 DIAGNOSTICS = (
@@ -95,9 +95,7 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
     events = read_stored_events(page)
     threads = thread_names(events)
     messages = kinds_declaring("message")
-    rows = read_observations(
-        page, since=since, until=until, types=DIAGNOSTICS, gaps=False
-    )
+    rows = read_observations(page, since=since, until=until, types=DIAGNOSTICS)
     lines = {
         row["line"] for row in rows if row["type"] == "fork_outcome" and "line" in row
     }

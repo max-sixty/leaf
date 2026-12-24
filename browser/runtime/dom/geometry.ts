@@ -659,7 +659,7 @@ export const landingBand = (
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage, `m` walks with On Me open, or a press
+// thread opened in the panel lands its passage, `q` walks with Questions open, or a press
 // on words the view opens over brings them clear. A fixed room above the window's foot
 // needs none of this code. Sized to the panel's row, it left each of those landings
 // under the open view; sized at half the window, it still left some under a tall view,
@@ -1188,7 +1188,7 @@ export function outOfWindow({ top, bottom }: Box) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (key-badge-placement.js, `clearPart`).
+// (target-boxes.js, `clearPart`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

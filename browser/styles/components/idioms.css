@@ -204,7 +204,7 @@
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`
    * and loses to unlayered page CSS), a bare `class="lf-scroll"` scrolls sideways inside
    * flex/grid tracks (`min-width: 0`) and lets direct-child media keep its drawn width,
-   * while media nested inside a scrolling table or other wrapper keeps `base.css`'s
+   * while media nested inside a scrolling table or other wrapper keeps the theme's
    * `max-width: 100%` so cells fit their columns. A page's own stylesheet can still
    * override `overflow-x` (including at breakpoints). */
   :where(.lf-scroll:not(leaf-text)) {
@@ -314,6 +314,8 @@
   }
   @container style(--lf-radio-group: 1) {
     fieldset:has(> label > input[type="radio"]) {
+      position: relative;
+      isolation: isolate;
       display: inline-flex;
       flex-wrap: wrap;
       align-items: stretch;
@@ -323,6 +325,23 @@
       margin: 0;
       padding: 0;
       border: 0;
+    }
+    fieldset:has(> label > input[type="radio"])::before,
+    fieldset > label:has(> input[type="radio"]) {
+      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
+      background: light-dark(
+        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+        oklab(from var(--lf-ground) calc(l - 0.032) a b)
+      );
+    }
+    /* One track under every row, for a layout whose options fill the rows they take. The
+     * layout gives it `content` and clears the options' own. A fieldset's box starts below
+     * its legend. */
+    fieldset:has(> label > input[type="radio"])::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--lf-r);
     }
     fieldset > legend {
       float: none;
@@ -346,11 +365,6 @@
       border-block: 1px solid transparent;
       border-inline: 0;
       border-radius: 0;
-      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
-      background: light-dark(
-        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-        oklab(from var(--lf-ground) calc(l - 0.032) a b)
-      );
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
@@ -377,8 +391,11 @@
       border-start-end-radius: var(--lf-r);
       border-end-end-radius: var(--lf-r);
     }
+    /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {
       position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
       opacity: 0;
       inline-size: 1px;
       block-size: 1px;

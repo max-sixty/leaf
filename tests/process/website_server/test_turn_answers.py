@@ -974,15 +974,13 @@ def test_a_harness_failure_answer_leaves_input_a_turn_claims_as_it_is_written(
     move = owed_move(page_dir)
     harness = website_server.website_harness("hosted-thread", os.getpid())
     website_server.prepare_codex_delivery(page_dir, harness)
-    writer = "_fail_page_action_answer" if owed_move is _page_pick else "post_reply"
-    written = getattr(thread_model, writer)
 
-    def picked_up_first(*arguments, **options):
+    def picked_up_first(target):
         with PageTransaction(page_dir) as page:
             record_pickup(page, [move], session="hosted-thread")
-        return written(*arguments, **options)
+        return PageTransaction(target)
 
-    monkeypatch.setattr(thread_model, writer, picked_up_first)
+    monkeypatch.setattr(thread_model, "PageTransaction", picked_up_first)
 
     reply = website_server.write_failure_answer(page_dir, move["id"], "rate_limited")
 

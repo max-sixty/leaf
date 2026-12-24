@@ -1,13 +1,13 @@
 /* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What the page's status and its explanation say about served activity, worded here from
-   the `activity` reading the server sends and from the page's On lists. Nothing here reads
-   or writes the document; panel/page-status.js reads what these return, the floating
-   panel draws it, and `tests/runtime/activity-words.test.mjs` holds each sentence. A
-   wording that dates a silence reads its age through `get` (state/clock.js, `ago`), so a
-   reader follows the clock only as far as those words. */
+   the `activity` reading the server sends and from the page's work lists. Nothing here
+   reads or writes the document; panel/page-status.js reads what these return, the
+   floating panel draws it, and `tests/runtime/activity-words.test.mjs` holds each
+   sentence. A wording that dates a silence reads its age through `get` (state/clock.js,
+   `ago`), so a reader follows the clock only as far as those words. */
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 
-import { itemNoun } from "./on-lists.js";
+import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
@@ -145,7 +145,7 @@ const appendParts = (parts        , more                 ) => {
 // Both levels of wording follow server-owned activity. Short summaries retain the
 // actionable distinction: at work, there, away, or no agent. Whether updates are
 // queued or saved is the disclosure's; the row counts what waits on each side instead
-// (`onListWords`). The third wording is what the sentence says that the summary does
+// (`workListWords`). The third wording is what the sentence says that the summary does
 // not, for a seat that shows both (`pageStatus`, `adds`), and the fourth whether the
 // words ask the user to act (`pageStatus`, `asks`), which only a wording that asks
 // sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
@@ -157,13 +157,11 @@ function statusWords({
   presence,
   blocked,
   nudge,
-  relay,
   saved,
   working,
   waits,
   work,
 }
-
 
 
 
@@ -222,20 +220,14 @@ function statusWords({
         saved,
       ],
     ];
-  // Nothing hands the session what the user sends here, so waiting won't help.
-  if (relay) {
-    const ask = `${saved} In the terminal, ask ${relay} to read them.`;
-    const missed = `Comments aren't reaching ${relay}`;
-    return [missed, `${missed}. ${ask}`, ask, true];
-  }
   // Away is only worth a nudge once an update's task is stranded, which makes the
   // page's next move the user's (`activity.py`): the session's next turn picks up
   // whatever it finds, and Leaf messages a harness it can reach once it has seen the
   // turn end.
   return nudge
     ? [
-        "Not answering — ask in the terminal",
-        `${dated}. ${saved} Ask in the terminal.`,
+        "Not answering — comment again or ask in the terminal",
+        `${dated}. ${saved} Comment again or ask in the terminal.`,
         `${dated}. ${saved}`,
         true,
       ]
@@ -247,7 +239,7 @@ function statusWords({
 // with that reading, with nothing (`unreachable`, or `refused` where the server refused
 // this tab's key rather than going away), with an error of its own (`faulted`, whose
 // words are `fault`), or with a reading the page could not apply (`broken`). The
-// answer is the status's reading before the On lists join it (`statusModel`): its
+// answer is the status's reading before the work lists join it (`statusModel`): its
 // `kind`, the dot's `tone`, the row's `summary`, the disclosure's `explanation`, what
 // that explanation `adds` to the summary for a seat that shows both (the floating
 // panel's menu), whether it `asks` the user to act, such as to nudge the agent, answer
@@ -262,7 +254,7 @@ function statusWords({
 export function pageStatus(
   get          ,
   state                        ,
-  options                                                           = {},
+  options                            = {},
   sending = false,
 ) {
   const { reach = "reached" } = options;
@@ -353,7 +345,6 @@ export function pageStatus(
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
-    relay: activity.intervention === "relay" ? agent : "",
     saved,
     working: facts.working,
     waits: facts.waits,
@@ -392,27 +383,27 @@ export function pageStatus(
   };
 }
 
-// The page's two On lists (`served_state.on_lists`), as the status's explanation names
+// The page's two work lists (`served_state.work_lists`), as the status's explanation names
 // them: each side's kinds and the title of each open task the agent opened itself. The
 // floating panel counts what waits on the user on its leaf. What a widget registered is
-// counted as what is left to answer, since only On Me's By kind names it by its widget
+// counted as what is left to answer, since only Questions' By kind names it by its widget
 // (`questionWord`).
 // A question asked in a message is counted with them, so kinds that share words share
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"]         );
 const TASK = Object.freeze(["task", "tasks"]         );
-const ON_LIST_WORDS = Object.freeze({
+const WORK_LIST_WORDS = Object.freeze({
   question: TO_ANSWER,
   resend: ["to send again", "to send again"],
   answer: ["answer", "answers"],
   reply: ["reply", "replies"],
   task: TASK,
 }         );
-function onListKinds(items                       ) {
+function workListKinds(items                         ) {
   const byWords                                                                    =
     new Map();
   for (const item of items) {
-    const nouns = ON_LIST_WORDS[itemNoun(item)];
+    const nouns = WORK_LIST_WORDS[itemNoun(item)];
     let group = byWords.get(nouns);
     if (!group) {
       group = { count: 0, titles: [] };
@@ -434,28 +425,28 @@ function onListKinds(items                       ) {
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
-// What the On lists say of whom the page waits on.
-function onListWords({ on_user: onUser, on_agent: onAgent }         , agent        ) {
-  const named = (items                       , whom        ) =>
+// What the work lists say of whom the page waits on.
+function workListWords({ questions, tasks }           , agent        ) {
+  const named = (items                         , whom        ) =>
     items.length
       ? [
           leafSays(`Waiting on ${whom}: `),
-          ...onListKinds(items).flatMap((kind, index) => [
+          ...workListKinds(items).flatMap((kind, index) => [
             ...(index ? [leafSays(", ")] : []),
             ...kind,
           ]),
           leafSays("."),
         ]
       : [];
-  const onMe = named(onUser, "me");
-  const onAgentParts = named(onAgent, agent);
+  const onUser = named(questions, "me");
+  const onAgent = named(tasks, agent);
   return Object.freeze([
-    ...onMe,
-    ...(onMe.length && onAgentParts.length ? [leafSays(" ")] : []),
-    ...onAgentParts,
+    ...onUser,
+    ...(onUser.length && onAgent.length ? [leafSays(" ")] : []),
+    ...onAgent,
   ]);
 }
-const WITHOUT_ON_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);
+const WITHOUT_WORK_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at
@@ -476,19 +467,19 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the Leaf icon's
-// `tone`, the row's `summary`, the `explanation` and
-// what it `adds` to the summary, and whether the status `asks` the user to act. The
-// explanation names each open task the agent opened itself, so it is joined only when a
-// seat reads it: most reads of a status ask only its tone or summary.
-export function statusModel(status        , lists         , agent        ) {
+// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf
+// icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
+// summary, and whether the status `asks` the user to act. The explanation names each open
+// task the agent opened itself, so it is joined only when a seat reads it: most reads of
+// a status ask only its tone or summary.
+export function statusModel(status        , lists           , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
   let explained                                                                    =
     null;
   const explain = () => {
     if (explained) return explained;
     const parts = [...(status.explanationParts ?? textParts(status.explanation))];
-    const counted = WITHOUT_ON_LISTS.has(kind) ? [] : onListWords(lists, agent);
+    const counted = WITHOUT_WORK_LISTS.has(kind) ? [] : workListWords(lists, agent);
     if (!counted.length) {
       return (explained = Object.freeze({
         parts: Object.freeze(parts),

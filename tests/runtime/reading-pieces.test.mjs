@@ -1,8 +1,8 @@
-/* The page's reading the walk keeps (readings/passages.js, `PageWalk`): the frame, which is
-   the page's words outside its parts with a fence where each part stands, and what
-   readings make of it, while each datum that is a part is read alone as it is asked. What
-   the walk keeps must say what a fresh walk of the page says of its words, so each kind
-   of change, inside a part or a widget a module draws included, forgets the reading. */
+/* The page's words as the walk keeps them (readings/passages.js, `PageWalk`): its prose,
+   which is its words outside its parts with a fence where each part's stand, and what
+   readings make of them. What the walk keeps must say what a fresh walk of the page says
+   of its words, so each kind of change, inside a part or a widget a module draws
+   included, forgets them. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -16,8 +16,9 @@ import {
   drainReading,
   documentOutline,
   elementByIdWith,
-  elementReading,
   findQuote,
+  headingBefore,
+  holder,
   PageWalk,
   pageRuns,
   pageText,
@@ -25,15 +26,16 @@ import {
   readingElements,
   readingParts,
   says,
+  saysWith,
   segmentsIn,
 } from "/runtime/readings/passages.js";
+import { partOver } from "/runtime/records/thread/placement.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let layers = 0;
-// A vocabulary no reading has been read against, which forgets every kept piece. With
-// `drawn`, a module draws `lf-w`, `lf-staged` and the inline `lf-inline`, so each is a
-// stretch.
+// A vocabulary no reading has been read against, which forgets what the walk keeps. With
+// `drawn`, a module draws `lf-w`, `lf-staged` and the inline `lf-inline`.
 const freshVocabulary = (drawn = false) =>
   Object.assign(registry, {
     "lf-staged": {
@@ -54,7 +56,7 @@ const datum = (id, inner) =>
 // Prose, three parts, a datum standing inside a line (which reads with the line), and a
 // declared tree holding two parts whose slots show the host's light children, one of
 // them a heading, and a slot outside them that shows a part among those children. With
-// `drawn`, the host is a stretch.
+// `drawn`, a module draws the host.
 const page = (drawn = false) => {
   freshVocabulary(drawn);
   document.body.innerHTML =
@@ -95,18 +97,18 @@ const standsUnder = (node, root) => {
 };
 /** @param {{segments: object[]}} reading */
 const facts = (segments) => segments.map((segment) => FACTS.map((key) => segment[key]));
-// The kept pieces must say what a fresh walk of the whole page says: the body is no
-// part, so its own reading is that walk. The frame holds its words outside the parts,
+// The prose kept holds the words outside the parts that a fresh walk of the page reads,
 // with a fence where each part stands, and each datum its words under it.
 const assertPieces = (what) => {
-  const whole = pageText(document.body);
+  const prose = pageText();
   const parts = readingParts();
+  registry.$layer = { identity: `reading-pieces-${(layers += 1)}` };
+  const whole = pageText(document.body);
   const inPart = ({ node }) => parts.some((root) => standsUnder(node, root));
-  const frame = pageText();
   assert.deepEqual(
-    facts(frame.segments),
+    facts(prose.segments),
     facts(whole.segments.filter((segment) => !inPart(segment))),
-    `${what}: the frame's words`,
+    `${what}: the prose`,
   );
   for (const root of elements().filter((element) => element.matches("[data-lf-datum]")))
     assert.deepEqual(
@@ -115,17 +117,16 @@ const assertPieces = (what) => {
       `${what}: the words of datum ${root.id}`,
     );
   for (const root of parts) {
-    const before = frame.segments.findIndex(
+    const before = prose.segments.findIndex(
       ({ node }) => root.compareDocumentPosition(node) & 4,
     );
-    const at = before < 0 ? frame.raw.length : frame.segments[before].rawStart - 1;
+    const at = before < 0 ? prose.raw.length : prose.segments[before].rawStart - 1;
     if (before !== 0)
       assert.ok(
-        frame.fences.includes(at),
+        prose.fences.includes(at),
         `${what}: a fence where part ${root.id} stands`,
       );
   }
-  assertWords(what);
   // Every element of the page with one of the tags, outside chrome, each once, the
   // parts' among them. By identity: two elements alike are deeply equal.
   const all = elements();
@@ -143,7 +144,7 @@ const assertPieces = (what) => {
     `${what}: the elements with those tags`,
   );
 };
-// What `readingElements` is asked for: elements in the frame and in parts, those a
+// What `readingElements` is asked for: elements in the prose and in parts, those a
 // slot shows, and the parts' own roots.
 const TAGS = ["p", "b", "em", "figure", "h1", "h2", "h3", "h4", "div"];
 
@@ -155,32 +156,26 @@ const elements = (root = document.body) =>
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
-// Each element's kept words must be what a fresh walk of it says, wherever its walk
-// goes: through a slot to what the slot shows, and into each widget under it.
-const assertWords = (what) => {
-  for (const element of elements())
-    assert.equal(
-      elementReading(readAtom, element),
-      says(element),
-      `${what}: the words of ${element.id ? `#${element.id}` : element.localName}`,
-    );
-};
 // What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
-  const { outline, at, over, above } = documentOutline(document.body);
-  const chain = (state) =>
-    state ? [state.container, state.heading, ...chain(state.up)] : [];
+  const outline = documentOutline(document.body);
   const read = elements();
   return {
-    outline: [...outline],
-    at: outline.map((heading) => at.get(heading)),
-    over: read.map((element) => chain(over.get(element))),
-    above: read.map((element) => [above.has(element), above.get(element)]),
+    headings: outline.headings,
+    at: outline.headings.map((heading) => outline.at.get(heading)),
+    over: read.map((element) => standsOver(outline, element)),
+    above: read.map((element) => outline.above.get(element)),
   };
 };
-// The outline put together from kept pieces must say what one walk of the page read
-// afresh says, with no module drawing, so the frame is one walk. Reading afresh forgets
-// every kept piece, so the next change finds none of this one's left.
+// Each container over `element` up to the page's body, with the heading over it there.
+const standsOver = (outline, element) => {
+  const chain = [];
+  for (let at = holder(element); at; at = at === document.body ? null : holder(at))
+    chain.push([at, headingBefore(outline, at, element)]);
+  return chain;
+};
+// The outline kept must say what one walk of the page read afresh says, with no module
+// drawing. Reading afresh forgets what was kept, so the next change finds none of it.
 const assertOutline = (what, drawn = false) => {
   const kept = outlineOf();
   freshVocabulary();
@@ -188,13 +183,10 @@ const assertOutline = (what, drawn = false) => {
   freshVocabulary(drawn);
   assert.deepEqual(kept, walked, `${what}: the outline`);
 };
-// Every piece read and kept, so a change has something to drop.
+// Everything read and kept, so a change has something to drop.
 const readEverything = () => {
   for (const root of readingParts()) pageText(root);
-  for (const element of elements()) {
-    elementReading(readAtom, element);
-    ownName(element);
-  }
+  for (const element of elements()) ownName(element);
   outlineOf();
   readingElements(TAGS.join(", "));
   pageText();
@@ -288,21 +280,15 @@ const changes = (host) => {
   ];
 };
 
-test("the frame holds the page's words outside its parts, and each part its own", () => {
+test("the prose holds the page's words outside its parts, and each part its own", () => {
   page();
   assertPieces("as first read");
   // The outline one walk of `main` records, past which the page's goes on to the body.
   const main = document.querySelector("main");
   const walked = documentOutline(main);
-  const { outline, over } = documentOutline(document.body);
-  assert.deepEqual([...outline], [...walked.outline]);
+  const { headings: outline } = documentOutline(document.body);
+  assert.deepEqual(outline, walked.headings);
   assert.ok(outline.some((heading) => heading.textContent === "Slotted heading"));
-  const chain = (state) =>
-    state && state.container !== main
-      ? [state.container, state.heading, ...chain(state.up)]
-      : [];
-  for (const element of main.querySelectorAll("*"))
-    assert.deepEqual(chain(over.get(element)), chain(walked.over.get(element)));
   // The elements that match, in the order the page reads them, as its outline is.
   const headings = readingElements("h1, h2, h3, h4");
   assert.equal(headings.length, outline.length);
@@ -370,14 +356,14 @@ test("a part's headings join the outline where no heading comes before them", ()
   freshVocabulary();
   document.body.innerHTML =
     "<main>" + datum("a", "<h2>Only heading</h2><p>Alpha</p>") + "<p>After</p></main>";
-  const { outline, at } = documentOutline(document.body);
+  const { headings, at } = documentOutline(document.body);
   const heading = document.querySelector("h2");
-  assert.deepEqual([...outline], [heading]);
+  assert.deepEqual(headings, [heading]);
   assert.equal(at.get(heading), 0);
 });
 
 for (const drawn of [false, true]) {
-  const where = drawn ? ", the host a stretch" : "";
+  const where = drawn ? ", a module drawing the host" : "";
   test(`each change forgets the reading whose words or context it moved${where}`, () => {
     for (const [what, change] of changes(page(drawn))) {
       readEverything();
@@ -404,7 +390,7 @@ for (const drawn of [false, true]) {
 // label, a staged host whose slot shows a staged child, stages whose chrome holds the
 // slots that show their words, one of them bare text, a stage that wears chrome itself,
 // chrome another widget is put in, and chrome between two runs of a line's words; and
-// chrome in the frame itself holding a declared label, a staged widget and a datum.
+// chrome in the page itself holding a declared label, a staged widget and a datum.
 const drawnPage = () => {
   freshVocabulary(true);
   document.body.innerHTML =
@@ -597,7 +583,7 @@ const drawnChanges = () => [
     },
   ],
   [
-    "a declared label leaves the frame's chrome for a widget as its wrapper goes, unmarked",
+    "a declared label leaves the page's chrome for a widget as its wrapper goes, unmarked",
     () => {
       const label = by("said3");
       by("fw").remove();
@@ -606,15 +592,15 @@ const drawnChanges = () => [
     },
   ],
   [
-    "a datum in the frame's chrome unmarked",
+    "a datum in the page's chrome unmarked",
     () => by("fd").removeAttribute("data-lf-datum"),
   ],
   [
-    "an element over a staged widget in the frame's chrome made editable",
+    "an element over a staged widget in the page's chrome made editable",
     () => by("fedit").setAttribute("contenteditable", "true"),
   ],
   [
-    "a staged widget put in the frame's chrome",
+    "a staged widget put in the page's chrome",
     () => {
       const host = Object.assign(document.createElement("lf-staged"), { id: "fnew" });
       const template = document.createElement("template");
@@ -728,17 +714,15 @@ const drawnChanges = () => [
     () => by("cap1").classList.add("lf-ui"),
   ],
 ];
-// What every reading of the frame says, from the pieces it keeps: its words and fences,
-// with each segment's facts, whether a break stood before it and where it stands, the
-// parts, the elements with `TAGS`, the outline, the blocks and a selection of the page.
+// What every reading of the page says of what the walk keeps.
 const readings = () => {
-  const frame = pageText();
+  const prose = pageText();
   const all = document.createRange();
   all.selectNodeContents(document.body);
   return {
-    raw: frame.raw,
-    fences: frame.fences,
-    segments: frame.segments.map((segment) => [
+    raw: prose.raw,
+    fences: prose.fences,
+    segments: prose.segments.map((segment) => [
       ...FACTS.map((key) => segment[key]),
       segment.breakBefore,
       segment.rawStart,
@@ -755,13 +739,11 @@ const readings = () => {
   };
 };
 
-// What the pieces of a page with stretches say, kept through a change, is what one walk
-// of the frame says: the page read afresh with no module drawing. And each element's
-// kept words are what a walk of it says.
-test("a page with stretches reads as one walk of it, through each change", () => {
+// What the walk of a page modules draw keeps through a change is what a walk of it read
+// afresh with no module drawing says.
+test("a page modules draw reads as a fresh walk of it, through each change", () => {
   drawnPage();
   const assertOneWalk = (what) => {
-    assertWords(what);
     const kept = readings();
     freshVocabulary();
     const walked = readings();
@@ -807,7 +789,7 @@ test("widgets nested twice as deep cost a reading twice as much", () => {
       () => true,
       () => {
         readingElements("p");
-        documentOutline(document.body).over.get(words);
+        standsOver(documentOutline(document.body), words);
       },
     );
   };
@@ -850,7 +832,7 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
 });
 
 // A quote is kept with the text under its copies in each reading asked for it, the
-// frame's and each part's, so a line rewritten in a document changes the quotes on that
+// prose's and each part's, so a line rewritten in a document changes the quotes on that
 // line alone, and none in prose or in another part.
 test("a line rewritten in a part changes only the quotes standing on it", () => {
   freshVocabulary();
@@ -876,6 +858,37 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
   notes.children[7].firstChild.data = "Line 7 rewritten";
   assert.deepEqual(told.take(), ["Line 7 of"]);
   told.close();
+});
+
+// A script that redraws an SVG each frame costs the readings nothing, while a label, a name
+// or an id it writes there is the page's.
+test("shapes put in an SVG leave the page's reading alone", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p>Prose before</p><svg><g id="join"></g></svg></main>';
+  const join = document.getElementById("join");
+  const draw = (markup) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.innerHTML = markup;
+    join.replaceChildren(...svg.childNodes);
+    drainReading();
+  };
+  const read = pageText();
+  draw('<circle r="4"/> <path d="M0 0"/>');
+  draw('<circle r="5"/>');
+  assert.equal(pageText(), read);
+  draw("<text>Twelve</text>");
+  assert.ok(findQuote(pageText(), "Twelve", {}).length);
+});
+
+test("a line break put in HTML inside an SVG is read", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    "<main><svg><foreignObject><p>foo<b>bar</b></p></foreignObject></svg></main>";
+  const read = pageText();
+  document.querySelector("b").before(document.createElement("br"));
+  drainReading();
+  assert.notEqual(pageText(), read);
 });
 
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
@@ -906,7 +919,7 @@ for (const [what, markup] of [
     told.close();
   });
 
-// A page of `n` datum rows between two paragraphs, every piece read.
+// A page of `n` datum rows between two paragraphs, every one read.
 /** @param {number} n */
 const rowsPage = (n) => {
   freshVocabulary();
@@ -946,7 +959,7 @@ const stepsUp = (run) => {
   return steps;
 };
 
-// The frame's marks are in reading order, so where a selection stands among the parts is
+// The page's segments are in reading order, so where a selection stands among the parts is
 // a binary search: one in prose, or across the edge between two parts, compares about as
 // many places on a page of a thousand parts as on one of a hundred.
 test("a selection compares a few parts' places however many the page holds", () => {
@@ -978,8 +991,8 @@ test("a selection compares a few parts' places however many the page holds", () 
     );
 });
 
-// A selection across parts holds the frame's words and each part's in reading order.
-test("a selection across parts reads the frame's words and theirs in order", () => {
+// A selection across parts holds the prose and each part's words in reading order.
+test("a selection across parts reads the prose and theirs in order", () => {
   const rows = rowsPage(3);
   const range = document.createRange();
   range.setStart(document.getElementById("intro").firstChild, 6);
@@ -992,9 +1005,9 @@ test("a selection across parts reads the frame's words and theirs in order", () 
   assert.equal(quoteFrom(segmentsIn(range)), "of the rows line 2 of the rows Out");
 });
 
-// A paragraph put in the frame costs as much beside a thousand parts as beside a
+// A paragraph put in the prose costs as much beside a thousand parts as beside a
 // hundred.
-test("hearing a paragraph put in the frame costs the same however many parts are kept", () => {
+test("hearing a paragraph put in the prose costs the same however many parts there are", () => {
   /** @param {number} n */
   const steps = (n) => {
     rowsPage(n);
@@ -1062,12 +1075,10 @@ test("a decision retires its slots in every holder bearing its id", () => {
   for (const outcome of [null, "accept", "reject", null, "accept"]) {
     readEverything();
     decide(outcome);
-    assertWords(`decided ${outcome}`);
   }
   readEverything();
   by("s").id = "renamed";
   capture(new Map());
-  assertWords("the page's holder renamed as the decision is undone");
   delete registry.$decisions;
 });
 
@@ -1111,20 +1122,12 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
     ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(readAtom, heading), "first");
+  assert.equal(says(heading), "first");
   by("first").slot = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "a light child given another slot",
-  );
+  assert.equal(says(heading), "fallback", "a light child given another slot");
   const relay = /** @type {HTMLSlotElement} */ (inner.querySelector("slot"));
   relay.name = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "the forwarding slot renamed",
-  );
+  assert.equal(says(heading), "first second", "the forwarding slot renamed");
 });
 
 // A declared stage read on the page, then carried into an undeclared stage whose slot
@@ -1138,9 +1141,9 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
   by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
   const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(readAtom, heading), "fallback");
+  assert.equal(says(heading), "fallback");
   outer.append(by("carry"));
-  assert.equal(elementReading(readAtom, heading), says(heading));
+  assert.equal(says(heading), "assigned");
 });
 
 // A stage refused for bare text stops being a tree the walk enters, so what was kept of
@@ -1166,22 +1169,18 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
   const bold = () => readingElements("b").map(({ id }) => id);
-  assert.equal(elementReading(readAtom, heading), "first");
+  assert.equal(says(heading), "first");
   assert.deepEqual(bold(), ["staged"]);
   top.append("bare");
   // Read before any walk meets the text, then by one that does.
   bold();
   says(by("outer"));
   by("first").slot = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "words read in the refused stage",
-  );
+  assert.equal(says(heading), "fallback", "words read in the refused stage");
   assert.deepEqual(bold(), ["light"], "the page's elements");
 });
 
-// A message is one piece: a change anywhere in it forgets its reading, in its chrome
+// A change anywhere in a message forgets its reading, in its chrome
 // too, and while the card holding it is out of the chrome.
 test("a message's reading follows a change anywhere in it", () => {
   freshVocabulary(true);
@@ -1195,7 +1194,7 @@ test("a message's reading follows a change anywhere in it", () => {
     Object.assign(document.createElement("h3"), { textContent: text });
   shadowStage(by("a"), [heading("In chrome")]);
   const stage = shadowStage(by("b"), [heading("Before")]);
-  const names = () => documentOutline(message).outline.map((h) => h.textContent);
+  const names = () => documentOutline(message).headings.map((h) => h.textContent);
   assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
   by("a").remove();
   assert.deepEqual(names(), ["Message", "Before"], "a stage taken out of its chrome");
@@ -1212,8 +1211,8 @@ test("a message's reading follows a change anywhere in it", () => {
 
 // Text no reading reads, such as a key badge's digit in a widget's chrome, can change on
 // every keystroke, so rewriting it keeps every reading of the page, and with it every
-// reading derived from the page, such as On Me's places. A label the chrome declares as
-// the page's words is read, so rewriting it still moves the page's reading.
+// reading derived from the page, such as Questions' places. A label the chrome declares
+// as the page's words is read, so rewriting it still moves the page's reading.
 test("rewriting text no reading reads leaves the page's reading standing", () => {
   freshVocabulary();
   document.body.innerHTML =
@@ -1299,7 +1298,7 @@ test("a reading of the words around shadow stages follows the stages as they fil
   document.body.innerHTML = "<main></main>";
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
   const main = /** @type {Element} */ (document.querySelector("main"));
-  const words = await following((get) => elementReading(get, main));
+  const words = await following((get) => saysWith(get, main));
   const filling = async (/** @type {number} */ count) => {
     const hosts = Array.from({ length: count }, () =>
       document.createElement("lf-staged"),
@@ -1321,6 +1320,16 @@ test("a reading of the words around shadow stages follows the stages as they fil
     document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
     document.body.innerHTML = "";
   }
+});
+
+// A popover's words count from below the element read, and so do those a slot shows in it.
+test("a popover read alone says what its widget's slot shows", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><div id="pop" popover>Own <lf-staged id="host"></lf-staged></div></main>';
+  shadowStage(by("host"), [...fresh("<p><slot></slot></p>").childNodes]);
+  by("host").append(...fresh("<b>slotted</b>").childNodes);
+  assert.equal(says(by("pop")), "Own slotted");
 });
 
 // The part a reading names over a node follows what the page's filings read: a heading
@@ -1433,53 +1442,29 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
   }
 });
 
-// What stands over an element in a part is read off the part's walk, which the page's
-// outline keeps once the outline is asked about the part, so asking it of every line
-// of a long part, as On Me asks of each item on each presentation, walks the part once
-// however many lines are asked about.
-test("asking what stands over many elements of one part walks the part once", () => {
+// Questions asks what stands over each item it lists, on each presentation.
+test("asking what stands over many lines of one part reads none of its words again", () => {
   freshVocabulary();
-  const lines = 64;
+  const lines = Array.from({ length: 64 }, (_, i) => `<p id="l${i}">Line ${i}</p>`);
   document.body.innerHTML =
-    "<main><h1>Title</h1>" +
-    datum(
-      "doc",
-      Array.from({ length: lines }, (_, i) => `<p id="l${i}">Line ${i}</p>`).join(""),
-    ) +
-    "</main>";
-  const doc = by("doc");
+    "<main><h1>Title</h1>" + datum("doc", "<h2>Part</h2>" + lines.join("")) + "</main>";
+  const heading = document.querySelector("h2");
   documentOutline(document.body);
-  /** The reads of the part's words as the outline is asked about `n` of its lines.
-   *  @param {number} n */
-  const reads = (n) => {
-    freshVocabulary();
-    documentOutline(document.body);
-    let owner = Text.prototype;
-    while (!Object.getOwnPropertyDescriptor(owner, "data"))
-      owner = Object.getPrototypeOf(owner);
-    const data = /** @type {PropertyDescriptor} */ (
-      Object.getOwnPropertyDescriptor(owner, "data")
-    );
-    let read = 0;
-    Object.defineProperty(owner, "data", {
-      ...data,
-      get() {
-        if (doc.contains(this)) read += 1;
-        return data.get?.call(this);
-      },
-    });
-    try {
-      const { over } = documentOutline(document.body);
-      for (let i = 0; i < n; i++) {
-        const state = over.get(by(`l${i}`));
-        assert.equal(state?.container, doc, `line ${i} stands in the part`);
-      }
-    } finally {
-      Object.defineProperty(owner, "data", data);
-    }
-    return read;
-  };
-  const [few, many] = [reads(4), reads(lines)];
-  assert.ok(few > 0, "the part is walked as the outline is asked about it");
-  assert.equal(many, few, `${few} reads for 4 lines asked about, ${many} for ${lines}`);
+  let read = 0;
+  const getter = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+  assert.ok(getter?.get);
+  Object.defineProperty(CharacterData.prototype, "data", {
+    ...getter,
+    get() {
+      read += 1;
+      return getter.get?.call(this);
+    },
+  });
+  try {
+    for (const i of lines.keys())
+      assert.equal(partOver(readAtom, by(`l${i}`)), heading, `line ${i}`);
+  } finally {
+    Object.defineProperty(CharacterData.prototype, "data", getter);
+  }
+  assert.equal(read, 0);
 });

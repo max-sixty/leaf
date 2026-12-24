@@ -28,7 +28,7 @@ import tinycss2
 
 from leaf.base import state
 from leaf.base.files import file_stamp
-from leaf.base.locations import first_overlap, path_location, paths_same
+from leaf.base.locations import paths_same
 from leaf.base.machine import package_store
 from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
@@ -199,22 +199,6 @@ def package_layer(package: Package) -> tuple[Package, ...]:
         *(each for each in layer if not paths_same(each.root, package.root)),
         package,
     )
-
-
-def refuse_overlap(packages: Sequence[Package]) -> None:
-    """Refuse a layer two of whose packages share a file or directory."""
-    placed = [
-        (package.root, [(path, path_location(path)) for path in package.paths])
-        for package in packages
-    ]
-    for index, (left_root, left_paths) in enumerate(placed):
-        for right_root, right_paths in placed[index + 1 :]:
-            if overlap := first_overlap(left_paths, right_paths):
-                left, right = overlap
-                raise Refused(
-                    f"layer inputs {left_root} and {right_root} overlap at {left} and "
-                    f"{right}; package scopes must be separate"
-                )
 
 
 # The document's cascade tiers rank each of Leaf's rules by whose element it styles, and
@@ -547,7 +531,6 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
         packages, held = _held(record, page_dir)
 
         def compose() -> LayerComposition:
-            refuse_overlap(packages)
             return _composition(packages, held, shipped=False)
 
         return once(held, "layer", compose)
@@ -930,7 +913,6 @@ def _check_modules(
         PUBLIC_MODULES,
         dependency_reference,
         javascript_imports,
-        refuse_bare_import,
     )
 
     # One boundary holds whichever a page runs, the source modules or the compiled
@@ -964,7 +946,6 @@ def _check_modules(
             except UnicodeDecodeError as error:
                 raise artifact_error("script-not-utf8", module) from error
             for _, _, specifier in named:
-                refuse_bare_import(specifier, path)
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue

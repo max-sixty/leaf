@@ -20,7 +20,6 @@ from render_harness import (
     command_reference_rows,
     compare_with,
     open_page,
-    page_declarations,
     select,
     sending,
     undo,
@@ -29,7 +28,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_check.readings import undeclared_attributes
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -140,16 +138,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
         f"collapsing saved {opened - collapsed}px of {opened}px — a settled group "
         f"that still costs most of its open height isn't a sweep"
     )
-    # Open is the row's own expanded state and nothing else. The group wore an `open`
-    # attribute here too, in a namespace its entry closes, which no version carries and
-    # no consumer reads — while shallowSigs, whose exclusion list is exactly what no
-    # version can assert, counted it as state the author had written. The render check
-    # asks the same of every example and cannot reach this moment: a group arrives
-    # closed, and nothing it does opens one.
     assert row.get_attribute("aria-expanded") == "true"
-    assert undeclared_attributes(page, page_declarations(page)) == [], (
-        "opening the group left an attribute on a widget its entry never declared"
-    )
 
     row.click()  # closed again, so the reveal below has something to open
 
@@ -164,10 +153,10 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
         "“Settled: Lax cookie”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     page.keyboard.press("Escape")
 
     # The row names the chosen card, so the page now says "Lax cookie" twice and both
@@ -246,7 +235,7 @@ def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, s
 
 
 def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
-    """Print drops the dead controls but retains the selected option's check."""
+    """Print drops the dead controls, and a check leads the name of the option picked."""
     page = open_page(browser, serve(SETTLED_PAGE))
     row = page.locator("#transport .lf-settled")
     expect(row).to_contain_text("Settled: Lax cookie")
@@ -258,9 +247,9 @@ def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
     expect(row).to_be_hidden()
     expect(pick).to_be_hidden()
     expect(page.locator("#opt-strict .lf-pick")).to_be_hidden()
-    after = "el => getComputedStyle(el, '::after').content"
-    assert page.locator("#opt-lax").evaluate(after) == '"✓"'
-    assert page.locator("#opt-strict").evaluate(after) == "none"
+    lead = "el => getComputedStyle(el, '::before').content"
+    assert page.locator("#opt-lax strong").evaluate(lead) == '"✓"'
+    assert page.locator("#opt-strict strong").evaluate(lead) == "none"
 
 
 def test_a_settled_question_keeps_its_heading_above_the_answer(browser, serve):

@@ -10,11 +10,13 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
+    hold_routes,
     holding,
     leaf_page,
     open_page,
     preview_text,
     resized,
+    scroll_settled,
     tab_onto,
     told,
 )
@@ -188,6 +190,36 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
     expect(widget).to_be_visible()
     rendered(user)
     assert geometry() == pytest.approx(before, abs=1)
+
+
+@pytest.mark.parametrize(
+    ("width", "height"), [(1280, 900), (390, 600)], ids=["wide", "phone"]
+)
+def test_a_moment_brings_the_timeline_back_with_the_picture(
+    browser, serve, width, height
+):
+    """The user reads down the moments, past the player, and presses one. The picture
+    comes back into view with the timeline that says where it stands. On a phone, the
+    moment they pressed stays in view under it."""
+    record = recorded()
+    images = sorted(record["images"], key=lambda image: image["timestamp"])
+    moments = [
+        bookmark(f"Result {index}", part(record, "image", image["id"]))
+        for index, image in enumerate((images * 3)[:30])
+    ]
+    page = open_page(
+        browser, trace_page(serve, trace("one", *moments), recording=record)
+    )
+    resized(page, width, height)
+    widget = page.locator("#one")
+    pressed = widget.locator(".lf-trace-bookmark").last
+    pressed.evaluate("row => row.scrollIntoView({block: 'start', behavior: 'instant'})")
+    pressed.click()
+    scroll_settled(page)
+    expect(widget.locator(".lf-trace-image")).to_be_in_viewport(ratio=0.99)
+    expect(timeline_of(widget)).to_be_in_viewport(ratio=0.99)
+    if width < 480:
+        expect(pressed).to_be_in_viewport(ratio=0.99)
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -453,6 +485,34 @@ def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
     assert tree_place(user) == pytest.approx(place, abs=1)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_wide_player_stands_as_tall_while_its_code_loads(engine, request, serve):
+    """A player and a comparison hold their room until their code draws them, so nothing
+    under them moves as the page opens."""
+    record = recorded()
+    action = next(action for action in record["actions"] if "after" in action["phases"])
+    target = part(record, "phase", f"{action['id']}-after")
+    marks = [bookmark(f"Result {index}", target) for index in range(3)]
+    url = trace_page(
+        serve,
+        compared(trace("before", *marks), trace("after", *marks)) + trace("alone"),
+        recording=record,
+    )
+    page = request.getfixturevalue(engine).new_page(
+        viewport={"width": 1280, "height": 900}
+    )
+    players = page.locator("lf-trace-compare, #alone")
+    heights = "els => els.map((el) => el.getBoundingClientRect().height)"
+    with hold_routes(page, "**/widgets/lf-trace*.js") as modules:
+        page.goto(url, wait_until="commit")
+        holding(page, modules, 2, "the players' code")
+        expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(3)
+        before = players.evaluate_all(heights)
+    wait_until_ready(page)
+    expect(page.locator("lf-trace[inert][aria-busy]")).to_have_count(0)
+    assert players.evaluate_all(heights) == pytest.approx(before, abs=0.5)
+
+
 def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
     record = recorded()
     clicks = [action for action in record["actions"] if action["input"]]
@@ -637,6 +697,20 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
         expect(picture).to_have_attribute("data-lf-datum", capture)
     expect_fitted(widget)
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_recording_in_a_closed_disclosure_is_drawn_as_the_page_opens(browser, serve):
+    """The user opens a page whose recordings are folded away. The page finishes loading,
+    and the picture is there when they open the fold."""
+    url = trace_page(
+        serve,
+        f"<details><summary>Recordings</summary>{compared(trace('a'), trace('b'))}</details>",
+        recording=recorded(),
+    )
+    user = open_page(browser, url)
+    user.get_by_text("Recordings", exact=True).click()
+    expect(user.locator("#a .lf-trace-picture")).to_be_visible()
+    expect_fitted(user.locator("#a"))
 
 
 def test_a_decoding_picture_moves_nothing_under_it_on_a_phone(browser, serve):

@@ -14,7 +14,7 @@
    Save (message-edit.js). The user stands on the thread's card or seat, which wears
    the focus ring, or the panel's view, which wears none (floating-panel.css), never in
    the box and never on the page, so their next key acts there: Escape closes a card,
-   `t`, `m`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
+   `t`, `q`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
    follow-up. The user chose this over keeping the caret in the box for a quick
    follow-up: a walk key pressed just after Send is far more common than words typed
    on, and in the box it types a letter instead. Returning to the page is a separate

@@ -53,12 +53,12 @@ def test_a_sample_in_its_own_tab_keeps_its_frames_sandbox(browser, serve):
 
 
 @pytest.mark.parametrize("surface", ["panel", "page"])
-@pytest.mark.parametrize("newer_input", [False, True])
-def test_sample_upgrade_does_not_wait_for_child_saved_state(
-    browser, serve, surface, newer_input
+def test_a_sample_s_thread_request_yields_to_the_draft_its_panel_view_would_take(
+    browser, serve, surface
 ):
-    """A saved-thread request waits for history and yields to a newer child draft, and
-    in the panel to any draft in the field its view would take."""
+    """A host's request to show a sample's saved thread shows it on the sample's page,
+    and in the sample's panel yields to the draft in the field the thread's view would
+    take; the host's own draft stands either way."""
     source = leaf_page(
         "Independent sample startup",
         '<h1>Independent sample startup</h1><p id="outer">Parent passage.</p>'
@@ -74,21 +74,12 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         </script>""",
     )
     page = browser.new_page(viewport={"width": 1400, "height": 900})
-    held = []
-    route_pattern = re.compile(r"/api/samples/[^/]+/api/state")
-    page.route(route_pattern, lambda route: held.append(route))
     page.goto(serve(source), wait_until="load")
-    holding(page, held, 1, "the child's unanswered saved-state read")
-    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     sample = page.locator("#practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
-    expect(child.locator("body")).to_have_attribute("data-lf-upgraded", "1")
+    expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(child.locator("html")).not_to_have_attribute("inert")
-    expect(child.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-    expect(child.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Menu · Loading comments and choices…"
-    )
     # The page's own panel floats over the window's foot, where the sample's stands
     # too until the page is scrolled to its end, which the column's end padding keeps
     # above the page's panel.
@@ -108,29 +99,11 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         }))""",
         surface,
     )
-    # The child has received this command before newer input supersedes it.
     render_sample_delivery.thread_request_is.wait(child, "received")
-    assert not render_sample_delivery.thread_request_is(child, "answered")
-    child_words = "Child draft"
-    if newer_input:
-        inner_box = page_comment(child)
-        child_words = "A newer child draft owns this view"
-        write(inner_box, child_words)
-    expect(outer_box).to_have_js_property("value", "Parent draft")
-    expect(inner_box).to_have_js_property("value", child_words)
-    page.unroute(route_pattern)
-    for route in held:
-        route.continue_()
     render_sample_delivery.thread_request_is.wait(child, "answered")
-    # The panel's view of a thread would stand its reply in the field the child's words
-    # stand in, so it yields to them as it does to newer input; the page's card doesn't.
-    shown = not newer_input and surface == "page"
-    expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(outer_box).to_have_js_property("value", "Parent draft")
-    expect(inner_box).to_have_js_property("value", child_words)
-    if newer_input:
-        expect(inner_box).to_be_focused()
-    if not shown:
+    expect(inner_box).to_have_js_property("value", "Child draft")
+    if surface == "panel":
         expect(child.locator(PANEL)).not_to_have_attribute(
             "data-lf-open", re.compile(".")
         )

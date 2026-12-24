@@ -54,7 +54,8 @@
             <tr id="basics-waiting">
               <th scope="row">See what is waiting for you</th>
               <td>
-                Click the Leaf icon beside the comment field, or press <kbd>o</kbd>.
+                Press <kbd>q</kbd>, or click the Leaf icon beside the comment field and
+                then <strong>Questions</strong>.
               </td>
             </tr>
             <tr id="basics-undo">
@@ -190,9 +191,10 @@
             permission prompt open in its own window. Answer it there.
           </li>
           <li>
-            <em>Away</em> or <em>Not answering — ask in the terminal</em>: the agent is
-            idle and your comment couldn’t wake it. Send it any message in its own
-            window, and it picks up your comments.
+            <em>Away</em> or
+            <em>Not answering — comment again or ask in the terminal</em>: the agent is
+            idle and your comment couldn’t wake it. Send another comment, or ask the
+            agent in its own window to read your comments.
           </li>
           <li>
             <em>Stopped</em>: the agent’s turn ended before it answered. Look in its own
@@ -221,23 +223,21 @@
           </li>
         </ul>
       </section>
-      <section id="on-me">
+      <section id="question">
         <h2>What is waiting for you</h2>
-        <p id="on-me-what">
+        <p id="question-what">
           The Leaf icon counts what is waiting for you: each choice the page asks you to
-          make, each question the agent asks you in a thread, and each comment that
-          failed to send. Click the icon to open On Me, the list of them. If nothing
-          waits, it opens Threads when a thread has a reply you haven’t read, and
-          otherwise the menu.
-          <strong>Next On Me</strong>, or <kbd>m</kbd>, takes you through them one at a
-          time.
+          make, each question the agent asks you in a thread, and each update you need
+          to send again. Click the icon, or press <kbd>o</kbd>, to open Threads, the
+          page’s conversations, and then <strong>Questions</strong>, the list of what is
+          waiting. <strong>Next question</strong>, or <kbd>q</kbd>, takes you through
+          them one at a time.
         </p>
-        <p id="on-me-answer">
+        <p id="question-answer">
           You can answer an item in the list, or press <strong>Show</strong>, the
           crosshair, to answer it on the page. Where you can pick several options,
-          <strong>Done</strong> sends them. The next tab, such as
-          <strong>On Claude</strong>, lists what the agent still owes you, with a label
-          for each comment and pick.
+          <strong>Done</strong> sends them. The next tab, <strong>Tasks</strong>, lists
+          what the agent still owes you, with a label for each comment and pick.
         </p>
       </section>
       <section id="thread-readings">
@@ -280,7 +280,7 @@
               <td>Comment on the selected words, or write in the comment field</td>
             </tr>
             <tr>
-              <th scope="row"><kbd>m</kbd></th>
+              <th scope="row"><kbd>q</kbd></th>
               <td>Go to the next thing waiting for you</td>
             </tr>
             <tr>

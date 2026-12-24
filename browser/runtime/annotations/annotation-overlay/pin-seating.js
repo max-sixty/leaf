@@ -13,7 +13,7 @@
    user-visible outcome, not the implementation; a simpler design that preserves the same
    behavior can replace this code. */
 
-import { DIRECT_PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
+import { DIRECT_PRESSES, PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { focusBox } from "../../dom/focus-box.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
@@ -87,7 +87,7 @@ import { barLane } from "../../features/margin-bars.js";
 
 const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
-// chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
+// chrome, and the key badges a widget or a box draws (`.lf-binding-seat`), which
 // take no part in its flow (surfaces.css).
 export const SURFACES = ".lf-chrome, .lf-binding-seat";
 const EVERYWHERE = {
@@ -116,9 +116,10 @@ function partsOf(target         ) {
 // walk reads in it, as a meter's track does; the walk reaches the drawings and words a
 // light widget draws. A box drawn round words or controls is not cover, since a pin
 // over the empty part of a card hides nothing. The target, and a box that holds it, are
-// not ones to avoid, since the pin stands on them. The walk leaves any subtree whose box
-// misses the band, and finds the children that meet it in an index the pass shares
-// (`childIndex`), so a long page costs each pin what lies near its target.
+// not ones to avoid, since the pin stands on them: a target that is a tab stop but no
+// press, as a table's row is, still has the controls in it read. The walk leaves any
+// subtree whose box misses the band, and finds the children that meet it in an index the
+// pass shares (`childIndex`), so a long page costs each pin what lies near its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
@@ -469,7 +470,8 @@ function coverIn(
       const boxless = !box.width && !box.height;
       const holds = node !== target && renderedUnder(target, node);
       if (!boxless && !holds && node !== target) boxes.push({ node, box });
-      const control = node.matches(CONTROL);
+      const control =
+        node.matches(CONTROL) && (node !== target || node.matches(PRESSES));
       // A shadow tree is read whole as cover unless the pin stands on its host: the
       // walk crosses the target's own tree, as it crosses those of the hosts holding it.
       const sealed = node.shadowRoot !== null && node !== target;

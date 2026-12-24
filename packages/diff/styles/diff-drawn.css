@@ -470,7 +470,6 @@
     overscroll-behavior-x: auto;
     --lf-more-fade-start: 0px;
     container-type: inline-size;
-    container-type: inline-size scroll-state;
     font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line);
@@ -600,6 +599,10 @@
   /* Container units are the visible reader width, while max-content lets source rows
      extend horizontally. Inline-size containment keeps a long remark from widening
      the source; sticky positioning keeps the conversation in view while it scrolls.
+     The surface inside the outlet sticks, since a browser takes no scroll anchor in a
+     sticky box: with the outlet itself sticky, an answer moves the question in Safari. The
+     outlet is the anchor only while the user is in it, so a thread they scrolled past
+     grows without moving the lines below.
      The outlet is a row of the code's own ground, and each thread in it stands as a
      card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
      from the code's first column to a gap short of the rows' end, as an author's note does
@@ -611,7 +614,10 @@
     font: var(--lf-font-message);
     contain: inline-size;
   }
-  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet, :focus-within) {
+    overflow-anchor: none;
+  }
+  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) > [data-lf-thread-surface] {
     box-sizing: border-box;
     position: sticky;
     inset-inline-start: 0;
@@ -705,7 +711,7 @@
       inline-size: auto;
       max-inline-size: none;
     }
-    .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+    .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) > [data-lf-thread-surface] {
       position: static;
       inline-size: 100%;
     }

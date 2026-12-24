@@ -21,7 +21,6 @@ from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
-    stamped_version,
 )
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
@@ -73,9 +72,6 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        """The active revision as the root serves it, or None before the first."""
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         """A revision's artifact with the log and data a sample's child starts
@@ -131,17 +127,6 @@ class LivePage:
 
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with activated_page(self.page_dir) as (page, _activation):
-            revision = latest_revision(self.page_dir)
-            if revision is None:
-                return None
-            return (
-                read_artifact(self.page_dir, revision),
-                revision,
-                stamped_version(page.events, revision),
-            )
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:
@@ -206,17 +191,17 @@ class LivePage:
         )
 
 
-def _on_user_items(view: dict) -> list[dict]:
-    """On Me's rows in the served `view`, in On Me's order
-    (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
+def _question_rows(view: dict) -> list[dict]:
+    """Questions' rows in the served `view`, in Questions' order
+    (`PageListing.questions` in `state.schema.json`). A row in a thread takes its
     thread's title (null while untitled), as the panel's card heads it
-    (`onListTitleWith` in `panel/on-list-title.js`),
+    (`workListTitleWith` in `panel/work-list-title.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
     items = []
-    for row in view["on_lists"]["on_user"]:
+    for row in view["work_lists"]["questions"]:
         record = records[row["id"]]
         thread_id = record["thread"]
         name = record["prompt"]["text"] if thread_id is None else titles.get(thread_id)
@@ -306,12 +291,12 @@ class PageStateService:
         owed and reply bodies stay in the page's projection; the listing carries their
         counts, never their copies.
         The user's lists are the active view's, as the floating panel counts them:
-        its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
+        its Questions rows (`_question_rows`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
         and Leaf's Claude Code band show. A developer preview (`preview`) publishes
-        no On Me rows here: what its On Me holds, such as its fixture's questions
-        or ones its author asks while trying it, is test material that waits on
-        nobody. Its own panel still lists them.
+        no Questions rows here: what its Questions holds, such as its fixture's
+        questions or ones its author asks while trying it, is test material that waits
+        on nobody. Its own panel still lists them.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -327,7 +312,7 @@ class PageStateService:
                 if context.active is not None
                 else ""
             )
-            on_me = view if self.preview is None else None
+            listed_view = view if self.preview is None else None
             listing = {
                 "title": title or self.page_dir.name,
                 "claim_session": context.presence["claim_session"],
@@ -335,7 +320,7 @@ class PageStateService:
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),
-                "on_user_items": _on_user_items(on_me) if on_me is not None else [],
+                "questions": [] if listed_view is None else _question_rows(listed_view),
                 "threads": thread_counts(threads),
                 "unread_threads": _unread_threads(threads),
             }

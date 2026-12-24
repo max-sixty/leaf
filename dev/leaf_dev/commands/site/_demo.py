@@ -24,10 +24,11 @@ from leaf.agents.delivery import receive_held, record_delivery
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
+from leaf.base.service import prepare_claim
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.log.observation_log import read_observations
-from leaf.pages.hosting import claim_and_start, cmd_stop
+from leaf.pages.hosting import cmd_stop, start_page
 from leaf.pages.render_check.scheme import rendered_revision
 from leaf.pages.vendoring import cmd_init
 from leaf.records.stamping import (
@@ -182,14 +183,7 @@ def wait_for_title(page_dir: Path) -> None:
     request ends by its last retry for rate limits plus one request's time."""
     patience = thread_titles.RETRY_FOR + inference_base.TIMEOUT
     deadline = time.monotonic() + patience
-    # The reader keeps its own gap rows under any type filter.
-    while not (
-        ended := [
-            row
-            for row in read_observations(page_dir, types=TITLE_ENDS)
-            if row["type"] in TITLE_ENDS
-        ]
-    ):
+    while not (ended := read_observations(page_dir, types=TITLE_ENDS)):
         if time.monotonic() > deadline:
             raise click.ClickException(
                 f"no request for the thread's title ended in {patience} s"
@@ -322,7 +316,6 @@ def record(
         {"responds": comment_id},
         DEMO_REPLY,
         quote=DEMO_REVISED,
-        validate_source=True,
     )
     waiter.rearm()
     page.get_by_text(DEMO_REPLY, exact=True).first.wait_for(state="visible")
@@ -388,9 +381,9 @@ def capture_demo() -> dict[str, bytes]:
             DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
         )
         cmd_stamp(page_dir, "Plan for account deletion")
-        with claim_and_start(page_dir) as started:
-            pass
-        url = started.url
+        harness = session_harness()
+        assert harness is not None  # `demo_session` names one
+        url = start_page(page_dir, claim=prepare_claim(harness, page_dir))
         waiter = DemoWaiter(page_dir)
         try:
             with (

@@ -67,13 +67,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { decoded } from "../base/anchor-coordinate.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focusDestination, midUse } from "../dom/focus.js";
-import { deepFocus } from "../dom/focus-targets.js";
+import { midUse } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -230,11 +228,7 @@ const SOURCE_TEMPLATE_OPEN =
 function rawSourceTemplate(html        )                {
   const open = SOURCE_TEMPLATE_OPEN.exec(html);
   if (!open) return null;
-  const start = open.index + open[0].length;
-  const bodyEnd = html.search(/<\/body\s*>/i);
-  const tail = bodyEnd === -1 ? html : html.slice(0, bodyEnd);
-  const close = tail.toLowerCase().lastIndexOf("</template>");
-  return close >= start ? html.slice(start, close) : null;
+  return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
 }
 
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
@@ -243,8 +237,11 @@ function rawSourceTemplate(html        )                {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-async function authoredDocument(url        , init             ) {
-  const response = await pageFetch(pageUrl(url.slice(1)), init);
+async function authoredDocument(url        , signal              ) {
+  const response = await pageFetch(
+    pageUrl(url.slice(1)),
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -269,7 +266,7 @@ const authoredDocumentEffect = (
   url        ,
 )                                            =>
   Effect.tryPromise({
-    try: (signal) => authoredDocument(url, { signal }),
+    try: (signal) => authoredDocument(url, signal),
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
@@ -343,33 +340,6 @@ function activateHead(
   }
   marker.content = String(revision.revision);
   return new Set(next);
-}
-
-/** The page files that the server says draw differently in the revision arriving
- *  (`changed_files`), each preview whose own files changed among them. */
-const changedFiles = (doc          )                    =>
-  doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
-
-/** Load each frame again whose page draws differently in the revision arriving. */
-function reloadFrames(doc          ) {
-  const changed = changedFiles(doc).map(decoded);
-  if (!changed.length) return;
-  document.querySelectorAll("iframe").forEach((frame) => {
-    // What a script or a link has put here since, unless the frame is sandboxed or lazy.
-    const inside = frame.contentDocument?.URL;
-    const address = inside?.includes("/page/") ? inside : frame.src;
-    const file = decoded(address);
-    if (!changed.some((path) => file.includes(path))) return;
-    const focused = deepFocus() === frame;
-    // Firefox reports focus lost as the frame goes, and a listener that reads the layout
-    // then finds the page a frame shorter and scrolled up to match.
-    if (focused) frame.blur();
-    const src = address.replace(/^.*?\/revisions\/[^/]+\//, layerRoot(doc) );
-    if (frame.src !== src) frame.src = src;
-    // A frame sent to the new file where it stands would leave the old one to Back.
-    frame.replaceWith(frame);
-    if (focused) focusDestination(frame, "return");
-  });
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as
@@ -479,8 +449,8 @@ const comparisonLoad = ({
  ) =>
   Atom.make((get) => {
     const base = get(selectedBaseAtom);
-    if (!base) return Effect.void;
     const drawn = get(pageSourceDrawn.atom);
+    if (!base || !drawn) return Effect.void;
     const failed = (report             ) =>
       Effect.sync(() => {
         compare(OFF);
@@ -899,12 +869,7 @@ export class Versions extends Context.Service                           ()(
           return [link, sheet]         ;
         });
         const loadRevision = Effect.fn(function* (url        ) {
-          const doc = yield* Effect.promise((signal) =>
-            authoredDocument(url, {
-              signal,
-              headers: { "Leaf-View-Revision": String(runtime.currentRevision) },
-            }),
-          );
+          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
@@ -1044,7 +1009,6 @@ export class Versions extends Context.Service                           ()(
                 Effect.provideService(Scheduler.Scheduler, syncScheduler),
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
-              reloadFrames(doc);
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
@@ -1109,7 +1073,10 @@ export class Versions extends Context.Service                           ()(
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading
-        // `heldBy` names.
+        // `heldBy` names. The page's first answer, applied before the root draws, can name
+        // a newer revision than its document, as on Back to one the browser stored. An
+        // install changes a drawn page, so that revision waits for the root's first draw.
+        const undrawn = Atom.make((get) => get(pageSourceDrawn.atom) === null);
         const prepareActivation = Effect.fn(function* (state                ) {
           const target = state.active;
           if (
@@ -1119,6 +1086,10 @@ export class Versions extends Context.Service                           ()(
             target.revision <= runtime.currentRevision
           ) {
             registry.set(heldBy, null);
+            return null;
+          }
+          if (registry.get(undrawn)) {
+            registry.set(heldBy, undrawn);
             return null;
           }
           // An answer a newer one has overtaken is dropped at the commit, so it says
@@ -1182,7 +1153,6 @@ export class Versions extends Context.Service                           ()(
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
-              changed: changedFiles(doc).map((path) => layerRoot(doc) + path.slice(1)),
             });
             return admitted(
               (get) => host.midComposition(get, plan.intact),

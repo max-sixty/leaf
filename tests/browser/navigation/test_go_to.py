@@ -393,8 +393,8 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
 def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve):
     """Adjacent footnote markers are narrower than a key, so no chip beside one could say
-    which it names: each is withheld, while the page's other links keep theirs and each
-    marker's code still takes it."""
+    which it names: each is withheld, while the page's other links keep theirs. The walk
+    shows the chip of the marker it stands on, and each marker's code still takes it."""
     page = open_page(browser, serve(CROWDED_PAGE))
     resized(page, 1280, 800)
     page.keyboard.press("g")
@@ -404,8 +404,50 @@ def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve
     markers = {address_code(page, "Link", f"fn{n}") for n in (1, 2, 3)}
     assert len(shown) == 2, shown
     assert not markers & set(shown), (markers, shown)
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+        if walked.count() and walked.get_attribute("data-lf-hint-code") in markers:
+            break
+    expect(walked).to_be_visible()
+    assert len(address_codes(page, ROUTE_CHIPS)) == 3
     page.keyboard.type(address_code(page, "Link", "fn1"))
     page.wait_for_url(re.compile(r"#s1$"))
+
+
+def test_the_walk_s_chip_is_drawn_over_the_chips_beside_it(browser, serve):
+    """Rows shorter than a chip leave some without one, and the walk shows such a row's
+    chip where another already stands."""
+    rows = "".join(f'<a href="#top">row {at}</a>' for at in range(12))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Short rows",
+                "<style>#rows { position: absolute; left: 0 } #rows a { display: block; "
+                f'font-size: 10px; line-height: 12px }}</style><h1 id="top">Short rows</h1>'
+                f'<div id="rows">{rows}</div>',
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    shown = set(address_codes(page, ROUTE_CHIPS))
+    walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if walked.get_attribute("data-lf-hint-code") not in shown:
+            break
+    assert walked.get_attribute("data-lf-hint-code") not in shown, shown
+    rendered(page)
+    # The keycap, inside the chip's translucent edge.
+    x, y, width, height = walked.bounding_box().values()
+    box = {"x": x + 3, "y": y + 3, "width": width - 6, "height": height - 6}
+    drawn = page.screenshot(clip=box)
+    page.add_style_tag(
+        content=".lf-key-hint:not(.lf-current) { visibility: hidden !important }"
+    )
+    assert page.screenshot(clip=box) == drawn
 
 
 @pytest.mark.parametrize(
@@ -1177,11 +1219,11 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     """Go-to's map holds the controls Leaf draws over the page as it holds the page's
     own: with Threads open, the floating panel's tabs and the Leaf icon wear chips,
     though Go-to arms as the Threads view fades in. A tab a Go-to key already opens
-    wears that key, as On Me wears M, and a tab no key opens, as Menu, wears a code that
-    presses it. Each tab's chip stands on the tab's words rather than on its box's
+    wears that key, as Questions wears Q, and a tab no key opens, as Menu, wears a code
+    that presses it. Each tab's chip stands on the tab's words rather than on its box's
     corner, in the padding it shares with the tab before it. The ✕ and the field's Close
-    that end Go-to wear none, since each would only do what Escape does
-    (panel/panel.js, `heldByMode`)."""
+    that end Go-to wear none, since each would only do what Escape does (panel/panel.js,
+    `heldByMode`)."""
     page = open_page(
         browser,
         serve(
@@ -1206,7 +1248,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     assert {
         "Link, One",
         "Control, Menu",
-        "Control, On Me 0",
+        "Control, Questions 0",
         "Control, Threads 0",
         "Field, Comment on the page",
     } <= set(routes), routes
@@ -1215,7 +1257,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     assert not [route for route in routes if "Go to" in route or "esc" in route], routes
     for name, heard in (
         ("Menu", "Menu"),
-        ("On Me", "On Me 0"),
+        ("Questions", "Questions 0"),
         ("Threads", "Threads 0"),
     ):
         tab = page.locator(".lf-fp-tab", has_text=name).bounding_box()
@@ -1226,7 +1268,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         middle = (chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
         assert middle[0] > tab["x"] + 2 and middle[1] > tab["y"] + 2, (name, chip, tab)
 
-    assert routes["Control, On Me 0"] == "M", routes
+    assert routes["Control, Questions 0"] == "Q", routes
     assert routes["Control, Find a thread or message"] == "/", routes
 
     page.keyboard.press("Escape")
@@ -1237,8 +1279,8 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     expect(panel).to_have_attribute("data-lf-open", "menu")
     expect(page.locator(".lf-fp-tab", has_text="Menu")).to_be_focused()
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    expect(panel).to_have_attribute("data-lf-open", "on-list")
+    page.keyboard.press("Shift+q")
+    expect(panel).to_have_attribute("data-lf-open", "work-list")
 
 
 def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
@@ -1250,7 +1292,7 @@ def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
         serve(leaf_page("Menu keys", '<h1 id="top">Menu keys</h1><p>Words.</p>')),
     )
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     page.locator(".lf-fp-tab", has_text="Menu").click()
     page.locator(".lf-fp-item", has_text="Annotations").click()
     row = page.locator(".lf-fp-item", has_text="Hide annotations")
@@ -1267,7 +1309,7 @@ def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
     page.keyboard.press("Shift+h")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     page.locator(".lf-fp-tab", has_text="Menu").click()
     page.locator(".lf-fp-item", has_text="Annotations").click()
     expect(page.locator(".lf-fp-item", has_text="Show annotations")).to_be_visible()
@@ -1284,8 +1326,8 @@ def test_go_to_armed_as_a_panel_view_replaces_another_names_the_arriving_view(
     page = open_page(browser, url)
     panel = page.locator(".lf-floating-panel")
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    expect(panel).to_have_attribute("data-lf-open", "on-list")
+    page.keyboard.press("Shift+q")
+    expect(panel).to_have_attribute("data-lf-open", "work-list")
     rendered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
@@ -1362,7 +1404,7 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
     arming, takes the digits away in the frame it paints. The map is read from that
     scene, so every pick wears a chip."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     expect(page.locator("#c-heater .lf-key-badge")).to_be_visible()
     page.keyboard.press("g")
@@ -1423,7 +1465,7 @@ def heard_routes(page):
 def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve):
     """A dense visible scene gets one prefix-free namespace with two-letter tails."""
     links = "".join(
-        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 24)
+        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 18)
     )
     page = open_page(
         browser,
@@ -1441,11 +1483,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     all_codes = address_codes(page)
-    # The floating panel's comment field wears its named destination `C`; the 23 links
+    # The floating panel's comment field wears its named destination `C`; the 17 links
     # and the Leaf icon share the generated lowercase namespace.
     assert "C" in all_codes
     codes = [code for code in all_codes if code != "C"]
-    assert len(codes) == len(set(codes)) == 24
+    assert len(codes) == len(set(codes)) == 18
     assert all(code.isalpha() and code.islower() for code in codes)
     assert all(
         not other.startswith(code) for code in codes for other in codes if code != other
@@ -1644,10 +1686,55 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
 
 
-def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
+def test_a_segmented_choice_s_letter_leaves_its_words_clear(browser, serve):
+    """`g` stands a letter by each choice of a radio group drawn as segments, whose own
+    radio is hidden, and the user can still read the words they are choosing between."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Tone",
+                '<h1 id="t">Tone</h1><fieldset id="tone" class="lf-radio-group">'
+                "<legend>Button tone</legend>"
+                + "".join(
+                    f'<label><input type="radio" name="tone" value="{tone}">'
+                    f"<span>{tone}</span></label>"
+                    for tone in ("Quiet", "Soft", "Bold")
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    chips = page.locator(CHIPS)
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    letters = chips.evaluate_all(
+        "nodes => nodes.map(n => n.getBoundingClientRect().toJSON())"
+    )
+    for words in page.locator("#tone label span").all():
+        box = words.evaluate("node => node.getBoundingClientRect().toJSON()")
+        near = [
+            chip
+            for chip in letters
+            if chip["right"] > box["left"] - 40
+            and chip["left"] < box["right"]
+            and chip["bottom"] > box["top"] - 40
+            and chip["top"] < box["bottom"]
+        ]
+        assert near, "the choice has no letter"
+        assert not [
+            chip
+            for chip in near
+            if min(chip["right"], box["right"]) - max(chip["left"], box["left"]) > 1
+            and min(chip["bottom"], box["bottom"]) - max(chip["top"], box["top"]) > 1
+        ], (box, near)
+
+
+def test_go_to_hints_native_controls_and_questions_arrange_chooser(browser, serve):
     """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
     selector beside `PRESSABLE` and respects `data-lf-focus-face` for transparent controls
-    like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
+    like Questions' Arrange `<select>`, without double-hinting `<label>` wrappers or
     admitting read-only text fields."""
     page = open_page(
         browser,
@@ -1732,17 +1819,17 @@ def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
     go_to_address(page, "Control", "aria-switch")
     expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
 
-    # On Me's Arrange `<select>` (opacity: 0 inside `data-lf-focus-face` `.lf-fp-chooser`) gets
-    # a Go-to hint and focuses when taken.
+    # Questions' Arrange `<select>` (opacity: 0 inside `data-lf-focus-face`
+    # `.lf-fp-chooser`) gets a Go-to hint and focuses when taken.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+M")
+    page.keyboard.press("Shift+Q")
     arrange = page.locator(".lf-fp-chooser select")
     expect(arrange).to_be_attached()
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
-    on_me_routes = heard_routes(page)
-    arrange_code = on_me_routes.get("Control, Group On Me")
-    assert arrange_code, on_me_routes
+    questions_routes = heard_routes(page)
+    arrange_code = questions_routes.get("Control, Group questions")
+    assert arrange_code, questions_routes
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.type(arrange_code)

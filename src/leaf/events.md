@@ -50,10 +50,10 @@ Done by the agent:
   `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
-  its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
-  a message of the agent's, names the task that the record it opens is a step of
-  (`goals.py`).
+  its thread, under the reply's id. `gates` lists the widget questions to keep out of
+  Questions, the list of what waits on the user, until the task ends. `parent_task`,
+  here or on a message of the agent's, names the task that the record it opens is a step
+  of (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -315,9 +315,9 @@ the user's decisions:
    changed on it since they last sent it (`unsent`), which the revision's author was
    never told of. Any other decision resting on it stops applying. No decision the user
    had already replaced comes back. An action from a tab still showing the old revision
-   is read the same way when it arrives, and one that would stop applying at once is
-   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
-   they did.
+   is read the same way when it arrives. One that would stop applying at once is refused
+   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
+   did, and so is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
@@ -387,9 +387,9 @@ An agent's message waits on the user only where it asks a question:
   message that holds such a widget, so that the message asks one question.
 
 While the agent owes an answer in a thread, the widget questions that thread is about
-are the agent's to move, so they leave On Me: the question of a page widget the thread
-is anchored on, and those of widgets in its earlier messages. They return once the agent
-replies, unless an open task names them in `gates`. The delivery lists them as
+are the agent's to move, so they leave Questions: the question of a page widget the
+thread is anchored on, and those of widgets in its earlier messages. They return once
+the agent replies, unless an open task names them in `gates`. The delivery lists them as
 `discussed`, so the agent can choose which to gate.
 
 A `resolve` by either side ends every question asked in the thread before it, and a

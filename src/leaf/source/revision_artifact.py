@@ -38,7 +38,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import cached_property, lru_cache, partial
+from functools import cache, cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from urllib.parse import unquote, urlsplit
@@ -213,53 +213,42 @@ class RevisionArtifact:
             self.page_dir,
         )
 
-    def changed_files(self, held: "RevisionArtifact") -> list[str]:
-        """The files under `page/` that draw differently than in `held`: those whose bytes
-        differ, and each that names one of them, as a preview does its stylesheet and that
-        its pictures. Scripts are left out, since the page reloads for a new one, and one
-        that only names a changed file must not run again."""
-        before, after = (json.loads(a.manifest)["resources"] for a in (held, self))
-        changed = {
-            path
-            for path, at in after.items()
-            if path.startswith("/page/") and at != before.get(path)
-        }
-        while more := {
-            path
-            for path, names in (self.names_in_files if changed else {}).items()
-            if path not in changed and names & changed
-        }:
-            changed |= more
-        return sorted(
-            path
-            for path in changed
-            if self.resources[path].mime != "application/javascript"
-        )
-
     @cached_property
-    def names_in_files(self) -> dict[str, set[str]]:
-        """The `page/` files whose names stand in the text of each one that can name any,
-        by a relative address too. A name that a script puts together isn't found."""
-        files = {path for path in self.resources if path.startswith("/page/")}
-        return {
-            path: {
-                posixpath.normpath(
-                    posixpath.join(
-                        posixpath.dirname(path), unquote(re.split("[?#]", name)[0])
-                    )
-                )
-                for name in _names(self.resources[path].data.decode("utf-8", "replace"))
+    def marks(self) -> dict[str, str]:
+        """What a document adds to the address of each file it draws from `page/`
+        (`DeliveryAddress`), so that an open page loads the file again once it draws
+        something else: a digest of its bytes, and for a preview, of those of every file
+        it names, and they name. Scripts and stylesheets have none: a changed script
+        reloads the page, and each revision links its stylesheets anew."""
+        held = {
+            path: digest
+            for path, digest in json.loads(self.manifest)["resources"].items()
+            if path.startswith("/page/")
+        }
+
+        @cache
+        def named(path: str) -> set[str]:
+            if resource_type(path) not in _NAMING_TYPES:
+                return set()
+            text = self.resources[path].data.decode("utf-8", "replace")
+            folder = posixpath.dirname(path)
+            return held.keys() & {
+                posixpath.normpath(posixpath.join(folder, unquote(name)))
+                for name in set(_NAME.findall(text))
             }
-            & files
-            for path in files
-            if self.resources[path].mime
-            in {"text/html", "text/css", "image/svg+xml", "application/javascript"}
-        }
 
-    @cached_property
-    def page_declarations(self) -> dict:
-        captured = self.resources.get(PAGE_DECLARATIONS)
-        return json.loads(captured.data) if captured else {}
+        def mark(path: str) -> str:
+            drawn = [path]
+            if resource_type(path) == "text/html":
+                for at in drawn:
+                    drawn.extend(named(at).difference(drawn))
+            return _digest(_canonical_json({at: held[at] for at in drawn}))[7:19]
+
+        return {
+            path: mark(path)
+            for path in held
+            if resource_type(path) not in {"application/javascript", "text/css"}
+        }
 
     @cached_property
     def widget_aliases(self) -> dict[str, str]:
@@ -277,10 +266,9 @@ class RevisionArtifact:
         )
 
 
-def _names(text: str) -> set[str]:
-    """What may be a file's name in `text`: each quoted string, and each run of what an
-    unquoted attribute, a `srcset` or a `url()` holds."""
-    return {*re.split("[\"'`]", text), *re.split("[\\s\"'`()<>,=]+", text)}
+# The files whose text names the others they draw with, and what may be a name there.
+_NAMING_TYPES = {"text/html", "text/css", "image/svg+xml", "application/javascript"}
+_NAME = re.compile(r"""[^\s"'`(),;=<>?#&\\]+""")
 
 
 def document_drops(document: SourceDocument) -> list[Finding]:

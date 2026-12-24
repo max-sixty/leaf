@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "esbuild";
-import { adapt, seam } from "../vendor.mjs";
+import { parseSync } from "oxc-parser";
+import { adapt, serverVendorOutputs } from "../vendor.mjs";
 import { checkOutputs, compilerPaths } from "./build.mjs";
 import { bundledPackages, checkModule } from "./shipped.mjs";
 
@@ -188,6 +189,32 @@ test("the shipped notices include Effect", async () => {
   assert.ok(notices.includes("===== effect "));
 });
 
+test("server vendor bundles are deterministic, carry notices, and import only builtins", async () => {
+  const [first, second] = await Promise.all([
+    serverVendorOutputs(),
+    serverVendorOutputs(),
+  ]);
+  assert.deepEqual([...first.keys()].sort(), [...second.keys()].sort());
+  for (const [file, bytes] of first) {
+    assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
+    if (file.endsWith(".js")) {
+      const parsed = parseSync(file, bytes.toString());
+      assert.deepEqual(parsed.errors, []);
+      for (const imp of parsed.module.staticImports)
+        assert.match(
+          imp.moduleRequest.value,
+          /^(?:bun|(?:node|bun):)/,
+          `unexpected non-builtin import ${imp.moduleRequest.value} in ${file}`,
+        );
+    }
+  }
+  const effectNotices = first.get("server/vendor/effect.LICENSES.txt").toString();
+  assert.ok(effectNotices.includes("===== effect "));
+  assert.ok(effectNotices.includes("===== @effect/platform-bun "));
+  const parse5Notices = first.get("server/vendor/parse5.LICENSES.txt").toString();
+  assert.ok(parse5Notices.includes("===== parse5 "));
+});
+
 test("checking stale output refuses it without changing any bytes", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-browser-build-"));
   context.after(() => rm(scratch, { recursive: true }));
@@ -243,7 +270,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   );
 });
 
-test("an upstream adaptation fails the build once its seam or its module moves", async () => {
+test("an upstream adaptation fails the build once its text or its module moves", async () => {
   const bundle = (adaptations) =>
     build({
       stdin: {
@@ -259,17 +286,17 @@ test("an upstream adaptation fails the build once its seam or its module moves",
     });
   const file = /diff[/\\]libesm[/\\]diff[/\\]array\.js$/;
   const edited = await bundle([
-    { file, edit: (source) => seam(source, "arrayDiff.diff(", "arrayDiff.leaf(", "x") },
+    { file, edits: [["arrayDiff.diff(", "arrayDiff.leaf("]] },
   ]);
   assert.match(edited.outputFiles[0].text, /arrayDiff\.leaf\(/);
   await assert.rejects(
-    bundle([{ file, edit: (source) => seam(source, "class Missing", "", "Array") }]),
-    /Array seam changed: class Missing/,
+    bundle([{ file, edits: [["class Missing", ""]] }]),
+    /array\\\.js\$\/ no longer holds 1 of: class Missing/,
   );
   await assert.rejects(
     bundle([
-      { file, edit: (source) => source },
-      { file: /moved\.js$/, edit: (s) => s },
+      { file, edits: [] },
+      { file: /moved\.js$/, edits: [] },
     ]),
     /no module matches adaptation \/moved\\\.js\$\//,
   );
@@ -392,9 +419,6 @@ test("notices name the packages whose code reached an output", async () => {
 });
 
 describe("effect-ui bundle adaptations", () => {
-  const MATHML = "http://www.w3.org/1998/Math/MathML";
-  const SVG = "http://www.w3.org/2000/svg";
-  const HTML_NS = "http://www.w3.org/1999/xhtml";
   const flush = () =>
     new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
   /** @type {any} */
@@ -677,9 +701,8 @@ describe("effect-ui bundle adaptations", () => {
     host.remove();
   });
 
-  test("dom creates MathML namespaces with HTML5 integration points", async () => {
+  test("a formula a component draws is MathML, and the HTML in its text is HTML", async () => {
     const { AtomRegistry, BrowserHost, Effect, Exit, Html, Schema, Scope } = ui;
-    const reg = AtomRegistry.make();
     const MathView = Html.component({
       name: "MathView",
       model: Schema.Null,
@@ -688,115 +711,41 @@ describe("effect-ui bundle adaptations", () => {
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          h
-            .el("math")
-            .attr("id", "m1")
-            .children(
-              h.el("mi").attr("id", "mi1").children("x"),
-              h
-                .el("mtext")
-                .attr("id", "mt1")
-                .children(h.el("span").attr("id", "sp1").children("hi")),
-              h
-                .el("mi")
-                .attr("id", "mi2")
-                .children(h.el("mglyph").attr("id", "mg1").attr("alt", "g")),
-              h
-                .el("mtext")
-                .attr("id", "mt2")
-                .children(
-                  h
-                    .el("svg")
-                    .attr("id", "sv1")
-                    .children(h.el("circle").attr("id", "ci1")),
-                ),
-              h.el("semantics").children(
-                h
-                  .el("annotation-xml")
-                  .attr("id", "ax1")
-                  .attr("encoding", "text/html")
-                  .children(h.el("p").attr("id", "p1").children("html")),
-                h
-                  .el("annotation-xml")
-                  .attr("id", "ax2")
-                  .attr("encoding", "application/mathml+xml")
-                  .children(h.el("mi").attr("id", "mi3").children("y")),
-                h
-                  .el("annotation-xml")
-                  .attr("id", "ax3")
-                  .attr("encoding", "application/xml")
-                  .children(
-                    h
-                      .el("svg")
-                      .attr("id", "sv3")
-                      .children(h.el("circle").attr("id", "ci3")),
-                  ),
-                h
-                  .el("annotation-xml")
-                  .attr("id", "ax4")
-                  .children(
-                    h
-                      .el("svg")
-                      .attr("id", "sv4")
-                      .children(h.el("circle").attr("id", "ci4")),
-                  ),
+        h
+          .el("math")
+          .children(
+            h.el("mfrac").children(h.el("mi").children("x"), h.el("mn").children("2")),
+            h
+              .el("mtext")
+              .children(
+                h.el("span").children("hi"),
+                h.el("svg").children(h.el("path")),
               ),
-              h
-                .el("csymbol")
-                .attr("id", "cs1")
-                .attr("definitionURL", "https://example.com")
-                .children("f"),
-            ),
-          h
-            .el("svg")
-            .attr("id", "sv2")
-            .children(
-              h
-                .el("foreignObject")
-                .attr("id", "foreign1")
-                .children(
-                  h
-                    .el("math")
-                    .attr("id", "m2")
-                    .children(h.el("mn").attr("id", "mn1").children("2")),
-                ),
-            ),
-        ),
+          ),
     });
     const host = globalThis.document.createElement("div");
-    globalThis.document.body.append(host);
     const scope = Scope.makeUnsafe();
     Effect.runSync(
       BrowserHost.mountEffect(MathView, undefined, host, { head: false }).pipe(
-        Effect.provideService(AtomRegistry.AtomRegistry, reg),
+        Effect.provideService(AtomRegistry.AtomRegistry, AtomRegistry.make()),
         Scope.provide(scope),
       ),
     );
-    const ns = (id) => host.querySelector("#" + id)?.namespaceURI;
-    assert.equal(ns("m1"), MATHML);
-    assert.equal(ns("mi1"), MATHML);
-    assert.equal(ns("sp1"), HTML_NS);
-    assert.equal(ns("mg1"), MATHML);
-    assert.equal(ns("sv1"), SVG);
-    assert.equal(ns("ci1"), SVG);
-    assert.equal(ns("p1"), HTML_NS);
-    assert.equal(ns("mi3"), MATHML);
-    assert.equal(ns("sv3"), SVG);
-    assert.equal(ns("ci3"), SVG);
-    assert.equal(ns("sv4"), SVG);
-    assert.equal(ns("ci4"), SVG);
-    assert.equal(ns("m2"), MATHML);
-    assert.equal(ns("mn1"), MATHML);
-    const cs = host.querySelector("#cs1");
-    assert.ok(
-      [...cs.attributes].some(
-        (a) => a.name === "definitionURL" && a.value === "https://example.com",
-      ),
-      "MathML definitionURL case must be preserved",
+    const MATHML = "http://www.w3.org/1998/Math/MathML";
+    const SVG = "http://www.w3.org/2000/svg";
+    assert.deepEqual(
+      [...host.querySelectorAll("*")].map((el) => [el.localName, el.namespaceURI]),
+      [
+        ["math", MATHML],
+        ["mfrac", MATHML],
+        ["mi", MATHML],
+        ["mn", MATHML],
+        ["mtext", MATHML],
+        ["span", "http://www.w3.org/1999/xhtml"],
+        ["svg", SVG],
+        ["path", SVG],
+      ],
     );
-
     Effect.runSync(Scope.close(scope, Exit.void));
-    host.remove();
   });
 });

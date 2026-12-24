@@ -84,7 +84,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Option, Schema,             } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -140,11 +140,8 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** Opens a thread card once travel has revealed its target, returning its presentation promise or falsy when declined. */
-
-
-
-
+/** A card opening for a thread, whose `presented` ends once the card stands for it, with
+ *  false where the thread left the card first; none where the card declined it. */
 
 /** What the margin supplies the opening for as long as it stands (`supplyCard`): its
  *  entries, as whether a card can stand for a thread as the margin last drew it, read
@@ -530,7 +527,7 @@ export function createThreadDestinations({
   // hidden primary's retained rows must not mask the page's open card. An arrival on
   // the page (`page`) lands on the page's drawing, never on the primary's view: the
   // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as On Me's card does, closing as the user arrives, which
+  // still draw the message, as Questions' card does, closing as the user arrives, which
   // would leave them on nothing.
   const threadFocusTarget = (
     id        ,

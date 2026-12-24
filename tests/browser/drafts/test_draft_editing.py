@@ -18,6 +18,7 @@ from render_harness import (
     allow_clipboard,
     available_commands,
     caret_truthful_probe,
+    clocked,
     compare_with,
     consume_browser_errors,
     copied_text,
@@ -1597,7 +1598,7 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     edit = draft_control(page, "edit", "note")
     expect(tools).to_have_css("opacity", "0")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(edit).not_to_have_attribute("aria-keyshortcuts", re.compile(r"\d"))
     page.keyboard.press("1")
@@ -1629,9 +1630,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
     browser, serve
 ):
     """The modifier held over a draft's prose arms its Edit while the user is typing in
-    another field, which keeps its keys to itself, and letting it go disarms it."""
+    another field, which keeps its keys to itself, and letting it go disarms it. The
+    pointer comes to the prose before the Edit click's release is over, as input
+    overtaking the click's next task does on a loaded machine, and the move is a hover,
+    not the end of a drag from Edit."""
     page = open_page(
-        browser,
+        clocked(browser, native_frames=True),
         serve(
             leaf_page(
                 "Two drafts",
@@ -1642,10 +1646,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
         ),
     )
     first = page.locator("#first")
+    spot = word_point(first.locator(".lf-draft-body"), "release")
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     draft_control(page, "edit", "second").click()
     expect(page.locator("#second leaf-text")).to_be_focused()
-    spot = word_point(first.locator(".lf-draft-body"), "release")
     page.mouse.move(spot["x"], spot["y"])
+    page.clock.resume()
     rendered(page)
     page.keyboard.down("ControlOrMeta")
     expect(first).to_have_attribute("data-lf-armed", "")
@@ -2428,6 +2434,22 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
     assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
 
 
+def test_a_change_to_one_paragraph_keeps_the_others(browser, serve):
+    """The agent adds emphasis to a draft's second paragraph. Each paragraph below it
+    stays the element the user was reading, so its pictures and focus stay too."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    words = page.locator("#email .lf-draft-body p")
+    below = [words.nth(at).element_handle() for at in range(2, 5)]
+    said = [paragraph.inner_text() for paragraph in below]
+    revised = PRICE_EMAIL.replace("1 February", "**1 February**")
+    stamp_page(serve.page_dir, email_page(revised), "Date in bold")
+    wait_for_revision(page, 2)
+    expect(words.locator("strong")).to_have_text("1 February")
+    assert [
+        paragraph.evaluate("p => p.isConnected && p.innerText") for paragraph in below
+    ] == said
+
+
 def test_a_save_tints_the_paragraphs_a_version_changed(browser, serve):
     """While the user adds to a draft's last line, a version changes a date above it. Once
     they save, the paragraph with the date takes the tint a version's changes take, and
@@ -2477,12 +2499,13 @@ def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
     assert saved_edits(serve.page_dir) == []
 
 
-def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user):
+def test_an_undone_save_waits_for_resume_writing_across_a_reload(
+    browser, serve, one_user
+):
     """The user saves an edit and undoes it, and the draft reads as it did before. A
-    reload and a second tab show it closed on those words too, so a press elsewhere saves
-    nothing. Edit opens on the undone words, and leaving them with nothing typed, by a
-    press elsewhere or Escape, saves nothing and keeps them. Once the user types on in
-    them, a reload keeps the editor open on what they typed, for them to save."""
+    reload and a second tab show it closed on those words too. Edit opens on them, and
+    leaving with nothing typed saves nothing. Resume writing still opens on the undone
+    words, and a reload then keeps the editor open on them, for the user to save."""
     url = serve(email_page("Open Monday."))
     page = open_page(browser, url, context=one_user)
     editor = page.locator("#email leaf-text")
@@ -2504,61 +2527,75 @@ def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user)
         tab.locator("h1").click()
         round_trip(tab)
 
-    for leave in (page.locator("h1").click, lambda: page.keyboard.press("Escape")):
+    for leave in (
+        page.locator("h1").click,
+        lambda: page.keyboard.press("Escape"),
+        lambda: press_draft_control(page, "save", "email"),
+        lambda: press_draft_control(page, "cancel", "email"),
+    ):
         draft_control(page, "edit", "email").click()
-        expect(editor).to_have_js_property("value", "Open Tuesday.")
+        expect(editor).to_have_js_property("value", "Open Monday.")
         leave()
         expect(editor).to_have_count(0)
         expect(shown).to_have_text("Open Monday.")
         round_trip(page)
     assert saved_edits(serve.page_dir) == ["Open Tuesday."]
 
-    draft_control(page, "edit", "email").click()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
     expect(editor).to_have_js_property("value", "Open Tuesday.")
-    page.keyboard.press("ControlOrMeta+End")
-    page.keyboard.type(" Bring a coat.")
-    round_trip(page)
     page.reload()
     wait_until_ready(page)
-    expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
+    expect(editor).to_have_js_property("value", "Open Tuesday.")
     with sending(page, "the save"):
         press_draft_control(page, "save", "email")
-    assert saved_edits(serve.page_dir) == [
-        "Open Tuesday.",
-        "Open Tuesday. Bring a coat.",
-    ]
+    assert saved_edits(serve.page_dir) == ["Open Tuesday.", "Open Tuesday."]
 
 
-def test_undone_words_stay_unsent_after_typing_that_came_to_nothing(browser, serve):
-    """The user saves an edit, then opens the draft again, types a letter and takes it
-    out. They undo the save and open Edit to look at the undone words, and a press
-    elsewhere sends nothing."""
+def test_undone_words_stay_out_of_the_next_edit(browser, serve):
+    """The user adds a sentence to a draft, saves and undoes it, and later adds another
+    paragraph. What they save holds that alone, and the agent never hears the sentence
+    they took back as theirs."""
     page = open_page(browser, serve(email_page("Open Monday.")))
     editor = page.locator("#email leaf-text")
     shown = page.locator("#email .lf-draft-body")
     draft_control(page, "edit", "email").click()
-    write(editor, "Open Tuesday.")
+    write(editor, "Open Monday. Bring a coat.")
     with sending(page, "the save"):
         page.locator("h1").click()
-    draft_control(page, "edit", "email").click()
-    page.keyboard.type("x")
-    page.keyboard.press("Backspace")
-    page.locator("h1").click()
-    expect(editor).to_have_count(0)
     undo(page)
     expect(shown).to_have_text("Open Monday.")
     draft_control(page, "edit", "email").click()
-    expect(editor).to_have_js_property("value", "Open Tuesday.")
-    page.locator("h1").click()
-    expect(editor).to_have_count(0)
-    round_trip(page)
-    assert saved_edits(serve.page_dir) == ["Open Tuesday."]
+    expect(editor).to_have_js_property("value", "Open Monday.")
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Ask for Mel.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir)[1:] == ["Open Monday. Ask for Mel."]
+
+
+def test_undone_words_typed_again_are_saved(browser, serve):
+    """The user adds one letter, saves and undoes it, then opens the draft and types that
+    letter again. The draft then holds the very words they undid, and the save sends them."""
+    page = open_page(browser, serve(email_page("Open Monday")))
+    shown = page.locator("#email .lf-draft-body")
+    for _ in range(2):
+        expect(shown).to_have_text("Open Monday")
+        draft_control(page, "edit", "email").click()
+        page.keyboard.press("ControlOrMeta+End")
+        page.keyboard.type(".")
+        with sending(page, "the save"):
+            press_draft_control(page, "save", "email")
+        expect(shown).to_have_text("Open Monday.")
+        if not saved_edits(serve.page_dir)[1:]:
+            undo(page)
+    assert saved_edits(serve.page_dir) == ["Open Monday.", "Open Monday."]
 
 
 def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
     """The user changes one paragraph, takes another out, saves and undoes it, and the
-    agent adds a paragraph. The page reloads with the draft closed, and Edit opens on the
-    undone words. What the user saves from there holds their words and the agent's
+    agent adds a paragraph. The page reloads with the draft closed, and Resume writing
+    opens on the undone words. What the user saves from there holds their words and the agent's
     paragraph, and the one they took out stays out."""
     page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
     editor = page.locator("#email leaf-text")
@@ -2575,7 +2612,8 @@ def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(editor).to_have_count(0)
-    draft_control(page, "edit", "email").click()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
     expect(editor).to_have_js_property("value", own)
     page.keyboard.type(" and Mel")
     with sending(page, "the save"):

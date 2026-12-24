@@ -752,45 +752,13 @@ def _started_move(page_dir):
     return asked
 
 
-@held_by_pi
-def test_stop_asks_once_what_carries_a_started_move(claimed, capsys):
-    """A start the turn wrote stands as the agent's word until it says otherwise.
-    The first time a turn closes on it, Stop asks once what carries it past the turn,
-    or to settle it (`activity.marked_running`), and the repeated Stop ends the turn.
-    Each later prompt lists the item instead, and neither a later close nor restating
-    the item asks again."""
-    lease = _watched(claimed)
-    asked = _started_move(claimed)
-    stop = {"hook_event_name": "Stop", "session_id": "s1"}
-    hooks_model.cmd_hook("pi", stop)
-    reason = continued(capsys.readouterr().out)
-    assert f"your turn left 1 item marked running: {asked['id']}" in reason
-    assert "user update with no answer" not in reason
-    hooks_model.cmd_hook("pi", {**stop, "stop_hook_active": True})
-    assert capsys.readouterr().out == ""
-
-    hooks_model.cmd_hook(
-        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
-    )
-    prompt = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert (
-        f"1 item you marked running reads On it until you answer or settle it: "
-        f"{asked['id']}" in prompt["additionalContext"]
-    )
-    assert _stop(capsys) is None
-    assert _start(claimed, asked["id"], "still sketching").exit_code == 0
-    assert _stop(capsys) is None
-    lease.close()
-
-
 @pytest.mark.parametrize("started", ["update", "task"])
-def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started):
-    """leaf.page's host runs nothing of the session past its turn, as no harness tells
-    Leaf which work carries which item, so Stop asks that turn once what carries what
-    it started, a move or a task, as on every harness without a watch."""
+def test_a_hosted_turn_ends_over_its_own_start(claimed, capsys, started):
+    """A turn on leaf.page's host ends over what it started, a move or a task, with no
+    word from Stop."""
     record_claim(claimed, harness="embedded", app_server=os.getpid())
     if started == "update":
-        item = _started_move(claimed)["id"]
+        _started_move(claimed)
     else:
         item = append_carried_log_record(
             claimed,
@@ -802,41 +770,8 @@ def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started)
             },
         )["id"]
         declare_work(claimed, "Landing it", item=item, agent="Claude", session="s1")
-    stop = {"hook_event_name": "Stop", "session_id": "s1"}
-    hooks_model.cmd_hook("codex", stop)
-    reason = json.loads(capsys.readouterr().out)["reason"]
-    assert f"your turn left 1 item marked running: {item}" in reason
-    # The reminder Stop named is on the record (`delivery.reminded`).
-    assert delivery_model.reminded(events_model.read_events(claimed), {item}, "s1")
-    hooks_model.cmd_hook("codex", {**stop, "stop_hook_active": True})
+    hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
-
-
-def test_a_codex_turn_is_asked_once_what_carries_its_start(
-    page_dir, codex_loop, capsys
-):
-    """Local Codex's Stop says nothing of background work, and needs to say nothing:
-    the turn that started a move is asked once what carries it, and ends at the
-    repeated Stop."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "active")
-    waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread")
-    try:
-        asked = _started_move(page_dir)
-        stop = {
-            "hook_event_name": "Stop",
-            "session_id": "codex-thread",
-            "turn_id": "active",
-        }
-        hooks_model.cmd_hook("codex", stop)
-        reason = json.loads(capsys.readouterr().out)["reason"]
-        assert f"your turn left 1 item marked running: {asked['id']}" in reason
-        hooks_model.cmd_hook("codex", {**stop, "stop_hook_active": True})
-        assert capsys.readouterr().out == ""
-    finally:
-        adapter.close()
-        leases_model.release_lease(waiter)
 
 
 @held_by_pi
@@ -844,7 +779,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
     """A start on a delivered move is the agent's answer for now: the move reads
     Working, with the start's line beside it. Work longer than a few minutes goes to
     background workers whose results wake a later turn, so the turn that started the
-    move may end over it, once it has said what carries it: Stop asks that once. The
+    move may end over it. The
     start stands into later turns, whose prompts list it, until the agent answers;
     idling still refuses over it, since closing the page answers nothing."""
     lease = _watched(claimed)
@@ -860,7 +795,6 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
     assert claim_record_3["turn_closed"] is None
 
     assert _start(claimed, asked["id"], "sketching both").exit_code == 0
-    assert "your turn left 1 item marked running" in _stop(capsys)
     assert _stop(capsys) is None
     claim_record_4 = service_model.page_claim(claimed)
     assert claim_record_4 is not None
@@ -868,7 +802,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
     assert "1 acknowledged user update with no answer" in _idle(claimed).output
 
     # A worker's result wakes the next turn, whose prompt lists the start an earlier
-    # turn wrote, and whose Stop asks nothing more of it.
+    # turn wrote, and whose Stop says nothing of it.
     hooks_model.cmd_hook(
         "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -881,8 +815,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
 
     # A follow-up in the thread carries its answer now. The start on the message
     # that prompted the work, written before the follow-up's pickup, doesn't cover
-    # it, so the follow-up holds the turn until the agent answers or starts it; a
-    # start on it is asked about once.
+    # it, so the follow-up holds the turn until the agent answers or starts it.
     follow = append_carried_log_record(
         claimed,
         {"kind": "reply", "author": "user", "parent": asked["id"], "text": "and C?"},
@@ -895,7 +828,6 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
     reason = _stop(capsys)
     assert f"`leaf thread reply {delivered_ref(claimed, follow['id'])}`" in reason
     assert _start(claimed, follow["id"], "adding C").exit_code == 0
-    assert f"marked running: {follow['id']}" in _stop(capsys)
     assert _stop(capsys) is None
 
     thread_model.post_reply(
@@ -946,7 +878,6 @@ def test_a_threads_messages_and_moves_share_one_start_and_one_reply(claimed, cap
     reason = _stop(capsys)
     assert follow["id"] in reason and done["id"] not in reason
     assert _start(claimed, follow["id"], "checking West").exit_code == 0
-    assert "marked running" in _stop(capsys)
     assert _stop(capsys) is None
 
     thread_model.post_reply(
@@ -1215,10 +1146,8 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(claimed, caps
     assert refused.exit_code == 1
     assert owes in refused.output
     # Started as the work the pick selects, it lets the turn end while that work
-    # runs, once the agent has been asked what carries it, and still owes explicit
-    # settlement.
+    # runs, and the agent still owes explicit settlement.
     assert _start(claimed, picked["id"], "building it").exit_code == 0
-    assert "marked running" in _stop(capsys)
     assert _stop(capsys) is None
     assert owes in _idle(claimed).output
 
@@ -1442,11 +1371,10 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     thread_model.fail_answer(
         claimed,
         first["id"],
-        "delivery_unconfirmed",
+        "turn_failed",
         "Send it again if I still need an answer.",
         attempt=f"fail-{first['id']}",
         identity={"session": "s1"},
-        claimed_session="s1",
     )
     handed_back = state_json(claimed)
     assert any(

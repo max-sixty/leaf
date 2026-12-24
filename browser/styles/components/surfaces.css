@@ -190,10 +190,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 .lf-key-badge[data-lf-key-face]::before {
   content: attr(data-lf-key-face);
 }
-/* A lent command hint never participates in flow, whether empty, filled or restored.
-   Its widget positions the external seat beside the control it labels. It takes no
-   pointer, as a corner chip takes none (chrome.css, `.lf-chip-seat`;
-   readings/key-badges/command-hints.js says what that gives a press). */
+/* A key badge beside a control takes no part in flow, whether empty or filled, and no
+   pointer, so a press on it lands on what it stands over. */
 .lf-binding-seat {
   position: absolute;
   pointer-events: none;
@@ -851,7 +849,7 @@ summary {
   position: relative;
 }
 /* A message keeps no room outside its own box. A transcript spaces its turns (above),
-   and whatever draws messages as parts spaces those, as On Me's card
+   and whatever draws messages as parts spaces those, as Questions' card
    (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;

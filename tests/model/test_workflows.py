@@ -136,11 +136,12 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_a_stop_answe
         page_dir,
         {"kind": "comment", "id": "failed-input", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
 
     state = page_state(page_dir)
@@ -185,11 +186,12 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
     resolve = {"kind": "resolve", "author": "user", "thread": source["id"]}
     if resolved_first:
         append_carried_log_record(page_dir, resolve)
-    thread_model.post_reply(
+    thread_model.fail_answer(
         page_dir,
-        {"parent": source["id"], "responds": source["id"]},
+        source["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     if not resolved_first:
         append_carried_log_record(page_dir, resolve)
@@ -213,11 +215,12 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
         page_dir,
         {"kind": "comment", "id": "failed-first", "author": "user", "text": "A"},
     )
-    failure = thread_model.post_reply(
+    failure = thread_model.fail_answer(
         page_dir,
-        {"parent": first["id"], "responds": first["id"]},
+        first["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     resent = append_carried_log_record(
         page_dir,
@@ -375,7 +378,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
         return (
             thread["resolved"],
             [(item["input"], item["task"]) for item in owed(state)],
-            [row["id"] for row in state["on_lists"]["on_agent"]],
+            [row["id"] for row in state["work_lists"]["tasks"]],
         )
 
     request = asked["id"]
@@ -597,7 +600,7 @@ def test_an_owed_pick_in_a_thread_outlives_the_users_resolve(page_dir):
 
 def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     """A resolve ends the question a widget in its thread asks, and reopening the
-    thread asks it again, on On Me: the agent's reopen takes back its own resolve,
+    thread asks it again, in Questions: the agent's reopen takes back its own resolve,
     and the user's Reopen either side's. The agent's reopen leaves ended a question
     the user's resolve ended."""
     activated = revisioning_model.activate_source(page_dir)
@@ -614,13 +617,15 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
         },
     )
 
-    def on_me() -> tuple[list[str], str | None]:
+    def questions() -> tuple[list[str], str | None]:
         state = state_json(page_dir, "--all")
         [record] = [
             item for item in state["questions"] if item["id"] == "widget:thread-region"
         ]
         assert record["state"] == "waiting"
-        return [row["id"] for row in state["on_lists"]["on_user"]], record["next_actor"]
+        return [row["id"] for row in state["work_lists"]["questions"]], record[
+            "next_actor"
+        ]
 
     def users(kind: str) -> None:
         append_carried_log_record(
@@ -628,18 +633,18 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
         )
 
     waiting, ended = (["widget:thread-region"], "user"), ([], None)
-    assert on_me() == waiting
+    assert questions() == waiting
     thread_model.cmd_resolve(page_dir, asked["id"])
-    assert on_me() == ended
+    assert questions() == ended
     thread_model.cmd_reopen(page_dir, asked["id"])
-    assert on_me() == waiting
+    assert questions() == waiting
     users("resolve")
-    assert on_me() == ended
+    assert questions() == ended
     users("reopen")
-    assert on_me() == waiting
+    assert questions() == waiting
     users("resolve")
     thread_model.cmd_reopen(page_dir, asked["id"])
-    assert on_me() == ended
+    assert questions() == ended
 
 
 def test_a_thread_move_that_answers_no_question_keeps_a_receipt_and_owes_nothing(
@@ -1236,11 +1241,10 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         thread_model.fail_answer(
             claimed,
             event["id"],
-            "delivery_unconfirmed",
+            "turn_failed",
             "Send it again if I still need an answer.",
-            attempt=f"unconfirmed-{event['id']}",
+            attempt=f"turn-failed-{event['id']}",
             identity={"session": "s1"},
-            claimed_session="s1",
         )
     failed = state_json(claimed)
     assert owed(failed) == []
@@ -1515,7 +1519,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         page_dir,
         {"parent": t3["id"], "responds": t3["id"]},
         "On it.",
-        task="Rebuild the banner",
+        task={"title": "Rebuild the banner"},
     )
     assert todo_reply is not None
     append_carried_log_record(

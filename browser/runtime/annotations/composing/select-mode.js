@@ -37,12 +37,7 @@ import {
   invalidation,
   readAtom,
 } from "../../base/state-atom.js";
-import {
-  PageWalk,
-  pageText,
-  readingHolding,
-  quoteFrom,
-} from "../../readings/passages.js";
+import { PageWalk, quoteFrom, wholePage } from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,
@@ -62,7 +57,12 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
+import {
+  landAtReading,
+  releaseFocus,
+  openLayer,
+  openerOf,
+} from "../../dom/focus-layers.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -75,7 +75,7 @@ import {
   hintWalkRows,
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
 import {
   Notifications,
@@ -120,7 +120,7 @@ const NEXT_MATCH = Object.freeze({
 });
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
-// chosen target; `/` opens the page's text search directly or from that map. The Leaf icon
+// chosen target; `/` opens the page's text search directly or from that map. The Leaf
 // menu's Annotations → Select mode opens this same picker. A choice
 // in Design mode keeps that mode's design intent; Draw reserves the page for ink and
 // offers no picker. Capture area also claims the page until it ends. While the picker
@@ -134,10 +134,9 @@ const NEXT_MATCH = Object.freeze({
 // map holds and where each chip sits among them. An ancestor and descendant painting the
 // same visible box name one target, and the innermost remains, matching direct aim. A
 // target's chip sits outside its own box, keeping controls and their labels readable.
-// Shared hint seating separates those faces without moving page content, and steps
-// each chip before a nest of targets out by its level in that nest, so a group's chip
-// and its members' chips read as an outline (`nestOutsets`, hints.js).
-// Admission and clipping stay with key-badge-placement.js.
+// Shared hint seating separates those faces without moving page content, and stands a
+// group's chip further out than its first member's (`seatHints`, hints.js).
+// Admission and clipping stay with target-boxes.js.
 //
 // `/` opens a real search input over the whole page reading, either directly from the
 // page or from the visible target hints. Tab walks repeated occurrences, as the box's
@@ -218,12 +217,12 @@ export class PageSearchAsks extends Context.Service
 const matches = createStateAtom         ([]);
 // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
 // slice in the task the query changed in, each later one in a task of its own, so no
-// search holds the page while it reads documents the page hasn't read or checks a
-// million matches. `matches` holds what has arrived, in reading order. Its state atom
-// changes as the first match arrives, and the array grows in place after. `pending`
-// finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
-// availability reads (`searchStands`). A step or a choice takes matches at once until
-// it can be answered as it would be with every match in (`settle`).
+// search holds the page while it checks a million matches. `matches` holds what has
+// arrived, in reading order. Its state atom changes as the first match arrives, and the
+// array grows in place after. `pending` finds the rest, a state atom as it starts and
+// ends: with the first match, all the arrows' availability reads (`searchStands`). A
+// step or a choice takes matches at once until it can be answered as it would be with
+// every match in (`settle`).
 const pending = createStateAtom                               (null);
 // Moves as a slice adds matches to the array `matches` holds, which grows in place, so
 // a reading that counts them, as the marks do, follows each slice.
@@ -617,7 +616,7 @@ export const PickerKeys = Html.component({
 });
 
 // The page's reading `matches` were found in, which a change to the page's words
-// replaces (`pageText`).
+// replaces (`wholePage`).
 let matchesIn                     = null;
 // Where the search lands once it can tell: the match the search stood on before the
 // page changed, found again, else the match at its index; for a new query, the first
@@ -637,7 +636,7 @@ let refreshScheduled = false;
 // One reading of the room the user has, shared by every member of a pass: the clips
 // over their common ancestors are walked once, and admission, exposure, and paint read
 // the same boxes.
-const room = keyBadgePlacement;
+const room = targetBoxes;
 // Chromium retains geometry for descendants suppressed by a closed disclosure. Ask
 // visibility before geometry so those descendants cost no box reads. A display: contents
 // addressable has no box of its own and stays eligible through a visible child.
@@ -902,7 +901,7 @@ const beginMatchWalk = (query        , press                    = null) =>
   }) ?? matchPlace();
 
 function jumpToMatch(query        , index        ) {
-  if (searchedFor.peek() !== query || pageText() !== matchesIn) return;
+  if (searchedFor.peek() !== query || wholePage() !== matchesIn) return;
   const selected = matches.peek()[index];
   if (!selected || !matchIsRangeable(selected)) return;
   activeMatch.set(index);
@@ -922,7 +921,7 @@ function find(
   to                                                            ,
 )       {
   Atom.batch(() => {
-    matchesIn = pageText();
+    matchesIn = wholePage();
     searchedFor.set(query);
     pending.set(query ? pageMatches(query) : null);
     landing = query ? to : null;
@@ -948,7 +947,7 @@ function restart() {
 // adds to the matches, which the marks, the walk and the published count follow.
 function findMore()       {
   const search = pending.peek();
-  if (search && pageText() !== matchesIn) {
+  if (search && wholePage() !== matchesIn) {
     // A search the field no longer shows, as after Enter, stops where the page
     // changed; `n` searches again (`repeatSearch`).
     if (!pageSearchOpen(readAtom)) {
@@ -1004,7 +1003,7 @@ const landsOn = (match       , was              ) =>
 // back past the first match is the one step whose match comes last, so while the
 // search runs it stays put (`stillFinding`) rather than wait for all of it.
 function settle(more                              = () => true) {
-  if (pending.peek() && pageText() !== matchesIn) restart();
+  if (pending.peek() && wholePage() !== matchesIn) restart();
   else refreshMatches();
   const enough = (found         ) =>
     (activeMatch.peek() >= 0 || !landing) && more(found);
@@ -1020,7 +1019,7 @@ function settle(more                              = () => true) {
 // agent keeps revising runs no search the user has finished with.
 function refreshMatches() {
   const query = searchedFor.peek();
-  if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
+  if (!pageSearchOpen(readAtom) || !query || wholePage() === matchesIn) return;
   const active = activeMatch.peek();
   const current = matches.peek()[active] ?? null;
   find(query, { was: current, index: Math.max(active, 0), show: false });
@@ -1118,10 +1117,7 @@ function moveMatch(direction      ) {
 // at a text node's edge is parted by a space, as words in separate nodes most often
 // are.
 function matchDescription(segments       ) {
-  const { before, after } = contextAround(
-    readingHolding(segments[0]?.node ?? document.body),
-    segments,
-  );
+  const { before, after } = contextAround(wholePage(), segments);
   const first = segments[0];
   const last = segments.at(-1);
   const inWord = (a                    , b                    ) =>
@@ -1168,8 +1164,9 @@ function chooseMatch() {
 }
 
 function landOnMatch(segments       , query        ) {
-  releaseFocus();
   const first = segments[0];
+  // A selection alone says where Tab starts in Firefox only, and until Escape clears it.
+  landAtReading(first ? renderedParent(first.node) : null);
   const last = segments.at(-1);
   if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
   raiseSelection();
@@ -1185,7 +1182,7 @@ function repeatSearch(direction      ) {
   if (!repetition) return;
   const { index } = repetition;
   // It steps from where it stood, so the search it starts again lands nowhere.
-  if (searchedFor.peek() !== repetition.query || pageText() !== matchesIn)
+  if (searchedFor.peek() !== repetition.query || wholePage() !== matchesIn)
     find(repetition.query, null);
   settle((found) => found.length > index + (direction > 0 ? 1 : 0));
   const found = matches.peek();

@@ -27,7 +27,8 @@ const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
-const { createCommandDispatch } = await import("/runtime/records/pending/dispatch.js");
+const { createCommandLedger, createSender } =
+  await import("/runtime/records/pending/dispatch.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
@@ -88,7 +89,6 @@ function setupDelivery(t) {
       },
     }).pipe(Layer.provideMerge(core)),
   );
-  getService(ServerClient).revealLayer();
   const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();
@@ -306,11 +306,13 @@ test("a notice says what waits for the server, where no message draws its receip
   t.after(() =>
     applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
   );
-  const dispatch = createCommandDispatch();
-  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
+  const sender = createSender({
+    ledger: createCommandLedger(),
+    afterEnqueue: delivery.drain,
+  });
   const notices = (event) => {
     const before = readAtom(noticeReadingAtom);
-    void dispatch.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
+    void sender.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
     return readAtom(noticeReadingAtom) !== before;
   };
   assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);

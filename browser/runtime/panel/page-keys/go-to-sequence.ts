@@ -9,9 +9,9 @@
    labels. A target
    that a key of its own presses wears that key instead, so the user learns the one key
    (`namedKey`). That key may be one of the sequence's: a target that runs a named
-   destination below says so, as the floating panel's On Me tab runs `g M`'s and its
+   destination below says so, as the floating panel's Questions tab runs `g Q`'s and its
    page comment field runs `g C`'s (`data-lf-command`, which the command reference's rows
-   also carry), so On Me wears `M` and the comment box wears `C`; and a jump to an edge
+   also carry), so Questions wears `Q` and the comment box wears `C`; and a jump to an edge
    of its box wears `g` or `G` while that key moves that box.
    Or it may be the page's, a key that reached the target from where the user stood as
    they pressed `g`, as `r` presses the Resolve of the thread the user is in, `c` enters
@@ -45,9 +45,9 @@
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
-   field, `g T` Threads, `g M` On Me, `g A` On <agent>, `g P` the searchable Page Map and
+   field, `g T` Threads, `g Q` Questions, `g A` Tasks, `g P` the searchable Page Map and
    `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
-   (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
+   (annotations/annotation-layer.js). `g T`, `g Q` and `g A` open the floating panel's
    view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
    panel/panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
    focuses the panel's comment field, leaving any open view or standing mode.
@@ -86,7 +86,7 @@
    not an Escape rung, because it gives no layer back. The Go-to address states what
    remains open: `g p` returns to the document and keeps the panel's open view.
 
-   A destination declares no way back. `g T`, `g M` and `g A` may exchange one of
+   A destination declares no way back. `g T`, `g Q` and `g A` may exchange one of
    the panel's views for another, and the surface the user ends in owns the one step that
    takes it off again — the same step whichever door opened it, and the same for a
    surface they already had. Exchanging one for another is lateral, so the one replaced
@@ -96,7 +96,6 @@
    the hints just painted. */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Context,
@@ -119,8 +118,9 @@ import {
 import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
+import type { MarginService } from "../../annotations/overlay.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
 import {
@@ -216,7 +216,7 @@ type Placed = {
 type GoToCandidate = TargetMember & {
   code: string;
   order: number;
-  rect: NonNullable<ReturnType<ReturnType<typeof keyBadgePlacement>["badgeBox"]>>;
+  rect: NonNullable<ReturnType<ReturnType<typeof targetBoxes>["badgeBox"]>>;
   at: { left: number; top: number };
   named: NamedKey | null;
 };
@@ -266,13 +266,12 @@ const pageCodes = createStateAtom<readonly string[]>([], {
 type GoToOptions = {
   heldByMode: (element: Element) => boolean;
   openPageMap: () => unknown;
-  marginEntries: {
-    visibleMarginEntries: () => HTMLElement[];
-    activateMarginEntry: (element: HTMLElement) => unknown;
-    marginEntryKind: (element: Element) => string | null;
-  } | null;
+  margin: Pick<
+    MarginService,
+    "visibleMarginEntries" | "activateMarginEntry" | "marginEntryKind"
+  >;
   // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
-  // `commentBadge`), which wears `c`'s key.
+  // `commentBox`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
 };
 
@@ -391,9 +390,10 @@ const ownKeys = (get: AtomRead) =>
     "Enter",
     "Escape",
   ]);
-// The map's letters: the alphabet's but those a row of the sequence's own binds.
+// The map's letters: the alphabet's but those a row of the sequence's own binds, with
+// Shift or without, so letting go of Shift early takes no target.
 const goToHintKeys = (own: ReadonlySet<string>) =>
-  HINT_KEYS.filter((key) => !own.has(key));
+  HINT_KEYS.filter((key) => !own.has(key) && !own.has(`Shift+${key}`));
 // Every complete route starts with the same stable prefix. A partial generated hint is
 // added to the live sequence so the chips can paint how far it has advanced.
 const sequenceKeys = (get: AtomRead) => [
@@ -574,8 +574,7 @@ export class GoToSequence extends Context.Service<
   ReturnType<typeof createGoToSequence>
 >()("leaf/GoToSequence") {}
 /** The sequence's Command and the measuring of its map's scene, from the sequence
- *  (`GoToSequence`). A key a row holds while its input arrives, as `g V` before the
- *  saved reading, is no miss. */
+ *  (`GoToSequence`). */
 export const goToLayer = Layer.mergeAll(
   Layer.effect(
     GoToMeasure,
@@ -584,21 +583,9 @@ export const goToLayer = Layer.mergeAll(
   PressGoTo.toLayer(
     Effect.gen(function* () {
       const sequence = yield* GoToSequence;
-      const registry = yield* AtomRegistry.AtomRegistry;
       const say = yield* Notifications;
       return ({ scope, command, binding }) =>
-        Effect.sync(() => {
-          const held = registry
-            .get(goToScopes)
-            .some(({ rows }) =>
-              rows.some(
-                ({ does, keys }) =>
-                  does === "pending" && binding !== null && keys.includes(binding),
-              ),
-            );
-          if (command === GO_TO_MISS && held) return;
-          sequence.pressRow(scope, command, binding, say);
-        });
+        Effect.sync(() => sequence.pressRow(scope, command, binding, say));
     }),
   ),
 );
@@ -705,7 +692,7 @@ export const GoToJumps = Html.component({
 export function createGoToSequence({
   heldByMode,
   openPageMap,
-  marginEntries,
+  margin,
   commentBox,
 }: GoToOptions) {
   // ---------- the g sequence: visible targets ----------
@@ -923,16 +910,12 @@ export function createGoToSequence({
         if (edge) stepReading(edge.amount, "page");
       },
     ),
-    ...(marginEntries
-      ? [
-          targetKind(
-            MARGIN_TARGET_KIND,
-            marginEntries.visibleMarginEntries,
-            marginEntries.activateMarginEntry,
-            "self",
-          ),
-        ]
-      : []),
+    targetKind(
+      MARGIN_TARGET_KIND,
+      margin.visibleMarginEntries,
+      margin.activateMarginEntry,
+      "self",
+    ),
     targetKind("Tab", tabs, press),
     targetKind("Link", links, followLink),
     targetKind("Fold", disclosures, (summary) => {
@@ -1022,7 +1005,7 @@ export function createGoToSequence({
     standPageJumps();
     const own = ownKeys(readAtom);
     const alphabet = goToHintKeys(own);
-    const placement = keyBadgePlacement();
+    const placement = targetBoxes();
     const view = layoutWindow();
     const seen: Set<Element> = new Set();
     const found = [];
@@ -1229,12 +1212,7 @@ export function createGoToSequence({
   const hintOptions: HintSessionOptions<GoToCandidate> = {
     read: visibleCandidates,
     kept: (candidate) =>
-      targetFilter
-        .peek()
-        ?.matches(
-          candidate,
-          (member) => marginEntries?.marginEntryKind(member) ?? null,
-        ) ?? true,
+      targetFilter.peek()?.matches(candidate, margin.marginEntryKind) ?? true,
     identity: (candidate) => candidate.member,
     layout: (candidates) =>
       candidates.map((candidate) => ({

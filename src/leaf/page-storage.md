@@ -22,7 +22,9 @@ In the page directory:
   `page/widgets/`. Each revision captures every file here but hidden ones
   (`revision_artifact.page_files`), and delivery reads the captured copies. A script's
   request for `/page/…` answers from the revision its document's address names, or from
-  the active one for the document at the page root (`http_routes._serve_page_file`).
+  the active one for the document at the page root (`http_routes._serve_page_file`). A
+  request for any other address that isn't one of Leaf's own (`schema.PAGE_RESOURCE`)
+  finds the file of that path here.
 
 - `revisions/` — what the author of each revision wrote, one file per distinct content,
   named by the SHA-256 of its bytes, and one manifest per revision, `H.json`, which
@@ -138,8 +140,8 @@ In the state home:
   `leaf page state` and `--part` take from it the parts that each visual drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
-  when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
-  reading above so that drawing one never marks a revision as checked.
+  when `leaf page state <page> <id>` asked, which `--part` reads too. It is kept apart
+  from the reading above so that drawing one never marks a revision as checked.
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`delivery.py`). It is outside pages because one can carry input from several. It never
@@ -200,7 +202,6 @@ A query must allow for this:
   only what Leaf offered.
 
 `observation_log.py` writes and reads the trace, `leaf page observations` prints one
-page's, `leaf-dev logs` answers questions of timing and usage, and `leaf session-review`
-surveys the state home. What leaf.page records is separate ([Worker
-diagnostics](../../worker/README.md#diagnostics)). A time, distribution or total worked
-out from these belongs in the query that needs it.
+page's, and `leaf-dev logs` answers questions of timing and usage. What leaf.page
+records is separate ([Worker diagnostics](../../worker/README.md#diagnostics)). A time,
+distribution or total worked out from these belongs in the query that needs it.

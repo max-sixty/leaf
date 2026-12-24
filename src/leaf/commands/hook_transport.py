@@ -16,16 +16,14 @@ a Stop hook's output continues the turn there, as on Codex and Antigravity.
 The Stop hook continues the turn for a page with no running watcher that has
 input pending or isn't a developer preview, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
-(`activity.turn_answers`), for each of the agent's own tasks that is waiting or stalled
-(`activity.due_own_tasks`), and for the running check: the first time a turn closes on
-an item the agent marked running, it asks what carries the item past the turn, or to
-settle it (`activity.marked_running`, `delivery.reminded`). A repeated Stop
+(`activity.turn_answers`), and for each of the agent's own tasks that is waiting or
+stalled (`activity.due_own_tasks`). A repeated Stop
 (`stop_hook_active`) continues only for a newly delivered update that owes an
 answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
 than on one more message about the update it owes; the watch wakes a turn of its own
 for each, once since the
 item last moved (`wake.left_owed`). Each prompt lists the items the agent has
-marked running, with how long each has stood, which spends no check.
+marked running, with how long each has stood.
 
 Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
@@ -66,7 +64,8 @@ points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later b
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped. On Codex, a
-repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input over.
+repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input
+over.
 Where a turn's prompt is itself a pointer, as from the adapter's queue, its input counts
 as pointed at.
 
@@ -170,9 +169,7 @@ class PagePlan:
     (`event_contracts.write_refusal`). `unready` is what renewing the page's layer
     before the reading left for the agent, or None (`vendoring.renew_layer`).
     `running` are the items the agent has marked running, which a prompt lists
-    (`activity.marked_running`), and `unchecked` those of them the running check
-    asks about at Stop: the ones it hasn't asked about while they have stood running
-    (`delivery.reminded`).
+    (`activity.marked_running`).
     """
 
     page: Path
@@ -185,7 +182,6 @@ class PagePlan:
     owed: list[dict]
     due_own_tasks: list[dict]
     running: list[dict]
-    unchecked: list[dict]
     watched: bool
     preview: bool
     unwritable: Finding | None
@@ -222,7 +218,6 @@ def read_plans(
     deadline: float | None = None,
     *,
     lists: bool = False,
-    checks: bool = False,
 ) -> tuple[list[PagePlan], list[str]]:
     """Each page the session holds, read once (`PagePlan`), and a line for each it
     holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
@@ -230,9 +225,7 @@ def read_plans(
     one, which names the repair, and otherwise the error the reading met. A page's
     renewal waits for another change to its server only until a hook's `deadline`
     (`vendoring.renew_held`). Each plan carries the items the agent has marked
-    running where the hook `lists` them, as a prompt does, and those the running
-    check asks about where it `checks`, as a Stop no watch follows does
-    (`PagePlan`)."""
+    running where the hook `lists` them, as a prompt does (`PagePlan`)."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
@@ -279,7 +272,6 @@ def read_plans(
                 # deliverable again (`delivery.deliverable`): input the hook hands
                 # over or leaves to a later turn, not a debt to name.
                 redelivered = {event["id"] for event in pending}
-                running = marked_running(state)
                 owed = [
                     item
                     for item in turn_answers(state)
@@ -302,14 +294,7 @@ def read_plans(
                             for task in due_own_tasks(state)
                             if not reminded(page.events, item_ids(task), session_id)
                         ],
-                        running if lists else [],
-                        [
-                            item
-                            for item in running
-                            if not reminded(page.events, item["ids"], session_id)
-                        ]
-                        if checks
-                        else [],
+                        marked_running(state) if lists else [],
                         watched,
                         is_preview(page_dir),
                         write_refusal(page_dir),
@@ -334,15 +319,15 @@ def stop_continues(
     Repeated Stop ignores already reported housekeeping and response debt, but
     genuinely new input still enters the current turn and owes an answer.
     `handing` contains the complete pending batches this transport proposes to
-    offer. Where a watch follows the turn (`reminds`), response debt and the
-    running check end the turn on its answer, and the watch wakes a turn of its own
-    for them (`wake.left_owed`).
+    offer. Where a watch follows the turn (`reminds`), response debt ends
+    the turn on its answer, and the watch wakes a turn of its own for it
+    (`wake.left_owed`).
     """
     newly_owed = any(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        ((plan.owed or plan.due_own_tasks or plan.unchecked) and not reminds)
+        ((plan.owed or plan.due_own_tasks) and not reminds)
         or plan.unready
         or (not plan.watched and (plan.pending or not plan.preview))
         for plan in plans
@@ -356,7 +341,6 @@ def remedies(
     """Format remedies from already-read facts, with harness wording at the edge."""
     from leaf.records.activity import (
         own_task_choices,
-        running_check,
         running_list,
         unanswered,
     )
@@ -387,10 +371,6 @@ def remedies(
                     f"{plan.page}: {own_task_choices(plan.due_own_tasks, plan.page)}.",
                     None,
                 )
-            )
-        if plan.unchecked:
-            reasons.append(
-                (f"{plan.page}: {running_check(plan.unchecked, plan.page, now)}.", None)
             )
         if plan.running:
             reasons.append((f"{plan.page}: {running_list(plan.running, now)}.", None))
@@ -428,10 +408,8 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     deadline: float | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-acked debt, due own tasks
-    and the running check's items that `remedies()` actually names as a separate
-    transition. The list of running items a prompt carries records nothing, so it
-    never spends the check.
+    """Record a prompt's or Stop's entry of already-acked debt and due own tasks
+    that `remedies()` actually names as a separate transition.
 
     A later ack revalidates captured identities independently. This pickup
     likewise checks generation and turn after reacquiring the page transaction,
@@ -443,12 +421,10 @@ def pick_up_acknowledged(
     records none either, so its reminder may come again.
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import due_own_tasks, marked_running, turn_answers
+    from leaf.records.activity import due_own_tasks, turn_answers
 
     for plan in plans:
-        if (
-            not plan.owed and not plan.due_own_tasks and not plan.unchecked
-        ) or plan.unwritable:
+        if (not plan.owed and not plan.due_own_tasks) or plan.unwritable:
             continue
         try:
             with (
@@ -469,27 +445,18 @@ def pick_up_acknowledged(
                 current = work.activity_state()
                 still_owed = {item["input"] for item in turn_answers(current)}
                 still_due = {task["id"] for task in due_own_tasks(current)}
-                still_running = {item["id"] for item in marked_running(current)}
                 by_id = {event["id"]: event for event in page.events}
-                reminded_events = (
-                    [
-                        by_id[item["input"]]
-                        for item in plan.owed
-                        if item["input"] in by_id
-                        and item["input"] in still_owed
-                        and (str(plan.page), item["input"]) not in handed
-                    ]
-                    + [
-                        by_id[task["id"]]
-                        for task in plan.due_own_tasks
-                        if task["id"] in by_id and task["id"] in still_due
-                    ]
-                    + [
-                        by_id[item["id"]]
-                        for item in plan.unchecked
-                        if item["id"] in by_id and item["id"] in still_running
-                    ]
-                )
+                reminded_events = [
+                    by_id[item["input"]]
+                    for item in plan.owed
+                    if item["input"] in by_id
+                    and item["input"] in still_owed
+                    and (str(plan.page), item["input"]) not in handed
+                ] + [
+                    by_id[task["id"]]
+                    for task in plan.due_own_tasks
+                    if task["id"] in by_id and task["id"] in still_due
+                ]
                 if reminded_events:
                     record_pickup(
                         page,
@@ -621,15 +588,14 @@ def carry_turn(
     # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if boundary or event == "UserPromptSubmit" else []
-    # A watch between turns wakes a fresh turn for pending input and reminders, the
-    # running check among them, so Stop lets the turn end on its answer; every other
-    # wake mode carries pending input into the continuing turn.
+    # A watch between turns wakes a fresh turn for pending input and reminders,
+    # so Stop lets the turn end on its answer; every other wake mode carries pending
+    # input into the continuing turn.
     watches = event == "Stop" and harness.watches_between_turns()
     plans, unreadable = read_plans(
         sid,
         deadline,
         lists=event == "UserPromptSubmit",
-        checks=event == "Stop" and not watches,
     )
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans

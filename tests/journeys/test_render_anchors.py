@@ -724,7 +724,7 @@ diff --git a/README.md b/README.md
     alignment = inline.evaluate(
         """outlet => {
           const reader = outlet.closest('code[data-code]').getBoundingClientRect();
-          const box = outlet.getBoundingClientRect();
+          const box = outlet.firstElementChild.getBoundingClientRect();
           return {left: Math.abs(box.left - reader.left),
                   width: Math.abs(box.width - reader.width)};
         }"""
@@ -1306,7 +1306,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-response-control")).to_be_visible()
-        quoted = anchored_comment_box_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)
         return quoted[1:-1]
 
     select(
@@ -1669,6 +1669,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    leaf("page", "state", page, "flow")
     flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(

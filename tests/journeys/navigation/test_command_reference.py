@@ -226,7 +226,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
 
 def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, serve):
     """`?` lists each option of the group the user stands in by its digit and name, and
-    none of the page's other groups, however many it has, while On Me still lists
+    none of the page's other groups, however many it has, while Questions still lists
     options 10+ and runs Something else through its command route."""
     single_html = leaf_page(
         "single option group",
@@ -267,7 +267,7 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
 
     # Read where the user stands on the page's first open option group.
     def read_options_section(page):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         return page.evaluate(
@@ -317,11 +317,11 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
     multi.keyboard.press("Escape")
 
-    # On Me still exposes option 10+ and Something else (both keyless in a 10-option
+    # Questions still exposes option 10+ and Something else (both keyless in a 10-option
     # group) and runs Something else through its command route rather than a dead click.
-    panel_control(multi, "on-list").click()
+    panel_control(multi, "work-list").click()
     card = multi.locator(
-        f'{panel_view("on-list")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
+        f'{panel_view("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]'
     )
     ten = card.get_by_role("button", name="Option 10", exact=True)
     expect(ten).to_be_visible()
@@ -329,8 +329,8 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     expect(other).to_be_visible()
     other.click()
     expect(multi.locator("#opts-4 .lf-options-write leaf-text")).to_be_focused()
-    # On Me closed over the field, which it would have covered.
-    panel_control(multi, "on-list").click()
+    # Questions closed over the field, which it would have covered.
+    panel_control(multi, "work-list").click()
     ten.click()
     expect(multi.locator("#m-10")).to_have_attribute("selected", "")
     round_trip(multi)

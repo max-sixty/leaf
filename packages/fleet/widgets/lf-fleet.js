@@ -137,7 +137,8 @@ import {
 } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { tooltip } from "/runtime/lib/tooltip.js";
+import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   asSearchField,
   draft,
@@ -163,14 +164,14 @@ import {
   HARNESS_NAMES,
   needsAttention,
   normalizePages,
-  onMeTotal,
+  questionTotal,
   PAGE_PARAM,
   pageAfterPark,
   pageMetaParts,
 
   parkedPages,
 
-  priorityCounter,
+  priorityCounters,
 
   railEntries,
 
@@ -191,6 +192,7 @@ import {
 
   toggleParked,
   visiblePagesInSections,
+  waitingTitle,
 } from "./model.js";
 
 
@@ -245,7 +247,7 @@ const RailSlotSchema = Schema.Struct({
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
-  on_user: Schema.Array(Schema.String),
+  questions: Schema.Array(Schema.String),
   unread: Schema.Array(Schema.String),
 });
 const AgentPlaceSchema = Schema.Struct({
@@ -472,13 +474,15 @@ const FocusSearchCmd = Command.make(
     }),
 );
 
+// A Fleet drawn anew, as a revision draws it, already holds the list: once the field
+// stands, Fleet takes in the pages it mounted with.
 const SearchFieldMount = Mount.make(
   "Fleet.SearchField",
   {},
   (field                  ) =>
     Effect.sync(() => {
       asSearchField(field);
-      return Component.noop;
+      return FleetMessage.PagesChanged();
     }),
 );
 
@@ -748,6 +752,7 @@ function railOf(
     strandedOpen: model.strandedOpen,
     parkedOpen: model.parkedOpen,
     sessions,
+    agent: props.sessions?.value?.agent ?? null,
     sessionsOpen: model.sessionsOpen,
   });
   const visible = visiblePagesInSections(sections);
@@ -914,8 +919,8 @@ function openSectionOf(
   return (
     sections.find(
       (section) =>
-        section.open &&
-        (section.entries.some((entry) => entryRows(entry).includes(key)) ||
+        section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+        (section.open &&
           section.sessions.some((session) => sessionKey(session) === key)),
     )?.id ?? null
   );
@@ -924,8 +929,15 @@ function openSectionOf(
 const liveAge = (h                      , ts               ) =>
   ts ? h.el("lf-age").attr("datetime", ts) : null;
 
-/** A row's lines: its mark, title, unread dot and count, over its subtitle and age. A
- *  page's row beneath its session's draws no mark, and a second line only to say what
+const lineCounts = (h                      , added        , removed        ) => [
+  h.span.class("lf-fleet-added").children(`+${added.toLocaleString()}`),
+  " ",
+  h.span.class("lf-fleet-removed").children(`−${removed.toLocaleString()}`),
+];
+
+/** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
+ *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
+ *  A page's row beneath its session's draws no mark, and a second line only to say what
  *  the user asked of the page. */
 function rowLines(
   h                      ,
@@ -936,32 +948,37 @@ function rowLines(
 
 
 
+
    ,
 ) {
-  const { mark, title, unread, counter, subtitle, ts } = row;
+  const { mark, title, unread, counters, subtitle, ts, changes = [] } = row;
   const age = liveAge(h, ts);
+  const open = changes.filter(({ landed }) => !landed);
+  const added = open.reduce((sum, change) => sum + change.added, 0);
+  const removed = open.reduce((sum, change) => sum + change.removed, 0);
   return [
-    h.div
-      .class("lf-fleet-row-main")
-      .children(
-        mark === null
-          ? null
-          : h.span
-              .class("lf-fleet-mark")
-              .attr("data-lf-mark-kind", mark)
-              .attr("aria-hidden", "true"),
-        h.span.class("lf-fleet-row-title").children(title),
-        unread > 0
-          ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
-          : null,
-        counter
-          ? h.span
-              .class("lf-fleet-count")
-              .attr("data-lf-count-kind", counter.kind)
-              .attr("aria-label", counter.title)
-              .children(counter.text)
-          : null,
+    h.div.class("lf-fleet-row-main").children(
+      mark === null
+        ? null
+        : h.span
+            .class("lf-fleet-mark")
+            .attr("data-lf-mark-kind", mark)
+            .attr("aria-hidden", "true"),
+      h.span.class("lf-fleet-row-title").children(title),
+      unread > 0
+        ? h.span
+            .class("lf-fleet-unread")
+            .attr("role", "img")
+            .attr("aria-label", `${unread} unread`)
+        : null,
+      counters.map((counter) =>
+        h.span
+          .class("lf-fleet-count")
+          .attr("data-lf-count-kind", counter.kind)
+          .attr("aria-label", counter.title)
+          .children(counter.text),
       ),
+    ),
     subtitle === null
       ? null
       : h.div
@@ -979,7 +996,11 @@ function rowLines(
                 subtitle.tone === "default" ? undefined : subtitle.tone,
               )
               .children(subtitle.text, subtitle.dated && age ? [" ", age] : null),
-            subtitle.dated ? null : age?.attr("class", "lf-fleet-sub-age"),
+            added > 0 || removed > 0
+              ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
+              : subtitle.dated
+                ? null
+                : age?.attr("class", "lf-fleet-sub-end"),
           ),
   ];
 }
@@ -1053,6 +1074,40 @@ function menuHead(
             .class("lf-fleet-pop-meta")
             .children(meta.join(" · "), meta.length > 0 && age ? " · " : null, age)
         : null,
+    );
+}
+
+/** What a session has changed, in its menu: a line for each worktree or branch that adds
+ *  or removes lines or has landed, named by its branch, or by its directory where HEAD
+ *  is detached. */
+function menuChanges(h                      , changes                         ) {
+  const listed = changes.filter(
+    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+  );
+  if (listed.length === 0) return null;
+  const several = new Set(listed.map(({ repository }) => repository)).size > 1;
+  return h.div
+    .key("changes")
+    .class("lf-fleet-pop-changes")
+    .attr("role", "list")
+    .attr("aria-label", "Changes")
+    .children(
+      listed.map(({ path, repository, branch, added, removed, landed }) => {
+        const own = branch ?? path?.split("/").at(-1) ?? "";
+        const name = several ? `${repository} · ${own}` : own;
+        return h.div
+          .class("lf-fleet-pop-change")
+          .attr("role", "listitem")
+          .children(
+            h.span
+              .class("lf-fleet-pop-change-name")
+              .onMount(TitleWhereCut({}))
+              .children(name),
+            landed
+              ? h.span.class("lf-fleet-landed").children("landed")
+              : lineCounts(h, added, removed),
+          );
+      }),
     );
 }
 
@@ -1131,6 +1186,7 @@ const unparkPress = (h                      , entry           , exhibit         
 
 
 
+
 /** What an entry's own row draws beside its pages: whether it is held above its band,
  *  parked or in Parked, and the agent's reason for its place. */
 
@@ -1149,13 +1205,19 @@ const endingOf = (entry           , requests                         ) =>
       entry.pages.some((page) => page.page_key === about),
   );
 
+/** What the session holding the entry has changed, as the machine's list says of the id
+ *  its pages' listings name, since they name no harness. */
+const changesOf = (entry           , running                         ) =>
+  running.find(({ session }) => session === entry.session)?.changes ?? [];
+
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row. Its menu
- *  lists what waits on the user in the page, over Park and End session for its entry,
- *  or Close page beneath a session's row. */
+ *  lists what waits on the user in the page, over what its session has changed, Park and
+ *  End session for its entry, or Close page beneath a session's row. */
 function renderPageRow(
   h                      ,
   page           ,
+  lead           ,
   entry                                                                      ,
   options            ,
 ) {
@@ -1164,6 +1226,7 @@ function renderPageRow(
   const active = selectedKey === page.page_key;
   const popoverOpen = popoverKey === page.page_key;
   const ending = entry && endingOf(entry.entry, requests);
+  const changes = entry ? changesOf(entry.entry, options.running) : [];
   const closing = requests.find(
     ({ verb, about, line }) =>
       verb === "close" && about === page.page_key && line === null,
@@ -1196,9 +1259,10 @@ function renderPageRow(
         mark: entry ? page.standing.mark : null,
         title: page.title,
         unread: page.threads.unread,
-        counter: priorityCounter(page),
+        counters: priorityCounters(page, lead),
         subtitle,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
+        changes,
       }),
     );
   const row = tooltip(h, active ? shownRow.scope(button) : button, {
@@ -1225,6 +1289,7 @@ function renderPageRow(
     menu.trigger,
     menu.box.children(
       pageMenuItems(h, page, menu.popId, exhibit),
+      menuChanges(h, changes),
       h.div
         .class("lf-fleet-pop-foot")
         .children(
@@ -1264,7 +1329,8 @@ function renderPageRow(
 /** A session holding several pages: its own row, with the mark and status line of its
  *  lead page (`leadPage`) or the agent's reason, over a one-line row for each page. A
  *  press on its row opens the shown page where that is one of its own, and its first
- *  page otherwise. Its menu holds Park and End session for the whole session. */
+ *  page otherwise. Its menu holds what the session has changed, and Park and End session
+ *  for all of it. */
 function renderSession(
   h                      ,
   entry           ,
@@ -1275,6 +1341,7 @@ function renderSession(
   const { lead } = entry;
   const popoverOpen = popoverKey === entry.key;
   const ending = endingOf(entry, options.requests);
+  const changes = changesOf(entry, options.running);
   const shown = entry.pages.find((page) => page.page_key === selectedKey);
   const meta = pageMetaParts(lead);
   const age = liveAge(h, lead.activity.ts);
@@ -1298,11 +1365,12 @@ function renderSession(
         mark: lead.standing.mark,
         title: entry.title,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: ending
           ? requestedLine("End requested")
           : rowSubtitle(lead, group, options.reason),
         ts: ending?.asked ?? lead.activity.ts,
+        changes,
       }),
     );
   const row = tooltip(h, button, {
@@ -1332,6 +1400,7 @@ function renderSession(
       menu.trigger,
       menu.box.children(
         menuHead(h, entry.title, meta, lead.activity.ts),
+        menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")
           .children(
@@ -1352,15 +1421,15 @@ function renderSession(
           ),
       ),
     ),
-    ...entry.pages.map((page) => renderPageRow(h, page, null, options)),
+    ...entry.pages.map((page) => renderPageRow(h, page, lead, null, options)),
   ];
 }
 
 const sessionName = (session              ) => session.name || "Untitled session";
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
- *  by its name over its harness and where it works, whose menu asks Fleet's agent to
- *  get it a page. */
+ *  by its name over its harness and where it works, whose menu holds what it has
+ *  changed and asks Fleet's agent to get it a page. */
 function renderUnpaged(
   h                      ,
   session              ,
@@ -1385,16 +1454,18 @@ function renderUnpaged(
         mark: null,
         title: name,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: asking
           ? requestedLine("Page requested")
           : { text: place, voice: "interface", tone: "default", dated: false },
         ts: asking?.asked ?? null,
+        changes: session.changes,
       }),
     ),
     menu.trigger,
     menu.box.children(
       menuHead(h, name, [place], null),
+      menuChanges(h, session.changes),
       h.div.class("lf-fleet-pop-foot").children(
         menuAct(
           h,
@@ -1430,7 +1501,7 @@ function renderRequest(
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
     unread: unread ? 1 : 0,
-    counter: onUser ? { kind: "onme", text: "1", title: "1 On Me" } : null,
+    counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: {
       text: line ?? "Requested",
       voice: line === null ? "leaf" : "agent",
@@ -1479,19 +1550,18 @@ function pageMenuItems(
 ) {
   const waitsTerminal = isTerminalBlocked(page);
   const unread = dedupedUnreadThreads(page);
-  const hasItems = waitsTerminal || page.on_user_items.length > 0 || unread.length > 0;
-  const emptyText =
-    page.activity.detail || page.standing.text || "Nothing waiting on me.";
+  const hasItems = waitsTerminal || page.questions.length > 0 || unread.length > 0;
+  const emptyText = page.activity.detail || page.standing.text || "No questions.";
 
   return [
     menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
     h.div.class("lf-fleet-pop-body").children(
-      waitsTerminal || page.on_user_items.length > 0
+      waitsTerminal || page.questions.length > 0
         ? h.div.class("lf-fleet-pop-section").children(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "ok")
-              .children("On Me"),
+              .children("Questions"),
             waitsTerminal
               ? h.button
                   .key("terminal")
@@ -1519,7 +1589,7 @@ function pageMenuItems(
                     h.span.class("lf-fleet-pop-kind").children("Terminal"),
                   )
               : null,
-            page.on_user_items.map((item) => {
+            page.questions.map((item) => {
               const kind =
                 item.kind === "message"
                   ? "Reply"
@@ -1527,7 +1597,7 @@ function pageMenuItems(
                     ? "Send it again"
                     : "Question";
               return h.button
-                .key(`onme:${item.id}`)
+                .key(`questions:${item.id}`)
                 .attrs(pressAttributes("row", "lf-fleet-pop-item"))
                 .attrs({ popovertarget: popId, popovertargetaction: "hide" })
                 .attr("disabled", exhibit ? "" : undefined)
@@ -2219,7 +2289,7 @@ const Fleet = Html.component({
         ? model.popoverKey
         : null;
     const popoverOpen = activePopoverKey !== null;
-    const onMe = onMeTotal(pages, parkedPages(entries, parked));
+    const questions = questionTotal(pages, parkedPages(entries, parked));
 
     const fleetKeys                          = {
       title: "In Fleet",
@@ -2258,11 +2328,11 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.sweep",
-          title: model.sweep ? "End Sweep" : "Sweep On Me",
+          title: model.sweep ? "End Sweep" : "Sweep questions",
           keys: ["s"],
           travels: true,
-          // A Sweep stops at each question the On Me total counts.
-          when: model.sweep !== null || onMe.count > 0,
+          // A Sweep stops at each question the Questions total counts.
+          when: model.sweep !== null || questions > 0,
           message: FleetMessage.ToggleSweep(),
         },
         {
@@ -2398,6 +2468,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests,
+        running: runningSessions(h.props),
       };
       const drawEntry = (entry           ) => {
         const entryParked = isParked(entry, parked);
@@ -2412,16 +2483,24 @@ const Fleet = Html.component({
           showInlineUnpark: section.showInlineUnpark,
           reason:
             section.id === "needs_attention"
-              ? agentReason(
+              ? (agentReason(
                   entry.key,
                   ranks,
                   model.held?.waiting[entry.key] ?? entry.waiting,
-                )
+                ) ?? waitingTitle(entry.pages))
               : null,
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)
-          : [renderPageRow(h, entry.pages[0], { entry, options }, rowOptions)];
+          : [
+              renderPageRow(
+                h,
+                entry.pages[0],
+                entry.lead,
+                { entry, options },
+                rowOptions,
+              ),
+            ];
       };
       return h.div
         .key(section.id)
@@ -2433,7 +2512,7 @@ const Fleet = Html.component({
                 .class("lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
-          section.open
+          section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) =>
                   renderRequest(h, request, {
@@ -2441,10 +2520,12 @@ const Fleet = Html.component({
                     exhibit,
                   }),
                 ),
-                section.entries.flatMap(drawEntry),
-                section.sessions.map((session) =>
-                  renderUnpaged(h, session, rowOptions),
-                ),
+                section.drawn.flatMap(drawEntry),
+                section.open
+                  ? section.sessions.map((session) =>
+                      renderUnpaged(h, session, rowOptions),
+                    )
+                  : null,
               )
             : null,
         );
@@ -2584,9 +2665,9 @@ const Fleet = Html.component({
             : box.onMount(
                 GlideRows({
                   order: sections
-                    .flatMap(({ id, requests: asked, open, entries: listed }) => [
+                    .flatMap(({ id, requests: asked, drawn }) => [
                       ...asked.map((request) => `${id}/${request.id}`),
-                      ...(open ? listed.flatMap(entryRows) : []),
+                      ...drawn.flatMap(entryRows),
                     ])
                     .join(" "),
                   glide: model.glide,
@@ -2661,20 +2742,12 @@ const Fleet = Html.component({
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),
                     // What waits on the user across the rail the bar stands for.
-                    onMe.count > 0
+                    questions > 0
                       ? h.span
                           .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr(
-                            "data-lf-count-kind",
-                            onMe.stranded ? "stranded" : "onme",
-                          )
-                          .attr(
-                            "title",
-                            onMe.stranded
-                              ? `${onMe.count} On Me (no agent)`
-                              : `${onMe.count} On Me`,
-                          )
-                          .children(String(onMe.count))
+                          .attr("data-lf-count-kind", "questions")
+                          .attr("title", counted(questions, "question"))
+                          .children(String(questions))
                       : null,
                     visible.length > 1
                       ? h.div.class("lf-fleet-nav-pair").children(

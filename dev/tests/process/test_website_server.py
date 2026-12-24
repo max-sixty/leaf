@@ -38,7 +38,6 @@ from process.website_server import (  # noqa: F401
 from leaf.base.event_reader import read_events
 from leaf.base.files import revision_name
 from leaf.base.sessions import session_record
-from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
@@ -47,6 +46,7 @@ from leaf_dev.commands.journey import chart as journey_chart
 from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
+from leaf_dev.reply_phases import turn_phases
 from leaf_website import server as website_server
 
 
@@ -270,10 +270,13 @@ class _DeployedPage:
         return answered
 
     def wait_for_function(
-        self, expression: str, *, arg, timeout: int | None = None, polling=None
+        self, expression: str, *, arg=None, timeout: int | None = None, polling=None
     ):
         if expression == OUTSTANDING:
             return SimpleNamespace(json_value=lambda: self.reload_stalls_at)
+        if arg is None:
+            # What the page's presentation waits on, which it doesn't say.
+            return SimpleNamespace(json_value=lambda: None)
         if expression != "window.__leafVerifier.revisionAtLeast":
             # The readiness the verifier waits on (`wait_until_ready`).
             assert arg["asked"] == {"held": None, "through": "presented"}
@@ -312,7 +315,6 @@ class _DeployedPage:
                 "presented": {
                     "at": presented_at,
                     "js_loaded": 275.0,
-                    "state_loaded": presented_at - 100.0,
                     "js_requests": 16,
                     "js_bytes": 150 * 1024,
                     "code_requests": 20,
@@ -986,33 +988,6 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
             assert journey.turn_failed([failed])
 
 
-def test_startup_line_distinguishes_an_unobserved_state_request():
-    reading = {
-        "first_byte": 20,
-        "document": 30,
-        "paint": {"first-contentful-paint": 40},
-        "shifts": [],
-        "upgraded": {"at": 50},
-        "presented": {
-            "at": 60,
-            "js_loaded": 45,
-            "state_loaded": None,
-            "requests": 3,
-            "bytes": 3072,
-            "code_requests": 2,
-            "code_bytes": 2048,
-            "js_requests": 1,
-            "js_bytes": 1024,
-        },
-    }
-
-    line = startup.startup_line("page", reading)
-
-    assert "JS fetched 45 ms" in line
-    assert "state answered not observed" in line
-    assert "state answered 0 ms" not in line
-
-
 def test_startup_line_distinguishes_an_unobserved_first_paint():
     reading = {
         "first_byte": 20,
@@ -1023,7 +998,6 @@ def test_startup_line_distinguishes_an_unobserved_first_paint():
         "presented": {
             "at": 60,
             "js_loaded": 45,
-            "state_loaded": 55,
             "requests": 3,
             "bytes": 3072,
             "code_requests": 2,
@@ -1312,12 +1286,12 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
 
     The pages the release pass walks come from the edge and can present in about a
     second, which is what the default bound is for. The reloaded one is answered by a
-    container that has just run a hosted model turn, whose first `/api/state` read can
-    cost seconds rather than milliseconds.
+    container that has just run a hosted model turn, whose document can cost seconds
+    rather than milliseconds.
 
     The gate gives the reload that bound both to present and, after presentation, to
-    follow the revision its first read brings back. The second wait is required because
-    presentation does not imply the read has answered.
+    follow the revision the turn published, since the state its document carries can
+    still name the one before.
     """
     release = "4ef93dd9" + "0" * 56
     monkeypatch.setattr(journey, "release_name", lambda: "summit-maple")
@@ -1397,7 +1371,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
         )
 
     # The first load and the post-turn reload each present within the handover's own
-    # bound on progress, which a container slow to answer its first read stays
+    # bound on progress, which a container slow to answer stays
     # inside, and the reload then follows the published revision.
     assert page.presentation_waits == [HANDOVER_DEADLINE_MS] * 2
     assert page.revision_waits == [2]
@@ -1423,7 +1397,6 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
             "firstContentfulPaintMs": 250.0,
             "javascriptFetchedMs": 275.0,
             "upgradedMs": 300.0,
-            "stateAnsweredMs": 1300.0,
             "presentedMs": 1400.0,
             "requestsAtPresentation": 24,
             "bytesAtPresentation": 335 * 1024,
@@ -1465,7 +1438,6 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
             "firstContentfulPaintMs": 250.0,
             "javascriptFetchedMs": 275.0,
             "upgradedMs": 300.0,
-            "stateAnsweredMs": 28344.0,
             "presentedMs": 28444.0,
             "requestsAtPresentation": 24,
             "bytesAtPresentation": 335 * 1024,
@@ -1509,17 +1481,16 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
     assert pending.revision_waits == [2]
 
 
-def test_a_reload_that_never_heard_its_server_is_told_apart_from_a_stale_answer(
+def test_a_reload_that_never_presented_is_told_apart_from_a_stale_answer(
     monkeypatch,
 ):
     """A stale revision has two causes, and the message has to separate them.
 
     `publish-site` failed on release `5b6be522…` with `stands on revision 1 rather than
     following the published 2` and nothing else, which reads the same whether the
-    container answered the reload's first state read with revision 1 or never answered
-    it at all. The gate cannot watch that read, but the page says which it was: a page
-    that never applied an answer stops at readiness's `log` stage, which the wait for
-    presentation names, while one that applied an old answer stands under its status.
+    reloaded page stood on revision 1 or never presented at all. The page says which it
+    was: one that never presented stops at a readiness stage, which the wait for
+    presentation names, while one that presented an old answer stands under its status.
     """
     release = "5b6be522" + "0" * 56
     recorded = f"Deployment {release[:7]} verified"
@@ -1567,7 +1538,7 @@ def test_a_reload_that_never_heard_its_server_is_told_apart_from_a_stale_answer(
         revision=1,
         presented_at=11_000.0,
         status="Server offline — reconnecting",
-        reload_stalls_at="log",
+        reload_stalls_at="presented",
     )
     with pytest.raises(RuntimeError) as reported:
         run_browser_journey(
@@ -1579,7 +1550,9 @@ def test_a_reload_that_never_heard_its_server_is_told_apart_from_a_stale_answer(
             )
         )
     assert "never presented" in str(reported.value)
-    assert "never finished replaying the log" in str(reported.value)
+    assert "never presented the page after applying its current state" in str(
+        reported.value
+    )
     # Reported once the gate's own patience ran out, at presentation.
     assert offline.presentation_waits == [HANDOVER_DEADLINE_MS] * 2
     assert offline.revision_waits == []

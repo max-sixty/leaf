@@ -86,7 +86,7 @@
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
  * A child in slot `start` or `end` is a control of the box's own at the placeholder's
- * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
+ * start or far end, such as clickable walk pips (`start`) or a press like Next question
  * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
  * never reaches it. It stands while the field is empty, the words shorten beside it, it
  * stays in the accessibility tree beside the textbox rather than in it (below), and it
@@ -329,8 +329,8 @@ sheet.replaceSync(`
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
-  /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is Leaf's
+  /* A picture fits the field as media fits its container in a message, centred on its
+     line (prose-face.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */
@@ -463,7 +463,7 @@ class Draft {
   }
 }
 
-/** For its tag (`runtime-globals.d.ts`). */
+/** For its tag (`runtime-globals.ts`). */
 export type LeafTextElement = LeafText;
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 

@@ -49,7 +49,8 @@
 // Controls and declared regions keep their actual boxes. Runtime-declared
 // bounded reflow retains its historical ownership, stationary-boundary and clipping
 // proof. An append region may carry following content inside its stationary
-// scrollport or floating container by its measured suffix growth: new children,
+// scrollport or floating container, or in the page's own flow where the user is on the
+// thread it grows, by its measured suffix growth: new children,
 // the existing ones retaining their boxes, or, where none joins, its last child
 // growing at its foot where that
 // child declares itself the growing tail (`data-lf-append-tail`), as a thread's
@@ -1546,6 +1547,7 @@ export function watchShifts({
       consumers,
     });
     continueMotion(animation);
+    claim(animation);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1567,6 +1569,7 @@ export function watchShifts({
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
+        claim(this);
       }
       return result;
     };
@@ -1923,6 +1926,7 @@ export function watchShifts({
         frames.push({
           at,
           start: time,
+          on: focusHeld(),
           nodes: held,
           motion: [],
           written,
@@ -1996,6 +2000,7 @@ export function watchShifts({
       ? {
           at,
           start: time,
+          on: focusHeld(),
           nodes,
           motion: animations.filter(
             (animation) =>
@@ -2487,6 +2492,21 @@ export function watchShifts({
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
   });
+  // The motion an input's own work begins is that input's from the moment it begins, so
+  // a reading adopted before the next tick doesn't take it away (`begun`). A reading's
+  // motion can begin before its stamp in the same task, and no input's work began it.
+  const claim = (animation) => {
+    const source = window.lfInputWork.current();
+    const owner = source && inputRenderings.get(source.event);
+    if (!owner || !moves(animation)) return;
+    for (const rendering of [open, ...landing])
+      if (rendering?.own === owner.own && !rendering.told) owner.own.add(animation);
+  };
+  const focusHeld = () => {
+    let node = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    return node === document.body || node === document.documentElement ? null : node;
+  };
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's
@@ -2499,9 +2519,7 @@ export function watchShifts({
     if (event.type === "keydown") {
       // A key pressed in another document aims at nothing here.
       if (event.target.ownerDocument !== document) return null;
-      node = document.activeElement;
-      while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
-      if (node === document.body || node === document.documentElement) node = null;
+      node = focusHeld();
     } else if (["pointerdown", "pointerup", "click"].includes(event.type)) {
       const path = event.composedPath();
       if (path.some((at) => at instanceof Element && at.matches("a[href], area[href]")))
@@ -3081,6 +3099,18 @@ export function watchShifts({
   // the step, as a margin card does when it grows past the window's foot, is judged
   // net of the switch, which `floating_plane` credits, and by what it declares after
   // the switch.
+  //
+  // The page's own flow is a port for one thread: the one the user is on. Its news joins
+  // below what they read, and its reply box and the page after it move down (the user's
+  // choice, recorded in records/thread/held-news.js). Focus in its reply box keeps the
+  // box still instead.
+  const growsUnder = (on, source, at) =>
+    Boolean(on) &&
+    !on.closest(".lf-thread-reply") &&
+    ancestryAt(on, at).some(
+      (owner) =>
+        owner.hasAttribute("data-lf-thread") && ancestryAt(source, at).includes(owner),
+    );
   const appendGrowth = (around, animations = []) => {
     if (around.length !== 3) return [];
     const first = around[0].at,
@@ -3089,8 +3119,9 @@ export function watchShifts({
     // layout coordinates are read net of.
     let lift = () => 0;
     const read = (node, at, screen = false) => {
-      const rect = screen ? restingBox(node, at) : restingLayout(node, at);
-      if (!rect || screen) return rect;
+      if (screen) return standing(node, at);
+      const rect = restingLayout(node, at);
+      if (!rect) return rect;
       const by = lift(at);
       return { ...rect, top: rect.top - by, bottom: rect.bottom - by };
     };
@@ -3168,22 +3199,23 @@ export function watchShifts({
         const paint = paintAt(owner, at);
         return paint?.scrollportY || ["fixed", "absolute"].includes(paint?.position);
       };
-      const port = ancestryAt(source, first).find(
-        (owner) => owner !== source && containsAppend(owner, first),
-      );
+      const port =
+        ancestryAt(source, first).find(
+          (owner) => owner !== source && containsAppend(owner, first),
+        ) ?? document.scrollingElement;
       // A card that switches to standing on its foot declares that it rises only from
       // the switch on, so a port the switch moved is read by its declaration after it.
-      if (port && paintAt(port, last)?.rises)
+      if (paintAt(port, last)?.rises)
         for (const term of scrollMotion(port, first, last, animations).terms ?? [])
           if (term.branch === "floating_plane" && term.axis === "top") {
             placed += term.amount;
             placedOwner = term.owner;
           }
       const rise =
-        port && (placed || around.every(({ at }) => paintAt(port, at)?.rises))
+        placed || around.every(({ at }) => paintAt(port, at)?.rises)
           ? headRise(port)
           : 0;
-      if (rise) {
+      if (rise || placed) {
         const head = restingBox(port, first).top;
         lift = (at) => restingBox(port, at).top - head;
       }
@@ -3261,23 +3293,24 @@ export function watchShifts({
         !footGrowth(source, grown)
       )
         return [];
+      const onPage = port === document.scrollingElement;
       if (
-        !port ||
-        port === document.scrollingElement ||
-        !(
-          stable(port, true) ||
-          footGrowth(port, grown, true) ||
-          (rise && rise + drop(port) < grown + 1)
-        ) ||
         !around.every(
           ({ at }) =>
             ancestryAt(source, at).includes(port) &&
-            containsAppend(port, at) &&
-            ancestryAt(port, at).some((owner) => paintAt(owner, at)?.runtime) &&
+            (onPage || containsAppend(port, at)) &&
+            ancestryAt(onPage ? source : port, at).some(
+              (owner) => paintAt(owner, at)?.runtime,
+            ) &&
             ancestryAt(source, at)
               .slice(1, ancestryAt(source, at).indexOf(port) + 1)
               .every((owner) => !paintAt(owner, at)?.reflow),
-        )
+        ) ||
+        !(onPage
+          ? around.every(({ at, on }) => growsUnder(on, source, at))
+          : stable(port, true) ||
+            footGrowth(port, grown, true) ||
+            (rise && rise + drop(port) < grown + 1))
       )
         return [];
       // The boxes standing on their foot with a rising port, each risen and grown
@@ -3549,11 +3582,9 @@ export function watchShifts({
     }
     return motion;
   };
-  const writtenPoint = (selection, axis) =>
+  const writtenPoint = (selection, axis, size = selection.size) =>
     selection.point[axis] -
-    (selection.edges[axis] === axis
-      ? 0
-      : selection.size[axis === "left" ? "width" : "height"]);
+    (selection.edges[axis] === axis ? 0 : size[axis === "left" ? "width" : "height"]);
   // How far `anchor` travelled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
   // what it carries in the next rendering update, after the frame's callbacks, where
@@ -3724,8 +3755,9 @@ export function watchShifts({
       }
       if (sameAttachment && was.plane !== now.plane) {
         // Credit only the plane switch itself: read the first sample on `now.plane`
-        // after `from` so later size growth on the destination plane (credited by
-        // appendGrowth on its own step) is not double-counted across multi-frame runs.
+        // after `from`, and stand both planes' points at the size it was solved at, so
+        // size growth before or after the switch (credited by appendGrowth on its own
+        // step) is not double-counted across multi-frame runs.
         const switched = selections.find(
           (reading) =>
             reading.at > from &&
@@ -3757,7 +3789,7 @@ export function watchShifts({
           for (const axis of ["left", "top"]) {
             if (anchored[axis]) continue;
             const predicted = (selection, frame) =>
-              writtenPoint(selection, axis) + frame[axis];
+              writtenPoint(selection, axis, switched.selection.size) + frame[axis];
             const beforePoint = predicted(was, before),
               afterPoint = predicted(switched.selection, after);
             credit(motion, "floating_plane", owner, axis, afterPoint - beforePoint, {

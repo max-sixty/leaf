@@ -1,0 +1,22 @@
+/* Document-side values exchanged with Playwright's render-probe driver. */
+export interface RenderDriver {
+  load(route: string): boolean;
+  call(request: { name: string; args: unknown[] }): unknown;
+  requestFrame(): number;
+  framePresented(requested: number): boolean;
+  renderingState(): ReturnType<NonNullable<HTMLScriptElement["lfRenderingState"]>>;
+}
+declare global {
+  var __leafRenderDriver: RenderDriver;
+  var __leafOutputValue: (reading: {
+    tag: string;
+    id: string;
+    output: string;
+    contract: string;
+    value: unknown;
+  }) => Promise<void>;
+  var __leafOutputsReported: () => boolean;
+  var __leafWindowError:
+    | ((reading: { text: string; resizeLoop: boolean }) => void)
+    | undefined;
+}

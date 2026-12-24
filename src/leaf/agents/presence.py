@@ -22,7 +22,7 @@ from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
-from leaf.base.sessions import session_record
+from leaf.base.sessions import session_record, unanswered_wake
 from leaf.base.state import now_iso, page_key, state_home
 from leaf.records.activity import (
     Turn,
@@ -215,7 +215,7 @@ def page_list() -> list[dict]:
     is actively restarting. A page nothing claimed is otherwise found only while it
     serves.
 
-    The counts a listing carries (`on_user`, `threads`) are a serving page's; a page
+    The counts a listing carries (`questions`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`
     reads it whole. Its title is its latest revision's, or its directory's name where
     this Leaf can't read that revision."""
@@ -244,12 +244,12 @@ def page_list() -> list[dict]:
                 title = latest_title(page)[1] or page.name
             except PageUnreadable:
                 title = page.name
-            on_user = None
+            questions = None
             threads = None
         else:
             title = listing["title"]
             url = listing["url"]
-            on_user = len(listing["on_user_items"])
+            questions = len(listing["questions"])
             threads = listing["threads"]
         alive = claim_is_active(claim) if claim else None
         # Another Leaf holds the session's record, and the page's own server reads it.
@@ -261,7 +261,7 @@ def page_list() -> list[dict]:
                 "page_key": page_key(page),
                 "title": title,
                 "url": url,
-                "on_user": on_user,
+                "questions": questions,
                 "threads": threads,
                 "restarting": restarting,
                 "harness": claim["harness"] if claim else None,
@@ -292,6 +292,7 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
     return {
         "listening": process
         and wait_is_live(page_dir, active["id"] if active else None),
+        "unanswered_wake": unanswered_wake(active, live) if active else None,
         # None when nothing claimed the page — leaf run outside an agent harness.
         "session_alive": active is not None if claim else None,
         "live_turn": live,
@@ -306,6 +307,7 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
 # The keys `live_facts` returns.
 LIVE_FACTS = (
     "listening",
+    "unanswered_wake",
     "session_alive",
     "live_turn",
     "session_name",
@@ -398,8 +400,6 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Whether Leaf brings the claimant its input (`Harness.input_reaches`).
-        "input_reaches": harness is None or harness.input_reaches(),
         # Where the claimant is working (`prepare_claim`), shown in About this page and in
         # each entry `readLivePages` returns, so a widget can tell apart pages that share
         # a title. It outlives the session that wrote it, as every other fact in this

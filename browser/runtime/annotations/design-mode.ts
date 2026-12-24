@@ -27,7 +27,7 @@ import {
 import { leafSurface } from "../readings/passages.js";
 import { tabEntry } from "../state/storage.js";
 import { Schema } from "/vendor/effect-ui.js";
-import { margin } from "./overlay.js";
+import type { MarginService } from "./overlay.js";
 
 /** Whether the user is in Design mode, read through `get` or once. */
 export const designStands = (get: AtomRead = readAtom) => pageModeStands(get, "design");
@@ -51,14 +51,11 @@ export const restoreDesignMode = () => {
   if (kept.peek()) setDesignMode(true);
 };
 
-const options = {
-  design: true,
-  marginTargetAt: (node: Element) => margin.peek()?.marginTargetAt(node) ?? null,
-};
-/** What Design mode comments on at `node`. */
-export const designTarget = (node: Node | null) => aimTargetAt(node, options);
+/** What Design mode comments on at `node`, which a control in `margin` stands for. */
+export const designTarget = (node: Node | null, { marginTargetAt }: MarginService) =>
+  aimTargetAt(node, { design: true, marginTargetAt });
 /** Every target of the page as the mode the user is in names them. */
-export const pageTargets = () => (designStands() ? aimTargets(options) : aimTargets());
+export const pageTargets = () => aimTargets({ design: designStands() });
 /** Which presses the mode takes at the press, ahead of the page: everything on the page
  *  but prose, and whatever in the chrome the agent made. A widget, a control, a picture:
  *  none has words to select and each has something a press would otherwise do, and the
@@ -66,8 +63,8 @@ export const pageTargets = () => (designStands() ? aimTargets(options) : aimTarg
  *  decides only whether a comment box can open; it never gives the activation back to the
  *  page. Prose is left to the browser, so a drag still selects, and the click that ends a
  *  plain press on it is the page's (comment-marks.js). */
-export function takesDesignPress(target: Node | null) {
+export function takesDesignPress(target: Node | null, margin: MarginService) {
   const at = target instanceof Element ? target : target?.parentElement;
   if (!designStands() || !at) return false;
-  return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
+  return Boolean(leafSurface(at) ? designTarget(at, margin) : designPressAt(at));
 }

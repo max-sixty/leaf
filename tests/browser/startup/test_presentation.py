@@ -12,6 +12,8 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     PANEL,
     hide_and_show,
     hold_routes,
@@ -22,11 +24,11 @@ from render_harness import (
     prefer_rest,
     rendered,
     stamp_page,
+    told,
     wait_for_revision,
     watched,
 )
 
-from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
 from leaf.serving import reader as reader_model
 from leaf.source.render_probes import wait_until_ready
@@ -38,24 +40,24 @@ pytestmark = pytest.mark.shifts_unsurveyed
 @pytest.mark.parametrize(
     ("width", "has_touch"), [(390, True), (740, True), (800, False), (1724, False)]
 )
-def test_the_document_is_readable_before_runtime_at_its_authored_position(
+def test_the_document_is_readable_before_it_presents_at_its_authored_position(
     browser, serve, width, has_touch
 ):
-    """The page is readable from the first paint, before the runtime loads, and
-    mounting the runtime moves none of its authored layout."""
+    """The page is readable from the root's first draw, before its widgets' modules
+    arrive, and presenting it moves none of its authored layout."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, has_touch=has_touch
     )
     page = context.new_page()
     watched(page)
-    with hold_routes(page, "**/api/state*") as boot:
-        with page.expect_request("**/api/state*"):
-            page.goto(
-                serve(leaf_page("Startup", "<h1>Startup</h1>")), wait_until="commit"
-            )
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
+        page.goto(
+            serve(leaf_page("Startup", "<h1>Startup</h1>" + HELD_WIDGET)),
+            wait_until="commit",
+        )
+        holding(page, module, 1, "the widget's module")
         expect(page.locator("h1")).to_be_visible()
         initial = page.locator("body > main").bounding_box()
-        assert boot, "the positive control did not hold the initial state read"
     wait_until_ready(page)
     presented = page.locator("body > main").bounding_box()
     assert {key: presented[key] for key in ("x", "y", "width")} == pytest.approx(
@@ -77,7 +79,7 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     else:
         control = '<button id="open" commandfor="early" command="show-modal">Open dialog</button>'
         surface = '<dialog id="early"><button commandfor="early" command="close">Close surface</button></dialog>'
-    source = leaf_page("Early native surface", control + surface)
+    source = leaf_page("Early native surface", control + surface + HELD_WIDGET)
     source = source.replace(
         "</head>",
         "<style>#early {position:fixed; inset:0; margin:0; width:100vw; height:100vh; max-width:none; max-height:none; background:rgb(200 20 20); border:0}</style></head>",
@@ -85,15 +87,12 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     watched(page)
-    with hold_routes(page):
-        held, release = _hold_startup(page, "state")
+    with hold_routes(page, HELD_WIDGET_MODULE) as module:
         page.goto(serve(source), wait_until="commit")
-        holding(page, held, 1, "the initial state read")
+        holding(page, module, 1, "the widget's module")
         page.locator("#open").wait_for(state="visible")
         page.locator("#open").click()
         expect(page.locator("#early")).to_be_visible()
-        release()
-        held.clear()
     wait_until_ready(page)
     assert startup_presentation.stands_over_panel(page.locator("#early"))
     # Its authored control stays reachable after runtime activation.
@@ -1151,3 +1150,40 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         failure="the forced document scheme never reached the reader snapshot",
     )
     assert observed["color_scheme"] == "dark"
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_custom_element_shows_its_declared_shadow_root(request, serve, engine):
+    """The words in a custom element's `<template shadowrootmode>` show before any script
+    defines it, as on a built-in element: at the top of the page, inside another's root,
+    and after a revision. One whose constructor calls `attachShadow` finds the root and
+    then draws its own, as it does over a root the browser's parser attached."""
+    source = leaf_page(
+        "Declared roots",
+        """<h1>Declared roots</h1>
+<x-card id="card"><template shadowrootmode="open"><b>Shade</b> <slot></slot>
+  <x-card><template shadowrootmode="open"><i>Nested</i></template></x-card>
+</template>light</x-card>
+<x-own id="own"><template shadowrootmode="open">Declared</template></x-own>""",
+        head="""<script>customElements.define("x-own", class extends HTMLElement {
+  constructor() {
+    super();
+    const declared = this.shadowRoot?.textContent;
+    this.attachShadow({ mode: "open" }).innerHTML = `<b>Built over ${declared}</b>`;
+  }
+});</script>""",
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    card = page.locator("#card")
+    expect(card.get_by_text("Shade")).to_be_visible()
+    expect(card.get_by_text("Nested")).to_be_visible()
+    expect(card.locator("template")).to_have_count(0)
+    expect(page.locator("#own")).to_have_text("Built over Declared")
+
+    (serve.page_dir / "index.html").write_text(
+        source.replace("Shade", "Awning").replace("Declared<", "Revised<")
+    )
+    told(page)
+    expect(card.get_by_text("Awning")).to_be_visible()
+    expect(page.locator("#own")).to_contain_text("Built over")
+    expect(page.locator("#own > template")).to_have_count(0)

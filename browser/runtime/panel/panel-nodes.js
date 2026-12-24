@@ -34,7 +34,7 @@ export const panelNodes = (get           = readAtom) => get(standing.atom);
 // The view standing in the box: the opening it shows (panel-state.js, `opening`) and
 // which view it is (panel-routes.js, `PanelRoute`), as the view's own mount says
 // (panel-view.js, `PresentView`). Each mount stands apart, so a view drawn afresh for the
-// same opening, as On turned to its other list is, stands as the one it replaces goes.
+// same opening, as a work list turned to the other is, stands as the one it replaces goes.
 
 const shown = createStateAtom                     (null);
 /** The view `view` of `opening` stands until what this returns takes it away. */

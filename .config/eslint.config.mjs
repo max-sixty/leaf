@@ -1312,12 +1312,17 @@ export default [
       ".venv/**",
       "browser/vendor/**",
       "packages/*/vendor/**",
+      "server/vendor/**",
       "**/*.d.ts",
-      // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
-      // the browser/packages Babel ESLint config below.
+      // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
+      // check` rather than the browser/packages Babel ESLint config below.
+      "browser/types/*.ts",
       "hooks/**/*.ts",
       "worker/**/*.ts",
+      "server/**/*.ts",
       "oxfmt.config.ts",
+      ".config/playwright.config.ts",
+      "tests/e2e/**/*.ts",
       ...compiledJs,
     ],
   },
@@ -1395,6 +1400,7 @@ export default [
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
       "dev/leaf_dev/animations.js",
+      "dev/leaf_dev/person.js",
     ],
     languageOptions: { globals: globals.browser },
   },

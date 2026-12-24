@@ -41,16 +41,16 @@ speaker, which its face shows (`base/voice.ts`):
   reaction. For several of mixed kinds, the page says *answers and comments*, or
   *answers* where room is short; guidance and code say *updates*. *Input* is a mass
   noun. What the agent owes on input whose kind isn't known is a *response*.
-- **A label for an On list is in title case** (“Next On Me”, “On Claude”), while a phrase
-  about what waits on the user keeps *me* in lower case (“Nothing waiting on me”). A
-  waiting status names what it waits on. Prose about no particular agent writes
-  `On <agent>`.
+- **A list is named for what it holds**: Questions, Tasks, Threads. Its name takes a
+  capital and a singular verb (“Questions lists what waits on the user”), and one entry
+  is “a question”. A status says whose turn a question or thread is (“Waiting on me”),
+  or names what it waits on (“Waiting on CI”).
 
 ## Questions and tasks
 
 The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
 agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-the On lists. `src/leaf/records/goals.py` owns goals.
+questions and tasks, and of the lists that show them, the work lists. `src/leaf/records/goals.py` owns goals.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -59,17 +59,17 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 | **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` | |
 | **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” | |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` | *obligation*, *to-do*, *owed update*, *item* |
-| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” on On *agent* | *owed update* |
-| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” on On *agent* | *owed page action* |
+| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks | *owed update* |
+| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks | *owed page action* |
 | **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` | *promise*, *to-do*, *todo* |
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` | *obligations* |
-| **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
-| **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
+| **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” | *On Me*, *On Claude*, *queue* |
+| **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` | *heading* |
 | **Step** | A task or question under a goal | `steps` | |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
-| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |
+| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” | *progress indicator*, *counter* |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
 
 ## Standing and the agent's line
@@ -82,10 +82,10 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 |---|---|---|---|
 | **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | | |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” | *whose move* |
-| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; On *agent*'s “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
+| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `relay`, `nudge`, `reclaim`); “Not answering — comment again or ask in the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in the terminal” | |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
@@ -145,7 +145,7 @@ documents each thread command.
 | **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” | *close*, *settle* |
 | **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” | *unresolve* |
 | **Page comment** | A thread about the whole page | `anchor: null`; “Comment on the page”, “The page” | *general*, *page-level*, *unanchored* |
-| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now”, “Not found” | |
+| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now” | |
 
 ## Page source and versions
 
@@ -263,11 +263,11 @@ page's own boxes.
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
 | **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` | |
 | **Floating panel** | The box floating at the foot of the window: its **row** holds the comment field and the Leaf icon, and **folded** it is the Leaf icon alone | `panel/panel.ts` | *Leaf panel* |
-| **Leaf icon** | The control that opens the panel's views and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
+| **Leaf icon** | The control that opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the Leaf icon and the **tab icon** (the favicon) wear | | |
 | **Leaf's icons** | The glyphs controls draw | `lib/icon-paths.ts` | |
-| **Leaf menu** | The On view's first tab: the full status above the page's controls | “Menu” | *Page menu*, *the leaf's menu* |
-| **View** | What opens above the panel's row: a thread, the On view (tabs Menu, On Me, On *agent* and Threads) or Versions | “Threads”, “Versions” | |
+| **Leaf menu** | The tabbed view's first tab: the full status above the page's controls | “Menu” | *Page menu*, *the leaf's menu* |
+| **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” | |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | | *composer*, *bar*, *fab*, *response bar* |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` | |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | | |
@@ -297,7 +297,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Margin content** | Anything beside the prose: annotations, the reading map and notes | | |
 | **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` | |
 | **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` | |
-| **Section marks** | What a contents row says of its section: On Me items, open threads and changes | | |
+| **Section marks** | What a contents row says of its section: questions, open threads and changes | | |
 
 ## Keyboard interactions
 
@@ -321,7 +321,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” | *area capture* |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” | |
 | **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` | |
-| **Walk** | Stepping in order through one kind of destination, such as On Me (`m`), threads (`t`) or changes (`h`) | | |
+| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | | |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` | |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` | |
 | **Navigation step** | The history entry a route adds once it lands | `records/history.ts` | |

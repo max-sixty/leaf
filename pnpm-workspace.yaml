@@ -5,9 +5,11 @@ verifyDepsBeforeRun: error
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - effect
+  - "@effect/platform-bun"
   - "@effect/platform-node"
   - "@effect/platform-node-shared"
   - "@effect/ui-devtools"
+  - "@effect/vitest"
 allowBuilds:
   "@anthropic-ai/claude-code": true
   esbuild: true
@@ -21,11 +23,3 @@ overrides:
   "minimatch@<11.0.10": ^11.0.10
   "cross-spawn@<7.1.0": ^7.1.2
   "@hono/node-server@<2.1.6": ^2.1.6
-# Each patch is keyed by package name alone, so a new version takes it and Dependabot can
-# propose that version; Dependabot refuses to move a package whose patch names its
-# version. A patch that no longer applies fails the install.
-patchedDependencies:
-  "@floating-ui/dom": build/@floating-ui__dom.patch
-  "@observablehq/plot": build/@observablehq__plot.patch
-  pele: build/pele.patch
-  "@pierre/diffs": build/@pierre__diffs.patch

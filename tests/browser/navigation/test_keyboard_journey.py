@@ -13,7 +13,9 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     consume_browser_errors,
+    go_to_versions,
     leaf_page,
+    next_control,
     open_page,
     panel_field,
     panel_settled,
@@ -664,16 +666,17 @@ def test_escape_clears_a_selection_before_the_panel_beside_it(request, serve, en
 
 @ENGINES
 def test_escape_closes_the_panel_before_draw_mode(request, serve, engine):
-    """Draw mode with the panel open: Escape puts the panel's view away first, then
-    leaves Draw mode."""
+    """Draw mode with Versions open over it: Escape goes back to the menu, then puts it
+    away, then leaves Draw mode."""
     page = escape_page(request, serve, engine)
     page.keyboard.press("w")
     page.wait_for_function(
         "() => document.documentElement.hasAttribute('data-lf-draw-mode')"
     )
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
+    go_to_versions(page)
     was = page.evaluate(STANDING)
+    assert was["draw"] and was["panel"] == "versions"
+    was = escape(page, was)
     assert was["draw"] and was["panel"] == "menu"
     was = escape(page, was)
     assert was["draw"] and was["panel"] is None
@@ -696,3 +699,28 @@ def test_a_page_popup_closes_before_leaf_lets_go_of_its_control(request, serve, 
     was = escape(page, page.evaluate(STANDING))
     assert was["on"] == "page"
     assert commands_ran.said(page) == [["navigation.release", None]]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_tab_goes_on_from_the_words_a_search_found(request, serve, engine):
+    """Tab after a search goes on from the block holding the match, whether the match is
+    still selected or Escape has let it go, rather than from the page's first control.
+    WebKit starts Tab at the top of the page wherever the user last landed."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Search then Tab",
+                '<h1 id="t">Notes</h1><p id="top"><button id="first">First</button></p>'
+                '<div style="height: 3000px"></div>'
+                '<p id="found">The follow-ups are here.</p>'
+                '<p id="end"><button id="next">Next</button></p>',
+            )
+        ),
+    )
+    for leave in ([], ["Escape"]):
+        page.keyboard.press("/")
+        page.keyboard.type("follow-ups")
+        for key in ["Enter", *leave, next_control(engine)]:
+            page.keyboard.press(key)
+        expect(page.locator("#next")).to_be_focused()

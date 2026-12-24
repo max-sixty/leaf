@@ -63,8 +63,6 @@ ASCII_WHITESPACE = frozenset("\t\n\f\r ")
 # The attributes HTML lets any element carry (the HTML standard's "Global attributes"):
 # its own list, DOM's `class`, `id` and `slot`, ARIA's `role` and `aria-*`, custom data
 # attributes, and the event handler content attributes, each `on` and an event's name.
-# One pattern, which the static check compiles (`markup_checks/instances.py`) and the
-# render check compiles in the browser (`undeclaredAttrs`), each with its own exceptions.
 GLOBAL_ATTRIBUTES = "|".join(
     (
         "accesskey",
@@ -741,8 +739,8 @@ def shown_in(rec: dict, registry: dict) -> bool:
     asked, so it puts nothing on the user's list, whether or not the declaration's
     condition holds there. The condition decides only whether it also takes no input
     (`quoted_in`): a widget in an interactive `lf-sample` records its actions in the
-    page's log and Undo as a demonstration, and a page's On Me holds only what the page
-    itself asks. Same holder-chain walk as `quoted_in`."""
+    page's log and Undo as a demonstration, and a page's Questions holds only what the
+    page itself asks. Same holder-chain walk as `quoted_in`."""
     return any(
         bool(registry.get(node["tag"], {}).get("exhibit"))
         for node in enclosing_widgets(rec)

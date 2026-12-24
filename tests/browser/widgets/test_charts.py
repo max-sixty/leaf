@@ -411,6 +411,30 @@ def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
     assert top.bounding_box()["y"] - (title["y"] + title["height"]) > 0
 
 
+def test_an_axis_title_takes_a_forced_palette_s_text(browser, serve):
+    """A page of light colors alone keeps its dark ink under a dark forced palette,
+    where the title would be dark on black beside its axis's white numbers."""
+    body = """{
+  ariaLabel: "Checkout p99 by hour",
+  y: {label: "checkout p99 (ms)"},
+  marks: [Plot.lineY([181, 268, 404])],
+}"""
+    head = "<style>:root { color-scheme: only light }</style>"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "forced axis", head + '<h1 id="t">p99</h1>' + chart_markup("c", body)
+            )
+        ),
+    )
+    page.emulate_media(forced_colors="active", color_scheme="dark")
+    number = page.locator('#c [data-lf-plot="y-axis tick label"] text').first
+    expect(page.locator('#c [data-lf-plot="y-axis label"] text')).to_have_css(
+        "fill", number.evaluate("text => getComputedStyle(text).fill")
+    )
+
+
 def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
     """Plot draws no title over values it has no name for, so the plot gives up no room."""
     body = '{ariaLabel: "Checkout p99", marks: [Plot.lineY([181, 268, 404])]}'
@@ -2495,25 +2519,34 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
-def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
-    """Escape from the card of a comment on a point the keys reached lets go of it,
-    landing Tab's start beside the chart without putting the reader on a point: the
-    ring and its aim stay off, and the focus that passes through the chart writes
-    nothing to them, which the browser fixture's write watch would report."""
+def test_escape_from_a_point_s_card_goes_back_to_the_point(browser, serve):
+    """Escape from the card of a comment on a point the keys reached puts the user back
+    on that point, where the ring stands and the arrows go on along the line. Escape
+    there lets go of the point and then of the chart, as it does wherever the keys
+    stand on one."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-line svg[role=img]")).to_be_visible()
+    chart = page.locator("#p-line")
+    ring = chart.locator(".lf-chart-at")
     page.locator("#before").focus()
     page.keyboard.press("Tab")
-    expect(page.locator("#p-line")).to_be_focused()
+    expect(chart).to_be_focused()
     page.keyboard.press("ArrowRight")
+    expect(page.locator(PREVIEW)).to_contain_text("hours 26")
     page.keyboard.press("c")
-    page.keyboard.type("Why did frontend rise?")
+    page.keyboard.type("Why did backend fall?")
     with sending(page, "the line's comment"):
         page.keyboard.press("Enter")
     page.keyboard.press("Escape")
-    expect(page.locator("#p-line")).not_to_be_focused()
-    expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
-    expect(page.locator("#p-line [data-lf-aimed]")).to_have_count(0)
+    expect(chart).to_be_focused()
+    expect(ring).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(PREVIEW)).to_contain_text("hours 12")
+    page.keyboard.press("Escape")
+    expect(ring).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(chart).not_to_be_focused()
+    expect(chart.locator("[data-lf-aimed]")).to_have_count(0)
 
 
 def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import mmap
 import os
 import time
 from collections.abc import Callable
@@ -212,14 +211,6 @@ class ClaudeCodeHarness(EnvironmentHarness):
         path = payload.get("transcript_path")
         return claude_code_entered(Path(path), marker) if path else []
 
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the transcript the payload names holds no record of the prompt
-        `turn` names (`claude_code_prompt_dropped`)."""
-        path = payload.get("transcript_path")
-        return bool(path) and claude_code_prompt_dropped(
-            Path(path), claude_code_prompt(turn)
-        )
-
     @classmethod
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
         return cls(session=claim["id"], agent=claim["agent"], job=claim.get("job"))
@@ -270,8 +261,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     def session_name(self) -> str | None:
         """The session's name: Claude Code's own after the first prompt, or the
-        user's after `/rename`, without the count of what is On Me that Leaf may
-        have added to it (`on_me_title`). The running worker's registry record holds
+        user's after `/rename`, without the count of what Questions holds that Leaf may
+        have added to it (`questions_title`). The running worker's registry record holds
         it (`claude_code_session_name`); a background job no worker hosts keeps it
         in its job record (`claude_code_job_name`)."""
         name = claude_code_session_name(self.session) or (
@@ -353,39 +344,6 @@ def claude_code_entered(transcript: Path, marker: str) -> list[str]:
             continue
         entered.extend(attachment.get("content") or [])
     return entered
-
-
-def claude_code_prompt_dropped(transcript: Path, prompt: str) -> bool:
-    """Whether the Claude Code transcript at `transcript` holds no record of the
-    prompt whose `promptId` is `prompt`.
-
-    Claude Code writes a prompt's record, which names its `promptId`, once the
-    prompt's hooks let it through, and nothing of a prompt Escape dropped while they
-    ran (measured at 2.1.316). A missing or unreadable transcript shows nothing, so
-    the prompt reads as not dropped. Like `claude_code_entered`, this maps the file
-    and parses only the lines holding the id, reading back from the end, since the
-    prompt asked about is a recent one."""
-    marker = prompt.encode()
-    try:
-        with (
-            transcript.open("rb") as file,
-            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
-        ):
-            before = len(mapped)
-            while (hit := mapped.rfind(marker, 0, before)) != -1:
-                start = mapped.rfind(b"\n", 0, hit) + 1
-                end = mapped.find(b"\n", hit)
-                line = mapped[start : len(mapped) if end == -1 else end]
-                try:
-                    if json.loads(line).get("promptId") == prompt:
-                        return False
-                except ValueError:
-                    pass
-                before = start
-    except (OSError, ValueError):
-        # mmap refuses an empty file with ValueError.
-        return False
-    return True
 
 
 def claude_code_config() -> Path:
@@ -479,35 +437,37 @@ def claude_code_session_name(session_id: str) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-# What marks the count of what is On Me on a session's pages, ahead of the session's
-# name, where the user has Leaf add that count to the name (`on_me_title`).
-ON_ME_MARK = "🍃"
+# What marks the count of what Questions holds on a session's pages, ahead of the
+# session's name, where the user has Leaf add that count to the name
+# (`questions_title`).
+QUESTION_MARK = "🍃"
 
 
-def on_me_title(name: str, on_me: int) -> str:
-    """The name that shows `on_me`, how much On Me holds on a session's pages: the
-    count, then the session's `name`, Claude Code's or the user's, without a count
-    Leaf added before (`uncounted_name`); the bare name where nothing is On Me.
-    `claude agents` lists every session by its name, cut short from the end, so the
-    user sees which ones wait on them without opening any."""
+def questions_title(name: str, questions: int) -> str:
+    """The name that shows `questions`, how much Questions holds on a session's pages:
+    the count, then the session's `name`, Claude Code's or the user's, without a count
+    Leaf added before (`uncounted_name`); the bare name where Questions holds nothing.
+    `claude agents` lists every session by its name, cut short from the end, so the user
+    sees which ones wait on them without opening any."""
     named = uncounted_name(name)
-    return f"{ON_ME_MARK}{on_me} {named}" if on_me else named
+    return f"{QUESTION_MARK}{questions} {named}" if questions else named
 
 
 def uncounted_name(name: str) -> str:
-    """`name` without the count `on_me_title` adds to it."""
-    count, gap, rest = name.removeprefix(ON_ME_MARK).partition(" ")
-    return rest if name.startswith(ON_ME_MARK) and gap and count.isdigit() else name
+    """`name` without the count `questions_title` adds to it."""
+    count, gap, rest = name.removeprefix(QUESTION_MARK).partition(" ")
+    return rest if name.startswith(QUESTION_MARK) and gap and count.isdigit() else name
 
 
-def claude_code_retitle(session_id: str, on_me: int) -> str | None:
-    """The name the session takes to show `on_me` (`on_me_title`), or None where its
-    name already shows it, or it has none yet. A name with no count stays as it is
-    while nothing is On Me, so Claude Code's own naming of the session goes on."""
+def claude_code_retitle(session_id: str, questions: int) -> str | None:
+    """The name the session takes to show `questions` (`questions_title`), or None where
+    its name already shows it, or it has none yet. A name with no count stays as it is
+    while Questions holds nothing, so Claude Code's own naming of the session goes
+    on."""
     name = claude_code_session_name(session_id)
     if name is None:
         return None
-    title = on_me_title(name, on_me)
+    title = questions_title(name, questions)
     return None if title == name else title
 
 

@@ -152,7 +152,7 @@ def test_a_passage_s_row_moves_with_the_page_s_scroll_in_the_task_that_scrolls(
 
 
 def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve):
-    """`m` to a question below a pane's fold scrolls it into view from outside the
+    """`q` to a question below a pane's fold scrolls it into view from outside the
     pane's clipped lane. The card of the thread the user leaves goes at once, and the
     question's row and card stand in view once the scroll lands, keeping focus on
     the question."""
@@ -175,7 +175,7 @@ def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{left}"]'
     )
     expect(leaving).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#work")).to_be_focused()
     expect(leaving).to_have_count(0)
     expect(
@@ -1505,8 +1505,8 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
 ):
     """A stylesheet put in the head can move a target without resizing any box, and
     the margin moves the target's row with it. The tab's title, which the runtime
-    writes with On Me's count as it fills and empties (document-root.js), draws no box,
-    so the margin lays out nothing for it."""
+    writes with Questions' count as it fills and empties (document-root.js), draws no
+    box, so the margin lays out nothing for it."""
     page = open_page(
         browser,
         serve(
@@ -1536,6 +1536,54 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
         arg=[stood],
     )
     assert row.evaluate(top) == pytest.approx(stood + 60, abs=1)
+
+
+DRAWN_PAGE = leaf_page(
+    "a drawing that never rests",
+    """
+<h1>Drawing</h1>
+<p id="above">A paragraph above the drawing, with a comment.</p>
+<figure id="figure">
+  <svg id="drawing" viewBox="0 0 300 100" width="300" height="100">
+    <circle id="mark" cx="50" cy="50" r="9"/><g id="join"></g>
+  </svg>
+</figure>
+<p id="below">A paragraph below the drawing, with a comment.</p>
+""",
+)
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+@pytest.mark.parametrize("commented", [(), ("drawing",), ("figure",)])
+def test_a_drawing_redrawn_each_frame_lays_out_no_margin_pass(
+    browser, serve, commented, width
+):
+    """A frame that changes only what stands inside a drawing moves nothing outside it, so
+    the margin places nothing for it, with a comment on the drawing itself or none, in the
+    rail and as a phone's pins, which keep off the drawing's whole box."""
+    page = open_page(
+        browser,
+        serve(
+            DRAWN_PAGE,
+            events=[_comment_on(at) for at in ("above", *commented, "below")],
+        ),
+    )
+    resized(page, width, 900)
+    margins_laid_out(page)
+    assert margin_scrollers.passes_through_drawn_frames(page) == 0
+
+
+def test_a_comment_on_a_mark_in_a_drawing_follows_the_mark(browser, serve):
+    page = open_page(browser, serve(DRAWN_PAGE, events=[_comment_on("mark")]))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    beside = """() =>
+      document.querySelector('[data-lf-margin-for="mark"]').getBoundingClientRect().top -
+      document.getElementById('mark').getBoundingClientRect().top"""
+    stood = page.evaluate(beside)
+    page.evaluate("() => { mark.style.transform = 'translateY(30px)'; }")
+    rendered(page)
+    assert page.evaluate(beside) == pytest.approx(stood, abs=1)
 
 
 def test_distant_margin_coordinates_follow_small_moves_without_restatement(

@@ -176,21 +176,20 @@
      (`--lf-line`, below, where words stand) and a symbol in a view the same
      (`--lf-icon-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
-     the page's. On Me's cards stand
-     their ring inside their edge, since the panel's rows meet edge to edge (tokens.css,
-     "Where it stands"). While the page stop is in sight, the walked card shows a calm
-     interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `on-lists.ts` stamps `[data-lf-proxied]` so the card
-     carries the single Tier 1 ring in its place. */
-  .lf-fp-on-item {
+     the page's. Questions' cards stand their ring inside their edge, since the panel's
+     rows meet edge to edge (tokens.css, "Where it stands"). While the page stop is in
+     sight, the walked card shows a calm interior wash rather than competing with the
+     stop's Tier 1 ring; when the panel obscures the stop, `work-lists.ts` stamps
+     `[data-lf-proxied]` so the card carries the single Tier 1 ring in its place. */
+  .lf-fp-work-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-fp-on-item[data-lf-walked] {
+  .lf-fp-work-item[data-lf-walked] {
     border-radius: var(--lf-r);
     background: var(--lf-ok-wash);
   }
   @media (forced-colors: active) {
-    .lf-fp-on-item[data-lf-walked]:not([data-lf-proxied]) {
+    .lf-fp-work-item[data-lf-walked]:not([data-lf-proxied]) {
       outline: 1px solid Highlight;
     }
   }
@@ -304,8 +303,8 @@
     scale: 0.92;
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
-     one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
-     the dotted Leaf icon opens to is the one it marks. */
+     one dot, on the Leaf icon's corner, the Menu tab's and the menu's Errors, so it leads
+     the user from the icon to the tab to the row. */
   .lf-fp-error-dot {
     display: none;
     width: 7px;
@@ -349,6 +348,12 @@
   .lf-fp-label > .lf-fp-error-dot {
     vertical-align: text-top;
     margin-inline-start: 2px;
+  }
+  /* Over the Menu tab's end padding, so a dot that comes or goes moves no tab. */
+  .lf-fp-tab > .lf-fp-error-dot {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 2px;
   }
   .lf-fp-field {
     position: relative;
@@ -590,8 +595,13 @@
     margin-block-start: var(--lf-fp-media-band);
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
-     so the offsets take that padding back. */
+     so the offsets take that padding back. A layer of its own keeps the shelf whole on
+     an iPhone, where Safari otherwise cuts it off where the card's shadow ends, as if
+     the card's clip held it, though a seated panel rather than the card is its
+     containing block (browser-support.md, "A fixed box hanging out of a clipped box on
+     an iPhone"). */
   :is(.lf-fp-field, .lf-fp-response) .lf-compose-media:not([hidden]) {
+    will-change: transform;
     position: fixed;
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
@@ -842,7 +852,7 @@
     /* Each mark's ink, which its pips and a long walk's track take. */
     --lf-stop-ink-user: var(--lf-ok);
     --lf-stop-ink-thread: var(--lf-accent);
-    --lf-stop-ink-draft: var(--lf-draft);
+    --lf-stop-ink-draft: var(--lf-faint);
     --lf-stop-ink-settled: var(--lf-muted);
     --lf-stop-ink-plain: var(--lf-muted);
     display: inline-flex;
@@ -1047,7 +1057,7 @@
   /* The field keeps the corner's room exactly while a press shows there, which the
      anchored comment box decides: Dictate while the user writes in the empty field, Send while it
      holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
-     such as Reply or Next On Me and its key, stands only while neither shows, so it
+     such as Reply or Next question and its key, stands only while neither shows, so it
      stands as far from the Leaf icon in a thread as on the page. */
   .lf-fp-field
     .lf-compose-field:has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
@@ -1196,9 +1206,9 @@
   .lf-fp-leaf > .lf-badges > .lf-fp-news-dot {
     display: none;
   }
-  /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's
-     own marks"): the green's ink as its ground, with the paper's words on it. The
-     brief check shown when On Me empties reuses the same pill in the same corner. */
+  /* Its count is of what waits on the user, so it wears the user's green (tokens.css,
+     "Leaf's own marks"): the green's ink as its ground, with the paper's words on it. The
+     brief check shown when Questions empties reuses the same pill in the same corner. */
   .lf-fp-leaf > .lf-badges > .lf-fp-badge {
     background: var(--lf-ok-ink);
     color: var(--lf-paper);
@@ -1389,7 +1399,7 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~386px for `On Claude`). Each tab's view
+     9↔10 and Menu scrolling off-screen below ~386px for `Tasks`). Each tab's view
      keeps room for one press before Close, Menu's none included, so turning between tabs
      keeps the strip width and Close fixed. */
   .lf-fp-controls > .lf-fp-crumb {
@@ -1435,6 +1445,7 @@
     );
   }
   .lf-fp-filters > .lf-fp-tab {
+    position: relative;
     flex: none;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px);
     font: var(--lf-font-small);
@@ -1656,7 +1667,7 @@
   .lf-fp-thread:not([data-lf-unread]) .lf-fp-news-mark {
     visibility: hidden;
   }
-  :is(.lf-fp-thread, .lf-fp-on-line)[data-lf-resolved] .lf-fp-label {
+  :is(.lf-fp-thread, .lf-fp-work-line)[data-lf-resolved] .lf-fp-label {
     color: var(--lf-muted);
   }
   /* The versions share one end column, as wide as Compare or Showing, whichever is
@@ -1686,8 +1697,8 @@
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
-     whole at rest: a menu row's, and a version's note on the lines under its name. On
-     Me's answers keep their two lines, whose whole words Show reaches. */
+     whole at rest: a menu row's, and a version's note on the lines under its name.
+     Questions' answers keep their two lines, whose whole words Show reaches. */
   @media (pointer: coarse), (hover: none) {
     .lf-fp-item > .lf-fp-label {
       white-space: normal;
@@ -1793,20 +1804,20 @@
      width. The title and the line's end share the rest, the title giving way first:
      the end keeps its words up to its share, since a stage and its age cut short say
      nothing. */
-  .lf-fp-on-list {
+  .lf-fp-work-list {
     grid-template-columns: [lead] fit-content(30%) [main] minmax(0, 1fr) [end] auto;
   }
-  .lf-fp-on-item > * {
+  .lf-fp-work-item > * {
     grid-column: 1 / -1;
   }
   /* Each group opens with its band, which sticks at the panel's top edge (controls.css,
-     `.lf-rows-group`), so On's and Threads' views take off their top padding; what
-     stands first in place of a list keeps that room. The lines in a group take the
+     `.lf-rows-group`), so the work lists' and Threads' views take off their top padding;
+     what stands first in place of a list keeps that room. The lines in a group take the
      list's columns too, so every line's title starts on one edge in every group. */
-  .lf-fp-view:is([data-lf-route="on-list"], [data-lf-route="threads"]) {
+  .lf-fp-view:is([data-lf-route="work-list"], [data-lf-route="threads"]) {
     padding-top: 0;
-    > :first-child:not(.lf-rows, .lf-fp-on, .lf-fp-list),
-    > .lf-fp-on > :first-child:not(.lf-rows),
+    > :first-child:not(.lf-rows, .lf-fp-work, .lf-fp-list),
+    > .lf-fp-work > :first-child:not(.lf-rows),
     > .lf-rows > .lf-rows-empty:first-child,
     > .lf-fp-list > .lf-rows:empty + .lf-rows-empty {
       margin-block-start: 8px;
@@ -1820,53 +1831,53 @@
      `scroll-padding`. That padding also bounds where the browser's scroll anchoring
      picks the box it keeps still, so a card ending under the stuck band is no anchor,
      and a card arriving between it and the card read moves nothing in sight. */
-  .lf-fp-view:has(> .lf-fp-on > .lf-fp-on-list:first-child) {
+  .lf-fp-view:has(> .lf-fp-work > .lf-fp-work-list:first-child) {
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }
-  .lf-fp-on-item:not([data-lf-card]),
-  .lf-fp-on-item > .lf-row {
+  .lf-fp-work-item:not([data-lf-card]),
+  .lf-fp-work-item > .lf-row {
     display: grid;
     grid-template-columns: subgrid;
   }
-  .lf-fp-on-item > .lf-row {
+  .lf-fp-work-item > .lf-row {
     grid-column: 1 / -1;
   }
-  /* A line of the user's under Done names no kind (panel/on-list-view.js, `lf-fp-on-noun`),
-     so it gives the lead column no room. */
-  .lf-fp-on-noun:empty {
+  /* A line of the user's under Done names no kind (panel/work-list-view.js,
+     `lf-fp-work-noun`), so it gives the lead column no room. */
+  .lf-fp-work-noun:empty {
     display: none;
   }
   /* An item open in place stands on the panel's faintest ground, so its answers read as
      its own. */
-  .lf-fp-on-item[data-lf-open] {
+  .lf-fp-work-item[data-lf-open] {
     border-radius: var(--lf-r);
     background: var(--lf-fp-hover);
   }
-  .lf-fp-on-says {
+  .lf-fp-work-says {
     display: flex;
     align-items: baseline;
     gap: 12px;
     min-width: 0;
   }
-  .lf-fp-on-says > .lf-fp-label {
+  .lf-fp-work-says > .lf-fp-label {
     flex: 1 1 auto;
   }
   /* What each item is reads down one edge as words do, cut short where its share
      ends, rather than against the title as a lead's number stands. Set a rung smaller
      than the title, it shares the title's baseline. Centred in its own shorter line, as
      a lead's mark is, it stood a pixel or two above it. */
-  .lf-fp-on-noun {
+  .lf-fp-work-noun {
     display: block;
     align-self: baseline;
     justify-self: start;
   }
-  .lf-fp-on-noun,
-  .lf-fp-on-says > .lf-fp-value {
+  .lf-fp-work-noun,
+  .lf-fp-work-says > .lf-fp-value {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .lf-fp-on-says > .lf-fp-value {
+  .lf-fp-work-says > .lf-fp-value {
     flex: none;
     max-width: 45%;
   }
@@ -1876,10 +1887,10 @@
     min-width: 2.2em;
     text-align: end;
   }
-  .lf-fp-on-body {
+  .lf-fp-work-body {
     padding: 0 8px 10px;
   }
-  .lf-fp-on-item[data-lf-card] {
+  .lf-fp-work-item[data-lf-card] {
     display: flex;
     flex-direction: column;
     padding: 8px 10px 12px;
@@ -1891,27 +1902,27 @@
   }
   /* The message a card quotes from its thread stands indented, so its author's line
      reads as part of the card rather than the start of the next one. */
-  .lf-fp-on-item .lf-fp-asked:not(:empty) {
+  .lf-fp-work-item .lf-fp-asked:not(:empty) {
     padding-inline-start: 12px;
   }
   .lf-fp-asked + .lf-fp-asked {
     margin-block-start: calc(var(--lf-msg-gap) / 2);
   }
-  .lf-fp-on-place {
+  .lf-fp-work-place {
     margin: 0 0 2px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .lf-fp-on-title,
+  .lf-fp-work-title,
   .lf-fp-prompt {
     margin: 0;
     font: var(--lf-font-goal);
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  .lf-fp-on-title + .lf-fp-prompt,
-  .lf-fp-on-item[data-lf-answered] .lf-fp-prompt {
+  .lf-fp-work-title + .lf-fp-prompt,
+  .lf-fp-work-item[data-lf-answered] .lf-fp-prompt {
     font-weight: 400;
     color: var(--lf-muted);
   }
@@ -1930,23 +1941,23 @@
   }
   /* Keep the result beside the question. The card itself retains the height
      of the choices so the next question stays under the reader's pointer. */
-  .lf-fp-on-item[data-lf-answered] .lf-fp-answers {
+  .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
     color: var(--lf-ok-ink);
   }
   .lf-fp-show {
     margin-inline-start: auto;
   }
-  .lf-fp-on-head {
+  .lf-fp-work-head {
     display: flex;
     align-items: baseline;
     font: var(--lf-font-message);
     gap: var(--lf-sp-2);
   }
-  .lf-fp-on-head > :first-child {
+  .lf-fp-work-head > :first-child {
     flex: 1 1 auto;
     min-width: 0;
   }
-  .lf-fp-on-head > .lf-fp-on-place {
+  .lf-fp-work-head > .lf-fp-work-place {
     flex: 0 0 auto;
     max-inline-size: 30%;
     color: var(--lf-muted);
@@ -1955,20 +1966,20 @@
   /* On phone-width panels, drop the place label below the title so two 44px touch
      actions plus a 30% place label do not squeeze the question into a narrow column. */
   @media screen and (width <= 30rem) {
-    .lf-fp-on-head {
+    .lf-fp-work-head {
       flex-wrap: wrap;
       row-gap: var(--lf-sp-1);
     }
-    .lf-fp-on-head > :first-child {
+    .lf-fp-work-head > :first-child {
       flex: 1 1 0;
     }
-    .lf-fp-on-head > .lf-fp-on-place {
+    .lf-fp-work-head > .lf-fp-work-place {
       order: 1;
       flex: 1 0 100%;
       max-inline-size: none;
     }
   }
-  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
+  .lf-fp-work-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
     margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
@@ -1979,8 +1990,8 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/on-list-view.js, `choiceView`), stands
-     as tall as the answers beside it, inside its one-pixel contour. */
+  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
+     stands as tall as the answers beside it, inside its one-pixel contour. */
   .lf-fp-answers > .lf-fp-commit {
     padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
   }
@@ -1990,8 +2001,8 @@
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words (panel/on-list-view.js,
-     `data-lf-told`). */
+     takes the line, its name over two lines at most of those words
+     (panel/work-list-view.js, `data-lf-told`). */
   .lf-fp-answer[data-lf-told] {
     flex: 1 0 100%;
     padding-block: 7px;
@@ -2168,27 +2179,27 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  .lf-fp-on-line > :is(.lf-fp-running, .lf-fp-result-detail) {
+  .lf-fp-work-line > :is(.lf-fp-running, .lf-fp-result-detail) {
     grid-column: main / -1;
     padding-block: 2px;
   }
-  .lf-fp-on-line {
+  .lf-fp-work-line {
     padding-block: 7px;
     height: auto;
   }
-  .lf-fp-on-line .lf-fp-label,
-  .lf-fp-on-line .lf-fp-on-says > .lf-fp-value {
+  .lf-fp-work-line .lf-fp-label,
+  .lf-fp-work-line .lf-fp-work-says > .lf-fp-value {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .lf-fp-on-item[data-lf-state="running"] .lf-fp-running {
+  .lf-fp-work-item[data-lf-state="running"] .lf-fp-running {
     color: var(--lf-accent);
   }
-  .lf-fp-on-item[data-lf-state="running"] .lf-fp-label {
+  .lf-fp-work-item[data-lf-state="running"] .lf-fp-label {
     font-weight: 600;
   }
-  .lf-fp-on-item:is([data-lf-state="stalled"], [data-lf-state="on_hold"])
-    .lf-fp-on-says
+  .lf-fp-work-item:is([data-lf-state="stalled"], [data-lf-state="on_hold"])
+    .lf-fp-work-says
     > .lf-fp-value {
     color: var(--lf-warn-ink);
   }
@@ -2207,7 +2218,7 @@
     margin-inline-start: auto;
   }
   .lf-fp-latest :is(.lf-fp-result-title, .lf-fp-result-detail),
-  .lf-fp-on-line[aria-expanded="false"] :is(.lf-fp-label, .lf-fp-result-detail) {
+  .lf-fp-work-line[aria-expanded="false"] :is(.lf-fp-label, .lf-fp-result-detail) {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -2229,7 +2240,7 @@
     margin: 0 0 6px;
   }
 
-  /* ---------- the menu: the On view's first tab ---------- */
+  /* ---------- the menu: the tabbed view's first tab ---------- */
   /* The state over the page's controls, each a row, as every view's list draws. */
   .lf-fp-state {
     display: grid;
@@ -2501,4 +2512,11 @@
       border: 1px solid CanvasText;
     }
   }
+}
+
+/* In focused-slice mode (`?focus=`), the embedding inbox owns navigation, so keep the
+ * resting bottom bar out of the focused card while still allowing open threads/dialogs. */
+:root[data-lf-focus]:not([data-lf-focus-expanded])
+  .lf-floating-panel:not([data-lf-open]) {
+  display: none;
 }

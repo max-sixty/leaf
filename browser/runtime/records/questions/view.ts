@@ -3,7 +3,7 @@
 
    The application publisher owns the complete question inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
-   current nodes for focus, geometry and blanket actions; On Me answers a widget's
+   current nodes for focus, geometry and blanket actions; Questions answers a widget's
    question from what the widget offers (records/questions/offered.js). Questions
    answered in words navigate through their thread owner instead.
 
@@ -13,7 +13,7 @@
    neither the question nor its answer.
 
    Focus, through records/current-target.js, determines which question wears the location
-   ring. The m/M walk visits On Me; an answered question can
+   ring. The question walk visits Questions; an answered question can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -46,7 +46,7 @@ import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
-import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
+import { QUESTION_CONTROL, QUESTION_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
@@ -74,7 +74,7 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
   if (body) return body;
   const thread = closestAcross(node, THREAD);
   if (thread) return wholeThread(thread);
-  return closestAcross(node, ON_CARD);
+  return closestAcross(node, QUESTION_CARD);
 };
 
 // The node that stands for a question (`questionPlace`), followed through `get` where one
@@ -82,8 +82,8 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
 const questionNode = (item: Item | null, scope?: Element | null, get?: AtomRead) =>
   item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
 
-// An answered question normally keeps semantic focus on its own element after an On
-// panel row's arrival. A boxless answered widget cannot: its visible revision control
+// An answered question normally keeps semantic focus on its own element after a work
+// list row's arrival. A boxless answered widget cannot: its visible revision control
 // is the only focus target. Remember that exact target for this arrival (`arrivalFocus`),
 // and only while it still owns focus, so returning to the same control ordinarily does
 // not promote it from its own local meaning to the whole question again.
@@ -105,8 +105,8 @@ function hasReviewedFocus() {
 // that widget and move `c` from the seat the user is writing in down to whichever option
 // their focus rests on — a second thread on the child rather than the next line of their
 // own — and the agent's reply would put both back, though nothing the user did moved
-// either. An answered question leaves both worklists but stays in the active inventory:
-// the On Me's Done rows can return the user to it, and being there restores the same
+// either. An answered question leaves both work lists but stays in the active inventory:
+// Questions' Done rows can return the user to it, and being there restores the same
 // numeric action route so they can revise the recorded answer.
 function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!held || held === document.body) return null;
@@ -114,7 +114,7 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as an On card, a
+  // question element, or chrome that stands for it from outside it, as a work-list card, a
   // margin entry, a thread's view or a control on a widget in its reply does. A widget
   // host can be the document's retargeted focus without being the question itself;
   // treating that as an arrival would make an ordinary click on a chosen option steal the
@@ -125,7 +125,7 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
     : null;
 }
 /** The node that stands for the question the user is in, or null: what the stamp marks
- *  (`stampQuestionHere`) and On Me's margin entry selects
+ *  (`stampQuestionHere`) and Questions' margin entry selects
  *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
  *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
  *  under the node, so a move that carries the focused control out of the question, as
@@ -137,24 +137,122 @@ export const questionNodeHere = (get: AtomRead) => {
   return node;
 };
 
-// The question view owns navigation to a question and On Me's reading of its answers.
-export function createQuestionView({
-  arrive,
-  openPageThread,
+const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) => id));
+
+/** Where being on a question puts the user, and returning them there. */
+export function createQuestionArrival({
   focusForNavigation,
   sourceControls,
 }: {
-  arrive: Arrive;
-  openPageThread: OpenThread;
   focusForNavigation: typeof focusDestination;
   // The controls that act for a widget where a surface shows them, as the margin shows
   // a suggestion's; a widget that draws no box is answered at these (`arrivalFocus`).
   sourceControls: (source: Element) => readonly Element[];
 }) {
+  // Where an arrival lands: on the question, which is what the scroll has just brought to
+  // the top of the window and what the ring is about to name. Its controls are then the
+  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
+  // keeps its place in document order and everything inside a question comes after it.
+  // The question's digits still answer as Tab moves into its controls; nearer widget
+  // scopes still own their local mechanics.
+  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
+  // means being here, including the visible answering control of a boxless question.
+  function arrivalFocus(record: Item, review: boolean = false, scope?: Element | null) {
+    const item = questionNode(record, scope);
+    const source = questionSource(record, scope);
+    if (!item) return null;
+    // A boxless decided question can retain a zero-height layout rect after its
+    // content retires. It has no visible surface to receive the return focus.
+    const target =
+      !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
+        ? item
+        : (source.querySelector(QUESTION_CONTROL) ??
+          sourceControls(source)[0] ??
+          source);
+    reviewedThrough = review ? target : null;
+    return target;
+  }
+
+  // The opening focus target for an unaddressed arrival landing inside `container`
+  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
+  // question at or inside `container`, preferring an unanswered one, or null when
+  // `container` holds no drawn question. Never returns an element outside `container`
+  // (for example an enclosing named group around a deck).
+  function arrivalFocusIn(container: Element) {
+    const { unanswered, all, places } = readWork(readAtom, container);
+    const landingFor = (record: Item): Element | null => {
+      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
+      if (target && drawn(target) && renderedUnder(target, container)) return target;
+      const inRegion = places.get(record.id) ?? questionSource(record, container);
+      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
+        ? inRegion
+        : null;
+    };
+    for (const record of [...unanswered, ...all]) {
+      const target = landingFor(record);
+      if (target) return target;
+    }
+    return null;
+  }
+
+  // The user's current location on a question, said in terms a replaced document can still answer.
+  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
+  // question is not unnamed. Its id is a declared identity that the inventory, the work
+  // lists' rows, and the walk already resolve against whichever document is current,
+  // so a user working a question when a revision lands is put back on the same question rather
+  // than dropped to `body`.
+  //
+  // The id is the whole of what is captured, and the question itself is the whole of what is
+  // handed back. Which control inside it they held is not something this can answer: the
+  // controls are the widget's, most carry no id of their own, and the first
+  // answering control is the walk's landing rule rather than a restore. Handing that back
+  // would guess: a user holding the second option would be given the first, and their
+  // next press would choose it. The question's own opening
+  // is the one place that cannot misfire, because it holds a lent tab stop rather than
+  // a decision: the widget's context routes are live there and Space decides nothing.
+  //
+  // Chrome is excluded because it has nothing to restore: a question row and a
+  // margin entry for the same question are keyed by that id already, so a patch hands each of
+  // them back as the same element, still holding the focus the user put on it.
+  function captureCurrentLocation() {
+    const held = focused(readAtom, document);
+    if (!held || held === document.body || inChrome(held)) return null;
+    return currentLocationQuestion(readAtom)?.id ?? null;
+  }
+
+  // Put the user back, once the arriving document has been upgraded and presented.
+  // Current location is restored rather than asserted: a user the revision left where they were
+  // is already there, and a question the revision took away is nowhere to stand, so
+  // each of those returns and `body` keeps the focus the replacement gave it.
+  function restoreCurrentLocation(item: string | null) {
+    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
+    const record = readWork(readAtom).byId.get(item);
+    const target = record && arrivalFocus(record);
+    if (target) focusForNavigation(target, "return");
+  }
+
+  return {
+    arrivalFocus,
+    arrivalFocusIn,
+    captureCurrentLocation,
+    restoreCurrentLocation,
+  };
+}
+
+// The question view owns navigation to a question and Questions' reading of its answers.
+export function createQuestionView({
+  arrivalFocus,
+  arrive,
+  openPageThread,
+  sourceControls,
+}: {
+  arrivalFocus: ReturnType<typeof createQuestionArrival>["arrivalFocus"];
+  arrive: Arrive;
+  openPageThread: OpenThread;
+  sourceControls: (source: Element) => readonly Element[];
+}) {
   const hasRecord = (items: readonly Item[], candidate: Item | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
-  const unansweredIds = () =>
-    new Set(readWork(readAtom).unanswered.map(({ id }) => id));
 
   // A thread question is part of the application reading before its message's markup
   // has a live reader node. Navigation and activation are the two boundaries that need
@@ -256,88 +354,6 @@ export function createQuestionView({
       { discard: true },
     ),
   );
-  // Where an arrival lands: on the question, which is what the scroll has just brought to
-  // the top of the window and what the ring is about to name. Its controls are then the
-  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
-  // keeps its place in document order and everything inside a question comes after it.
-  // The question's digits still answer as Tab moves into its controls; nearer widget
-  // scopes still own their local mechanics.
-  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
-  // means being here, including the visible answering control of a boxless question.
-  function arrivalFocus(record: Item, review: boolean = false, scope?: Element | null) {
-    const item = questionNode(record, scope);
-    const source = questionSource(record, scope);
-    if (!item) return null;
-    // A boxless decided question can retain a zero-height layout rect after its
-    // content retires. It has no visible surface to receive the return focus.
-    const target =
-      !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
-        ? item
-        : (source.querySelector(QUESTION_CONTROL) ??
-          sourceControls(source)[0] ??
-          source);
-    reviewedThrough = review ? target : null;
-    return target;
-  }
-
-  // The opening focus target for an unaddressed arrival landing inside `container`
-  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
-  // question at or inside `container`, preferring an unanswered one, or null when
-  // `container` holds no drawn question. Never returns an element outside `container`
-  // (for example an enclosing named group around a deck).
-  function arrivalFocusIn(container: Element) {
-    const { unanswered, all, places } = readWork(readAtom, container);
-    const landingFor = (record: Item): Element | null => {
-      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
-      if (target && drawn(target) && renderedUnder(target, container)) return target;
-      const inRegion = places.get(record.id) ?? questionSource(record, container);
-      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
-        ? inRegion
-        : null;
-    };
-    for (const record of [...unanswered, ...all]) {
-      const target = landingFor(record);
-      if (target) return target;
-    }
-    return null;
-  }
-
-  // The user's current location on a question, said in terms a replaced document can still answer.
-  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
-  // question is not unnamed. Its id is a declared identity that the inventory, the On
-  // panel's rows, and the walk already resolve against whichever document is current,
-  // so a user working a question when a revision lands is put back on the same question rather
-  // than dropped to `body`.
-  //
-  // The id is the whole of what is captured, and the question itself is the whole of what is
-  // handed back. Which control inside it they held is not something this can answer: the
-  // controls are the widget's, most carry no id of their own, and the first
-  // answering control is the walk's landing rule rather than a restore. Handing that back
-  // would guess: a user holding the second option would be given the first, and their
-  // next press would choose it. The question's own opening
-  // is the one place that cannot misfire, because it holds a lent tab stop rather than
-  // a decision: the widget's context routes are live there and Space decides nothing.
-  //
-  // Chrome is excluded because it has nothing to restore: an On Me row and a
-  // margin entry for the same question are keyed by that id already, so a patch hands each of
-  // them back as the same element, still holding the focus the user put on it.
-  function captureCurrentLocation() {
-    const held = focused(readAtom, document);
-    if (!held || held === document.body || inChrome(held)) return null;
-    return currentLocationQuestion(readAtom)?.id ?? null;
-  }
-
-  // Put the user back, once the arriving document has been upgraded and presented.
-  // Current location is restored rather than asserted: a user the revision left where they were
-  // is already there, and a question the revision took away is nowhere to stand, so
-  // each of those returns and `body` keeps the focus the replacement gave it.
-  function restoreCurrentLocation(item: string | null) {
-    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
-    const record = readWork(readAtom).byId.get(item);
-    const target = record && arrivalFocus(record);
-    if (target) focusForNavigation(target, "return");
-  }
-
   // Where the user arrives at a page question: the region whose start has to be in front
   // of them for the question to make sense. The group the author declares round a
   // question is that region (`prompt.target`): its name, then the context and evidence,
@@ -405,13 +421,13 @@ export function createQuestionView({
     );
   }
 
-  // Being on one question: what m and Shift+m do once their walk has decided on a question
-  // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
-  // been told outright. One
-  // function because it is one act — a second would be a second answer to "how do I put
-  // the user on a question", and the two would drift the first time either the reveal or the
-  // focus rule changed. It answers whether the user arrived; the caller announces where,
-  // since it is the one that knows which list it walked.
+  // Being on one question: what q and Shift+q do once their walk has decided on a question
+  // (panel/question-walk.js), what a question row does, and what a Page Map entry does
+  // having been told outright. One function because it is one act — a second would be a
+  // second answer to "how do I put the user on a question", and the two would drift the
+  // first time either the reveal or the focus rule changed. It answers whether the user
+  // arrived; the caller announces where, since it is the one that knows which list it
+  // walked.
   async function arriveAtRecordNow(
     next: Extract<Item, { source: { kind: "widget" } }>,
     from: Element | null = null,
@@ -507,7 +523,7 @@ export function createQuestionView({
         // The thread's place is where a card's arrival lands, so a fold in the card
         // holding the question opens as one around the place would. Explicit travel
         // arrivals show visible focus (`focusVisible: true`) whether triggered by keyboard
-        // (`m`) or pointer (clicking an On Me or Page Map row).
+        // (`q`) or pointer (clicking a question or Page Map row).
         if (landing)
           return { ...landing, reveal: [target, ...reveal], focus, focusVisible: true };
         return {
@@ -548,9 +564,6 @@ export function createQuestionView({
 
   return {
     bulkAnswers,
-    captureCurrentLocation,
-    restoreCurrentLocation,
-    arrivalFocusIn,
     arriveAtRecord,
   };
 }
@@ -560,7 +573,7 @@ const questionHere = Atom.make(questionNodeHere);
 
 /** The stamp on the question the user is in, and on each box it shows through
  *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The
- *  question is what carries the id captureView writes down and the place the m/M walk
+ *  question is what carries the id captureView writes down and the place the question walk
  *  measures from, while a landing keeps the ring's room at a scroller's edge round each
  *  box it lands on (element-marks.css).
  *
@@ -570,7 +583,7 @@ const questionHere = Atom.make(questionNodeHere);
  *  question nobody is in goes on wearing "you are here". Every other way into a question,
  *  Tab or a click on one of its controls, leaves the ring somewhere else entirely, so the
  *  same place would be marked or not by how the user reached it. Pointer and keyboard
- *  arrivals share the reading, as they share the focused control's ring: an On Me row's
+ *  arrivals share the reading, as they share the focused control's ring: a question row's
  *  press lands the focus by script after a click, and the question it brought the user
  *  to shows where they are.
  *

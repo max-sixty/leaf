@@ -2,7 +2,6 @@
 and closing its turn, session end releasing its pages, and the prompt that serves a
 resumed session's pages again and moves their servers to the session's copy."""
 
-import contextlib
 import json
 import os
 import subprocess
@@ -10,6 +9,7 @@ import time
 from datetime import datetime
 
 import pytest
+from click.testing import CliRunner
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
@@ -30,19 +30,21 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
-from leaf.base import detached as detached_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.detached import StillStarting
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 from leaf.source import layer as layer_model
@@ -174,6 +176,51 @@ def test_dead_session_sweep_retires_only_unclaimed_ended_or_dead_sessions(
     assert "lifecycle" in _session_suffixes("live-unclaimed")
 
 
+def test_a_session_replaces_its_list_of_changes_and_leaves_others_alone(
+    monkeypatch, tmp_path, dead_pid
+):
+    """`leaf session set` keeps exactly what it was last given, for a session that
+    holds no page too, whose list goes once its process has ended."""
+    repository = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    (repository / "src").mkdir()
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    monkeypatch.chdir(repository / "src")
+
+    def run(session, pid, *args):
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        monkeypatch.setenv("CLAUDE_PID", str(pid))
+        result = CliRunner().invoke(cli, ["session", *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    first = run(
+        "s1",
+        os.getpid(),
+        *("set", "--worktree", ".", "--worktree", str(other), "--branch", "cloud"),
+    )
+    assert first == {
+        "session": "s1",
+        # A directory inside a worktree names the worktree.
+        "worktrees": [str(repository), str(other)],
+        "branches": [{"repository": str(repository / ".git"), "branch": "cloud"}],
+    }
+    gone = run("s2", dead_pid, "set", "--worktree", str(other))
+    listed = run("s1", os.getpid(), "list")["sessions"]
+    assert sorted(listed, key=lambda entry: entry["session"]) == [first, gone]
+
+    # A directory outside Git would show nothing, so it is refused and changes nothing.
+    refused = CliRunner().invoke(cli, ["session", "set", "--worktree", str(tmp_path)])
+    assert refused.exit_code == 1
+    assert len(run("s1", os.getpid(), "list")["sessions"]) == 2
+
+    emptied = run("s1", os.getpid(), "set")
+    assert emptied == {"session": "s1", "worktrees": [], "branches": []}
+    service_model.retire_dead_sessions()
+    assert run("s1", os.getpid(), "list") == {"sessions": [emptied]}
+
+
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):
     """Desktop unloads idle running instances without ending the user's chat."""
     native_codex_chat("s1")
@@ -301,6 +348,28 @@ def start(session: str = "s1", source: str = "resume") -> None:
     )
 
 
+def test_a_stated_end_ends_a_background_job_until_it_is_resumed(
+    claimed, monkeypatch, tmp_path
+):
+    """A job `claude stop` stopped keeps its record, so only `leaf session end` says it
+    ended. Its page is then held by nobody, until the job is resumed."""
+    background_job(monkeypatch, tmp_path, "s1", None)
+    prompt(prompt_id="last")
+    claim_page(claimed)
+    sessions_model.end_harness_instance("s1")
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    ended = CliRunner().invoke(cli, ["session", "end", "s1"])
+    assert (ended.exit_code, json.loads(ended.stdout)) == (0, {"session": "s1"})
+    assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+    start()
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    unknown = CliRunner().invoke(cli, ["session", "end", "s9"])
+    assert unknown.exit_code == 1 and "no record" in unknown.output
+
+
 @pytest.mark.parametrize("ending", ["session end", "crash"])
 def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending):
     """A session's start, before any prompt, takes up the generation it left: its
@@ -361,6 +430,15 @@ def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) 
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
 
 
+def woken_with(page_dir, words: str) -> str:
+    """What the message that wakes the page's session for a comment saying `words` says."""
+    comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": words}
+    )
+    with transaction_model.PageTransaction(page_dir) as page:
+        return wake_model.input_line(page, [comment])
+
+
 @pytest.mark.parametrize("first", ["the end", "the start"])
 def test_a_conversation_moved_to_the_background_takes_its_pages_along(
     claimed, monkeypatch, tmp_path, first
@@ -384,11 +462,7 @@ def test_a_conversation_moved_to_the_background_takes_its_pages_along(
     assert service_model.claim_is_active(held)
     assert not sessions_model.turn_open(held)
     assert activity_reading(claimed)["state"] != "running"
-    # Nor does the page say that comments aren't reaching the agent.
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
-    )
-    assert activity_reading(claimed)["intervention"] is None
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
 
 
 def test_a_copied_conversation_leaves_the_pages_where_they_are(
@@ -461,17 +535,32 @@ def test_a_moved_conversation_hears_of_a_page_it_could_not_take(
 
 def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     """The session's end drops the record that its hooks ran, and the start hook runs
-    before Leaf's module says that it delivers. The page still doesn't tell the user
-    that comments aren't reaching the agent, since hooks named the turns the session
-    left."""
+    before Leaf's module says that it delivers. The message that wakes the session still
+    says that the comment comes with it, since hooks named the turns the session left."""
     prompt(prompt_id="last")
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
-    )
     sessions_model.end_harness_instance("s1")
     monkeypatch.delenv("LEAF_DELIVERS")
     start()
-    assert activity_reading(claimed)["intervention"] is None
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
+
+
+def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
+    """A crash leaves the record of the session's last wake, which its last turn
+    answered. A resume keeps when that turn opened, so the server doesn't wake the
+    session again."""
+    record_claim(claimed, pid=dead_pid)
+    wake_model.note_woken("s1")
+    woken = sessions_model.last_wake("s1")
+    assert woken is not None
+    wait_for(cleanup_model.now_iso, lambda now: now > woken["at"], failure="no later")
+    prompt(prompt_id="answering")
+
+    start()
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and service_model.claim_is_active(held)
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    assert sessions_model.unanswered_wake(held, idle) is None
 
 
 @pytest.mark.parametrize("left", ["unseen", "seen", "nothing"])
@@ -623,7 +712,7 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     claimed, tmp_path, monkeypatch, served_by
 ):
     """The session's next prompt under a new copy, or an earlier hook such as a
-    compaction's, has this copy's `server _move` restart at its address each
+    compaction's, has a server of this copy replace, at its address, each
     held page's server that another Leaf started — whether at another path or at
     `PLUGIN_ROOT` under another commit (including after a `SESSION` shape change,
     once the prompt takes back the claim). A server this copy or a separate git
@@ -699,13 +788,12 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     monkeypatch.setattr(sessions_model.SESSION_RUNTIME, "since", since + 1)
     moves = []
 
-    @contextlib.contextmanager
-    def starting(arguments, *, harness, deadline, **_options):
+    def starting(page_dir, service, _lock, deadline):
         assert deadline <= time.monotonic(), "the hook waited for the move"
-        moves.append((arguments, harness))
-        yield {}
+        moves.append((page_dir, service["port"]))
+        raise StillStarting("the move goes on without the hook")
 
-    monkeypatch.setattr(detached_model, "starting_detached", starting)
+    monkeypatch.setattr(hosting_model, "_spawn", starting)
 
     if served_by.endswith("at a compaction first"):
         hooks_model.cmd_hook(
@@ -721,14 +809,13 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
 
     assert service_model.claim_is_active(service_model.page_claim(claimed))
     assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
-    arguments = ["server", "_move", str(claimed), "--server-id", "fixture-server"]
     moved = served_by in (
         "another installed copy",
         "another installed copy, before a resume",
         "another installed copy, at a compaction first",
         "in-place git update, after session shape change",
     )
-    assert moves == ([(arguments, None)] if moved else [])
+    assert moves == ([(claimed, service["port"])] if moved else [])
     if served_by.endswith("at an older protocol"):
         assert renewed, "the prompt left the page's server where it was"
 

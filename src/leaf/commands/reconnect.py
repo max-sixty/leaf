@@ -12,7 +12,7 @@ session left and starts each page's server (`session-lifetime.md`, "Serving agai
 The prompt hook does the whole of it where no start hook did, as on Codex, where a
 start could not serve the page, or where the server died since. It takes back and
 serves each such page for its session: it claims the page, renews its layer
-(`vendoring.renew_layer`) and starts its server (`hosting.start_server`). It does this
+(`vendoring.renew_layer`) and starts its server (`hosting.revive`). It does this
 before the prompt opens the turn and before it reads the session's pages, so the turn
 joins the generation the claim starts (`sessions.ensure_session`) and the input waiting
 on a page reaches that same turn. The agent hears only of a page whose start was
@@ -48,7 +48,7 @@ and under a lifecycle of a newer shape the old server can't read who holds the p
 it shows the session as gone and wakes it no more.
 
 So the session's hooks, which run the new copy, move its processes there. Once the pages
-above are served, the prompt hook has this copy's `server _move` restart at its address
+above are served, the prompt hook has a server of this copy replace
 (`hosting.move_server`) each held page's server that another Leaf started
 (`layer.other_serving_leaf`), unless a git checkout at another path started it or the
 page is a preview. It replaces an adapter another Leaf runs too
@@ -66,7 +66,6 @@ session that claims the page.
 """
 
 import contextlib
-import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -110,7 +109,7 @@ def serve_again(
     The starts share the hook's one deadline, `CONFIRM_WITHIN` after `started`, its
     `time.monotonic()` as it began, so the hook exits inside its timeout. A start takes
     about a second, or many on a loaded machine, and one not up by the deadline goes on
-    without the hook (`hosting.start_server`), as does each after it; a start that
+    without the hook (`hosting.revive`), as does each after it; a start that
     took the time the hook had to hand over input inline leaves that input to a pointer
     instead (`hook_transport`). An address another listener holds refuses at once
     (`hosting.listening_socket`)."""
@@ -147,7 +146,7 @@ def serve_again(
         ):
             pass
     if claimed:
-        from leaf.pages.hosting import start_server
+        from leaf.pages.hosting import revive
         from leaf.pages.vendoring import renew_layer
 
         deadline = _deadline(started)
@@ -157,7 +156,7 @@ def serve_again(
                     found.append(unready)
                 with reading_page(page_dir):
                     read_events(page_dir)
-                start_server(page_dir, revive=True, harness=harness, deadline=deadline)
+                revive(page_dir, harness, deadline=deadline)
             except (StillStarting, ServerChanging):
                 # It comes up by itself, or whatever holds the page's serving lock,
                 # such as the session's watch, is bringing it up.
@@ -178,10 +177,10 @@ def _claim_from(holder: Harness, page_dir: Path, claim: dict, started: float) ->
         reading_page(page_dir),
         serving_locked(page_dir, deadline=_deadline(started)),
         PageTransaction(page_dir) as page,
-        page.publishing_claim(claim),
     ):
         if not _still_held(page_dir, holder):
             raise Refused("another session has taken the page, or it was released")
+        page.publish(claim)
 
 
 def take_moved(
@@ -233,12 +232,12 @@ def serve_resumed(harness: Harness, *, started: float | None = None) -> None:
         if record["provider"]:
             record_hook_seen(harness.session)
     if pages := to_serve(harness):
-        from leaf.pages.hosting import start_server
+        from leaf.pages.hosting import revive
 
         deadline = _deadline(started) if started is not None else None
         for page_dir in pages:
             with contextlib.suppress(Refused):
-                start_server(page_dir, revive=True, harness=harness, deadline=deadline)
+                revive(page_dir, harness, deadline=deadline)
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:
@@ -250,28 +249,23 @@ def _still_held(page_dir: Path, harness: Harness) -> bool:
 
 
 def move_servers(harness: Harness, started: float) -> None:
-    """Have this copy's `server _move` restart each server `to_move` names, for the hook
-    that began at `started`. It waits for no move, and only until its deadline for
-    another change to the page's server. A move that fails is tried again at the next
-    prompt."""
-    if moves := to_move(harness):
-        from leaf.base.detached import starting_detached
+    """Have a server of this copy replace each server `to_move` names, for the hook that
+    began at `started`. It waits for no move, and only until its deadline for another
+    change to the page's server. A move that fails is tried again at the next prompt."""
+    for claim in claim_records(harness.session):
+        page_dir = Path(claim["page"])
+        if not to_move(harness, claim):
+            continue
+        from leaf.pages.hosting import move_server
 
-        for page_dir, server_id in moves:
-            # The child's environment names no session, as a server a hook starts runs;
-            # it reads the session from the page's claim.
-            with (
-                contextlib.suppress(Refused, OSError),
-                serving_locked(page_dir, deadline=_deadline(started)) as lock,
-                starting_detached(
-                    ["server", "_move", str(page_dir), "--server-id", server_id],
-                    harness=None,
-                    what=f"the restart of the server for {page_dir}",
-                    lock=lock,
-                    deadline=time.monotonic(),
-                ),
-            ):
-                pass
+        with (
+            contextlib.suppress(Refused, OSError),
+            serving_locked(page_dir, deadline=_deadline(started)) as lock,
+        ):
+            # Another start may have replaced the server, or another session taken the
+            # page, since `to_move` read them.
+            if to_move(harness, page_claim(page_dir)):
+                move_server(page_dir, lock)
 
 
 def _deadline(started: float) -> float:
@@ -307,31 +301,28 @@ def to_serve(harness: Harness) -> list[Path]:
     return pages
 
 
-def to_move(harness: Harness) -> list[tuple[Path, str]]:
-    """Each page `harness`'s session holds whose running server another Leaf
-    started (`layer.other_serving_leaf`), excluding a separate git checkout at
-    another path, with that server's id, by the rules the module header gives."""
+def to_move(harness: Harness, claim: dict | None) -> bool:
+    """Whether `claim` gives `harness`'s session a page whose running server another
+    Leaf started (`layer.other_serving_leaf`), excluding a separate git checkout at
+    another path, by the rules the module header gives."""
     from leaf.base.server import running_server
 
-    moves = []
-    for claim in claim_records(harness.session):
-        page_dir = Path(claim["page"])
-        if (
-            not claimant_matches(claim, harness)
-            or not claim_is_active(claim)
-            or is_preview(page_dir)
-            or (server := running_server(page_dir)) is None
-        ):
-            continue
-        # Loaded only here, since the prompt hook of every session runs this.
-        from leaf.records.event_contracts import write_refusal
-        from leaf.source.layer import other_serving_leaf
+    if claim is None or not claimant_matches(claim, harness):
+        return False
+    page_dir = Path(claim["page"])
+    if (
+        not claim_is_active(claim)
+        or is_preview(page_dir)
+        or running_server(page_dir) is None
+    ):
+        return False
+    # Loaded only here, since the prompt hook of every session runs this.
+    from leaf.records.event_contracts import write_refusal
+    from leaf.source.layer import other_serving_leaf
 
-        if (served := other_serving_leaf(page_dir)) is None:
-            continue
-        copy = Path(served.get("path") or state.PLUGIN_ROOT)
-        if copy != state.PLUGIN_ROOT and (copy / ".git").exists():
-            continue
-        if write_refusal(page_dir) is None:
-            moves.append((page_dir, server["server_id"]))
-    return moves
+    if (served := other_serving_leaf(page_dir)) is None:
+        return False
+    copy = Path(served.get("path") or state.PLUGIN_ROOT)
+    if copy != state.PLUGIN_ROOT and (copy / ".git").exists():
+        return False
+    return write_refusal(page_dir) is None

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://leaf.page/schema/served-state.json",
   "title": "Served state",
-  "description": "The response `GET /api/state` serves a page's runtime, which the POST /api/event response carries as `state` and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served_state.page.read_served_page` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime_selection.py`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `registry.schema.leaf_resources` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
+  "description": "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `http.PageEndpoint.serve_document`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served_state.page.read_served_page` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime_selection.py`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `registry.schema.leaf_resources` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
@@ -140,6 +140,10 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
+        "unanswered_wake": {
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
+          "type": ["string", "null"]
+        },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
           "type": ["boolean", "null"]
@@ -201,10 +205,6 @@
         },
         "turn_takes_input": {
           "description": "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
-          "type": "boolean"
-        },
-        "input_reaches": {
-          "description": "Whether Leaf brings the claimant's session its input (`Harness.input_reaches`).",
           "type": "boolean"
         },
         "input_wakes": {
@@ -293,6 +293,7 @@
         "files",
         "handover",
         "listening",
+        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -306,7 +307,6 @@
         "session_began",
         "claimed_at",
         "turn_takes_input",
-        "input_reaches",
         "input_wakes",
         "session_cwd",
         "activity",
@@ -405,8 +405,8 @@
       "enum": ["stopped", "quiet", "undelivered"]
     },
     "Intervention": {
-      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `relay` when updates wait that Leaf can't bring the agent's session, so the user has it read them, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
-      "enum": ["terminal", "relay", "nudge", "reclaim", null]
+      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "enum": ["terminal", "nudge", "reclaim", null]
     },
     "WorkflowState": {
       "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
@@ -425,7 +425,7 @@
       "enum": ["done", "failed", "dropped", null]
     },
     "CompactActivity": {
-      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of On Me and unread threads (`activity.canonical_activity`).",
+      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of Questions and unread threads (`activity.canonical_activity`).",
       "type": "object",
       "properties": {
         "presence": {
@@ -481,7 +481,7 @@
           "properties": {
             "state": { "const": "stalled" },
             "reason": { "$ref": "#/$defs/StallReason" },
-            "intervention": { "enum": ["relay", "nudge", "reclaim", null] },
+            "intervention": { "enum": ["nudge", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -490,7 +490,7 @@
           "properties": {
             "state": { "const": "waiting" },
             "reason": { "type": "null" },
-            "intervention": { "enum": ["relay", "reclaim", null] },
+            "intervention": { "enum": ["reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -922,21 +922,21 @@
             "additionalProperties": false
           }
         },
-        "on_lists": {
-          "description": "On Me and On <agent> and what each has finished, newest first (`served_state.on_lists`).",
+        "work_lists": {
+          "description": "Questions and Tasks and what each has finished, newest first (`served_state.work_lists`).",
           "type": "object",
           "properties": {
-            "on_user": {
+            "questions": {
               "type": "array",
-              "items": { "$ref": "#/$defs/OnListRow" }
+              "items": { "$ref": "#/$defs/WorkListRow" }
             },
-            "on_agent": {
+            "tasks": {
               "type": "array",
-              "items": { "$ref": "#/$defs/OnListRow" }
+              "items": { "$ref": "#/$defs/WorkListRow" }
             },
-            "done": { "type": "array", "items": { "$ref": "#/$defs/OnListRow" } }
+            "done": { "type": "array", "items": { "$ref": "#/$defs/WorkListRow" } }
           },
-          "required": ["on_user", "on_agent", "done"],
+          "required": ["questions", "tasks", "done"],
           "additionalProperties": false
         }
       },
@@ -947,7 +947,7 @@
         "questions",
         "tasks",
         "undo",
-        "on_lists"
+        "work_lists"
       ],
       "additionalProperties": false
     },
@@ -1244,16 +1244,12 @@
           "description": "On an update's task: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
           "type": ["string", "null"]
         },
-        "following": {
-          "description": "The page directory and task id of the task this one waits for.",
-          "$ref": "leaf:event/task_status#/properties/following"
-        },
         "waiting_on": {
           "description": "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
           "type": ["string", "null"]
         },
         "gates": {
-          "description": "On an own task: the widget question ids it explicitly gates off On Me while open (`tasks`).",
+          "description": "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
           "type": "array",
           "items": { "type": "string" }
         },
@@ -1329,8 +1325,8 @@
         }
       ]
     },
-    "OnListRow": {
-      "description": "One row of On Me, On <agent> or Done (`served_state.on_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
+    "WorkListRow": {
+      "description": "One row of Questions, Tasks or Done (`served_state.work_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
       "type": "object",
       "properties": {
         "kind": {
@@ -1765,8 +1761,8 @@
             "next_transition_at": null
           }
         },
-        "on_user_items": {
-          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
+        "questions": {
+          "description": "Questions' rows in display order (`service._question_rows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
           "default": [],
           "items": {
@@ -1813,7 +1809,7 @@
         "session_cwd",
         "agent",
         "activity",
-        "on_user_items",
+        "questions",
         "threads",
         "unread_threads"
       ]

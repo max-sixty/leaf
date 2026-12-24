@@ -371,7 +371,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
     sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     handover_pass_model.HandoverPass(claimed).look()
-    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",))
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "timed-out",
         ["reading-overran"],
@@ -418,7 +418,7 @@ def test_unread_render_pass_records_the_reason_even_without_a_page_reading(claim
         )
 
     handover_pass_model.read_and_tell(claimed, check)
-    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",))
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "unread",
         ["no-browser"],
@@ -709,18 +709,17 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     from leaf.commands import cli as cli_model
     from leaf.pages.render_check import drawn_anchor as drawn_anchor_model
     from leaf.records import render_reading as render_reading_model
-    from leaf.source.anchor_capture import Drawing
 
     (claimed / "index.html").write_text(FLOW_PAGE)
     assert activate_source(claimed).error is None
     calls = []
 
-    def stub_drawn(page_dir, revision, *, document=None):
+    def stub_drawn(page_dir, revision):
         calls.append((page_dir, revision))
         render_reading_model.write_visuals(
             page_dir, read_digest(page_dir), data_version(page_dir), DRAWN
         )
-        return Drawing(DRAWN, "drawn")
+        return DRAWN
 
     monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
 

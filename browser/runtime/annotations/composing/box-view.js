@@ -12,9 +12,10 @@
    (records/comment-field.js, `CommentField`), so an empty page builds no editor.
 
    The field keeps Send or Dictate as its primary action. Other responses, Suggest and
-   the reactions, are the kit's `Popover` (effect/ui/kit) over the field's end, opened
-   from the ⋯ in the field's corner, Tab in it outside a list item, or `e`; opening them
-   never changes the field's size or place. The ⋯ names the options it controls, so the
+   the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
+   under it where the box floats under what it is about; opened from the ⋯ in the field's
+   corner, Tab in it outside a list item, or `e`; opening them never changes the field's
+   size or place. The ⋯ names the options it controls, so the
    kit takes a press on it as its trigger's, and the field is where the kit hands focus
    back as they close. They stay open while the user goes back to the field, and close on
    a press outside them, on Escape from anywhere in the box, and as focus leaves the box.
@@ -51,7 +52,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
-import { savedReadingSettled, stepFocus } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -69,11 +70,10 @@ import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 
-import { margin } from "../overlay.js";
+import { Margin } from "../overlay.js";
 import { boxChoices, reactOnBox } from "../reactions.js";
 import {
   box,
@@ -82,6 +82,7 @@ import {
   commentKeys,
   commentSeatAtom,
   draftNow,
+  placement,
   responseOffer,
   restingOn,
   stood,
@@ -130,31 +131,25 @@ const restFace = (get          ) => {
   };
 };
 // The open box: the draft it writes and what its field says and sends, which the draft's
-// mode decides; the quote the field is described by, quiet where the page shows it; the
-// reactions a live page offers, each pressed where it stands on the target; and the
-// second send an outlet's hold offers, which a suggestion and a drawing's comment hold
-// nothing with (`$events`, comment).
+// mode decides; the quote the field is described by; the reactions a live page offers,
+// each pressed where it stands on the target; and the second send an outlet's hold
+// offers, which a suggestion and a drawing's comment hold nothing with (`$events`,
+// comment).
 const openBox = (get          ) => {
   const { on } = get(box.atom);
   const draft = get(boxDraftAtom);
   if (!on || !draft) return null;
   const { anchor, about, suggest, drawing } = draft;
   const label = anchor ? targetName(get, anchor, about) : "";
-  const placed = pendingPlacement(get);
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label,
     quote,
-    quiet: !quote || (Boolean(placed && placed.status !== "outdated") && !about),
     suggest,
     reactions: offlineInteractive
       ? null
       : {
-          does: !savedReadingSettled(get)
-            ? ("pending"         )
-            : reactionAvailable(get)
-              ? ("runs"         )
-              : ("unavailable"         ),
+          does: reactionAvailable(get) ? ("runs"         ) : ("unavailable"         ),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
@@ -175,6 +170,7 @@ const boxAtom = Atom.make((get) => {
   const resting = get(restingOn.atom);
   const at = on ?? resting;
   const target = at?.anchor?.element ? elementById(at.anchor.element) : null;
+  const placed = get(placement.atom)?.placed;
   return {
     open: openBox(get),
     rest: restFace(get),
@@ -184,6 +180,8 @@ const boxAtom = Atom.make((get) => {
     subject: on ? on.draft : resting ? anchorKey(resting.anchor) : null,
     // The plane the box paints in, its target's.
     plane: at && (target && inChrome(target) ? "chrome" : "page"),
+    // Whether the floating box stands under what it is about.
+    under: Boolean(on && placed && get(placed.atom)?.startsWith("bottom")),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 
@@ -315,8 +313,7 @@ const FloatingPlace = Mount.make(
   { args: { subject: Schema.NullOr(Schema.String) } },
   (element             , first, changes) =>
     Effect.gen(function* () {
-      const placeComment = margin.peek()?.placeComment;
-      if (!placeComment) return Component.noop;
+      const { placeComment } = yield* Margin;
       const placement = yield* Effect.acquireRelease(
         Effect.sync(() => placeComment(element)),
         ({ letGo }) => Effect.sync(letGo),
@@ -594,7 +591,7 @@ export const AnchoredCommentBox = Html.component({
   },
   view: (h) => {
     const { surface } = h.props;
-    const { open, rest, offer, subject, plane } = h.reads.box;
+    const { open, rest, offer, subject, plane, under } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
     const shell = h.div
@@ -625,7 +622,7 @@ export const AnchoredCommentBox = Html.component({
               // `[id]:not(.lf-ui)` of the element rather than of its ancestors.
               h.blockquote
                 .key("quote")
-                .class(open.quiet ? "lf-ui lf-quiet" : "lf-ui")
+                .class("lf-ui")
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),
@@ -665,10 +662,12 @@ export const AnchoredCommentBox = Html.component({
           open: offer.open !== null,
           openMethod: offer.open?.method ?? null,
           id: RESPONSE_OPTIONS,
-          // Over the field's end, where the ⋯ stands while the field is empty and its
-          // words stand once they have taken the ⋯'s place.
+          // At the field's end, where the ⋯ stands while the field is empty and its
+          // words stand once they have taken the ⋯'s place: over the field, or under it
+          // while the box floats under what it is about.
           anchor: COMMENT_FIELD,
-          side: "top",
+          // Clear of the words above it.
+          side: under ? "bottom" : "top",
           align: "end",
           sideOffset: 4,
           collisionPadding: 8,

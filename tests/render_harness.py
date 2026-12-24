@@ -40,7 +40,7 @@ import subprocess
 import sys
 import time
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
@@ -73,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -92,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -104,7 +103,6 @@ from leaf.pages.render_check import scheme as render_check_model
 from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
-from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     leaf_frame,
     one_frame,
@@ -235,7 +233,6 @@ def wait_for_revision(page, revision: int) -> None:
         "?.content === String(revision)",
         arg=revision,
     )
-    # Navigation installs the marker before the fresh runtime reads authoritative state.
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
@@ -256,6 +253,33 @@ document.addEventListener('keydown', (event) => {
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
+
+
+# A widget whose module the page's presentation waits for. A page that holds it stands
+# drawn from the state answer its document carries, but not yet presented, for as long
+# as a test holds the module's route (`hold_routes(page, HELD_WIDGET_MODULE)`): the
+# interval in which the page starts.
+HELD_WIDGET = (
+    '<section id="held-queue"><p>Queued.</p></section>'
+    '<lf-tally id="held-tally" for="held-queue"></lf-tally>'
+)
+HELD_WIDGET_MODULE = "**/widgets/lf-tally.js"
+
+# The state answer a served document carries for the page's first draw
+# (`PageEndpoint.serve_document`): the element's opening tag, its JSON, and its end.
+_FIRST_ANSWER = re.compile(
+    r"(<script[^>]*data-lf-first-answer[^>]*>)(.*?)(</script>)", re.S
+)
+
+
+def carrying(document: str, answer: Callable[[str], str]) -> str:
+    """`document` with the first state answer it carries rewritten by `answer`, from
+    the JSON the element holds to the text it holds instead."""
+    carried = _FIRST_ANSWER.search(document)
+    assert carried, "the document carries no state answer"
+    return (
+        document[: carried.start(2)] + answer(carried[2]) + document[carried.end(2) :]
+    )
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -728,14 +752,6 @@ def page_registry(page):
     the whole question those readings answer.
     """
     return render_check_model.served(page, page.url, "/registry.json").json()
-
-
-def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render check
-    hands every reading that takes declarations (`version._render_page`). The registry
-    also describes HTML elements and selectors, such as `button`, which no reading asks
-    after as a widget."""
-    return element_declarations(page_registry(page))
 
 
 def post_event(page, url, **kwargs):
@@ -1377,30 +1393,20 @@ def fetch_whole_state(route, **fetch):
 # to arrive later, against drafts the test has moved in the meantime. Registered
 # through `primed`, the route is on the page before it navigates and no read is ever
 # unrouted. Freshness is not a state read and is not refused; failed state reads retry
-# on the two-second clock for as long as the route stands. A drafts read needs none let
-# through, since a served document arrives with its drafts.
-#
-# The first state read is let through because `open_page` waits for the page's readiness facts,
-# including `data-lf-applied`, which rides on it — and that same wait is what leaves
-# nothing outstanding when the page is handed over. Where the tab has to hear the log
-# again, the test lifts the refusal itself.
+# on the two-second clock for as long as the route stands. Neither read needs any let
+# through, since a served document arrives with its first state answer and its drafts.
+# Where the tab has to hear the log again, the test lifts the refusal itself.
 class CutOff:
     """A page's state and drafts reads, stopped from outside it until the test says it
     can hear again."""
 
-    def __init__(self, lets_through=0):
-        self._lets_through = lets_through
+    def __init__(self):
         self._live = False
 
     def hold(self, page):
-        seen = itertools.count()
         page.route(
             "**/api/state*",
-            lambda route: (
-                route.continue_()
-                if self._live or next(seen) < self._lets_through
-                else refuse(route)
-            ),
+            lambda route: route.continue_() if self._live else refuse(route),
         )
         page.route(
             "**/api/drafts",
@@ -1411,14 +1417,14 @@ class CutOff:
     def restore(self):
         self._live = True
 
-    # Preserve the initial-read count when cutting the page off again.
     def cut(self):
         self._live = False
 
 
 def held_stale(context):
-    """A context whose next page is refused every state read after the one that stamps it."""
-    cut = CutOff(lets_through=1)
+    """A context whose next page is refused every state read: the answer its document
+    carries is the last reading it hears."""
+    cut = CutOff()
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
@@ -1486,7 +1492,9 @@ def heard_draft_settled(page, ctx: str) -> None:
     tab_drafts.settled.wait(page, ctx)
 
 
-def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -> str:
+def write_draft_elsewhere(
+    page, ctx: str, text: str, over: dict | None = None, payload: dict | None = None
+) -> str:
     """Write a new generation of the draft at `ctx` to the page's server, as another
     tab or device would, over the one the server holds, or over the record `over`
     the test read before, which asks nothing of the page, as one mid-navigation can't
@@ -1499,7 +1507,11 @@ def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -
         data={
             "context": ctx,
             "expect": [current["attempt"]] if current else [],
-            "record": {"attempt": attempt, "text": text},
+            "record": {
+                "attempt": attempt,
+                "text": text,
+                **({"payload": payload} if payload else {}),
+            },
         },
     )
     assert answer.ok and answer.json()["written"], answer.text()
@@ -2296,9 +2308,9 @@ def panel_field(page):
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next On
-    Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
-    makes it the `kbd` after it."""
+    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
+    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
+    the key that makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
 
@@ -2341,7 +2353,7 @@ def panel_settled(page, open=True, view=None):
     """Wait for the floating panel to stand with a view open, or with none, its motion
     finished.
 
-    `view` names the view that has to stand open (`threads`, `thread`, `on-list`,
+    `view` names the view that has to stand open (`threads`, `thread`, `work-list`,
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
@@ -2434,10 +2446,10 @@ def show_resolved(page, press=dev_browser.mouse_press):
 
 
 def show_done(page):
-    """Unfold what left the open On list (`leaf_dev.browser.show_done`), returning its
+    """Unfold what left the open work list (`leaf_dev.browser.show_done`), returning its
     items once the view's motion ends."""
     items = dev_browser.show_done(page)
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     return items
 
 
@@ -2465,7 +2477,7 @@ def expect_open_threads(page, count):
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
-def expect_on_me(page, count):
+def expect_questions(page, count):
     """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
     badge carries the count its row's count does, whatever view stands open and whatever
     news its name goes on to say."""
@@ -2477,19 +2489,21 @@ def panel_menu(page, at=None, *, touch=False):
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
-    The menu is the On view's first tab (panel/panel.js, `VIEWS.menu`), which
+    The menu is the tabbed view's first tab (panel/panel.js, `VIEWS.menu`), which
     `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on
-    the Leaf icon that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened."""
 
     def press(control):
         # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
+            # In a 320px window the tabs overflow, and the current one, Threads, scrolls
+            # Menu out of view, so the user scrolls it back.
+            control.scroll_into_view_if_needed()
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)
@@ -2515,18 +2529,15 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
-    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    Questions (`work-list`) and Threads (`threads`) are tabs at the foot of the tabbed view the
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
-    if key == "on-list":
-        leaf = page.locator(".lf-fp-leaf")
-        opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
-        control = leaf if opens_on_me else on_tab(page, "On Me")
+    if key == "work-list":
+        control = on_tab(page, "Questions")
     elif key == "threads":
         control = threads_tab(page)
     else:
@@ -3228,11 +3239,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.
@@ -4060,14 +4067,24 @@ def write(box, text):
         box.page.keyboard.insert_text(text)
 
 
-def compare_with(page, version=None):
-    """Mark what changed since a version, the way the page offers it.
+def go_to_versions(page):
+    """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
+    a comparison included, which a press on the Leaf icon ends."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    return page.locator(panel_view("versions"))
 
-    Versions, a list the Leaf menu leads to, lists each version with its Compare
-    beside the note that says in words what it changed. With no version named it is
-    the one before the version being read — the first Compare in the list, a row
-    offering one only where it is older than this."""
-    versions = panel_menu(page, "versions")
+
+def compare_with(page, version=None):
+    """Mark what changed since a version, the way the page offers it, over the
+    comparison standing, if any (`go_to_versions`).
+
+    Versions lists each version with its Compare beside the note that says in words
+    what it changed. With no version named it is the one before the version being read —
+    the first Compare in the list, a row offering one only where it is older than
+    this."""
+    versions = go_to_versions(page)
     press = (
         versions.locator(".lf-fp-compare").first
         if version is None

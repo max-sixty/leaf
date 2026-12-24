@@ -130,9 +130,7 @@ import {
   CompositionFrame,
   HintWordsSchema,
   ShelfPlace,
-  frameScopeOf,
 } from "./field-frame.js";
-import { lentFace } from "../readings/key-badges/command-hints.js";
 
 
 
@@ -197,7 +195,6 @@ const errorAt = Atom.family((draft        ) =>
   Atom.make((get) => errorOver(get, draft)?.message ?? null),
 );
 const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
-const LentFaces = UiAtom.family(lentFace, { name: "CommentField.lent" });
 
 // Whether the caret stands at the start of the words of the box whose scope is `scope`,
 // as it stood before the key the keyboard is reading (dom/focus-targets.js,
@@ -241,18 +238,6 @@ export const standsAtItsBox = (get          , error             ) => {
     !error.passed &&
     Boolean(shownIn(draft, get)?.closest(".lf-compose-field"))
   );
-};
-
-/** The frame of the box `field` and its key, while its words cover its placeholder and
- *  the user isn't in it, read through `get`: where the box shows the key that enters it
- *  (`.lf-compose-key`, response.css). */
-export const coveredBox = (get          , field                            ) => {
-  const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
-  if (!field || !draft || focused(get) === field || !activeDraft(get, draft)?.text)
-    return null;
-  const frame = field.closest             (".lf-compose-field");
-  const key = frame?.querySelector             (":scope > .lf-compose-key");
-  return frame && key ? { frame, key } : null;
 };
 
 /** The draft the box holding `node` writes, or null outside one. */
@@ -306,7 +291,7 @@ export const ShelfDrawing = Schema.Struct({
 });
 
 
-/** The one press a box offers at rest at its field's end, such as Next On Me or a
+/** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
  *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
 export const RestPressSchema = Schema.Struct({
@@ -1217,8 +1202,6 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
-    // The key its frame is lent to wear at its corner (readings/key-badges/command-hints.js).
-    lent: { provider: LentFaces, select: (model) => frameScopeOf(model.scope) },
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1497,7 +1480,7 @@ const CommentFieldNoDeps = Html.component({
               box: boxKeys(props, scope, h.reads.atStart),
               leaves: Boolean(props.inThread),
             },
-            lent: h.reads.lent,
+            hint: raw && !place.here ? place.hint : "",
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,
           },
           onEmit: {

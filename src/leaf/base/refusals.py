@@ -3,8 +3,8 @@
 Code that refuses raises `Refused`, or a subclass a boundary dispatches on, such as
 `EventRefused` or `StaleFileError`. Only a process or transport boundary turns one
 into an outcome: `LeafGroup` and `__main__` print it and exit 1, the HTTP server
-answers it with a status or records it as a fault, a detached child's `Handshake`
-hands it to its parent, and a long-lived caller (the Codex adapter, the website)
+answers it with a status or records it as a fault, a detached child
+answers its starter with it (`detached.answering`), and a long-lived caller (the Codex adapter, the website)
 carries on. So a refusal raised in a helper the server and a harness share cannot end
 either process, and an exception that is not a refusal keeps its traceback.
 
@@ -56,7 +56,7 @@ class PageUnreadable(Refused):
     knows its page by directory and port (`http_assets.page_scope`), so one left open
     reloads onto the new page and links to it still open. Moving the directory is enough
     to end the server, which finds no `service.json` there
-    (`server_lifetime.service_ended`)."""
+    (`server_lifetime.stop_when_service_ends`)."""
 
     def __init__(self, reason: str, page_dir: Path, *, damaged: bool = False):
         repair = (
@@ -66,7 +66,7 @@ class PageUnreadable(Refused):
             "user has, carrying over what they decided and what is still open. Its "
             "new log holds no answers, so a question they answered asks them again, "
             "whatever pick the page shows, until you retire it "
-            "(`references/authoring-on-me.md`). Start no thread for one they "
+            "(`references/authoring-questions.md`). Start no thread for one they "
             "resolved. Move "
             f"{page_dir} to an unused name, which ends its server. Write the page at "
             f"{page_dir}, with the old "

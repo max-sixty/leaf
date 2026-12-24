@@ -10,23 +10,21 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createField } from "/runtime/panel/field.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
 import { byUser } from "./user-event.mjs";
-
-applicationState.setPhase("ready");
+import "./first-answer.mjs";
 
 /** The page's field, unfolded, with nothing open above it. */
-async function pageField({ onMeLeads = false } = {}) {
+async function pageField({ questionLeads = false } = {}) {
   await standingPanel();
   restPanel("row");
   return createField({
     threadActions: {},
-    onMeLeads: () => onMeLeads,
+    questionLeads: () => questionLeads,
     showThread: () => {},
   });
 }
@@ -125,9 +123,9 @@ test("window blur keeps a press between actions and keeps it cleared while the c
         title: null,
         rows: [
           {
-            command: "navigation.on-list.next",
-            title: "Next On Me",
-            keys: ["m"],
+            command: "question.next",
+            title: "Next question",
+            keys: ["q"],
             does: "runs",
           },
         ],
@@ -137,20 +135,20 @@ test("window blur keeps a press between actions and keeps it cleared while the c
   );
   const input = document.createElement("input");
   document.body.append(input);
-  const field = await pageField({ onMeLeads: true });
+  const field = await pageField({ questionLeads: true });
   const endWord = () => {
     const end = documentRuntime.registry.get(field.reading).end;
     return typeof end === "object" && end ? end.word : null;
   };
   try {
     await settled();
-    assert.equal(endWord(), "Next On Me");
+    assert.equal(endWord(), "Next question");
 
     // Blurring the window while between actions keeps the press offered.
     windowFocused = false;
     window.dispatchEvent(new window.Event("blur"));
     await settled();
-    assert.equal(endWord(), "Next On Me");
+    assert.equal(endWord(), "Next question");
 
     // Moving the caret into a text box clears the press, and switching windows while
     // the caret stays there does not bring it back.

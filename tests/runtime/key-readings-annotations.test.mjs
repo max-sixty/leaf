@@ -28,10 +28,8 @@ import {
   rememberPassage,
   restoreSelectionLayer,
 } from "/runtime/annotations/composing/capture.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
-
-applicationState.setPhase("ready");
+import "./first-answer.mjs";
 
 // A reading kept as the register keeps its own: an atom over `read`, mounted, so it is
 // read again only when an atom it read through `get` moves.

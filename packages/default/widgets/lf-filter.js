@@ -36,6 +36,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { asSearchField } from "/runtime/widget-api.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
   pressAttributes,
@@ -43,6 +44,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { ANY, isOn, NumberRange, Range, roomOf, within } from "./filter-numbers.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 
 export { FilterShare };
@@ -83,6 +85,7 @@ const SelectionState = Schema.Literals(["all", "selected", "unselected"]);
 const Criteria = Schema.Struct({
   query: Schema.String,
   fields: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  ranges: Schema.Record(Schema.String, Range),
   state: SelectionState,
 });
 
@@ -92,13 +95,14 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
   label: "Search",
 });
 
-const empty           = { query: "", fields: {}, state: "all" };
+const empty           = { query: "", fields: {}, ranges: {}, state: "all" };
 const read = Schema.decodeUnknownOption(Criteria);
 
 const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
   ToggleValue: { field: Schema.String, value: Schema.String },
   ClearField: { field: Schema.String },
+  Ranged: { field: Schema.String, range: Range },
   Found: { key: Schema.String },
   Reported: { key: Schema.String, reports: FilterReports },
 });
@@ -113,47 +117,123 @@ const SearchField = Mount.make("Filter.SearchField", {}, (field                 
 );
 // A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown. A
 // nested filter's row passes through too, and its key, unique on the page, names no row
-// of this one, so revealing it here changes nothing.
-const Watch = Mount.makeStream("Filter.Watch", {}, (host             ) =>
-  listenEvents     ((send, signal) => {
-    host.addEventListener(
-      "beforematch",
-      (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const key = target.getAttribute("data-lf-filter-hidden");
-        if (key) send(Message.Found({ key }));
-      },
-      { signal },
-    );
-  }),
+// of this one, so revealing it here changes nothing. It also tells the author of a cell
+// whose number can't be read, since its row would leave every range without a word.
+const Watch = Mount.makeStream(
+  "Filter.Watch",
+  { args: { unread: Schema.optional(Schema.String) } },
+  (host             , { unread }) =>
+    listenEvents     ((send, signal) => {
+      if (unread) reportFailure(host, new TypeError(unread));
+      host.addEventListener(
+        "beforematch",
+        (event) => {
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+          const key = target.getAttribute("data-lf-filter-hidden");
+          if (key) send(Message.Found({ key }));
+        },
+        { signal },
+      );
+    }),
 );
 
-// A section supplies a heading and default field values to its rows.
+const elements = (nodes                       ) =>
+  nodes.filter((node)                        => typeof node !== "string");
+const oneLine = (node            ) => sourceText(node).replace(/\s+/gu, " ").trim();
+
+// A cell's value is the one its `<data>` states, or else its words.
+const stated = (node               )                     =>
+  node.tag === "data" && node.attrs.value !== undefined
+    ? node.attrs.value
+    : elements(node.children)
+        .map(stated)
+        .find((value) => value !== undefined);
+
+
+
+
+
+
+
+// The names in a list, such as `Status, Last touched`.
+const names = (list = "") =>
+  list
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+const slug = (field        ) => `data-${field.toLowerCase().replaceAll(" ", "-")}`;
+
+/** The rows the filter holds, and the elements that hold them: a section, whose heading
+ *  and field values its rows take, a list, and a table's body, whose fields are the
+ *  columns its headings name. */
 function inventory(nodes                       , fields                   ) {
-  const rows = new Map
+  const rows = new Map                    ();
+  const holders = new Set               ();
+  const slugs = fields.map(slug);
 
-
-   ();
-  const row = (node            , group                , heading = "") => {
-    if (typeof node === "string") return;
-    const values = fields.map((field) => {
-      const attr = `data-${field}`;
-      return node.attrs[attr] ?? group?.attrs[attr] ?? "";
-    });
-    rows.set(node, { group, values, text: [heading, sourceText(node)].join(" ") });
-  };
-  for (const node of nodes) {
-    if (typeof node === "string" || node.tag !== "section") {
-      row(node);
-      continue;
+  const table = (node               , words        ) => {
+    const parts = elements(node.children);
+    const head = parts.find((part) => part.tag === "thead");
+    const names = elements(elements(head?.children ?? []).at(-1)?.children ?? []).map(
+      oneLine,
+    );
+    const columns = fields.map((field) =>
+      names.findIndex((name) => name.toLowerCase() === field.toLowerCase()),
+    );
+    const missing = fields.filter((_, i) => columns[i] === -1);
+    if (missing.length)
+      throw new Error(
+        `lf-filter names ${missing.join(", ")}, and the table's headings are ${names.join(", ")}`,
+      );
+    for (const body of parts.filter((part) => part.tag === "tbody")) {
+      holders.add(body);
+      // A row that names the rows under it.
+      const bands = elements(body.children).filter((line) =>
+        elements(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
+      );
+      const heading = bands.map(oneLine).join(" ");
+      for (const line of elements(body.children)) {
+        if (bands.includes(line)) continue;
+        const cells = elements(line.children);
+        rows.set(line, {
+          group: body,
+          values: columns.map((at) => {
+            const cell = cells.length === names.length ? cells[at] : undefined;
+            return cell ? (stated(cell) ?? oneLine(cell)) : "";
+          }),
+          text: [words, heading, oneLine(line)].join(" "),
+        });
+      }
     }
-    const first = node.children.find((child) => typeof child !== "string");
-    const title = first && /^(h[1-6]|hgroup)$/u.test(first.tag) ? first : null;
-    const heading = title ? sourceText(title) : "";
-    for (const child of node.children) if (child !== title) row(child, node, heading);
-  }
-  return rows;
+  };
+  const read = (children                       , group                , words = "") => {
+    for (const node of elements(children)) {
+      if (node.tag === "table") {
+        holders.add(node);
+        table(node, words);
+      } else if (node.tag === "ul" || node.tag === "ol") {
+        holders.add(node);
+        read(node.children, group, words);
+      } else if (node.tag === "section" && !group) {
+        holders.add(node);
+        const [first] = elements(node.children);
+        const title = first && /^(h[1-6]|hgroup)$/u.test(first.tag) ? first : null;
+        read(
+          node.children.filter((child) => child !== title),
+          node,
+          title ? sourceText(title) : "",
+        );
+      } else
+        rows.set(node, {
+          group,
+          values: slugs.map((slug) => node.attrs[slug] ?? group?.attrs[slug] ?? ""),
+          text: [words, sourceText(node)].join(" "),
+        });
+    }
+  };
+  read(nodes);
+  return { rows, holders };
 }
 
 // Snapshot the keys to hide when filtering by selection state, so toggling an already-
@@ -173,22 +253,22 @@ function snapshotHidden(
   return hidden;
 }
 
-function matches(
-  picks                                ,
-  values                   ,
-  words                   ,
-  text        ,
-)          {
-  for (let i = 0; i < picks.length; i++) {
-    const pick = picks[i];
-    if (pick && pick.length && !pick.includes(values[i] ?? "")) return false;
-  }
-  if (words.length) {
-    const haystack = `${values.join(" ")} ${text}`.toLowerCase();
-    if (!words.every((word) => haystack.includes(word))) return false;
-  }
-  return true;
-}
+// Decimals past the sixth are a computed number's noise.
+const PRECISE = 6;
+/** The number a value states in its field's unit, as `1,240`, `$3.10`, `~12 min` and
+ *  `1 day` do, or null. */
+const numberIn = (value        , unit        ) => {
+  const bare = value
+    .replace(unit, "")
+    .replace(unit.replace(/s$/u, ""), "")
+    .replace(/[,~≈\s]/gu, "")
+    .replace("−", "-");
+  return bare && Number.isFinite(Number(bare))
+    ? Number(Number(bare).toFixed(PRECISE))
+    : null;
+};
+const decimalsIn = (value        ) =>
+  Math.min(PRECISE, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
 
 
 
@@ -335,6 +415,13 @@ const Filter = Html.component({
       delete nextFields[field];
       return applyCriteria($, { ...$.model.criteria, fields: nextFields });
     },
+    Ranged: ($, { field, range }) => {
+      const { [field]: _, ...ranges } = $.model.criteria.ranges;
+      return applyCriteria($, {
+        ...$.model.criteria,
+        ranges: isOn(range) ? { ...ranges, [field]: range } : ranges,
+      });
+    },
     Found: ($, { key }) =>
       $.model.revealed.includes(key)
         ? $.model
@@ -352,8 +439,13 @@ const Filter = Html.component({
   },
   view: (h, { criteria, revealed, reports, heldHidden }) => {
     const nodes = h.props.children ?? [];
-    const fields = [
-      ...new Set((h.props.attrs?.by?.trim().split(/\s+/u) ?? []).filter(Boolean)),
+    // A field of numbers has a unit, if only an empty one.
+    const fields                                    = [
+      ...names(h.props.attrs?.by).map((name) => ({ name })),
+      ...names(h.props.attrs?.numbers).map((field) => {
+        const [name = "", unit = ""] = field.split(/:(.*)/su);
+        return { name: name.trim(), unit: unit.trim() };
+      }),
     ];
     // Delegate via `FilterShare` only when `<lf-filter>` directly wraps `<lf-options>`.
     // Deciding statically from authored children avoids a first-render mode flip and
@@ -364,7 +456,13 @@ const Filter = Html.component({
       ? [...delegatedKeys].flatMap((key) => reports[key] ?? [])
       : [];
     const sharedItems = sharedReports.flat();
-    const directRows = delegated ? null : inventory(nodes, fields);
+    const held = delegated
+      ? null
+      : inventory(
+          nodes,
+          fields.map(({ name }) => name),
+        );
+    const directRows = held?.rows;
 
 
 
@@ -373,19 +471,20 @@ const Filter = Html.component({
 
 
 
-    const entries          = directRows
-      ? [...directRows].map(([node, row]) => ({
-          key: node.key,
-          values: row.values,
-          text: row.text,
-          group: row.group,
-        }))
-      : sharedItems.map((item) => ({
-          key: item.key,
-          values: fields.map((field) => item.attrs[`data-${field}`] ?? ""),
-          text: item.text,
-          selected: item.selected,
-        }));
+
+    const entries = (
+      directRows
+        ? [...directRows].map(([{ key }, row]) => ({ key, ...row }))
+        : sharedItems.map((item) => ({
+            ...item,
+            values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),
+          }))
+    ).map((entry)        => ({
+      ...entry,
+      numbers: fields.map(({ unit }, i) =>
+        unit === undefined ? null : numberIn(entry.values[i] ?? "", unit),
+      ),
+    }));
 
     const totalByField = fields.map(() => new Map                ());
     for (const entry of entries) {
@@ -398,9 +497,22 @@ const Filter = Html.component({
     }
 
     // A revision can remove a value the reader chose.
-    const picks = fields.map((field, i) => {
+    const picks = fields.map(({ name }, i) => {
       const valid = totalByField[i];
-      return (criteria.fields[field] ?? []).filter((val) => valid?.has(val));
+      return (criteria.fields[name] ?? []).filter((val) => valid?.has(val));
+    });
+    const tests = fields.map(({ name, unit }, i) => {
+      const range = criteria.ranges[name];
+      const pick = picks[i] ?? [];
+      if (unit === undefined)
+        return pick.length
+          ? (entry       ) => pick.includes(entry.values[i] ?? "")
+          : undefined;
+      return (
+        range &&
+        (({ numbers: { [i]: number = null } }       ) =>
+          number !== null && within(range, number))
+      );
     });
     const words = criteria.query.toLowerCase().split(/\s+/u).filter(Boolean);
     const revealedSet = new Set(revealed);
@@ -408,10 +520,18 @@ const Filter = Html.component({
       heldHidden ??
       (criteria.state !== "all" ? snapshotHidden(sharedReports, criteria.state) : null);
     const hiddenSet = effectiveHidden ? new Set(effectiveHidden) : null;
+    // Whether a row passes every filter but those `spared`.
+    const passes = (entry       , spared                             ) => {
+      if (hiddenSet?.has(entry.key)) return false;
+      if (!tests.every((test, i) => !test || spared?.(i) || test(entry))) return false;
+      if (!words.length) return true;
+      const haystack = `${entry.values.join(" ")} ${entry.text}`.toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    };
     const visibleDirect = new Set        (revealed);
     const visibleShared           = [];
     const filterActive =
-      picks.some((p) => p.length > 0) || words.length > 0 || criteria.state !== "all";
+      tests.some(Boolean) || words.length > 0 || criteria.state !== "all";
 
     let shown = 0;
     let selectedCount = 0;
@@ -421,10 +541,7 @@ const Filter = Html.component({
         hasSelection = true;
         if (entry.selected) selectedCount++;
       }
-      if (!revealedSet.has(entry.key)) {
-        if (hiddenSet?.has(entry.key)) continue;
-        if (!matches(picks, entry.values, words, entry.text)) continue;
-      }
+      if (!revealedSet.has(entry.key) && !passes(entry)) continue;
       shown++;
       if (directRows) {
         visibleDirect.add(entry.key);
@@ -436,24 +553,23 @@ const Filter = Html.component({
 
     // Disjunctive facet counts exclude each facet's own selection.
     const facets              = [];
-    fields.forEach((field, fi) => {
+    // The rows every other filter leaves.
+    const without = (fi        ) =>
+      entries.filter((entry) => passes(entry, (i) => i === fi));
+    fields.forEach(({ name: field, unit }, fi) => {
+      if (unit !== undefined) return;
       const totalsMap = totalByField[fi] ?? new Map                ();
       if (totalsMap.size === 0) return;
-      const name = field.replaceAll("-", " ");
-      const label = name.charAt(0).toUpperCase() + name.slice(1);
       const counts = new Map                ();
       for (const val of totalsMap.keys()) counts.set(val, 0);
-      const otherPicks = picks.map((p, idx) => (idx === fi ? [] : p));
-      for (const entry of entries) {
-        if (hiddenSet?.has(entry.key)) continue;
-        if (!matches(otherPicks, entry.values, words, entry.text)) continue;
+      for (const entry of without(fi)) {
         const val = entry.values[fi] ?? "";
         if (val && counts.has(val)) counts.set(val, (counts.get(val) ?? 0) + 1);
       }
       const pickedSet = new Set(picks[fi] ?? []);
       facets.push({
         field,
-        label,
+        label: field,
         selected: picks[fi] ?? [],
         options: [...totalsMap.keys()].map((value) => ({
           value,
@@ -464,6 +580,25 @@ const Filter = Html.component({
     });
 
     const menuControls = facets.map((facet) => renderFacetMenu(h, facet));
+
+    const numbersAt = (rows                  , fi        ) =>
+      rows.flatMap((entry) => entry.numbers[fi] ?? []);
+    const numberFields = fields.flatMap(({ name: label, unit }, fi) => {
+      const values = numbersAt(entries, fi);
+      if (unit === undefined || !values.length) return [];
+      const decimals = Math.max(
+        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
+      );
+      const left = numbersAt(without(fi), fi);
+      return {
+        label,
+        unit,
+        decimals,
+        values,
+        left,
+        range: criteria.ranges[label] ?? ANY,
+      };
+    });
 
     const toggleState = (target                           ) =>
       Message.Changed({
@@ -492,16 +627,30 @@ const Filter = Html.component({
           ])
       : null;
 
+    // A range also takes away the rows that have no number, which its bars don't count.
+    const blanks = entries.filter(
+      (entry) =>
+        !passes(entry) &&
+        passes(
+          entry,
+          (i) => fields[i]?.unit !== undefined && entry.numbers[i] === null,
+        ),
+    ).length;
+    const ranged = fields.filter(({ unit }, i) => unit !== undefined && tests[i]);
+
     const search = (query        ) =>
       Message.Changed({ criteria: { ...criteria, query } });
     const statusText =
       delegated && sharedReports.length === 0
         ? ""
-        : shown
-          ? hasSelection
-            ? `${shown} of ${entries.length} · ${selectedCount} selected`
-            : `${shown} of ${entries.length}`
-          : "No matches";
+        : [
+            shown ? `${shown} of ${entries.length}` : "No matches",
+            blanks &&
+              `${blanks} ${blanks === 1 ? "has" : "have"} no ${ranged.map(({ name }) => name).join(" or ")}`,
+            shown && hasSelection && `${selectedCount} selected`,
+          ]
+            .filter(Boolean)
+            .join(" · ");
 
     const tools = h.div
       .class("lf-filter-tools")
@@ -526,16 +675,40 @@ const Filter = Html.component({
             .on("click", Message.Changed({ criteria: empty }))
             .children("Reset"),
         ]),
+        numberFields.length
+          ? h.div
+              .key("numbers")
+              .class("lf-filter-numbers")
+              .style({ "--room": `${Math.max(...numberFields.map(roomOf))}ch` })
+              .children(
+                numberFields.map((props) =>
+                  NumberRange(h, {
+                    key: `number-${props.label}`,
+                    props,
+                    onEmit: {
+                      Changed: ({ range }) =>
+                        Message.Ranged({ field: props.label, range }),
+                    },
+                  }),
+                ),
+              )
+          : null,
       ]);
 
     const attrs = (node               ) =>
       visibleDirect.has(node.key)
         ? {}
         : { "data-lf-filter-hidden": node.key, hidden: "until-found" };
-    const drawRow = (node            ) =>
-      typeof node === "string" || !directRows?.has(node)
-        ? drawSource(h, node)
-        : drawSource(h, node, { attrs: attrs(node) });
+    const groups = new Set([...(directRows?.values() ?? [])].map(({ group }) => group));
+    const draw = (node            )                                     => {
+      if (typeof node === "string") return drawSource(h, node);
+      if (directRows?.has(node)) return drawSource(h, node, { attrs: attrs(node) });
+      if (!held?.holders.has(node)) return drawSource(h, node);
+      return drawSource(h, node, {
+        attrs: groups.has(node) ? attrs(node) : {},
+        children: node.children.map(draw),
+      });
+    };
 
     const renderedChildren = nodes.map((node) => {
       if (delegated) {
@@ -553,17 +726,21 @@ const Filter = Html.component({
             })
           : drawSource(h, node);
       }
-      if (typeof node !== "string" && node.tag === "section") {
-        return drawSource(h, node, {
-          attrs: attrs(node),
-          children: node.children.map(drawRow),
-        });
-      }
-      return drawRow(node);
+      return draw(node);
     });
 
+    const unread = fields.flatMap(({ name, unit }, i) => {
+      if (!directRows || unit === undefined) return [];
+      const bad = entries.find(
+        ({ values, numbers }) => numbers[i] === null && /\d/u.test(values[i] ?? ""),
+      )?.values[i];
+      return bad
+        ? `lf-filter reads no number${unit && ` in ${unit}`} in “${bad}”, under ${name}`
+        : [];
+    })[0];
+
     return drawRoot(h, (root) =>
-      root.onMount(Watch()).children(tools, renderedChildren),
+      root.onMount(Watch(unread ? { unread } : {})).children(tools, renderedChildren),
     );
   },
 });

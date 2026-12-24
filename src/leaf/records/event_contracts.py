@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names, widget_facts
+from leaf.log.action_words import described, element_names, rewrite, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -50,6 +50,7 @@ from leaf.records.goals import parent_task_error
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
 from leaf.records.read_state import read_contract_error
+from leaf.records.transaction import acknowledged
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
 from leaf.source.reading import SourceReading
@@ -481,10 +482,27 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
 
 def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     """Why an action made on an older revision would never stand: a revision since
-    marked what it rests on `restated`, which takes the action back whole. A refusal
+    marked what it rests on `restated`, which takes the action back whole, or left out
+    of the page the widget whose words it sets, as an `lf-draft` edit does. A refusal
     gives the user back what they did, their words included."""
     if event["kind"] != "action":
         return None
+    newest = view.revisions[-1] if view.revisions else None
+    if (
+        rewrite(event) is not None
+        and event["meaning"]["scope"] == "page"
+        and event["widget"] not in view.document(newest).by_id
+    ):
+        return Finding(
+            "left-out-widget",
+            values={
+                "kind": event["kind"],
+                "verb": event["verb"],
+                "widget": event["widget"],
+                "revision": event["revision"],
+                "newest": newest,
+            },
+        )
     restated = restated_under(event, retractions(events), contents(view.within))
     if (
         not restated
@@ -641,7 +659,7 @@ def _parent_error(event: dict, events: list) -> Finding | None:
 def _named_question_error(event: dict, events: list) -> Finding | None:
     """A message's `question` names questions its own thread asks in words
     (`questions.questions_in_words`). An event naming any other would put nothing
-    back on On Me."""
+    back in Questions."""
     if not isinstance(event.get("question"), list):
         return None
     threads = thread_names(events)
@@ -820,14 +838,15 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
     was made in; empty where it has none."""
     kind = event["kind"]
     if kind in verb_writers():
+        received = acknowledged(readings.events)
         if event["meaning"]["scope"] == "page":
             page = readings.page(event["revision"])
-            return widget_facts(event, page.reading, page.projection)
+            return widget_facts(event, page.reading, page.projection, received)
         thread = readings.thread
         message = thread.structure.message_by_widget[event["widget"]]
         fragment = thread.structure.fragments[message]
         reading = SourceReading(fragment, readings.registry)
-        return widget_facts(event, reading, thread.projection)
+        return widget_facts(event, reading, thread.projection, received)
     facts: dict = {}
     if viewing := event.get("viewing"):
         reading = readings.view.reading(event["revision"], readings.registry)
@@ -845,10 +864,10 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
 
 
 def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
-    """The work the user hasn't sent (`$verbs.unsent`) as they write `event`, on each
-    widget their words are about: those enclosing its thread's anchor, and those sent in
-    its thread. The anchor's place is the revision they wrote on, or the live one where
-    a later revision brought its element.
+    """The work the user hasn't sent (`StateProjection.unsent`) as they write `event`,
+    on each widget their words are about: those enclosing its thread's anchor, and those
+    sent in its thread. The anchor's place is the revision they wrote on, or the live
+    one where a later revision brought its element.
 
     Such work asks for nothing, so no batch carries it, and a message about a
     playground's preview would reach the agent without the settings the preview showed;
@@ -865,8 +884,8 @@ def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
     return [
         {key: action[key] for key in ACTION_FIELDS}
         for projection in (page.projection, work.thread.projection)
-        for (widget, _unit, _verb), (action, _spec) in projection.actions.items()
-        if widget in about and unsent(action)
+        for action in projection.unsent
+        if action["widget"] in about
     ]
 
 

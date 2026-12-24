@@ -21,11 +21,12 @@ from interact_support import (
     fetch,
     handed_over,
     install_payload,
+    leaf,
     page_packages,
     read_record,
+    serve_page,
     stamp_version,
     start_server_command,
-    starting_sockets,
     wait_for,
     woken,
     write_record,
@@ -170,7 +171,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert revendored
     assert server_model.running_server(page_dir) is None
     assert read_record(page_dir / "service.json")["enabled"]
-    assert "has no live session owner" in result.output
+    assert "stays down" in result.output
 
 
 @pytest.mark.parametrize("lifetime", ["persistent", "session"])
@@ -362,7 +363,7 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "local_one")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     claim_page(page_dir)
-    assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
+    assert serve_page(page_dir)
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
     generation = claim_record_2["generation"]
@@ -443,12 +444,10 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert response.status == 200
     assert response.headers["Leaf-Server"] == service["server_id"]
 
-    # Replacing a running server also takes ownership only after binding.
+    # A replacement that can't bind leaves the page's claim and server as they were.
     with socket.create_server(("127.0.0.1", 0)) as busy:
         port = busy.getsockname()[1]
-        refused = start_server_command(
-            page_dir, "--port", str(port), session_id="successor"
-        )
+        refused = start_server_command(page_dir, "--port", str(port))
     assert refused.returncode != 0
     assert (
         f"can't serve {page_dir} at http://127.0.0.1:{port}: "
@@ -456,6 +455,7 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
+    assert urllib.request.urlopen(state).status == 200
 
 
 def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_dir):
@@ -574,8 +574,9 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
 
     # A `server run` of its own finds this one up and reports the lifetime the
     # running server has, not the one this claiming launch would have given it.
-    hosting_model.cmd_serve(page_dir, harness=harness_model.session_harness())
-    served = json.loads(capsys.readouterr().out)
+    ran = leaf("server", "run", page_dir)
+    assert ran.exit_code == 0, ran.output
+    served = json.loads(ran.stdout)
     assert (served["url"], served["lifetime"]) == (launched["url"], "persistent")
 
     sessions_model.end_harness_instance("later")
@@ -605,7 +606,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
     claim_page(page_dir)
-    assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
+    assert serve_page(page_dir)
     assert read_record(page_dir / "service.json")["lifetime"] == "session"
     sessions_model.end_harness_instance("bg-job")
     turn_record = sessions_model.session_record("bg-job")
@@ -639,43 +640,6 @@ def test_a_server_exits_when_its_session_is_hard_killed(
     assert server.returncode == 0, server.stderr.read()
     assert read_record(page_dir / "service.json")["enabled"] is True
     assert not leases_model.lock_is_held(page_dir / "server.lock")
-
-
-def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
-    codex_claimed_page, spawn, codex_env
-):
-    """Dropping a reused server's real handshake withdraws no existing service."""
-    page = codex_claimed_page
-    before = server_model.running_server(page)
-    assert before is not None
-    caller, child = starting_sockets()
-    task = spawn(
-        [
-            *LEAF_COMMAND,
-            "server",
-            "_serve",
-            str(page),
-            "--harness",
-            json.dumps({"name": "codex", "session": "codex-thread", "agent": "Codex"}),
-            "--starter",
-            str(child.fileno()),
-        ],
-        env=codex_env | {"CODEX_THREAD_ID": "codex-thread"},
-        pass_fds=(child.fileno(),),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    child.close()
-    caller.settimeout(STATED_TIMEOUT)
-    try:
-        with caller.makefile("rb") as announced:
-            assert json.loads(announced.readline())["url"] == before["url"]
-    finally:
-        caller.close()
-    output, errors = task.communicate(timeout=STATED_TIMEOUT)
-    assert task.returncode == 0, f"{output}{errors}"
-    assert server_model.running_server(page) == before
 
 
 @pytest.mark.parametrize(

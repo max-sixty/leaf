@@ -38,12 +38,11 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_control,
-    panel_menu,
     panel_settled,
     press_visible,
     primed,
-    refuse,
     reported_browser_errors,
     round_trip,
     sending,
@@ -57,7 +56,7 @@ from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.in_page import route_modules
 
@@ -234,10 +233,11 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
         for row in omitted
     )
     assert "é" * 25_000 not in json.dumps(rows, ensure_ascii=False)
+    # The page's own document is a request its server answered, beside the gestures.
     assert any(
         row.get("source") == "server"
         and row["method"] == "GET"
-        and row["path"] == "/api/state"
+        and row["path"] == page_path(page.url)
         and row["status"] == 200
         for row in rows
     )
@@ -605,49 +605,6 @@ def test_current_readiness_releases_a_connected_page_widget(browser, serve):
     )
 
 
-def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve):
-    """Provisional chrome cannot deadlock the state read that replaces it."""
-    source = LIVE_V1.replace(
-        '<h1 id="live-title">Live first</h1>',
-        '<h1 id="live-title">Live first</h1>'
-        '<lf-local id="page-local" choice="idle" startup-task></lf-local>',
-    )
-    url = live_url(
-        serve(
-            source,
-            page_files={
-                "registry.json": json.dumps(PAGE_DECLARATION),
-                "widgets/lf-local.js": PAGE_WIDGET,
-            },
-        )
-    )
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(url, wait_until="load")
-    page.wait_for_function(
-        "() => document.querySelector('#page-local')?.dataset.startupInvalidated"
-    )
-    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    assert held, "the positive control did not hold the first authoritative state"
-    expect(page.locator("#page-local").get_by_role("button")).to_be_disabled()
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    render_application_boundary.count_moves(page)
-    waiting = render_application_boundary.standing(page)
-    assert waiting["phase"] == "waiting"
-    assert waiting["pending"] == []
-    assert waiting["presented"] is True
-
-    held.pop(0).continue_()
-    wait_until_ready(page)
-    expect(page.locator("#page-local").get_by_role("button")).to_be_enabled()
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    ready = render_application_boundary.standing(page)
-    assert ready["phase"] == "ready"
-    assert ready["moves"] > waiting["moves"]
-    assert ready["pending"] == []
-
-
 QUESTION_PAGE = leaf_page(
     "questions wait for admission",
     """
@@ -659,24 +616,6 @@ QUESTION_PAGE = leaf_page(
 </lf-group>
 """,
 )
-
-
-def test_versions_wait_for_a_reading_of_the_log(browser, serve):
-    """An offline page that never read its log cannot say its questions are answered.
-
-    The first state read is refused, so presentation releases the authored page under an
-    offline status with no admitted reading. Nothing then says whether the authored question
-    still stands, and version navigation waits for the saved reading."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", refuse)
-    page.goto(serve(QUESTION_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfPresented === '1'")
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Lost the connection")
-    )
-    # Versions waits for a reading of the log too.
-    versions = panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')
-    expect(versions).to_be_disabled()
 
 
 def test_a_press_answers_its_question_before_the_log_admits_it(browser, serve):
@@ -1153,17 +1092,17 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     page = open_page(browser, url)
     workspace = page.locator("#workspace")
     counts = workspace.locator(".counts")
-    on_me = workspace.locator('[data-lf-scroll="on-user"]').get_by_role("button")
+    questions = workspace.locator('[data-lf-scroll="questions"]').get_by_role("button")
     workspace.get_by_role("button", name="Which extras? Chat", exact=True).click()
     expect(workspace.locator("#extra-chat").get_by_role("checkbox")).to_be_checked()
-    expect(counts).to_have_text("2 waiting on me")
-    expect(on_me).to_have_count(2)
+    expect(counts).to_have_text("2 questions")
+    expect(questions).to_have_count(2)
     with sending(page, "complete the selected extras"):
         workspace.locator("#extras").get_by_role(
             "button", name="Done", exact=True
         ).click()
-    expect(counts).to_have_text("1 waiting on me · 1 answered · Chat")
-    expect(on_me).to_have_count(1)
+    expect(counts).to_have_text("1 question · 1 answered · Chat")
+    expect(questions).to_have_count(1)
 
 
 def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
@@ -1191,7 +1130,7 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
         page,
         '<lf-conversation-workspace id="workspace"> failed: Deliberate primary failure',
     )
-    panel_control(page, "on-list").click()
+    panel_control(page, "work-list").click()
     page.locator(f'{PANEL} [data-lf-question-id="widget:channel-options"]').get_by_role(
         "button", name="Show", exact=True
     ).click()
@@ -1207,10 +1146,10 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
 def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     browser, serve
 ):
-    """Opening the widget's On Me row by its id, which arrives where the row's own Show
-    does, and Threads' row each take the user to the primary reader that owns the
-    thread's widget. The panel opens no view of the thread, and the widget arrives as
-    a live native element in the primary reader."""
+    """Opening the widget's Questions row by its id, which arrives where the row's own
+    Show does, and Threads' row each take the user to the primary reader that owns the
+    thread's widget. The panel opens no view of the thread, and the widget arrives as a
+    live native element in the primary reader."""
     page = open_page(browser, package_workspace(serve))
     page.set_viewport_size({"width": 693, "height": 900})
     workspace = page.locator("#workspace")

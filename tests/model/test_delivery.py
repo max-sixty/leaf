@@ -5,6 +5,7 @@ that keeps it small, and its id."""
 import json
 from copy import deepcopy
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 import model_folds as model
 import pytest
@@ -41,6 +42,8 @@ from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents import wake as wake_model
+from leaf.agents.presence import read_work
 from leaf.base import schema as schema_model
 from leaf.base import standing as standing_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -49,6 +52,7 @@ from leaf.log import event_log as events_model
 from leaf.log.action_words import action
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.event_facts import event_facts
@@ -605,7 +609,8 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert thread_model.answer_address(shown[0]["answer"]["ref"])["page"] == page_dir
+    named = tasks_model.ANSWER_REF.fullmatch(shown[0]["answer"]["ref"])
+    assert named is not None and unquote(named[3]) == str(page_dir)
     [thread] = header["threads"]
     assert thread["id"] == opened["id"]
     assert thread["anchor"] == {"element": "s-1", "quote": "one in about 40"}
@@ -790,8 +795,8 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     assert withdrawn["id"] == asked["id"]
     assert withdrawn["actions"] == []
 
-    # Chosen again: the waking line keeps the order the user acted in, so the
-    # last clause is the decision that stands.
+    # Chosen again: the waking line leaves out the pick the user took back, and ends
+    # on the decision that stands.
     rechose = append_command(
         page_dir,
         {
@@ -807,7 +812,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     pick = "“Cap retries Bound retry load.”"
     assert delivery_model.quoted_input(
         events_model.read_events(page_dir), [chose, undone, rechose]
-    ) == (f"The user chose {pick}; the user took back {pick}; the user chose {pick}")
+    ) == (f"The user took back {pick}; the user chose {pick}")
 
 
 def test_the_waking_line_quotes_a_long_message_whole(page_dir):
@@ -852,6 +857,40 @@ def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir)
         delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
         == "The user wrote “Pay by 15 January.”"
     )
+    undone = append_command(
+        page_dir,
+        {"kind": "undo", "author": "user", "undoes": saved["id"], "answered": False},
+    )
+    events = events_model.read_events(page_dir)
+    assert delivery_model.quoted_input(events, [undone]) == ""
+
+
+def test_the_waking_line_gives_each_command_sent_to_a_widget(
+    tmp_path, initialized_page
+):
+    """Two agents launched from a fleet are two requests, so neither replaces the
+    other."""
+    page_dir = initialized_page(tmp_path / "page", ("default", "fleet"))
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</section>", '<lf-fleet id="fleet"></lf-fleet></section>')
+    )
+    stamp_version(page_dir)
+    for request in ("r1", "r2"):
+        detail = {"request": request, "asked": "2026-01-01T10:00:00Z", "prompt": "Tidy"}
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "fleet",
+                "verb": "launch",
+                "detail": detail,
+            },
+        )
+    line = waking_line(page_dir)
+    assert line.count('"verb":"launch"') == 2
+    assert '"request":"r1"' in line
 
 
 def test_a_saved_draft_names_only_the_paragraphs_the_user_changed(page_dir):
@@ -895,8 +934,6 @@ def test_a_save_that_only_removes_a_paragraph_answers_and_quotes_nothing(page_di
     """The user takes a paragraph out of a letter the page asks for and saves. That
     answers the question and wakes the agent, with the letter as it now stands. Nothing
     is quoted as what they wrote, since they wrote no words."""
-    from leaf.agents.presence import read_work
-
     letter = "Dear Mrs Okonjo,\n\nCould we start from May?\n\nWith thanks"
     (page_dir / "index.html").write_text(
         PAGE.replace(
@@ -956,6 +993,229 @@ def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     )
     events = events_model.read_events(page_dir)
     assert delivery_model.quoted_input(events, [moved, undone]) == ""
+
+
+SUGGESTION = (
+    '<lf-suggestion id="{}">\n<lf-old><p>Lock the gate at dusk.</p></lf-old>'
+    "<lf-new><p>Lock the gate at 8 pm.</p></lf-new></lf-suggestion>"
+)
+
+
+DECIDED = (
+    ' The user sent {{"widget":"{0}","verb":"decide","detail":{{"outcome":"{1}"}},'
+    '"says":{{"{0}":"Lock the gate at dusk. Lock the gate at 8 pm."}}}}'
+)
+ANSWERED = (
+    '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete",'
+    '"nav":"Keep"},"changed":[],"left":{}},"says":{"branches":"Branch csv-import '
+    'new-nav"}}'
+)
+TABLE = [
+    ("branches", "answer", {"row": "csv", "answer": "Delete"}, False),
+    ("branches", "answer", {"row": "nav", "answer": "Keep"}, False),
+    (
+        "branches",
+        "done",
+        {"answered": {"csv": "Delete", "nav": "Keep"}, "changed": [], "left": {}},
+        True,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("acts", "said"),
+    [
+        pytest.param(
+            [("gate", "decide", {"outcome": "reject"}, True)],
+            DECIDED.format("gate", "reject"),
+            id="reject",
+        ),
+        pytest.param(
+            [("gate", "decide", {"outcome": "accept"}, True)],
+            DECIDED.format("gate", "accept"),
+            id="accept",
+        ),
+        pytest.param(
+            [("sent", "decide", {"outcome": "reject"}, True)],
+            DECIDED.format("sent", "reject"),
+            id="thread-suggestion-rejected",
+        ),
+        pytest.param(TABLE, f" The user sent {ANSWERED}", id="table-all"),
+        pytest.param(
+            [*TABLE, "undo"],
+            f" The user took back {ANSWERED}",
+            id="table-undone",
+        ),
+        pytest.param(
+            [("branches", "done", {**TABLE[2][2], "left": {"nav": "Keep"}}, True)],
+            " The user sent " + ANSWERED.replace('"left":{}', '"left":{"nav":"Keep"}'),
+            id="table-some",
+        ),
+        pytest.param(
+            [
+                (
+                    "look",
+                    "choose",
+                    {"values": {"tone": "loud"}, "changed": ["tone"]},
+                    True,
+                )
+            ],
+            ' The user sent {"widget":"look","verb":"choose","detail":{"values":'
+            '{"tone":"loud"},"changed":["tone"]},"says":{"look":"Tone Use it"}}',
+            id="form-send",
+        ),
+        pytest.param(
+            [
+                ("fence", "choose", {"value": ["wire"]}, True),
+                ("fence", "choose", {"value": ["none"]}, True),
+            ],
+            " The user chose “No fence”",
+            id="second-pick-before-heard",
+        ),
+        pytest.param(
+            [
+                ("crops", "choose", {"value": ["bean", "leek"]}, False),
+                ("crops", "answer", {}, True),
+                ("crops", "choose", {"value": ["bean"]}, True),
+            ],
+            " The user chose “Beans”",
+            id="unticked-after-done",
+        ),
+        pytest.param(
+            [("crops", "answer", {}, True)],
+            ' The user sent {"widget":"crops","verb":"answer","detail":{},"says":{},'
+            '"picked":[]}',
+            id="done-with-nothing-ticked",
+        ),
+    ],
+)
+def test_the_waking_line_says_what_the_user_did(tmp_path, initialized_page, acts, said):
+    """Auto mode reads the waking line and not the delivery. The elements a decision,
+    a table's Done or a form's send names hold what the user refused or left as well as
+    what they chose, so the line gives the act itself. A pick the user replaced before
+    the agent heard of it is no longer their choice."""
+    page_dir = initialized_page(tmp_path / "page", ("default", "table", "playground"))
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            SUGGESTION.format("gate")
+            + '<lf-group id="g-branches" label="Delete which?">'
+            '<lf-table id="branches" answers="Delete, Keep"><table>'
+            "<thead><tr><th>Branch</th></tr></thead><tbody>"
+            '<tr id="csv" data-answer="Delete"><td>csv-import</td></tr>'
+            '<tr id="nav" data-answer="Keep"><td>new-nav</td></tr>'
+            "</tbody></table></lf-table></lf-group>"
+            '<lf-playground id="look" label="Which tone?"><form>'
+            '<label id="tone">Tone <input name="tone" value="calm" /></label>'
+            "<button>Use it</button></form></lf-playground>"
+            '<lf-group id="g-fence" label="Which fence?"><lf-options id="fence">'
+            '<lf-option id="wire" label="Wire mesh"><p>Wire mesh</p></lf-option>'
+            '<lf-option id="none" label="No fence"><p>No fence</p></lf-option>'
+            "</lf-options></lf-group>"
+            '<lf-group id="g-crops" label="Which crops?">'
+            '<lf-options id="crops" multiple>'
+            '<lf-option id="bean" label="Beans"><p>Beans</p></lf-option>'
+            '<lf-option id="leek" label="Leeks"><p>Leeks</p></lf-option>'
+            "</lf-options></lf-group></section>",
+        )
+    )
+    stamp_version(page_dir)
+    append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Shall I change it?\n\n" + SUGGESTION.format("sent"),
+        },
+    )
+    for act in acts:
+        if act == "undo":
+            done = events_model.read_events(page_dir)[-1]["id"]
+            undo = {"kind": "undo", "author": "user", "undoes": done}
+            append_command(page_dir, {**undo, "answered": False})
+            continue
+        widget, verb, detail, answered = act
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": widget,
+                "verb": verb,
+                "detail": detail,
+                "answered": answered,
+            },
+        )
+    assert waking_line(page_dir) == said
+
+
+def test_the_waking_line_quotes_the_later_of_two_tabs_picks(page_dir):
+    """The user picks in one tab, then differently in another still showing the
+    earlier version. The later pick stands, and is the one quoted."""
+    for heading in ("Fence", "The fence"):
+        (page_dir / "index.html").write_text(
+            PAGE.replace(
+                "</section>",
+                f'<h3>{heading}</h3><lf-options id="fence">'
+                '<lf-option id="wire" label="Wire mesh"><p>Wire mesh</p></lf-option>'
+                '<lf-option id="none" label="No fence"><p>No fence</p></lf-option>'
+                "</lf-options></section>",
+            )
+        )
+        stamp_version(page_dir)
+    for revision, option in ((2, "wire"), (1, "none")):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": revision,
+                "widget": "fence",
+                "verb": "choose",
+                "detail": {"value": [option]},
+                "answered": True,
+            },
+        )
+    assert waking_line(page_dir) == " The user chose “No fence”"
+
+
+def test_the_waking_line_quotes_an_edited_message_as_it_reads(page_dir):
+    """A message the user edits before the agent hears of it is quoted once, in its
+    new words, and not at all once they take it back."""
+    stamp_version(page_dir)
+    wrote = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Halve this"},
+    )
+    append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": wrote["id"],
+            "base": wrote["id"],
+            "text": "Double this",
+        },
+    )
+    assert waking_line(page_dir) == " The user wrote “Double this”"
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": wrote["id"]})
+    assert waking_line(page_dir) == ""
+
+
+def waking_line(page_dir):
+    """What the line that wakes the page's session says after its opening."""
+    with transaction_model.PageTransaction(page_dir) as page:
+        work = read_work(page_dir, page.events)
+        inputs = delivery_model.wake_inputs(
+            delivery_model.deliverable(page, work), work
+        )
+        assert inputs
+        opening = f"{page_dir} has new input, which arrives with this message."
+        line = wake_model.input_line(page, inputs)
+    assert line.startswith(opening)
+    return line.removeprefix(opening)
 
 
 def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
@@ -1198,9 +1458,9 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
         assert len(json.dumps(entry)) < 1500
 
 
-def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
-    """Done with nothing picked completes the answer with no option, so it quotes
-    none of the group's words."""
+def test_done_on_an_empty_pick_says_none_was_picked(page_dir, capsys):
+    """Done with nothing picked answers "none of these", in none of the group's
+    words."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     )
@@ -1223,6 +1483,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
     _, _, [shown] = delivered(capsys)
     assert shown["id"] == answered["id"]
     assert shown["subject"] == {"kind": "widget", "id": "plan-choice"}
+    assert shown["picked"] == []
     assert "says" not in shown and "names" not in shown
 
 
@@ -1494,8 +1755,6 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
     """A reaction is a message: on a passage or on the agent's question, it wakes the
     agent and carries an `answer.ref` like words do, settles the question in `settled`,
     and can be settled quietly with `--no-reply`."""
-    from leaf.agents.presence import read_work
-
     serving(page_dir, 1)
     stamp_version(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", question=True)
@@ -1690,10 +1949,10 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 
 
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
-    """The user's comment on a decision takes it off On Me until the agent answers,
-    and an answer's `--task` returns it unless `--gates` names it. So the comment's
-    delivery carries in `discussed` each decision it is about, with the clause that
-    says so: one option's decision alone, both of a group's from its heading, and
+    """The user's comment on a decision takes it out of Questions until the agent
+    answers, and an answer's `--task` returns it unless `--gates` names it. So the
+    comment's delivery carries in `discussed` each decision it is about, with the clause
+    that says so: one option's decision alone, both of a group's from its heading, and
     none from elsewhere."""
     source = PAGE.replace(
         "</section>",
@@ -1738,7 +1997,8 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
 def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_dir):
     """A thread on a page's decision can hold choices the agent sent there. The user's
     reply, their rewrite of it and their pick on one of those choices each hold the
-    thread's open decisions off On Me until the agent answers, so each names them."""
+    thread's open decisions out of Questions until the agent answers, so each names
+    them."""
     source = PAGE.replace(
         "</section>",
         '</section><lf-group id="ship-ask"><h2>Ship on Friday?</h2>'
@@ -1805,11 +2065,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     """Unsent work wakes no one, so no batch carries a playground's settings, and the
     agent answering "too round" needs the radius the preview showed, which current
     state may already have moved past. Each message or edit about the widget carries,
-    as `unsent`, the work in force when the user wrote it: an undo before it takes a
-    setting back and one after it doesn't, a thread later moved to another
+    as `unsent`, what the user had changed since they last sent it: an undo before it
+    takes a setting back and one after it doesn't, a thread later moved to another
     playground keeps what its earlier messages were about, a playground sent in a
-    thread counts for that thread, and a message elsewhere carries none. `page state`
-    prints the same work on each message of a thread it reads."""
+    thread counts for that thread, and a message elsewhere, or beside settings they had
+    sent, carries none. `page state` prints the same work on each message of a thread it
+    reads."""
     page_dir = initialized_page(tmp_path / "page", ("playground",))
 
     def playground(ident, card):
@@ -1847,7 +2108,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         )
 
     submitted: dict[str, bool] = {}
-    round_ = tune("notify", 12)
+    tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
     submit = {
@@ -1905,7 +2166,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
 
     fields = ("id", "seq", "author", "widget", "verb", "detail")
     on_page = {
-        opened["id"]: [{key: round_[key] for key in fields}],
+        opened["id"]: None,
         reply["id"]: [{key: sharper[key] for key in fields}],
         edit["id"]: [{key: moved[key] for key in fields}],
         aside["id"]: None,
@@ -1919,9 +2180,11 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         event["id"]: [batch["handling"][key] for key in event.get("handling", ())]
         for event in batch["events"]
     }
-    for eid in (opened["id"], reply["id"], edit["id"]):
-        assert any("`unsent`" in clause for clause in handling_by_id[eid])
-    assert not any("`unsent`" in clause for clause in handling_by_id[aside["id"]])
+    assert [
+        eid
+        for eid, clauses in handling_by_id.items()
+        if any("`unsent`" in clause for clause in clauses)
+    ] == [reply["id"], edit["id"]]
 
     # A session that never got those deliveries reads the same work on each message
     # of the thread, an edited message reading what stood at its latest edit.
@@ -2358,6 +2621,80 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     assert "--all" in refused.output
 
 
+def test_a_message_leaves_out_the_answers_already_sent():
+    """The user answered a table's rows and pressed Done, so a comment on it carries no
+    answer. Once they change a row, a comment carries that row alone until they press Done
+    again, and once more if they take that Done back."""
+    page = (
+        '<lf-group id="q" label="Delete these?"><lf-table id="branches" '
+        'answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>'
+        '<tr id="csv" data-answer="Delete"><td>csv-import</td></tr>'
+        '<tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>'
+    )
+    act = {"kind": "action", "widget": "branches"}
+
+    def row(name, answer):
+        detail = {"row": name, "answer": answer}
+        return {**act, "verb": "answer", "detail": detail, "answered": False}
+
+    def done(**answered):
+        detail = {"answered": answered, "changed": [], "left": {}}
+        return {**act, "verb": "done", "detail": detail, "answered": True}
+
+    comment = {"kind": "comment", "text": "Why?", "anchor": {"element": "csv"}}
+    log = model._fold(
+        page,
+        [
+            row("csv", "Keep"),
+            row("pdf", "Keep"),
+            comment,
+            done(csv="Keep", pdf="Keep"),
+            comment,
+            row("csv", "Delete"),
+            comment,
+            done(csv="Delete", pdf="Keep"),
+            comment,
+            {"kind": "undo", "undoes": "e8", "answered": False},
+            comment,
+        ],
+        registry=model.model_layer("table"),
+    ).events
+    assert [
+        [work["id"] for work in event["facts"].get("unsent", [])]
+        for event in log
+        if event["kind"] == "comment"
+    ] == [["e1", "e2"], [], ["e6"], [], ["e6"]]
+
+
+def test_a_launch_leaves_the_other_words_parked_in_fleet_unsent():
+    """Starting one session from Fleet sends that request alone, so a message about Fleet
+    still carries the words the user has parked there."""
+    log = model._fold(
+        '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
+        [
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "park",
+                "detail": {"parked": {"start": "Water the beans"}},
+            },
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "launch",
+                "detail": {
+                    "request": "r1",
+                    "asked": "2026-01-01T00:00:00Z",
+                    "prompt": "Prune the vine",
+                },
+            },
+            {"kind": "comment", "text": "Why?", "anchor": {"element": "fleet"}},
+        ],
+        registry=model.model_layer("ui", "fleet"),
+    ).events
+    assert [work["id"] for work in log[-1]["facts"]["unsent"]] == ["e1"]
+
+
 def test_a_message_carries_unsent_work_a_revision_narrowed():
     """A later version rewriting one option of an unsent pick leaves the rest of it
     unsent, so a message written on that version carries the rest."""
@@ -2536,7 +2873,7 @@ def changed_page(page_dir):
             }
         )
 
-    def move(card, column, rank="m", board="moves"):
+    def move(card, column, rank="q", board="moves"):
         return act(board, "move", {"unit": card, "value": column, "rank": rank})
 
     def deliverable():
@@ -2558,8 +2895,8 @@ def changed_page(page_dir):
         dir=page_dir,
         post=post,
         act=act,
-        save=lambda words, draft="letter": act(
-            draft, "edit", {"value": words}, answered=True
+        save=lambda words, draft="letter", **said: act(
+            draft, "edit", {"value": words}, answered=True, **said
         ),
         move=move,
         comment=lambda: post(
@@ -2617,6 +2954,40 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     assert p.heard() == ids(again)
 
 
+def test_a_draft_saved_again_names_every_change_the_agent_never_received(changed_page):
+    """The later save takes the earlier one's place, so the agent hears of the earlier
+    change only from it."""
+    p = changed_page
+
+    def told():
+        p.comment()
+        batch = p.deliverable()
+        [handed] = p.frozen(batch)["batches"]
+        [edit] = [event for event in handed["events"] if "widget" in event]
+        return batch, edit["words"]
+
+    p.save("Pay by 13 January.\n\nThanks")
+    batch, words = told()
+    assert words == ["Pay by 13 January.", "Thanks"]
+    # The harness dropped the turn it gave that to, so nothing acknowledges it.
+    with transaction_model.PageTransaction(p.dir) as page:
+        delivery_model.record_pickup(page, batch, session="s1", turn="dropped")
+    p.save("Pay by 13 January.\n\nWith thanks")
+    assert told()[1] == ["Pay by 13 January.", "With thanks"]
+    p.heard()
+
+    p.undo(p.save("Pay soon.\n\nWith thanks"), answered=True)
+    p.save("Pay by 13 January.\n\nWith many thanks")
+    assert told()[1] == ["With many thanks"]
+    p.heard()
+    love = p.save("Pay by 13 January.\n\nWith love")
+    p.comment()
+    p.heard()
+    p.undo(love, answered=True)
+    p.save("Pay by 14 January.\n\nWith many thanks")
+    assert told()[1] == ["Pay by 14 January."]
+
+
 def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     p = changed_page
     first, second = p.save("Pay by 13 January."), p.save("Pay by 15 January.")
@@ -2630,6 +3001,40 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     [handed] = p.frozen(p.deliverable())["batches"]
     assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
+
+
+def test_an_undo_says_what_it_took_back(changed_page):
+    """A session that has compacted, or has just taken the page over, holds no earlier
+    delivery to look the withdrawn id up in."""
+    p = changed_page
+    comment = p.comment()
+    acts = [
+        p.save("Pay by 13 January."),
+        p.act("one", "choose", {"value": ["ship"]}, answered=True),
+        p.post(
+            {
+                "kind": "edit",
+                "message": comment["id"],
+                "base": comment["id"],
+                "text": "Hold it.",
+            }
+        ),
+        p.post({"kind": "comment", "revision": 1, "emoji": "👍"}),
+        p.post({"kind": "comment", "revision": 1, "text": "Halve this."}),
+    ]
+    p.heard()
+    for event in reversed(acts):
+        p.undo(event, **({"answered": False} if "answered" in event else {}))
+    [handed] = p.frozen(p.deliverable())["batches"]
+    told = [event["withdrawn"] for event in handed["events"] if event["kind"] == "undo"]
+    said = ("kind", "text", "emoji", "verb", "detail")
+    assert [{key: was[key] for key in said if key in was} for was in told] == [
+        {"kind": "comment", "text": "Halve this."},
+        {"kind": "comment", "emoji": "👍"},
+        {"kind": "edit", "text": "Hold it."},
+        {"kind": "action", "verb": "choose", "detail": {"value": ["ship"]}},
+        {"kind": "action", "verb": "edit", "detail": {"value": "Pay by 13 January."}},
+    ]
 
 
 def test_a_change_not_sent_goes_once_it_is(changed_page):
@@ -2661,6 +3066,21 @@ def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
     stamp_version(p.dir)
     asked = p.comment()
     assert p.heard() == ids(kept, asked)
+
+
+def test_words_a_revision_takes_up_are_the_agents(changed_page):
+    p = changed_page
+    p.save("Pay by 13 January.\n\nThanks")
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="letter"', 'id="letter" restated').replace(
+            "Pay by 8 January.", "Pay by 13 January.\n\nWith thanks"
+        )
+    )
+    stamp_version(p.dir)
+    p.save("Pay by 13 January.\n\nMany thanks", revision=2)
+    p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert handed["events"][0]["words"] == ["Many thanks"]
 
 
 def test_a_change_made_while_a_delivery_is_read_goes_with_the_next(changed_page):

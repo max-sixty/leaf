@@ -5,8 +5,11 @@ import re
 
 import pytest
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     PANEL,
+    hold_routes,
+    holding,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -14,9 +17,12 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    stamp_page,
+    told,
 )
 
 from browser.margin import _comment_on
+from browser.threads import open_panel_thread
 from leaf.log import event_log
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
@@ -165,3 +171,118 @@ def test_a_press_brings_the_thread_the_user_is_in_from_the_panel_to_its_card(
     ).click()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     expect(page.locator(CARD).locator(lands)).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("act", ["wheel", "Tab", "c"])
+def test_input_during_show_on_page_costs_the_landing_and_not_the_user_s_place(
+    engine, request, serve, act
+):
+    """A wheel, Tab or a letter before the card stands ends Show on page's landing. The
+    thread still leaves the panel for its card, and the user goes on in the card: in its
+    reply where the letter took them to the panel's, else on the thread. The page stays
+    where they scrolled it."""
+    url = serve(FOLDED_PAGE, events=[_comment_on("folded-words")])
+    (root,) = [
+        event["id"]
+        for event in event_log.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 1440, "height": 900}
+    )
+    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
+        page = open_page(None, url, context=context, upgraded=False)
+        holding(page, held, 1, "the positioning module")
+        open_panel_thread(page, root)
+        page.locator(PANEL).get_by_role("button", name="Show on page").click()
+        expect(page.locator(CARD)).not_to_have_attribute("hidden", "")
+        if act == "wheel":
+            page.mouse.move(400, 400)
+            page.mouse.wheel(0, 120)
+            page.wait_for_function("scrollY === 120")
+        else:
+            page.keyboard.press(act)
+        held.pop(0).continue_()
+        expect(page.locator(PANEL_THREAD)).to_have_count(0)
+        lands = "leaf-text" if act == "c" else ".lf-page-thread"
+        expect(page.locator(f"{CARD} {lands}")).to_be_focused()
+        rendered(page)
+        assert page.evaluate("scrollY") == (120 if act == "wheel" else 0)
+
+
+def _rewriting(browser, serve):
+    """A user in the editor of their message in a card, and a call that saves a version
+    without the paragraph its thread is about."""
+    paragraph = '<p id="starts">The builder starts on the tenth.</p>'
+    source = leaf_page(
+        "a paragraph that goes", f"<p>Before.</p>{paragraph}<p>After.</p>"
+    )
+    url = live_url(serve(source, events=[_comment_on("starts", "Ten from when?")]))
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="starts"] .lf-margin-marker').click()
+    page.locator(f"{CARD} .lf-msg-text").dblclick()
+    expect(page.locator(f"{CARD} .lf-msg-editor leaf-text")).to_be_focused()
+    page.keyboard.press("End")
+
+    def paragraph_goes():
+        stamp_page(serve.page_dir, source.replace(paragraph, ""), "The builder goes")
+        told(page)
+
+    return page, paragraph_goes
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("words", ["Ten from when?", "Ten from when, though?"])
+def test_a_version_without_the_passage_leaves_the_user_in_the_message_they_edit(
+    engine, request, serve, words
+):
+    """A user rewriting a message of theirs in a card goes on typing at the same caret as
+    a version takes the paragraph away and the thread moves to the panel, whether or not
+    they had changed a word, and Enter saves the edit."""
+    page, paragraph_goes = _rewriting(request.getfixturevalue(engine), serve)
+    if words != "Ten from when?":
+        page.keyboard.press("Backspace")
+        page.keyboard.type(", though?")
+    page.keyboard.press("ArrowLeft")
+
+    paragraph_goes()
+    editor = page.locator(f"{PANEL_THREAD} .lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.type(" exactly")
+    said = f"{words[:-1]} exactly?"
+    expect(editor).to_have_js_property("value", said)
+    with sending(page, "the edit"):
+        page.keyboard.press("Enter")
+    saved = event_log.read_events(serve.page_dir)[-1]
+    assert (saved["kind"], saved["text"]) == ("edit", said)
+
+
+@pytest.mark.parametrize("control", ["Save", "Discard"])
+def test_a_version_without_the_passage_leaves_the_user_on_the_edit_s_control(
+    browser, serve, control
+):
+    """A user on Save or Discard of an edit they have changed stays on it as the thread
+    moves to the panel, with their words in the editor beside it, and never passes
+    through that editor, which would raise a phone's keyboard."""
+    page, paragraph_goes = _rewriting(browser, serve)
+    page.keyboard.type(" The fifth?")
+    name = re.compile(f"^{control}")
+    _tab_to(page, page.locator(CARD).get_by_role("button", name=name))
+    page.evaluate(
+        """() => {
+          window.entered = 0;
+          document.addEventListener('focusin', (event) => {
+            if (event.target.localName === 'leaf-text') window.entered += 1;
+          }, true);
+        }"""
+    )
+
+    paragraph_goes()
+    panel = page.locator(PANEL_THREAD)
+    expect(panel.get_by_role("button", name=name)).to_be_focused()
+    expect(panel.locator(".lf-msg-editor leaf-text")).to_have_js_property(
+        "value", "Ten from when? The fifth?"
+    )
+    assert page.evaluate("window.entered") == 0

@@ -30,16 +30,17 @@ _TOO_LARGE = f"exceeds the {MAX_POSTED_BYTES // (1024 * 1024)} MiB limit"
 TOO_DEEP = f"request body nests deeper than {MAX_POSTED_DEPTH} levels"
 NOT_JSON = "request body must be sent as application/json"
 
-# Every answer a Leaf server gives, on this machine or on leaf.page, may be stored but
-# is asked for again before each reuse, unless its address names its bytes
-# (`http_assets.IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
+# Every answer a Leaf server gives, on this machine or on leaf.page, may be stored by the
+# user's own browser but is asked for again before each reuse, unless its address names
+# its bytes (`http_assets.IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
 # validator, so a load asks again and shows the page as it is now. While Chrome loads a
 # document from its history, as on restoring tabs or on Back without the back/forward
-# cache, it reuses stored answers without asking, so the page asks for its state
-# `no-store` (`browser/runtime/host/state-feed.ts`): else it would show answers as they
-# stood at an earlier read. A document that may be stored lets Chrome and WebKit keep
-# the whole page in their back/forward cache, so Back restores it at once, focus,
-# selection and open disclosures included, and the runtime catches up from there.
+# cache, it reuses stored answers without asking, so the page takes no state from a
+# stored document and asks for it `no-store` (`browser/runtime/host/state-feed.ts`):
+# else it would show answers as they stood at an earlier read. A document that may be
+# stored lets Chrome and WebKit keep the whole page in their back/forward cache, so Back
+# restores it at once, focus, selection and open disclosures included, and the runtime
+# catches up from there.
 # Chrome drops a page whose document says `no-store` once an answer to a fetch also says
 # so or an HttpOnly cookie changes, as acting on a leaf.page page does.
 #
@@ -48,7 +49,7 @@ NOT_JSON = "request body must be sent as application/json"
 # holds a visitor's images, drafts and compared versions, and Back shows the page to
 # whoever next uses that browser profile. Answering `no-store` on leaf.page would keep
 # them out; the maintainer chose an instant Back over that.
-CACHE_CONTROL = "no-cache"
+CACHE_CONTROL = "private, no-cache"
 
 
 def _reject_json_constant(value: str) -> None:
@@ -134,7 +135,7 @@ def key_cookie_name(token: str) -> str:
     """Share a cookie across same-key listeners without overwriting other keys.
 
     Cookies distinguish hosts but ignore ports. The name is derived from the
-    key rather than a listener, so a plain link to another page on this host
+    key rather than a listener, so a keyless link to another page on this host
     works after one keyed arrival. Every same-host server receives the cookie
     regardless of its name; this does not isolate the key from other ports.
     """
@@ -143,18 +144,27 @@ def key_cookie_name(token: str) -> str:
 
 
 def check_key_authorization(
-    token: str, query_token: str, cookies: Mapping[str, str]
+    token: str, query_token: str, cookies: Mapping[str, str], *, sent_by_user: bool
 ) -> tuple[bool, bool]:
     """Verify the handover key from the query or cookie.
 
+    The cookie says whose browser asks. It doesn't say who sent the browser, since a
+    tab another site sends here carries it too, and the page would then take the rest
+    of what the user types or clicks as theirs. So the cookie counts only where
+    `sent_by_user` holds: the request is a page's own fetch, which another site can't
+    make with the cookie, or it opens a tab or frame at or from the page's own address,
+    which another site can't know (`server.page_root`).
+
     Returns `(authorized, set_cookie)`: a query arrival earns a cookie so
-    subsequent relative fetches and bare-URL reloads authenticate without the
+    subsequent fetches and keyless reloads authenticate without the
     query string. Compares UTF-8 bytes so non-ASCII client input is refused as
     401 rather than raising `TypeError` in `secrets.compare_digest`.
     """
     expected = token.encode("utf-8")
     if secrets.compare_digest(query_token.encode("utf-8"), expected):
         return True, True
+    if not sent_by_user:
+        return False, False
     name = key_cookie_name(token)
     if any(
         secrets.compare_digest(cookies.get(candidate, "").encode("utf-8"), expected)
@@ -235,8 +245,8 @@ def delivery_headers(
         # tab it restores after a relaunch as opened by another site, so a phone's
         # tab would be refused each time iOS reclaims the browser. Lax keeps the
         # key off the fetches, frames and form posts another site's page makes. It
-        # lets another site navigate a window to a Leaf page, which then runs with
-        # the user's authority as on any visit (`validation.md`, "Delivery policy").
+        # rides on a tab another site sends here, and opens nothing there without the
+        # page's address (`check_key_authorization`).
         if framed_loopback:
             cookie_name = base_name
             cookie_policy = "HttpOnly; SameSite=None; Secure; Partitioned"

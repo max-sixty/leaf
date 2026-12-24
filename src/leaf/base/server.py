@@ -249,9 +249,10 @@ def host_key() -> str:
     goes to the same user — the one person the agent is working with. A page
     has nothing to keep from another page's user, which is what lets the
     list of other pages (`serving/news.py`, `pages`) link them with that key. The cookie name derives from the key
-    (`http_security.key_cookie_name`), so a keyed arrival authorizes bare links to
-    other same-key listeners on the host. Temporary previews with different keys
-    get different cookie names and cannot overwrite one another's authorization.
+    (`http_security.key_cookie_name`), so a keyed arrival authorizes keyless links to
+    the own address of any other same-key page on the host. Temporary previews with
+    different keys get different cookie names and cannot overwrite one another's
+    authorization.
 
     The cost is that handing out any page's URL hands out every page on the
     machine, present and future. Leaf has one user; giving it a second
@@ -299,9 +300,14 @@ def page_origin(host: str, port: int) -> str:
 
 def page_root(page_dir: Path, token: str) -> str:
     """The path a page is served under: an address of its own, which stays the same
-    as long as the page's directory and the key do. A tab that opens the page at any
-    other address takes this one (`bootstrap.js`), so a bookmark and a copied link name
-    the page as well as the port it is served on."""
+    as long as the page's directory and the key do, and which only the key's holder can
+    work out. A tab whose link carries the key takes this address (`bootstrap.js`).
+
+    A browser sends the key's cookie with a tab another site sends here, so the cookie
+    can't tell the user opening the page from another site opening it under their
+    hands. The address can (`http_security.check_key_authorization`), since no other
+    site knows it. It is no key: it opens one page, in a browser that holds the
+    cookie."""
     tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
     return f"/{tag[:16]}"
 

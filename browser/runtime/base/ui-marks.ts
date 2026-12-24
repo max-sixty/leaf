@@ -32,9 +32,12 @@ export const drawnFrom = (node: Node) =>
 /** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
 export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
 
-/** What the data of the widget `element` is the `<tag>` of holds for `key`, which it
- *  hasn't drawn (state/widget-output.js, `StandIn`): the keys of the places that stand
- *  in for it, nearest first, or `"gone"`; undefined where its module says nothing. */
+/** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
+export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
+
+/** Where the module of the widget `element` is the `<tag>` of says `key`, which it
+ *  hasn't drawn, stands (state/widget-output.js, `StandIn`); undefined where it says
+ *  nothing. */
 export const standInsFor = (element: Element, key: string) => {
   const widget = element.lfDrawn?.widget;
   return widget?.standIn?.(key, widget.data);
@@ -68,10 +71,10 @@ export const inChrome = (node: Node | null) =>
 //
 // Those are two questions with one answer until a label is a copy of words the page
 // says somewhere else — a roster row naming a worker, a generated index entry, any
-// route built out of its target's own words. Such a label must not anchor, because two
-// passages carrying the same text and the same empty context cannot be told apart and
-// both detach; and it must still print, because it is the only thing naming the row it
-// stands in. data-lf-echo is that third answer: the label stays chrome, so no passage,
+// route built out of its target's own words — or of the user's own, as an answer they
+// typed. Such a label must not anchor, because two passages carrying the same text and
+// the same empty context cannot be told apart and both detach; and it must still print,
+// because it is the only thing naming the row it stands in. data-lf-echo is that third answer: the label stays chrome, so no passage,
 // and paper strikes the same bargain with it as with data-lf-said — the press goes,
 // the words stay. Paper is the medium that bargain holds in.
 //

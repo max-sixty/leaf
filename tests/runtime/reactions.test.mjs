@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import "./first-answer.mjs";
 
 const { putAwayReactions, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
@@ -17,7 +18,6 @@ const {
   standingReactions,
 } = await import("/runtime/annotations/margin-reactions.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { pageScriptsRan } = await import("/runtime/state/page-source.js");
 const { registry } = await import("/runtime/state/registry.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
@@ -42,7 +42,6 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
     pageScriptsRan.set(false);
     delete registry.$reactions;
   });
-  applicationState.setPhase("ready");
   pageScriptsRan.set(true);
   document.body.replaceChildren();
   const target = document.createElement("p");

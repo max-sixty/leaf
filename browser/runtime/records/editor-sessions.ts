@@ -16,7 +16,8 @@
    A session is keyed by the draft it edits (records/drafts.js), so whatever its box
    shows meanwhile, an upload stays with the draft it was pasted into, and the box finds
    it again when it opens there. A field names its session on the box it stands in, and
-   its Send on itself (`data-lf-session`, `sessionAt`), so a listener finds the session a
+   its Send, and the Save and Discard of an edit, on themselves (`data-lf-session`,
+   `sessionAt`), so a listener finds the session a
    node belongs to from the node, even a Send a draw has taken out of the page.
 
    A session lives while anything holds it (`RcMap`): a field presenting it, in its
@@ -157,9 +158,9 @@ export const sessionAtom = Atom.family((_key: string) =>
   ),
 );
 
-/** The attribute naming the session a box or its Send belongs to. */
+/** The attribute naming the session a box, or a control that settles it, belongs to. */
 export const SESSION = "data-lf-session";
-/** The session the node stands in, by the box or Send naming it (`SESSION`). */
+/** The session the node stands in, by the box or control naming it (`SESSION`). */
 export const sessionAt = (node: Node | null | undefined) =>
   closestAcross(node ?? null, `[${SESSION}]`)?.getAttribute(SESSION) ?? null;
 

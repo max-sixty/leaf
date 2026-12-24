@@ -13,9 +13,13 @@ delivery's own.
   (`thread_context.thread_memberships`).
 - `says` and `names`: the elements an event names, in the words and names admission
   recorded (`action_words`), and on a comment the names of the elements on screen as
-  the user wrote it. An undo carries its action's. An action that sets its widget's
-  words (`action_words.rewrite`) carries neither: they are the words it replaced. A section-anchored thread's heading
-  and bounded excerpt live on the thread itself (`action_words.anchor_context`).
+  the user wrote it. `words` is what the user answered with in their own words, on a
+  Done and an undo, which have none in their own `detail`. An undo carries its
+  action's. An action that sets its widget's words (`action_words.rewrite`) carries
+  at most that widget's name, since the new words are in its `detail`, and in `words`
+  the paragraphs the user changed. A section-anchored thread's heading and bounded
+  excerpt live on the thread itself
+  (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
   as it now reads keeps its latest rewrite's in `edited` instead.
@@ -26,7 +30,7 @@ delivery's own.
 
 from typing import Any
 
-from leaf.log.action_words import names, rewrite
+from leaf.log.action_words import names, own_words, rewrite
 from leaf.records.read_state import content_version
 from leaf.source.registry.kernel import verb_writers
 
@@ -57,8 +61,15 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         }
         acted = by_id[event["undoes"]] if event["kind"] == "undo" else event
         if acted["kind"] in verb_writers():
-            if rewrite(acted) is None:
-                facts |= {"says": acted["facts"]["says"], "names": names(acted)}
+            facts |= {
+                "says": acted["facts"]["says"],
+                "names": names(acted),
+                "words": None
+                if "words" in event.get("detail", {})
+                else own_words(acted),
+            }
+            if rewrite(event) is not None:
+                facts["words"] = event["facts"].get("words")
         else:
             facts["names"] = event.get("facts", {}).get("names")
         # The agent answering a rewrite needs to see what it replaced, and whether

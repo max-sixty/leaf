@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
@@ -89,8 +89,7 @@ _NO_KEY_HTML = (
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
     f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
+    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
 ).encode()
 
 
@@ -152,6 +151,10 @@ class PageEndpoint:
         # own (`server.page_root`), a published page's or a sample's child's. Only
         # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
+        # Whether the request is at that path, or a page at it sent the tab: another site
+        # can't know the one, and its browser names the other in `Referer`.
+        self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
+        self.sent_by_page = f"{page_root}/" in self.headers.get("Referer", "")
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -384,7 +387,10 @@ class PageEndpoint:
         to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
-            self.token, self.query.get("t", [""])[0], self.request.cookies
+            self.token,
+            self.query.get("t", [""])[0],
+            self.request.cookies,
+            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -392,6 +398,12 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    def _opens_a_tab(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -485,7 +497,8 @@ class PageEndpoint:
         the one person still looking, and `record_fault` keeps a copy for whoever
         else reads this host. This is the only place a 500 is written: a route that
         cannot answer raises rather than composing one of its own, so no fault
-        reaches a browser without passing the record. Authorization lives here:
+        reaches a browser without passing the record. A document alone is served
+        around a fault, that of the state answer it carries (`first_answer`). Authorization lives here:
         a disposable child's unguessable path grants that child's routes; every
         parent route requires its handover key or cookie. A route added later
         cannot be the one that forgot to ask.
@@ -522,13 +535,15 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
+                if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
+            if self._opens_a_tab() and self.sent_by_page and not self.addressed:
+                # A page's script can spell an address from the server's root.
+                query = self.request.url.query
+                return RedirectResponse(
+                    self.page_root + quote(self.path) + (query and f"?{query}")
+                )
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None
@@ -626,14 +641,40 @@ class PageEndpoint:
         return None
 
     def serve_document(
-        self, artifact: RevisionArtifact, revision: int, version: int | None
+        self,
+        revision: int,
+        version: int | None,
+        answer: tuple[int, dict] | None = None,
     ) -> Response:
-        """Serve one immutable document under the current delivery boundary."""
-        artifact = executing(artifact)
+        """Serve one immutable document under the current delivery boundary, carrying
+        the tab's first state answer for `revision` (`first_answer`), with the headers
+        the runtime reads off it. A caller that read the page's state to choose the
+        revision passes its answer. A document a page fetches for its markup, which the
+        fetch says by naming the page, carries none."""
+        artifact = executing(self.source.artifact(revision))
+        delivery = self._delivery(artifact, revision)
         self.response_layer = artifact.registry["$layer"]["identity"]
-        return compose_served_document(
-            artifact, revision, version, self._delivery(artifact, revision)
-        )
+        if "Leaf-Page" not in self.headers:
+            status, body = answer or self.first_answer(revision)
+            headers = {
+                name: value
+                for name, value in self._delivery_headers().items()
+                if name.startswith("Leaf-")
+            }
+            delivery = replace(
+                delivery, answer={"status": status, "headers": headers, "body": body}
+            )
+        return compose_served_document(artifact, revision, version, delivery)
+
+    def first_answer(self, view_revision: int | None = None) -> tuple[int, dict]:
+        """The status and body `GET /api/state` would answer a tab that holds nothing.
+        A document carries a fault of that reading as it carries the reading, so the
+        page still opens as authored and says what failed."""
+        try:
+            return 200, self.sent(self.page_state(view_revision))
+        except Exception as error:
+            self.record_fault(error)
+            return 500, {"error": f"{type(error).__name__}: {error}"}
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""

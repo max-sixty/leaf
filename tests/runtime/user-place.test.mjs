@@ -18,6 +18,8 @@ import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
 import { pointerAt } from "/runtime/base/pointer.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { scrollAimLayer } from "/runtime/readings/scroll-containers.js";
 import {
   focusPlace,
   holdPlace,
@@ -345,6 +347,59 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
     assert.equal(scrolled(), kept, act.name);
     scroller.remove();
   }
+});
+
+test("the keep yields to a finger once it travels as a scroll does, not to a tap's slide or a handle's drag", () => {
+  const stop = provideDocumentLayer(document, scrollAimLayer);
+  for (const [
+    across,
+    down,
+    touchAction,
+    kept,
+    on = "words",
+  ] of /** @type {[number, number, string, number, string?][]} */ ([
+    [0, 4, "auto", 1226],
+    [0, 20, "auto", 1100],
+    [0, 20, "pan-y", 1100],
+    [20, 0, "pan-y", 1226],
+    [0, 20, "none", 1226],
+    [0, 20, "auto", 1100, "slider"],
+    [20, 0, "auto", 1226, "slider"],
+  ])) {
+    const { scroller, item, at, scrolled, scrollTo } = laidOut();
+    const read = item("read", 1150);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.style.touchAction = "auto";
+    read.append(slider);
+    scroller.append(read);
+    scrollTo(1100);
+    read.style.touchAction = touchAction;
+    scroller.style.touchAction = "auto";
+    read.tabIndex = 0;
+    read.focus();
+    /** @param {string} type @param {number} clientX @param {number} clientY */
+    const finger = (type, clientX, clientY) =>
+      (on === "slider" ? slider : read).dispatchEvent(
+        byUser(
+          Object.assign(new Event(type, { bubbles: true, composed: true }), {
+            touches: [{ clientX, clientY }],
+          }),
+        ),
+      );
+    finger("touchstart", 200, 200);
+    const keep = holdUserPlace();
+    at.set(read, 1276);
+    finger("touchmove", 200 + across, 200 + down);
+    keep();
+    assert.equal(
+      scrolled(),
+      kept,
+      `${across}px across, ${down}px down on the ${on}, ${touchAction}`,
+    );
+    scroller.remove();
+  }
+  stop();
 });
 
 test("the keep yields to a choice in a box scrolling its place, not in another", () => {

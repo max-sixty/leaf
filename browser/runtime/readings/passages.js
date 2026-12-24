@@ -253,7 +253,6 @@ import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
 
-
 // ---------- passages ----------
 // A passage is a list of {node, start, end} segments, and everything that reads the
 // page's text speaks in them: the search for a quote, the capture of one, the landmark
@@ -532,16 +531,14 @@ const NO_CONTEXT                 = Object.freeze({
   block: null,
   textBlock: null,
   words: null,
-  island: null,
   cells: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
-// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `ISLAND`, `TEXT_BLOCK` — and
+// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `TEXT_BLOCK` — and
 // the walk asks each of one element with `matches`, so a marker added to a selector
 // reaches both. `MARKS` joins the attribute markers, so an element whose attributes are
 // only a class or an id is settled by one match.
 const GEN = "[data-lf-gen], [data-lf-projection]";
-const ISLAND = "[data-lf-markdown-words]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
 // across the popover, as Python's reading of the file does (passages.py), and they name
@@ -554,7 +551,7 @@ const POPOVER = "[popover]";
 // (`named`).
 const TAG = ".lf-tag";
 const OWN = `[${AUTHORED}]`;
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, TAG, OWN].join(", ");
+const MARKS = [UI_MARKS, GENERATED, POPOVER, TAG, OWN].join(", ");
 export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -676,7 +673,6 @@ function enter(
     block: block ? el : ctx.block,
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
-    island: marked && el.matches(ISLAND) ? el : ctx.island,
     cells: cell ? { el, editing, up: ctx.cells } : ctx.cells,
   };
 }
@@ -712,8 +708,8 @@ const segmentIn = (node      , ctx                , breakBefore         )       
   node,
   start: 0,
   end: node.data.length,
-  block: ctx.block ?? (ctx.island ? upFrom(ctx.island) : null),
-  textBlock: ctx.textBlock ?? (ctx.island ? upFrom(ctx.island) : null),
+  block: ctx.block,
+  textBlock: ctx.textBlock,
   words: ctx.words,
   gen: ctx.gen,
   breakBefore,
@@ -1224,15 +1220,7 @@ export function segmentsIn(range               ) {
 // whitespace is elastic to findQuote, so nothing downstream depends on this.
 // The block a node reads as part of, and null where it belongs to no block of its own —
 // which is a different answer from "its parent", and the two callers want different ones.
-export const blockAt = (node             ) => {
-  const block = closestAcross(node, BLOCKS);
-  if (block) return block;
-  // A parsed Markdown island stands where one direct source text node stood.
-  // Its nested emphasis and links must inherit that text node's parent, while
-  // authored sibling elements keep their own boundaries.
-  const island = closestAcross(node, ISLAND);
-  return island ? upFrom(island) : null;
-};
+export const blockAt = (node             ) => closestAcross(node, BLOCKS);
 // The unit a segment's words are read as part of: its block as the walk carried it,
 // else the element holding the text (the walk refuses text with none).
 export const segmentBlock = (segment         ) =>
@@ -1707,7 +1695,6 @@ const READING_MARKERS = [
   "class",
   "data-lf-said",
   "data-lf-gen",
-  "data-lf-markdown-words",
   AUTHORED,
   "data-lf-projection",
   "data-lf-datum",

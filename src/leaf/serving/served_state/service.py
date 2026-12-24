@@ -15,14 +15,13 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.agents.page_listings import compact_activity
 from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
-    stamped_version,
 )
-from leaf.base.page_listings import compact_activity
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
 from leaf.records.revisioning import activated_page
@@ -73,9 +72,6 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        """The active revision as the root serves it, or None before the first."""
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         """A revision's artifact with the log and data a sample's child starts
@@ -131,17 +127,6 @@ class LivePage:
 
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with activated_page(self.page_dir) as (page, _activation):
-            revision = latest_revision(self.page_dir)
-            if revision is None:
-                return None
-            return (
-                read_artifact(self.page_dir, revision),
-                revision,
-                stamped_version(page.events, revision),
-            )
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:

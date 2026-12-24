@@ -1018,9 +1018,12 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     )
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
-    # Scroll the body until its question's last control, Add's submit at the question's right
-    # edge where a pin stands, is behind the footer question's heading, with the body question's heading in
-    # view.
+    # Words left in the body question's field keep its Send, at the question's right edge
+    # where a pin stands.
+    write(page.locator("#body-choice leaf-text"), "Later")
+    page.keyboard.press("Escape")
+    # Scroll the body until that Send is behind the footer question's heading, with the
+    # body question's heading in view.
     page.evaluate(
         """() => {
           const body = document.getElementById('ask-body');

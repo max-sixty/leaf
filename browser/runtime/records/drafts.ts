@@ -10,8 +10,8 @@
    - each thread reply;
    - the anchored comment box, including its anchor, mode and drawing;
    - a thread's first message and replies;
-   - the words a widget's verb will record, such as an `lf-draft` edit or an option
-     written into `lf-options` (`widgetDraft`).
+   - the words a widget's verb will record, such as an `lf-draft` edit or an answer
+     typed under `lf-options` (`widgetDraft`).
 
    Companion single-owner modules:
 
@@ -278,6 +278,8 @@ const replaces = (copy: DraftCopy, attempt: string) =>
 // before this one that came back unsent, until the user is told (`tellUnsent`).
 const pressed = new Set<string>();
 const cameBack = new Set<string>();
+/** Whether the gesture sent under `attempt` was made from a draft. */
+export const fromDraft = (attempt: string) => pressed.has(attempt);
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
 /** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
  *  as the store would hold them: another tab's write arrives as new objects alike in

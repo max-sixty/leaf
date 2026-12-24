@@ -33,9 +33,7 @@ export const projectionStamp = Layer.effectDiscard(
     // presentation that moves no widget event, such as a thread's repaint, waits for
     // nothing and walks no log.
     const covered = selectPart((root) =>
-      root.phase === "waiting" || root.authoritative === null
-        ? null
-        : root.effective.coverage,
+      root.authoritative === null ? null : root.effective.coverage,
     );
     // The coverage a stamp waits on; none once the scope closes, so a wait still out
     // stamps nothing.

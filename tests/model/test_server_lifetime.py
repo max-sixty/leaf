@@ -35,6 +35,7 @@ from interact_support import (
     fixture_service,
     leaf,
     neighbour_page,
+    page_publisher,
     read_record,
     record_claim,
     serving,
@@ -382,8 +383,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     kept meanwhile; and in the gap before a freshly bound server's first page listing.
     It reports False once the change ends, as after a block or a start that failed, or
     on a closed entry."""
-    from leaf.base import page_listings as listings_model
-    from leaf.serving.page_listing_publisher import PageListingPublisher
+    from leaf.agents import page_listings as listings_model
 
     def by_page():
         return {entry["page"]: entry for entry in presence_model.page_list()}
@@ -447,7 +447,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     assert by_page()[fresh_key]["restarting"] is False
     assert by_page()[fresh_key]["on_user"] == 0
 
-    listings_model.PAGE_LISTING.remove(listings_model.page_listing_path(fresh))
+    listings_model.page_listing_path(fresh).unlink()
     pre_listing = by_page()[fresh_key]
     assert pre_listing["restarting"] is True
     assert pre_listing["url"] == fresh_url
@@ -455,7 +455,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
 
     # Publishing a page listing flips restarting back to False.
     server_id = read_record(fresh / "service.json")["server_id"]
-    PageListingPublisher(fresh, server_id).refresh()
+    page_publisher(fresh, server_id).refresh()
     refreshed = by_page()[fresh_key]
     assert refreshed["restarting"] is False
     assert refreshed["url"] == fresh_url
@@ -467,7 +467,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     p_port = available_loopback_port()
     neighbour_page(persistent, title="Persistent Page", dead=True, port=p_port)
     p_service = fixture_service(persistent, p_port, lifetime="persistent")
-    PageListingPublisher(persistent, p_service["server_id"]).refresh()
+    page_publisher(persistent, p_service["server_id"]).refresh()
     p_url = server_model.page_url(
         persistent, "127.0.0.1", p_port, server_model.host_key()
     )
@@ -489,9 +489,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
         assert observed[phase]["restarting"] is True
         assert observed[phase]["url"] == p_url
     assert p_key not in by_page()
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(persistent)
-    ).exists()
+    assert not listings_model.page_listing_path(persistent).exists()
 
 
 def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
@@ -500,8 +498,7 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     """A restarted server that publishes its page listing after `page_list`'s initial
     `live_pages` snapshot stays live instead of reporting `on_user=None` with
     `restarting=False`."""
-    from leaf.base import page_listings as listings_model
-    from leaf.serving.page_listing_publisher import PageListingPublisher
+    from leaf.agents import page_listings as listings_model
 
     claimed = tmp_path / "claimed-mid-scan"
     c_url = neighbour_page(
@@ -509,13 +506,13 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     )
     claim_page(claimed)
     c_server_id = read_record(claimed / "service.json")["server_id"]
-    listings_model.PAGE_LISTING.remove(listings_model.page_listing_path(claimed))
+    listings_model.page_listing_path(claimed).unlink()
 
     real_live_pages = presence_model.live_pages
 
     def live_pages_then_publish(among=None):
         result = real_live_pages(among)
-        PageListingPublisher(claimed, c_server_id).refresh()
+        page_publisher(claimed, c_server_id).refresh()
         return result
 
     monkeypatch.setattr(presence_model, "live_pages", live_pages_then_publish)
@@ -785,9 +782,8 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     Advance maintenance after a log append and then a service withdrawal. Both
     loops must still read the files and act on the next look.
     """
-    from leaf.base import page_listings
+    from leaf.agents import page_listings
     from leaf.log import file_changes
-    from leaf.serving import page_listing_publisher
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
 
@@ -795,9 +791,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         pytest.fail("idle server maintenance watched files or searched the claims")
 
     monkeypatch.setattr(file_changes, "FileChanges", forbidden)
-    publisher = page_listing_publisher.PageListingPublisher(
-        page_dir, "maintenance-test"
-    )
+    publisher = page_publisher(page_dir, "maintenance-test")
 
     class Finished(BaseException):
         pass
@@ -806,9 +800,9 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
 
     def after_listing(seconds):
         assert seconds == presence_model.PRESENCE_CACHE_S
-        record = page_listings.PAGE_LISTING.read(publisher.path)
-        assert record is not None
-        listing = record["listing"]
+        reading = page_listings.read_page_listing(publisher.path)
+        assert reading is not None
+        listing = reading[2]
         seen.append(listing["threads"]["open"])
         if len(seen) == 1:
             assert seen == [0]
@@ -846,10 +840,9 @@ def test_a_deadline_that_passes_while_its_listing_is_made_is_due_at_once(
     """A listing names the moment its activity next changes. Where that moment passes
     before the listing is published, nothing else would move, so the next look has to
     fold the page again."""
-    from leaf.serving.page_listing_publisher import PageListingPublisher
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
-    publisher = PageListingPublisher(page_dir, "deadline-test")
+    publisher = page_publisher(page_dir, "deadline-test")
     fold = publisher.service.page_listing
     folds = []
 
@@ -1055,11 +1048,10 @@ def test_page_listing_publisher_retries_failures_and_logs_without_exiting(
     """Page-listing publication errors are recorded in `observations.jsonl`, once while
     their traceback repeats, and retried on `detached.retry_delay`, resetting
     backoff once refresh recovers, without ending the serving process."""
-    from leaf.base import page_listings
-    from leaf.serving import page_listing_publisher
+    from leaf.agents import page_listings
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
-    publisher = page_listing_publisher.PageListingPublisher(page_dir, "retry-test")
+    publisher = page_publisher(page_dir, "retry-test")
     real_refresh = publisher.refresh
     attempts = itertools.count(1)
     sleeps: list[float] = []
@@ -1086,7 +1078,7 @@ def test_page_listing_publisher_retries_failures_and_logs_without_exiting(
         publisher.run()
 
     assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1, 2]
-    assert page_listings.PAGE_LISTING.read(publisher.path) is not None
+    assert page_listings.read_page_listing(publisher.path) is not None
     logged = read_observations(page_dir, types=("page_listing_publication_failed",))
     assert [(row["source"], row["error"], row["failures"]) for row in logged] == [
         ("server", "RuntimeError", 1),

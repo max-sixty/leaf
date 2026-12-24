@@ -1048,7 +1048,7 @@ const CompareVersions = Mount.make(
         filename,
         readOnly: true,
         label: "Compare versions",
-        description: "Read only. Removed text is on disk. Added text is the draft.",
+        description: "Read only. Removed: on disk. Added: draft.",
       });
       yield* Effect.addFinalizer(() => Effect.sync(editor.destroy));
       yield* Stream.runForEach(changes, (next) =>
@@ -1272,7 +1272,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .children(
             h.p
               .class("lf-file-editor-legend")
-              .children("Removed text is on disk. Added text is the draft."),
+              .children("Removed: on disk · Added: draft"),
             comparing &&
               latest &&
               h.div

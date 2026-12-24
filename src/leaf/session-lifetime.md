@@ -11,7 +11,8 @@ rely on.
 
 One lifecycle record per session (`sessions.SESSION`) holds its **owner**, its current
 **generation** and its latest **turn**. A claim names a generation. A prompt or a claim
-after the session ended starts a new one, and a resume can take up the one it left
+after the session ended starts a new one, a resume can take up the one it left, and a
+session that another's conversation is moved to starts with its pages
 ("Serving again"). The owner is what keeps the session alive: a process, or something
 that outlives one, such as a background job's record or a desktop chat
 (`harness.owner_lives`). When a harness process exits, or says it has ended a session it
@@ -33,7 +34,8 @@ since an interrupted turn can still read open.
 
 A page has at most one **claim** (`claims.CLAIM`), which names the session and
 generation that receive its input. `leaf server start` from an agent harness,
-`leaf page claim` and the prompt hook publish one. It stops counting when the page is
+`leaf page claim`, the prompt hook and the start hook of a session that a conversation
+was moved to publish one. It stops counting when the page is
 closed or released, another session claims the page, or its generation or owner ends.
 Ending a generation is one write to the session's record, so it ends every claim the
 session holds without touching a page. A page with a persistent server is often held by
@@ -218,6 +220,15 @@ as held by a session between turns. The page's server then wakes the session for
 that never reached it ("Nudging a session with no watcher"). The server retires when that
 process ends.
 
+A harness can also move a conversation to a session with a new id, ending the one it was
+in, as Claude Code does when the user exits to the background. The new session's start
+hook takes every page the earlier one held (`reconnect.take_moved`), then serves them as
+a resume does. It goes by the harness's own record that the conversation was moved
+(`Harness.moved_from`), and ends the earlier session by that word where its SessionEnd
+hasn't reached Leaf yet, so the two can come in either order. A copy, such as a fork of
+a session that goes on running, has no such record and takes nothing. The agent hears of
+a page the hook couldn't take.
+
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a
 page whose start was refused then. A start still under way when the hook must end goes
@@ -234,11 +245,10 @@ nothing else will carry, when an interrupt, which runs no hook, or the session's
 leaves input behind, or, on a harness with no watch, when a turn ends with something
 still owed. What a Claude Code turn took and left unanswered as it was interrupted or its
 session ended waits for the user's next prompt, since they may have stopped it on
-purpose. Leaf sends one nudge for each ending of a turn, across all the session's pages.
-A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up: once the
-harness says the session has gone idle again, input that has had no wake of its own may
-wake it, on any of its pages. A nudge that fails after it was sent is retried with a
-growing delay and then given up.
+purpose. Where the session's end moved its conversation to the background, the new
+session is woken for that too, since the user left it there to go on. Leaf sends one
+nudge for each ending of a turn, across all the session's pages.
+A nudge that fails after it was sent is retried with a growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
 out, and after a resume, until the first prompt starts a watch. It also needs one where

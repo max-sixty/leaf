@@ -1474,8 +1474,8 @@ def proxy_gloss(page: Page) -> None:
 
 
 def option_empty(page: Page) -> None:
-    """An option list's empty one-line add field, focused."""
-    field = page.locator(".lf-another leaf-text").first
+    """The empty field under a question's options, focused."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     expect(field).to_be_focused()
@@ -2772,8 +2772,8 @@ def card_reply_error(page: Page) -> None:
 
 
 def option_long(page: Page) -> None:
-    """An option list's added option, typed long enough to wrap beside its Add press."""
-    field = page.locator(".lf-another leaf-text").first
+    """An answer in the user's own words, typed long enough to wrap beside its Send."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     page.keyboard.insert_text(
@@ -2784,22 +2784,22 @@ def option_long(page: Page) -> None:
     )
 
 
-def option_added(page: Page) -> None:
-    """A row of cards laid across, under the option the user added to it from words
-    long enough to wrap."""
+def option_own_words(page: Page) -> None:
+    """A row of cards laid across, over an answer in the user's own words, long enough to
+    wrap."""
     option_long(page)
     page.keyboard.press("Enter")
-    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]")).to_have_count(1)
     settle(page)
 
 
-def option_add_hover(page: Page) -> None:
-    """A compact alternative's Add face beside its one-line draft, under a resting
+def option_send_hover(page: Page) -> None:
+    """The Send beside a one-line answer under a question's options, under a resting
     pointer whose preview names the press and its key."""
-    form = page.locator("#bg-choice .lf-another")
-    form.locator("leaf-text").click()
+    cell = page.locator("#bg-choice .lf-options-write")
+    cell.locator("leaf-text").click()
     page.keyboard.insert_text("Keep the current behavior")
-    form.get_by_role("button", name="Add and select option", exact=True).hover()
+    cell.locator(".lf-compose-submit").hover()
     rest_past_dwell(page)
 
 
@@ -5138,7 +5138,9 @@ STATES = (
     State(
         "plan-panel-dictating", "review-a-plan", panel_dictating, region=".lf-fp-row"
     ),
-    State("plan-option-empty", "review-a-plan", option_empty, region=".lf-another"),
+    State(
+        "plan-option-empty", "review-a-plan", option_empty, region=".lf-options-write"
+    ),
     State(
         "proxy-note-own-annotations",
         "page-annotations",
@@ -5218,14 +5220,17 @@ STATES = (
     ),
     State("alert-queue-tally", "alert-review", tally_after_an_answer),
     State(
-        "option-add-hover",
+        "option-send-hover",
         "feature-gallery",
-        option_add_hover,
+        option_send_hover,
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
     State(
-        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+        "alert-option-own-words",
+        "alert-review",
+        option_own_words,
+        region="#ar-canary-choice",
     ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),

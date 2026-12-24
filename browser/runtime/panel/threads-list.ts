@@ -1,7 +1,7 @@
 /* Threads, a view of the floating panel (panel/panel-nav.js, `VIEWS`): unsent
    drafts under Drafts, open threads (or search matches) under Open / Matches, and
-   settled threads folded under Resolved, with an empty line and a loading/offline
-   footer where the inventory has not yet arrived.
+   settled threads folded under Resolved, with an empty line, or one saying the threads
+   couldn't be loaded where the page holds no reading of them.
 
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
@@ -147,7 +147,6 @@ export const threadsListView = <Msg>(
   {
     drafts,
     open,
-    openCount,
     resolved,
     hasResolved,
     resolvedCount,
@@ -165,7 +164,6 @@ export const threadsListView = <Msg>(
             key: "open",
             title: searched ? "Matches" : "Open",
             items: open,
-            count: openCount,
           },
         ]
       : [];
@@ -191,19 +189,10 @@ export const threadsListView = <Msg>(
       : h.p
           .key("empty")
           .class("lf-rows-empty")
-          .children(
-            searched
-              ? "Nothing matches."
-              : `${NO_OPEN_THREADS}. Comment on the page to start one.`,
-          );
+          .children(searched ? "Nothing matches." : `${NO_OPEN_THREADS}.`);
   const phaseEl = inventoried
     ? null
-    : h.p
-        .key("phase")
-        .class("lf-rows-empty")
-        .children(
-          phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
-        );
+    : h.p.key("phase").class("lf-rows-empty").children(`${THREADS_OFFLINE}.`);
   const optionsBox = h.div
     .key("options")
     .class("lf-rows lf-rows-group")
@@ -221,27 +210,24 @@ export const threadsListView = <Msg>(
         listbox: combobox,
       }),
     );
-  return h.div
-    .class("lf-fp-list")
-    .attr("aria-busy", inventoried || phase === "offline" ? undefined : "true")
-    .children(
-      combobox
-        ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
-        : optionsBox,
-      emptyEl,
-      resolvedGroups.length
-        ? h.div
-            .key("resolved")
-            .class("lf-rows lf-rows-group")
-            .children(
-              BandedGroups(
-                h,
-                resolvedGroups,
-                (row) => threadRow(row, false),
-                (key) => PanelEvents.ToggledGroup({ key }),
-              ),
-            )
-        : null,
-      phaseEl,
-    );
+  return h.div.class("lf-fp-list").children(
+    combobox
+      ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
+      : optionsBox,
+    emptyEl,
+    resolvedGroups.length
+      ? h.div
+          .key("resolved")
+          .class("lf-rows lf-rows-group")
+          .children(
+            BandedGroups(
+              h,
+              resolvedGroups,
+              (row) => threadRow(row, false),
+              (key) => PanelEvents.ToggledGroup({ key }),
+            ),
+          )
+      : null,
+    phaseEl,
+  );
 };

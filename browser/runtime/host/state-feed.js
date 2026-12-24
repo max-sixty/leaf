@@ -1,25 +1,22 @@
 /* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, the news stream that says when to ask, the clock
-   whose tick moves what the page says by the time, and the phase the answers leave it
-   in. The news also names the store and version of the user's drafts, which the ear
-   hands to records/drafts.js (`hearDrafts`) and never compares with the page's own
-   reading.
-   The page's first presentation follows the phase the answers leave (page-startup.js);
-   the feed reads and applies and calls into nothing that presents.
+   whose tick moves what the page says by the time, and how the server answered the
+   latest read. The news also names the store and version of the user's drafts, which
+   the ear hands to records/drafts.js (`hearDrafts`) and never compares with the page's
+   own reading.
 
-   `statePhase` distinguishes `waiting`, `ready`, and `offline`. An empty `events` array
-   while waiting means the log has not been read; it does not mean there are no comments.
-   A restored or newly opened panel shows a loading state until that distinction
-   resolves, and the page's general box stays usable throughout.
+   The page's first answer is the one its document carries (`documentRead`), which the
+   feed applies before the document's root draws (document-root.js, `mountDocument`), so
+   every view draws from a reading and every later answer replaces one. A page whose
+   first answer brings no reading draws as authored until one arrives. The feed reads and
+   applies and calls into nothing that presents.
 
-   A failed fetch is an offline answer: the authored page and local comments remain
-   useful, while Decisions await the complete reading their actions need. Fixed status
-   chrome reports the loss; a request still in flight remains loading. A request in
+   A failed fetch leaves the reading the page holds standing, and fixed status chrome
+   reports the loss (`reach`). A request in
    flight waits for its answer, however slow, until the news stream fails
-   (transport/server-client.js, `whileAnswering`). A successful response with
-   malformed state is not an offline answer. A live server's error is no state either,
-   but the status names it as the server's fault. Parsing or rendering errors pass to the
-   recovery boundary and leave the candidate sequence unresolved; authored content stays
-   readable while state-dependent controls remain unavailable. */
+   (transport/server-client.js, `whileAnswering`). A successful response with malformed
+   state is no lost request. A live server's error is no state either, but the status
+   names it as the server's fault. Parsing or rendering errors pass to the recovery
+   boundary and leave the candidate sequence unresolved. */
 
 import {
   Atom,
@@ -28,7 +25,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  FiberSet,
   HttpClient,
   Layer,
   Schedule,
@@ -38,9 +34,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { inSample } from "../base/sample-port.js";
-import { Traffic,                     } from "../transport/traffic.js";
+import { Traffic } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
-import { DocumentConfig,                           runtime } from "../state/context.js";
+import { DocumentConfig, runtime } from "../state/context.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   applicationState,
@@ -56,7 +52,6 @@ import {
   heldReading,
   LayerRefused,
   ServerClient,
-
 } from "../transport/server-client.js";
 
 import { StateApplication } from "./state-application.js";
@@ -91,6 +86,7 @@ class NewsError extends Schema.TaggedError
 
 
 
+
 // The answer, decoded, with nothing applied yet: `{state, fault}`, with `state` null
 // where nothing answered, and `fault` the live server's words where it answered with
 // an error of its own.
@@ -101,26 +97,17 @@ class NewsError extends Schema.TaggedError
 // waits on a frame and on whatever a module does during one — and an ear that waited
 // for that would stop hearing. The page would then go silent for a reason none of its
 // news is about, which is a wedge rather than a delay: nothing else would ever ask.
-function readStateEffectWith({
-  config,
-  httpClient,
-  serverClient,
-  traffic,
-}
+export const readState
 
 
 
-
- )                                                                                 {
-  return Effect.sync(() => traffic.count("asked")).pipe(
+  = Effect.gen(function* () {
+  const config = yield* DocumentConfig;
+  const serverClient = yield* ServerClient;
+  const traffic = yield* Traffic;
+  return yield* Effect.sync(() => traffic.count("asked")).pipe(
     Effect.andThen(
       Effect.gen(function* () {
-        if (config.offlineInteractive) {
-          const state = yield* config.offlineState.pipe(
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-          );
-          return { state, fault: null };
-        }
         const held = heldReading();
         // Coalescing bounds concurrency; this bounds its other dimension. A server that
         // stops answering cannot own the page's single read slot. Network absence is a
@@ -165,7 +152,6 @@ function readStateEffectWith({
             }),
         ).pipe(
           serverClient.whileAnswering,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING })         ),
         );
         if (fetched.kind === "done") return fetched.value;
@@ -181,34 +167,70 @@ function readStateEffectWith({
     // Heard once the read has ended whichever way: the body in hand, or nothing.
     Effect.ensuring(Effect.sync(() => traffic.count("heard"))),
   );
-}
+});
 
-// Start the page's first read without leaving a rejection unobserved while widget
-// startup continues. The feed applies the result through readAndApply once the page's
-// startup starts it (page-startup.js), as it applies any later answer, so buffering
-// changes when the network work runs, not what its answer means. Initial presentation
-// waits for this answer, or its bounded offline result.
-export function beginRead(
-  ctx                                                                                  ,
-)                        {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
-      const serverClient = yield* ServerClient;
-      const traffic = yield* Traffic;
-      return yield* readStateEffectWith({
-        config,
-        httpClient,
-        serverClient,
-        traffic,
-      });
-    }).pipe(
-      Effect.provide(ctx),
-      Effect.catch((error)                              => Effect.succeed({ error })),
-    ),
-  );
-}
+// Whether the browser drew the document from its own store, sent again or only asked
+// after. A document it asked after counts some bytes, and WebKit counts none for a
+// sandboxed sample's fresh one, so the count serves only a browser that doesn't say.
+const fromStore = (load                             ) =>
+  load.deliveryType === undefined
+    ? load.transferSize === 0
+    : load.deliveryType === "cache";
+
+// The page's first answer: the state answer the document carries, a reading or the
+// fault the server met taking one, which the server that served it wrote as it served it
+// (`data-lf-first-answer`, `http.PageEndpoint.serve_document`), or an export's reading.
+// It goes through the gate every answer passes (`admitResponse`) and completes as a
+// fetched answer would. The element goes once read, so the page holds the reading once.
+//
+// The page asks for its answer instead, before it draws, where the one it carries can be
+// from before what the user did since, and would draw their answered questions as open.
+// That is so of a document the browser loads from its own store, as Chrome does on
+// restoring a tab, server or none, or on Back without the back/forward cache. It is so
+// too of a release's document whose answer names no release: leaf.page's edge names it as
+// it gives the answer its time, which an edge from before documents carried one, as after
+// a rollback, does not.
+export const documentRead
+
+
+
+  = Effect.gen(function* () {
+  const config = yield* DocumentConfig;
+  if (config.offlineInteractive)
+    return { state: yield* config.offlineState, fault: null };
+  const { answer, body } = yield* Effect.try({
+    try: () => {
+      const carried = document.querySelector                   (
+        'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
+      );
+      if (!carried) throw new Error("the page's document carries no state answer");
+      carried.remove();
+      const { status, headers, body } = JSON.parse(carried.textContent ?? "");
+      return { answer: new Response(null, { status, headers }), body };
+    },
+    catch: (error) => error,
+  });
+  const [load] = performance.getEntriesByType(
+    "navigation",
+  )                                 ;
+  if (
+    (load && fromStore(load)) ||
+    (config.delivery.release && !answer.headers.has("Leaf-Release"))
+  )
+    return yield* readState;
+  const serverClient = yield* ServerClient;
+  return yield* Effect.try({
+    try: () => {
+      if (!serverClient.admitResponse(answer)) return NOTHING;
+      if (!answer.ok) return { state: null, fault: body.error };
+      return {
+        state: completeState(body                 , heldReading()),
+        fault: null,
+      };
+    },
+    catch: (error) => error,
+  });
+});
 
 
 
@@ -312,8 +334,10 @@ export class StateFeed extends Context.Service                             ()(
         const httpClient = yield* HttpClient.HttpClient;
         const registry = yield* AtomRegistry.AtomRegistry;
         const serverClock = yield* ServerClock;
-        const traffic = yield* Traffic;
         const serverClient = yield* ServerClient;
+        const services = yield* Effect.context
+
+         ();
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
         const versions = yield* Versions;
@@ -329,7 +353,6 @@ export class StateFeed extends Context.Service                             ()(
         const runRereads = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
         );
-        const runHttpPromise = yield* FiberSet.makeRuntimePromise();
 
         const stateInHand =
           options.stateInHand ?? (() => stateApplication.stateInHand());
@@ -344,23 +367,6 @@ export class StateFeed extends Context.Service                             ()(
             for (const stop of cleanups.splice(0)) stop();
           }),
         );
-
-        const readState = readStateEffectWith({
-          config,
-          httpClient,
-          serverClient,
-          traffic,
-        });
-
-        const buffer = ()                        =>
-          runHttpPromise(
-            readState.pipe(
-              Effect.map((answer)               => answer),
-              Effect.catch((error)                              =>
-                Effect.succeed({ error }),
-              ),
-            ),
-          );
 
         // What the page has adopted or has in hand, and so needs no read for.
         const readingInHand = () => stateInHand()?.reading ?? null;
@@ -387,7 +393,6 @@ export class StateFeed extends Context.Service                             ()(
         // where it said why.
         async function readNothing(fault                = null) {
           readAnswered = false;
-          if (runtime.statePhase === "waiting") applicationState.setPhase("offline");
           if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
           else
             applicationState.setReach({
@@ -396,55 +401,31 @@ export class StateFeed extends Context.Service                             ()(
           await tick();
         }
 
-        // A read and its application together, for the caller that wants to be told when
-        // the page has taken the answer in: the buffered first read.
-        async function readAndApply(read                       ) {
-          const answer = await read;
-          if ("error" in answer) throw answer.error;
-          const { state, fault } = answer;
-          if (!state) {
-            await readNothing(fault);
-            return;
-          }
-          await receiveState(state);
-          readAnswered = true;
-        }
-
-        function startFeed(initialRead                        = buffer()) {
-          if (disposed) return;
-          // The first presentation follows the phase the answers leave (page-startup.js),
-          // and elapsed time cannot turn an unanswered read offline.
+        // Applies the page's first answer and then starts the news and the clock. The
+        // returned promise rejects where a reading isn't adopted, which the page's
+        // startup takes as its own fault. Where the answer brought no reading, the page
+        // draws as authored, its widgets taking no decision
+        // (state/semantic-application.js), and the clock asks again.
+        function startFeed(firstRead           )                {
+          if (disposed) return Promise.resolve();
           const readFirst = async () => {
-            try {
-              await readAndApply(initialRead);
-            } catch (error) {
-              failed(error);
-            } finally {
-              releaseSlot();
-            }
+            const { state, fault } = firstRead;
+            if (!state) return readNothing(fault);
+            await receiveState(state);
+            readAnswered = true;
+            if (!stateInHand())
+              throw new Error("the page's first state answer was not adopted");
           };
           // What the page does when its news says it has moved. State application remains
-          // independent — see readStateEffectWith — but the network side admits only one read at a time.
-          // The page can move several times while a container is still answering the first
+          // independent — see readState — but the network side admits only one read at a time.
+          // The page can move several times while a container is still answering one
           // read; those wake-ups mean "read again afterwards", not "open another socket". One
           // trailing read therefore absorbs the whole burst and keeps reads from queueing behind
           // the page transaction they are trying to observe.
-          //
-          // The buffered first read is already out, so the slot starts in-flight: a tick or a
-          // freshness answer arriving while it is still unanswered queues a trailing read behind
-          // it instead of opening a second one alongside.
-          let slot           = { phase: "in-flight", queued: null };
+          // Nothing asks before the first answer is applied, since the clock and the news
+          // start after it, so the slot starts idle.
+          let slot           = { phase: "idle" };
           let applyingReads = 0;
-          // Give the read slot back, and start the trailing read a tick or freshness answer
-          // queued behind the read that held it, unless the answer that read just handed in
-          // is the reading the news named. A read that began before a save can wait out
-          // the save's activation and answer with its revision.
-          const releaseSlot = () => {
-            if (disposed) return;
-            const next = releaseReadSlot(slot, readingInHand());
-            slot = next.slot;
-            if (next.startRead) runReadLoop();
-          };
           // Nothing is being read or applied: what the page shows is the latest it holds.
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
@@ -457,6 +438,7 @@ export class StateFeed extends Context.Service                             ()(
                 for (;;) {
                   const returned = readingReturn();
                   const outcome = yield* readState.pipe(
+                    Effect.provideContext(services),
                     Effect.map((answer) => ({ ok: true         , answer })),
                     Effect.catch((error) =>
                       Effect.succeed({ ok: false         , error }),
@@ -667,12 +649,11 @@ export class StateFeed extends Context.Service                             ()(
             document.removeEventListener("visibilitychange", onVisibility),
           );
           cleanups.push(serverClient.onSessionActive(listen));
-          // The ear opens after the first answer or startup fault. A successful read holds
-          // a freshness token, so an unchanged page is not asked for twice; a failed read
-          // releases its slot for recovery on the shared clock.
+          // The ear opens once the first answer is applied, whose freshness token means an
+          // unchanged page is not asked for twice.
           const first = readFirst();
-          if (config.offlineInteractive) return;
-          void first.finally(() => {
+          if (config.offlineInteractive) return first;
+          return first.then(() => {
             if (disposed) return;
             ear = { phase: "stopped" };
             // One shared clock serves temporal paint, deferred work, and failed reads.

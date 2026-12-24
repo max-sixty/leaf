@@ -44,9 +44,6 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { spell } from "../dom/keyboard/bindings.js";
 
-/** What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it. */
-export const NEW_LINE = "New line";
-
 const SendProps = Schema.Struct({
   // The word Send says and the symbol it shows, as `offerAction` names them.
   label: Schema.String,
@@ -219,7 +216,7 @@ const sendSays = (h   , send           ) => ({
   detail: [
     send.line
       ? h.span.children(
-          `${NEW_LINE} `,
+          "New line ",
           KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
         )
       : null,
@@ -243,7 +240,6 @@ const frameScope = (box        , leaves         )           => ({
     {
       command: "text.leave",
       title: leaves ? "back to thread" : "back",
-      description: "Keeps what is typed",
       keys: ["Escape"],
       does: leaves ? "runs" : "unavailable",
     },
@@ -409,7 +405,7 @@ export const CompositionFrame = Html.component({
             .attr("aria-hidden", "true")
             .attr("data-lf-withheld", props.lent?.withheld ? "" : undefined)
             .children(props.lent?.key ?? ""),
-          h.p
+          h.div
             .class("lf-compose-error")
             .attr("aria-hidden", "true")
             .attr("hidden", error === null ? "" : undefined)
@@ -471,11 +467,9 @@ const HintProps = Schema.Struct({
   reflow: Schema.Boolean,
   lead: HintWordsSchema,
   words: HintWordsSchema,
-  // What entering the box does, the key that enters or sends it, and where Return
-  // sends a box that holds lines, the key for a new line.
+  // What entering the box does, and the key that enters or sends it.
   entering: Schema.String,
   key: Schema.String,
-  line: Schema.String,
 });
 
 
@@ -496,7 +490,7 @@ export const BoxHint = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { rich, reflow, lead, words, entering, key, line } = h.props;
+    const { rich, reflow, lead, words, entering, key } = h.props;
     return h.span
       .class("lf-compose-placeholder")
       .attr("data-lf-reflow", reflow ? "text" : undefined)
@@ -508,14 +502,6 @@ export const BoxHint = Html.component({
               h.span.class("lf-compose-placeholder-words").children(drawHint(h, words)),
               h.span.class("lf-compose-placeholder-enters").children(entering),
               h.kbd.class("lf-key-badge").children(key),
-              line
-                ? h.span
-                    .class("lf-compose-placeholder-line")
-                    .children(
-                      `· ${NEW_LINE} `,
-                      h.kbd.class("lf-key-badge").children(line),
-                    )
-                : null,
             ]
           : [],
       );

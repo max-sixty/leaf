@@ -9,7 +9,6 @@ from in_page import startup_freshness
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
     declare_work,
     news,
     record_claim,
@@ -36,7 +35,6 @@ from render_harness import (
     refuse,
     sending,
     told,
-    watched,
     write,
     write_draft_elsewhere,
 )
@@ -346,29 +344,6 @@ def test_status_changes_coalesce_behind_one_state_read(browser, serve):
     assert reads() == before + 2
 
 
-def test_a_state_read_timing_out_during_its_body_is_offline(browser, serve):
-    delay_state_body_past_deadline = """
-      const nativeFetch = window.fetch.bind(window);
-      window.fetch = async (...args) => {
-        const input = args[0];
-        const url = typeof input === 'string' ? input : input.url;
-        if (!new URL(url, location.href).pathname.endsWith('/api/state'))
-          return nativeFetch(...args);
-        const response = await nativeFetch(...args);
-        return {
-          ok: response.ok,
-          headers: response.headers,
-          text: async () => { throw new DOMException('timed out', 'TimeoutError'); },
-        };
-      };
-    """
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.add_init_script(delay_state_body_past_deadline)
-    page.goto(live_url(serve(LONG_PAGE)), wait_until="load")
-    expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-
-
 # Keeps the bound the page gives each state read, the timer it starts in the task that
 # asks. `__lfOutlast(ms)` ends each read whose bound a read lasting `ms` would have
 # passed, and returns those bounds.
@@ -442,89 +417,6 @@ def test_a_state_read_waits_while_its_news_stands_and_ends_when_the_news_fails(
         page.evaluate(SHOW, "hidden")
         page.evaluate(SHOW, "visible")
         expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-
-
-def test_a_widget_presents_its_authored_state_offline_and_the_log_on_recovery(
-    browser, serve
-):
-    """A first read that fails presents each widget at its authored state, and the
-    read that recovers draws the choice the log holds."""
-    url = serve(
-        leaf_page(
-            "Offline choice",
-            '<h1>Offline choice</h1><lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2>'
-            '<lf-options id="options"><lf-option id="one">First</lf-option>'
-            '<lf-option id="two">Second</lf-option></lf-options></lf-group>',
-        )
-    )
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "options",
-            "verb": "choose",
-            "detail": {"value": ["two"]},
-            "answered": True,
-        },
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", refuse)
-    page.goto(url, wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-    expect(page.locator("#options .lf-pick")).to_have_count(2)
-    expect(page.locator("#two")).not_to_have_attribute("selected", "")
-    page.unroute("**/api/state*")
-    told(page)
-    expect(page.locator("#two")).to_have_attribute("selected", "")
-
-
-def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, serve):
-    """Before the first state read answers, a widget's reading is its authored state,
-    whole, so it draws that rather than nothing or a guess; the read draws the log's
-    choice."""
-    url = serve(
-        leaf_page(
-            "Waiting choice",
-            '<h1>Waiting choice</h1><lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2>'
-            '<lf-options id="options"><lf-option id="one">First</lf-option>'
-            '<lf-option id="two">Second</lf-option></lf-options></lf-group>',
-        )
-    )
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "options",
-            "verb": "choose",
-            "detail": {"value": ["two"]},
-            "answered": True,
-        },
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(url, wait_until="load")
-    holding(page, held, 1, "the first state read")
-    # The body mounts from its source template, which can come after the read starts.
-    expect(page.locator("#options")).to_be_attached()
-    options = page.locator("#options")
-    waiting = {
-        **startup_freshness.choice_state(options),
-        "drawn": options.locator("lf-option[selected]").evaluate_all(
-            "options => options.map((o) => o.id)"
-        ),
-    }
-    assert waiting == {"verbs": ["add", "answer", "choose"], "chosen": [], "drawn": []}
-    page.unroute("**/api/state*")
-    for route in held:
-        route.continue_()
-    told(page)
-    expect(page.locator("#two")).to_have_attribute("selected", "")
 
 
 def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
@@ -609,7 +501,7 @@ def test_a_page_asks_its_source_before_reloading_onto_the_same_document(browser,
             if index == 0:
                 expect(panel_field(page)).to_have_attribute(
                     "placeholder",
-                    re.compile("^Waiting for Leaf to finish updating."),
+                    re.compile("^Leaf is updating"),
                 )
         assert page.evaluate("() => window.lfSameDocument === true"), (
             "the page reloaded onto the document it was already being served"

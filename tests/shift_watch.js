@@ -3102,8 +3102,9 @@ export function watchShifts({
     // layout coordinates are read net of.
     let lift = () => 0;
     const read = (node, at, screen = false) => {
-      const rect = screen ? restingBox(node, at) : restingLayout(node, at);
-      if (!rect || screen) return rect;
+      if (screen) return standing(node, at);
+      const rect = restingLayout(node, at);
+      if (!rect) return rect;
       const by = lift(at);
       return { ...rect, top: rect.top - by, bottom: rect.bottom - by };
     };
@@ -3196,7 +3197,7 @@ export function watchShifts({
         port && (placed || around.every(({ at }) => paintAt(port, at)?.rises))
           ? headRise(port)
           : 0;
-      if (rise) {
+      if (rise || placed) {
         const head = restingBox(port, first).top;
         lift = (at) => restingBox(port, at).top - head;
       }
@@ -3562,11 +3563,9 @@ export function watchShifts({
     }
     return motion;
   };
-  const writtenPoint = (selection, axis) =>
+  const writtenPoint = (selection, axis, size = selection.size) =>
     selection.point[axis] -
-    (selection.edges[axis] === axis
-      ? 0
-      : selection.size[axis === "left" ? "width" : "height"]);
+    (selection.edges[axis] === axis ? 0 : size[axis === "left" ? "width" : "height"]);
   // How far `anchor` travelled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
   // what it carries in the next rendering update, after the frame's callbacks, where
@@ -3737,8 +3736,9 @@ export function watchShifts({
       }
       if (sameAttachment && was.plane !== now.plane) {
         // Credit only the plane switch itself: read the first sample on `now.plane`
-        // after `from` so later size growth on the destination plane (credited by
-        // appendGrowth on its own step) is not double-counted across multi-frame runs.
+        // after `from`, and stand both planes' points at the size it was solved at, so
+        // size growth before or after the switch (credited by appendGrowth on its own
+        // step) is not double-counted across multi-frame runs.
         const switched = selections.find(
           (reading) =>
             reading.at > from &&
@@ -3770,7 +3770,7 @@ export function watchShifts({
           for (const axis of ["left", "top"]) {
             if (anchored[axis]) continue;
             const predicted = (selection, frame) =>
-              writtenPoint(selection, axis) + frame[axis];
+              writtenPoint(selection, axis, switched.selection.size) + frame[axis];
             const beforePoint = predicted(was, before),
               afterPoint = predicted(switched.selection, after);
             credit(motion, "floating_plane", owner, axis, afterPoint - beforePoint, {

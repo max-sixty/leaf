@@ -9,7 +9,7 @@ from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
-from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
+from render_cases_navigation import CHIPS, DIFF_PAGE, _publish, line_key
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -292,15 +292,15 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About line {line}.",
+                "text": f"About {words}.",
                 "anchor": {
                     "element": "patch",
-                    "datum": f'["app.py","new",{line}]',
+                    "datum": line_key("app.py", "new", words),
                     "source": "review-patch",
                     "data_revision": 1,
                 },
             }
-            for line in (1, 2)
+            for words in ("a = 10", "b = 20")
         ]
     else:
         body = "".join(
@@ -606,6 +606,88 @@ def test_back_from_a_link_returns_to_where_the_user_was_reading(
         "top => navigation.transition === null && Math.abs(scrollY - top) <= 2",
         arg=read_to,
     )
+
+
+LINKS_BY_A_PANEL = leaf_page(
+    "Links by a panel",
+    """
+<h1>Links by a panel</h1>
+<p><a id="above" href="#end">End</a></p>
+<div style="height:300px"></div>
+<div id="panel" tabindex="0"><p>The panel starts.</p><div style="height:1200px"></div>
+<p><a id="inside" href="#end">End</a></p><div style="height:3000px"></div>
+<h2 id="end">End</h2><div style="height:1600px"></div></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("focused", [True, False])
+@pytest.mark.parametrize(("link", "read_to"), [("above", 20), ("inside", 1300)])
+def test_back_returns_past_a_place_that_takes_focus(
+    request, serve, engine, focused, link, read_to
+):
+    """Where the entry's address names an element that takes focus, as a tab's names its
+    panel, WebKit applies the step by focusing that element and scrolling to it, and
+    scrolls to it again a frame later."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(LINKS_BY_A_PANEL)) + "#panel"
+    )
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    pressed = page.locator(f"#{link}")
+    if not focused:
+        pressed.evaluate(
+            "a => a.addEventListener('mousedown', e => e.preventDefault())"
+        )
+        page.evaluate("document.activeElement.blur()")
+    # WebKit on a Mac gives a pressed link no focus, and the panel around it takes it.
+    pressed.evaluate(
+        "a => a.addEventListener('click', () => window.held = document.activeElement)"
+    )
+    box = pressed.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "navigation.transition === null && location.hash === '#panel'"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(read_to, abs=2)
+    page.wait_for_function("document.activeElement === held")
+
+
+FOCUSES_ITS_TARGET = leaf_page(
+    "Focuses its target",
+    """
+<h1>Focuses its target</h1>
+<section id="one" tabindex="-1"><h2>One</h2><p><a id="to-two" href="#two">Two</a></p></section>
+<div style="height:1600px"></div>
+<section id="two" tabindex="-1"><h2>Two</h2></section>
+""",
+    head="""<script>
+addEventListener("hashchange", () => document.querySelector(location.hash).focus());
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_back_leaves_focus_where_the_page_moved_it(request, serve, engine):
+    """A page that focuses its own target as it hears the step keeps that focus. WebKit
+    is left out: it may have focused the same element first, and nothing can tell the
+    two apart."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(FOCUSES_ITS_TARGET)) + "#one"
+    )
+    page.locator("#to-two").click()
+    expect(page.locator("#two")).to_be_focused()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function("navigation.transition === null && location.hash === '#one'")
+    rendered(page)
+    expect(page.locator("#one")).to_be_focused()
 
 
 NAMES_ITS_PLACE = leaf_page(
@@ -2201,7 +2283,7 @@ def test_align_current_tall_block_in_a_pane_in_a_pane_lands_its_opening(browser,
         '<div style="height:1000px"></div></div><div style="height:3000px"></div>',
     )
     page = open_page(browser, serve(source))
-    page.set_viewport_size({"width": 1440, "height": 900})
+    resized(page, 1440, 900)
     page.emulate_media(reduced_motion="reduce")
     page.locator("#tall").evaluate("el => el.focus({preventScroll: true})")
     page.evaluate(
@@ -2556,7 +2638,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     url = serve(authored)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, live_url(url))
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
@@ -2892,7 +2974,13 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         "+that text and the files it points to.\n",
     )
     page = open_page(request.getfixturevalue(engine), url)
-    first, last = '["AGENTS.md","new",11]', '["AGENTS.md","new",12]'
+    first, last = (
+        line_key("AGENTS.md", "new", words)
+        for words in (
+            "Instructions must reach a reader who has only",
+            "that text and the files it points to.",
+        )
+    )
     page.locator("#patch").evaluate(
         """(diff, [first, last]) => {
           const at = (key, word, after) => {

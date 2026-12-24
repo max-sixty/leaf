@@ -28,6 +28,7 @@ from render_harness import (
     draft_control,
     expect_panel_offers,
     expect_questions_answered,
+    holding,
     leaf_page,
     open_page,
     panel_field,
@@ -45,6 +46,12 @@ from render_harness import (
     write,
 )
 
+from browser.navigation.test_arrival_record import (
+    ARRIVAL_PAGE,
+    held_back,
+    hold_the_next_documents_widget,
+    release,
+)
 from browser.threads import (
     PANEL_REPLY,
     open_panel_thread,
@@ -140,8 +147,8 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     # The current location, not a bare tab stop: the question's own action routes are live over the user
     # again, and the third option the revision brought is among them. The group stood
     # through the revision, so its digits name what they named before it, and the new
-    # option takes the next digit after them, as an option the user adds does
-    # (lf-options.ts, `identitiesOf`): 3 still writes another option.
+    # option takes the next digit after them (lf-options.ts, `identitiesFor`): 3 still
+    # reaches the field.
     assert active_digit_bindings(page) == "1–4"
     page.keyboard.press("4")
     expect(page.locator("#lk-three")).to_have_attribute("selected", "")
@@ -380,14 +387,16 @@ customElements.define('page-counter', class extends HTMLElement {
 
 @pytest.mark.parametrize("start", ["generated", "authored"])
 def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve, start):
-    """The fresh page belongs to its reader before its module graph arrives: the
+    """The fresh page belongs to its reader before its widgets' modules arrive: the
     field the reader clicks keeps its focus and the words typed into it."""
-    html = leaf_page(
-        "Arrival",
-        '<h1>Arrival</h1><lf-activity id="feed"></lf-activity>'
-        '<section id="notes"><h2>Notes</h2>'
-        '<button id="first" type="button">First</button>'
-        '<input id="second" type="text" aria-label="Second"></section>',
+    html = held_back(
+        leaf_page(
+            "Arrival",
+            '<h1>Arrival</h1><lf-activity id="feed"></lf-activity>'
+            '<section id="notes"><h2>Notes</h2>'
+            '<button id="first" type="button">First</button>'
+            '<input id="second" type="text" aria-label="Second"></section>',
+        )
     )
     page = open_page(browser, live_url(serve(html)))
     first = page.locator(
@@ -396,22 +405,7 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     first.focus()
     expect(first).to_be_focused()
     original_document = page.evaluate("performance.timeOrigin")
-    replaced = False
-    blocked = []
-
-    def navigated(frame):
-        nonlocal replaced
-        if frame == page.main_frame:
-            replaced = True
-
-    def state_answer(route):
-        if replaced:
-            blocked.append(route)
-        else:
-            route.continue_()
-
-    page.on("framenavigated", navigated)
-    page.route("**/api/state*", state_answer)
+    held = hold_the_next_documents_widget(page)
     stamp_page(
         serve.page_dir,
         html.replace("</head>", '<script type="module">void 0;</script></head>'),
@@ -422,14 +416,11 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     )
     second = page.locator("#second")
     second.wait_for(state="visible")
-    assert blocked, "the initial state read must still be withheld"
+    holding(page, held, 1, "the fresh page's widget module")
     second.click()
     page.keyboard.type("Keep this input")
     expect(second).to_be_focused()
-    page.unroute("**/api/state*")
-    page.remove_listener("framenavigated", navigated)
-    for route in blocked:
-        route.continue_()
+    release(page, held)
     wait_for_revision(page, 2)
     wait_until_ready(page)
     expect(second).to_be_focused()
@@ -437,54 +428,36 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
 
 
 def test_replacing_document_keeps_typing_while_presentation_is_held(browser, serve):
-    """An authored field receives real keys before the fresh state answer arrives.
+    """An authored field receives real keys before the fresh page presents.
 
     The user leaves the field before the revision arrives, since a fresh document
     waits while they type in one, and comes back to it on the new document."""
-    module = '<script type="module">void 0;</script>'
-    first = LIVE_KEYS_APPARATUS.replace("</head>", module + "</head>")
-    second = LIVE_KEYS_APPARATUS_REWRITTEN.replace(
-        "</head>", module.replace("void 0", "void 1") + "</head>"
-    )
+    first = held_back(ARRIVAL_PAGE)
+    second = first.replace(
+        "</head>", '<script type="module">void 0;</script></head>'
+    ).replace("The note below", "The rewritten note below")
     page = open_page(browser, live_url(serve(first)))
-    note = page.locator("#lk-note")
+    note = page.locator("#note")
     note.click()
     note.type("half a thought")
     note.blur()
     original_document = page.evaluate("performance.timeOrigin")
-    replaced = False
-    blocked = []
-
-    def navigated(frame):
-        nonlocal replaced
-        if frame == page.main_frame:
-            replaced = True
-
-    def state_answer(route):
-        if replaced:
-            blocked.append(route)
-        else:
-            route.continue_()
-
-    page.on("framenavigated", navigated)
-    page.route("**/api/state*", state_answer)
+    held = hold_the_next_documents_widget(page)
     (serve.page_dir / "index.html").write_text(second)
-    # Deliberately test the startup interval: final readiness is held at the HTTP
-    # boundary, while the replacement owes the field its focus and native keys.
+    # The replacement owes the field its focus and native keys while a widget's module
+    # keeps the page from presenting.
     page.wait_for_function(
         "old => performance.timeOrigin !== old", arg=original_document
     )
-    expect(page).to_have_title("Live keys rewritten")
+    expect(page.locator("#lead")).to_contain_text("The rewritten note")
     expect(note).to_have_value("half a thought")
+    holding(page, held, 1, "the replacement's widget module")
     assert page.locator("body").get_attribute("data-lf-presented") is None
     note.click()
     page.keyboard.press("End")
     page.keyboard.type(" continued")
     expect(note).to_have_value("half a thought continued")
-    assert blocked
-    page.unroute("**/api/state*", state_answer)
-    for route in blocked:
-        route.continue_()
+    release(page, held)
     wait_until_ready(page)
     expect(note).to_have_value("half a thought continued")
     expect(note).to_be_focused()
@@ -775,7 +748,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
 
     # A pointer landing inside an open decision makes it the current location, though no walk brought
     # them there: the ring renders the focus rather than remembering a press.
-    page.locator("#live-question .lf-another leaf-text").click()
+    page.locator("#live-question .lf-options-write leaf-text").click()
     expect(question).to_have_attribute("data-lf-question", "1")
 
     # Answering takes it off with the focus still inside: the ring is for the question

@@ -462,19 +462,16 @@
         <ul id="before-list">
           <li id="before-sessions">
             <strong
-              >Claude Code sometimes opens a page unasked, when you ask how something
-              would look.</strong
+              >Claude Code opens a page unasked only when you want to see how something
+              would look, or to watch its progress.</strong
             >
-            In
-            <a href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
-              >new sessions</a
-            >
-            that didn’t name Leaf, it did for 14 of 23 requests to see designs, and for
-            3 of 23 reviews. It answered all 19 plans and comparisons in the chat. Codex
-            opened none in 12 sessions. To have pages only when you ask, add “Only open
-            a Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
-            <code>AGENTS.md</code>. With that line, none of 34 new Claude Code sessions
-            opened one.
+            After the first review, plan, comparison or audit in a conversation, it
+            answers in the terminal and ends with one line offering a page (<a
+              href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
+              >test sessions</a
+            >). Codex does neither. To have pages only when you ask, add “Only open a
+            Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
+            <code>AGENTS.md</code>. The offer may still come.
           </li>
           <li id="before-cost">
             <strong>A page takes longer and costs more than a plain one.</strong> Over
@@ -655,10 +652,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           those comments as yours, under its usual permissions.
         </p>
         <p id="access-others">
-          <strong>Another website open in your browser</strong> can’t read your pages. A
-          program on your own computer can, if it serves web pages at the same address
-          as Leaf, such as <code>127.0.0.1</code> on another port, and you open one of
-          them. Your browser then sends it Leaf’s key.
+          <strong>Another website open in your browser</strong> can’t read your pages or
+          act on them as you. A program on your own computer can, if it serves web pages
+          at the same address as Leaf, such as <code>127.0.0.1</code> on another port,
+          and you open one of them. Your browser then sends it Leaf’s key.
         </p>
         <details id="access-more">
           <summary>Ports, the other listeners, and replacing the key</summary>

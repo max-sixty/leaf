@@ -19,7 +19,7 @@ you have already done, so check before you repeat an edit or an outside action.
 
 - An event without `answer` needs no reply from you. It may be something the user
   changed before they wrote to you, such as a draft they saved, whose `detail` holds its
-  words as they now stand.
+  words as they now stand and `words` the paragraphs they changed.
 - `replaced` lists updates of the delivery that no longer stand, because the user or a
   revision changed them. Don't act on them: `events` holds what stands in their place.
 - `says` holds the words of each element the event names, as they stood on the revision
@@ -59,9 +59,9 @@ leaf task status <page> <task> done --text "<where the result is>"
 ```
 
 When work takes several steps and runs past the current turn, especially where steps
-wait on the user, open a task for the whole of it and one for each step, the first
-included, before you start. Give each step the whole task's id as `--parent`, and any
-task or question that comes up on the way, since no later command can add it.
+wait on the user, open a task for the whole of it before you start, and one for each
+step that will outlast the turn. Give each step the whole task's id as `--parent`, and
+any task or question that comes up on the way, since no later command can add it.
 
 ```bash
 leaf task create <page> page --title "Choose the chart library"
@@ -69,6 +69,9 @@ leaf task create <page> page --title "List what each can draw" --parent <task> -
 leaf task create <page> page --title "Time both on the sales data" --parent <task> --status later
 leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
 ```
+
+Where a widget on the page asks one of the questions, add the task to its markup, also
+when the widget was there before the task: `<lf-options id="library" goal="<task>">`.
 
 The user sees the steps under the task's title, with how many are done. Where a later
 step is the user's and it is too early to ask, put it in as a task of yours, such as “Get

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://leaf.page/schema/served-state.json",
   "title": "Served state",
-  "description": "The response `GET /api/state` serves a page's runtime, which the POST /api/event response carries as `state` and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served_state.page.read_served_page` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime_selection.py`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `registry.schema.leaf_resources` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
+  "description": "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `http.PageEndpoint.serve_document`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served_state.page.read_served_page` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead. Leaf alone writes it, so nothing validates it in flight; the tests validate real readings against this schema, and the browser build generates its type from it (`build/browser/contract-types.mjs`). It is not part of the page protocol: the runtime that reads it comes from the Leaf that serves it (`runtime_selection.py`), so a change needs no bump. `leaf:event` refers to any kernel event record, `leaf:event/<kind>` to one kind's and `leaf:verb` to a verb (`verbs`), as `registry.schema.leaf_resources` composes them; an object here adding served fields to an event record closes it again with `unevaluatedProperties`.",
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
@@ -139,10 +139,6 @@
         "listening": {
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
-        },
-        "unanswered_wake": {
-          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
-          "type": ["string", "null"]
         },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
@@ -297,7 +293,6 @@
         "files",
         "handover",
         "listening",
-        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -456,8 +451,7 @@
             "stalled": { "type": "integer" },
             "undelivered": { "type": "integer" }
           },
-          "required": ["running", "waiting", "stalled", "undelivered"],
-          "additionalProperties": false
+          "required": ["running", "waiting", "stalled", "undelivered"]
         },
         "ts": { "type": ["string", "null"] },
         "next_transition_at": { "type": ["string", "null"] }
@@ -717,12 +711,11 @@
       "type": "object",
       "properties": {
         "form": {
-          "enum": ["choice", "move", "edit", "add", "set", "answer", "verb"]
+          "enum": ["choice", "move", "edit", "set", "answer", "verb"]
         },
         "chosen": { "type": "array", "items": { "type": "string" } },
         "unit": { "type": "string" },
         "to": { "type": "string" },
-        "words": { "type": "string" },
         "value": true,
         "verb": { "type": "string" }
       },
@@ -737,7 +730,6 @@
           "required": ["unit"]
         },
         { "properties": { "form": { "const": "edit" } }, "required": [] },
-        { "properties": { "form": { "const": "add" } }, "required": ["words"] },
         { "properties": { "form": { "const": "set" } }, "required": ["value"] },
         {
           "properties": { "form": { "const": "answer" } },
@@ -1032,6 +1024,11 @@
       "type": "object",
       "properties": {
         "value": true,
+        "words": {
+          "description": "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "event": { "anyOf": [{ "$ref": "#/$defs/EventReference" }, { "type": "null" }] }
       },
       "required": ["value", "event"],
@@ -1729,56 +1726,75 @@
       "additionalProperties": false
     },
     "PageListing": {
-      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`).",
+      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`). A neighbor shows a field's `default` where the page runs a Leaf whose value for it this one can't read (`page_listings.read_page_listing`).",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
+        "title": { "type": "string", "default": "Untitled page" },
         "claim_session": {
           "description": "The claimant session's id in its harness, or null, by which a reader can tell which running session the page belongs to.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "session_name": {
           "description": "What the claimant session's harness calls it (`Harness.session_name`), or null where the harness names it nothing, by which a reader can name the session.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "session_cwd": {
           "description": "The claimant session's working directory, or null.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "default": null
         },
         "agent": {
           "description": "The agent's display name (`presence.page_agent`).",
-          "type": "string"
+          "type": "string",
+          "default": "Agent"
         },
-        "activity": { "$ref": "#/$defs/CompactActivity" },
+        "activity": {
+          "$ref": "#/$defs/CompactActivity",
+          "default": {
+            "presence": "away",
+            "state": "idle",
+            "reason": null,
+            "intervention": null,
+            "detail": "",
+            "observed": "",
+            "observed_kind": null,
+            "counts": { "running": 0, "waiting": 0, "stalled": 0, "undelivered": 0 },
+            "ts": null,
+            "next_transition_at": null
+          }
+        },
         "on_user_items": {
-          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind, collapsed title when named, scroll target when on the page and thread when in one.",
+          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
+          "default": [],
           "items": {
             "type": "object",
             "properties": {
               "id": { "type": "string" },
-              "kind": { "enum": ["widget", "message", "update"] },
+              "kind": { "type": "string" },
               "title": { "type": ["string", "null"] },
               "target": { "type": ["string", "null"] },
               "thread": { "type": ["string", "null"] }
             },
-            "required": ["id", "kind", "title", "target", "thread"],
-            "additionalProperties": false
+            "required": ["id", "kind", "title", "target", "thread"]
           }
         },
         "threads": {
           "description": "The open threads and how many of them the user hasn't read (`thread_counts`).",
           "type": "object",
+          "default": { "open": 0, "unread": 0 },
           "properties": {
             "open": { "type": "integer", "minimum": 0 },
             "unread": { "type": "integer", "minimum": 0 }
           },
-          "required": ["open", "unread"],
-          "additionalProperties": false
+          "required": ["open", "unread"]
         },
         "unread_threads": {
           "description": "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`service._unread_threads`).",
           "type": "array",
+          "default": [],
           "items": {
             "type": "object",
             "properties": {
@@ -1786,8 +1802,7 @@
               "title": { "type": ["string", "null"] },
               "last_unread": { "type": "string" }
             },
-            "required": ["id", "title", "last_unread"],
-            "additionalProperties": false
+            "required": ["id", "title", "last_unread"]
           }
         }
       },
@@ -1809,7 +1824,7 @@
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },
-        "url": { "type": "string" }
+        "url": { "type": "string", "format": "uri" }
       },
       "required": ["page_key", "url"]
     },

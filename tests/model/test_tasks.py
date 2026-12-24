@@ -15,9 +15,11 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    check_findings,
     claim_page,
     command_findings,
     delivered,
+    found,
     freeze_events,
     leaf,
     model_layer,
@@ -427,6 +429,82 @@ def test_every_record_a_message_opens_takes_the_goal_it_names(page_dir):
     assert "asked again keeps the task" in refused.output
     written(leaf("thread", "reply", page_dir, comment["id"], *again))
     assert goal_steps() == steps
+
+
+def test_a_widget_that_asks_names_its_goal_in_its_markup(page_dir):
+    """A question a widget asks is a step of the task its `goal` names, after the steps
+    opened by commands, and speaks for that task while it waits on the user. In a
+    message the widget's own word stands in place of the message's `--parent`."""
+    claim_page(page_dir)
+    stamp_version(page_dir)
+
+    def task(title, *flags) -> str:
+        return written(
+            leaf("task", "create", page_dir, "page", "--title", title, *flags)
+        )["id"]
+
+    def reads(item) -> tuple:
+        [record] = [t for t in state_json(page_dir)["tasks"] if t["id"] == item]
+        return record["steps"], record["leading"]
+
+    goal = task("Choose a plan")
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, f'<lf-options id="choice" goal="{goal}">', 1)
+    )
+    stamp_version(page_dir)
+    step = task("Compare them", "--parent", goal, "--status", "later")
+    assert reads(goal) == ([step, "widget:choice"], "widget:choice")
+    assert due_own_tasks(page_dir) == []
+
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "choice",
+            "verb": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    assert reads(goal) == ([step, "widget:choice"], None)
+    assert [each["id"] for each in due_own_tasks(page_dir)] == [goal]
+
+    other = task("Name the flag")
+    asked = written(
+        leaf(
+            *("thread", "create", page_dir, "--title", "Flag", "--question"),
+            *("--parent", goal, "--text"),
+            f'Which?\n\n<lf-options id="flag" goal="{other}">'
+            '<lf-option id="flag-a">A</lf-option><lf-option id="flag-b">B</lf-option>'
+            "</lf-options>",
+        )
+    )
+    assert asked["parent_task"] == goal
+    assert reads(goal) == ([step, "widget:choice"], None)
+    assert reads(other) == (["widget:flag"], "widget:flag")
+
+
+@pytest.mark.parametrize("named", ["", "no-such-task", "comment"])
+def test_page_check_names_a_goal_that_is_no_task(page_dir, named):
+    """A `goal` naming no task the agent opened leaves its question a step of none, which
+    the check says without refusing the page."""
+    asking(page_dir)
+    comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
+    )
+    named = comment["id"] if named == "comment" else named
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, f'<lf-options id="choice" goal="{named}">', 1)
+    )
+    status, findings = check_findings(page_dir)
+    [advice] = found(findings, "unknown-goal", "<lf-options id=choice>", goal=named)
+    assert (status, advice.severity) == (0, "advice")
+    assert [each["id"] for each in questions_on_user(state_json(page_dir))] == [
+        "widget:choice"
+    ]
 
 
 def test_a_parent_is_a_task_the_agent_opened_on_the_page(page_dir):

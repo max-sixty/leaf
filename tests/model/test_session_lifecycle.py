@@ -40,6 +40,7 @@ from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
+from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
@@ -348,6 +349,116 @@ def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending
     assert claim_file.read_bytes() == claim
 
 
+def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) -> None:
+    """Run what follows as Claude Code's background job `session`, whose record names
+    the session its conversation was moved from, or none for a copy."""
+    job = tmp_path / "job"
+    job.mkdir(exist_ok=True)
+    record = {"sessionId": session}
+    if moved_from is not None:
+        record["movedFromSessionId"] = moved_from
+    cleanup_model.write_json(job / "state.json", record)
+    monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
+
+
+@pytest.mark.parametrize("first", ["the end", "the start"])
+def test_a_conversation_moved_to_the_background_takes_its_pages_along(
+    claimed, monkeypatch, tmp_path, first
+):
+    """Exiting to the background ends the session and carries its conversation on under
+    a new id. The new session holds the page from its start, with no turn open, whether
+    the earlier one's end reaches Leaf before that start or after it."""
+    prompt(prompt_id="last")
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    # A session's start hook runs before Leaf's module says that it delivers.
+    monkeypatch.delenv("LEAF_DELIVERS")
+
+    if first == "the end":
+        sessions_model.end_harness_instance("s1")
+    start("s2", "fork")
+    if first == "the start":
+        sessions_model.end_harness_instance("s1")
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s2"
+    assert service_model.claim_is_active(held)
+    assert not sessions_model.turn_open(held)
+    assert activity_reading(claimed)["state"] != "running"
+    # Nor does the page say that comments aren't reaching the agent.
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
+    )
+    assert activity_reading(claimed)["intervention"] is None
+
+
+def test_a_copied_conversation_leaves_the_pages_where_they_are(
+    claimed, monkeypatch, tmp_path
+):
+    """A fork starts from the same source as a moved conversation. Its record names no
+    session it was moved from, so the session it copies goes on holding its page."""
+    background_job(monkeypatch, tmp_path, "s2", None)
+    start("s2", "fork")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
+def test_a_moved_conversation_takes_its_pages_once(claimed, monkeypatch, tmp_path):
+    """The user can resume the earlier session, which takes its page back. A background
+    job that starts again before its first turn, its record still naming that session,
+    leaves the page with it."""
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    start("s2", "fork")
+    record_claim(claimed)
+    start("s2")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
+def test_a_moved_conversation_is_woken_for_what_its_last_turn_left(
+    claimed, monkeypatch, tmp_path
+):
+    """The user sends a comment and exits to the background, which stops the turn that
+    had read it. They left the work to go on, so the page's server wakes the new
+    session for it, where a resumed one waits for its user."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(self.session)
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+    )
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+    )
+    with transaction_model.PageTransaction(claimed) as page:
+        batch = delivery_model.batch_data(claimed, page, [comment])
+    delivery_model.receive(delivery_model.record_delivery([batch]), "s1")
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    start("s2", "fork")
+    wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+    assert nudges == ["s2"]
+
+
+def test_a_moved_conversation_hears_of_a_page_it_could_not_take(
+    claimed, monkeypatch, tmp_path, capsys
+):
+    """A page whose server is changing past the hook's deadline stays with the session
+    that ended, where no later prompt would look for it, so the agent is told."""
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+    capsys.readouterr()
+    with leases_model.serving_locked(claimed):
+        start("s2", "fork")
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert f"leaf server start {claimed}" in said["additionalContext"]
+
+
 def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     """The session's end drops the record that its hooks ran, and the start hook runs
     before Leaf's module says that it delivers. The page still doesn't tell the user
@@ -361,25 +472,6 @@ def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     monkeypatch.delenv("LEAF_DELIVERS")
     start()
     assert activity_reading(claimed)["intervention"] is None
-
-
-def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
-    """A crash leaves the record of the session's last wake, which its last turn
-    answered. A resume keeps when that turn opened, so the server doesn't wake the
-    session again."""
-    record_claim(claimed, pid=dead_pid)
-    wake_model.note_woken("s1")
-    woken = sessions_model.last_wake("s1")
-    assert woken is not None
-    wait_for(cleanup_model.now_iso, lambda now: now > woken["at"], failure="no later")
-    prompt(prompt_id="answering")
-
-    start()
-
-    held = service_model.page_claim(claimed)
-    assert held is not None and service_model.claim_is_active(held)
-    idle = {"state": "idle", "since": cleanup_model.now_iso()}
-    assert sessions_model.unanswered_wake(held, idle) is None
 
 
 @pytest.mark.parametrize("left", ["unseen", "seen", "nothing"])

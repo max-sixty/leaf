@@ -199,13 +199,13 @@ SESSION_RUNTIME = Record(
                     ),
                 ),
                 "last_wake": described(
-                    "When a watch or a nudge last woke the session, and the ending of "
-                    "its turn that it answered (`presence.turn_ending`).",
-                    object_schema({"at": TIME, "ending": STRING}),
+                    "The ending of its turn (`presence.turn_ending`) that a watch or a "
+                    "nudge last woke the session for.",
+                    STRING,
                 ),
                 "woken": described(
-                    "By page, the newest event of the input a watch or a nudge last "
-                    "woke the session for, and how many times (`count_input_wake`).",
+                    "By page, the newest event of the input a watch last woke the "
+                    "session for, and how many times (`count_input_wake`).",
                     {
                         "type": "object",
                         "additionalProperties": object_schema(
@@ -221,7 +221,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=74,
+    since=75,
 )
 
 
@@ -340,42 +340,28 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
     )
 
 
-def last_wake(session_id: str) -> dict | None:
+def last_wake(session_id: str) -> str | None:
     return (session_runtime(session_id) or {}).get("last_wake")
 
 
-def set_last_wake_locked(session_id: str, wake: dict | None) -> None:
-    """Record `wake` as the session's last, or None where it failed. The caller holds
-    `session_lock_path`."""
-    record = {**(session_runtime(session_id) or {}), "last_wake": wake}
-    if wake is None:
+def set_last_wake_locked(session_id: str, ending: str | None) -> None:
+    """Record `ending` as the one the session was last woken for, or None where that
+    wake failed. The caller holds `session_lock_path`."""
+    record = {**(session_runtime(session_id) or {}), "last_wake": ending}
+    if ending is None:
         del record["last_wake"]
     SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), record)
 
 
-def unanswered_wake(claim: dict, live: dict | None) -> str | None:
-    """When the session holding `claim` was last woken, where no turn of Leaf's has
-    opened since and its harness's record (`Harness.live_turn`) says that it has gone
-    idle again. Until then the wake may still be on its way, however long that takes."""
-    wake = last_wake(claim["id"])
-    if not wake or not live or live["state"] != "idle":
-        return None
-    at, opened = datetime.fromisoformat(wake["at"]), claim["turn_opened"]
-    if opened and datetime.fromisoformat(opened) > at:
-        return None
-    return wake["at"] if datetime.fromisoformat(live["since"]) > at else None
-
-
 def input_wakes(session_id: str, page: str, newest: str) -> int:
-    """How often a watch or a nudge has woken the session for input of `page` whose
-    newest event is `newest`. Newer input starts a count of its own."""
+    """How often a watch has woken the session for input of `page` whose newest event
+    is `newest`. Newer input starts a count of its own."""
     woken = ((session_runtime(session_id) or {}).get("woken") or {}).get(page)
     return woken["wakes"] if woken and woken["newest"] == newest else 0
 
 
 def count_input_wake(session_id: str, page: str, newest: str) -> None:
-    """Count a wake for that input, as a watch (`session.MAX_INPUT_WAKES`) or a nudge
-    (`wake.wake_page`) gives it."""
+    """Count a wake for that input, as a watch gives it (`session.MAX_INPUT_WAKES`)."""
     counted = {"newest": newest, "wakes": input_wakes(session_id, page, newest) + 1}
     _update_runtime(
         session_id,
@@ -543,6 +529,17 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         opened = now_iso()
         next_record.update(turn=secrets.token_hex(8), turn_opened=opened)
         return write_session(next_record)
+
+
+def carry_on_session(over: dict, session_id: str, owner: dict) -> None:
+    """Begin the session `session_id`, under `owner` and with no turn open, for the
+    conversation of `over`'s lifecycle, which was moved there. A record it has stands."""
+    with flocked(session_lock_path(session_id)):
+        if session_record(session_id) is None:
+            begun = new_session(session_id, owner)
+            write_session(
+                {**begun, "provider": over["provider"], "turn_closed": now_iso()}
+            )
 
 
 def take_up_session(over: dict, owner: dict) -> None:

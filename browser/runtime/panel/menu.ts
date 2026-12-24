@@ -24,7 +24,8 @@ import { commandsAt, onThePage, pressesOf } from "./page-keys/touch-controls.js"
 import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
-import { CONNECTING, panelStatus } from "./page-status.js";
+import { panelStatus } from "./page-status.js";
+import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
 type Control = ReturnType<typeof pageControls>[number];
@@ -138,8 +139,9 @@ export function createMenu() {
   );
 
   // What the menu's search finds while the field holds words: rows of the menu and its
-  // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference or, where nothing holds them, the page's box.
+  // groups and versions by the words they are named by, threads as Threads' own search
+  // finds them, and the press that hands the words to the command reference or, where
+  // nothing holds them, the page's box.
   function found(words: string, get: AtomRead) {
     const holds = (text: string) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
@@ -157,13 +159,15 @@ export function createMenu() {
         ...errorRows(get),
         ...groupRows(get).map((row) => ({ ...row, value: "" })),
         ...reached.map((entry) => controlRow(entry, get)),
-        ...get(threadStateAtom).collection.threads.map((thread): MenuItem => ({
+      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
+      ...get(threadStateAtom)
+        .collection.threads.filter((thread) => threadHolds(get, thread, words))
+        .map((thread) => ({
           key: `thread:${thread.key}`,
           label: threadName(thread),
           value: "Thread",
           press: PanelEvents.PressedThread({ key: thread.key }),
         })),
-      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
       ...get(versionsAtom)
         .rows.filter((entry) => holds(`${entry.name} ${entry.note ?? ""}`))
         .map((entry) => ({
@@ -208,7 +212,6 @@ export function createMenu() {
       status: {
         summary: summaryParts,
         explain: adds ? addsParts : [],
-        ready: panelStatus(get) !== CONNECTING,
       },
       empty: false,
       rows: seats.map(

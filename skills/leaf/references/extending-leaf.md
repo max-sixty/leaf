@@ -21,9 +21,8 @@ tells you. The rest is in the code under `leaf --root`:
   `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`.
-- **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice,
-  `lf-options-addition.ts` for typed words, `lf-metric.ts` for live data, `lf-diff.ts`
-  for many rows that take comments.
+- **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
+  words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
 ## Interface goals
 
@@ -217,7 +216,7 @@ WidgetField(h, {
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. Undo puts them back too where the verb declares
-`record: { kind: "body" }`, or `creates.words` for words that make a new element. A verb
+`record: { kind: "body" }`, or `words: true` for words beside what it records. A verb
 that sends words in a `detail` schema of its own, such as a decision with its reason,
 loses them on Undo unless the widget saves them to the draft again.
 
@@ -289,6 +288,11 @@ widget handles that name. A widget and those inside it share state by Effect UI'
 Call a function here that takes `get` in a `UiAtom` that the component names under
 `reads`, as `lf-tally.ts` does, so that the widget redraws as what it read changes.
 Outside a component, pass `readAtom` from `widget-api.js` instead, which reads once.
+
+The first draw already holds the user's recorded answers, and `onChange` tells only of
+later changes. A widget that compares a change with what stood before takes its first
+reading through a message from a `Mount` on its root, since `init`'s Commands can run
+before the widget's `reads` are bound.
 
 - **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
@@ -402,6 +406,10 @@ the current one, with `step` raised at each landing.
   own `z-index` below it. `--lf-head-inset` stops the page from creeping at each Tab
   within the header. To clip a box that holds a sticky header, use `overflow: clip`,
   since `hidden` stops the header from sticking.
+
+  Where a box sticks at the foot, set two properties on the content above it:
+  `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
+  `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.

@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     clocked,
+    holding,
     leaf_page,
     open_page,
     preview_parts,
@@ -767,7 +768,7 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
 
 def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     """The page's first frame maps the sections where the recorded edits put them, not
-    where the authored markup does."""
+    where the authored markup does. The draft's module, held here, draws those edits."""
     source = contents(
         "replayed",
         '<h1>Plan</h1><h2 id="prepare">Prepare</h2>'
@@ -792,16 +793,18 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
         "Math.round(document.querySelectorAll('#contents .lf-toc-marker')[2]"
         ".getBoundingClientRect().top)"
     )
+    # Read as the frame the page presents in is laid out, after the map's own observer.
     page.add_init_script(
         f"""new MutationObserver((_, observer) => {{
           if (document.body?.dataset.lfPresented !== '1') return;
-          window.presented = {verify};
           observer.disconnect();
+          new ResizeObserver(() => window.presented ??= {verify}).observe(document.body);
         }}).observe(document, {{subtree: true, attributes: true}});"""
     )
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route("**/widgets/lf-draft.js", lambda route: held.append(route))
     page.goto(url)
+    holding(page, held, 1, "the draft's module")
     page.wait_for_function(
         "() => document.querySelectorAll('#contents li')[2]?.style"
         ".getPropertyValue('--lf-toc-at')"
@@ -809,6 +812,7 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     authored = page.evaluate(verify)
     held.pop(0).continue_()
     wait_until_ready(page)
+    page.wait_for_function("() => window.presented !== undefined")
     assert authored != page.evaluate(verify) == page.evaluate("presented")
 
 

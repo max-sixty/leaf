@@ -51,7 +51,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
-import { savedReadingSettled, stepFocus } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -150,11 +150,7 @@ const openBox = (get: AtomRead) => {
     reactions: offlineInteractive
       ? null
       : {
-          does: !savedReadingSettled(get)
-            ? ("pending" as const)
-            : reactionAvailable(get)
-              ? ("runs" as const)
-              : ("unavailable" as const),
+          does: reactionAvailable(get) ? ("runs" as const) : ("unavailable" as const),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
@@ -434,7 +430,6 @@ const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
           {
             command: "reaction.open",
             keys: ["e"],
-            description: "On the selection or the focused item",
             title: "reactions",
             does: "runs" as const,
           },
@@ -511,9 +506,7 @@ const field = (
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,
       sends: open.suggest ? "suggest" : "comment",
-      refusesMedia: open.suggest
-        ? "Images can be added to comments, not replacement text"
-        : null,
+      refusesMedia: open.suggest ? "Images can’t go in replacement text" : null,
       alternate: open.alternate,
       drawing,
       marks: {

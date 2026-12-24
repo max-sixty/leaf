@@ -1630,7 +1630,9 @@ def _user_verb_text(registry):
 
 
 def _agent_verb_answers(registry):
-    registry["lf-options"]["verbs"]["choose"]["writer"] = "agent"
+    choose = registry["lf-options"]["verbs"]["choose"]
+    del choose["words"]
+    choose["writer"] = "agent"
 
 
 def _body_record_with_prose(registry):
@@ -1752,6 +1754,15 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 # The key is the machine's and minted on the first serve; fixed here so a test
 # can build a URL for a server it did not start.
 TOKEN = "test-page-key"
+
+
+def break_state(monkeypatch):
+    """Have the server fail to read any page's state, as where a fold of its log raises."""
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("the page's state can't be read")
+
+    monkeypatch.setattr(served_page, "read_served_page", unreadable)
 
 
 @pytest.fixture
@@ -1888,14 +1899,6 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     lease.write(service["server_id"].encode())
     lease.flush()
     HELD_LEASES.append(lease)
-
-
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = cleanup_model.now_iso()
-    while cleanup_model.now_iso() == now:
-        time.sleep(0.001)
 
 
 def harness_says(status, *, pid=None, ago=0):
@@ -2088,6 +2091,15 @@ def fresh_process():
         page_memory_model._memories = kept
 
 
+def page_publisher(page_dir, server_id="fixture-server"):
+    """The publisher a server of `page_dir` runs, at the address the page's service
+    record gives, or at a stand-in where the page has none."""
+    service = server_model.read_service(page_dir)
+    host, port = (service["host"], service["port"]) if service else ("127.0.0.1", 1)
+    url = server_model.page_url(page_dir, host, port, server_model.host_key())
+    return publisher_model.PageListingPublisher(page_dir, server_id, url)
+
+
 def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     """A page with desired service state and, unless dead, a live lease."""
     directory.mkdir(parents=True)
@@ -2118,7 +2130,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
+    page_publisher(directory).refresh()
     return server_model.page_url(directory, "127.0.0.1", port, server_model.host_key())
 
 
@@ -2323,10 +2335,9 @@ def entered_contexts(harness, event_ids) -> list[str]:
 
 
 class ContextRecord:
-    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`,
-    `Harness.prompt_dropped`): every prompt and every inline handover a hook printed
-    reached the model's context, except the turns a test has `dropped`, as Escape
-    during a prompt hook drops them."""
+    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`):
+    every inline handover a hook printed reached the model's context, except the turns a
+    test has `dropped`, as Escape during a prompt hook drops them."""
 
     def __init__(self):
         self.dropped: set[str] = set()
@@ -2354,11 +2365,6 @@ def context_record(monkeypatch):
         lambda harness, payload, marker: entered_contexts(
             harness, record.entered(harness)
         ),
-    )
-    monkeypatch.setattr(
-        claude_code_model.ClaudeCodeHarness,
-        "prompt_dropped",
-        lambda harness, payload, turn: turn in record.dropped,
     )
     return record
 

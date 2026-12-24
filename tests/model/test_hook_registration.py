@@ -98,43 +98,6 @@ def test_native_windows_is_told_that_leaf_cannot_run_there():
     assert "native Windows can't run it" in refused.stderr
 
 
-def test_commands_repair_an_environment_an_update_left_without_its_config(
-    tmp_path, spawn
-):
-    """An update that replaces a copy in place while a `uv run` starts can leave the
-    new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses from then
-    on. A session's hooks, server and agent run `leaf` at once, so each of several
-    launchers that meet that directory together repairs it and runs its command."""
-    root = tmp_path / "plugins" / "leaf"
-    launcher = root / "bin" / "leaf"
-    launcher.parent.mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
-    (root / "pyproject.toml").write_text(
-        '[project]\nname = "stub"\nversion = "0"\nrequires-python = ">=3.12"\n'
-    )
-    main = root / "src" / "leaf" / "__main__.py"
-    main.parent.mkdir(parents=True)
-    main.write_text("print('ran')\n")
-    (root / ".venv" / "lib" / "python3" / "site-packages").mkdir(parents=True)
-    script = root / ".venv" / "bin" / "leaf"
-    script.parent.mkdir()
-    script.write_text("#!/bin/sh\n")
-    script.chmod(0o755)
-    commands = [
-        spawn(
-            [launcher],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            env={**os.environ, "PYTHONPATH": str(root / "src")},
-        )
-        for _ in range(4)
-    ]
-    answers = [command.communicate(timeout=STATED_TIMEOUT)[0] for command in commands]
-    assert answers == ["ran\n"] * len(commands)
-
-
 def _registrations(harness):
     path = PLUGIN_ROOT / REGISTRATIONS[harness]
     raw = json.loads(path.read_text())
@@ -394,6 +357,37 @@ def test_a_resume_takes_the_session_up_without_holding_its_first_reply(claimed):
     )
     assert (ran.returncode, ran.stdout) == (0, ""), ran.stderr
     assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+
+@pytest.mark.parametrize("job", [None, "copied", "moved"])
+def test_a_fork_launches_leaf_only_where_a_conversation_was_moved(tmp_path, job):
+    """Claude Code holds every fork's first reply until this hook returns, and its job's
+    record names the session a conversation was moved from only until then. So the hook
+    isn't in the background, and leaves before Leaf launches where the record names
+    none."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\necho ran\n")
+    launcher.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_JOB_DIR"}
+    if job is not None:
+        moved = {"movedFromSessionId": "s1"} if job == "moved" else {}
+        (tmp_path / "state.json").write_text(
+            json.dumps({"sessionId": "s2", **moved}, indent=2)
+        )
+        env["CLAUDE_JOB_DIR"] = str(tmp_path)
+    hook = _start_hook("fork")
+    assert not hook.get("async")
+    ran = subprocess.run(
+        ["sh", "-c", hook["command"]],
+        input="{}",
+        env=env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (0, "ran\n" if job == "moved" else "")
 
 
 def test_a_compaction_tells_the_agent_what_to_reread(claimed):

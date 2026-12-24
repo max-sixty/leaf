@@ -16,11 +16,7 @@ from leaf.source.structure import SourceDocument
 def _spoken(p: Passages) -> dict:
     """id → Spoken, for every element the reading `p` carries: the passage reading
     sliced by id rather than a second walk (see `SourceReading.spoken`)."""
-    # Stripped: the separator the passage walk puts between blocks lands inside
-    # whichever element the next block opens, so a slice can start or end on one. It
-    # marks a boundary rather than saying anything.
-    said = {wid: p.text[lo:hi].strip() for wid, (lo, hi) in p.spans.items()}
-    return {wid: Spoken(said.get(wid, ""), chain) for wid, chain in p.enclosing.items()}
+    return {wid: Spoken(p.said(wid), chain) for wid, chain in p.enclosing.items()}
 
 
 class SourceReading:
@@ -39,9 +35,10 @@ class SourceReading:
     carries: the parser consults `decided` only by the id of an element it opens,
     so outcomes naming no such id leave every field as authored."""
 
-    # The last outcomes read and their reading: outcomes change only when a user
-    # decides, so one held pair answers every read between two decisions.
-    _decided: tuple | None = None
+    # The last two sets of changes read, each with its reading: the page's questions
+    # read the outcomes alone, and admission the rewrites too, so one held pair of each
+    # answers every read until the user changes the words again.
+    _decided: tuple = ()
 
     def __init__(self, document: SourceDocument, registry: dict | None):
         self.document = document
@@ -98,17 +95,12 @@ class SourceReading:
         vocabulary anything (`passages.enclosing_ids`)."""
         return self.passages.enclosing
 
-    def decided_passages(
-        self, decided: dict, rewrites: dict | None = None, additions: dict | None = None
-    ) -> Passages:
+    def decided_passages(self, decided: dict, rewrites: dict | None = None) -> Passages:
         """The passage reading under the retirement outcomes in force
         (`projection.retirement_outcomes`), and under the user's rewritten bodies
-        and created children where a caller passes them
-        (`projection.rewritten_bodies`, `projection.generated_children`)."""
+        where a caller passes them (`projection.rewritten_bodies`)."""
         # The parser consults an outcome only by the id of an element it opens, so
-        # outcomes naming none of this document's elements leave it as authored. A
-        # rewrite or a created child may stand on an element another created child
-        # brought, which the authored walk never opens, so those are kept whole.
+        # outcomes naming none of this document's elements leave it as authored.
         carried = (
             tuple(
                 sorted(
@@ -118,17 +110,15 @@ class SourceReading:
                 )
             ),
             tuple(sorted((rewrites or {}).items())),
-            tuple(sorted((additions or {}).items())),
         )
         if not any(carried):
             return self.passages
-        # One read of the pair: threads share a held reading, and another's
-        # outcomes may replace it between a check and a second read.
+        # One read of the pairs: threads share the held readings, and another's
+        # changes may replace them between a check and a second read.
         held = self._decided
-        if held is None or held[0] != carried:
-            held = (
-                carried,
-                page_passages(self.document, self.registry, *map(dict, carried)),
-            )
-            self._decided = held
-        return held[1]
+        for changes, passages in held:
+            if changes == carried:
+                return passages
+        passages = page_passages(self.document, self.registry, *map(dict, carried))
+        self._decided = ((carried, passages), *held[:1])
+        return passages

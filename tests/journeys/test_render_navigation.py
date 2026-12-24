@@ -472,9 +472,6 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(note).to_have_value("c ? 1 T")
     settings()
     expect(setting).to_be_checked()
-    expect(setting).to_have_accessible_description(
-        "Use letters, numbers and symbols for Leaf actions."
-    )
     # The preference itself is reachable by Tab and native Space.
     page.get_by_role("combobox", name="Search commands").press("Shift+Tab")
     expect(setting).to_be_focused()

@@ -25,6 +25,7 @@ const props = {
 const rest = {
   editing: false,
   text: null,
+  wrote: null,
   opened: null,
   held: null,
   submitted: null,
@@ -128,12 +129,27 @@ test("the Model follows the editor's words, and the editor keeps the words it op
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
     type(open(s), "Old word");
-    assert.deepEqual(s.model, { ...opened, text: "Old word", typing: true });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      typing: true,
+    });
     // Resting on the tools reveals and arms them, and gives the output the words typed.
     s.send({ _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 test("leaving the editor gives the toolbar back once the window still has focus", () =>
@@ -151,9 +167,19 @@ test("leaving the editor gives the toolbar back once the window still has focus"
       (/** @type {any} */ { command }) => command.name === "LeaveDraftEditor",
     );
     s.resolve(leaveAgain.command, { _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 // The words the `text` output holds while the editor stands.
@@ -167,7 +193,7 @@ test("the output holds the editor's words as it opens and as typing rests, until
     assert.equal(s.model.held, null);
     // A rest the closing overtook holds nothing.
     s.send({ _tag: "RestedTyping" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(s.model, { ...rest, wrote: "Old wor" });
   }));
 
 test("the modifier held over the prose arms Edit, and leaving the prose disarms it", () =>
@@ -260,7 +286,7 @@ test("closing the editor gives the toolbar back at rest", () =>
     type(open(s), "Old word")
       .send({ _tag: "ClosedEditor", focused: false, fold: null })
       .resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(s.model, { ...rest, wrote: "Old word" });
   }));
 
 test("closing the editor the user is in returns focus to the draft", () =>
@@ -342,4 +368,43 @@ test("a save keeps each paragraph the user changed and takes the agent's others"
     ],
   ])
     assert.equal(mergeParagraphs(was, own, now), merged, name);
+});
+
+test("a save puts the user's words where the agent moved their paragraph", () => {
+  const [open, mine] = ["Prices go up in May. Nobody likes it.", "Prices rise in May."];
+  for (const [name, was, own, now, merged] of [
+    ["moved", [open, "B", "C"], [mine, "B", "C"], ["B", "D", open], ["B", "D", mine]],
+    [
+      "two moved",
+      ["A", "B", "C"],
+      ["A1", "B1", "C"],
+      ["B", "C", "A"],
+      ["B1", "C", "A1"],
+    ],
+    // The user's words stay where they typed them when the agent changed them too.
+    [
+      "one moved and another changed",
+      ["A", "B", "C", "D"],
+      ["A1", "B", "C", "D1"],
+      ["B", "C", "D2", "A"],
+      ["A1", "B", "C", "D1"],
+    ],
+    [
+      "one deleted and another changed",
+      ["A one", "B two", "C"],
+      ["A 1", "B 2", "C"],
+      ["B two three", "C"],
+      ["A 1", "B 2", "C"],
+    ],
+    [
+      "split in two by the user",
+      [open, "B", "C"],
+      [mine, "Nobody likes it.", "B", "C"],
+      ["B", open, "C"],
+      [mine, "Nobody likes it.", "B", open, "C"],
+    ],
+  ]) {
+    const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
+    assert.equal(mergeParagraphs(text(was), text(own), text(now)), text(merged), name);
+  }
 });

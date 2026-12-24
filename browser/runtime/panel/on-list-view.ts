@@ -180,7 +180,6 @@ const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) 
       h.div
         .class("lf-fp-result-head")
         .children(
-          "Latest result · ",
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
@@ -206,9 +205,7 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
       ]
     : voicedNodes(
         h,
-        leafSays(
-          summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
-        ),
+        leafSays(summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do."),
       );
   return h.div
     .class("lf-fp-work-summary")
@@ -223,9 +220,7 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
         ? h.p.children(
             voicedNodes(
               h,
-              leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
-              ),
+              leafSays(`Plan: ${summary.progress.done} of ${summary.progress.total}.`),
             ),
           )
         : null,
@@ -633,7 +628,7 @@ export const onListView = <Msg>(
   commands: PartCommands | null,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { loading, empty, groups, latest } = props;
+  const { empty, groups, latest } = props;
   const parts: Parts | null = commands && { commands, drawn: new Map() };
   const rows = BandedGroups(
     h,
@@ -650,7 +645,6 @@ export const onListView = <Msg>(
   return h.div
     .key("on-list")
     .class("lf-fp-on")
-    .attr("aria-busy", loading ? "true" : undefined)
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

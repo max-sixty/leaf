@@ -77,7 +77,6 @@ from render_harness import (
     told,
     undo,
     wait_for_revision,
-    watched,
     with_deck_keys,
     write,
     write_draft_elsewhere,
@@ -1708,6 +1707,54 @@ def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
     assert page.evaluate("() => window.deckHeard") == []
 
 
+def test_a_long_status_leaves_each_thread_its_name_on_a_phone(browser, serve):
+    """Where one thread's task is on hold for a reason a sentence long, every row of
+    Threads still shows its thread's name in at least a third of the phone's width."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough for the export?")
+    held = panel_comment(
+        serve.page_dir, "Delete the branch a week after the merge", author="agent"
+    )
+    task = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "subject": {"kind": "thread", "id": held},
+            "title": "Delete the branch",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task_status",
+            "author": "agent",
+            "agent": "Claude",
+            "item": task["id"],
+            "state": "on_hold",
+            "waiting_on": "the merge, then a week with nothing branched from it",
+        },
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(browser, url, context=context)
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(2)
+    expect(rows.filter(has_text="Waiting on the merge")).to_have_count(1)
+    settled(page)
+    boxes = rows.evaluate_all(
+        """rows => rows.map((row) => {
+          const name = row.querySelector('.lf-row-main').getBoundingClientRect();
+          const end = row.querySelector('.lf-row-end').getBoundingClientRect();
+          return {name: name.width, clear: end.left - name.right};
+        })"""
+    )
+    assert all(box["name"] > 130 and box["clear"] >= 0 for box in boxes), boxes
+
+
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
     """Threads takes the height of what it lists, three open threads and a resolved
     fourth under Resolved, so no blank row stands under the last. Resolved stands
@@ -2180,8 +2227,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
 
 def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     """A thread resolved elsewhere while Threads stands with Resolved folded keeps its
-    row in place behind the notice, with Open's band counting it out as the tab does,
-    and Enter on the notice unfolds Resolved, where the row now stands, and lands on
+    row in place behind the notice, while the tab counts it out, and Enter on the notice unfolds Resolved, where the row now stands, and lands on
     it."""
     url = serve(LONG_PAGE, comments=2)
     settling = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
@@ -2199,8 +2245,8 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     told(page)
     expect_preview_words(notice, "1 thread resolved")
     expect(row).to_be_visible()
-    expect(view.locator(".lf-rows-group > .lf-rows-head")).to_have_text(
-        [re.compile(r"^\s*Open\s*2\s*$")]
+    expect(page.locator(".lf-fp-filters button", has_text="Threads")).to_have_text(
+        "Threads 2"
     )
 
     notice.focus()
@@ -3557,9 +3603,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert seat.get_attribute("title") is None
     leaf.hover()
     expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
@@ -3591,7 +3635,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("No agent is on this page.")
+    expect(peek).to_contain_text("No agent. Answers and comments are saved.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)
@@ -5138,8 +5182,8 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     # A question about one the page asks shares its row, which stands under the goal.
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Ship the migration\s*1\s*$"),
-            re.compile(r"^\s*Not in the plan\s*1\s*$"),
+            re.compile(r"^\s*Ship the migration\s*$"),
+            re.compile(r"^\s*Not in the plan\s*$"),
         ]
     )
 
@@ -5151,15 +5195,14 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
     expect(view.locator(".lf-fp-latest")).to_contain_text("In the changelog")
     # A finished goal is among what the agent has done rather than in the plan.
-    outline = view.get_by_role(
-        "button", name=re.compile(r"^Plan · Ship the migration(?! · )")
-    )
-    expect(outline).to_contain_text("1 of 3")
+    outline = view.locator(".lf-fp-settled", has_text="Plan")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan · Ship the migration\s*1 of 3$"))
     expect(outline).to_have_attribute("aria-expanded", "false")
     expect(view.locator(".lf-fp-on-line")).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(outline).to_be_focused()
     page.keyboard.press("Enter")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan$"))
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -5276,11 +5319,11 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     show_done(page)
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Running\s*1\s*$"),
-            re.compile(r"^\s*Stalled\s*1\s*$"),
-            re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Later\s*1\s*$"),
-            re.compile(r"^\s*On hold\s*1\s*$"),
+            re.compile(r"^\s*Running\s*$"),
+            re.compile(r"^\s*Stalled\s*$"),
+            re.compile(r"^\s*Up next\s*$"),
+            re.compile(r"^\s*Later\s*$"),
+            re.compile(r"^\s*On hold\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
@@ -5397,7 +5440,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # listener hears the name and the note as two words, the note once.
     expect(view.locator(".lf-fp-note")).to_have_text(["two", "t"])
     first = view.locator(".lf-fp-version .lf-fp-item").first
-    expect(first).to_have_accessible_name("v2 (latest version) two")
+    expect(first).to_have_accessible_name("v2 (latest) two")
     expect(first).to_have_accessible_description("")
     # Opened by its key, the view stands on the version the page shows, the tab's v1,
     # wherever pressed; its list is one stop for Tab, which the arrows walk.
@@ -6152,9 +6195,19 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
 def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
     """The menu's Undo row quotes the comment it would take back. A search for those
-    words opens the thread, and "undo" finds the row."""
+    words opens the thread, whatever the agent named it, and "undo" finds the row."""
     url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Is the window long enough?")
+    root = panel_comment(serve.page_dir, "Is the window long enough?")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "agent": "Claude",
+            "thread": root,
+            "title": "Reading span",
+        },
+    )
     page = floating(browser, url)
     menu = panel_menu(page)
     undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
@@ -6222,7 +6275,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
     expect(found).to_have_count(1)
     expect(found).to_contain_text("tightened")
     expect(found).to_contain_text("Version")
-    expect(menu.get_by_text("No row, thread or version matches.")).to_have_count(0)
+    expect(menu.get_by_text("Nothing matches.")).to_have_count(0)
     search.fill("v1")
     expect(found).to_have_count(1)
     found.click()
@@ -6827,44 +6880,6 @@ def test_a_thread_s_messages_read_alike_in_its_card_and_the_panel(browser, serve
     reader = page.locator(f"{panel_view('thread')} .lf-msg")
     expect(reader).to_contain_text("Which job should come first?")
     assert reader.locator(".lf-msg-body").evaluate(face) == message
-
-
-def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
-    browser, serve
-):
-    """A page comment sent while the page still waits for its saved state is the thread
-    the user opened: its view draws it at once, Threads lists it above the line saying
-    the saved threads are still loading, and `t` walks to it once the view is put away.
-    A panel that read threads only from a settled reading would have its view say the
-    thread was not on the page, Threads list nothing, and `t` dropped."""
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.route("**/api/event", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    holding(page, held, 1, "the first state read")
-    wait_until_ready(page, through="upgraded")
-    words = "Sent before the page heard back."
-    write(field(page), words)
-    page.keyboard.press("Enter")
-    view = page.locator(panel_view("thread"))
-    expect(view).to_contain_text(words)
-
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    open_threads(page)
-    threads = page.locator(panel_view("threads"))
-    expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading current threads…")
-
-    page.locator(".lf-fp-close").click()
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    expect(view).to_contain_text(words)
-    expect(view).to_be_focused()
 
 
 def test_a_refused_page_comment_hands_its_words_back_to_the_field(browser, serve):

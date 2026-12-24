@@ -108,6 +108,8 @@ An anchor on something other than authored words uses other fields:
   - an anchor with an `identity`, a subject the widget says persists across
     replacements, follows that subject, and its `source_revision` says which value the
     user saw;
+  - an anchor whose `datum` says what the item showed, as a diff line's holds the line's
+    words, is on earlier data once no item has that key;
   - any other anchor on a source holds `value`, a digest of the data the item showed,
     and the page marks the comment as being on earlier data once the item at that key
     shows another value;
@@ -251,7 +253,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event.
+  widget doesn't affect the event. An action that sends what the user set across the
+  widget, as Done on a multiple choice or a table and a form's send do, rests on every
+  element inside it.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
@@ -260,20 +264,20 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.
-- **`creates`** is the tag of a child the action added, which lasts as long as the
-  action is in force, whether or not a revision holds it.
 
-Admission also records in `facts` what the document an event was made in said: the
-event's revision, or the message holding the widget as it then read. Every description
-of an event takes its words from there, so rewording or removing an element later, or
-taking the version's files away, changes nothing the event says. `$events.kinds.comment`
+Admission also records in `facts` what the page said as an event was made: the event's
+revision, or the message holding the widget, with the drafts the user rewrote and the
+suggestions they decided as they then stood. Every description of an event takes its
+words from there, so rewording or removing an element later, or taking the version's
+files away, changes nothing the event says. `$events.kinds.comment`
 declares the fields, and `log/action_words.py` says what the words of an action are.
 Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
 
 - An `action` or `report` records the whole words and the names of the elements it names
   (`says`, `names`). A Done on a multiple choice records the options picked at that
-  moment (`picked`), in the words of the pick it confirms. An action whose verb declares
-  `unsent` records that it isn't `sent`.
+  moment (`picked`), in the words of the pick it confirms, and what the user had written
+  in their own words beside them (`words`). An action whose verb declares `unsent` records
+  that it isn't `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`). The user's message or rewrite also records their
   unsent work on the widgets it is about (`unsent`).
@@ -306,14 +310,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest. Restating the whole widget leaves the pick whole, along with each
-   child the user added to it (`creates`) and whatever they have changed on it since they
-   last sent it (`unsent`), which the revision's author was never told of. Any other
-   decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives, and one that would stop applying at once is refused
-   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
-   did.
+   and keeps the rest, the user's own words beside it (`$verbs.words`) included.
+   Restating the whole widget leaves the pick whole, along with whatever they have
+   changed on it since they last sent it (`unsent`), which the revision's author was
+   never told of. Any other decision resting on it stops applying. No decision the user
+   had already replaced comes back. An action from a tab still showing the old revision
+   is read the same way when it arrives, and one that would stop applying at once is
+   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
+   they did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

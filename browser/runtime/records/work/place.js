@@ -45,9 +45,8 @@
      package that draws its own markers.
    A region's reading also says whether its markup asks the user something (`asks`): it
    holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
-   inventory says of its question. Before the first reading the question isn't listed
-   yet, and once withdrawn it stands in no region; a side list's row keeps room for the
-   answer through both.
+   inventory says of its question. Once withdrawn, the question stands in no region; a
+   side list's row keeps room for the answer still.
    Which part of the page holds a widget is what the author's markup settles, so the
    page's widgets, On Me rows and asking widgets are filed under each Source element
    above them, once for the page's Source, inventory, On lists, captured widgets and, for a

@@ -433,7 +433,7 @@ export const CallDiff = Html.component({
             .attrs(
               datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
             )
-            .children("Waiting for call-diff data."),
+            .children("No data yet."),
         ),
       );
 
@@ -456,7 +456,7 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
+                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed`,
               ),
             roots > 0
               ? actionPress(

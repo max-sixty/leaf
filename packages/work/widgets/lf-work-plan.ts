@@ -1,6 +1,6 @@
-/* A goal's steps stand in the order they opened. Only a recorded gate makes a task a
- * prerequisite, and only the update matching this answer can appear beside it. A record
- * belongs to one goal or none, independently of where the queue puts it. */
+/* A goal's steps stand in the order the server lists them. Only a recorded gate makes a
+ * task a prerequisite, and only the update matching this answer can appear beside it. A
+ * record belongs to one goal or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -183,11 +183,7 @@ const WorkPlan = Html.component({
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline"
-              ? "Work couldn't be loaded"
-              : phase === "ready"
-                ? "No work on this page"
-                : "Loading work…",
+            phase === "offline" ? "Work couldn't be loaded" : "No work on this page",
           );
       const heading = (title: Inline, step?: Step, note?: Inline | null) =>
         h.div.class("lf-plan-heading").children(

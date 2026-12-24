@@ -1,6 +1,6 @@
 /* lf-options / lf-option: a question's answers, each a card that reads as one control: its
  * mark, its name, then its case. The module adds the pick, the digit, the § reference and
- * the option the user writes; without it the markup still reads as a list of
+ * the field for an answer of the user's own; without it the markup still reads as a list of
  * alternatives.
  *
  * Which options take a press is read from what the view drew: a mark that takes one is
@@ -88,30 +88,50 @@ lf-option {
   }
 }
 
+/* While the group's code loads, it holds the room its view will take for the field, a line
+ * in the size a user types in, and for Done. A question in a message has no field, and one
+ * quoted on the page has neither. */
+@media screen {
+  lf-options[inert][aria-busy]:not([settled], [data-lf-exhibit] *) {
+    &:not([closed], .lf-ui *)::after {
+      content: "\200b";
+      grid-column: 1 / -1;
+      padding-block: calc(var(--lf-option-pad) + 1px);
+      font-size: max(var(--lf-entry-floor), 1em);
+    }
+    &:not([closed], [across], .lf-ui *, :has(> lf-option[label]))::after {
+      margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
+    }
+    &[multiple] {
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+    }
+  }
+}
+
 /* Options that are names alone are a list, each sharing an edge with the next, and the
- * field that adds one is its last line. A filter hides some, so the ends are the first
+ * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
   --lf-option-pad: 8px;
-  & > :is(lf-option, [part~="another"]) {
+  & > :is(lf-option, [part~="write"]) {
     border-radius: 0;
   }
-  & > lf-option + :is(lf-option, [part~="another"]) {
+  & > lf-option + :is(lf-option, [part~="write"]) {
     margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
   }
   &
-    > :is(lf-option, [part~="another"]):nth-child(
+    > :is(lf-option, [part~="write"]):nth-child(
       1 of lf-option:not([data-lf-filter-hidden]),
-      [part~="another"]
+      [part~="write"]
     ) {
     margin-block-start: 0;
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);
   }
   &
-    > :is(lf-option, [part~="another"]):nth-last-child(
+    > :is(lf-option, [part~="write"]):nth-last-child(
       1 of lf-option:not([data-lf-filter-hidden]),
-      [part~="another"]
+      [part~="write"]
     ) {
     border-end-start-radius: var(--lf-r);
     border-end-end-radius: var(--lf-r);
@@ -119,7 +139,7 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
-  & > :is(lf-option, [part~="another"]):focus-within {
+  & > :is(lf-option, [part~="write"]):focus-within {
     z-index: 2;
   }
 }
@@ -229,10 +249,12 @@ lf-option > [part~="mark"] {
   margin-inline-end: calc(var(--lf-option-lead) - var(--lf-option-mark));
   border-radius: 50%;
 }
-lf-options[multiple] > lf-option > [part~="mark"] {
+lf-options[multiple] > lf-option > [part~="mark"],
+lf-options[multiple] > [part~="write"]::before {
   border-radius: var(--lf-r-s);
 }
-lf-option > [part~="mark"]::before {
+lf-option > [part~="mark"]::before,
+lf-options > [part~="write"]::before {
   content: "";
   display: block;
   box-sizing: border-box;
@@ -250,17 +272,17 @@ lf-option > [part~="mark"] + * {
 /* The digit that answers with an option, opens the field or presses Done stands in the
  * marks' column on the first line, and takes the place of the mark there while it shows. */
 lf-option > [part~="key"],
-lf-options > [part~="another"] > [part~="key"],
+lf-options > [part~="write"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
   inset-inline-start: calc(
     var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
   );
 }
 lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
-lf-options > [part~="another"]:has(> [part~="key"][data-lf-key-face])::before {
+lf-options > [part~="write"]:has(> [part~="key"][data-lf-key-face])::before {
   opacity: 0;
 }
-lf-options > [part~="another"] > [part~="key"],
+lf-options > [part~="write"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
   inset-block: 0;
   margin-block: auto;
@@ -292,7 +314,7 @@ lf-option > [part~="ref"] {
 /* An option that takes a press answers the pointer and the keyboard before it is pressed:
  * its ground deepens toward the ink, and its edge and mark with it. A pick keeps its
  * green. The focus ring is core's, drawn on the option's edge (`data-lf-focus-face`). */
-lf-option:has(> [part~="press"][aria-disabled="false"]) {
+lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
 lf-option > [part~="press"] {
@@ -317,7 +339,9 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
   lf-options[multiple]:not(:has(> lf-option[label]))
-    > lf-option[selected]:has(> [part~="press"][aria-disabled="false"]):hover {
+    > lf-option[selected]:not([data-lf-gen]):has(
+      > [part~="press"][aria-disabled="false"]
+    ):hover {
     --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
@@ -375,6 +399,7 @@ lf-option[selected] > [part~="key"] {
     font-weight: 600;
   }
   lf-option[selected]:not([label])::before {
+    float: inline-start;
     margin-inline-end: 0.4em;
   }
 }
@@ -388,7 +413,7 @@ lf-option[selected] > [part~="key"] {
  * holds them all, and the whole width where it doesn't: the shortfall times 999 pushes
  * `clamp()` past one bound or the other.
  *
- * An option the user adds, the field and Done take a line of their own, which keeps the
+ * The user's own answer, the field and Done take a line of their own, which keeps the
  * author's options where they were. */
 @media screen {
   lf-options[across] {
@@ -412,25 +437,25 @@ lf-option[selected] > [part~="key"] {
         1fr
       )
     );
-    & > :is(lf-option[data-lf-added], [part~="cell"]) {
+    & > :is(lf-option[data-lf-gen], [part~="cell"]) {
       grid-column: 1 / -1;
     }
-    &:has(> lf-option:nth-of-type(2):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(2):not([data-lf-gen])) {
       --lf-option-count: 2;
     }
-    &:has(> lf-option:nth-of-type(3):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(3):not([data-lf-gen])) {
       --lf-option-count: 3;
     }
-    &:has(> lf-option:nth-of-type(4):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(4):not([data-lf-gen])) {
       --lf-option-count: 4;
     }
-    &:has(> lf-option:nth-of-type(5):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(5):not([data-lf-gen])) {
       --lf-option-count: 5;
     }
-    &:has(> lf-option:nth-of-type(6):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(6):not([data-lf-gen])) {
       --lf-option-count: 6;
     }
-    &:has(> lf-option:nth-of-type(7):not([data-lf-added])) {
+    &:has(> lf-option:nth-of-type(7):not([data-lf-gen])) {
       --lf-option-count: 999;
     }
     & > lf-option {
@@ -451,11 +476,29 @@ lf-option[selected] > [part~="key"] {
   }
 }
 
-/* The option the user writes: framed as the options are, its words in their names' column,
- * led by a plus where an answer has its circle. Its words are set as the option they
- * become will be, in a row as tall, so they stay where they were written. The field fills the
- * row, so a press anywhere on it, its digit included, puts the user in the field. */
-lf-options > [part~="another"] {
+.lf-own-words {
+  --lf-block-frame: 1;
+  display: flow-root;
+  overflow-wrap: anywhere;
+}
+lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"],
+lf-options > [part~="write"] > [part~="circle"] {
+  cursor: pointer;
+}
+lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"]::after,
+lf-options > [part~="write"] > [part~="circle"] {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+}
+/* The field for an answer the options don't hold: framed as the options are, its words
+ * in their names' column, beside a mark that nothing fills until they are sent. They are
+ * set as the answer they become will be, in a row as tall, so they stay where they were
+ * written. The field fills the row, so a press anywhere on it puts the user in the field,
+ * and one on its mark or digit answers with the words it holds, as on an option's. */
+lf-options > [part~="write"] {
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
@@ -464,25 +507,22 @@ lf-options > [part~="another"] {
   background: var(--lf-card);
   color: var(--lf-ink);
   font: inherit;
-  /* Once the field holds words, the plus is the button at its end that adds them. */
-  &:has(.lf-option-add[data-lf-empty])::before {
-    content: "";
+  &::before {
     position: absolute;
     inset-block-start: calc(
       var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
     );
     inset-inline-start: var(--lf-option-pad-inline);
-    inline-size: var(--lf-option-mark);
-    block-size: var(--lf-option-mark);
-    background:
-      linear-gradient(var(--lf-muted) 0 0) center / 66% 2px no-repeat,
-      linear-gradient(var(--lf-muted) 0 0) center / 2px 66% no-repeat;
+    border-radius: 50%;
     pointer-events: none;
   }
   & .lf-compose-field {
     --lf-compose-pad-block: var(--lf-option-pad);
     --lf-compose-pad-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
+    );
+    --lf-compose-action-foot: calc(
+      var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-icon-action-face)) / 2
     );
     position: static;
     & > leaf-text {
@@ -495,13 +535,6 @@ lf-options > [part~="another"] {
   }
   & .lf-compose-placeholder {
     font: inherit;
-  }
-  & .lf-option-add {
-    inset-block: 0;
-    margin-block: auto;
-  }
-  & .lf-option-add[data-lf-empty]:not(:focus) {
-    visibility: hidden;
   }
 }
 /* Done ends a question that takes several answers. Its word clears its digit. */

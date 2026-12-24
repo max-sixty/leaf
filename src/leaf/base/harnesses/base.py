@@ -247,12 +247,6 @@ class Harness:
         (`delivery.confirm_entered`)."""
         return []
 
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the harness's own record, named in hook `payload`, shows that the
-        prompt of `turn` never reached the conversation: an interrupt dropped it
-        while its prompt hooks ran. False where the record can't tell."""
-        return False
-
     def nudge(
         self,
         line: Callable[[], str],
@@ -275,6 +269,12 @@ class Harness:
         page's server, can tell. Where it doesn't, the page asks the user to have the
         agent read it (`activity.py`, `relay`)."""
         return True
+
+    def moved_from(self) -> str | None:
+        """The session whose conversation the harness moved into this one, ending that
+        one, or None where it says of no such move. A copy of a session that can go on
+        is no move."""
+        return None
 
     def input_wakes(self) -> bool:
         """Whether `nudge` would now start a turn of this session's for the page's

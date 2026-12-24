@@ -224,18 +224,18 @@ test("nothing the user did is called saved while any of it is still being sent",
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away right now. Answers and comments are saved. They're picked up next turn.",
+    "Away. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — comment again or ask in the terminal",
-    "Stopped 5m ago. Answers and comments are saved. Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.",
+    "Not answering — ask in the terminal",
+    "Stopped 5m ago. Answers and comments are saved. Ask in the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — comment again or ask in the terminal",
-      "Last checked in 20m ago. Answers and comments are saved. Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.",
+      "Not answering — ask in the terminal",
+      "Last checked in 20m ago. Answers and comments are saved. Ask in the terminal.",
     ],
   );
 });
@@ -264,9 +264,9 @@ test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(
     [idle.summary, idle.explanation, idle.adds],
     [
-      "No agent; answers saved",
-      "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
-      "Ask any session to take over this page.",
+      "No agent",
+      "No agent. Answers and comments are saved. Ask any session to take over this page.",
+      "Answers and comments are saved. Ask any session to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
@@ -283,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
+    "No agent. Answers and comments are saved. Ask any session to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -543,10 +543,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "Answers and comments are queued for Claude.",
   );
-  assert.equal(
-    adds({ ...AWAY, detail: "" }),
-    "Answers and comments are saved. They're picked up next turn.",
-  );
+  assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
   assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
 });
 

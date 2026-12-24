@@ -95,10 +95,7 @@ const MyWork = Html.component({
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
       const empty = (text: string) => h.div.class("lf-work-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "On Me");
-      if (phase !== "ready")
-        return body.children(
-          empty(phase === "offline" ? "On Me couldn't be loaded" : "Loading On Me…"),
-        );
+      if (phase !== "ready") return body.children(empty("On Me couldn't be loaded"));
       return body.children(
         h.div
           .class("lf-work-heading")

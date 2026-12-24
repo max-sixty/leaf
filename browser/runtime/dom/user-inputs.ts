@@ -35,7 +35,7 @@
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
    it, so its listeners start before the root draws, when no control shows to change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { holdsSecret } from "../lib/secret-field.js";
 import { TEXT_FIELD } from "./control-selectors.js";
@@ -55,7 +55,7 @@ function isUsers(event: Event) {
 // this realm's Event and reaches no document; and entering a child frame blurs this
 // window while its document still holds input through that child, so only leaving the
 // document is a blur here.
-function hearInputs(read: (event: Event) => void, signal: AbortSignal) {
+function hearInputs(read: (event: Event) => void, signal: AbortSignal, types = INPUTS) {
   const hear = (event: Event) => {
     if (
       event instanceof Event &&
@@ -64,11 +64,18 @@ function hearInputs(read: (event: Event) => void, signal: AbortSignal) {
     )
       read(event);
   };
-  for (const type of INPUTS)
+  for (const type of types)
     window.addEventListener(type, hear, { capture: true, passive: true, signal });
 }
 
 const userInputsAtom = Atom.make({ count: 0, away: 0 }).pipe(Atom.keepAlive);
+
+const handsMovedAtom = Atom.make(0).pipe(Atom.keepAlive);
+const handsRestedAtom = Atom.debounce(handsMovedAtom, "2.5 seconds");
+/** Whether the user moved the pointer, pressed, scrolled or typed in the last 2.5
+ *  seconds, read through `get`: while they do, their next press is often under way. */
+export const handsBusy = (get: AtomRead) =>
+  get(handsMovedAtom) !== get(handsRestedAtom);
 
 /** Counts the user's inputs, and enters a framed document on a trusted press or key,
  *  until the root's scope closes. */
@@ -81,8 +88,10 @@ export const userInputsLayer = Layer.effectDiscard(
         count: inputs.count + 1,
         away: inputs.away + (away ? 1 : 0),
       }));
+    const handsMoved = () => registry.update(handsMovedAtom, (moves) => moves + 1);
     const framed = window !== window.top;
     hearInputs((event) => {
+      handsMoved();
       count(event.type === "blur");
       if (
         framed &&
@@ -91,6 +100,8 @@ export const userInputsLayer = Layer.effectDiscard(
       )
         window.focus();
     }, signal);
+    yield* Atom.mount(handsRestedAtom);
+    hearInputs(handsMoved, signal, ["pointermove", "pointerup", "touchmove"]);
     // Going Back or Forward is the user's word too, though the browser's own buttons send
     // the page no input. Where the Navigation API runs, the step counts as it begins,
     // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere
@@ -110,10 +121,11 @@ export const userInputsLayer = Layer.effectDiscard(
 );
 
 /** A reader that hears every one of the user's inputs for as long as the root's scope
- *  stands, as a Layer the root provides beside `userInputsLayer`. */
-export const userInputLayer = (read: (event: Event) => void) =>
+ *  stands, as a Layer the root provides beside `userInputsLayer`, or of `types` alone,
+ *  which can name one that counts as no input, as `touchmove` does. */
+export const userInputLayer = (read: (event: Event) => void, types = INPUTS) =>
   Layer.effectDiscard(
-    Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal)),
+    Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal, types)),
   );
 
 const counted = () => readAtom(userInputsAtom);

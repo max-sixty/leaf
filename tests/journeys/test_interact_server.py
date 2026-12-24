@@ -29,6 +29,7 @@ from interact_support import (
     neighbour_page,
     news,
     page_packages,
+    page_publisher,
     read_record,
     record_claim,
     revision_root,
@@ -39,12 +40,12 @@ from interact_support import (
     write_record,
 )
 
+from leaf.agents import page_listings as listings_model
 from leaf.agents import presence as presence_model
 from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
-from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -768,9 +769,7 @@ def test_a_server_keeps_its_listing_fresh_without_browser_visits(page_dir, spawn
     assert server_model.running_server(neighbor)
     hosting_model.cmd_stop(neighbor)
     assert listings() == []
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(neighbor)
-    ).exists()
+    assert not listings_model.page_listing_path(neighbor).exists()
 
 
 def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
@@ -808,7 +807,7 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
     record_claim(scratch, turn_opened="2026-01-01T00:00:00-08:00")
 
     for directory in (pages / "live", scratch):
-        publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
+        page_publisher(directory, "fixture-server").refresh()
     listed = news(server, pages=True)["pages"]["pages"]
     rows = {row["title"]: row for row in listed}
     assert list(rows) == [
@@ -853,7 +852,7 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
     lease.write(read_record(stopped / "service.json")["server_id"].encode())
     lease.flush()
     assert titles() == ["Scratch"]
-    publisher_model.PageListingPublisher(stopped, "fixture-server").refresh()
+    page_publisher(stopped, "fixture-server").refresh()
     assert titles() == ["Scratch", "Starts later"]
     leases_model.release_lease(lease)
     assert titles() == ["Scratch"]
@@ -913,10 +912,7 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
     neighbour_page(neighbor, title="Repairable", dead=True, port=0)
     hosting_model.start_server(neighbor, persistent=True, harness=None)
     wait_for(
-        lambda: (
-            (current := server_model.running_server(neighbor))
-            and listings_model.read_page_listing(neighbor, current)
-        ),
+        lambda: presence_model.live_pages({neighbor.resolve()}),
         bool,
         failure="the server did not publish a listing",
     )
@@ -936,7 +932,6 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
         ),
     )
     assert failed[0]["source"] == "server"
-    assert failed[0]["failures"] == 1
     still_running = server_model.running_server(neighbor)
     assert still_running is not None
     assert still_running["server_id"] == original["server_id"]
@@ -1129,7 +1124,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     previous = server_model.running_server(neighbor)
     assert previous is not None
     wait_for(
-        lambda: listings_model.read_page_listing(neighbor, previous),
+        lambda: presence_model.live_pages({neighbor.resolve()}),
         bool,
         failure="the original server did not publish its listing",
     )
@@ -1139,9 +1134,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     assert presence_model.other_pages(page_dir) == []
     # The stopped incarnation's listing is retired by that reading, so one present
     # later is one the reservation published.
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(neighbor)
-    ).exists()
+    assert not listings_model.page_listing_path(neighbor).exists()
     caller, end = starting_sockets()
     child = spawn(
         [
@@ -1168,9 +1161,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
             assert json.loads(announcements.readline())["url"] == previous["url"]
             assert leases_model.lock_is_held(neighbor / "server.lock")
             assert read_record(neighbor / "service.json") == desired
-            assert not listings_model.PAGE_LISTING.file(
-                listings_model.page_listing_path(neighbor)
-            ).exists()
+            assert not listings_model.page_listing_path(neighbor).exists()
             assert server_model.running_server(neighbor) is None
             assert presence_model.other_pages(page_dir) == []
             if accepted:
@@ -1186,20 +1177,16 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
                 assert current is not None
                 assert current["server_id"] != previous["server_id"]
                 assert (
-                    files_model.read_json(
-                        listings_model.PAGE_LISTING.file(
-                            listings_model.page_listing_path(neighbor)
-                        )
-                    )["server_id"]
+                    files_model.read_json(listings_model.page_listing_path(neighbor))[
+                        "server_id"
+                    ]
                     == current["server_id"]
                 )
         if not accepted:
             caller.close()
             assert child.wait(timeout=STATED_TIMEOUT) == 0
             assert read_record(neighbor / "service.json") == desired
-            assert not listings_model.PAGE_LISTING.file(
-                listings_model.page_listing_path(neighbor)
-            ).exists()
+            assert not listings_model.page_listing_path(neighbor).exists()
             assert presence_model.other_pages(page_dir) == []
     finally:
         caller.close()
@@ -1242,9 +1229,7 @@ def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spaw
     try:
         assert "url" in json.loads(caller.makefile("rb").readline())
         assert read_record(page_dir / "service.json") is None
-        assert not listings_model.PAGE_LISTING.file(
-            listings_model.page_listing_path(page_dir)
-        ).exists()
+        assert not listings_model.page_listing_path(page_dir).exists()
         starting.start()
         assert attempting.wait(STATED_TIMEOUT), (
             "the successor never attempted the held server lease"
@@ -1257,10 +1242,7 @@ def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spaw
         assert len(successor) == 1
         assert fetch(successor[0].url)[0] == 200
         wait_for(
-            lambda: (
-                (current := server_model.running_server(page_dir))
-                and listings_model.read_page_listing(page_dir, current)
-            ),
+            lambda: presence_model.live_pages({page_dir.resolve()}),
             bool,
             failure="the accepted successor did not publish its own serving listing",
         )
@@ -1278,16 +1260,14 @@ def test_failed_listing_publisher_preparation_preserves_the_previous_desired_ser
     previous = server_model.running_server(page_dir)
     assert previous is not None
     wait_for(
-        lambda: listings_model.read_page_listing(page_dir, previous),
+        lambda: presence_model.live_pages({page_dir.resolve()}),
         bool,
         failure="the original server did not publish its listing",
     )
     hosting_model.cmd_stop(page_dir)
     desired = {**read_record(page_dir / "service.json"), "enabled": True}
     write_record(page_dir / "service.json", desired)
-    listing_before = listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(page_dir)
-    ).read_bytes()
+    listing_before = listings_model.page_listing_path(page_dir).read_bytes()
 
     def failed_constructor(*_args):
         assert server_model.running_server(page_dir) is None
@@ -1297,12 +1277,7 @@ def test_failed_listing_publisher_preparation_preserves_the_previous_desired_ser
     with pytest.raises(RuntimeError, match="listing publisher cannot be prepared"):
         hosting_model.cmd_serve(page_dir, persistent=True, revive=True, harness=None)
     assert read_record(page_dir / "service.json") == desired
-    assert (
-        listings_model.PAGE_LISTING.file(
-            listings_model.page_listing_path(page_dir)
-        ).read_bytes()
-        == listing_before
-    )
+    assert listings_model.page_listing_path(page_dir).read_bytes() == listing_before
     assert not leases_model.lock_is_held(page_dir / "server.lock")
     assert server_model.running_server(page_dir) is None
 
@@ -1460,32 +1435,24 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
 
 def test_a_reader_retires_listings_no_server_lease_holds(page_dir, tmp_path):
     """Only a reader removes a listing: one whose server lease no process holds,
-    whether or not its page remains. A held lease keeps its listing even while it
-    names no live service, as a revival's private reservation does."""
+    whether or not its page remains. A held lease keeps its page's listing even while
+    it names another server than the listing's, as a revival's private reservation
+    does."""
     live = tmp_path / "live"
     neighbour_page(live, title="Live")
     reserved = tmp_path / "reserved"
     neighbour_page(reserved, title="Reserved")
-    service = read_record(reserved / "service.json")
-    write_record(reserved / "service.json", {**service, "server_id": "successor"})
+    (reserved / "server.lock").write_text("successor")
     stopped = tmp_path / "stopped"
     neighbour_page(stopped, title="Stopped", dead=True)
     deleted = tmp_path / "deleted"
     neighbour_page(deleted, title="Deleted", dead=True)
     shutil.rmtree(deleted)
     assert [row["title"] for row in presence_model.other_pages(page_dir)] == ["Live"]
-    assert listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(live)
-    ).is_file()
-    assert listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(reserved)
-    ).is_file()
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(stopped)
-    ).exists()
-    assert not listings_model.PAGE_LISTING.file(
-        listings_model.page_listing_path(deleted)
-    ).exists()
+    assert listings_model.page_listing_path(live).is_file()
+    assert listings_model.page_listing_path(reserved).is_file()
+    assert not listings_model.page_listing_path(stopped).exists()
+    assert not listings_model.page_listing_path(deleted).exists()
 
 
 def test_a_listing_read_cannot_block_server_stop(page_dir, spawn, tmp_path):
@@ -1526,7 +1493,7 @@ hosting.cmd_serve(Path(os.environ["PAGE"]), persistent=True, harness=None)
         stdin=subprocess.PIPE,
         ENTERED=entered,
     )
-    path = listings_model.PAGE_LISTING.file(listings_model.page_listing_path(page_dir))
+    path = listings_model.page_listing_path(page_dir)
     wait_for(
         path.is_file, bool, failure="the server did not publish its initial listing"
     )

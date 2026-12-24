@@ -1045,13 +1045,14 @@ _TEXT = {
             " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
             " attribute writes"
         ),
-        "scope-bare-has": (
-            "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
-            " bare `:has()`"
+        "any-argument": (
+            "{sheet}:{line}: name what `:has()` looks for instead of `*` in `{selector}`, or"
+            " Firefox searches the whole box for the subject each time any element joins"
+            " or leaves it"
         ),
         "scope-unkeyed-has": (
-            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
-            " rather than a type alone"
+            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute,"
+            " not by a type or `:has()` alone"
         ),
         "root-has": (
             "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
@@ -1357,6 +1358,11 @@ _TEXT = {
         f"{_line(at, v)}: resolves={v['resolves']!r} names no thread in this"
         " document, so deciding it closes no thread"
     ),
+    "unknown-goal": lambda at, v: (
+        f"{_line(at, v)}: goal={v['goal']!r} names no task you opened on this page, so"
+        " its question stands under no goal; `goal` takes the `id` that `leaf task"
+        " create` or `leaf thread reply --task` printed"
+    ),
     "contract-conflict": _refuses(
         _DATA,
         lambda at, v: (
@@ -1425,6 +1431,18 @@ _TEXT = {
         f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
+    ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
@@ -1557,30 +1575,6 @@ _TEXT = {
     "verb-detail-schema": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) has an invalid detail schema: {v['reason']}"
-        )
-    ),
-    "creates-unit": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its fold unit must"
-            " name the detail field carrying the child's id and it declares no record"
-            " form"
-        )
-    ),
-    "creates-detail": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its detail must be"
-            f" exactly the required id string `{v['unit']}` and the required non-empty"
-            f" words `{v['words']}`"
-        )
-    ),
-    "creates-unknown": _declared(
-        lambda v: f"verb `{v['verb']}` (`verbs`) creates unknown child <{v['child']}>"
-    ),
-    "creates-semantic-owner": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, which must be a"
-            " parent-owned member without independent owner capabilities: "
-            + ", ".join(v["keys"])
         )
     ),
     "shared-slot": _declared(
@@ -1838,13 +1832,6 @@ _TEXT = {
         lambda at, v: (
             f"<{v['tag']}> declares no `awaits`, so its actions say nothing of an"
             " answer; send no `answered`"
-        ),
-    ),
-    "created-exists": _refuses(
-        _ONE_ID,
-        lambda at, v: (
-            f"<{v['tag']}> action {v['verb']!r} creates {v['created']!r}, which already"
-            " names an authored element"
         ),
     ),
     "foreign-destination": _refuses(

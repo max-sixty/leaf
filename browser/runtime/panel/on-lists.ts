@@ -247,12 +247,9 @@ const answerGesture = (item: Question | Task, get: AtomRead = readAtom) => {
   return entry?.event ?? null;
 };
 
-// An On list's empty text (state/on-lists.js, `emptyOnList`), a sentence but for the
-// ellipsis of one still loading.
-const emptyListText = (name: string, get: AtomRead = readAtom) => {
-  const words = emptyOnList(get(onListsAtom).phase, name);
-  return words.endsWith("…") ? words : `${words}.`;
-};
+// An On list's empty text (state/on-lists.js, `emptyOnList`), as a sentence.
+const emptyListText = (name: string, get: AtomRead = readAtom) =>
+  `${emptyOnList(get(onListsAtom).phase, name)}.`;
 
 // The stop the `m` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in On Me wears the ring a focused row wears, and the list brings
@@ -548,7 +545,7 @@ export function createOnLists({
       | ReturnType<typeof itemOf>
       | ReturnType<typeof planCards>[number]
     )[];
-    count: number | string;
+    count?: number | string;
     folds: boolean;
     open: boolean;
   };
@@ -605,8 +602,7 @@ export function createOnLists({
     const grouping = onMe.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
     // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
+    // Done, whose items open as lines only while it is unfolded.
     const held = new Set(items.flatMap(({ id }) => carrying.get(id) ?? []));
     const shown = new Set([...items.map(({ id }) => id), ...held]);
     const finished = lists.done.filter(({ id }) => !shown.has(id));
@@ -616,7 +612,6 @@ export function createOnLists({
       .map((group) => ({
         key: group.key,
         title: group.title,
-        count: group.items.filter((item) => listOf(item) === "user").length,
         folds: false,
         open: true,
         items: group.items.map((item) =>
@@ -641,7 +636,6 @@ export function createOnLists({
     return {
       kind: "list" as const,
       latest: null,
-      loading: get(onListsAtom).phase === "waiting",
       empty: items.length ? null : emptyListText("me", get),
       groups,
     };
@@ -651,8 +645,8 @@ export function createOnLists({
   function agentList(lists: Lists, get: AtomRead) {
     const { agent, done } = lists;
     const byState = workGroups(agent);
-    // A summary says what the agent's list holds, so until the list has arrived the
-    // list's own line says it loads or is unavailable.
+    // A summary says what the agent's list holds, so until the page holds a reading
+    // the list's own line says it couldn't be loaded.
     if (get(agentLayout) === "summary" && get(onListsAtom).phase === "ready") {
       return {
         kind: "summary" as const,
@@ -672,7 +666,7 @@ export function createOnLists({
         return {
           key: group.key,
           title: group.title,
-          count: group.items.length,
+          ...(group.folds && { count: group.items.length }),
           folds: group.folds,
           open,
           items: open
@@ -687,11 +681,13 @@ export function createOnLists({
       const progress = planProgress(goals);
       groups.unshift({
         key: "plan",
-        title: joinInline(
-          ["Plan", ...goals.map(({ record }) => onListTitleWith(get, record))],
-          " · ",
-        ),
-        count: `${progress.done} of ${progress.total}`,
+        title: open
+          ? "Plan"
+          : joinInline(
+              ["Plan", ...goals.map(({ record }) => onListTitleWith(get, record))],
+              " · ",
+            ),
+        ...(!open && { count: `${progress.done} of ${progress.total}` }),
         folds: true,
         open,
         items: open ? planCards(goals, get) : [],
@@ -701,7 +697,6 @@ export function createOnLists({
     return {
       kind: "list" as const,
       latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      loading: get(onListsAtom).phase === "waiting",
       empty: agent.length ? null : emptyListText(agentLabel, get),
       groups,
     };

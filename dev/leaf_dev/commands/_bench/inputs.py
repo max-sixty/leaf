@@ -993,7 +993,7 @@ def name_seated_reply(tab: Tab) -> Goals:
     its card on the patch's line draws at once, as the user stands in its reply box: a
     thread the user is not in holds news behind its notice (held-news.js)."""
     reply = tab.page.locator(
-        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+        '#seat-1 .lf-diff-rows [data-lf-thread="c0"] .lf-thread-reply leaf-text'
     )
     if not reply.evaluate("box => box.matches(':focus-within')"):
         reply.click()
@@ -1204,7 +1204,7 @@ def aim_at_reference(tab: Tab) -> Goals:
     put_away_reference(tab)
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.quiet(400)
-    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+    return {"painted": ("shows", [".lf-command-reference", "Threads"])}
 
 
 def open_reference(tab: Tab) -> None:

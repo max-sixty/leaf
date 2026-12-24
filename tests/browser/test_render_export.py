@@ -16,7 +16,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    patch_value,
+    line_key,
 )
 from render_harness import (
     PREVIEW,
@@ -100,9 +100,9 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
     """A widget's own text box draws on an export, which has no page controls.
 
-    A choosable group builds its addition field offline too, with its placeholder, its
-    disabled Add and its empty-field flag; focus alone adds the send key to the
-    placeholder, and typing takes the flag off."""
+    A choosable group builds its field offline too, with its placeholder, its disabled
+    Send and its empty-field flag; focus alone adds the send key to the placeholder, and
+    typing takes the flag off."""
     serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(
@@ -117,17 +117,17 @@ def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tm
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    form = page.locator("#jobs .lf-another")
-    field = form.locator("leaf-text")
-    add = form.locator(".lf-compose-submit")
-    expect(field).to_have_attribute("placeholder", "Add another option…")
-    expect(add).to_have_attribute("aria-disabled", "true")
-    expect(add).to_have_attribute("data-lf-empty", "")
-    expect(add).to_be_hidden()
+    cell = page.locator("#jobs .lf-options-write")
+    field = cell.locator("leaf-text")
+    send = cell.locator(".lf-compose-submit")
+    expect(field).to_have_attribute("placeholder", "Something else…")
+    expect(send).to_have_attribute("aria-disabled", "true")
+    expect(send).to_have_attribute("data-lf-empty", "")
+    expect(send).to_be_hidden()
     field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
+    expect(field).to_have_attribute("placeholder", re.compile("^Something else… ⏎"))
     write(field, "Portrait sketch")
-    expect(add).not_to_have_attribute("data-lf-empty", "")
+    expect(send).not_to_have_attribute("data-lf-empty", "")
 
 
 def test_exported_workspace_tabs_open_new_evidence_below_the_pinned_strip(
@@ -1099,7 +1099,7 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
     for name in ("app.py", "lib.py"):
         page.locator("lf-diff summary", has_text=name).click()
         expect(
-            page.locator(f'lf-diff [data-lf-datum=\'["{name}","new",1]\']')
+            page.locator(f"lf-diff [data-lf-datum-label='{name} · new line 1']")
         ).to_contain_text(f"{name} new")
     expect(page.locator("#sample-code code")).to_have_attribute(
         "data-lf-syntax", "python"
@@ -1503,11 +1503,8 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
             f"![Review evidence]({image_url})",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -1723,7 +1720,7 @@ def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     ).to_be_visible()
     expect(page.locator("lf-diff button[aria-label^='Comment on']")).to_have_count(0)
 

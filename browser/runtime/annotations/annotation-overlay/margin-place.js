@@ -62,7 +62,6 @@ import { threadReading } from "../../features/margin-model.js";
 
 
 
-
 /** The live derived reading of an open margin card against the current inventory. */
 
 
@@ -196,7 +195,6 @@ export function advanceCardIntent(
       entryKey: sameRow.key,
       index: nextIndex,
       accompanies: prev.accompanies,
-      forced: prev.forced,
       disclosed: prev.disclosed,
       origin: null,
       route: null,
@@ -213,7 +211,6 @@ export function advanceCardIntent(
     entryKey: nextEntry.key,
     index: 0,
     accompanies: true,
-    forced: true,
     disclosed: false,
     origin: null,
     route: null,
@@ -268,7 +265,7 @@ export function decideCardTransition({
       : resolved.index !== prev.index
         ? { ...prev, index: resolved.index }
         : prev;
-    const control = controlFor(resolved.entry, intent);
+    const control = controlFor(resolved.entry, intent.accompanies);
     if (control.state === "needs-unfold")
       return {
         kind: "unfold",
@@ -289,7 +286,9 @@ export function decideCardTransition({
   const found = resolveCard(advanced, inventory, seated);
   const moved = advanced?.entryKey !== prev.entryKey;
   const control =
-    advanced && found && (room || !moved) ? controlFor(found.entry, advanced) : null;
+    advanced && found && (room || !moved)
+      ? controlFor(found.entry, advanced.accompanies)
+      : null;
   // The opening waits at its own thread while a fold hides the next one.
   const folded = control?.state === "needs-unfold";
   const next = folded

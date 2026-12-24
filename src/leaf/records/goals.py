@@ -24,15 +24,24 @@ one of its steps speaks for only waits on that step (`waits_on_step`), so it is 
 neither list, wakes nobody and is no work of the page's own: the step says all that.
 Once its last open step ends, it is the agent's again, to end or to go on with.
 
-A question a widget on the page asks, which markup opens rather than an event, is in no
-goal. The browser draws the goals and their steps as the plan (`state/on-list-api.ts`,
+A widget's question is opened by markup rather than by an event, so the widget names the
+goal itself, in its `goal` attribute (`$attributes` in `browser/registry.json`). In a
+message, that stands in place of the message's `parent_task`. The log doesn't say when
+markup first asked, so these steps come after the ones events opened, in the page's
+order.
+
+The browser draws the goals and their steps as the plan (`state/on-list-api.ts`,
 `planAtom`).
 
 Experimental, like tasks and the lists; nothing outside this repository depends on it.
 """
 
+from collections.abc import Mapping
+
 from leaf.base.findings import Finding
 from leaf.base.standing import leading
+from leaf.records.tasks import opens_own_task
+from leaf.source.registry.contract import GOAL_ATTRIBUTE
 
 
 def parent_task_error(event: dict, readings) -> Finding | None:
@@ -43,23 +52,34 @@ def parent_task_error(event: dict, readings) -> Finding | None:
     return Finding("unknown-parent-task", values={"parent": parent})
 
 
-def goal_steps(events: list, questions: list[dict]) -> dict[str, list[str]]:
+def goal_steps(
+    events: list, questions: list[dict], widgets: Mapping[str, dict]
+) -> dict[str, list[str]]:
     """Each goal's steps, by its id: the ids of the records opened under it, in the
-    order they opened. `questions` are the page's questions; one a message asks opened
-    with the message that first asked it."""
+    order they opened, then those of the questions whose widgets name it. `questions`
+    are the page's questions; one a message asks opened with the message that first
+    asked it. `widgets` holds each asking widget's record by its id."""
     asked: dict[str, list[str]] = {}
+    named: list[tuple[str, str]] = []
     for question in questions:
         source = question["source"]
-        message = source["id"] if source["kind"] == "message" else question["message"]
+        message = question["message"]
+        if source["kind"] == "message":
+            message = source["id"]
+        elif goal := widgets[source["id"]]["attrs"].get(GOAL_ATTRIBUTE):
+            named.append((goal, question["id"]))
+            continue
         if message is not None:
             asked.setdefault(message, []).append(question["id"])
     steps: dict[str, list[str]] = {}
     for event in events:
         if "parent_task" in event:
-            task = [event["id"]] if event["kind"] == "task" or "task" in event else []
+            task = [event["id"]] if opens_own_task(event) else []
             steps.setdefault(event["parent_task"], []).extend(
                 [*task, *asked.get(event["id"], [])]
             )
+    for goal, question_id in named:
+        steps.setdefault(goal, []).append(question_id)
     return steps
 
 

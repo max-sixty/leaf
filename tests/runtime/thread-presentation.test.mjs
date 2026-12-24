@@ -28,6 +28,7 @@ import {
   placedThread,
   savedDraftPlace,
 } from "/runtime/records/thread/anchor-placement.js";
+import "./first-answer.mjs";
 
 applicationState.identify(1);
 pageScriptsRan.set(true);
@@ -73,7 +74,6 @@ const seatOn = async (id) => {
 // A seat reads the replies being written itself (inline.js), so a thread resolved while
 // its reply is written stays open there, and folds as the reply is put away.
 test("a thread resolved while its reply is written in a seat stays open, and folds as the reply is put away", async (t) => {
-  applicationState.setPhase("ready");
   const page = await seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
@@ -105,7 +105,6 @@ test("a thread resolved while its reply is written in a seat stays open, and fol
 // places it, in the task that saved it, as one from another tab does. Each placement
 // stands each anchor anew, so a placement standing as it was is one nothing placed again.
 test("a reply's saved words place nothing again, a comment draft's are placed, and its drawing places nothing", async (t) => {
-  applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
@@ -150,7 +149,6 @@ test("a reply's saved words place nothing again, a comment draft's are placed, a
 // A route to a message a seat holds back waits for the seat to draw it.
 test("a route to a held message lands once the seat draws it", async (t) => {
   boxesOnScreen(t);
-  applicationState.setPhase("ready");
   const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);

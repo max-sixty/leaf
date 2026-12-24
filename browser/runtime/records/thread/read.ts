@@ -30,10 +30,9 @@
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 
-   Go to first unread (`g u`) waits for the saved reading and runs while the page
-   has unread messages. It and a thread's Next unread open the exact message
-   `firstUnreadIn` selects, even inside a fold. Ordinary `u` stays paired with `d`
-   in the current reading region.
+   Go to first unread (`g u`) runs while the page has unread messages. It and a
+   thread's Next unread open the exact message `firstUnreadIn` selects, even inside a
+   fold. Ordinary `u` stays paired with `d` in the current reading region.
 
    Its Layers hold what it hears in the document's scope: `layer` the first unread's
    row, which every page offers, and `watching` the passes' watches, which a live page
@@ -63,7 +62,6 @@ import {
 } from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
-import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
 import {
   frameVisibility,
   onFrameVisibility,
@@ -241,11 +239,7 @@ export function createReadTracking({
                 title: "first unread",
                 keys: [],
                 through: { command: GO_TO_OPEN, binding: "u" },
-                does: !savedReadingSettled(get)
-                  ? "pending"
-                  : threadList(get).some(hasUnread)
-                    ? "runs"
-                    : "unavailable",
+                does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
                 travels: true,
               },
             ],
@@ -439,7 +433,7 @@ export function createReadTracking({
       // versions or whether the server is reached. A version refused this visit and no
       // longer unread is let go, and the server coming back within reach lets a version
       // it couldn't take be sent again.
-      let reached = false;
+      let { reached } = registry.get(readingAtom);
       frameWatches.push(
         registry.subscribe(readingAtom, (now) => {
           const current = unreadIn(now.threads);

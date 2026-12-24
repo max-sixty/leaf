@@ -23,6 +23,28 @@ export async function boxOf(locator: Locator) {
   return box;
 }
 
+/** Pause every finite document-timeline `Element.animate` motion at t=0 and record it
+ *  on `window.__lfHeld` (dropping finished motions) so tests can inspect or step it. */
+export const HOLD_MOTION = `(() => {
+  window.__lfHeld = [];
+  const inner = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const motion = inner.apply(this, args);
+    if (
+      motion.timeline !== document.timeline ||
+      motion.effect?.getComputedTiming().endTime === Infinity
+    ) return motion;
+    motion.pause();
+    motion.currentTime = 0;
+    window.__lfHeld.push(motion);
+    motion.finished.then(() => {
+      const at = window.__lfHeld.indexOf(motion);
+      if (at >= 0) window.__lfHeld.splice(at, 1);
+    }, () => {});
+    return motion;
+  };
+})();`;
+
 /** Verify the Leaf menu's Accept all row count (0 means absent), then close the menu. */
 export async function expectAcceptAll(page: Page, count: number): Promise<void> {
   const menu = await panelMenu(page);

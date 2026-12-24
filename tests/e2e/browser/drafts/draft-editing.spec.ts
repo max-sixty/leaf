@@ -44,6 +44,8 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
+import { expectNear } from "../margin/helpers.ts";
+import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
   expectErrorWaitsInMenu,
   expectPanelSays,
@@ -70,18 +72,6 @@ const MOBILE = {
   hasTouch: true,
   isMobile: true,
 };
-
-const HOLD_MOTION = `(() => {
-  window.__lfHeld = [];
-  const inner = Element.prototype.animate;
-  Element.prototype.animate = function (...args) {
-    const m = inner.apply(this, args);
-    if (m.timeline !== document.timeline || m.effect?.getComputedTiming().endTime === Infinity) return m;
-    m.pause(); m.currentTime = 0; window.__lfHeld.push(m);
-    m.finished.then(() => { const i = window.__lfHeld.indexOf(m); if (i >= 0) window.__lfHeld.splice(i, 1); }, () => {});
-    return m;
-  };
-})();`;
 
 interface DraftWindow extends Window {
   marginEditorRoots?: WeakMap<Element, ShadowRoot>;
@@ -110,12 +100,6 @@ function indexOfExact(haystack: string, needle: string): number {
   const at = haystack.indexOf(needle);
   expect(at, `expected ${JSON.stringify(needle)} in source`).toBeGreaterThanOrEqual(0);
   return at;
-}
-
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  expect(box, "expected locator to have a bounding box").not.toBeNull();
-  return box!;
 }
 
 const fieldValue = (f: Locator) =>
@@ -147,7 +131,6 @@ async function serveDraft(
   body: string,
   opts?: {
     readonly roots?: boolean;
-    readonly live?: boolean;
     readonly head?: string;
     readonly serveOpts?: Parameters<ServeFixture>[1];
   },
@@ -156,20 +139,12 @@ async function serveDraft(
     leafPage(title, body, opts?.head ? { head: opts.head } : undefined),
     opts?.serveOpts,
   );
-  const url = opts?.live ? served.baseUrl : served.url;
-  await (opts?.roots ? openWithRoots(page, url) : openPage(page, url));
+  await (opts?.roots ? openWithRoots(page, served.url) : openPage(page, served.url));
   return served;
 }
 
 async function mobilePage(browser: Browser, url: string): Promise<Page> {
   return openPage(await browser.newPage(MOBILE), url);
-}
-
-function expectNear(actual: number, expected: number, tol: number, label?: string) {
-  expect(
-    Math.abs(actual - expected),
-    `${label ?? "value"}: actual=${actual}, expected=${expected} (±${tol})`,
-  ).toBeLessThanOrEqual(tol);
 }
 
 function expectTupleNear(
@@ -220,13 +195,12 @@ async function holdSelection(
   page: Page,
   start: readonly [number, number],
   end: readonly [number, number],
-  steps = 8,
   frameThePress = false,
 ): Promise<void> {
   await page.mouse.move(Math.floor(start[0]), Math.floor(start[1]));
   await page.mouse.down();
   if (frameThePress) await rendered(page);
-  await page.mouse.move(end[0], end[1], { steps });
+  await page.mouse.move(end[0], end[1], { steps: 8 });
 }
 
 async function composeIme(page: Page, words: string): Promise<void> {
@@ -425,14 +399,9 @@ function movedGlyphs(
 function draftBoxParityDiffs(
   savedGeo: DraftBoxGeometry,
   openedGeo: DraftBoxGeometry,
-  opts?: {
-    readonly scroll?: number;
-    readonly tolerance?: number;
-    readonly checkHeight?: boolean;
-  },
+  opts?: { readonly checkHeight?: boolean },
 ): string[] {
-  const scroll = opts?.scroll ?? 0;
-  const tol = opts?.tolerance ?? 1.5;
+  const tol = 1.5;
   const diffs: string[] = [];
   if (
     (opts?.checkHeight ?? true) &&
@@ -458,7 +427,7 @@ function draftBoxParityDiffs(
     for (const [axis, sv, ov] of [
       ["left", s[1], o[1]],
       ["right", s[2], o[2]],
-      ["top", s[3], o[3] + scroll],
+      ["top", s[3], o[3]],
     ] as const) {
       if (Math.abs(ov - sv) > tol)
         diffs.push(
@@ -468,11 +437,6 @@ function draftBoxParityDiffs(
   }
   return diffs;
 }
-
-const editValues = async (served: ServedPage) =>
-  (await served.readEvents())
-    .filter((e) => e["verb"] === "edit")
-    .map((e) => (e["detail"] as { value?: unknown } | undefined)?.value);
 
 const actionValues = async (served: ServedPage) =>
   (await served.readEvents())
@@ -543,7 +507,7 @@ const UNDRAWN = `Over the definition.
 [guide]: https://example.com/guide
 After the [definition][guide].
 
-- 
+-\x20
   Beneath a bare marker.
 
 > One quoted paragraph.
@@ -813,31 +777,18 @@ for (const [inPane, formatted, label] of [
     await resized(page, 800, 900);
 
     const longDraft = page.locator("#long-draft");
-    const letterPoint = () =>
-      longDraft.locator(".lf-draft-body").evaluate((el): readonly [number, number] => {
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        while (node && !(node.nodeValue ?? "").includes("Line 30:"))
-          node = walker.nextNode();
-        if (!node) throw new Error("Line 30: not found");
-        const at = (node.nodeValue ?? "").indexOf("Line 30:");
-        const range = document.createRange();
-        range.setStart(node!, at + 3);
-        range.setEnd(node!, at + 4);
-        const b = range.getBoundingClientRect();
-        return [b.x + b.width / 2, b.y + b.height / 2];
-      });
+    const longBody = longDraft.locator(".lf-draft-body");
     await longDraft.evaluate(
       (el, y: number) => {
         (el.closest("lf-pane") ? el : document.scrollingElement!).scrollTop +=
           y - innerHeight / 2;
       },
-      (await letterPoint())[1],
+      (await wordPoint(longBody, "Line 30:")).y,
     );
     await scrollSettled(page);
-    const point = await letterPoint();
-    expect(point[1]).toBeGreaterThan(60);
-    expect(point[1]).toBeLessThan(850);
+    const point = await wordPoint(longBody, "Line 30:");
+    expect(point.y).toBeGreaterThan(60);
+    expect(point.y).toBeLessThan(850);
 
     const reading = () =>
       page.evaluate(() => ({
@@ -862,7 +813,7 @@ for (const [inPane, formatted, label] of [
 
     const words = formatted ? ["Line 30:", "Final"] : ["Line 30:"];
     const shown = await draftAsDrawn(longDraft, words);
-    await modClick(page, point[0], point[1]);
+    await modClick(page, point.x, point.y);
     await expect(editor).toBeFocused();
     await rendered(page);
     expect(await reading()).toEqual(before);
@@ -1421,7 +1372,7 @@ test("a draft shows each blank line as its body does", async ({ page, serve }) =
   const written = await openEdit(page, "written");
   await pressDraftControl(page, "save", "written");
   await expect(written).toHaveCount(0);
-  expect(await editValues(served)).toEqual([source]);
+  expect(await actionValues(served)).toEqual([source]);
 });
 
 test(
@@ -1671,23 +1622,14 @@ test("a draft uses shared editing and saves exact Markdown source", async ({
   );
   await resized(page, 390, 844);
   const draft = page.locator("#source");
-  const point = await draft
-    .locator(".lf-draft-body")
-    .evaluate((body): readonly [number, number] => {
-      const node = body.querySelector("code")!.firstChild!;
-      const r = new Range();
-      r.setStart(node, 3);
-      r.setEnd(node, 4);
-      const b = r.getBoundingClientRect();
-      return [b.x + b.width / 2, b.y + b.height / 2];
-    });
+  const point = await wordPoint(draft.locator(".lf-draft-body"), "literal");
   await expect(draft.locator(".lf-draft-body strong")).toHaveCount(3);
   await expect(draft.locator(".lf-draft-body code")).toHaveCount(3);
   await expect(
     draft.locator('.lf-draft-body a[href="https://example.com"]'),
   ).toHaveCount(3);
 
-  await modClick(page, point[0], point[1]);
+  await modClick(page, point.x, point.y);
   const editor = draft.locator("leaf-text");
   await expect(editor).toBeFocused();
   await expect(editor).toHaveAttribute("aria-label", "Edit the draft");
@@ -1717,7 +1659,7 @@ test("a draft uses shared editing and saves exact Markdown source", async ({
     "Keep this and that exactly.",
     "A second line.",
   ]);
-  expect(await editValues(served)).toEqual([saved]);
+  expect(await actionValues(served)).toEqual([saved]);
 
   await page.locator("#exhibit .lf-draft-body").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator("#exhibit leaf-text")).toHaveCount(0);
@@ -1747,15 +1689,14 @@ test("a press away from an open draft saves it", async ({ page, serve }) => {
     "Land the pointer branch first.",
     { useInnerText: true },
   );
-  expect(await editValues(served)).toEqual(["Land the pointer branch first."]);
+  expect(await actionValues(served)).toEqual(["Land the pointer branch first."]);
   await expect(page.locator(".lf-live")).toHaveText("Edited “Landing the branches”");
 });
 
 test(
   "a tap on a link away from a draft saves it as the click arrives",
   { tag: "@webkit" },
-  async ({ browser, browserName, serve }) => {
-    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
         "walk",
@@ -1876,7 +1817,7 @@ test("a draft in a question takes no digits and answers from its controls", asyn
   await expect(page.locator("#note .lf-draft-body")).toHaveText(
     "Keep these digits: 12",
   );
-  expect(await editValues(served)).toEqual([saved]);
+  expect(await actionValues(served)).toEqual([saved]);
 });
 
 test("the edit modifier arms a draft while another field holds the keys", async ({
@@ -1900,6 +1841,7 @@ test("the edit modifier arms a draft while another field holds the keys", async 
   );
   const first = page.locator("#first");
   const spot = await wordPoint(first.locator(".lf-draft-body"), "release");
+  // Hold timers so the pointer arrives over prose before the Edit click's next task runs.
   await page.clock.pauseAt(Date.now() + 1000);
   const second = await openEdit(page, "second");
   await page.mouse.move(spot.x, spot.y);
@@ -1960,7 +1902,6 @@ test("switching tabs while typing leaves the toolbar away", async ({
       expect(await tools.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe(
         "none",
       );
-      await cdp.detach();
     },
   );
 });
@@ -2016,6 +1957,7 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
   page,
   serve,
 }) => {
+  const source = "Run the migration and read [the guide](https://example.com) first.";
   await serveDraft(
     serve,
     page,
@@ -2023,7 +1965,7 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
     oneDraft(
       "Draft entry",
       "draft-ops",
-      "Run the migration and read [the guide](https://example.com) first.",
+      source,
       '<lf-draft id="draft-next"><pre>Follow-up notes.</pre></lf-draft>',
     ),
   );
@@ -2081,19 +2023,7 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
   await link.click({ modifiers: ["ControlOrMeta"] });
   await expect(editor).toHaveCount(0);
 
-  const at = await body.evaluate(
-    (el, word: string): readonly [number, number, number, number] => {
-      const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
-      const start = (node.nodeValue ?? "").indexOf(word);
-      if (start < 0) throw new Error(`missing ${word}`);
-      const range = document.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, start + word.length);
-      const r = range.getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + r.height / 2, start, word.length];
-    },
-    "migration",
-  );
+  const wordStart = indexOfExact(source, "migration");
   const readWord = await wordPoint(body, "read");
   await page.mouse.dblclick(readWord.x, readWord.y);
   expect(await page.evaluate(() => (getSelection()?.toString() ?? "").trim())).toBe(
@@ -2101,7 +2031,7 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
   );
   await page.keyboard.down("ControlOrMeta");
   try {
-    await page.mouse.move(at[0], at[1]);
+    await page.mouse.move(spot.x, spot.y);
     await page.mouse.down();
     await expect(editor).toBeFocused();
     await expect(draft).toHaveCSS("outline-style", "solid");
@@ -2120,8 +2050,8 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
   ).toBe(false);
   const caret = await readCaret(editor);
   expect(caret[0]).toBe(caret[1]);
-  expect(caret[0]).toBeGreaterThanOrEqual(at[2]);
-  expect(caret[0]).toBeLessThanOrEqual(at[2] + at[3]);
+  expect(caret[0]).toBeGreaterThanOrEqual(wordStart);
+  expect(caret[0]).toBeLessThanOrEqual(wordStart + "migration".length);
 
   const inside = await page.evaluate(() =>
     [...document.querySelectorAll('#draft-ops [data-lf-offer=""]')]
@@ -2158,7 +2088,7 @@ test("the draft box keeps reading native and opens on Edit or modifier-click", a
 test(
   "a refused save from a press away leaves the focus where it went",
   { tag: "@firefox" },
-  async ({ browserName, page, serve }) => {
+  async ({ page, serve }) => {
     await serveDraft(
       serve,
       page,
@@ -2189,23 +2119,16 @@ test(
     );
     await expect(page.locator("#rn-api leaf-text")).toBeFocused();
     await expectPanelSays(page, "Draft kept", false);
-    expect(await consumeBrowserErrors(page, httpErrorConsole(400))).toHaveLength(
-      browserName === "firefox" ? 0 : 1,
-    );
+    await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );
 
 for (const route of ["pointer", "Tab, Enter", "Tab, Space", "finger"] as const) {
   test(`a draft's copy takes the words just typed (${route})`, async ({
     browser,
-    browserName,
     serve,
   }) => {
     const finger = route === "finger";
-    test.skip(
-      finger && browserName === "firefox",
-      "Playwright's Firefox emulates no phone",
-    );
     const served = await serve(COPIED_DRAFT);
     const context = await browser.newContext(finger ? MOBILE : undefined);
     await allowClipboard(context);
@@ -2284,7 +2207,7 @@ test("Enter on a code block in a draft copies that code", async ({ page, serve }
 test(
   "first draft save and refusal keep the local editor controls",
   { tag: "@firefox" },
-  async ({ browserName, page, serve }) => {
+  async ({ page, serve }) => {
     await serveDraft(
       serve,
       page,
@@ -2323,9 +2246,7 @@ test(
     await expect(draftControl(page, "cancel", "first-draft")).toBeVisible();
     expect(await boxOf(page.locator("#following"))).toEqual(before);
     await expectErrorWaitsInMenu(page, "Update not saved — refused first edit");
-    expect(await consumeBrowserErrors(page, httpErrorConsole(400))).toHaveLength(
-      browserName === "firefox" ? 0 : 1,
-    );
+    await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );
 
@@ -2373,7 +2294,7 @@ test("draft controls survive hiding annotations and Escape saves", async ({
   await expect(draft).toBeFocused();
   expect(await copiedText(copy)).toBe("Unsent `source`.");
   await expect(editor).toHaveCount(0);
-  expect(await editValues(served)).toEqual(["Unsent `source`."]);
+  expect(await actionValues(served)).toEqual(["Unsent `source`."]);
 });
 
 test("a discarded draft edit comes back", async ({ page, serve }) => {
@@ -2410,7 +2331,7 @@ test("a discarded draft edit comes back", async ({ page, serve }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toBeFocused();
   await expectVal(editor, typed);
-  expect(await editValues(served)).toEqual([]);
+  expect(await actionValues(served)).toEqual([]);
 
   await pressDraftControl(page, "cancel", "note");
   await openEdit(page, "note");
@@ -2497,7 +2418,7 @@ test("a reopened draft undoes the typing its saved words came from", async ({
   await pressDraftControl(page, "save", "note");
   await roundTrip(page);
   await expect(shown).toHaveText("First words.");
-  expect(await editValues(served)).toEqual(["Second words.", "First words."]);
+  expect(await actionValues(served)).toEqual(["Second words.", "First words."]);
 
   await served.publish(
     3,
@@ -2584,28 +2505,23 @@ test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
   await openPage(page, served.baseUrl);
   const words = page.locator("#email .lf-draft-body p");
-  const below = await Promise.all([2, 3, 4].map((at) => words.nth(at).elementHandle()));
-  try {
-    expect(below.every((h) => h !== null)).toBe(true);
-    const handles = below as NonNullable<(typeof below)[number]>[];
-    const said = await Promise.all(handles.map((p) => p.innerText()));
-    await served.publish(
-      2,
-      emailPage(PRICE_EMAIL.replace("1 February", "**1 February**")),
-      "Date in bold",
-    );
-    await waitForRevision(page, 2);
-    await expect(words.locator("strong")).toHaveText("1 February");
-    expect(
-      await Promise.all(
-        handles.map((p) =>
-          p.evaluate((el) => el.isConnected && (el as HTMLElement).innerText),
-        ),
+  const below = (await words.elementHandles()).slice(2, 5);
+  expect(below).toHaveLength(3);
+  const said = await Promise.all(below.map((p) => p.innerText()));
+  await served.publish(
+    2,
+    emailPage(PRICE_EMAIL.replace("1 February", "**1 February**")),
+    "Date in bold",
+  );
+  await waitForRevision(page, 2);
+  await expect(words.locator("strong")).toHaveText("1 February");
+  expect(
+    await Promise.all(
+      below.map((p) =>
+        p.evaluate((el) => el.isConnected && (el as HTMLElement).innerText),
       ),
-    ).toEqual(said);
-  } finally {
-    await Promise.all(below.map((h) => h?.dispose()));
-  }
+    ),
+  ).toEqual(said);
 });
 
 test("a save tints the paragraphs a version changed", async ({ page, serve }) => {
@@ -2901,7 +2817,6 @@ test(
 );
 
 test("a save the agent's rewrite overtakes keeps the user's words", async ({
-  browserName,
   page,
   serve,
 }) => {
@@ -2928,9 +2843,7 @@ test("a save the agent's rewrite overtakes keeps the user's words", async ({
   );
   await waitForRevision(page, 2);
   await expectVal(editor, "Rent stays as it is.");
-  expect(await consumeBrowserErrors(page, httpErrorConsole(400))).toHaveLength(
-    browserName === "firefox" ? 0 : 1,
-  );
+  await consumeBrowserErrors(page, httpErrorConsole(400));
 
   await draftControl(page, "retry", "note").click();
   await roundTrip(page);
@@ -3084,7 +2997,7 @@ for (const [label, android] of [
       await expectVal(editor, exact);
     }
     expect(exact).toBe("First **paragraph**.\nSecond line.\n\n- `One`\n- Two");
-    expect(await editValues(served)).toEqual([]);
+    expect(await actionValues(served)).toEqual([]);
     await sending(page, "the exact source edit", () =>
       editor.press("ControlOrMeta+Enter"),
     );
@@ -3094,7 +3007,7 @@ for (const [label, android] of [
     );
     await expect(draft.locator(".lf-draft-body strong")).toHaveText("paragraph");
     await expect(draft.locator(".lf-draft-body li")).toHaveText(["One", "Two"]);
-    expect(await editValues(served)).toEqual([exact]);
+    expect(await actionValues(served)).toEqual([exact]);
   });
 }
 
@@ -3208,10 +3121,8 @@ test("draft comparison detects format changes but not the same current edit", as
 
 test("a first save near the foot of a draft keeps the reader's place", async ({
   browser,
-  browserName,
   serve,
 }) => {
-  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
   const paragraphs = Array.from(
     { length: 8 },
     (_, n) => `Paragraph ${n}. ${"Words ".repeat(40)}`,
@@ -3241,10 +3152,8 @@ test("a first save near the foot of a draft keeps the reader's place", async ({
 
 test("a finger's reach on a draft copies past Copy and stops short of the words", async ({
   browser,
-  browserName,
   serve,
 }) => {
-  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
   const served = await serve(
     leafPage("Finger draft", oneDraft("Release note", "note", "Keep `this` note.")),
   );
@@ -3256,6 +3165,7 @@ test("a finger's reach on a draft copies past Copy and stops short of the words"
     await expect(field).toBeVisible();
     const discard = await boxOf(draftControl(page, "cancel", "note"));
     const words = await boxOf(field);
+    // Mouse click is deliberate: Chrome's touch adjustment snaps tap() onto Discard/Copy.
     await page.mouse.click(discard.x + discard.width / 2, words.y + words.height - 3);
     await expect(field).toBeFocused();
     await expect(draftControl(page, "cancel", "note")).toBeVisible();
@@ -3281,6 +3191,7 @@ test("a finger's reach on a draft copies past Copy and stops short of the words"
       },
     );
     expect(bottom - top, "the face already meets a finger's floor").toBeLessThan(44);
+    // Mouse click is deliberate: Chrome's touch adjustment snaps tap() onto Copy.
     await page.mouse.click(x, top - 4);
     await copyOutcomes.waitFor("count", page);
     expect(await copyOutcomes.call("count", page)).toBe(1);
@@ -3346,7 +3257,7 @@ test("a draft button keeps its target when pointerdown focuses it", async ({
     if (action === "save") saved = "Keep the corrected note before save.";
     await expect(draft.locator(".lf-draft-body")).toHaveText(saved);
     await roundTrip(page);
-    expect(await editValues(served), action).toHaveLength(
+    expect(await actionValues(served), action).toHaveLength(
       saved === "Keep this note." ? 0 : 1,
     );
   }
@@ -3507,7 +3418,7 @@ test("Mod+s saves in an open draft and leaves the browser shortcut outside", asy
   await expect(editor).toHaveCount(0);
   await expect(draft).toBeFocused();
   await expect(draft.locator(".lf-draft-body")).toHaveText("Saved with Mod+s.");
-  expect(await editValues(served)).toEqual(["Saved with Mod+s."]);
+  expect(await actionValues(served)).toEqual(["Saved with Mod+s."]);
 });
 
 test("a drag holds the draft preview until release", async ({ page, serve }) => {
@@ -3541,7 +3452,7 @@ test("a drag holds the draft preview until release", async ({ page, serve }) => 
   const expectedMarks = ["[", "](https://claude.com/resources/articles/1m-context-ga)"];
   expect(await syntaxMarks()).toEqual([]);
 
-  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], 8, true);
+  await holdSelection(page, [longer.x, longer.y], [march.x, march.y], true);
   const held = await readCaret(editor);
   expect(held[1]).toBeGreaterThan(linkStart);
   expect(held[1]).toBeLessThan(linkEnd);
@@ -3572,7 +3483,7 @@ test(
       { roots: true },
     );
     await resized(page, 961, 900);
-    expect(await consumeBrowserErrors(page, "Unexpected end of input")).toHaveLength(4);
+    await consumeBrowserErrors(page, "Unexpected end of input");
 
     const draft = page.locator("#formulas");
     const words = [

@@ -17,11 +17,10 @@ from pathlib import Path
 from leaf.base.event_reader import Tail, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
-from leaf.base.harness import session_harness
 from leaf.base.leases import release_on_termination
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
-from leaf.base.state import EVENTS_FILE, replace_bytes
+from leaf.base.state import EVENTS_FILE, json_bytes, replace_bytes
 from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
@@ -40,27 +39,28 @@ def jsonl_line(event: dict) -> str:
 
 
 def write_json_line(record: dict) -> int:
-    """Print one record of a stream, on one line, and return its UTF-8 byte count."""
-    return _flush(jsonl_line(record))
-
-
-def write_json(record: dict) -> int:
-    """Print the one object a command answers with, and return its UTF-8 byte count.
-
-    A person reading it in a terminal gets it indented. Anyone else gets one line, since
-    indenting adds a third to a page's state. A terminal alone doesn't tell the two
-    apart: Antigravity runs its agent's commands in one."""
-    if sys.stdout and sys.stdout.isatty() and session_harness() is None:
-        return _flush(json.dumps(record, ensure_ascii=False, indent=2))
-    return write_json_line(record)
-
-
-def _flush(text: str) -> int:
+    """Flush one JSON record to stdout and return its exact UTF-8 byte count."""
     import click
 
-    data = (text + "\n").encode()
-    click.echo(data, nl=False)
-    return len(data)
+    line = (jsonl_line(record) + "\n").encode()
+    click.echo(line, nl=False)
+    return len(line)
+
+
+def print_json(record: dict) -> int:
+    """Print the one object a command answers with, as `write_json_line` does, but
+    indented for a person reading it in a terminal. An agent gets the line, since
+    indenting adds a third to a page's state. A terminal alone doesn't tell the two
+    apart: Antigravity runs its agent's commands in one."""
+    import click
+
+    from leaf.base.harness import session_harness
+
+    if not (sys.stdout and sys.stdout.isatty()) or session_harness() is not None:
+        return write_json_line(record)
+    indented = json_bytes(record, indent=2)
+    click.echo(indented, nl=False)
+    return len(indented)
 
 
 class EventRefused(Rejected):
@@ -316,8 +316,8 @@ def cmd_events(
 
     A reader that goes away is the ordinary end rather than a failure, whether
     `head` closed the pipe or a follower's consumer stopped it: SIGINT, SIGTERM, and
-    a closed stdout (`cli._stdout_records`) all exit 0. Each line is flushed as it is
-    printed, since a follower's stdout is a pipe whose reader waits on that line.
+    a closed stdout all exit 0. Each line is flushed as it is printed, since a
+    follower's stdout is a pipe whose reader waits on that line.
     """
     release_on_termination((signal.SIGINT, signal.SIGTERM), status=0)
     records = (
@@ -328,5 +328,9 @@ def cmd_events(
     try:
         for event in records:
             write(event)
+    except BrokenPipeError:
+        # The interpreter flushes stdout again on exit, into the same closed pipe.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)
     except FileNotFoundError as error:
         raise Refused(str(error)) from error

@@ -72,7 +72,7 @@ from leaf.base.service import (
     retire_dead_sessions,
 )
 from leaf.base.state import EVENTS_FILE, flocked
-from leaf.log.event_log import write_json
+from leaf.log.event_log import write_json_line
 from leaf.log.observation_log import expire_observations
 from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
@@ -429,7 +429,7 @@ def cmd_serve_temporary(
     host: str | None = None,
     *,
     port: int | None = None,
-    write: Callable[[dict], object] = write_json,
+    write: Callable[[dict], object] = write_json_line,
 ) -> None:
     """Run the process-owned page server used by browser automation, which binds
     loopback only and so refuses a `host`.
@@ -885,7 +885,7 @@ def run_page(
     *,
     port: int | None,
     claim: dict | None,
-    write: Callable[[dict], object] = write_json,
+    write: Callable[[dict], object] = write_json_line,
 ) -> None:
     """`start_page` with the server in this process, printing where it serves."""
     here: list[PageServer] = []

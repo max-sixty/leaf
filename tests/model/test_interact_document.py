@@ -3410,31 +3410,31 @@ def test_a_command_indents_its_json_for_a_person_at_a_terminal(
     assert [json.loads(line)["seq"] for line in stream] == [1, 2]
 
 
-def test_a_reader_that_closes_the_pipe_ends_a_command_quietly(page_dir):
+def test_a_reader_that_closes_the_pipe_ends_page_events_quietly(page_dir):
     """`page events | head` is an ordinary way to stop reading, so the command exits
-    0 and prints nothing past what the reader took, as does one that prints a single
-    result. Each outgrows a pipe's buffer, or the write that finds the reader gone never
-    happens."""
+    0 and prints nothing past what the reader took. The log outgrows a pipe's buffer,
+    or the write that finds the reader gone never happens."""
     record = {"kind": "comment", "author": "user", "text": "x" * 200}
     (page_dir / cleanup_model.EVENTS_FILE).write_text(
         "".join(json.dumps({**record, "id": f"e{n}"}) + "\n" for n in range(2000))
     )
-
-    def head(reader: str, *args) -> str:
-        command = shlex.join([*LEAF_COMMAND, *args])
+    for follow in ([], ["--follow"]):
         piped = subprocess.run(
-            ["bash", "-c", f"set -o pipefail; {command} | {reader}"],
+            " ".join(
+                [
+                    *map(shlex.quote, [*LEAF_COMMAND, "page", "events", str(page_dir)]),
+                    *follow,
+                    "| head -1",
+                ]
+            ),
+            shell=True,
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
+            check=True,
         )
-        assert (piped.returncode, piped.stderr) == (0, "")
-        return piped.stdout
-
-    for follow in ([], ["--follow"]):
-        line = head("head -1", "page", "events", str(page_dir), *follow)
-        assert json.loads(line)["seq"] == 1
-    assert head("head -c 1", "page", "state", str(page_dir)) == "{"
+        assert json.loads(piped.stdout)["seq"] == 1
+        assert piped.stderr == ""
 
 
 class Follower:

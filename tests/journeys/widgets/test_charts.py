@@ -28,6 +28,8 @@ PICK_ROWS = '[{id: "left", x: 2, y: 5, pickX: 8}, {id: "right", x: 8, y: 5, pick
 SHARE_ROWS = (
     '[{id: "low", x: 0.2, y: 1, pick: 0.8}, {id: "high", x: 0.8, y: 2, pick: 0.2}]'
 )
+# Stacks of different heights, so that no aim below stands near halfway between two
+# segments' middles.
 STACK_ROWS = (
     '["a", "b", "c"].flatMap((k, n) => [{id: `${k}1`, k, s: "one", v: 2 + 2 * n},'
     ' {id: `${k}2`, k, s: "two", v: 6 - n}])'

@@ -32,6 +32,10 @@ ROWS = "#log .lf-text-document-run > *"
 LONG_RULES = "\n\n".join(f"Paragraph {n} of the quoted rules." for n in range(1, 41))
 SHOW_ALL_RULES = f"Show all {len(LONG_RULES.splitlines())} lines"
 
+# Closed tabs' documents draw once the page has presented, one a task after a
+# zero-delay timeout (lf-text-document.js, `drawLater`). Stretching those timeouts from
+# presentation on holds each document's draw back long enough to act while the queue
+# runs.
 HOLD_QUEUE = """(() => {
   const timeout = window.setTimeout;
   window.setTimeout = (fn, ms, ...rest) => timeout(fn,

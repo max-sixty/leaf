@@ -75,24 +75,6 @@ const DOCUMENT_PAGE = leafPage(
   '<h1>Documents</h1><lf-text-document id="doc" source="doc-text" preview="markdown"></lf-text-document>',
 );
 
-const CODE_TEXTS = [
-  'first = "old"\nsecond = "selected"\n',
-  'first = "new beginning"\n',
-] as const;
-
-const SELECTED_TEXTS: Readonly<Record<string, readonly [string, string]>> = {
-  "plain-text": CODE_TEXTS,
-  "python-text": CODE_TEXTS,
-  "markdown-text": [
-    'First, old.\n\n```python\nsecond = "selected"\n```\n',
-    "First, new beginning.\n",
-  ],
-  "markdown-list": [
-    '- First, old.\n- Second:\n\n  ```python\n  second = "selected"\n  ```\n',
-    "- First, new beginning.\n",
-  ],
-};
-
 const docTab = (scope: Locator | Page, name: string) =>
   scope.getByRole("tab", { name, exact: true });
 
@@ -106,7 +88,11 @@ const documentTabs = (count: number, extraAttrs = "") =>
       `<lf-tab id="tab-${at}" label="Doc ${at}"><lf-text-document id="doc-${at}" source="text-${at}"${extraAttrs ? ` ${extraAttrs}` : ""}></lf-text-document></lf-tab>`,
   ).join("")}</lf-tabs>`;
 
-async function submitDraftComment(page: Page, text: string, what: string): Promise<void> {
+async function submitDraftComment(
+  page: Page,
+  text: string,
+  what: string,
+): Promise<void> {
   await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), text);
   await sending(page, what, () => page.keyboard.press("ControlOrMeta+Enter"));
 }
@@ -129,7 +115,8 @@ const countTokensIn = (page: Page, selector: string) =>
     let count = 0;
     for (const [name, highlight] of CSS.highlights) {
       if (name.startsWith("lf-token-")) {
-        for (const range of highlight) if (box.contains(range.startContainer)) count += 1;
+        for (const range of highlight)
+          if (box.contains(range.startContainer)) count += 1;
       }
     }
     return count;
@@ -160,7 +147,10 @@ async function scrollSettledFrame(frame: Frame): Promise<void> {
   await handle.dispose();
 }
 
-async function drawnNumbers(page: Page, documentId: string): Promise<[number, string][]> {
+async function drawnNumbers(
+  page: Page,
+  documentId: string,
+): Promise<[number, string][]> {
   const cdp = await openDevtools(page);
   const snapshot = (await cdp.send("DOMSnapshot.captureSnapshot", {
     computedStyles: [],
@@ -192,13 +182,16 @@ async function drawnNumbers(page: Page, documentId: string): Promise<[number, st
   const runs = new Set(
     attrs
       .map((held, i) =>
-        (held["class"] ?? "").split(/\s+/).includes("lf-text-document-run") && within(i) ? i : -1,
+        (held["class"] ?? "").split(/\s+/).includes("lf-text-document-run") && within(i)
+          ? i
+          : -1,
       )
       .filter((i) => i >= 0),
   );
   const line = new Map<number, number>();
   for (let node = 0; node < parents.length; node += 1) {
-    if (runs.has(parents[node]!) && names[node] === "DIV") line.set(node, line.size + 1);
+    if (runs.has(parents[node]!) && names[node] === "DIV")
+      line.set(node, line.size + 1);
   }
   const result: [number, string][] = [];
   for (let i = 0; i < layout.nodeIndex.length; i += 1) {
@@ -218,7 +211,11 @@ const runsLeftToRight = (locator: Locator) =>
     const lefts: number[] = [];
     const at = new Range();
     const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let text = texts.nextNode() as Text | null; text; text = texts.nextNode() as Text | null) {
+    for (
+      let text = texts.nextNode() as Text | null;
+      text;
+      text = texts.nextNode() as Text | null
+    ) {
       for (let i = 0; i < text.data.length; i += 1) {
         if (!text.data[i]!.trim()) continue;
         at.setStart(text, i);
@@ -226,13 +223,16 @@ const runsLeftToRight = (locator: Locator) =>
         lefts.push(at.getBoundingClientRect().left);
       }
     }
-    return lefts.length > 1 && lefts.every((left, i) => i === 0 || left > lefts[i - 1]!);
+    return (
+      lefts.length > 1 && lefts.every((left, i) => i === 0 || left > lefts[i - 1]!)
+    );
   });
 
 const fillerParagraphs = (name: string, count: number) =>
   Array.from(
     { length: count },
-    (_, n) => `<p id="${name}-${n}">The handler change, described at length, paragraph ${n}.</p>`,
+    (_, n) =>
+      `<p id="${name}-${n}">The handler change, described at length, paragraph ${n}.</p>`,
   ).join("");
 
 test("a markdown document switches between rendered content and exact source", async ({
@@ -271,7 +271,9 @@ test("a markdown document switches between rendered content and exact source", a
     strip.evaluate((el) =>
       [...el.querySelectorAll(".lf-tab-name")].map((name) => {
         const s = getComputedStyle(name);
-        return Number.parseFloat(s.borderBottomWidth) > 0 && s.borderBottomColor === s.color;
+        return (
+          Number.parseFloat(s.borderBottomWidth) > 0 && s.borderBottomColor === s.color
+        );
       }),
     );
   expect(await readUnderlined()).toEqual([true, false]);
@@ -283,7 +285,10 @@ test("a markdown document switches between rendered content and exact source", a
     "https://example.com/details",
   );
   const items = doc.getByRole("listitem");
-  await expect(items).toHaveText(["First item, which its editor wrapped", "Second item"]);
+  await expect(items).toHaveText([
+    "First item, which its editor wrapped",
+    "Second item",
+  ]);
   await expect(doc.getByRole("cell")).toHaveText(["Outcome", "Ready"]);
   await items.first().click({ clickCount: 3 });
   expect(await page.evaluate(() => (getSelection()?.toString() ?? "").trim())).toBe(
@@ -317,7 +322,11 @@ test("a markdown document switches between rendered content and exact source", a
   await doc.getByRole("cell", { name: "Outcome" }).click({ modifiers: ["Alt"] });
   await submitDraftComment(page, "Is this row ready?", "the comment on the row");
   await doc.getByRole("columnheader", { name: "Name" }).click({ modifiers: ["Alt"] });
-  await submitDraftComment(page, "Is this whole table right?", "the comment on the table");
+  await submitDraftComment(
+    page,
+    "Is this whole table right?",
+    "the comment on the table",
+  );
   const anchors = (await served.readEvents())
     .filter((e) => e.kind === "comment")
     .map((e) => {
@@ -334,14 +343,20 @@ test("a comment on a markdown table taller than the window stands in sight", asy
   page,
   serve,
 }) => {
-  const rows = Array.from({ length: 80 }, (_, i) => `| r${i + 1} | value ${i + 1} |\n`).join("");
+  const rows = Array.from(
+    { length: 80 },
+    (_, i) => `| r${i + 1} | value ${i + 1} |\n`,
+  ).join("");
   const served = await serve(
     leafPage(
       "A tall table",
       '<h1>A tall table</h1><lf-text-document id="document" source="document-text" preview="markdown" label="Notes"></lf-text-document>',
     ),
   );
-  await served.setData("document-text", `Before.\n\n| Name | Value |\n| --- | --- |\n${rows}\nAfter.\n`);
+  await served.setData(
+    "document-text",
+    `Before.\n\n| Name | Value |\n| --- | --- |\n${rows}\nAfter.\n`,
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
@@ -349,7 +364,10 @@ test("a comment on a markdown table taller than the window stands in sight", asy
   const row = table.getByRole("row").nth(70);
   await row.scrollIntoViewIfNeeded();
   await rendered(page);
-  await row.getByRole("cell").first().click({ modifiers: ["Alt"] });
+  await row
+    .getByRole("cell")
+    .first()
+    .click({ modifiers: ["Alt"] });
   const field = page.locator(".lf-anchored-comment-box-draft leaf-text");
   await expect(field).toBeFocused();
   await rendered(page);
@@ -361,7 +379,10 @@ test("a comment on a markdown table taller than the window stands in sight", asy
   await submitDraftComment(page, "Is this row right?", "the comment on the row");
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
-  expect(comments[0]!["anchor"]).toMatchObject({ datum: "preview", quote: "r70 value 70" });
+  expect(comments[0]!["anchor"]).toMatchObject({
+    datum: "preview",
+    quote: "r70 value 70",
+  });
 
   const card = page.locator(".lf-margin-preview");
   await expect(card).toBeVisible();
@@ -425,15 +446,26 @@ test("a picture in a markdown preview is a target named by its path", async ({
   const page = await openPage(await context.newPage(), served.url);
 
   for (const name of ["A chart", "The same chart"]) {
-    await page.locator("#document").getByRole("img", { name }).click({ modifiers: ["Alt"] });
-    await submitDraftComment(page, `Is ${name.toLowerCase()} right?`, `the comment on ${name.toLowerCase()}`);
+    await page
+      .locator("#document")
+      .getByRole("img", { name })
+      .click({ modifiers: ["Alt"] });
+    await submitDraftComment(
+      page,
+      `Is ${name.toLowerCase()} right?`,
+      `the comment on ${name.toLowerCase()}`,
+    );
     await page.keyboard.press("Escape");
   }
   const anchors = (await served.readEvents())
     .filter((e) => e.kind === "comment")
     .map((e) => {
       const a = e["anchor"] as Record<string, unknown>;
-      return { datum: a["datum"] ?? null, identity: a["identity"] ?? null, quote: a["quote"] ?? null };
+      return {
+        datum: a["datum"] ?? null,
+        identity: a["identity"] ?? null,
+        quote: a["quote"] ?? null,
+      };
     });
   expect(anchors).toEqual([
     { datum: "picture:chart.svg", identity: "picture:chart.svg", quote: null },
@@ -460,7 +492,9 @@ test("a written markdown passage reads rendered over its exact source", async ({
   await expect(doc.locator("figcaption")).toHaveText("CHANGELOG.md");
   await expect(doc.locator("strong")).toHaveText("Fixed");
   await expect(doc.locator(".lf-text-document-preview code")).toHaveText("--config");
-  await expect(doc.locator(".lf-text-document-preview")).toContainText("names <missing> files.");
+  await expect(doc.locator(".lf-text-document-preview")).toContainText(
+    "names <missing> files.",
+  );
 
   const [view, rendering] = await doc.evaluate((host) => [
     host.querySelector("lf-tab:not([hidden])")!.getBoundingClientRect().height,
@@ -472,15 +506,26 @@ test("a written markdown passage reads rendered over its exact source", async ({
     const p = box.querySelector("p")!.getBoundingClientRect();
     const f = box.getBoundingClientRect();
     const s = getComputedStyle(box);
-    return [p.top - f.top, f.bottom - p.bottom, Number.parseFloat(s.paddingTop), Number.parseFloat(s.paddingBottom)];
+    return [
+      p.top - f.top,
+      f.bottom - p.bottom,
+      Number.parseFloat(s.paddingTop),
+      Number.parseFloat(s.paddingBottom),
+    ];
   });
   expect(insets.slice(0, 2)).toEqual(insets.slice(2));
   await docTab(doc, "Source").click();
   expect(await doc.locator(".lf-text-document-listing code").textContent()).toBe(text);
 });
 
-test("a written markdown source takes its preview's height", async ({ page, serve }) => {
-  const links = Array.from({ length: 12 }, (_, i) => `[#${800 + i}]: https://example.com/pull/${800 + i}\n`).join("");
+test("a written markdown source takes its preview's height", async ({
+  page,
+  serve,
+}) => {
+  const links = Array.from(
+    { length: 12 },
+    (_, i) => `[#${800 + i}]: https://example.com/pull/${800 + i}\n`,
+  ).join("");
   const text = `## 2.4.0\n\n- Fixed a crash when \`--config\` is missing ([#800]).\n\n${links}`;
   const served = await serve(
     leafPage(
@@ -502,7 +547,10 @@ test("a written markdown source takes its preview's height", async ({ page, serv
 
   const [clientH, scrollH, overflowY] = await doc
     .locator("lf-tab:not([hidden])")
-    .evaluate((tab) => [tab.clientHeight, tab.scrollHeight, getComputedStyle(tab).overflowY] as const);
+    .evaluate(
+      (tab) =>
+        [tab.clientHeight, tab.scrollHeight, getComputedStyle(tab).overflowY] as const,
+    );
   expect(clientH).toBeLessThan(scrollH);
   expect(overflowY).toBe("auto");
   await expect(doc.getByRole("button", { name: /^Show all/ })).toBeHidden();
@@ -536,11 +584,15 @@ for (const [label, preview] of [
     await openPage(page, served.url);
 
     const doc = page.locator("#rules");
-    const shown = doc.locator(preview ? "lf-tab:not([hidden])" : ".lf-text-document-listing > pre");
+    const shown = doc.locator(
+      preview ? "lf-tab:not([hidden])" : ".lf-text-document-listing > pre",
+    );
     const bound = await page.evaluate(
       () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 28,
     );
-    const [clientH, scrollH] = await shown.evaluate((box) => [box.clientHeight, box.scrollHeight] as const);
+    const [clientH, scrollH] = await shown.evaluate(
+      (box) => [box.clientHeight, box.scrollHeight] as const,
+    );
     expect(clientH).toBeLessThanOrEqual(bound + 1);
     expect(bound + 1).toBeLessThan(scrollH);
     await expect(shown).toHaveCSS("overflow-y", "auto");
@@ -555,14 +607,18 @@ for (const [label, preview] of [
     await page.keyboard.press("Enter");
     await expect(press).toBeHidden();
     await expect(shown).toBeFocused();
-    const whole = await shown.evaluate((box) => [box.clientHeight, box.scrollHeight] as const);
+    const whole = await shown.evaluate(
+      (box) => [box.clientHeight, box.scrollHeight] as const,
+    );
     expect(whole[0]).toBe(whole[1]);
     expect(whole[0]).toBeGreaterThan(2 * bound);
 
     if (!preview) return;
     await docTab(doc, "Source").click();
     await expect(press).toBeHidden();
-    const held = await doc.locator("lf-tab:not([hidden])").evaluate((t) => [t.clientHeight, t.scrollHeight] as const);
+    const held = await doc
+      .locator("lf-tab:not([hidden])")
+      .evaluate((t) => [t.clientHeight, t.scrollHeight] as const);
     expect(held[0]).toBe(held[1]);
     expect(held[0]).toBeGreaterThan(bound);
   });
@@ -573,7 +629,10 @@ for (const by of ["press", "key"] as const) {
     page,
     serve,
   }) => {
-    const filler = Array.from({ length: 40 }, (_, n) => `<p>Paragraph ${n} of the page.</p>`).join("");
+    const filler = Array.from(
+      { length: 40 },
+      (_, n) => `<p>Paragraph ${n} of the page.</p>`,
+    ).join("");
     const served = await serve(
       leafPage(
         "Long quote",
@@ -637,7 +696,10 @@ for (const by of ["press", "key"] as const) {
   });
 }
 
-test("a long document reloaded on its source offers the press", async ({ page, serve }) => {
+test("a long document reloaded on its source offers the press", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "Long quote",
@@ -651,7 +713,8 @@ test("a long document reloaded on its source offers the press", async ({ page, s
   await waitUntilReady(page);
   const press = doc.getByRole("button", { name: SHOW_ALL_RULES });
   await expect(press).toBeVisible();
-  const afterTop = () => page.locator("#after").evaluate((el) => el.getBoundingClientRect().top);
+  const afterTop = () =>
+    page.locator("#after").evaluate((el) => el.getBoundingClientRect().top);
   const before = await afterTop();
   await docTab(doc, "Preview").click();
   await rendered(page);
@@ -669,11 +732,16 @@ test("a short document takes its text's height", async ({ page, serve }) => {
   await openPage(page, served.url);
   const [preH, codeH, clearance] = await page
     .locator("#config .lf-text-document-listing > pre")
-    .evaluate((pre) => [
-      pre.getBoundingClientRect().height,
-      pre.querySelector("code")!.getBoundingClientRect().height,
-      Number.parseFloat(getComputedStyle(pre).getPropertyValue("--lf-text-scroll-clearance")),
-    ] as const);
+    .evaluate(
+      (pre) =>
+        [
+          pre.getBoundingClientRect().height,
+          pre.querySelector("code")!.getBoundingClientRect().height,
+          Number.parseFloat(
+            getComputedStyle(pre).getPropertyValue("--lf-text-scroll-clearance"),
+          ),
+        ] as const,
+    );
   expectNear(preH, codeH + clearance, 1);
   await expect(page.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
 });
@@ -682,9 +750,16 @@ test("a widget document updates both readings and keeps the selected view", asyn
   page,
   serve,
 }) => {
-  const companion = path.join(REPO_ROOT, "examples", "developer", "feature-gallery.page");
+  const companion = path.join(
+    REPO_ROOT,
+    "examples",
+    "developer",
+    "feature-gallery.page",
+  );
   const declaration = (
-    JSON.parse(fs.readFileSync(path.join(companion, "registry.json"), "utf8")) as Record<string, unknown>
+    JSON.parse(
+      fs.readFileSync(path.join(companion, "registry.json"), "utf8"),
+    ) as Record<string, unknown>
   )["lf-document-gallery"];
   const served = await serve(
     leafPage(
@@ -712,7 +787,9 @@ test("a widget document updates both readings and keeps the selected view", asyn
   await source.click();
   await update.click();
   await expect(source).toHaveAttribute("aria-selected", "true");
-  await expect(doc.locator("code")).toHaveText("# Release note 2\n\nThe library opens on **Sunday**.\n");
+  await expect(doc.locator("code")).toHaveText(
+    "# Release note 2\n\nThe library opens on **Sunday**.\n",
+  );
   await source.press("Home");
   await expect(preview).toHaveAttribute("aria-selected", "true");
   await expect(doc.getByRole("heading", { name: "Release note 2" })).toBeVisible();
@@ -720,7 +797,9 @@ test("a widget document updates both readings and keeps the selected view", asyn
   await expect(preview).toHaveAttribute("aria-selected", "true");
   await expect(doc.getByRole("heading", { name: "Release note 3" })).toBeVisible();
   await preview.press("End");
-  await expect(doc.locator("code")).toHaveText("# Release note 3\n\nThe library opens on **Sunday**.\n");
+  await expect(doc.locator("code")).toHaveText(
+    "# Release note 3\n\nThe library opens on **Sunday**.\n",
+  );
 });
 
 for (const [label, preview, height] of [
@@ -731,7 +810,10 @@ for (const [label, preview, height] of [
     page,
     serve,
   }) => {
-    const paragraphs = Array.from({ length: 70 }, (_, i) => `Evidence paragraph ${i}: a passage to inspect.`);
+    const paragraphs = Array.from(
+      { length: 70 },
+      (_, i) => `Evidence paragraph ${i}: a passage to inspect.`,
+    );
     const longText =
       preview === "markdown"
         ? `# Document title\n\n${paragraphs.join("\n\n")}`
@@ -778,7 +860,10 @@ for (const [label, preview, height] of [
     const previewHeight = (await boxOf(previewPanel)).height;
     const bound =
       height ??
-      (await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 28));
+      (await page.evaluate(
+        () =>
+          Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 28,
+      ));
     expectNear(previewHeight, bound, 1);
 
     let frame: Frame | undefined;
@@ -789,12 +874,16 @@ for (const [label, preview, height] of [
       await expect(previewPanel).toBeFocused();
       await rendered(page);
       await page.keyboard.press("PageDown");
-      await page.waitForFunction((sel) => document.querySelector(sel)!.scrollTop > 0, activePanel);
+      await page.waitForFunction(
+        (sel) => document.querySelector(sel)!.scrollTop > 0,
+        activePanel,
+      );
       await scrollSettled(page, activePanel);
       const firstScroll = await previewPanel.evaluate((el) => el.scrollTop);
       await page.keyboard.press("PageDown");
       await page.waitForFunction(
-        ([sel, at]: readonly [string, number]) => document.querySelector(sel)!.scrollTop > at,
+        ([sel, at]: readonly [string, number]) =>
+          document.querySelector(sel)!.scrollTop > at,
         [activePanel, firstScroll] as const,
       );
       await scrollSettled(page, activePanel);
@@ -805,9 +894,14 @@ for (const [label, preview, height] of [
       await page.keyboard.press("PageDown");
       await frame.waitForFunction(() => document.scrollingElement!.scrollTop > 0);
       await scrollSettledFrame(frame);
-      const firstScroll = await frame.evaluate(() => document.scrollingElement!.scrollTop);
+      const firstScroll = await frame.evaluate(
+        () => document.scrollingElement!.scrollTop,
+      );
       await page.keyboard.press("PageDown");
-      await frame.waitForFunction((at: number) => document.scrollingElement!.scrollTop > at, firstScroll);
+      await frame.waitForFunction(
+        (at: number) => document.scrollingElement!.scrollTop > at,
+        firstScroll,
+      );
       await scrollSettledFrame(frame);
       previewScroll = await frame.evaluate(() => document.scrollingElement!.scrollTop);
     }
@@ -821,7 +915,10 @@ for (const [label, preview, height] of [
     await expect(sourcePanel).toBeFocused();
     await rendered(page);
     await page.keyboard.press("PageDown");
-    await page.waitForFunction((sel) => document.querySelector(sel)!.scrollTop > 0, activePanel);
+    await page.waitForFunction(
+      (sel) => document.querySelector(sel)!.scrollTop > 0,
+      activePanel,
+    );
     await scrollSettled(page, activePanel);
     const sourceScroll = await sourcePanel.evaluate((el) => el.scrollTop);
     expect(sourceScroll).not.toBe(previewScroll);
@@ -847,7 +944,9 @@ for (const [label, preview, height] of [
       await expect(doc.getByRole("heading", { name: "Short document" })).toBeVisible();
       expect((await boxOf(previewPanel)).height).toBeLessThan(previewHeight / 2);
     } else {
-      await expect(frame!.getByRole("heading", { name: "Short document" })).toBeVisible();
+      await expect(
+        frame!.getByRole("heading", { name: "Short document" }),
+      ).toBeVisible();
       expect(await readGeometry()).toEqual(before);
     }
     await rendered(page);
@@ -879,7 +978,9 @@ test("a document source follows appends only while its reader is at the end", as
   const source = docPanel(doc, "Source");
   const isAtEnd = () =>
     source.evaluate(
-      (el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight <= 2,
+      (el) =>
+        el.scrollHeight > el.clientHeight &&
+        el.scrollHeight - el.scrollTop - el.clientHeight <= 2,
     );
   await expect.poll(isAtEnd).toBe(true);
 
@@ -889,6 +990,7 @@ test("a document source follows appends only while its reader is at the end", as
   await rendered(page);
   expect(await isAtEnd()).toBe(true);
 
+  // Wheel rather than PageUp: under load Chromium can drop an animated key scroll on a just-focused box.
   const box = await boxOf(source);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -200);
@@ -931,24 +1033,34 @@ test("a hidden document preview opens at its fragment without resizing", async (
       { head: "<style>#document { --lf-bound: 240px; }</style>" },
     ),
   );
-  await served.setData("document-text", "# Document\n\n" + "A paragraph of evidence.\n\n".repeat(30));
+  await served.setData(
+    "document-text",
+    "# Document\n\n" + "A paragraph of evidence.\n\n".repeat(30),
+  );
   await openPage(page, served.url);
 
   const doc = page.locator("#document");
   await docTab(doc, "Source").click();
   const readFollowing = () =>
-    page.locator("#following").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    page
+      .locator("#following")
+      .evaluate((el) => el.getBoundingClientRect().top + scrollY);
   const following = await readFollowing();
   await page.getByRole("link", { name: "Read the preview" }).click();
   await expect(docTab(doc, "Preview")).toHaveAttribute("aria-selected", "true");
   const panel = docPanel(doc, "Preview");
   await expect(panel).toBeInViewport();
   expectNear((await boxOf(panel)).height, 240, 1);
-  await expect(doc.getByRole("heading", { name: "Document", exact: true })).toBeVisible();
+  await expect(
+    doc.getByRole("heading", { name: "Document", exact: true }),
+  ).toBeVisible();
   expect(await readFollowing()).toBe(following);
 });
 
-test("a document in a tab set keeps its strip under its caption", async ({ page, serve }) => {
+test("a document in a tab set keeps its strip under its caption", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "Prompt and notes",
@@ -961,7 +1073,9 @@ test("a document in a tab set keeps its strip under its caption", async ({ page,
   );
   await openPage(page, served.url);
   const doc = page.locator("#document");
-  await expect(docPanel(doc, "Preview").getByText("The prompt's first sentence.")).toBeVisible();
+  await expect(
+    docPanel(doc, "Preview").getByText("The prompt's first sentence."),
+  ).toBeVisible();
 
   for (const width of [1280, 390]) {
     await test.step(`width=${width}`, async () => {
@@ -974,7 +1088,9 @@ test("a document in a tab set keeps its strip under its caption", async ({ page,
         return {
           caption: caption.bottom,
           strip: strip.top,
-          panelOnTop: panel.contains(document.elementFromPoint(top.left + 24, top.top + 2)),
+          panelOnTop: panel.contains(
+            document.elementFromPoint(top.left + 24, top.top + 2),
+          ),
         };
       });
       expectNear(read.strip, read.caption, 0.5, read);
@@ -983,15 +1099,25 @@ test("a document in a tab set keeps its strip under its caption", async ({ page,
   }
 });
 
-test("a document in a tab nobody opened holds its whole text", async ({ page, serve }) => {
+test("a document in a tab nobody opened holds its whole text", async ({
+  page,
+  serve,
+}) => {
   const lines = Array.from({ length: 300 }, (_, at) => `line ${at}`);
-  const served = await serve(leafPage("Documents", documentTabs(3, 'class="language-python"')));
+  const served = await serve(
+    leafPage("Documents", documentTabs(3, 'class="language-python"')),
+  );
   for (const at of [0, 1, 2]) {
-    await served.setData(`text-${at}`, `${[...lines, `needle_${at} = ${at}`].join("\n")}\n`);
+    await served.setData(
+      `text-${at}`,
+      `${[...lines, `needle_${at} = ${at}`].join("\n")}\n`,
+    );
   }
   await openPage(page, served.url);
   await expect(page.locator(RENDERED_DOCS)).toHaveCount(3);
-  expect((await page.locator("#doc-2 code").textContent()) ?? "").toMatch(/needle_2 = 2\n$/);
+  expect((await page.locator("#doc-2 code").textContent()) ?? "").toMatch(
+    /needle_2 = 2\n$/,
+  );
 
   const tab = docTab(page, "Doc 2");
   await expect(tab).toHaveAttribute("aria-selected", "false");
@@ -1000,7 +1126,9 @@ test("a document in a tab nobody opened holds its whole text", async ({ page, se
   await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-selected", "true");
-  const row = page.locator("#doc-2 .lf-text-document-run > *", { hasText: "needle_2 = 2" });
+  const row = page.locator("#doc-2 .lf-text-document-run > *", {
+    hasText: "needle_2 = 2",
+  });
   await expect(row).toBeInViewport();
   const number = await readLineNumber(row);
   expect(number.content).toBe('counter(lf-line) / ""');
@@ -1011,7 +1139,10 @@ test("a document in a tab nobody opened holds its whole text", async ({ page, se
   expect(await countTokensIn(page, "#doc-1 code")).toBe(0);
 });
 
-test("searching a markdown document stays on its active reading", async ({ page, serve }) => {
+test("searching a markdown document stays on its active reading", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "Markdown search",
@@ -1019,7 +1150,10 @@ test("searching a markdown document stays on its active reading", async ({ page,
         '<lf-tab id="essay" label="Essay"><lf-text-document id="doc" source="draft" preview="markdown" label="essay.md"></lf-text-document></lf-tab></lf-tabs>',
     ),
   );
-  await served.setData("draft", "# Draft\n\nWaiting for the full window **lets** reads climb to $0.151.\n");
+  await served.setData(
+    "draft",
+    "# Draft\n\nWaiting for the full window **lets** reads climb to $0.151.\n",
+  );
   await openPage(page, served.url);
 
   const doc = page.locator("#doc");
@@ -1054,62 +1188,82 @@ test("searching a markdown document stays on its active reading", async ({ page,
 });
 
 for (const fold of ["tab", "details"] as const) {
-  test(`opening a ${fold} again draws only the lines in view`, { tag: "@firefox" }, async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(
-      leafPage(
-        "Documents",
-        DOCUMENT_IN[fold].replace(
-          "{document}",
-          '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
+  test(
+    `opening a ${fold} again draws only the lines in view`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Documents",
+          DOCUMENT_IN[fold].replace(
+            "{document}",
+            '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
+          ),
         ),
-      ),
-    );
-    await served.setData(
-      "log-text",
-      Array.from({ length: 4000 }, (_, line) => `value_${line} = ${line}  # line ${line}\n`).join(""),
-    );
-    await openPage(page, served.url);
+      );
+      await served.setData(
+        "log-text",
+        Array.from(
+          { length: 4000 },
+          (_, line) => `value_${line} = ${line}  # line ${line}\n`,
+        ).join(""),
+      );
+      await openPage(page, served.url);
 
-    await expect(page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)")).toHaveCount(1);
-    const runs = page.locator("#log .lf-text-document-run");
-    expect(await runs.count()).toBeGreaterThan(20);
-    const longControl = fold === "tab" ? docTab(page, "Long") : page.getByText("Long", { exact: true });
-    const shutControl = fold === "tab" ? docTab(page, "Other") : longControl;
-    await expect(runs.first().locator("> *").first()).toBeVisible();
-    await shutControl.click();
-    await expect(runs.first().locator("> *").first()).toBeHidden();
-    await rendered(page);
+      await expect(
+        page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)"),
+      ).toHaveCount(1);
+      const runs = page.locator("#log .lf-text-document-run");
+      expect(await runs.count()).toBeGreaterThan(20);
+      const longControl =
+        fold === "tab" ? docTab(page, "Long") : page.getByText("Long", { exact: true });
+      const shutControl = fold === "tab" ? docTab(page, "Other") : longControl;
+      await expect(runs.first().locator("> *").first()).toBeVisible();
+      await shutControl.click();
+      await expect(runs.first().locator("> *").first()).toBeHidden();
+      await rendered(page);
 
-    await page.evaluate(() => {
-      const win = window as DocsWindow;
-      const runEls = [...document.querySelectorAll("#log .lf-text-document-run")];
-      win.drawnRuns = [];
-      const frame = () => {
-        win.drawnRuns!.push(
-          runEls.filter((run) => run.firstElementChild!.checkVisibility({ contentVisibilityAuto: true })).length,
-        );
-        if (win.drawnRuns!.length < 20) requestAnimationFrame(frame);
-      };
-      addEventListener("pointerdown", () => requestAnimationFrame(frame), { capture: true, once: true });
-    });
-    await longControl.click();
-    await page.waitForFunction(() => ((window as DocsWindow).drawnRuns?.length ?? 0) >= 20);
-    const drawn = await page.evaluate(() => (window as DocsWindow).drawnRuns!);
-    expect(drawn.at(-1)!).toBeGreaterThan(0);
-    expect(Math.max(...drawn)).toBe(drawn.at(-1));
-  });
+      await page.evaluate(() => {
+        const win = window as DocsWindow;
+        const runEls = [...document.querySelectorAll("#log .lf-text-document-run")];
+        win.drawnRuns = [];
+        const frame = () => {
+          win.drawnRuns!.push(
+            runEls.filter((run) =>
+              run.firstElementChild!.checkVisibility({ contentVisibilityAuto: true }),
+            ).length,
+          );
+          if (win.drawnRuns!.length < 20) requestAnimationFrame(frame);
+        };
+        addEventListener("pointerdown", () => requestAnimationFrame(frame), {
+          capture: true,
+          once: true,
+        });
+      });
+      await longControl.click();
+      await page.waitForFunction(
+        () => ((window as DocsWindow).drawnRuns?.length ?? 0) >= 20,
+      );
+      const drawn = await page.evaluate(() => (window as DocsWindow).drawnRuns!);
+      expect(drawn.at(-1)!).toBeGreaterThan(0);
+      expect(Math.max(...drawn)).toBe(drawn.at(-1));
+    },
+  );
 }
 
 test(
   "a closed tab gives up its document's colour and wears it as it opens",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    const served = await serve(leafPage("Documents", documentTabs(2, 'class="language-python"')));
-    const lines = Array.from({ length: 1000 }, (_, line) => `value_${line} = 'text'  # line ${line}`);
-    for (const at of [0, 1]) await served.setData(`text-${at}`, `${lines.join("\n")}\n`);
+    const served = await serve(
+      leafPage("Documents", documentTabs(2, 'class="language-python"')),
+    );
+    const lines = Array.from(
+      { length: 1000 },
+      (_, line) => `value_${line} = 'text'  # line ${line}`,
+    );
+    for (const at of [0, 1])
+      await served.setData(`text-${at}`, `${lines.join("\n")}\n`);
     await openPage(page, served.url);
     await expect(page.locator(RENDERED_DOCS)).toHaveCount(2);
     await page
@@ -1129,12 +1283,15 @@ test(
           const coloured = new Set<Element | null>();
           for (const [name, highlight] of CSS.highlights) {
             if (name.startsWith("lf-token-")) {
-              for (const range of highlight) coloured.add(range.startContainer.parentElement);
+              for (const range of highlight)
+                coloured.add(range.startContainer.parentElement);
             }
           }
           const rows = new Set<Element>();
           for (let y = box.top + 4; y < box.bottom; y += 12) {
-            const row = document.elementFromPoint(box.left + box.width / 2, y)?.closest(".lf-text-document-run > *");
+            const row = document
+              .elementFromPoint(box.left + box.width / 2, y)
+              ?.closest(".lf-text-document-run > *");
             if (row) rows.add(row);
           }
           return [rows.size, [...rows].filter((row) => !coloured.has(row)).length];
@@ -1153,7 +1310,9 @@ test(
         obs.observe(listing);
       });
       await docTab(page, "Doc 0").click();
-      await page.waitForFunction(() => ((window as DocsWindow).opened?.length ?? 0) >= 4);
+      await page.waitForFunction(
+        () => ((window as DocsWindow).opened?.length ?? 0) >= 4,
+      );
       const readings = await page.evaluate(() => (window as DocsWindow).opened!);
       expect(readings.some(([shown]) => shown > 0)).toBe(true);
       expect(readings.some(([, bare]) => bare > 0)).toBe(false);
@@ -1191,11 +1350,16 @@ test("opening a closed tab reads none of its document's lines for tab stops", as
   );
   await served.setData(
     "log-text",
-    Array.from({ length: 2000 }, (_, line) => `value_${line} = ${line}  # line ${line}\n`).join(""),
+    Array.from(
+      { length: 2000 },
+      (_, line) => `value_${line} = ${line}  # line ${line}\n`,
+    ).join(""),
   );
   await openPage(page, served.url);
 
-  await expect(page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)")).toHaveCount(1);
+  await expect(
+    page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)"),
+  ).toHaveCount(1);
   await page.evaluate(() => {
     const win = window as DocsWindow;
     const lines = new Set(document.querySelectorAll("#log .lf-text-document-run > *"));
@@ -1236,7 +1400,9 @@ test("Enter on a text document copies its words", async ({ page, serve }) => {
   await listing.focus();
   await expect(listing).toHaveAttribute("aria-keyshortcuts", "Enter");
   await page.keyboard.press("Enter");
-  await expect(page.locator("#doc .lf-text-document-bar > *")).toHaveAccessibleName("Code copied");
+  await expect(page.locator("#doc .lf-text-document-bar > *")).toHaveAccessibleName(
+    "Code copied",
+  );
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   await expect(listing).toBeFocused();
 });
@@ -1246,7 +1412,8 @@ test("the page presents without waiting for a closed tab's document", async ({
   serve,
 }) => {
   const served = await serve(leafPage("Documents", documentTabs(3)));
-  for (const at of [0, 1, 2]) await served.setData(`text-${at}`, `document ${at}\n`.repeat(40));
+  for (const at of [0, 1, 2])
+    await served.setData(`text-${at}`, `document ${at}\n`.repeat(40));
   await page.addInitScript(() => {
     const win = window as DocsWindow;
     win.order = [];
@@ -1266,7 +1433,10 @@ test("the page presents without waiting for a closed tab's document", async ({
   });
   await openPage(page, served.url);
   await expect(page.locator(RENDERED_DOCS)).toHaveCount(3);
-  await expect(page.locator("#doc-2 figure")).toHaveAttribute("data-lf-source", "text-2");
+  await expect(page.locator("#doc-2 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-2",
+  );
   expect(await page.evaluate(() => (window as DocsWindow).order!)).toEqual([
     "doc-0",
     "presented",
@@ -1280,11 +1450,17 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
   serve,
 }) => {
   const served = await serve(
-    leafPage("Documents", `<p id="intro">The plan keeps one file per tenant.</p>${documentTabs(3)}`),
+    leafPage(
+      "Documents",
+      `<p id="intro">The plan keeps one file per tenant.</p>${documentTabs(3)}`,
+    ),
   );
   const revisions: string[] = [];
   for (const at of [0, 1, 2]) {
-    const lines = Array.from({ length: 40 }, (_, line) => `line ${line} of document ${at}\n`).join("");
+    const lines = Array.from(
+      { length: 40 },
+      (_, line) => `line ${line} of document ${at}\n`,
+    ).join("");
     revisions.push(await served.setData(`text-${at}`, lines));
   }
   const quotes = ["one file per tenant"];
@@ -1316,12 +1492,19 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
   await openPage(page, served.url);
   await expect(page.locator(RENDERED_DOCS)).toHaveCount(3);
   await rendered(page);
-  const marked = await page.evaluate(() => [...(CSS.highlights.get("lf-mark") ?? [])].map((r) => String(r)));
+  const marked = await page.evaluate(() =>
+    [...(CSS.highlights.get("lf-mark") ?? [])].map((r) => String(r)),
+  );
   for (const quote of quotes) expect(marked).toContain(quote);
 });
 
-test("a listing's scroll mark changes nothing its rows inherit", async ({ page, serve }) => {
-  const served = await serve(leafPage("Log", '<lf-text-document id="log" source="log-text"></lf-text-document>'));
+test("a listing's scroll mark changes nothing its rows inherit", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Log", '<lf-text-document id="log" source="log-text"></lf-text-document>'),
+  );
   await served.setData("log-text", "a line\n".repeat(400));
   await openPage(page, served.url);
   const pre = page.locator("#log pre");
@@ -1330,14 +1513,18 @@ test("a listing's scroll mark changes nothing its rows inherit", async ({ page, 
   const readInherited = () =>
     pre.evaluate((el) => {
       const style = getComputedStyle(el.querySelector("code")!);
-      return Object.fromEntries([...style].map((name) => [name, style.getPropertyValue(name)]));
+      return Object.fromEntries(
+        [...style].map((name) => [name, style.getPropertyValue(name)]),
+      );
     });
   const marked = await readInherited();
   expect(marked).toHaveProperty("--lf-top-covered");
   await pre.evaluate((el) => el.removeAttribute("data-lf-scrolls"));
   const unmarked = await readInherited();
   expect(
-    [...new Set([...Object.keys(marked), ...Object.keys(unmarked)])].filter((n) => marked[n] !== unmarked[n]),
+    [...new Set([...Object.keys(marked), ...Object.keys(unmarked)])].filter(
+      (n) => marked[n] !== unmarked[n],
+    ),
   ).toEqual([]);
 });
 
@@ -1359,7 +1546,9 @@ test("document views remember independently and follow live source updates", asy
   const first = page.locator("#first");
   const second = page.locator("#second");
   const readDecisions = async () =>
-    (await served.readEvents()).filter((e) => ["action", "report", "undo"].includes(e.kind));
+    (await served.readEvents()).filter((e) =>
+      ["action", "report", "undo"].includes(e.kind),
+    );
   const before = await readDecisions();
 
   await docTab(first, "Source").click();
@@ -1404,7 +1593,9 @@ test("a revision that draws a document anew keeps the view the user chose", asyn
     "move the document into a section",
   );
   await waitForRevision(page, 2);
-  expect(await page.evaluate(() => (window as DocsWindow).firstDocument!.isConnected)).toBe(false);
+  expect(
+    await page.evaluate(() => (window as DocsWindow).firstDocument!.isConnected),
+  ).toBe(false);
   await expect(docTab(doc, "Source")).toHaveAttribute("aria-selected", "true");
 });
 
@@ -1422,7 +1613,10 @@ test("an exported markdown document keeps its preview and source switch", async 
   const text = "# Captured heading\n\nA **captured** paragraph.\n";
   await served.setData("document-text", text);
   const out = path.join(isolatedSession.dir, "document.html");
-  await runLeaf(["page", "export", "--runtime", served.pageDir, "--out", out], isolatedSession.env);
+  await runLeaf(
+    ["page", "export", "--runtime", served.pageDir, "--out", out],
+    isolatedSession.env,
+  );
   await openPage(page, pathToFileURL(out).href);
 
   const doc = page.locator("#document");
@@ -1475,9 +1669,9 @@ test("an HTML document previews its own styles and refreshes from its source", a
   await expect(frame.locator("#execution")).toHaveText("Script executed");
   await expect(frame.locator("#isolation")).toHaveText("Parent document denied");
   await expect(page.locator("#leaf-title")).toHaveText("HTML evidence");
-  expect(await page.locator("#leaf-title").evaluate((el) => getComputedStyle(el).color)).not.toBe(
-    "rgb(193, 2, 151)",
-  );
+  expect(
+    await page.locator("#leaf-title").evaluate((el) => getComputedStyle(el).color),
+  ).not.toBe("rgb(193, 2, 151)");
 
   const source = docTab(doc, "Source");
   await source.click();
@@ -1507,12 +1701,20 @@ test("an HTML document previews its own styles and refreshes from its source", a
       await answer.dispose();
     }
     const revision = snapshot.revision;
-    await widgetsCodeAndDocuments.waitFor("holdsRun", page, ["html-text", snapshot.run]);
+    await widgetsCodeAndDocuments.waitFor("holdsRun", page, [
+      "html-text",
+      snapshot.run,
+    ]);
     expect(await readiness(page)).not.toBeNull();
-    await expect(doc.locator("pre")).toHaveAttribute("data-lf-source-revision", revision);
+    await expect(doc.locator("pre")).toHaveAttribute(
+      "data-lf-source-revision",
+      revision,
+    );
 
     await selectWordIn(page, doc.locator("code"), "Updated document");
-    expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Updated document");
+    expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain(
+      "Updated document",
+    );
     captured = await anchorsInPage.call("selectedPassage", page);
     const read = await widgetsCodeAndDocuments.call("sourceReading", page, "html-text");
     expect(captured?.revision).toBe(revision);
@@ -1536,10 +1738,13 @@ test("an HTML document previews its own styles and refreshes from its source", a
   await told(page);
   await rendered(page);
   await sending(page, "the source comment captured during preview loading", () =>
-    page.locator(".lf-anchored-comment-box-draft leaf-text").press("ControlOrMeta+Enter"),
+    page
+      .locator(".lf-anchored-comment-box-draft leaf-text")
+      .press("ControlOrMeta+Enter"),
   );
   const comment = (await served.readEvents()).find(
-    (e) => e.kind === "comment" && e["text"] === "Comment captured while the preview loads.",
+    (e) =>
+      e.kind === "comment" && e["text"] === "Comment captured while the preview loads.",
   );
   expect(comment?.["anchor"]).toEqual(captured!.anchor);
   expect(await doc.locator("code").textContent()).toBe(updated);
@@ -1550,7 +1755,30 @@ test("an HTML document previews its own styles and refreshes from its source", a
   await expect(updatedHeading).toHaveCSS("color", "rgb(12, 93, 47)");
 });
 
-test("a text document refresh keeps selection in unchanged text", async ({ page, serve }) => {
+test("a text document refresh keeps selection in unchanged text", async ({
+  page,
+  serve,
+}) => {
+  const codePair = [
+    'first = "old"\nsecond = "selected"\n',
+    'first = "new beginning"\n',
+  ] as const;
+  const cases = [
+    ["#plain-document", "plain-text", ...codePair],
+    ["#python-document", "python-text", ...codePair],
+    [
+      "#markdown-document .lf-text-document-preview",
+      "markdown-text",
+      'First, old.\n\n```python\nsecond = "selected"\n```\n',
+      "First, new beginning.\n",
+    ],
+    [
+      "#markdown-list .lf-text-document-preview",
+      "markdown-list",
+      '- First, old.\n- Second:\n\n  ```python\n  second = "selected"\n  ```\n',
+      "- First, new beginning.\n",
+    ],
+  ] as const;
   const tags =
     '<lf-text-document id="plain-document" source="plain-text"></lf-text-document>' +
     '<lf-text-document id="python-document" source="python-text" class="language-python"></lf-text-document>' +
@@ -1562,28 +1790,27 @@ test("a text document refresh keeps selection in unchanged text", async ({ page,
       `<h1 id="t">Review</h1>${fillerParagraphs("lead", 30)}${tags}${fillerParagraphs("tail", 30)}`,
     ),
   );
-  for (const [name, [initial]] of Object.entries(SELECTED_TEXTS)) await served.setData(name, initial);
+  for (const [, name, initial] of cases) await served.setData(name, initial);
   await openPage(page, served.url);
 
-  for (const [selector, name] of [
-    ["#plain-document", "plain-text"],
-    ["#python-document", "python-text"],
-    ["#markdown-document .lf-text-document-preview", "markdown-text"],
-    ["#markdown-list .lf-text-document-preview", "markdown-list"],
-  ] as const) {
+  for (const [selector, name, oldText, changed] of cases) {
     await test.step(name, async () => {
       const code = page.locator(`${selector} code`);
       await code.scrollIntoViewIfNeeded();
       await selectWordIn(page, code, "selected");
       const read = () =>
-        page.evaluate(() => ({ selection: getSelection()?.toString() ?? "", scroll: scrollY }));
+        page.evaluate(() => ({
+          selection: getSelection()?.toString() ?? "",
+          scroll: scrollY,
+        }));
       const before = await read();
       expect(before.selection).toBe("selected");
-      const [oldText, changed] = SELECTED_TEXTS[name]!;
       await served.setData(name, changed + oldText.slice(oldText.indexOf("\n") + 1));
       await told(page);
       await rendered(page);
-      await expect(page.locator(selector)).toContainText(changed.replace(/^[-\n ]+|[-\n ]+$/g, ""));
+      await expect(page.locator(selector)).toContainText(
+        changed.replace(/^[-\n ]+|[-\n ]+$/g, ""),
+      );
       expect(await read(), selector).toEqual(before);
     });
   }
@@ -1596,7 +1823,10 @@ test(
     let lines = Array.from({ length: 278 }, (_, i) => `line ${i + 1}`);
     lines[127] = "selected passage";
     const served = await serve(
-      leafPage("Run edges", '<h1>Run log</h1><lf-text-document id="log" source="log-text"></lf-text-document>'),
+      leafPage(
+        "Run edges",
+        '<h1>Run log</h1><lf-text-document id="log" source="log-text"></lf-text-document>',
+      ),
     );
     await served.setData("log-text", `${lines.join("\n")}\n`);
     await openPage(page, served.url);
@@ -1612,7 +1842,10 @@ test(
     ] as const) {
       const at = lines.findIndex((line) => line.startsWith("selected"));
       lines[at] = `${lines[at]!}${edit}`;
-      lines = [...Array.from({ length: added }, (_, i) => `added ${added} ${i}`), ...lines];
+      lines = [
+        ...Array.from({ length: added }, (_, i) => `added ${added} ${i}`),
+        ...lines,
+      ];
       await served.setData("log-text", `${lines.join("\n")}\n`);
       await told(page);
       await rendered(page);
@@ -1637,7 +1870,10 @@ test(
   },
 );
 
-test("an excerpt shows and answers to its source line numbers", async ({ page, serve }) => {
+test("an excerpt shows and answers to its source line numbers", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "excerpt",
@@ -1675,7 +1911,11 @@ only
     await rows.evaluateAll((rs) =>
       rs.map((r) =>
         r.classList.contains("lf-code-elided")
-          ? ["elided", (r as HTMLElement).dataset["lfElided"], r.querySelector("lf-note")!.textContent]
+          ? [
+              "elided",
+              (r as HTMLElement).dataset["lfElided"],
+              r.querySelector("lf-note")!.textContent,
+            ]
           : r.classList.contains("lf-code-note")
             ? ["note"]
             : [getComputedStyle(r, "::before").content, r.hasAttribute("data-lf-hi")],
@@ -1706,7 +1946,9 @@ only
 
   const vast = page.locator("#vast .lf-code-source > .lf-code-line");
   await expect(vast).toHaveCount(1);
-  expect(await vast.evaluate((r) => getComputedStyle(r, "::before").content)).toBe('"1"');
+  expect(await vast.evaluate((r) => getComputedStyle(r, "::before").content)).toBe(
+    '"1"',
+  );
 
   const [codeX, keyX, cardX] = await page.evaluate(() => {
     const start = (node: Element) => {
@@ -1716,9 +1958,16 @@ only
       return r.getBoundingClientRect().left;
     };
     const root = document.querySelector("#walk")!;
-    const walker = document.createTreeWalker(root.querySelector('[data-lf-line="1551"]')!, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(
+      root.querySelector('[data-lf-line="1551"]')!,
+      NodeFilter.SHOW_TEXT,
+    );
     let key: Range | null = null;
-    for (let n = walker.nextNode() as Text | null; n && !key; n = walker.nextNode() as Text | null) {
+    for (
+      let n = walker.nextNode() as Text | null;
+      n && !key;
+      n = walker.nextNode() as Text | null
+    ) {
       const at = n.data.search(/\S/);
       if (at < 0) continue;
       key = document.createRange();
@@ -1726,8 +1975,14 @@ only
       key.setEnd(n, at + 1);
     }
     const note = root.querySelector(".lf-code-note")!;
-    const card = note.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(note, "::before").left);
-    return [start(root.querySelector(".lf-code-line")!), key!.getBoundingClientRect().left, card] as const;
+    const card =
+      note.getBoundingClientRect().left +
+      Number.parseFloat(getComputedStyle(note, "::before").left);
+    return [
+      start(root.querySelector(".lf-code-line")!),
+      key!.getBoundingClientRect().left,
+      card,
+    ] as const;
   });
   expect(keyX).toBeGreaterThan(codeX + 1);
   expect(Math.abs(cardX - keyX)).toBeLessThan(1);
@@ -1749,7 +2004,12 @@ only
       (n as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
     );
     const texts: Text[] = [];
-    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) texts.push(n);
+    for (
+      let n = walker.nextNode() as Text | null;
+      n;
+      n = walker.nextNode() as Text | null
+    )
+      texts.push(n);
     const glyph = (n: Text, at: number) => {
       const r = document.createRange();
       r.setStart(n, at);
@@ -1771,7 +2031,9 @@ only
     await page.evaluate(() => getSelection()?.removeAllRanges());
     await select(page, start, last);
     expect(await page.evaluate(() => getSelection()?.toString())).toBe(excerpt);
-    expect((await anchorsInPage.call("selectedPassage", page))?.quote).toBe(excerpt.split(/\s+/).join(" "));
+    expect((await anchorsInPage.call("selectedPassage", page))?.quote).toBe(
+      excerpt.split(/\s+/).join(" "),
+    );
   }
 });
 
@@ -1796,8 +2058,16 @@ test(
         (root, [target, pickEnd]: readonly [string, boolean]) => {
           const nodes: Text[] = [];
           const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-          for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) nodes.push(n);
-          const start = nodes.map((n) => n.data).join("").indexOf(target);
+          for (
+            let n = walk.nextNode() as Text | null;
+            n;
+            n = walk.nextNode() as Text | null
+          )
+            nodes.push(n);
+          const start = nodes
+            .map((n) => n.data)
+            .join("")
+            .indexOf(target);
           if (start < 0) throw new Error(`no ${JSON.stringify(target)}`);
           const finish = start + target.length;
           const range = document.createRange();
@@ -1847,15 +2117,23 @@ test(
       await expect(quote).toBeHidden();
     }
 
-    const lines = await widgetsCodeAndDocuments.call("passageLines", page, { element: "code", quote: first });
+    const lines = await widgetsCodeAndDocuments.call("passageLines", page, {
+      element: "code",
+      quote: first,
+    });
     expect(lines?.length).toBeGreaterThan(0);
     expect([...new Set(lines)]).toEqual(["1"]);
   },
 );
 
-test("a code line longer than its block wraps under its own indent", async ({ page, serve }) => {
+test("a code line longer than its block wraps under its own indent", async ({
+  page,
+  serve,
+}) => {
   const call = `        return compute(${Array.from({ length: 40 }, (_, i) => `arg_${i}`).join(", ")})`;
-  const digest = Array.from({ length: 100 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
+  const digest = Array.from({ length: 100 }, (_, i) =>
+    i.toString(16).padStart(2, "0"),
+  ).join("");
   const served = await serve(
     leafPage(
       "wrap",
@@ -1882,13 +2160,17 @@ test("a code line longer than its block wraps under its own indent", async ({ pa
         const top = Math.round(r.top);
         starts.set(top, Math.min(starts.get(top) ?? Infinity, r.left));
       }
-      return [...starts].sort(([a], [b]) => a - b).map(([, left]) => Math.round((left - codeX) / ch));
+      return [...starts]
+        .sort(([a], [b]) => a - b)
+        .map(([, left]) => Math.round((left - codeX) / ch));
     };
     return {
       scrolls: pre.scrollWidth > pre.clientWidth,
       rows: longLines.map(rows),
       gutterSpans: longLines.map(
-        (line) => getComputedStyle(line, "::before").height === `${line.getBoundingClientRect().height}px`,
+        (line) =>
+          getComputedStyle(line, "::before").height ===
+          `${line.getBoundingClientRect().height}px`,
       ),
     };
   });
@@ -1914,7 +2196,8 @@ test("a code line longer than its block wraps under its own indent", async ({ pa
   await page.keyboard.press("w");
   await expect(line).toHaveCSS("white-space", "pre");
   await authored.evaluate((n) => {
-    n.textContent = "#walk .lf-code-line { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }";
+    n.textContent =
+      "#walk .lf-code-line { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }";
   });
   await expect(line).toHaveCSS("white-space", "pre");
   await expect(line).toHaveCSS("overflow-wrap", "normal");
@@ -1940,14 +2223,21 @@ test("a long first word starts beside its line number", async ({ browser, serve 
       `<lf-code id="walk"><pre><code class="language-python">\nif settled:\n            ${word}(ledger)\n</code></pre></lf-code>`,
     ),
   );
-  const page = await openPage(await browser.newPage({ viewport: { width: 390, height: 844 } }), served.url);
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 390, height: 844 } }),
+    served.url,
+  );
   const line = page.locator("#walk .lf-code-line").nth(1);
   await expect(line).toContainText(word);
   const rows = await line.evaluate((el) => {
     const at = new Range();
     const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const tops: number[] = [];
-    for (let t = texts.nextNode() as Text | null; t; t = texts.nextNode() as Text | null) {
+    for (
+      let t = texts.nextNode() as Text | null;
+      t;
+      t = texts.nextNode() as Text | null
+    ) {
       for (let i = 0; i < t.data.length; i += 1) {
         if (!t.data[i]!.trim()) continue;
         at.setStart(t, i);
@@ -2007,17 +2297,26 @@ test("Enter on a code block in a note copies that code", async ({ page, serve })
   await allowClipboard(page.context());
 
   await page.locator("#hint pre").focus();
-  expect((await copiedText(page.locator(".lf-chrome .lf-code-copy"), () => page.keyboard.press("Enter"))).trim()).toBe(
-    "bracket(-1)",
-  );
+  expect(
+    (
+      await copiedText(page.locator(".lf-chrome .lf-code-copy"), () =>
+        page.keyboard.press("Enter"),
+      )
+    ).trim(),
+  ).toBe("bracket(-1)");
   await page.locator("#walk .lf-code-source").focus();
-  const outer = page.locator("#walk .lf-code-bar").getByRole("button", { name: "Copy code" });
+  const outer = page
+    .locator("#walk .lf-code-bar")
+    .getByRole("button", { name: "Copy code" });
   expect((await copiedText(outer, () => page.keyboard.press("Enter"))).trim()).toBe(
     'def bracket(temp):\n    return "steel"',
   );
 });
 
-test("a reader hides a block's notes to read its code whole", async ({ page, serve }) => {
+test("a reader hides a block's notes to read its code whole", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "notes",
@@ -2036,21 +2335,29 @@ test("a reader hides a block's notes to read its code whole", async ({ page, ser
 
   await expect(bar.locator(":scope > *")).toHaveCount(2);
   expect(
-    await bar.locator(":scope > *").evaluateAll((marks) => marks.map((m) => m.getAttribute("aria-label"))),
+    await bar
+      .locator(":scope > *")
+      .evaluateAll((marks) => marks.map((m) => m.getAttribute("aria-label"))),
   ).toEqual(["Hide notes", "Copy code"]);
   await expect(page.locator("#plain .lf-code-bar > *")).toHaveCount(1);
-  await expect(page.locator('#plain .lf-code-bar > [aria-label="Copy code"]')).toHaveCount(1);
+  await expect(
+    page.locator('#plain .lf-code-bar > [aria-label="Copy code"]'),
+  ).toHaveCount(1);
   await expect(note).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(bar).toHaveCSS("opacity", "0");
-  const shown = await number.evaluate((line) => getComputedStyle(line, "::before").color);
+  const shown = await number.evaluate(
+    (line) => getComputedStyle(line, "::before").color,
+  );
 
   await page.locator("#walk .lf-code-source").hover();
   await expect(bar).toHaveCSS("opacity", "1");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-label", "Show 1 note");
   await expect(note).toBeHidden();
-  expect(await number.evaluate((line) => getComputedStyle(line, "::before").color)).not.toBe(shown);
+  expect(
+    await number.evaluate((line) => getComputedStyle(line, "::before").color),
+  ).not.toBe(shown);
 
   await page.locator("#walk .lf-code-source").focus();
   await page.keyboard.press("n");
@@ -2067,7 +2374,10 @@ test("a reader hides a block's notes to read its code whole", async ({ page, ser
 
   await page.reload();
   await waitUntilReady(page);
-  await expect(page.locator("#walk .lf-code-notes-toggle")).toHaveAttribute("aria-label", "Show 1 note");
+  await expect(page.locator("#walk .lf-code-notes-toggle")).toHaveAttribute(
+    "aria-label",
+    "Show 1 note",
+  );
   await expect(page.locator("#freeze")).toBeHidden();
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#freeze")).toBeVisible();
@@ -2126,7 +2436,12 @@ test("code reads left to right on a right-to-left page", async ({ page, serve })
     mode: "diff",
     from: "a",
     to: "b",
-    trees: [{ entry: "run()", tree: { key: "run", label: "run()", status: "added", children: [] } }],
+    trees: [
+      {
+        entry: "run()",
+        tree: { key: "run", label: "run()", status: "added", children: [] },
+      },
+    ],
   });
   await served.setData("log", { name: "run.py", text: "run(ledger):\n" });
   await openPage(page, served.url);
@@ -2166,13 +2481,18 @@ test("code reads left to right on a right-to-left page", async ({ page, serve })
   }
 
   for (const selector of ["#listing", "#log .lf-text-document-listing"]) {
-    const copy = await boxOf(page.locator(selector).getByRole("button", { name: "Copy" }));
+    const copy = await boxOf(
+      page.locator(selector).getByRole("button", { name: "Copy" }),
+    );
     const block = await boxOf(page.locator(selector));
     expect(copy.x, selector).toBeGreaterThan(block.x + block.width / 2);
   }
 });
 
-test("plain text script bodies render unescaped across widgets", async ({ page, serve }) => {
+test("plain text script bodies render unescaped across widgets", async ({
+  page,
+  serve,
+}) => {
   const html = leafPage(
     "Raw bodies",
     `
@@ -2233,7 +2553,9 @@ diff --git a/check.ts b/check.ts
 
   const doc = page.locator("#raw-doc");
   await expect(doc.getByRole("heading", { name: "Notes" })).toBeVisible();
-  await expect(doc.locator(".lf-text-document-preview code")).toHaveText("x < 10 && y > 0");
+  await expect(doc.locator(".lf-text-document-preview code")).toHaveText(
+    "x < 10 && y > 0",
+  );
 
   const diff = page.locator("#raw-diff");
   await expect(diff).toContainText("if (x < 10 && y > 0)");

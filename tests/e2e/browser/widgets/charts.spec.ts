@@ -4,11 +4,7 @@
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsCharts from "../../../in_page/widgets_charts.ts";
-import {
-  dispatchTouch,
-  openDevtools,
-  openPanelThread,
-} from "../../harness/actions.ts";
+import { dispatchTouch, openDevtools, openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
@@ -35,9 +31,7 @@ import { boxOf } from "./helpers.ts";
 test.use({ watchShifts: false });
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
-const widgetsCharts = inPage<typeof WidgetsCharts>(
-  "tests/in_page/widgets_charts.js",
-);
+const widgetsCharts = inPage<typeof WidgetsCharts>("tests/in_page/widgets_charts.js");
 
 interface ChartsWindow extends Window {
   chartResizeReadings?: { room: number; width: number }[];
@@ -234,7 +228,6 @@ const POINT_SHAPES: Readonly<Record<string, string>> = {
 
 interface DatumReading {
   readonly at: readonly [number, number];
-  readonly size: readonly [number, number] | null;
   readonly marks: readonly {
     readonly at: readonly [number, number];
     readonly size: readonly [number, number];
@@ -244,34 +237,37 @@ interface DatumReading {
 const datumAt = (
   page: Page,
   chart: string,
-  shapes: string | null,
-  index: number | null,
+  index: number | null = null,
 ): Promise<DatumReading> =>
   page.evaluate(
     ([id, sel, idx]): DatumReading => {
       const el = document.getElementById(id)!;
       const svg = el.querySelector<SVGSVGElement>("svg[role=img]")!;
-      const mid = (b: DOMRect): [number, number] => [b.x + b.width / 2, b.y + b.height / 2];
+      const mid = (b: DOMRect): [number, number] => [
+        b.x + b.width / 2,
+        b.y + b.height / 2,
+      ];
       let at: [number, number];
-      let size: [number, number] | null = null;
       if (sel && idx !== null) {
-        const box = [...svg.querySelectorAll<SVGGraphicsElement>(sel)][idx]!.getBBox();
-        at = mid(box);
-        size = [box.width, box.height];
+        at = mid([...svg.querySelectorAll<SVGGraphicsElement>(sel)][idx]!.getBBox());
       } else {
         const [, frontend] = svg.querySelectorAll("[data-lf-plot=line] path");
-        const coords = frontend!.getAttribute("d")!.match(/-?[\d.]+,-?[\d.]+/g)![1]!.split(",").map(Number);
+        const coords = frontend!
+          .getAttribute("d")!
+          .match(/-?[\d.]+,-?[\d.]+/g)![1]!
+          .split(",")
+          .map(Number);
         at = [coords[0]!, coords[1]!];
       }
-      const marks = [...el.querySelectorAll<SVGGraphicsElement>(".lf-chart-marks > circle")].map(
-        (m) => {
-          const b = m.getBBox();
-          return { at: mid(b), size: [b.width, b.height] as const };
-        },
-      );
-      return { at, size, marks };
+      const marks = [
+        ...el.querySelectorAll<SVGGraphicsElement>(".lf-chart-marks > circle"),
+      ].map((m) => {
+        const b = m.getBBox();
+        return { at: mid(b), size: [b.width, b.height] as const };
+      });
+      return { at, marks };
     },
-    [chart, shapes, index] as const,
+    [chart, POINT_SHAPES[chart] ?? null, index] as const,
   );
 
 async function said(page: Page): Promise<string[] | null> {
@@ -290,7 +286,9 @@ async function column(
   height = 0.15,
 ): Promise<readonly [number, number]> {
   const box = await boxOf(
-    page.locator(`#${chart} [data-lf-plot='x-axis tick label'] text`).getByText(week, { exact: true }),
+    page
+      .locator(`#${chart} [data-lf-plot='x-axis tick label'] text`)
+      .getByText(week, { exact: true }),
   );
   const drawing = await boxOf(page.locator(`#${chart} svg[role=img]`));
   return [box.x + box.width / 2, drawing.y + drawing.height * height];
@@ -341,7 +339,9 @@ async function aimAt(page: Page, x: number, y: number): Promise<void> {
 }
 
 const commentAnchors = async (served: ServedPage) =>
-  (await served.readEvents()).filter((e) => e.kind === "comment").map((e) => e["anchor"]);
+  (await served.readEvents())
+    .filter((e) => e.kind === "comment")
+    .map((e) => e["anchor"]);
 
 const scrollChartCenter = (chart: Locator) =>
   chart.evaluate((el) => {
@@ -365,21 +365,16 @@ const serveSeededPoints = (
     })),
   });
 
-async function expectStandsOn(
-  page: Page,
-  chart: Locator,
-  name: string,
-  index: number,
-): Promise<void> {
-  const ring = chart.locator(".lf-chart-at circle");
+async function expectStandsOnWeekThree(page: Page): Promise<void> {
+  const ring = page.locator("#p-dots .lf-chart-at circle");
   await expect(ring).toBeVisible();
   await expect(page.locator(PREVIEW)).toHaveCount(0);
-  const [x] = await shapeMiddle(page, "p-dots", index);
+  const [x] = await shapeMiddle(page, "p-dots", 2);
   const at = await boxOf(ring);
-  expectNear(at.x + at.width / 2, x, 1.5, name);
+  expectNear(at.x + at.width / 2, x, 1.5, "week 3");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowRight");
-  expect((await said(page))?.[0]).toBe(name);
+  expect((await said(page))?.[0]).toBe("week 3");
 }
 
 test("the covered words gate reads a chart's labels and what is shown", async ({
@@ -397,11 +392,21 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
         <g id="saved-state" style="display:none"><text x="10" y="30">Original words restored</text></g></svg>`;
       document.querySelector("main")!.append(box);
     });
-    expect(await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).toEqual([]);
-    await page.locator("#saved-state").evaluate((n) => ((n as SVGElement).style.display = "inline"));
-    expect((await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).length).toBeGreaterThan(0);
-    await page.locator("#saved-state").evaluate((n) => ((n as SVGElement).style.display = "none"));
-    expect(await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).toEqual([]);
+    expect(
+      await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords"),
+    ).toEqual([]);
+    await page
+      .locator("#saved-state")
+      .evaluate((n) => ((n as SVGElement).style.display = "inline"));
+    expect(
+      (await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).length,
+    ).toBeGreaterThan(0);
+    await page
+      .locator("#saved-state")
+      .evaluate((n) => ((n as SVGElement).style.display = "none"));
+    expect(
+      await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords"),
+    ).toEqual([]);
     await page.locator("#states").evaluate((box) => box.remove());
   });
 
@@ -419,10 +424,16 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
         line.setAttribute("dy", "0");
       }
     });
-    expect(await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).toEqual([]);
-    const reported = await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords", {
-      holdLabelLines: false,
-    });
+    expect(
+      await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords"),
+    ).toEqual([]);
+    const reported = await evaluateProbe<Record<string, unknown>[]>(
+      page,
+      "coveredWords",
+      {
+        holdLabelLines: false,
+      },
+    );
     expect(reported.some((found) => findingNames(found, "c-line"))).toBe(true);
   });
 
@@ -439,10 +450,15 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
     const expectedPair = new Set(moved!);
     for (const scrolled of [false, true]) {
       if (scrolled) await page.locator("#c-line").scrollIntoViewIfNeeded();
-      const covered = await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords");
+      const covered = await evaluateProbe<Record<string, unknown>[]>(
+        page,
+        "coveredWords",
+      );
       const matched = covered.filter((f) => {
         const pair = new Set([f["words"], f["covered"]]);
-        return pair.size === expectedPair.size && [...expectedPair].every((w) => pair.has(w));
+        return (
+          pair.size === expectedPair.size && [...expectedPair].every((w) => pair.has(w))
+        );
       });
       expect(matched.length, `scrolled=${scrolled}`).toBeGreaterThan(0);
     }
@@ -458,9 +474,10 @@ test("a chart wears the page's colors and turns over with the scheme", async ({
   for (const [widget, [part, count, tag]] of Object.entries(DREW)) {
     const drew = await readChartMarks(page, widget);
     expect(drew, widget).not.toBeNull();
-    expect((drew!.marks[part] ?? []).map((s) => s[0]), widget).toEqual(
-      Array.from({ length: count }, () => tag),
-    );
+    expect(
+      (drew!.marks[part] ?? []).map((s) => s[0]),
+      widget,
+    ).toEqual(Array.from({ length: count }, () => tag));
   }
 
   await expect(page.locator("#c-bars svg[role=img]")).toHaveAttribute(
@@ -483,7 +500,10 @@ test("a chart wears the page's colors and turns over with the scheme", async ({
   const worn = async () => {
     const drew = (await readChartMarks(page, "c-bars"))!;
     expect(drew.painted).toEqual([]);
-    return { tokens: drew.tokens, fills: (drew.marks["bar"] ?? []).map(([, fill]) => fill) };
+    return {
+      tokens: drew.tokens,
+      fills: (drew.marks["bar"] ?? []).map(([, fill]) => fill),
+    };
   };
 
   await page.addStyleTag({ content: ":root { --lf-sans: Georgia; }" });
@@ -503,7 +523,9 @@ test("a chart wears the page's colors and turns over with the scheme", async ({
   expect(
     await page
       .locator("#c-bars svg[role=img]")
-      .evaluate((svg) => getComputedStyle(svg).getPropertyValue("--plot-background").trim()),
+      .evaluate((svg) =>
+        getComputedStyle(svg).getPropertyValue("--plot-background").trim(),
+      ),
   ).not.toBe("white");
 });
 
@@ -540,7 +562,9 @@ test("a chart is drawn for the room it has rather than scaled into it", async ({
   expect(ticks.length).toBeGreaterThan(0);
   expect(ticks.every((t) => t.endsWith("h"))).toBe(true);
   expect((await readChartMarks(page, "c-rows"))!.room).toBeGreaterThan(500);
-  await expect(page.locator('#c-rows [data-lf-plot="x-axis label"]')).toContainText("open issues");
+  await expect(page.locator('#c-rows [data-lf-plot="x-axis label"]')).toContainText(
+    "open issues",
+  );
   const before = (await readChartMarks(page, "c-bars"))!;
   expect(before.width).toBe(before.room);
 
@@ -582,7 +606,9 @@ test("a chart is drawn for the room it has rather than scaled into it", async ({
   await page.waitForFunction(() => {
     const el = document.getElementById("c-bars")!;
     const svg = el.querySelector("svg[role=img]");
-    return Boolean(svg && Number(svg.getAttribute("width")) === Math.round(el.clientWidth));
+    return Boolean(
+      svg && Number(svg.getAttribute("width")) === Math.round(el.clientWidth),
+    );
   });
   const after = (await readChartMarks(page, "c-bars"))!;
   expect(after.room).toBeLessThan(before.room);
@@ -619,15 +645,21 @@ test("side axis title clears top tick, respects forced colors, and leaves untitl
   await openPage(page, served.url);
 
   await test.step("titled axis stands clear of its top number", async () => {
-    const title = await boxOf(page.locator('#c-titled [data-lf-plot="y-axis label"] text'));
+    const title = await boxOf(
+      page.locator('#c-titled [data-lf-plot="y-axis label"] text'),
+    );
     const top = await boxOf(
-      page.locator('#c-titled [data-lf-plot="y-axis tick label"] text', { hasText: "600" }),
+      page.locator('#c-titled [data-lf-plot="y-axis tick label"] text', {
+        hasText: "600",
+      }),
     );
     expect(top.y - (title.y + title.height)).toBeGreaterThan(0);
   });
 
   await test.step("untitled axis keeps Plot's room", async () => {
-    await expect(page.locator('#c-untitled [data-lf-plot="y-axis label"]')).toHaveCount(0);
+    await expect(page.locator('#c-untitled [data-lf-plot="y-axis label"]')).toHaveCount(
+      0,
+    );
     const line = await boxOf(page.locator('#c-untitled [data-lf-plot="line"] path'));
     expectNear(line.y - (await boxOf(page.locator("#c-untitled svg"))).y, 20, 2);
   });
@@ -638,10 +670,9 @@ test("side axis title clears top tick, respects forced colors, and leaves untitl
       .locator('#c-titled [data-lf-plot="y-axis tick label"] text')
       .first()
       .evaluate((text) => getComputedStyle(text).fill);
-    await expect(page.locator('#c-titled [data-lf-plot="y-axis label"] text')).toHaveCSS(
-      "fill",
-      numberFill,
-    );
+    await expect(
+      page.locator('#c-titled [data-lf-plot="y-axis label"] text'),
+    ).toHaveCSS("fill", numberFill);
   });
 });
 
@@ -653,33 +684,60 @@ test("a chart makes room for its own words", async ({ page, serve }) => {
         Object.entries(WORDY)
           .map(([name, spec]) => chartMarkup(name, spec))
           .join("\n") +
-        chartMarkup("short", '{ariaLabel: "Counts", marks: [Plot.barX([{e: "a", w: 4}], {x: "w", y: "e"})]}') +
-        chartMarkup("faceted", '{ariaLabel: "Two facets", marks: [Plot.dot([{x: 1, y: 2, k: "a"}, {x: 9, y: 8, k: "b"}], {x: "x", y: "y", fy: "k"})]}') +
-        chartMarkup("huge", '{ariaLabel: "Counts", y: {label: null}, marks: [Plot.barX([{e: "a name that runs on for longer than half of a phone is wide", w: 4}], {x: "w", y: "e"})]}') +
-        chartMarkup("both", '{ariaLabel: "Counts", y: {label: null}, fy: {label: null}, marks: [Plot.barX([{e: "a name that runs on along the left", w: 4, f: "another that runs on along the right"}], {x: "w", y: "e", fy: "f"})]}') +
-        chartMarkup("overlong", '{ariaLabel: "Counts", x: {label: "a title that runs on past both edges of a phone, whatever room the margins give it"}, marks: [Plot.barY([{e: "a", w: 4}], {x: "e", y: "w"})]}') +
-        chartMarkup("ranged", '{ariaLabel: "Counts", x: {domain: [1.5, 2.5]}, marks: [Plot.text([{x: 1, y: 1}, {x: 2, y: 2}, {x: 3, y: 3}], {x: "x", y: "y", text: ((n) => () => `row ${++n}`)(0)})]}'),
+        chartMarkup(
+          "short",
+          '{ariaLabel: "Counts", marks: [Plot.barX([{e: "a", w: 4}], {x: "w", y: "e"})]}',
+        ) +
+        chartMarkup(
+          "faceted",
+          '{ariaLabel: "Two facets", marks: [Plot.dot([{x: 1, y: 2, k: "a"}, {x: 9, y: 8, k: "b"}], {x: "x", y: "y", fy: "k"})]}',
+        ) +
+        chartMarkup(
+          "huge",
+          '{ariaLabel: "Counts", y: {label: null}, marks: [Plot.barX([{e: "a name that runs on for longer than half of a phone is wide", w: 4}], {x: "w", y: "e"})]}',
+        ) +
+        chartMarkup(
+          "both",
+          '{ariaLabel: "Counts", y: {label: null}, fy: {label: null}, marks: [Plot.barX([{e: "a name that runs on along the left", w: 4, f: "another that runs on along the right"}], {x: "w", y: "e", fy: "f"})]}',
+        ) +
+        chartMarkup(
+          "overlong",
+          '{ariaLabel: "Counts", x: {label: "a title that runs on past both edges of a phone, whatever room the margins give it"}, marks: [Plot.barY([{e: "a", w: 4}], {x: "e", y: "w"})]}',
+        ) +
+        chartMarkup(
+          "ranged",
+          '{ariaLabel: "Counts", x: {domain: [1.5, 2.5]}, marks: [Plot.text([{x: 1, y: 1}, {x: 2, y: 2}, {x: 3, y: 3}], {x: "x", y: "y", text: ((n) => () => `row ${++n}`)(0)})]}',
+        ),
     ),
   );
   await openPage(page, served.url);
 
   const wordyIds = Object.keys(WORDY);
   const readCut = () =>
-    page.evaluate((ids: readonly string[]) =>
-      ids.flatMap((id) => {
-        const svg = document.querySelector(`#${id} svg[role=img]`)!;
-        const { left, right } = svg.getBoundingClientRect();
-        const rows = '[data-lf-plot="y-axis tick label"] text';
-        const title =
-          id === "titled"
-            ? svg.querySelector('[data-lf-plot="y-axis label"] text')!.getBoundingClientRect()
-            : null;
-        return [...svg.querySelectorAll("text")].flatMap((text) => {
-          const box = text.getBoundingClientRect();
-          const covered = title && text.matches(rows) && box.left < title.right && box.top < title.bottom;
-          return covered || box.left < left - 1 || box.right > right + 1 ? [[id, text.textContent]] : [];
-        });
-      }),
+    page.evaluate(
+      (ids: readonly string[]) =>
+        ids.flatMap((id) => {
+          const svg = document.querySelector(`#${id} svg[role=img]`)!;
+          const { left, right } = svg.getBoundingClientRect();
+          const rows = '[data-lf-plot="y-axis tick label"] text';
+          const title =
+            id === "titled"
+              ? svg
+                  .querySelector('[data-lf-plot="y-axis label"] text')!
+                  .getBoundingClientRect()
+              : null;
+          return [...svg.querySelectorAll("text")].flatMap((text) => {
+            const box = text.getBoundingClientRect();
+            const covered =
+              title &&
+              text.matches(rows) &&
+              box.left < title.right &&
+              box.top < title.bottom;
+            return covered || box.left < left - 1 || box.right > right + 1
+              ? [[id, text.textContent]]
+              : [];
+          });
+        }),
       wordyIds,
     );
 
@@ -693,16 +751,38 @@ test("a chart makes room for its own words", async ({ page, serve }) => {
     expect(await readCut()).toEqual([]);
   }
 
-  expect(Number(await page.locator("#short [data-lf-plot=bar] rect").getAttribute("x"))).toBe(40);
+  expect(
+    Number(await page.locator("#short [data-lf-plot=bar] rect").getAttribute("x")),
+  ).toBe(40);
   const faceted = page.locator("#faceted");
   const facetedRoom = await faceted.evaluate((el) => Math.round(el.clientWidth));
-  expectNear(Number(await faceted.locator("[data-lf-plot=dot] circle").last().getAttribute("cx")), facetedRoom - 40, 1);
+  expectNear(
+    Number(
+      await faceted.locator("[data-lf-plot=dot] circle").last().getAttribute("cx"),
+    ),
+    facetedRoom - 40,
+    1,
+  );
   const huge = page.locator("#huge");
   const room = await huge.evaluate((el) => Math.round(el.clientWidth));
   await expect(huge.locator("svg[role=img]")).toHaveAttribute("width", String(room));
-  expectNear(Number(await huge.locator("[data-lf-plot=bar] rect").getAttribute("x")), (room * 2) / 3 - 20, 1);
-  expectNear(Number(await page.locator("#both [data-lf-plot=bar] rect").getAttribute("width")), room / 3, 2);
-  expectNear(Number(await page.locator("#overlong [data-lf-plot=bar] rect").getAttribute("width")), ((room - 40 - 20) * 9) / 11, 2);
+  expectNear(
+    Number(await huge.locator("[data-lf-plot=bar] rect").getAttribute("x")),
+    (room * 2) / 3 - 20,
+    1,
+  );
+  expectNear(
+    Number(await page.locator("#both [data-lf-plot=bar] rect").getAttribute("width")),
+    room / 3,
+    2,
+  );
+  expectNear(
+    Number(
+      await page.locator("#overlong [data-lf-plot=bar] rect").getAttribute("width"),
+    ),
+    ((room - 40 - 20) * 9) / 11,
+    2,
+  );
   const middleX = await page
     .locator("#ranged [data-lf-plot=text] text", { hasText: "row 2" })
     .evaluate((el) => (el as SVGTextElement).transform.baseVal[0]!.matrix.e);
@@ -710,9 +790,14 @@ test("a chart makes room for its own words", async ({ page, serve }) => {
 });
 
 test("a chart draws into the box its data-height states", async ({ page, serve }) => {
-  const body = teamBars(' color: {legend: true, range: ["var(--lf-series-1)", "var(--lf-series-2)"]},');
+  const body = teamBars(
+    ' color: {legend: true, range: ["var(--lf-series-1)", "var(--lf-series-2)"]},',
+  );
   const served = await serve(
-    leafPage("tall chart", `<h1 id="t">Merged</h1>\n${chartMarkup("c-tall", body, 'data-height="240"')}`),
+    leafPage(
+      "tall chart",
+      `<h1 id="t">Merged</h1>\n${chartMarkup("c-tall", body, 'data-height="240"')}`,
+    ),
   );
   await openPage(page, served.url);
 
@@ -740,113 +825,147 @@ test("a chart draws into the box its data-height states", async ({ page, serve }
   expect(narrowed).toBe(240);
 });
 
-test("a height in the page's CSS sets the chart's", { tag: "@firefox" }, async ({ page, serve }) => {
-  const body = teamBars(" color: {legend: true},");
-  const served = await serve(
-    leafPage("a chart half the window high", `<h1 id="t">Merged</h1>\n${chartMarkup("c", body, 'data-height="240"')}`, {
-      head: "<style>#c { height: 50vh; }</style>",
-    }),
-  );
-  await openPage(page, served.url);
-
-  for (const windowHeight of [900, 600]) {
-    await resized(page, 1200, windowHeight);
-    await page.waitForFunction((high: number) => {
-      const el = document.getElementById("c")!;
-      const svg = el.querySelector("svg[role=img]")!;
-      const box = el.getBoundingClientRect();
-      const drawing = svg.getBoundingClientRect();
-      return (
-        box.height === high &&
-        drawing.bottom === box.bottom &&
-        Number(svg.getAttribute("height")) === Math.round(drawing.height) &&
-        drawing.height > high * 0.8
-      );
-    }, windowHeight / 2);
-  }
-});
-
-test("a chart's drawing never sizes its box", { tag: "@firefox" }, async ({ page, serve }) => {
-  const body = teamBars(" color: {legend: true},");
-  const charts = { "c-auto": "height: auto", "c-share": "height: 100%", "c-row": "height: 100%" };
-  const names = Object.keys(charts);
-  const served = await serve(
-    leafPage(
-      "charts with no height of their own",
-      `<h1 id="t">Merged</h1>\n${names.map((name) => `<div class="${name}">${chartMarkup(name, body)}</div>`).join("\n")}`,
-      {
-        head:
-          "<style>.c-row { display: grid; grid-template-rows: 1fr; height: 300px; }\n" +
-          Object.entries(charts).map(([name, css]) => `#${name} { ${css}; }`).join("\n") +
-          "</style>",
-      },
-    ),
-  );
-  await openPage(page, served.url);
-
-  const draws = await page.evaluateHandle(() => {
-    const seen = { count: 0 };
-    for (const chart of document.querySelectorAll(".lf-chart-drawing")) {
-      new MutationObserver(() => {
-        seen.count += 1;
-      }).observe(chart, { childList: true });
-    }
-    return seen;
-  });
-  try {
-    await rendered(page);
-    await rendered(page);
-    expect(await draws.evaluate((seen) => seen.count)).toBe(0);
-  } finally {
-    await draws.dispose();
-  }
-
-  const boxes = await page.evaluate(
-    (chartNames: readonly string[]) =>
-      Object.fromEntries(
-        chartNames.map((name) => {
-          const el = document.getElementById(name)!;
-          const box = el.getBoundingClientRect();
-          const drawing = el.querySelector("svg[role=img]")!.getBoundingClientRect();
-          return [name, [box.height, drawing.bottom - box.bottom] as const];
-        }),
+test(
+  "a height in the page's CSS sets the chart's",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const body = teamBars(" color: {legend: true},");
+    const served = await serve(
+      leafPage(
+        "a chart half the window high",
+        `<h1 id="t">Merged</h1>\n${chartMarkup("c", body, 'data-height="240"')}`,
+        {
+          head: "<style>#c { height: 50vh; }</style>",
+        },
       ),
-    names,
-  );
-  expect(Object.values(boxes).map(([, over]) => over)).toEqual([0, 0, 0]);
-  expect(boxes["c-auto"]![0]).toBe(400);
-  expect(boxes["c-share"]![0]).toBe(400);
-});
+    );
+    await openPage(page, served.url);
 
-test("a chart gives its legend the room a late font takes", { tag: "@firefox" }, async ({
-  page,
+    for (const windowHeight of [900, 600]) {
+      await resized(page, 1200, windowHeight);
+      await page.waitForFunction((high: number) => {
+        const el = document.getElementById("c")!;
+        const svg = el.querySelector("svg[role=img]")!;
+        const box = el.getBoundingClientRect();
+        const drawing = svg.getBoundingClientRect();
+        return (
+          box.height === high &&
+          drawing.bottom === box.bottom &&
+          Number(svg.getAttribute("height")) === Math.round(drawing.height) &&
+          drawing.height > high * 0.8
+        );
+      }, windowHeight / 2);
+    }
+  },
+);
+
+test(
+  "a chart's drawing never sizes its box",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const body = teamBars(" color: {legend: true},");
+    const charts = {
+      "c-auto": "height: auto",
+      "c-share": "height: 100%",
+      "c-row": "height: 100%",
+    };
+    const names = Object.keys(charts);
+    const served = await serve(
+      leafPage(
+        "charts with no height of their own",
+        `<h1 id="t">Merged</h1>\n${names.map((name) => `<div class="${name}">${chartMarkup(name, body)}</div>`).join("\n")}`,
+        {
+          head:
+            "<style>.c-row { display: grid; grid-template-rows: 1fr; height: 300px; }\n" +
+            Object.entries(charts)
+              .map(([name, css]) => `#${name} { ${css}; }`)
+              .join("\n") +
+            "</style>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+
+    const draws = await page.evaluateHandle(() => {
+      const seen = { count: 0 };
+      for (const chart of document.querySelectorAll(".lf-chart-drawing")) {
+        new MutationObserver(() => {
+          seen.count += 1;
+        }).observe(chart, { childList: true });
+      }
+      return seen;
+    });
+    try {
+      await rendered(page);
+      await rendered(page);
+      expect(await draws.evaluate((seen) => seen.count)).toBe(0);
+    } finally {
+      await draws.dispose();
+    }
+
+    const boxes = await page.evaluate(
+      (chartNames: readonly string[]) =>
+        Object.fromEntries(
+          chartNames.map((name) => {
+            const el = document.getElementById(name)!;
+            const box = el.getBoundingClientRect();
+            const drawing = el.querySelector("svg[role=img]")!.getBoundingClientRect();
+            return [name, [box.height, drawing.bottom - box.bottom] as const];
+          }),
+        ),
+      names,
+    );
+    expect(Object.values(boxes).map(([, over]) => over)).toEqual([0, 0, 0]);
+    expect(boxes["c-auto"]![0]).toBe(400);
+    expect(boxes["c-share"]![0]).toBe(400);
+  },
+);
+
+test(
+  "a chart gives its legend the room a late font takes",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const body = `{ariaLabel: "Merged by team", color: {legend: true},
+  marks: [Plot.barY(Array.from({length: 14}, (_, n) => ({team: \`team \${n + 1}\`, n})), {x: "team", y: "n", fill: "team"})]}`;
+    const served = await serve(
+      leafPage(
+        "legend chart",
+        `<h1 id="t">Merged</h1>\n${chartMarkup("c-legend", body, 'data-height="300"')}<p>After the chart.</p>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    const measure = () =>
+      page.evaluate(() => {
+        const el = document.getElementById("c-legend")!;
+        const svg = el.querySelector("svg[role=img]")!.getBoundingClientRect();
+        const legend = el
+          .querySelector('div[class*="-swatches"]')!
+          .getBoundingClientRect();
+        return {
+          legend: legend.height,
+          overhang: svg.bottom - el.getBoundingClientRect().bottom,
+        };
+      });
+
+    const before = await measure();
+    expect(Math.abs(before.overhang)).toBeLessThanOrEqual(0.5);
+    await page
+      .locator("#c-legend")
+      .evaluate((el) => ((el as HTMLElement).style.letterSpacing = "0.5em"));
+    await expect
+      .poll(async () => (await measure()).legend)
+      .toBeGreaterThan(before.legend + 4);
+    await oneFrame(page);
+    await oneFrame(page);
+    expect(Math.abs((await measure()).overhang)).toBeLessThanOrEqual(0.5);
+  },
+);
+
+test("a chart keeps its stated height beside a taller one", async ({
+  browser,
   serve,
 }) => {
-  const body = `{ariaLabel: "Merged by team", color: {legend: true},
-  marks: [Plot.barY(Array.from({length: 14}, (_, n) => ({team: \`team \${n + 1}\`, n})), {x: "team", y: "n", fill: "team"})]}`;
-  const served = await serve(
-    leafPage("legend chart", `<h1 id="t">Merged</h1>\n${chartMarkup("c-legend", body, 'data-height="300"')}<p>After the chart.</p>`),
-  );
-  await openPage(page, served.url);
-
-  const measure = () =>
-    page.evaluate(() => {
-      const el = document.getElementById("c-legend")!;
-      const svg = el.querySelector("svg[role=img]")!.getBoundingClientRect();
-      const legend = el.querySelector('div[class*="-swatches"]')!.getBoundingClientRect();
-      return { legend: legend.height, overhang: svg.bottom - el.getBoundingClientRect().bottom };
-    });
-
-  const before = await measure();
-  expect(Math.abs(before.overhang)).toBeLessThanOrEqual(0.5);
-  await page.locator("#c-legend").evaluate((el) => ((el as HTMLElement).style.letterSpacing = "0.5em"));
-  await expect.poll(async () => (await measure()).legend).toBeGreaterThan(before.legend + 4);
-  await oneFrame(page);
-  await oneFrame(page);
-  expect(Math.abs((await measure()).overhang)).toBeLessThanOrEqual(0.5);
-});
-
-test("a chart keeps its stated height beside a taller one", async ({ browser, serve }) => {
   const body = teamBars("", "");
   const tiles = [
     ["c-short", 200],
@@ -855,10 +974,16 @@ test("a chart keeps its stated height beside a taller one", async ({ browser, se
     .map(([id, height]) => chartMarkup(String(id), body, `data-height="${height}"`))
     .join("");
   const served = await serve(
-    leafPage("tiled charts", `<h1 id="t">Merged</h1><div class="cells">${tiles}</div>`, { head: CELLS }),
+    leafPage(
+      "tiled charts",
+      `<h1 id="t">Merged</h1><div class="cells">${tiles}</div>`,
+      { head: CELLS },
+    ),
   );
 
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  // Load Plot while lf-chart is held so ResizeObserver delivers after the bundle is in,
+  // reproducing the CPU-starved order that would trigger a ResizeObserver loop on first draw.
   await holdRoutes(page, "**/widgets/lf-chart.js", async (held) => {
     await page.goto(served.url, { waitUntil: "commit" });
     await held;
@@ -871,7 +996,9 @@ test("a chart keeps its stated height beside a taller one", async ({ browser, se
       Object.fromEntries(
         ["c-short", "c-tall"].map((id) => [
           id,
-          Number(document.querySelector(`#${id} svg[role=img]`)!.getAttribute("height")),
+          Number(
+            document.querySelector(`#${id} svg[role=img]`)!.getAttribute("height"),
+          ),
         ]),
       ),
     );
@@ -893,7 +1020,10 @@ test("a chart keeps its stated height beside a taller one", async ({ browser, se
   expect(await readHeights()).toEqual({ "c-short": 200, "c-tall": 420 });
 });
 
-test("a chart that fails on a redraw recovers once drawn again", async ({ page, serve }) => {
+test("a chart that fails on a redraw recovers once drawn again", async ({
+  page,
+  serve,
+}) => {
   const source = (label: string) =>
     leafPage(
       "narrow chart",
@@ -921,7 +1051,9 @@ test("a chart that fails on a redraw recovers once drawn again", async ({ page, 
   await waitForRevision(page, 2);
   await expect(chart.locator("svg[role=img]")).toBeVisible();
   await expect(chart.locator(".lf-error")).toHaveCount(0);
-  expect(await consumeBrowserErrors(page, '<lf-chart id="c-narrow"> failed: ')).toHaveLength(1);
+  expect(
+    await consumeBrowserErrors(page, '<lf-chart id="c-narrow"> failed: '),
+  ).toHaveLength(1);
 });
 
 test("a chart in a closed thread draws at its visible width when opened", async ({
@@ -930,25 +1062,37 @@ test("a chart in a closed thread draws at its visible width when opened", async 
 }) => {
   const served = await serve(CHART_IN_A_MESSAGE_PAGE, {
     events: [
-      { kind: "comment", id: "c-chart", author: "user", revision: 1, text: "How did the quarter go?" },
+      {
+        kind: "comment",
+        id: "c-chart",
+        author: "user",
+        revision: 1,
+        text: "How did the quarter go?",
+      },
       {
         kind: "reply",
         author: "agent",
         parent: "c-chart",
         revision: 1,
-        text: "Like this:\n\n" + chartMarkup("msg-chart", MESSAGE_CHART).replace("><pre>", ">\n<pre>"),
+        text:
+          "Like this:\n\n" +
+          chartMarkup("msg-chart", MESSAGE_CHART).replace("><pre>", ">\n<pre>"),
       },
     ],
   });
   await openPage(page, served.url);
-  expect(await page.evaluate(() => document.getElementById("msg-chart")?.clientWidth ?? 0)).toBe(0);
+  expect(
+    await page.evaluate(() => document.getElementById("msg-chart")?.clientWidth ?? 0),
+  ).toBe(0);
 
   await openPanelThread(page, "c-chart");
   await expect(page.locator("#msg-chart svg[role=img]")).toBeVisible();
   await page.waitForFunction(() => {
     const el = document.getElementById("msg-chart");
     const svg = el?.querySelector("svg[role=img]");
-    return Boolean(svg && Number(svg.getAttribute("width")) === Math.round(el!.clientWidth));
+    return Boolean(
+      svg && Number(svg.getAttribute("width")) === Math.round(el!.clientWidth),
+    );
   });
   const drawn = (await readChartMarks(page, "msg-chart"))!;
   expect(drawn.room).toBeGreaterThan(100);
@@ -981,7 +1125,10 @@ test("a chart in a shut tab draws when the tab opens", async ({ page, serve }) =
   await expect(page.locator("#tab-chart svg[role=img]")).toBeVisible();
 });
 
-test("a chart first laid out on paper draws at its stated height", async ({ page, serve }) => {
+test("a chart first laid out on paper draws at its stated height", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     leafPage(
       "chart printed from a shut tab",
@@ -996,7 +1143,10 @@ test("a chart first laid out on paper draws at its stated height", async ({ page
   await oneFrame(page);
   await page.emulateMedia({ media: "screen" });
   await page.getByRole("tab", { name: "Numbers" }).click();
-  await expect(page.locator("#tab-chart svg[role=img]")).toHaveAttribute("height", "200");
+  await expect(page.locator("#tab-chart svg[role=img]")).toHaveAttribute(
+    "height",
+    "200",
+  );
 });
 
 test(
@@ -1052,7 +1202,6 @@ test(
       await expect(preview).toBeHidden();
       await expect(ring).toBeHidden();
       await page.mouse.move(2, 2);
-      await page.keyboard.press("Shift+Tab");
     });
 
     await page.locator("#before").focus();
@@ -1103,7 +1252,9 @@ test(
 
     const svg = chart.locator("svg[role=img]");
     const width = (await svg.getAttribute("width"))!;
-    await chart.evaluate((el) => ((el as HTMLElement).style.width = `${el.clientWidth - 80}px`));
+    await chart.evaluate(
+      (el) => ((el as HTMLElement).style.width = `${el.clientWidth - 80}px`),
+    );
     await expect(svg).not.toHaveAttribute("width", width);
     await rendered(page);
     await expect(preview).toBeHidden();
@@ -1125,14 +1276,13 @@ test("a chart's place goes as the pointer takes the reader to another point", as
   page,
   serve,
 }) => {
-  test.fail(
-    browserName === "firefox",
-    "Effect-TS/effect#12041: Effect UI places its popup during scroll",
-  );
   const body = `{ariaLabel: "Deploys by month, over twelve months", marks: [
   Plot.barX([14, 18, 11, 22, 27, 19, 24, 30, 26, 21, 33, 29].map((deploys, i) => ({month: \`M\${String(i + 1).padStart(2, "0")}\`, deploys})), {y: "month", x: "deploys"})]}`;
   const served = await serve(
-    leafPage("chart rows", `<h1 id="t">Deploys</h1><button id="before">Before</button>${chartMarkup("deploys", body, 'data-height="1600"')}`),
+    leafPage(
+      "chart rows",
+      `<h1 id="t">Deploys</h1><button id="before">Before</button>${chartMarkup("deploys", body, 'data-height="1600"')}`,
+    ),
   );
   await page.clock.install();
   await openPage(page, served.url);
@@ -1152,6 +1302,10 @@ test("a chart's place goes as the pointer takes the reader to another point", as
   await chart.locator("[data-lf-plot=bar] rect").nth(3).hover();
   await page.clock.runFor(100);
   expect(await panelSays(page)).not.toContain("Point 2 of 12");
+  // Effect UI places its popup from a scroll listener (Effect-TS/effect#12041).
+  if (browserName === "firefox") {
+    await consumeBrowserErrors(page, "scroll-linked positioning effect");
+  }
 });
 
 test("a line chart's step says its place while its series runs past the window", async ({
@@ -1164,7 +1318,11 @@ test("a line chart's step says its place while its series runs past the window",
       '<h1 id="t">Queues</h1>' +
         queueLine("short", [3, 9, 14, 22, 30, 41]) +
         '<p id="between">Between the charts.</p>' +
-        queueLine("tall", [3, 5, 8, 12, 17, 23, 30, 38, 47, 57, 68, 80], 'data-height="1600"'),
+        queueLine(
+          "tall",
+          [3, 5, 8, 12, 17, 23, 30, 38, 47, 57, 68, 80],
+          'data-height="1600"',
+        ),
     ),
   );
   await page.clock.install();
@@ -1213,7 +1371,10 @@ test("a bar chart's step stands its walk stop on the bar Plot drew", async ({
   const loads = [3, 5, 8, 12, 17, 23, 30, 38, 47, 57, 68, 80];
   const body = `{ariaLabel: "Load by hour", marks: [Plot.barY(${JSON.stringify(loads)}.map((load, hour) => ({hour, load})), {x: "hour", y: "load"})]}`;
   const served = await serve(
-    leafPage("a bar chart", `<h1 id="t">Load</h1>${chartMarkup("tall", body, 'data-height="1600"')}`),
+    leafPage(
+      "a bar chart",
+      `<h1 id="t">Load</h1>${chartMarkup("tall", body, 'data-height="1600"')}`,
+    ),
   );
   await page.clock.install();
   await openPage(page, served.url);
@@ -1227,7 +1388,10 @@ test("a bar chart's step stands its walk stop on the bar Plot drew", async ({
   await page.clock.runFor(100);
   expect(await panelSays(page)).toContain("Point 2 of 12");
   expect(
-    await walkWords.call("standsOn", tall.locator("svg[role=img] g[data-lf-plot=bar] rect").nth(1)),
+    await walkWords.call(
+      "standsOn",
+      tall.locator("svg[role=img] g[data-lf-plot=bar] rect").nth(1),
+    ),
   ).toBe(true);
 });
 
@@ -1274,7 +1438,10 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
     `{ariaLabel: "Minutes by day, 8 sorting and 5 printing", x: {label: "minutes"}, fy: {label: null},
   marks: [Plot.barX([{queue: "sorting", day: "Mon", minutes: 8}, {queue: "printing", day: "Mon", minutes: 5}], {x: "minutes", y: "day", fy: "queue"})]}`,
   );
-  await openPage(page, (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url);
+  await openPage(
+    page,
+    (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url,
+  );
   const bar = page.locator("#split [data-lf-plot=bar] rect").nth(1);
   await expect(bar).toBeVisible();
   await bar.hover();
@@ -1288,42 +1455,52 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
   ]);
 });
 
-test("a finger comments on the point it taps", { tag: "@webkit" }, async ({
-  browser,
+test(
+  "a finger comments on the point it taps",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(POINTS_PAGE);
+    const page = await mobilePage(browser, served.baseUrl);
+    const chart = page.locator("#p-line");
+    await expect(chart.locator("svg[role=img]")).toBeVisible();
+    await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+    const drawing = await boxOf(chart.locator("svg[role=img]"));
+    const {
+      at: [x, y],
+    } = await datumAt(page, "p-line");
+    await page.touchscreen.tap(drawing.x + x, drawing.y + y);
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.insertText("What happened here?");
+    await sending(page, "the comment", () =>
+      page
+        .locator(".lf-anchored-comment-box")
+        .getByRole("button", { name: "Comment", exact: true })
+        .tap(),
+    );
+    expect(await commentAnchors(served)).toEqual([
+      expect.objectContaining({ element: "p-line", part: POINT_IDS["p-line"] }),
+    ]);
+  },
+);
+
+test(
+  "a finger on a bar selects no other bar's words",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await mobilePage(browser, (await serve(CLIMBS_PAGE)).baseUrl);
+    await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).dblclick();
+    expect(await selectedText(page)).toBe("");
+    await page
+      .locator("#climbs [data-lf-plot=text] text", { hasText: "nineteen" })
+      .dblclick();
+    await expect.poll(() => selectedText(page)).toBe("nineteen");
+  },
+);
+
+test("a click on a bar lets go of the words selected before it", async ({
+  page,
   serve,
 }) => {
-  const served = await serve(POINTS_PAGE);
-  const page = await mobilePage(browser, served.baseUrl);
-  const chart = page.locator("#p-line");
-  await expect(chart.locator("svg[role=img]")).toBeVisible();
-  await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
-  const drawing = await boxOf(chart.locator("svg[role=img]"));
-  const {
-    at: [x, y],
-  } = await datumAt(page, "p-line", null, null);
-  await page.touchscreen.tap(drawing.x + x, drawing.y + y);
-  await expect(page.locator(".lf-response-control")).toBeFocused();
-  await page.keyboard.insertText("What happened here?");
-  await sending(page, "the comment", () =>
-    page.locator(".lf-anchored-comment-box").getByRole("button", { name: "Comment", exact: true }).tap(),
-  );
-  expect(await commentAnchors(served)).toEqual([
-    expect.objectContaining({ element: "p-line", part: POINT_IDS["p-line"] }),
-  ]);
-});
-
-test("a finger on a bar selects no other bar's words", { tag: "@webkit" }, async ({
-  browser,
-  serve,
-}) => {
-  const page = await mobilePage(browser, (await serve(CLIMBS_PAGE)).baseUrl);
-  await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).dblclick();
-  expect(await selectedText(page)).toBe("");
-  await page.locator("#climbs [data-lf-plot=text] text", { hasText: "nineteen" }).dblclick();
-  await expect.poll(() => selectedText(page)).toBe("nineteen");
-});
-
-test("a click on a bar lets go of the words selected before it", async ({ page, serve }) => {
   await openPage(page, (await serve(CLIMBS_PAGE)).url);
   await page.locator("#t").selectText();
   expect(await selectedText(page)).toBe("Climbs");
@@ -1416,7 +1593,9 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
         page.locator(`#${chart} svg[role=img] ${POINT_SHAPES[chart]}`).nth(index),
       ).toHaveAttribute("data-lf-aimed", /.*/);
     } else {
-      await expect(page.locator(`#${chart} .lf-chart-marks > [data-lf-aimed]`)).toHaveCount(1);
+      await expect(
+        page.locator(`#${chart} .lf-chart-marks > [data-lf-aimed]`),
+      ).toHaveCount(1);
     }
     await page.mouse.click(x, y);
     await page.keyboard.up("Alt");
@@ -1444,7 +1623,9 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
     "Respond to x axis, ms",
   ]);
   await page.keyboard.press("c");
-  await expect(quote).toHaveText("\u00a7 chart \u00b7 team frontend, week 2026-05-11, hours 21");
+  await expect(quote).toHaveText(
+    "\u00a7 chart \u00b7 team frontend, week 2026-05-11, hours 21",
+  );
   await page.keyboard.type("Why did frontend rise?");
   await sending(page, "the line's comment", () => page.keyboard.press("Enter"));
 
@@ -1466,7 +1647,12 @@ test("Alt takes the point under the pointer while the ring is on another", async
 
   for (const [chart, keys, ringed, words] of [
     ["p-dots", ["End"], "week 4", "week 3, sessions 8,412"],
-    ["p-line", ["ArrowRight", "ArrowDown"], "week 2026-05-04", "team frontend, week 2026-05-11, hours 21"],
+    [
+      "p-line",
+      ["ArrowRight", "ArrowDown"],
+      "week 2026-05-04",
+      "team frontend, week 2026-05-11, hours 21",
+    ],
   ] as const) {
     await test.step(chart, async () => {
       const drawing = page.locator(`#${chart} svg[role=img]`);
@@ -1474,7 +1660,7 @@ test("Alt takes the point under the pointer while the ring is on another", async
       const corner = await boxOf(drawing);
       const {
         at: [dx, dy],
-      } = await datumAt(page, chart, POINT_SHAPES[chart] ?? null, 2);
+      } = await datumAt(page, chart, 2);
       const [x, y] = [corner.x + dx, corner.y + dy];
       await aimAt(page, x, y);
       await page.mouse.click(x, y);
@@ -1487,7 +1673,9 @@ test("Alt takes the point under the pointer while the ring is on another", async
       expectNear(box.x + box.width / 2, x, 1.5);
       await page.mouse.click(x, y);
       await page.keyboard.up("Alt");
-      await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(`\u00a7 chart \u00b7 ${words}`);
+      await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+        `\u00a7 chart \u00b7 ${words}`,
+      );
       await page.keyboard.press("Escape");
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
     });
@@ -1556,7 +1744,10 @@ test("Alt inside a stacked bar takes that bar", async ({ page, serve }) => {
   await expect(bars).toHaveCount(4);
   const allBars = await bars.all();
   const boxes = await Promise.all(allBars.map((bar) => boxOf(bar)));
-  const tallIdx = boxes.reduce((best, b, i) => (b.height > boxes[best]!.height ? i : best), 0);
+  const tallIdx = boxes.reduce(
+    (best, b, i) => (b.height > boxes[best]!.height ? i : best),
+    0,
+  );
   const box = boxes[tallIdx]!;
   await page.mouse.move(box.x + box.width / 2, box.y + 15);
   await dwelt(page);
@@ -1591,10 +1782,16 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
   const quote = page.locator("#lf-anchored-comment-box-quote");
   const axis = await boxOf(chart.locator(".lf-chart-axis").nth(1));
   await page.keyboard.press("s");
-  await expect(page.locator(".lf-select-mode-hint[data-lf-hint-code]")).not.toHaveCount(0);
+  await expect(page.locator(".lf-select-mode-hint[data-lf-hint-code]")).not.toHaveCount(
+    0,
+  );
   const code = await page.evaluate(
     ({ x, y }) =>
-      [...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint[data-lf-hint-code]")].find((hint) => {
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          ".lf-select-mode-hint[data-lf-hint-code]",
+        ),
+      ].find((hint) => {
         const b = hint.getBoundingClientRect();
         return Math.abs(b.top - y) < 40 && Math.abs(b.left - x) < 60;
       })?.dataset["lfHintCode"] ?? null,
@@ -1608,7 +1805,11 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
 
   const aimed = page.locator("[data-lf-aimed]");
   for (const [shown, words, visual] of [
-    [chart.locator("[data-lf-plot='x-axis tick label'] text").first(), "x axis, week", "axis:x"],
+    [
+      chart.locator("[data-lf-plot='x-axis tick label'] text").first(),
+      "x axis, week",
+      "axis:x",
+    ],
     [chart.locator("[data-lf-plot=text] text").first(), "peak", "text:peak"],
     [chart.locator("[data-lf-plot='y-axis label'] text"), "hours", "text:hours"],
     [chart.locator('[class$="-swatch"]').nth(1), "legend, frontend", "legend:frontend"],
@@ -1730,7 +1931,7 @@ test("a comment on a chart's point stays on its datum", async ({ page, serve }) 
     await rendered(page);
     let ringed: DatumReading | undefined;
     for (const chart of Object.keys(POINT_IDS) as (keyof typeof POINT_IDS)[]) {
-      const drawn = await datumAt(page, chart, POINT_SHAPES[chart] ?? null, indices[chart]);
+      const drawn = await datumAt(page, chart, indices[chart]);
       if (chart === "p-bins") {
         expect(drawn.marks).toEqual([]);
         continue;
@@ -1754,17 +1955,24 @@ test("a comment on a chart's point stays on its datum", async ({ page, serve }) 
   expect((await standsOnItsDatum()).at).not.toEqual(before.at);
 
   await page
-    .locator('[data-lf-margin-for="p-dots"] .lf-margin-marker[aria-label$="week 3, sessions 8,412"]')
+    .locator(
+      '[data-lf-margin-for="p-dots"] .lf-margin-marker[aria-label$="week 3, sessions 8,412"]',
+    )
     .click();
-  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute("data-lf-mark", /\bhere\b/);
-  await page.locator('[data-lf-margin-for="p-bins"] .lf-margin-marker').click();
-  await expect(page.locator(`#p-bins svg[role=img] ${POINT_SHAPES["p-bins"]}`).nth(1)).toHaveAttribute(
+  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute(
     "data-lf-mark",
     /\bhere\b/,
   );
+  await page.locator('[data-lf-margin-for="p-bins"] .lf-margin-marker').click();
+  await expect(
+    page.locator(`#p-bins svg[role=img] ${POINT_SHAPES["p-bins"]}`).nth(1),
+  ).toHaveAttribute("data-lf-mark", /\bhere\b/);
 });
 
-test("a comment whose chart has gone is headed by the chart alone", async ({ page, serve }) => {
+test("a comment whose chart has gone is headed by the chart alone", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(POINTS_PAGE);
   const comment = await served.postEvent({
     kind: "comment",
@@ -1775,7 +1983,11 @@ test("a comment whose chart has gone is headed by the chart alone", async ({ pag
   await openPage(page, served.baseUrl);
   const head = (await openPanelThread(page, comment.id)).locator(".lf-quote-label");
   await expect(head).toHaveText("\u00a7 chart \u00b7 week 3, sessions 8,412");
-  await served.publish(2, leafPage("chart points", '<h1 id="t">Points</h1>'), "Dropped the charts");
+  await served.publish(
+    2,
+    leafPage("chart points", '<h1 id="t">Points</h1>'),
+    "Dropped the charts",
+  );
   await waitForRevision(page, 2);
   await expect(head).toHaveText("Not on the page now \u00b7 \u00a7 chart");
 });
@@ -1808,8 +2020,11 @@ test("a comment on a point in a shut tab stands on its chart until it draws", as
   await expect(page.locator('[data-lf-margin-for="p-dots"]')).toBeAttached();
   await expect(page.locator("#p-dots svg[role=img]")).toHaveCount(0);
   await page.keyboard.press("t");
-  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute("data-lf-mark", /\bhere\b/);
-  const drawn = await datumAt(page, "p-dots", POINT_SHAPES["p-dots"]!, 2);
+  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute(
+    "data-lf-mark",
+    /\bhere\b/,
+  );
+  const drawn = await datumAt(page, "p-dots", 2);
   expect(drawn.marks).toHaveLength(1);
   expectNear(drawn.marks[0]!.at[0], drawn.at[0], 0.5);
   expectNear(drawn.marks[0]!.at[1], drawn.at[1], 0.5);
@@ -1849,10 +2064,16 @@ test("going to a point in a shut tab lands there at once", async ({ page, serve 
       if (numbers.checkVisibility()) win.shownAt!.push(scrollY);
       win.recording = requestAnimationFrame(record);
     };
-    addEventListener("keydown", () => requestAnimationFrame(record), { capture: true, once: true });
+    addEventListener("keydown", () => requestAnimationFrame(record), {
+      capture: true,
+      once: true,
+    });
   });
   await page.keyboard.press("t");
-  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute("data-lf-mark", /\bhere\b/);
+  await expect(page.locator("#p-dots .lf-chart-marks > circle")).toHaveAttribute(
+    "data-lf-mark",
+    /\bhere\b/,
+  );
   await scrollSettled(page);
   const landed = await page.evaluate(() => scrollY);
   const shown = await page.evaluate(() => {
@@ -1869,7 +2090,10 @@ test("c on a chart tracks the keys' point, names its thread in ?, and hands focu
   page,
   serve,
 }) => {
-  const served = await serveSeededPoints(serve, { element: "p-dots", part: POINT_IDS["p-dots"] });
+  const served = await serveSeededPoints(serve, {
+    element: "p-dots",
+    part: POINT_IDS["p-dots"],
+  });
   await openPage(page, served.url);
   await expect(page.locator("#p-bins svg[role=img]")).toBeVisible();
 
@@ -1920,7 +2144,9 @@ test("c on a chart tracks the keys' point, names its thread in ?, and hands focu
     expect(await said(page)).toEqual(["week 3", "sessions 8,412"]);
     await widgetsCharts.waitFor("commentTitleNamesThread", page, [true]);
     await page.keyboard.press("c");
-    await expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).toBeFocused();
+    await expect(
+      page.locator(".lf-page-thread .lf-thread-reply leaf-text"),
+    ).toBeFocused();
     await expect(draft).toBeHidden();
   });
 });
@@ -1939,7 +2165,7 @@ test("leaving a pointed comment hands focus to its point", async ({ page, serve 
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
   await expect(chart).toBeFocused();
-  await expectStandsOn(page, chart, "week 3", 2);
+  await expectStandsOnWeekThree(page);
 });
 
 test("a link to a chart's point puts the reader on it", async ({ page, serve }) => {
@@ -1953,12 +2179,14 @@ test("a link to a chart's point puts the reader on it", async ({ page, serve }) 
   await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
   await page.locator("#to-point").focus();
   await page.keyboard.press("Enter");
-  const chart = page.locator("#p-dots");
-  await expect(chart).toBeFocused();
-  await expectStandsOn(page, chart, "week 3", 2);
+  await expect(page.locator("#p-dots")).toBeFocused();
+  await expectStandsOnWeekThree(page);
 });
 
-test("a link to another point moves a focused chart's reading to it", async ({ page, serve }) => {
+test("a link to another point moves a focused chart's reading to it", async ({
+  page,
+  serve,
+}) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
   const chart = await focusDots(page);
@@ -1969,7 +2197,7 @@ test("a link to another point moves a focused chart's reading to it", async ({ p
   }, `#p-dots:${POINT_IDS["p-dots"]}`);
   await expect(page).toHaveURL(/#p-dots:/);
   await expect(chart).toBeFocused();
-  await expectStandsOn(page, chart, "week 3", 2);
+  await expectStandsOnWeekThree(page);
 });
 
 test("c on a commented point continues its thread beside one on the chart", async ({
@@ -1989,12 +2217,17 @@ test("c on a commented point continues its thread beside one on the chart", asyn
   expect((await said(page))?.[0]).toBe("week 3");
   await page.keyboard.press("c");
   await expect(
-    page.locator(".lf-page-thread", { hasText: "Seeded 1" }).locator(".lf-thread-reply leaf-text"),
+    page
+      .locator(".lf-page-thread", { hasText: "Seeded 1" })
+      .locator(".lf-thread-reply leaf-text"),
   ).toBeFocused();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
 });
 
-test("c as focus arrives takes the point the chart settles on", async ({ page, serve }) => {
+test("c as focus arrives takes the point the chart settles on", async ({
+  page,
+  serve,
+}) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   await expect(page.locator("#p-bins svg[role=img]")).toBeVisible();
   await focusDots(page);
@@ -2040,11 +2273,31 @@ test("categorical charts default to Leaf series tokens without affecting other s
   const source = leafPage(
     "Chart color defaults",
     "<h1>Chart color defaults</h1>" +
-      chartMarkup("cat", `{ariaLabel: "Default categorical series", color: {legend: true}, marks: [Plot.barY([{k: "alpha", v: 10}, {k: "beta", v: 20}, {k: "gamma", v: 15}], {x: "k", y: "v", fill: "k"})]}`, 'data-height="200"') +
-      chartMarkup("cont", `{ariaLabel: "Continuous linear color scale", color: {type: "linear"}, marks: [Plot.dot([{x: 1, y: 1, z: 0}, {x: 2, y: 2, z: 50}, {x: 3, y: 3, z: 100}], {x: "x", y: "y", fill: "z", r: 6})]}`, 'data-height="200"') +
-      chartMarkup("ord", `{ariaLabel: "Explicit ordinal color scale", color: {type: "ordinal"}, marks: [Plot.barY([{k: "low", v: 1}, {k: "mid", v: 2}, {k: "high", v: 3}], {x: "k", y: "v", fill: "k"})]}`, 'data-height="200"') +
-      chartMarkup("explicit", `{ariaLabel: "Explicit observable10 scheme", color: {scheme: "observable10"}, marks: [Plot.barY([{k: "alpha", v: 10}], {x: "k", y: "v", fill: "k"})]}`, 'data-height="200"') +
-      chartMarkup("many", `{ariaLabel: "Seven categorical series", marks: [Plot.barY(["a", "b", "c", "d", "e", "f", "g"].map((k, i) => ({k, v: i + 1})), {x: "k", y: "v", fill: "k"})]}`, 'data-height="200"'),
+      chartMarkup(
+        "cat",
+        `{ariaLabel: "Default categorical series", color: {legend: true}, marks: [Plot.barY([{k: "alpha", v: 10}, {k: "beta", v: 20}, {k: "gamma", v: 15}], {x: "k", y: "v", fill: "k"})]}`,
+        'data-height="200"',
+      ) +
+      chartMarkup(
+        "cont",
+        `{ariaLabel: "Continuous linear color scale", color: {type: "linear"}, marks: [Plot.dot([{x: 1, y: 1, z: 0}, {x: 2, y: 2, z: 50}, {x: 3, y: 3, z: 100}], {x: "x", y: "y", fill: "z", r: 6})]}`,
+        'data-height="200"',
+      ) +
+      chartMarkup(
+        "ord",
+        `{ariaLabel: "Explicit ordinal color scale", color: {type: "ordinal"}, marks: [Plot.barY([{k: "low", v: 1}, {k: "mid", v: 2}, {k: "high", v: 3}], {x: "k", y: "v", fill: "k"})]}`,
+        'data-height="200"',
+      ) +
+      chartMarkup(
+        "explicit",
+        `{ariaLabel: "Explicit observable10 scheme", color: {scheme: "observable10"}, marks: [Plot.barY([{k: "alpha", v: 10}], {x: "k", y: "v", fill: "k"})]}`,
+        'data-height="200"',
+      ) +
+      chartMarkup(
+        "many",
+        `{ariaLabel: "Seven categorical series", marks: [Plot.barY(["a", "b", "c", "d", "e", "f", "g"].map((k, i) => ({k, v: i + 1})), {x: "k", y: "v", fill: "k"})]}`,
+        'data-height="200"',
+      ),
   );
   await openPage(page, (await serve(source)).url);
   for (const id of ["cat", "cont", "ord", "explicit", "many"]) {
@@ -2102,10 +2355,13 @@ test("categorical charts default to Leaf series tokens without affecting other s
   expect(dark.swatches).toEqual(dark.series);
 });
 
-test("horizontal axis labels clear ticks", { tag: "@firefox" }, async ({ page, serve }) => {
-  const source = leafPage(
-    "Chart axis clearance",
-    `<h1>Chart axis clearance</h1>
+test(
+  "horizontal axis labels clear ticks",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const source = leafPage(
+      "Chart axis clearance",
+      `<h1>Chart axis clearance</h1>
 <lf-chart id="bar" data-height="200"><script type="text/plain">
 {ariaLabel: "Share of runs passed by suite", marginLeft: 150, x: {domain: [0, 1], grid: true, label: "share of runs passed", tickFormat: "%"}, y: {label: null}, marks: [Plot.barX([{suite: "Alpha", s: 1}, {suite: "Beta", s: 0.67}], {x: "s", y: "suite"})]}
 </script></lf-chart>
@@ -2118,40 +2374,50 @@ test("horizontal axis labels clear ticks", { tag: "@firefox" }, async ({ page, s
 <lf-chart id="dates" data-height="220"><script type="text/plain">
 {ariaLabel: "Runs by day", x: {type: "utc", ticks: ["2026-01-01", "2026-02-01", "2026-03-01"], label: "day"}, marks: [Plot.lineY([{d: "2026-01-01", n: 3}, {d: "2026-03-01", n: 5}], {x: "d", y: "n"})]}
 </script></lf-chart>`,
-    { layout: null },
-  );
-  await openPage(page, (await serve(source)).url);
-  for (const id of ["bar", "top", "fx", "dates"]) {
-    await expect(page.locator(`#${id} svg[role=img]`)).toBeVisible();
-  }
+      { layout: null },
+    );
+    await openPage(page, (await serve(source)).url);
+    for (const id of ["bar", "top", "fx", "dates"]) {
+      await expect(page.locator(`#${id} svg[role=img]`)).toBeVisible();
+    }
 
-  expect(await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords")).toEqual([]);
-  const axes = await page.evaluate(() => {
-    const box = (text: Element) => {
-      const r = document.createRange();
-      r.selectNodeContents(text.firstChild!);
-      return r.getClientRects()[0]!;
-    };
-    const clearance = (id: string, scale: string, side: "top" | "bottom") => {
-      const svg = document.querySelector(`#${id} svg[role=img]`)!;
-      const lb = box(svg.querySelector(`[data-lf-plot="${scale}-axis label"] text`)!);
-      const overlappingX = [
-        ...svg.querySelectorAll(`[data-lf-plot="${scale}-axis tick label"] text`),
-      ]
-        .map(box)
-        .filter((tb) => Math.min(tb.right, lb.right) - Math.max(tb.left, lb.left) > 2);
-      const gaps = overlappingX.map((tb) => (side === "top" ? tb.top - lb.bottom : lb.top - tb.bottom));
-      return { shared: overlappingX.length, minGap: gaps.length ? Math.min(...gaps) : null };
-    };
-    return {
-      bar: clearance("bar", "x", "bottom"),
-      top: clearance("top", "x", "top"),
-      fx_x: clearance("fx", "x", "bottom"),
-      fx_fx: clearance("fx", "fx", "top"),
-    };
-  });
-  for (const [name, axis] of Object.entries(axes)) {
-    expect(axis.shared, name).toBeGreaterThanOrEqual(1);
-    expect(axis.minGap!, name).toBeGreaterThan(0);
-  }
-});
+    expect(
+      await evaluateProbe<Record<string, unknown>[]>(page, "coveredWords"),
+    ).toEqual([]);
+    const axes = await page.evaluate(() => {
+      const box = (text: Element) => {
+        const r = document.createRange();
+        r.selectNodeContents(text.firstChild!);
+        return r.getClientRects()[0]!;
+      };
+      const clearance = (id: string, scale: string, side: "top" | "bottom") => {
+        const svg = document.querySelector(`#${id} svg[role=img]`)!;
+        const lb = box(svg.querySelector(`[data-lf-plot="${scale}-axis label"] text`)!);
+        const overlappingX = [
+          ...svg.querySelectorAll(`[data-lf-plot="${scale}-axis tick label"] text`),
+        ]
+          .map(box)
+          .filter(
+            (tb) => Math.min(tb.right, lb.right) - Math.max(tb.left, lb.left) > 2,
+          );
+        const gaps = overlappingX.map((tb) =>
+          side === "top" ? tb.top - lb.bottom : lb.top - tb.bottom,
+        );
+        return {
+          shared: overlappingX.length,
+          minGap: gaps.length ? Math.min(...gaps) : null,
+        };
+      };
+      return {
+        bar: clearance("bar", "x", "bottom"),
+        top: clearance("top", "x", "top"),
+        fx_x: clearance("fx", "x", "bottom"),
+        fx_fx: clearance("fx", "fx", "top"),
+      };
+    });
+    for (const [name, axis] of Object.entries(axes)) {
+      expect(axis.shared, name).toBeGreaterThanOrEqual(1);
+      expect(axis.minGap!, name).toBeGreaterThan(0);
+    }
+  },
+);

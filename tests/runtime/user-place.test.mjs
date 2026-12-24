@@ -128,6 +128,12 @@ test("focus is where the user is while they see it on screen", () => {
   try {
     document.getAnimations = sliding();
     assert.equal(focusPlace(), first, "a slide under way didn't carry the user there");
+    // A box unfolding by its edges and size, as the floating panel does from its mark,
+    // carries the control it holds into place too.
+    for (const property of ["width", "left", "height"]) {
+      document.getAnimations = sliding({ property });
+      assert.equal(focusPlace(), first, `a box's ${property} motion let go of focus`);
+    }
     document.getAnimations = sliding({ endTime: Infinity });
     assert.equal(focusPlace(), null, "an endless animation kept focus the place");
     document.getAnimations = sliding({ property: "opacity" });

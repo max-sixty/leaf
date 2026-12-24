@@ -470,6 +470,13 @@ describe("pages/packages (init, install, list, and run)", () => {
           "# /// script\n# dependencies = []\n# ///\nprint(42)\n",
         );
         yield* fs.chmod(toolPath, 0o755);
+        yield* fs.makeDirectory(pathService.join(source, "vendor", "lib"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(source, "vendor", "lib", "x.js"),
+          "export const x = 1;\n",
+        );
         // Non-contract files and .ts sources must NOT enter snapshot.
         yield* fs.writeFileString(pathService.join(source, "README.md"), "Ignore.\n");
         yield* fs.writeFileString(
@@ -488,6 +495,12 @@ describe("pages/packages (init, install, list, and run)", () => {
           yield* fs.exists(
             pathService.join(first.package, "scripts", "lib", "helper.py"),
           ),
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(
+            pathService.join(first.package, "vendor", "lib", "x.js"),
+          ),
+          "export const x = 1;\n",
         );
         assert.isFalse(yield* fs.exists(pathService.join(first.package, "README.md")));
         assert.isFalse(
@@ -623,6 +636,87 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.deepStrictEqual(
           yield* fs.readDirectory(pathService.join(failStore, "tmp")),
+          [],
+        );
+
+        // 6. Staging fsyncs every newly created intermediate directory (e.g. `vendor/`
+        //    for `vendor/lib/x.js`, not only `vendor/lib/` and the staged root) before
+        //    the rename publishes the snapshot.
+        const nestedSrc = pathService.join(tmp, "src", "nested-vendor");
+        yield* cmdPackageInit(nestedSrc).pipe(Effect.provide(envLayer));
+        yield* fs.makeDirectory(pathService.join(nestedSrc, "vendor", "lib"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(nestedSrc, "vendor", "lib", "x.js"),
+          "export const nested = true;\n",
+        );
+        const nestedState = pathService.join(tmp, "nested-fsync-state");
+        const nestedStore = pathService.join(nestedState, "leaf", "packages");
+        let lockedVendorDir: string | undefined;
+        let wroteNestedFile = false;
+        const restoreVendorDir = Effect.suspend(() =>
+          lockedVendorDir !== undefined
+            ? fs.chmod(lockedVendorDir, 0o755).pipe(Effect.ignore)
+            : Effect.void,
+        );
+        const lockVendorFs = Layer.succeed(FileSystem.FileSystem, {
+          ...fs,
+          makeTempDirectoryScoped: (options) =>
+            fs
+              .makeTempDirectoryScoped(options)
+              .pipe(Effect.tap(() => Effect.addFinalizer(() => restoreVendorDir))),
+          makeDirectory: (dirPath, options) =>
+            Effect.gen(function* () {
+              yield* fs.makeDirectory(dirPath, options);
+              if (
+                dirPath.includes(
+                  `${pathService.sep}tmp${pathService.sep}leaf-install-`,
+                ) &&
+                dirPath.endsWith(`${pathService.sep}vendor${pathService.sep}lib`)
+              ) {
+                const vendorDir = pathService.dirname(dirPath);
+                lockedVendorDir = vendorDir;
+                // Keep +wx so writing `vendor/lib/x.js` and fsyncing `vendor/lib`
+                // still succeed, while fsyncing `vendor/` itself fails EACCES.
+                yield* fs.chmod(vendorDir, 0o300);
+              }
+            }),
+          open: (targetPath, options) => {
+            if (
+              targetPath.endsWith(
+                `${pathService.sep}vendor${pathService.sep}lib${pathService.sep}x.js`,
+              )
+            ) {
+              wroteNestedFile = true;
+            }
+            return fs.open(targetPath, options);
+          },
+        });
+        const nestedEnv = withStateHome(nestedState).pipe(
+          Layer.provideMerge(lockVendorFs),
+        );
+        const fsyncErr = yield* cmdPackageInstall(nestedSrc).pipe(
+          Effect.provide(nestedEnv),
+          Effect.ensuring(restoreVendorDir),
+          Effect.flip,
+        );
+        assert.isTrue(wroteNestedFile);
+        assert.isDefined(lockedVendorDir);
+        assert.strictEqual(fsyncErr._tag, "PlatformError");
+        if (fsyncErr._tag === "PlatformError") {
+          assert.strictEqual(fsyncErr.reason._tag, "Unknown");
+          assert.strictEqual(fsyncErr.reason.method, "fsyncDirectory");
+          if (fsyncErr.reason._tag === "Unknown") {
+            assert.strictEqual(fsyncErr.reason.pathOrDescriptor, lockedVendorDir);
+          }
+        }
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(nestedStore, "snapshots")),
+          [],
+        );
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(nestedStore, "tmp")),
           [],
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

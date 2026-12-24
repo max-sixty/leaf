@@ -1,4 +1,4 @@
-"""The release-review task shared by the live Claude Code, Codex and Pi sessions.
+"""The release-review task shared by every harness's live sessions.
 
 Every harness starts with the same request and one stamped, undecided document. This
 scenario uses only the current triage source on the default layer: the catalog's

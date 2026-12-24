@@ -305,6 +305,7 @@ export const ChromeRoot = Html.component({
   view: (h) =>
     h.div
       .class("lf-chrome")
+      .attr("dir", "ltr")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
       .attr("data-lf-presses-mark", h.reads.pressesMark ? "" : undefined)
       // A key pressed in the chrome is Leaf's before any listener of the page's.

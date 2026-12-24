@@ -13,7 +13,7 @@ export {};
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadCounts} ThreadCounts */
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
-/** @typedef {ReturnType<typeof import("../runtime/records/pending/dispatch.js").createCommandDispatch>["post"]} Post */
+/** @typedef {ReturnType<typeof import("../runtime/records/pending/dispatch.js").createSender>["post"]} Post */
 /** @typedef {import("effect").Context.Service.Shape<typeof import("../runtime/host/app-services.js").CommandDispatch>["dispatchWidget"]} DispatchWidget */
 
 /** @template T @typedef {0 extends 1 & T ? true : false} IsAny */
@@ -34,10 +34,10 @@ const projectionIsChecked = false;
  * @param {ReturnType<CreateApplication>} app
  * @param {Event} event
  * @param {Thread} thread
- * @param {ReturnType<typeof import("../runtime/records/pending/dispatch.js").createCommandDispatch>} dispatch
+ * @param {ReturnType<typeof import("../runtime/records/pending/dispatch.js").createSender>} sender
  * @param {typeof import("../runtime/state/pending/model.js").actionForWidget} actionForWidget
  */
-function boundary(app, event, thread, dispatch, actionForWidget) {
+function boundary(app, event, thread, sender, actionForWidget) {
   /** @type {Command} */
   const command = {
     kind: "action",
@@ -53,13 +53,13 @@ function boundary(app, event, thread, dispatch, actionForWidget) {
     1,
   );
   app.enqueue({ ...produced, attempt: "local-attempt" }, "now");
-  dispatch.post(produced);
+  sender.post(produced);
   app.enqueue(command, "2026-10-09T12:00:00Z");
   const { revision: _revision, ...incomplete } = command;
   // @ts-expect-error An action producer must include the document it acts on.
   app.enqueue(incomplete, "now");
   // @ts-expect-error The actual post boundary requires the same complete command.
-  dispatch.post(incomplete);
+  sender.post(incomplete);
   /** @type {Event} */
   // @ts-expect-error Admission must supply durable meaning before this becomes a record.
   const admitted = {

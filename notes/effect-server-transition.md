@@ -355,8 +355,8 @@ deleted** per stage.
   selection, flake tooling, and typed in-page module calls), running against both
   servers while serving ports. Port model tests for source, registry, admission, folds,
   and static checks; verify differential parity against Python across `examples/` and
-  `docs/`. Leave `page init`, write commands, and `session-review` on Python until
-  Stage 3 supplies vendoring, hosting, agents, and render checks.
+  `docs/`. Leave `page init` and write commands on Python until Stage 3 supplies
+  vendoring, hosting, agents, and render checks.
 
 ### Stage 3 — Serving, agents, hosting, vendoring, render check, and full CLI cutover
 
@@ -369,7 +369,7 @@ deleted** per stage.
   lifetime), agent delivery/wake/queue/presence/Codex/LLM/thread workflows, page
   hosting, vendoring and layer renewal, package operations, export (with
   `static-export.js`), native JS Playwright render check (with `render-probes/*.js`),
-  and all remaining CLI commands (`page init`, `session-review`, write commands, hooks).
+  and all remaining CLI commands (`page init`, write commands, hooks).
 - **Live consumers, CI, and exit checks:** Cut over every remaining `bin/leaf` command,
   retire `hooks/scripts/background-watch.py`, switch `build/browser/contract-types.mjs`
   off `uv run python`, port corresponding model and process tests into CI, and verify

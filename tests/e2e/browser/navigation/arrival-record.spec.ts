@@ -912,6 +912,31 @@ for (const [where, source, scrolls] of [
     },
   );
 
+test(
+  "a press while a reload starts keeps the reader at what they pressed",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(heldBack(SCRIPT_DRAWN_PAGE))).url);
+    await scrollToEl(page.locator("p", { hasText: "Line 30." }));
+    await scrollSettled(page);
+    const born = await page.evaluate(() => performance.timeOrigin);
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.evaluate(() => setTimeout(() => location.reload()));
+      await held;
+      await page.waitForFunction(
+        (origin: number) =>
+          performance.timeOrigin !== origin &&
+          document.querySelector(".lf-floating-panel") !== null,
+        born,
+      );
+      await page.locator("h1").click();
+    });
+    await waitUntilReady(page);
+    await scrollSettled(page);
+    await expect(page.locator("h1")).toBeInViewport();
+  },
+);
+
 test("a step after the user left a pending return keeps their newer place", async ({
   page,
   serve,

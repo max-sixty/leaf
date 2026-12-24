@@ -1185,34 +1185,36 @@ export function createVersionContinuity({
     const currentIntent = restoration.intent;
     // Until its place lands by its words (`landArrival`), the page stands at the offset
     // the reader left, so a scroll meanwhile goes on from there rather than from the top.
-    // A page still blank, or too short to reach that offset until its scripts draw, gives
-    // a scroll nothing to act on, so one made then ends no arrival.
+    // Nothing done while the page was still blank ends the arrival, and nor does a wheel
+    // turned on one too short to reach that offset until its scripts draw, where it moved
+    // nothing.
     const { record: left } = restoration;
-    let short = Boolean(left);
+    let standing: (readonly [Element, number])[] | null = left ? [] : null;
+    let onlyWheels = true;
     const standWhereLeft = () => {
-      if (!left || !short) return;
-      restoration.countFromNow();
+      if (!left || !standing) return;
+      if (onlyWheels && standing.every(([box, top]) => box.scrollTop === top))
+        restoration.countFromNow();
+      standing = null;
       if (!currentIntent()) return;
-      short = false;
-      const stand = (
-        box: Element,
-        reading: ReadingPlace | null | undefined,
-        read: boolean,
-      ) => {
-        if (!reading) return;
+      let short = false;
+      const stood = [
+        [pageScroller, left.page] as const,
+        ...readingRegions()
+          .filter((region) => regionScrollBehavior(region) === "bounded")
+          .map((region) => [effectiveScroller(region), left.regions?.[region.id]] as const),
+      ].flatMap(([box, reading]) => {
+        if (!reading) return [];
         setScroll(box, { top: reading.y });
-        if (read) short ||= scrollLimit(box) + SCROLL_SLACK < reading.y;
-      };
-      stand(pageScroller, left.page, true);
-      for (const region of readingRegions())
-        if (regionScrollBehavior(region) === "bounded")
-          stand(
-            effectiveScroller(region),
-            left.regions?.[region.id],
-            region.id === left.activeRegion,
-          );
+        short ||= scrollLimit(box) + SCROLL_SLACK < reading.y;
+        return [[box, box.scrollTop] as const];
+      });
+      if (short) standing = stood;
     };
     standWhereLeft();
+    const stopHearing = onUserInput((event) => {
+      onlyWheels &&= event.type === "wheel";
+    });
     installReadingContinuity();
     addEventListener(
       "pagehide",
@@ -1296,6 +1298,7 @@ export function createVersionContinuity({
         owesWords = false;
         delivered();
         standWhereLeft();
+        stopHearing();
         if (!currentIntent()) return;
         await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).

@@ -164,11 +164,13 @@ const AUTHORED_BODY = '<template id="lf-source">';
  * document's revision and the headers its state answer carries, or the fault that
  * reading met, which goes as it came. `deliver` does to them what this delivery does to
  * that revision's `api/state` answer, so the tab reads its first answer as that route
- * would give it (`documentRead` in `runtime/host/state-feed.js`).
+ * would give it (`documentRead` in `runtime/host/state-feed.js`). `head` goes in beside
+ * the answer.
  */
 export async function deliverDocumentAnswer(
   document: Response,
   deliver: (headers: Headers, state: ServedState) => void,
+  head = "",
 ): Promise<Response> {
   const delivered = (text: string | null) => {
     const response = new Response(text, document);
@@ -193,7 +195,9 @@ export async function deliverDocumentAnswer(
   answer.headers = Object.fromEntries(headers);
   // As Python's `json_script`: no `<` survives to end the element early.
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
-  return delivered(html.slice(0, start) + json + html.slice(end));
+  return delivered(
+    html.slice(0, opening) + head + FIRST_ANSWER + json + html.slice(end),
+  );
 }
 
 export { default as STORE_FORMAT } from "./store-format.json";

@@ -1019,6 +1019,19 @@ self.addEventListener("activate", (event) =>
 );
 `;
 
+/** X's iPhone app opens a link in a browser of its own, whose round buttons float over
+ * the page's last 48px, and whose safe area doesn't count them. For it, what Leaf fixes
+ * at the window's foot stands above them. */
+const ABOVE_X_BUTTONS =
+  "<style data-lf-runtime>" +
+  ":root { --lf-safe-bottom: max(48px, var(--lf-keyboard, 0px)); }" +
+  ".lf-floating-panel:not(:focus-within) { --lf-safe-bottom: 48px; }" +
+  "</style>";
+const headFor = (request: Request) =>
+  request.headers.get("User-Agent")?.includes("Twitter for iPhone")
+    ? ABOVE_X_BUTTONS
+    : "";
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestStarted = Date.now();
@@ -1251,10 +1264,14 @@ export default {
         }
         // The published reading a document carries is the visit's first state answer,
         // given as `staticState` gives it.
-        const document = await deliverDocumentAnswer(response, (headers, state) => {
-          prepareStateDelivery(state, request);
-          stampPassive(headers, published, publisher, reference);
-        });
+        const document = await deliverDocumentAnswer(
+          response,
+          (headers, state) => {
+            prepareStateDelivery(state, request);
+            stampPassive(headers, published, publisher, reference);
+          },
+          headFor(request),
+        );
         // The document carries no validator, as no Leaf server's does
         // (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`): a copy the browser
         // revalidated would give the tab the clock of the load that stored it.
@@ -1324,8 +1341,10 @@ export default {
     }
     const isHtml = response.headers.get("Content-Type")?.startsWith("text/html");
     const answer = isHtml
-      ? await deliverDocumentAnswer(response, (headers) =>
-          headers.set("Leaf-Session-Reference", reference),
+      ? await deliverDocumentAnswer(
+          response,
+          (headers) => headers.set("Leaf-Session-Reference", reference),
+          headFor(request),
         )
       : new Response(body, response);
     if (body !== response.body) {

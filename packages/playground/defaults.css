@@ -219,7 +219,14 @@ lf-playground[controls="rail"] {
     margin: 0;
     color: var(--lf-ink);
     font: var(--lf-font-status);
-    font-size: max(var(--lf-entry-floor), 1em);
+  }
+  /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
+  @media (pointer: coarse) {
+    :where(input:not([type="checkbox"], [type="radio"])),
+    :where(select),
+    :where(textarea) {
+      font-size: max(var(--lf-entry-floor), 1em);
+    }
   }
   :where(input[type="color"]) {
     padding: var(--lf-sp-1);
@@ -294,7 +301,6 @@ lf-playground[controls="rail"] {
         z-index: 2;
         max-block-size: 50dvh;
         overflow-y: auto;
-        scroll-padding-block-end: calc(7rem + var(--lf-playground-foot, 0px));
         --lf-top: 0px;
         --lf-holds-height: 1;
       }
@@ -353,6 +359,8 @@ lf-playground[controls="rail"] {
       max-block-size: calc(
         100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
       );
+      /* The buttons stand over a column's lower edge, so Tab brings a setting out above them. */
+      scroll-padding-block-end: calc(7rem + var(--lf-playground-foot, 0px));
     }
     & > form ~ form {
       grid-area: 1 / 1 / auto / -1;
@@ -394,6 +402,8 @@ lf-playground[controls="rail"] {
         margin-block-start: auto;
         inset-block: auto 0;
         max-block-size: max(50dvh, 22rem);
+        /* As in the column beside the preview. */
+        scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         border: 0;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);

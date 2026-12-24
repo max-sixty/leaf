@@ -10,16 +10,19 @@
  * timestamps, `--since >= --until`, and page refusals emit one JSON refusal on
  * stderr (`printsItself`) and exit `1`.
  */
-import { Effect, Option } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { printsItself } from "../platform/cli-presenter";
-import { writeFdLine } from "../platform/fs-ops";
+import { linesCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
-import { jsonlLine } from "../records/events";
-import { observationTime, readObservations } from "../records/observations";
+import {
+  ObservationRecord,
+  observationTime,
+  readObservations,
+} from "../records/observations";
 import { resolvePageDir } from "../storage/files";
 
-export const pageObservationsCommand = Command.make(
+export const pageObservationsCommand = linesCommand(
   "observations",
   {
     page: Argument.String("page").pipe(
@@ -48,6 +51,7 @@ export const pageObservationsCommand = Command.make(
       ),
     ),
   },
+  ObservationRecord,
   ({ page, since, tab, types, until }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
@@ -62,20 +66,18 @@ export const pageObservationsCommand = Command.make(
         return yield* new RefusedError({ reason: "--since must precede --until" });
       }
 
-      const records = yield* readObservations(pageDir, {
+      return yield* readObservations(pageDir, {
         tab: Option.getOrUndefined(tab),
         since: start,
         until: stop,
         types,
       });
-
-      yield* Effect.forEach(records, (record) => writeFdLine(1, jsonlLine(record)), {
-        discard: true,
-      }).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
     }).pipe(
       Effect.catchTag("InvalidObservationTimeError", (err) =>
         Effect.fail(new RefusedError({ reason: err.message })),
       ),
+      Effect.map(Stream.fromIterable),
+      Stream.unwrap,
     ),
 ).pipe(
   printsItself,

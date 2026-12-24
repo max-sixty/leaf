@@ -124,7 +124,12 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
-import { leaveCard, reportTravel } from "../records/thread/destination.js";
+import {
+  drawnNow,
+  leaveCard,
+  release as releaseThread,
+  reportTravel,
+} from "../records/thread/destination.js";
 
 import {
   createThreadRoutes,
@@ -642,6 +647,12 @@ function createAnchorTravel({
                   if (opened) release = opened;
                 });
               await current.present?.();
+              // Stepping onto a draft frame leaves any open margin card before history
+              // records the new entry, so the entry carries no stale `?thread=`.
+              if (onFrame && mayArrive() && resolve()?.frame?.()) {
+                const card = drawnNow();
+                if (card?.at === "card") releaseThread(card.key);
+              }
             }),
           },
         ).pipe(Effect.ensuring(Effect.sync(() => release())));

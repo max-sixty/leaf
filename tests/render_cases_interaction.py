@@ -1213,14 +1213,3 @@ def draw_over(page, locator, *, steps=8, points=STROKE):
     assert cursor_at(page, *start) == "crosshair"
     expect(page.locator("[data-lf-aimed]")).to_have_count(0)
     return stroke_over(page, locator, steps=steps, points=points)
-
-
-NATIVE_FRAME_PAGE = leaf_page(
-    "anonymous visual frames",
-    '<h1 id="title">Sketches</h1><figure id="visuals">'
-    '<svg viewBox="20 30 400 160"><path d="M20 110 H420" stroke="blue" /></svg>'
-    '<svg viewBox="20 30 400 160"><path d="M20 110 H420" stroke="red" /></svg>'
-    "<figcaption>Two independently framed sketches.</figcaption></figure>",
-    head="<style>#visuals {width:80vw;margin:0}"
-    "#visuals svg {display:block;width:100%;height:auto}</style>",
-)

@@ -45,7 +45,8 @@ import {
   expectClose,
   markerFor,
   PANEL_REPLY,
-  widgetFiles,
+  SEAT,
+  VERDICT_FILES,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -53,7 +54,6 @@ test.use({ watchShifts: false });
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
 const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 
-const SEAT = ".lf-test-threads";
 const LEAD = Array.from(
   { length: 30 },
   (_, n) => `<p>Paragraph ${n}, for length.</p>`,
@@ -66,26 +66,6 @@ const SEAT_WORDS =
   "Long enough to wrap onto two lines at a normal reading width, taller than a short window.";
 const THIRTY_LINES = Array.from({ length: 30 }, (_, n) => `Pasted line ${n}`).join(
   "\n",
-);
-const VERDICT_FILES = widgetFiles(
-  "lf-verdict",
-  {
-    description: "A proposal settled with one press and talked over in a seat.",
-    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
-    content: "markup",
-    verbs: {
-      settle: {
-        detail: {
-          properties: { answer: { type: "string", enum: ["yes", "no"] } },
-          required: ["answer"],
-        },
-        unit: "widget",
-      },
-    },
-    awaits: { value: "settle", when: { asks: [true] } },
-    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
-  },
-  "seated-ask.js",
 );
 
 interface PaintWin extends Window {

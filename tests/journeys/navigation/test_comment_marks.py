@@ -33,6 +33,9 @@ the author made dark in either scheme.</p></section>
 the author made light in either scheme.</p></section>
 <section style="background: linear-gradient(#14213d, #1d2f55); color: #f4f1ea"><p
 id="fade">Light words over a gradient the author made dark in either scheme.</p></section>
+<section style="background: #14213d; color: #f4f1ea"><div id="slotted"><template
+shadowrootmode="open"><div style="background: #fbf3e4; color: #3a2a1c"><slot></slot></div>
+</template>Dark words in a light card its shadow tree paints on a dark band.</div></section>
 """,
 )
 PASSAGES = {
@@ -46,6 +49,7 @@ OWN_GROUNDS = {
     "dark band": ("band", "Light words in a band"),
     "light card": ("card", "Dark words on a card"),
     "dark gradient": ("fade", "Light words over a gradient"),
+    "light card in a shadow tree": ("slotted", "Dark words in a light card"),
 }
 _STEPS = "\n".join(
     [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
@@ -131,7 +135,7 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
             ],
         ),
     )
-    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 6")
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 7")
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         rendered(page)

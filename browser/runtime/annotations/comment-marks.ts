@@ -49,7 +49,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { darkPreference, onOtherGround } from "../base/color-scheme.js";
+import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
 import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
@@ -411,8 +411,7 @@ const surfaceLayer = Layer.effect(
     // words, which is the one element whose rule paints them in Firefox, or the host
     // of a shadow tree holding them directly (`holdersOf`).
     const holds: Surface["holds"] = (element) => {
-      const name = () =>
-        keeps(element, MARKED_WORDS, onOtherGround(element) ? "other-ground" : "");
+      const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
       return Effect.acquireRelease(
         Effect.sync(() => {
           name();

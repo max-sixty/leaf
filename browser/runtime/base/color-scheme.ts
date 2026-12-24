@@ -7,7 +7,7 @@
  * window it was drawn in, takes it from here. */
 
 import { canvas2D } from "../lib/canvas.js";
-import { upFrom } from "../lib/shadow-tree.js";
+import { isText, renderedParent } from "../lib/shadow-tree.js";
 
 export const darkPreference = matchMedia("(prefers-color-scheme: dark)");
 
@@ -19,31 +19,36 @@ export function shownScheme(element: Element = document.documentElement) {
     : "light";
 }
 
-/** Whether the words `element` holds stand on a ground the author painted against the
- * element's own scheme, as in a dark band on a light page. An author seldom gives such a
- * band a `color-scheme`, so this reads the paint: the backgrounds behind the words down to
- * a solid one. Over a picture or a gradient it goes by the words' own ink. */
-export function onOtherGround(element: Element) {
+/** The ground the words `element` holds stand on, `dark` or `light`, where the author
+ * painted it against the element's own scheme, as in a dark band on a light page; null
+ * where the two agree. An author seldom gives such a band a `color-scheme`, so this reads
+ * the paint: the backgrounds behind the words down to a solid one. Over a picture or a
+ * gradient it goes by the words' own ink. */
+export function otherGround(element: Element) {
   const paint = canvas2D(new OffscreenCanvas(1, 1), { willReadFrequently: true });
-  // Whether what is painted so far is nearer black than white, once it is solid.
-  const dark = (color: string) => {
+  const painted = (color: string) => {
     paint.fillStyle = color;
     paint.fillRect(0, 0, 1, 1);
     const [r = 0, g = 0, b = 0, alpha = 0] = paint.getImageData(0, 0, 1, 1).data;
-    if (alpha < 255) return null;
     const light = (channel: number) => (channel / 255) ** 2.2;
-    return 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b) < 0.18;
+    const luminance = 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b);
+    // At 0.18 black and white stand out equally.
+    return { solid: alpha === 255, reads: luminance < 0.18 ? "dark" : "light" };
   };
-  const own = shownScheme(element) === "dark";
+  const unlessOwn = (ground: string) =>
+    ground === shownScheme(element) ? null : ground;
+  // Words straight inside a widget stand on what its shadow tree paints round its slot.
+  const slot = Array.from(element.childNodes).find(isText)?.assignedSlot;
   paint.globalCompositeOperation = "destination-over";
-  for (let at: Element | null = element; at; at = upFrom(at)) {
+  for (let at: Element | null = slot ?? element; at; at = renderedParent(at)) {
     const { backgroundColor, backgroundImage } = getComputedStyle(at);
     if (backgroundImage !== "none") {
       paint.globalCompositeOperation = "copy";
-      return dark(getComputedStyle(element).color) === own;
+      const ink = painted(getComputedStyle(element).color).reads;
+      return unlessOwn(ink === "dark" ? "light" : "dark");
     }
-    const ground = dark(backgroundColor);
-    if (ground !== null) return ground !== own;
+    const { solid, reads } = painted(backgroundColor);
+    if (solid) return unlessOwn(reads);
   }
-  return false;
+  return null;
 }

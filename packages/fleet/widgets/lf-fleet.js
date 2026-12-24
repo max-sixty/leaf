@@ -750,6 +750,7 @@ function railOf(
     strandedOpen: model.strandedOpen,
     parkedOpen: model.parkedOpen,
     sessions,
+    agent: props.sessions?.value?.agent ?? null,
     sessionsOpen: model.sessionsOpen,
   });
   const visible = visiblePagesInSections(sections);
@@ -916,8 +917,8 @@ function openSectionOf(
   return (
     sections.find(
       (section) =>
-        section.open &&
-        (section.entries.some((entry) => entryRows(entry).includes(key)) ||
+        section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+        (section.open &&
           section.sessions.some((session) => sessionKey(session) === key)),
     )?.id ?? null
   );
@@ -2328,7 +2329,7 @@ const Fleet = Html.component({
           keys: ["s"],
           travels: true,
           // A Sweep stops at each question the On Me total counts.
-          when: model.sweep !== null || onMe.count > 0,
+          when: model.sweep !== null || onMe > 0,
           message: FleetMessage.ToggleSweep(),
         },
         {
@@ -2500,7 +2501,7 @@ const Fleet = Html.component({
                 .class("lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
-          section.open
+          section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) =>
                   renderRequest(h, request, {
@@ -2508,10 +2509,12 @@ const Fleet = Html.component({
                     exhibit,
                   }),
                 ),
-                section.entries.flatMap(drawEntry),
-                section.sessions.map((session) =>
-                  renderUnpaged(h, session, rowOptions),
-                ),
+                section.drawn.flatMap(drawEntry),
+                section.open
+                  ? section.sessions.map((session) =>
+                      renderUnpaged(h, session, rowOptions),
+                    )
+                  : null,
               )
             : null,
         );
@@ -2651,9 +2654,9 @@ const Fleet = Html.component({
             : box.onMount(
                 GlideRows({
                   order: sections
-                    .flatMap(({ id, requests: asked, open, entries: listed }) => [
+                    .flatMap(({ id, requests: asked, drawn }) => [
                       ...asked.map((request) => `${id}/${request.id}`),
-                      ...(open ? listed.flatMap(entryRows) : []),
+                      ...drawn.flatMap(entryRows),
                     ])
                     .join(" "),
                   glide: model.glide,
@@ -2728,20 +2731,12 @@ const Fleet = Html.component({
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),
                     // What waits on the user across the rail the bar stands for.
-                    onMe.count > 0
+                    onMe > 0
                       ? h.span
                           .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr(
-                            "data-lf-count-kind",
-                            onMe.stranded ? "stranded" : "onme",
-                          )
-                          .attr(
-                            "title",
-                            onMe.stranded
-                              ? `${onMe.count} On Me (no agent)`
-                              : `${onMe.count} On Me`,
-                          )
-                          .children(String(onMe.count))
+                          .attr("data-lf-count-kind", "onme")
+                          .attr("title", `${onMe} On Me`)
+                          .children(String(onMe))
                       : null,
                     visible.length > 1
                       ? h.div.class("lf-fleet-nav-pair").children(

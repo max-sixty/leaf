@@ -656,6 +656,20 @@ def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     expect(general).to_have_js_property("value", "A touch draft")
 
 
+def test_delete_on_an_iphone_takes_back_a_return(iphone, serve):
+    """Delete after Return on an iPhone takes the new line back and no letter with it.
+    Safari deletes the line itself before the field hears of the key."""
+    page = open_page(None, serve(LONG_PAGE), context=iphone)
+    field = page_comment(page)
+    page.keyboard.type("Ask Tom first")
+    page.keyboard.press("Enter")
+    expect(field).to_have_js_property("value", "Ask Tom first\n")
+    page.keyboard.press("Backspace")
+    expect(field).to_have_js_property("value", "Ask Tom first")
+    page.keyboard.type(".")
+    expect(field).to_have_js_property("value", "Ask Tom first.")
+
+
 @pytest.mark.parametrize("folded", [False, True], ids=["row", "folded"])
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_typing_beside_the_panel_keeps_a_phones_page_still(

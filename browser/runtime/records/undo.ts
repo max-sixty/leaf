@@ -150,7 +150,8 @@ import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
 import { browserStore } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { pageSourceIndexAtom } from "../state/page-source.js";
+import { sourceNodeById } from "../state/widget-output.js";
+import type { SourceElement } from "../state/page-source.js";
 import {
   Atom,
   AtomRegistry,
@@ -295,10 +296,12 @@ type UndoPlace = { nodes: (Element | null)[] } & (
 
 const WAIT = "Wait for the current change to finish before undoing";
 
-// A widget as the chrome names it on this page, else the word for its kind.
+// A widget as the chrome names it, on the page or in a message, drawn here or not, since
+// the user may have acted on another device; else the word for its kind.
 function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
   if (!id) return "a widget";
-  const node = get(pageSourceIndexAtom).get(id) ?? elementByIdWith(get, id);
+  const node =
+    (sourceNodeById(get, id) as SourceElement | undefined) ?? elementByIdWith(get, id);
   if (!node) return "a widget";
   const label = addressableLabelWith(get, node);
   return label ? quoted(label) : `the ${kindWordWith(get, node)}`;
@@ -814,7 +817,7 @@ const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     if (offlineInteractive) return;
     const registry = yield* AtomRegistry.AtomRegistry;
-    const notifications = yield* Notifications;
+    const errors = yield* Errors;
     const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
     const browser = KeyValueStore.toSchemaStore(
       yield* KeyValueStore.KeyValueStore,
@@ -884,17 +887,20 @@ const unsentLayer = Layer.effectDiscard(
       yield* browser.remove(UNSENT);
       const more = lost(own.events) - 1;
       if (more < 0) return;
-      // The user's next act takes the notice, which would seem to speak of that one.
-      const stands = (get: AtomRead) =>
-        !get(runtimeAtoms.unresolved).length &&
-        lost(get(runtimeAtoms.state)?.events) > 0;
-      void afterPresentation(() =>
-        notifications.notice(more ? `${left.words} and ${more} more` : left.words, {
-          background: true,
-          holds: true,
-          stands,
-        }),
-      );
+      // The user's next act clears the error, which would seem to speak of that one. A
+      // message leaves it standing, since one that came back may be sent first.
+      const over = (get: AtomRead) =>
+        get(runtimeAtoms.unresolved).some(
+          ({ event }) => !("text" in event && event.text),
+        ) ||
+        !lost(get(runtimeAtoms.state)?.events) ||
+        null;
+      void afterPresentation(() => {
+        const { clear } = errors.raiseError(
+          more ? `${left.words} and ${more} more` : left.words,
+        );
+        void until(over).then(clear);
+      });
     }).pipe(Effect.ignore, Effect.forkScoped);
   }),
 );

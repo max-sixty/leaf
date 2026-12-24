@@ -387,6 +387,14 @@ lf-playground[controls="rail"] {
     font: var(--lf-font-status);
     color: var(--lf-ink);
   }
+  /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
+  @media (pointer: coarse) {
+    :where(input:not([type="checkbox"], [type="radio"])),
+    :where(select),
+    :where(textarea) {
+      font-size: max(var(--lf-entry-floor), 1em);
+    }
+  }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;

@@ -401,9 +401,9 @@ sequenceDiagram
               queue-policy choice, and a <strong>task</strong> records work the agent
               owes: incorporating that choice, which the user’s pick opened, or work it
               took on of its own accord, such as measuring the importer’s throughput.
-              Each records whose turn it is. Questions and tasks supply the
-              <a href="#progress-lists">Questions and Tasks lists</a>; threads keep the
-              conversation, and workflows track the handling of updates.
+              Each records whose turn it is. The panel
+              <a href="#progress-lists">lists both</a>, as Questions and Tasks; threads
+              keep the conversation, and workflows track the handling of updates.
             </p>
             <p id="loop-result">
               The same link shows the revised proposal. Stable widget ids keep recorded
@@ -610,14 +610,14 @@ leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updat
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
-                  registry entry declares <code>awaits</code>, puts a
-                  <em>question</em> in the user’s Questions, with a prompt, typed
-                  answer, and lifecycle; the <code>lf-group</code> the author puts
-                  around it supplies the prompt in its <code>label</code>. The log
-                  carries the user’s decision across revisions. The user’s pick answers
-                  the question and opens a <em>task</em> for the agent, which settles it
-                  with <code>leaf task status … done</code> once it has acted on the
-                  decision (stamping a new revision only when the page itself changes).
+                  registry entry declares <code>awaits</code>, asks the user a
+                  <em>question</em> with a prompt, typed answer, and lifecycle, which
+                  Questions lists; the <code>lf-group</code> the author puts around it
+                  supplies the prompt in its <code>label</code>. The log carries the
+                  user’s decision across revisions. The user’s pick answers the question
+                  and opens a <em>task</em> for the agent, which settles it with
+                  <code>leaf task status … done</code> once it has acted on the decision
+                  (stamping a new revision only when the page itself changes).
                 </p>
                 <details id="decision-example">
                   <summary>Example: answer a page choice</summary>
@@ -3189,14 +3189,14 @@ flowchart TD
               A request to permit an action is an ordinary decision: an
               <code>lf-options</code> whose heading and prose describe the action, and
               whose options take it or keep things as they are, so declining is an
-              answer too. Picking an option answers the question in Questions, and
-              picking it again reopens the question. Each request is independent of page
-              stamps and of other unanswered widgets, and the pick persists with the
-              widget's id across unrelated edits. When the action or evidence changes
-              enough to invalidate that permission, the author explains the change and
-              marks the picked option <code>restated</code>, which takes the pick back
-              and asks again. A request that depends on another decision is presented
-              after that decision, once the action to permit is concrete.
+              answer too. Picking an option answers the question, and picking it again
+              reopens it. Each request is independent of page stamps and of other
+              unanswered widgets, and the pick persists with the widget's id across
+              unrelated edits. When the action or evidence changes enough to invalidate
+              that permission, the author explains the change and marks the picked
+              option <code>restated</code>, which takes the pick back and asks again. A
+              request that depends on another decision is presented after that decision,
+              once the action to permit is concrete.
             </p>
             <p id="permission-sample-guide">
               Choose Publish the report, then choose it again. The request changes
@@ -3761,9 +3761,9 @@ flowchart TD
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers an item in Questions in the widget or thread that asks
-                it, or on its card in the panel; Leaf adds no control of its own for
-                ending items. A widget’s question is answered when the widget says so
+                The user answers a question in the widget or thread that asks it, or on
+                its card in Questions; Leaf adds no control of its own for ending one. A
+                widget’s question is answered when the widget says so
                 (<code>awaits</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
@@ -5508,9 +5508,9 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 >
                 with Leaf's rule for what goes in Questions, as the agent reads it, and
                 for each page its text as the user reads it, cut at the last line within
-                300,000 characters, what its Questions lists, the questions still open
-                that wait on the agent first, the questions that have left Questions,
-                each with its id, and the items it shows under way. The fork names
+                300,000 characters, the questions waiting on the user, those that wait
+                on the agent first, those that have ended, each with its id, and the
+                items it shows under way. The fork names
                 <dfn>asks</dfn>, the decisions, answers, permissions and steps the agent
                 left to the user that no item in Questions holds, such as which of two
                 designs to keep or trying a build, and <dfn>findings</dfn> for the

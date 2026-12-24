@@ -2003,6 +2003,34 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     page.wait_for_function(f"({foot})() > 600")
 
 
+def test_a_comments_thread_opens_where_safari_misreports_the_keyboard(iphone, serve):
+    """The panel opens the thread Send starts partly behind the keyboard, before it rises
+    clear of it, and doesn't take the room Safari misreports there for something it covers."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Phone", "<h1>Phone</h1><p id='words'>The kiln held its heat.</p>"
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    rendered(page)
+    page.evaluate("window.__cover(230)")
+    write(field, "Did it hold through the second firing as well? " * 6)
+    page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
+    view = page.locator(".lf-floating-panel .lf-fp-view")
+    expect(view).to_be_focused()
+    expect(view).to_contain_text("Did it hold")
+
+
 def test_a_box_stays_above_the_keyboard_with_safaris_toolbar_folded(iphone, serve):
     """Safari folds its toolbar as the page scrolls, and `clientHeight` stays what it was
     with the toolbar open. A box being typed in still stands above the keyboard."""

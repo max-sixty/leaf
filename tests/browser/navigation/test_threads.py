@@ -811,7 +811,6 @@ def test_the_thread_walk_reaches_drafts_without_a_page_box(browser, serve):
     expect_walk_position(page, "3 of 3 threads and drafts")
 
     page.go_back()
-    expect(page.locator(panel_view("threads"))).to_be_hidden()
     expect(second_card).to_be_focused()
     page.go_forward()
     expect(second_card).to_be_hidden()
@@ -831,33 +830,11 @@ def test_the_thread_walk_reaches_drafts_without_a_page_box(browser, serve):
     expect(joined_row).to_be_focused()
     expect_walk_position(page, "4 of 4 threads and drafts")
 
-    # Filtering Threads hides all drafts; stepping onto the draft with `Shift+t` from
-    # `first_card` (wrapping 1 -> 4) clears search and focuses the draft row.
-    page.keyboard.press("/")
-    search = page.locator("input.lf-fp-search")
-    expect(search).to_be_focused()
-    search.fill("zzzz-no-match")
-    expect(page.locator(".lf-fp-draft")).to_have_count(0)
-    page.keyboard.press("Shift+Tab")
-    expect(search).not_to_be_focused()
-    page.keyboard.press("Shift+t")
-    expect(first_card).to_be_focused()
-    page.keyboard.press("Shift+t")
-    expect(first_card).to_be_hidden()
-    expect(joined_row).to_be_focused()
-    expect_walk_position(page, "4 of 4 threads and drafts")
-
-    # Walking from the last draft back to the first thread closes Threads, and Back
-    # returns straight to that listed draft row.
+    # Walking from the last draft back to the first thread closes Threads.
     page.keyboard.press("t")
     expect(page.locator(panel_view("threads"))).to_be_hidden()
     expect(first_card).to_be_focused()
     expect_walk_position(page, "1 of 4 threads and drafts")
-
-    page.go_back()
-    expect(first_card).to_be_hidden()
-    expect(page.locator(panel_view("threads"))).to_be_visible()
-    expect(joined_row).to_be_focused()
 
 
 def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, serve):

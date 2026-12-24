@@ -344,11 +344,8 @@ async function arrive(
   if (!initial) return false;
   // Take over any native scroll before placing the destination. Read
   // geometry only after the stopped scroll's last compositor update has passed;
-  // another gesture during that wait retains the place it chose. Stay synchronous
-  // when nothing is scrolling or awaiting reveal so `present` opens in the gesture's
-  // own task.
-  const stopped = initial.scroll.length ? stopReadingScrolls() : null;
-  if (stopped) await stopped;
+  // another gesture during that wait retains the place it chose.
+  if (initial.scroll.length) await stopReadingScrolls();
   if (!intent()) return false;
   const first = resolve();
   if (!first || !intent()) return false;
@@ -361,10 +358,7 @@ async function arrive(
     ...(first.focus ? [focusElement(first.focus)] : []),
     ...(first.reveal ?? []),
   ];
-  const pending = targets
-    .map((target) => reveal(target, intent))
-    .filter((step) => step.pending);
-  if (pending.length) await Promise.all(pending.map((step) => step.ready));
+  await Promise.all(targets.map((target) => reveal(target, intent).ready));
   if (!intent()) return false;
   if (present && (await present()) === false) return false;
   if (!intent()) return false;

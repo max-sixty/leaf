@@ -159,10 +159,6 @@ export const pageStartup = ({ app, scripts, bootIntent }                    ) =>
         });
         const threadAddress = createThreadAddress({
           shown: openThreadAtom,
-          listOpen: () => floatingPanel.listShown() !== null,
-          closeList: () => {
-            void floatingPanel.putThreadAway(null, null);
-          },
           putAway: (list, from) => {
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);

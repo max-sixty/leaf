@@ -970,7 +970,7 @@ function panelCore({
         panelTrail().at(-2)?.view === route.view
       )
         return goBack(list);
-      if (threadOf(top, readAtom(threadStateAtom)) || (!list && top)) closePanel();
+      if (threadOf(top, readAtom(threadStateAtom))) closePanel();
       const opened =
         route && !panelShows(route.view) ? openPanel(route, { focus: false }) : null;
       // With no list to return to, nothing the panel draws is waited on.

@@ -475,36 +475,23 @@ const statusKind = (
 // a status ask only its tone or summary.
 export function statusModel(status        , lists           , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
-  let explained                                                                    =
-    null;
+  let explained                         = null;
   const explain = () => {
     if (explained) return explained;
     const parts = [...(status.explanationParts ?? textParts(status.explanation))];
     const counted = WITHOUT_WORK_LISTS.has(kind) ? [] : workListWords(lists, agent);
-    if (!counted.length) {
-      return (explained = Object.freeze({
-        parts: Object.freeze(parts),
-        text: status.explanation,
-      }));
-    }
-    appendParts(parts, counted);
-    return (explained = Object.freeze({
-      parts: Object.freeze(parts),
-      text: wordsText(parts),
-    }));
+    if (counted.length) appendParts(parts, counted);
+    return (explained = Object.freeze(parts));
   };
   return Object.freeze({
     tone,
     summary,
     summaryParts: status.summaryParts ?? textParts(summary),
     get explanationParts() {
-      return explain().parts;
+      return explain();
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
-    get explanation() {
-      return explain().text;
-    },
     adds,
   });
 }

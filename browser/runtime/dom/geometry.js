@@ -36,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 
 
 
@@ -256,7 +261,7 @@ export function shownBand(el         , matrix                    )             {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -384,7 +389,7 @@ export const scrollsBy = ({
   overflowY,
 }                                                      ) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el         ) => scrollsBy(getComputedStyle(el));
+const scrolls = (el         ) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box         ) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -394,7 +399,7 @@ export const scrollContainer = (box         ) =>
 export function scrollsContent(box             ) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)

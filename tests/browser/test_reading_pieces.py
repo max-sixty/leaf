@@ -42,3 +42,36 @@ def test_a_search_finds_each_match_in_prose_and_every_part_in_reading_order(
         "needle again in b",
         "last needle",
     ]
+
+
+# What the page says, how a person types it, and the words the search finds.
+WRITTEN = [
+    ("Überblick: vier Wochen", "uberblick", ["Überblick"]),
+    ("Gro\u0308\u00dfe zählt", "Größe", ["Gro\u0308ße"]),
+    ("Gro\u0308\u00dfe zählt", "grosse", ["Gro\u0308ße"]),
+    ("Stop\u203c Look", "!", ["\u203c"]),
+    ("Le Cafe\u0301 ferme", "café", ["Cafe\u0301"]),
+    ("ثم وصُحّحت القائمة", "وصححت", ["وصُحّحت"]),
+    ("زر إلغاء الطلب", "الغاء", ["إلغاء"]),
+    ("send an SMS by 24 May", "ＳＭＳ", ["SMS"]),
+    ("send an SMS by 24 May", "２４\u3000ｍａｙ", ["24 May"]),
+    ("予約カード", "ｶｰﾄ", []),
+    ("予約カード", "カート", []),
+    ("한국어 문서", "하", []),
+    ("हिन्दी की किताब", "का", []),
+    ("na<em>i\u0308</em>ve reading", "naive", ["na|i\u0308|ve"]),
+]
+
+
+@pytest.mark.parametrize(
+    "engine",
+    ["browser", "firefox_browser", "webkit_browser"],
+    ids=["chromium", "firefox", "webkit"],
+)
+def test_a_search_finds_a_word_however_its_letters_are_written(request, serve, engine):
+    """Accents, vowel points, width and case don't matter, as in the browser's own find,
+    and marks that make another letter do."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(PAGE)))
+    markup = "".join(f"<p>{said}</p>" for said in dict.fromkeys(w[0] for w in WRITTEN))
+    found = reading_pieces.finds(page, markup, [typed for _, typed, _ in WRITTEN])
+    assert found == [words for _, _, words in WRITTEN]

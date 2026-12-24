@@ -6893,7 +6893,7 @@ def test_a_thread_whose_words_are_gone_keeps_its_quotation_in_the_panel(browser,
     )
     assert quote.evaluate("el => el.scrollHeight > el.clientHeight")
     status = view.locator(".lf-quote-label .lf-anchor-status")
-    expect(status).to_have_text("Not found")
+    expect(status).to_have_text("Not on the page now")
     expect(status).to_be_visible()
     disclosure = view.locator(".lf-quote-label").get_by_role("button")
     expect(disclosure).to_be_visible()

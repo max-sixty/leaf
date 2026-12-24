@@ -4,7 +4,7 @@
  * - Every refusal class & finding code
  * - `admitEvent`, `admitEvents`, `browserCommandError`, `eventRecordError`
  * - `matchingAttempt` idempotency & `attempt-conflict`
- * - `onThisPage` (including explicit `revision: null`), `voiced`, `pageSubject`, `attributeSlotErrors`
+ * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
  * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
  * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
@@ -1113,7 +1113,7 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
-  test("voiced, onThisPage (including revision: null), pageSubject, and matchingAttempt", () => {
+  test("voiced, onThisPage (including revision: null), and matchingAttempt", () => {
     const v = voiced(
       { kind: "handover", author: "agent" },
       { agent: "Claude", session: "s1" },

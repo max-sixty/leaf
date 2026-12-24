@@ -298,20 +298,16 @@ describe("records/activation", () => {
         // 1. Initial activation checks source and builds held snapshot.
         const first = yield* withActivatedPage(
           pageDir,
-          ({ tx, stamp, activation, checked, activeReading }) =>
+          ({ tx, held, checked }) =>
             Effect.succeed({
-              held: {
-                stamp,
-                activation,
-                activeReading,
-                eventSeq: tx.events.at(-1)?.seq ?? 0,
-              } satisfies HeldActivation,
+              held,
               wasChecked: checked !== null,
               events: tx.events,
             }),
         );
         expect(first.wasChecked).toBe(true);
-        expect(first.held.activation.revision).toBe(1);
+        expect(first.held).not.toBeNull();
+        expect(first.held!.activation.revision).toBe(1);
 
         // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`).
         const hit = yield* withActivatedPage(
@@ -320,9 +316,9 @@ describe("records/activation", () => {
             Effect.succeed({
               wasChecked: checked !== null,
               activation,
-              sameReading: activeReading === first.held.activeReading,
+              sameReading: activeReading === first.held!.activeReading,
             }),
-          { held: first.held },
+          { held: first.held! },
         );
         expect(hit.wasChecked).toBe(false);
         expect(hit.activation.created).toBe(false);
@@ -361,7 +357,7 @@ describe("records/activation", () => {
         const afterDot = yield* withActivatedPage(
           pageDir,
           ({ checked }) => Effect.succeed({ wasChecked: checked !== null }),
-          { held: first.held },
+          { held: first.held! },
         );
         expect(afterDot.wasChecked).toBe(true);
 
@@ -380,22 +376,78 @@ describe("records/activation", () => {
           elementDeclaration(loadedAfterPkg.reading.registry, "lf-tag")?.description,
         ).toBe("Updated package description with different byte size");
 
-        // 6. Unwritable revisions/ produces clean OS wording without leaking temp paths.
+        // 6. Adding a missing media file invalidates a held refusal and activates r1.
+        const mediaName = "0123456789abcdef.png";
+        const mediaPage = yield* makeTempPage(
+          `<!doctype html><html><head><title>Media</title></head><body><section id="s1"><img src="/media/${mediaName}" alt="pic"></section></body></html>`,
+        );
+        const mediaRefused = yield* withActivatedPage(
+          mediaPage,
+          ({ activation, held, checked }) =>
+            Effect.succeed({ activation, held, wasChecked: checked !== null }),
+        );
+        expect(mediaRefused.wasChecked).toBe(true);
+        expect(mediaRefused.activation.revision).toBeNull();
+        expect(mediaRefused.activation.error).toContain(`/media/${mediaName}`);
+        expect(mediaRefused.held).not.toBeNull();
+
+        // While missing media stays absent, held refusal avoids re-checking.
+        const mediaStillRefused = yield* withActivatedPage(
+          mediaPage,
+          ({ activation, checked }) =>
+            Effect.succeed({ activation, wasChecked: checked !== null }),
+          { held: mediaRefused.held! },
+        );
+        expect(mediaStillRefused.wasChecked).toBe(false);
+        expect(mediaStillRefused.activation.error).toContain(`/media/${mediaName}`);
+
+        // Once media/<hex>.png arrives, sourceStamp moves and the page activates r1.
+        yield* fs.makeDirectory(pathService.join(mediaPage, "media"), {
+          recursive: true,
+        });
+        yield* fs.writeFile(
+          pathService.join(mediaPage, "media", mediaName),
+          new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+        );
+        const mediaActivated = yield* withActivatedPage(
+          mediaPage,
+          ({ activation, checked }) =>
+            Effect.succeed({ activation, wasChecked: checked !== null }),
+          { held: mediaRefused.held! },
+        );
+        expect(mediaActivated.wasChecked).toBe(true);
+        expect(mediaActivated.activation.error).toBeNull();
+        expect(mediaActivated.activation.revision).toBe(1);
+
+        // 7. Unwritable revisions/ produces clean OS wording, does NOT return a held
+        //    snapshot, and activates once writable again.
         const roPage = yield* makeTempPage(
           '<!doctype html><html><head><title>RO</title></head><body><section id="s1"><p>Hi</p></section></body></html>',
         );
         const revsDir = pathService.join(roPage, "revisions");
         yield* fs.makeDirectory(revsDir, { recursive: true });
         yield* fs.chmod(revsDir, 0o555);
+        let roHeld: HeldActivation | null = null;
         try {
-          const roRes = yield* withActivatedPage(roPage, ({ activation }) =>
-            Effect.succeed(activation),
+          const roRes = yield* withActivatedPage(
+            roPage,
+            ({ activation, held }) => Effect.succeed({ activation, held }),
           );
-          expect(roRes.error).toContain("Permission denied");
-          expect(roRes.error).not.toContain(".leaf-");
+          expect(roRes.activation.error).toContain("Permission denied");
+          expect(roRes.activation.error).not.toContain(".leaf-");
+          expect(roRes.held).toBeNull();
+          roHeld = roRes.held;
         } finally {
           yield* fs.chmod(revsDir, 0o755);
         }
+        const roRetry = yield* withActivatedPage(
+          roPage,
+          ({ activation, held }) => Effect.succeed({ activation, held }),
+          { held: roHeld ?? undefined },
+        );
+        expect(roRetry.activation.error).toBeNull();
+        expect(roRetry.activation.revision).toBe(1);
+        expect(roRetry.held).not.toBeNull();
       }).pipe(Effect.provide(RevisionCache.layer)),
     );
   });

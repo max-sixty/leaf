@@ -943,7 +943,7 @@ export const buildThreads = (
   return threads;
 };
 
-// --- Active summaries, progress completions, settlement, unlined ---
+// --- Active summaries, progress completions, settlement ---
 
 export interface ActiveSummary {
   readonly id: string;

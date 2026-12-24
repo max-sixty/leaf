@@ -824,6 +824,44 @@ const readStoredBytes = Effect.fnUntraced(function* (
   return bytes;
 });
 
+const readStoredManifest = Effect.fnUntraced(function* (
+  pageDir: string,
+  activationName: string,
+): Effect.fn.Return<
+  {
+    readonly manifestRecord: typeof StoredManifestSchema.Type;
+    readonly manifestBytes: Uint8Array;
+  },
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
+  const manifestFile = pathService.join(
+    pageDir,
+    REVISIONS_DIR,
+    `${manifestHash}.json`,
+  );
+  const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
+  const manifestText = decodeUtf8Strict(manifestBytes);
+  if (Result.isFailure(manifestText)) {
+    return yield* pageUnreadable(
+      `${manifestFile} is not UTF-8: ${manifestText.failure}`,
+      pageDir,
+    );
+  }
+  const decodedManifest = Schema.decodeResult(StoredManifestSchema)(
+    manifestText.success,
+  );
+  if (Result.isFailure(decodedManifest)) {
+    return yield* pageUnreadable(
+      `${manifestFile} has an unexpected revision manifest shape: ${decodedManifest.failure.message}`,
+      pageDir,
+    );
+  }
+  return { manifestRecord: decodedManifest.success, manifestBytes };
+});
+
 /**
  * Read a stored immutable revision artifact by number from `events` (or
  * `events.jsonl` when omitted) and `revisions/` (`revision_artifact.read_artifact`).
@@ -854,31 +892,10 @@ export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
       return yield* new RefusedError({ reason: `unknown revision r${revision}` });
     }
 
-    const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
-    const manifestFile = pathService.join(
+    const { manifestRecord, manifestBytes } = yield* readStoredManifest(
       pageDir,
-      REVISIONS_DIR,
-      `${manifestHash}.json`,
+      activationName,
     );
-    const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
-
-    const manifestText = decodeUtf8Strict(manifestBytes);
-    if (Result.isFailure(manifestText)) {
-      return yield* pageUnreadable(
-        `${manifestFile} is not UTF-8: ${manifestText.failure}`,
-        pageDir,
-      );
-    }
-    const decodedManifest = Schema.decodeResult(StoredManifestSchema)(
-      manifestText.success,
-    );
-    if (Result.isFailure(decodedManifest)) {
-      return yield* pageUnreadable(
-        `${manifestFile} has an unexpected revision manifest shape: ${decodedManifest.failure.message}`,
-        pageDir,
-      );
-    }
-    const manifestRecord = decodedManifest.success;
 
     const resources = new Map<string, CapturedResource>();
     for (const [logical, digest] of Object.entries(manifestRecord.resources)) {
@@ -930,37 +947,6 @@ export const revisionDescriptor = (
   label: revisionLabels(events, [loaded.revision])[loaded.revision]!,
   executable: loaded.executable,
   activated_at: loaded.activatedAt,
-});
-
-const readManifestPackages = Effect.fnUntraced(function* (
-  pageDir: string,
-  activationName: string,
-): Effect.fn.Return<
-  ReadonlyArray<string>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
-  const manifestFile = pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
-  const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
-  const manifestText = decodeUtf8Strict(manifestBytes);
-  if (Result.isFailure(manifestText)) {
-    return yield* pageUnreadable(
-      `${manifestFile} is not UTF-8: ${manifestText.failure}`,
-      pageDir,
-    );
-  }
-  const decodedManifest = Schema.decodeResult(StoredManifestSchema)(
-    manifestText.success,
-  );
-  if (Result.isFailure(decodedManifest)) {
-    return yield* pageUnreadable(
-      `${manifestFile} has an unexpected revision manifest shape: ${decodedManifest.failure.message}`,
-      pageDir,
-    );
-  }
-  return decodedManifest.success.layer?.packages ?? [];
 });
 
 const loadRevisionUncached = Effect.fn("revisions.loadRevisionUncached")(function* (
@@ -1075,7 +1061,11 @@ export class RevisionCache extends Context.Service<
           const manifestKey = `${resolvedPageDir}\0${revEvent.activation}`;
           let pkgs = manifestPackages.get(manifestKey);
           if (pkgs === undefined) {
-            pkgs = yield* readManifestPackages(resolvedPageDir, revEvent.activation);
+            const { manifestRecord } = yield* readStoredManifest(
+              resolvedPageDir,
+              revEvent.activation,
+            );
+            pkgs = manifestRecord.layer?.packages ?? [];
             manifestPackages.set(manifestKey, pkgs);
           }
           const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir);

@@ -58,7 +58,6 @@ export interface HeldActivation {
   readonly stamp: string;
   readonly activation: Activation;
   readonly activeReading: LoadedRevision | null;
-  readonly eventSeq: number;
 }
 
 export interface ActivatedPageOptions extends PageTransactionOptions {
@@ -74,6 +73,11 @@ export interface ActivatedPageContext {
   readonly tx: PageTransactionHandle;
   readonly activation: Activation;
   readonly stamp: string;
+  /**
+   * Reusable snapshot for the next call's `options.held`, or `null` when a
+   * write error prevented storing the revision so the next read retries.
+   */
+  readonly held: HeldActivation | null;
   /** `null` when `options.held` matched and `checkSource` was skipped. */
   readonly checked: SourceCheck | null;
   /**
@@ -321,7 +325,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
 
 /**
  * Metadata-only fingerprint of every authored input (`index.html`,
- * `layer.json`, every file under `page/` including dotfiles, and every
+ * `layer.json`, every file under `page/`, `media/`, and `data/`, and every
  * selected package's files). Sound invalidation key for both pre-lock checks
  * and held activations in long-lived servers.
  */
@@ -344,6 +348,14 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
         path: pathService.join(pageDir, "page"),
         regularFilesOnly: true,
       },
+      {
+        prefix: "media",
+        path: pathService.join(pageDir, "media"),
+      },
+      {
+        prefix: "data",
+        path: pathService.join(pageDir, "data"),
+      },
     ],
   });
 
@@ -354,7 +366,7 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
     return `${pageStamp}|layer-err:${layer}`;
   }
   if (layer !== null) {
-    return `${pageStamp}|pkgs:${yield* packageStamp(layer.packages, pageDir, { includeAssets: true })}`;
+    return `${pageStamp}|pkgs:${yield* packageStamp(layer.packages, pageDir)}`;
   }
   return `${pageStamp}|pkgs:-`;
 });
@@ -368,9 +380,6 @@ const readEventsUnguarded = Effect.fnUntraced(function* (pageDir: string) {
   return bytes === undefined ? ([] as ReadonlyArray<EventRecord>) : parseEvents(bytes);
 });
 
-const lastEventSeq = (events: ReadonlyArray<EventRecord>): number =>
-  events.length > 0 ? events[events.length - 1]!.seq : 0;
-
 const heldMatches = (
   held: HeldActivation | undefined,
   stamp: string,
@@ -378,8 +387,7 @@ const heldMatches = (
 ): held is HeldActivation =>
   held !== undefined &&
   held.stamp === stamp &&
-  held.activation.revision === latestRevision(events) &&
-  (held.activation.error === null || held.eventSeq === lastEventSeq(events));
+  held.activation.revision === latestRevision(events);
 
 /**
  * Open a page transaction with the saved source activated.
@@ -388,8 +396,9 @@ const heldMatches = (
  * skips `checkSource` entirely. Otherwise checks the saved source ahead of
  * taking `events.jsonl`'s lock, re-checks under lock only if the log or source
  * changed meanwhile, catches write OS errors (`ENOSPC`/`EACCES`/`EROFS`) into
- * clean `activation.error` prose, and passes the already-parsed active
- * `LoadedRevision` to `use` so callers avoid re-parsing.
+ * clean `activation.error` prose (leaving `held` null so the next read
+ * retries), and passes the already-parsed active `LoadedRevision` to `use` so
+ * callers avoid re-parsing.
  */
 export const withActivatedPage = <A, E, R>(
   pageDir: string,
@@ -411,7 +420,7 @@ export const withActivatedPage = <A, E, R>(
     const { held } = options;
     const preStamp = yield* sourceStamp(resolvedPageDir);
     const preEvents =
-      held !== undefined && held.stamp === preStamp && held.activation.error === null
+      held !== undefined && held.stamp === preStamp
         ? null
         : yield* readEventsUnguarded(resolvedPageDir);
     const preChecked =
@@ -423,10 +432,12 @@ export const withActivatedPage = <A, E, R>(
       Effect.gen(function* () {
         const postStamp = yield* sourceStamp(tx.pageDir);
         if (heldMatches(held, postStamp, tx.events)) {
+          const activation: Activation = { ...held.activation, created: false };
           return yield* use({
             tx,
             stamp: postStamp,
-            activation: { ...held.activation, created: false },
+            activation,
+            held: { stamp: postStamp, activation, activeReading: held.activeReading },
             checked: null,
             activeReading: held.activeReading,
           });
@@ -439,14 +450,16 @@ export const withActivatedPage = <A, E, R>(
           tx.events.length !== preEvents.length;
         const checked = moved ? yield* checkSource(tx.pageDir, tx.events) : preChecked;
 
+        let writeFailed = false;
         const activation = yield* activateCheckedSource(tx, checked, options.now).pipe(
-          Effect.catchTag("PlatformError", (err) =>
-            Effect.succeed<Activation>({
+          Effect.catchTag("PlatformError", (err) => {
+            writeFailed = true;
+            return Effect.succeed<Activation>({
               revision: latestRevision(tx.events),
               error: `Leaf couldn't save this version (${systemErrorMessage(err)}). It goes live once Leaf can write it`,
               created: false,
-            }),
-          ),
+            });
+          }),
         );
 
         let activeReading: LoadedRevision | null = null;
@@ -474,10 +487,19 @@ export const withActivatedPage = <A, E, R>(
           }
         }
 
+        const nextHeld: HeldActivation | null = writeFailed
+          ? null
+          : {
+              stamp: postStamp,
+              activation: { ...activation, created: false },
+              activeReading,
+            };
+
         return yield* use({
           tx,
           stamp: postStamp,
           activation,
+          held: nextHeld,
           checked,
           activeReading,
         });

@@ -555,17 +555,14 @@ export const wrapLayerUnavailable = (reason: string): RefusedError =>
   findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
 
 const VOCAB_STAMP_DIRS = ["widgets", "instructions"] as const;
-const EXTRA_STAMP_DIRS = ["styles", "vendor"] as const;
 
 /**
  * Metadata-only fingerprint of the kernel, default, and selected packages'
- * files. When `includeAssets` is true, also covers `styles/`, `icon.svg`, and
- * non-bundled `vendor/` so `sourceStamp` invalidates on any package asset edit.
+ * vocabulary files (`registry.json`, `widgets/`, `instructions/`).
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
   pageDir: string,
-  options?: { readonly includeAssets?: boolean | undefined },
 ): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
@@ -583,31 +580,19 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
     return yield* extraResult.failure;
   }
 
-  const includeAssets = options?.includeAssets === true;
   const files: Array<readonly [string, string]> = [];
   const dirs: Array<{ readonly prefix: string; readonly path: string }> = [];
-  const subDirs = includeAssets
-    ? [...VOCAB_STAMP_DIRS, ...EXTRA_STAMP_DIRS]
-    : VOCAB_STAMP_DIRS;
 
   for (const pkgRoot of [assetsDir, defaultPackageDir, ...extraResult.success]) {
     files.push([
       `${pkgRoot}/registry.json`,
       pathService.join(pkgRoot, "registry.json"),
     ]);
-    if (includeAssets) {
-      files.push([`${pkgRoot}/icon.svg`, pathService.join(pkgRoot, "icon.svg")]);
-    }
-    for (const sub of subDirs) {
-      // Stat bundled `browser/vendor/` as a directory instead of walking its 70+ chunks.
-      if (pkgRoot === assetsDir && sub === "vendor") {
-        files.push([`${pkgRoot}/vendor`, pathService.join(pkgRoot, "vendor")]);
-      } else {
-        dirs.push({
-          prefix: `${pkgRoot}/${sub}`,
-          path: pathService.join(pkgRoot, sub),
-        });
-      }
+    for (const sub of VOCAB_STAMP_DIRS) {
+      dirs.push({
+        prefix: `${pkgRoot}/${sub}`,
+        path: pathService.join(pkgRoot, sub),
+      });
     }
   }
   return `sel:${selected.join(",")}|${statMetadataStamp({ files, dirs })}`;

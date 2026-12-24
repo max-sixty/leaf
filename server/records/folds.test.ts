@@ -3,11 +3,11 @@
  * - `standing.ts`: standing helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
- *   `unlined`, `threadOutlet`, all-digit ID order preservation
+ *   `threadOutlet`, all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
- *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedIds`, `replacedBindings`
- * - `questions.ts`: `applyTaskGates`, `settledByMessage`, `waitingInThread`
- * - `tasks-workflows.ts`: `TaskReading`, `taskFields`, `goalSteps`, `goalLeads`,
+ *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
+ * - `questions.ts`: `applyTaskGates`
+ * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
@@ -398,7 +398,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     ]);
   });
 
-  test("progressCompletions, settle, threadOutlet, unlined, idSubject, sampleEvents", () => {
+  test("progressCompletions, settle, threadOutlet, idSubject, sampleEvents", () => {
     const events: Array<EventRecord> = [
       ev({
         kind: "comment",
@@ -584,7 +584,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     ]);
   });
 
-  test("onceAsked, replacedIds, replacedBindings read activation records", () => {
+  test("onceAsked and replacedBindings read activation records", () => {
     const events: Array<EventRecord> = [
       ev({
         kind: "activation",

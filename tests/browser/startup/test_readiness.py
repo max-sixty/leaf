@@ -2939,6 +2939,30 @@ def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
     )
 
 
+def test_what_an_author_writes_after_the_body_shows_as_in_a_browser(browser, serve):
+    """A browser puts what follows `</body>` back in the body, so a page shows it there
+    and runs its scripts over the whole page, at first and in each live revision."""
+
+    def source(foot):
+        return leaf_page(
+            "After", '<p id="words">Words.</p><template id="held">Held</template>'
+        ).replace(
+            "</body>\n",
+            f'</body>\n<footer id="foot">{foot}</footer>'
+            "<script>window.found = !!document.getElementById('words')</script>\n",
+        )
+
+    page = open_page(browser, live_url(serve(source("First foot"))))
+    foot = page.locator("body > #foot")
+    expect(foot).to_have_text("First foot")
+    assert page.evaluate("() => window.found") is True
+
+    (serve.page_dir / "index.html").write_text(source("Second foot"))
+    told(page)
+    expect(foot).to_have_text("Second foot")
+    expect(page.locator("#words")).to_have_text("Words.")
+
+
 def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     browser, serve
 ):

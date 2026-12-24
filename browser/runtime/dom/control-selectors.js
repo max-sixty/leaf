@@ -96,7 +96,10 @@ const PRESS_SELECTORS = [
 // (`lentReachStop`, dom/focus.js). That stop does not turn its content into an authored
 // interactive region. A tab panel's stop lets the reader reach and scroll its contents;
 // the panel itself has no press to protect from a thread mark inside those contents.
-const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
+// `OWN_STOP` counts the members of a set that Tab passes over (`-1`), as a table's other
+// rows are, since a press or an arrow puts the user on one.
+export const OWN_STOP = `[tabindex]:not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
+const TAB_STOP_REGION = `${OWN_STOP}:not([tabindex='-1'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,
   MEDIA_ZOOM_IMAGE,

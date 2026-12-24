@@ -123,7 +123,9 @@ have had the key, so a popup open on that control closes first.
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `letGo` (`dom/focus-layers.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on
-  from there. Page Map returns focus to whatever opened it.
+  from there. A thread's card about something that takes focus itself, such as a table's
+  row, steps back onto it, so its own keys go on. Page Map returns focus to whatever
+  opened it.
 - Go-to, target hints, page search, reactions and the command reference own the keyboard
   while active and handle their own exit. Escape closes a surface even if it was open
   before the interaction began, and closing one with the pointer focuses the control

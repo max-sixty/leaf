@@ -14,6 +14,7 @@ from render_harness import (
     command_reference_rows,
     consume_browser_errors,
     leaf_page,
+    next_control,
     open_page,
     panel_field,
     panel_settled,
@@ -696,3 +697,28 @@ def test_a_page_popup_closes_before_leaf_lets_go_of_its_control(request, serve, 
     was = escape(page, page.evaluate(STANDING))
     assert was["on"] == "page"
     assert commands_ran.said(page) == [["navigation.release", None]]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_tab_goes_on_from_the_words_a_search_found(request, serve, engine):
+    """Tab after a search goes on from the block holding the match, whether the match is
+    still selected or Escape has let it go, rather than from the page's first control.
+    WebKit starts Tab at the top of the page wherever the user last landed."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Search then Tab",
+                '<h1 id="t">Notes</h1><p id="top"><button id="first">First</button></p>'
+                '<div style="height: 3000px"></div>'
+                '<p id="found">The follow-ups are here.</p>'
+                '<p id="end"><button id="next">Next</button></p>',
+            )
+        ),
+    )
+    for leave in ([], ["Escape"]):
+        page.keyboard.press("/")
+        page.keyboard.type("follow-ups")
+        for key in ["Enter", *leave, next_control(engine)]:
+            page.keyboard.press(key)
+        expect(page.locator("#next")).to_be_focused(timeout=20_000)

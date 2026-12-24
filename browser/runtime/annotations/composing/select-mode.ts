@@ -62,7 +62,12 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
+import {
+  landAtReading,
+  releaseFocus,
+  openLayer,
+  openerOf,
+} from "../../dom/focus-layers.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -1167,8 +1172,9 @@ function chooseMatch() {
 }
 
 function landOnMatch(segments: Match, query: string) {
-  releaseFocus();
   const first = segments[0];
+  // A selection alone says where Tab starts in Firefox only, and until Escape clears it.
+  landAtReading(first ? renderedParent(first.node) : null);
   const last = segments.at(-1);
   if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
   raiseSelection();

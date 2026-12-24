@@ -131,6 +131,53 @@ def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
     expect(done).to_have_attribute("aria-pressed", "true")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_escape_from_a_row_s_thread_goes_back_to_the_row(request, serve, engine):
+    """A comment sent from a row leaves the user on its card. Escape closes the card and
+    puts them back on the row, where the arrows and the digits work the table, whether
+    they sent it just now or `t` brought them to it. So does resolving the thread."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(branches(*FOUR), packages=("table",))),
+    )
+    card = page.locator(".lf-margin-preview")
+    tab_onto(page.locator("#csv"))
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    page.keyboard.type("only if cheap")
+    with sending(page, "the comment on the row"):
+        page.keyboard.press("Enter")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("2")
+    stands(page, nav=("changed", "Keep"))
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#tax")).to_be_focused()
+    page.keyboard.press("1")
+    stands(page, tax=("answered", "Delete"))
+
+    page.keyboard.press("t")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#csv")).to_be_focused()
+
+    # Resolving the thread from its card closes the card the same way.
+    page.keyboard.press("t")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    with sending(page, "the resolution"):
+        card.get_by_role("button", name="Resolve thread").press("Enter")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).to_be_focused()
+
+
 def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
     page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
     with sending(page, "the change"):

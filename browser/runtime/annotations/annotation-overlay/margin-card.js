@@ -1811,6 +1811,8 @@ export function createMarginCard({
     placeFor: (get          ) => get(cardPlace.atom).place?.threadKey ?? null,
     // The place the reading puts in the card, read through `get`.
     placedFor: (get          ) => get(placedAtom),
+    // The place the last close handed the user on to, until the card stands again.
+    handedTo: (get          ) => get(cardPlace.atom).leaving?.places[0],
     preparing: () => preparing,
     selection,
     opener: openerControl,

@@ -126,6 +126,7 @@ import {
   canFold,
   clusterProjection,
 } from "../../features/margin-model.js";
+import { OWN_STOP } from "../../dom/control-selectors.js";
 import { declareRelease } from "../../dom/focus-layers.js";
 import {
   focusDestination,
@@ -1073,16 +1074,17 @@ export function createMarginProjection({
   // committed. A close aimed at the card itself, its Close or its Escape, hands them back
   // to the margin control it hangs from as the rail draws it, or to More where that draw
   // folds the control behind it (`"entry"`; margin-rail.js, `landing`); any other, a mode
-  // or a rerender, lets them go onto the page beside `from` (`"page"`; margin-card.js,
-  // `close`). A close inside an act that places the user itself, as a press on a margin
+  // or a rerender, lets them go onto the page beside where they were, or where the close
+  // names the card's `target`, on it if it takes focus itself (`OWN_STOP`), else beside
+  // it (`"page"`; margin-card.js, `close`). A close inside an act that places the user itself, as a press on a margin
   // control does, is the card's `close` alone. The card's step hands on a user the card
   // doesn't hold too (`always`; `keyboardRung`).
   function closePreview(
     to: "entry" | "page" = "page",
     {
       always = false,
-      from = focused(readAtom),
-    }: { always?: boolean; from?: Element | null | undefined } = {},
+      target = null,
+    }: { always?: boolean; target?: Element | null } = {},
   ) {
     const held = always || currentLocationIn(readAtom, preview());
     const intent = retainUserIntent();
@@ -1090,12 +1092,15 @@ export function createMarginProjection({
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rowNamed(opener.entry) ? opener : null;
-    const markBack =
-      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
+    const place =
+      to === "entry" && opener?.outlet
+        ? markControl(null, opener.outlet)
+        : target?.matches(OWN_STOP)
+          ? target
+          : null;
+    const from = target ?? focused(readAtom);
     Atom.batch(() => {
-      card.close(
-        held && !back ? { places: markBack ? [markBack] : [], from, intent } : null,
-      );
+      card.close(held && !back ? { places: place ? [place] : [], from, intent } : null);
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -1133,7 +1138,9 @@ export function createMarginProjection({
   // The card is one step, from inside it as from the entry it hangs from or the target
   // it accompanies: the press takes it down and leaves the user beside its target. Tab
   // goes on from there, so into a target's own controls, such as an ask's options,
-  // with the card coming back beside them, and a walk resumes from that thread.
+  // with the card coming back beside them, and a walk resumes from that thread. A target
+  // that takes focus itself, as a table's row does, takes the user back: Tab from beside
+  // it would pass it, and its arrows and digits answer only on it.
   // One press is on trial, while the user tries it in use. Rejected:
   // a middle step out onto the target with the card still up, which only the focus
   // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1155,14 +1162,14 @@ export function createMarginProjection({
       optionsRung(readAtom),
     );
   };
-  // The target a close from inside the card lands beside, where it is still drawn.
+  // The target a close from inside the card lands on or beside, where it is still drawn.
   const besideTarget = () => {
     const target = targetFor(card.selection(readAtom)?.entry);
     return currentLocationIn(readAtom, preview()) &&
       target?.isConnected &&
       target.checkVisibility()
       ? target
-      : undefined;
+      : null;
   };
   // Whether the user is in the element carrying the key scope `name`, as the keyboard
   // reads where they are (dom/keyboard/key-location.ts).
@@ -1213,7 +1220,7 @@ export function createMarginProjection({
       out: () =>
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
-          from: besideTarget(),
+          target: besideTarget(),
         }),
     };
   }
@@ -1458,7 +1465,10 @@ export function createMarginProjection({
   // press (dom/focus.js, `pressLed`), since a press asks only for what it lands on. A Tab is
   // one, and so is any route a key began, or the runtime putting them back after one.
   const byKeyboard = () => !pressLed();
-  function unfoldCurrentLocation(active: Element | null) {
+  function unfoldCurrentLocation(
+    active: Element | null,
+    arrived: ReturnType<typeof arrivalOf>,
+  ) {
     const row = active && rowOf(active);
     if (row?.key === currentLocationUnfolded) {
       currentLocationUnfolded = null;
@@ -1468,7 +1478,7 @@ export function createMarginProjection({
       expandedKey: openKey(),
       expandedOwner: openOwner(),
     };
-    const place = active && !row && byKeyboard() && arrivalOf(readAtom, active);
+    const place = !row && byKeyboard() ? arrived : null;
     const entry = place
       ? pageInventory().find(
           (candidate) =>
@@ -1499,8 +1509,7 @@ export function createMarginProjection({
       openInlineThread(threadIdOf(choice), { unfold: false, reader: "card" })
     )
       return;
-    if (previewOpen() && card.selection(readAtom)?.entry.key !== entry.key)
-      closePreview();
+    if (previewOpen()) closePreview();
     awaitingRow = node;
   }
   function accompanyShownRow() {
@@ -1531,7 +1540,10 @@ export function createMarginProjection({
     const owed = awaitingRow !== null;
     awaitingRow = null;
     const active = focused(readAtom);
-    unfoldCurrentLocation(active);
+    // The card's own close handing them back to its target doesn't open it again.
+    if (cause === "return" && card.handedTo(readAtom) === active) return;
+    const arrived = arrivalOf(readAtom, active);
+    unfoldCurrentLocation(active, arrived);
     const selected = card.selection(readAtom);
     if (
       !active ||
@@ -1554,7 +1566,7 @@ export function createMarginProjection({
       if (previewOpen() && outlet !== openMark) closePreview();
       return;
     }
-    const entry = arrivalOf(readAtom, active) && threadEntryAt(active);
+    const entry = arrived && threadEntryAt(active);
     if (!entry) {
       if (previewOpen() && !inChrome(active)) closePreview();
       return;
@@ -1815,7 +1827,7 @@ export function createMarginProjection({
               opening.release(prevIntent.threadKey);
               postBatch = () =>
                 decision.landing === "target"
-                  ? closePreview("page", { from: liveTarget ?? undefined })
+                  ? closePreview("page", { target: liveTarget })
                   : card.close();
               return;
             // The cluster folded over the card's thread opens to show it, carrying a user

@@ -332,6 +332,28 @@ def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve)
     expect_questions(page, 0)
 
 
+def test_a_filter_that_swaps_rows_of_one_height_moves_the_count(browser, serve):
+    """The table keeps its size as the rows showing change, and the count and the rows'
+    Tab stop still follow the rows that show."""
+    swapped = branches(*FOUR).replace(
+        '<lf-table id="branches"',
+        "<style>body:has(#a:checked) :is(#csv, #tax),"
+        "body:has(#b:checked) :is(#nav, #pdf) { display: none }</style>"
+        '<label><input id="a" type="radio" name="which"> A</label>'
+        '<label><input id="b" type="radio" name="which"> B</label>'
+        '<lf-table id="branches"',
+    )
+    page = open_page(browser, serve(swapped, packages=("table",)))
+    table = page.locator("#branches")
+    page.locator("#a").check()
+    expect(table.locator("tfoot")).to_contain_text("2 hidden")
+    expect(page.locator("#nav")).to_have_attribute("tabindex", "0")
+    page.locator("#b").check()
+    expect(page.locator("#csv")).to_have_attribute("tabindex", "0")
+    table.get_by_role("link", name="2 left").click()
+    expect(page.locator("#csv")).to_be_focused()
+
+
 def test_a_hidden_row_counts_as_it_stands(browser, serve):
     page = open_page(
         browser,

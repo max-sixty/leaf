@@ -28,8 +28,6 @@ export type Roots = Readonly<{
   /** Earlier revision roots that kept `SourceElement`s may still carry after surviving
    *  multiple revisions without reloading (`r1 -> r2 -> r3`). */
   priorRoots?: readonly string[];
-  /** The arriving addresses of the files the revision changes, each the same as no other. */
-  changed?: readonly string[];
 }>;
 
 const stripRoots = (
@@ -82,18 +80,13 @@ const unrootedMarkup = (
 const heldRoots = (roots: Roots): readonly (string | null)[] =>
   roots.priorRoots?.length ? [roots.held, ...roots.priorRoots] : [roots.held];
 
-const namesChanged = (value: string, roots: Roots) =>
-  roots.changed?.some((address) => value.includes(address));
-
 const sameValue = (held: string, value: string, roots: Roots) =>
-  !namesChanged(value, roots) &&
   unrooted(held, heldRoots(roots), roots.pageRoot) ===
-    unrooted(value, roots.arriving, roots.pageRoot);
+  unrooted(value, roots.arriving, roots.pageRoot);
 
 const sameMarkup = (held: string, value: string, roots: Roots) =>
-  !namesChanged(value, roots) &&
   unrootedMarkup(held, heldRoots(roots), roots.pageRoot) ===
-    unrootedMarkup(value, roots.arriving, roots.pageRoot);
+  unrootedMarkup(value, roots.arriving, roots.pageRoot);
 
 // ---------- data-to-data revision matching ----------
 
@@ -127,12 +120,6 @@ const sameShadowConfig = (
   );
 };
 
-/** The roots `node`'s own attributes compare across. A frame keeps the address it was
- *  drawn at, since a script or a link may have put another file in it, and
- *  features/version.js, `reloadFrames`, loads it again. */
-const rootsOf = (node: SourceElement, roots: Roots): Roots =>
-  node.tag === "iframe" ? { ...roots, changed: [] } : roots;
-
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
  *  revision delivery roots and checking inherited render context (`inExhibit`). */
 function sameSource(
@@ -159,7 +146,7 @@ function sameSource(
     !sameMarkup(before.shadow.markup, after.shadow.markup, roots)
   )
     return false;
-  if (!sameRecord(before.attrs, after.attrs, rootsOf(after, roots))) return false;
+  if (!sameRecord(before.attrs, after.attrs, roots)) return false;
   if (!sameRecord(before.marks, after.marks, null)) return false;
   if (before.children.length !== after.children.length) return false;
   for (let i = 0; i < before.children.length; i++) {
@@ -291,11 +278,10 @@ export function reviseSource(
         // Keep prior attribute spelling when only the revision's delivery root changed
         // so untouched images/media never reload.
         const attrs: Record<string, string> = {};
-        const own = rootsOf(node, roots);
         for (const [name, value] of Object.entries(node.attrs)) {
           const kept = prior.attrs[name];
           attrs[name] =
-            kept !== undefined && sameValue(kept, value, own) ? kept : value;
+            kept !== undefined && sameValue(kept, value, roots) ? kept : value;
         }
         const children =
           node.markup !== undefined || node.opaque

@@ -22,7 +22,10 @@ import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
 import { drawingLayer } from "/runtime/annotations/composing/drawing.js";
 import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
-import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
+import {
+  CaptureArea,
+  captureAreaCommands,
+} from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import {
@@ -184,7 +187,11 @@ test("Capture area's door and keys follow the capture under way and its area", a
   t.after(() => pageScriptsRan.set(false));
   // The page's pointer claim, which hears no press here.
   const pointer = Layer.succeed(PointerClaim, { area: Stream.empty });
-  const keys = await keyboard(t, CaptureArea, pointer);
+  const keys = await keyboard(
+    t,
+    CaptureArea,
+    Layer.merge(pointer, captureAreaCommands),
+  );
   assert.deepEqual(
     [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
     [true, null, null],

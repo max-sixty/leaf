@@ -1123,7 +1123,7 @@ def test_escape_then_s_on_a_panel_thread_opens_select_mode(browser, serve):
     test sends `s` in the task after Escape.
 
     The write watch would report a second paint of the panel's row, as when the picker
-    painted its mode chip after `enterPageMode` had already drawn the row without it. That
+    painted its mode chip after entering the mode had already drawn the row without it. That
     order no longer fails this test, so the test doesn't guard it."""
     url = serve(ADDRESSED_PAGE)
     for event in THREAD_QUESTIONS:

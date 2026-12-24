@@ -2863,7 +2863,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
 ):
     """What varies by shape is which target Design mode reads. One reader decides it
     (readings/anchor-resolution.js, `designTargetAt`), and the press and the picker both go through
-    it (`claimPress`, `chooseTarget`), so this reads each shape on one page, walks the
+    it (`claimPress`, `SelectMode`), so this reads each shape on one page, walks the
     picker's map to hear each announced as captured, and presses each shape with a default
     or a handler of its own, by each pointer route, up to the comment opening on it.
 

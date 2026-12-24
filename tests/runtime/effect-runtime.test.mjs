@@ -48,7 +48,7 @@ import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import {
   PageSearch,
   PageSearchAsks,
-} from "/runtime/annotations/composing/select-mode.js";
+} from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   documentContextFor,

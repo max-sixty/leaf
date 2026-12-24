@@ -15,8 +15,10 @@ declare global {
 
 const NOTES = leafPage(
   "Notes",
-  Array.from({ length: 5 }, (_, n) => `<p id="p${n}">Note ${n} on the needle.</p>`)
-    .concat('<p id="end">The end.</p>')
+  ['<p id="opening">An opening line.</p>']
+    .concat(
+      Array.from({ length: 5 }, (_, n) => `<p id="p${n}">Note ${n} on the needle.</p>`),
+    )
     .join("\n"),
 );
 
@@ -66,16 +68,13 @@ test("matches and their marks stay while a changed page is searched again", asyn
   page,
   serve,
 }) => {
-  const { status } = await searching(page, await serve(NOTES));
+  const { status } = await searching(page, (await serve(NOTES)).url);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(status).toHaveText("3 of 5");
   await holdSlices(page);
   await page.evaluate(() => {
-    const added = document.createElement("p");
-    added.id = "added";
-    added.textContent = "A needle the agent added.";
-    document.getElementById("p0")!.before(added);
+    document.getElementById("opening")!.textContent = "An opening needle.";
   });
   await page.waitForFunction(() => window.__held.length > 0);
   await page.evaluate(() => window.__held.shift()!());
@@ -88,7 +87,7 @@ test("matches and their marks stay while a changed page is searched again", asyn
   await release(page);
   await expect(status).toHaveText("4 of 6");
   expect(await marks(page)).toEqual({
-    all: ["added", "p0", "p1", "p2", "p3", "p4"],
+    all: ["opening", "p0", "p1", "p2", "p3", "p4"],
     active: ["p2"],
   });
 });
@@ -97,7 +96,7 @@ test("Enter selects nothing where the page has lost the match stood on", async (
   page,
   serve,
 }) => {
-  const { field, status } = await searching(page, await serve(NOTES));
+  const { field, status } = await searching(page, (await serve(NOTES)).url);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(status).toHaveText("3 of 5");
@@ -124,7 +123,7 @@ test("a newer press replaces a step that waits, and typing ends it", async ({
   page,
   serve,
 }) => {
-  await openPage(page, await serve(NOTES));
+  await openPage(page, (await serve(NOTES)).url);
   await page.keyboard.press("/");
   const field = page.getByRole("searchbox", { name: "Search page text" });
   await expect(field).toBeFocused();

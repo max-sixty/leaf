@@ -10,6 +10,7 @@ import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 test("the panel reports search progress, the active match, and an empty result", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(PageMatchCount, {});
+    scene.shared(SearchWaits, false);
     const status = HtmlLocator.role("status");
     const matches = [
       new StaticRange({

@@ -484,14 +484,13 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const travel = yield* AnchorTravel;
       const say = yield* Notifications;
       const asks = yield* PageSearchAsks;
+      // Each holds one piece of work, and running `Effect.void` there stops it.
       const finding = yield* FiberHandle.make<void>();
       const stepping = yield* FiberHandle.make<void>();
       const showing = yield* FiberHandle.make<void>();
       const runFinding = yield* FiberHandle.runtime(finding)();
       const runStep = yield* FiberHandle.runtime(stepping)();
       const runShowing = yield* FiberHandle.runtime(showing)();
-      const stop = (handle: typeof finding) =>
-        void Effect.runFork(FiberHandle.clear(handle));
       // The last match chosen, which `n` goes on from even after a later search was
       // canceled.
       let accepted: Readonly<{ query: string; index: number }> | null = null;
@@ -618,7 +617,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           if (pageSearchOpen(readAtom))
             return Effect.andThen(Effect.yieldNow, Effect.sync(refresh));
           if (search.peek().finding && stale()) {
-            stop(finding);
+            runFinding(Effect.void);
             change({ finding: null });
           }
           return Effect.void;
@@ -683,8 +682,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       };
 
       const clear = () => {
-        stop(finding);
-        stop(showing);
+        runFinding(Effect.void);
+        runShowing(Effect.void);
         closePopover();
         search.set(NONE);
       };
@@ -694,7 +693,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         keepsView: true,
         stand: registered(() => () => {
           if (keeps) return;
-          stop(stepping);
+          runStep(Effect.void);
           clear();
         }),
       };
@@ -738,10 +737,10 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           else say.announce("Page search closed.");
         },
         find: (query) => {
-          stop(stepping);
+          runStep(Effect.void);
           if (query) runFinding(seek(query, { was: null, index: 0, show: true }));
           else {
-            stop(finding);
+            runFinding(Effect.void);
             search.set(NONE);
           }
         },

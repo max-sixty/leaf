@@ -11,10 +11,13 @@ staged migration from `src/leaf/`.
   checks, machine `StateHome`, and `@<since>` record readers.
 - `records/`: pure event-log and observation-log parsing, JSONL formatting, and
   `FileSystem.File`-backed incremental tail reading.
+- `source/`: Draft 2020-12 JSON Schema validation (`@cfworker/json-schema`), pure layer
+  registry composition and validation, package snapshot reading, page vocabulary
+  resolution, pure-JS HTML/CSS/JS/passage source readers (`parse5`, `@csstools/*`,
+  `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
   harness readers.
-- `commands/`: CLI subcommands (`leaf page events`, `leaf page observations`,
-  `leaf page list`), wired in `server/main.ts`.
+- `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions
 

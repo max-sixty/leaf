@@ -35,12 +35,16 @@ import {
 } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { parseEvents } from "../records/events";
-import { canonicalPath, EVENTS_FILE, isAbsentError } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  isAbsentError,
+  REVISION_NAME_RE,
+  REVISIONS_DIR,
+} from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 
-const REVISION_NAME_RE = /^r[1-9][0-9]*-[a-f0-9]{16}$/;
-const REVISIONS_DIR = "revisions";
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));

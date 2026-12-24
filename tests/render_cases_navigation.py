@@ -15,7 +15,6 @@ from render_cases_layout import (
     SHOT_SRC,
 )
 from render_harness import (
-    LONG_PAGE,
     leaf_page,
     told,
     write,
@@ -885,21 +884,6 @@ session.</p></details>
   <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
 </lf-options></section>
 """,
-)
-KEYS_PAGE = leaf_page(
-    "keys",
-    """
-<h1 id="h">Session store</h1>
-<lf-group id="opts-decision" label="How should sessions work?"><h2 id="opts-decision-h">How should sessions work?</h2>
-<lf-options id="opts">
-  <lf-option id="opt-keep" label="Keep the store"><strong>Keep the store</strong> Sessions stay where they are.</lf-option>
-  <lf-option id="opt-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
-</lf-options></lf-group>
-<lf-draft id="draft-ops"><pre>Run the migration before deploying.</pre></lf-draft>
-""",
-)
-SMOOTH_LONG_PAGE = LONG_PAGE.replace(
-    "</head>", "<style>html { scroll-behavior: smooth; }</style>\n</head>"
 )
 _CARD = '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>'
 

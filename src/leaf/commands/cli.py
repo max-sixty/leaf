@@ -1991,8 +1991,8 @@ def task_create(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with waiting, later, or on_hold: keep widget ID's question out of Questions "
-    "until the task ends, in place of any named before; repeat for more",
+    help="with running, waiting, later, or on_hold: keep widget ID's question out of "
+    "Questions until the task ends, in place of any named before; repeat for more",
 )
 def task_status(
     page_dir: Path,
@@ -2017,8 +2017,8 @@ def task_status(
     from leaf.commands.tasks import cmd_status
 
     _task_text(status, detail)
-    if gates and status not in {"waiting", "later", "on_hold"}:
+    if gates and status not in {"running", "waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with waiting, later, or on_hold, not {status}"
+            f"--gates is only used with running, waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, gates=gates)

@@ -314,6 +314,8 @@
   }
   @container style(--lf-radio-group: 1) {
     fieldset:has(> label > input[type="radio"]) {
+      position: relative;
+      isolation: isolate;
       display: inline-flex;
       flex-wrap: wrap;
       align-items: stretch;
@@ -323,6 +325,23 @@
       margin: 0;
       padding: 0;
       border: 0;
+    }
+    fieldset:has(> label > input[type="radio"])::before,
+    fieldset > label:has(> input[type="radio"]) {
+      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
+      background: light-dark(
+        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+        oklab(from var(--lf-ground) calc(l - 0.032) a b)
+      );
+    }
+    /* One track under every row, for a layout whose options fill the rows they take. The
+     * layout gives it `content` and clears the options' own. A fieldset's box starts below
+     * its legend. */
+    fieldset:has(> label > input[type="radio"])::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--lf-r);
     }
     fieldset > legend {
       float: none;
@@ -346,11 +365,6 @@
       border-block: 1px solid transparent;
       border-inline: 0;
       border-radius: 0;
-      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
-      background: light-dark(
-        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-        oklab(from var(--lf-ground) calc(l - 0.032) a b)
-      );
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;

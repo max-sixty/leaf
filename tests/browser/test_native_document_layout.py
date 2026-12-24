@@ -21,6 +21,7 @@ from render_harness import (
 
 from browser.margin import _comment_on
 from leaf.records import page_data as page_data_model
+from leaf.source import render_probes as render_probes_model
 
 DOCUMENT = """
 <h1>Review</h1>
@@ -555,8 +556,9 @@ def test_overflow_a_page_sets_on_its_body_goes_to_the_window(request, serve, eng
 
 def test_the_check_reports_no_sideways_scroll_where_the_page_hides_it(browser, serve):
     """A `body { overflow-x: hidden }` hides what runs past the window, so the render
-    check says nothing of a page that scrolls sideways; without it, it does."""
-    wide = '<div style="width: 3000px">Wide</div>'
+    check says nothing of a page that scrolls sideways and names the words cut off;
+    without it, the user can scroll to them."""
+    wide = '<div style="width: 3000px; text-align: right">Wide</div>'
     for head, past in (
         ("", True),
         ("<style>body { overflow-x: hidden; }</style>", False),
@@ -565,3 +567,5 @@ def test_the_check_reports_no_sideways_scroll_where_the_page_hides_it(browser, s
             browser, serve(leaf_page("Wide", wide, layout=None, head=head))
         )
         assert (root_overflow(page) > 0) == past
+        boxes = render_probes_model.evaluate_probe(page, "misplacedBoxes")
+        assert ("clipped-out" in {box["code"] for box in boxes}) != past

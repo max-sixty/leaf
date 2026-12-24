@@ -8,7 +8,6 @@ import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../lib/shadow-tree.js";
 import {
   clippingAxes,
-  overflowStyle,
   hasArea,
   holds,
   intersect,
@@ -37,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 
 
 
@@ -1765,7 +1769,7 @@ function clipEntries(item         , clips           , stop          ) {
         axes:
           box === box.ownerDocument.scrollingElement
             ? { x: true, y: true }
-            : windowAxes(clippingAxes(overflowStyle(box)), matrix),
+            : windowAxes(clippingAxes(getComputedStyle(box)), matrix),
         // Read here rather than out of shownBand, whose answer is a band and is the
         // render check's too: what clips a box and what a box is positioned against are
         // two facts.

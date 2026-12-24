@@ -571,7 +571,9 @@ const WatchDeck = Mount.makeStream(
                     if (
                       path
                         .slice(0, path.indexOf(card))
-                        .some((node) => node instanceof Element && userScrollsAcross(node))
+                        .some(
+                          (node) => node instanceof Element && userScrollsAcross(node),
+                        )
                     )
                       return;
                     drag = {

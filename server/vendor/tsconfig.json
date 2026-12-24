@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@effect/platform-bun": [
+        "./effect.js"
+      ],
+      "effect": [
+        "./effect.js"
+      ],
+      "effect/ai": [
+        "./effect.js"
+      ],
+      "effect/cli": [
+        "./effect.js"
+      ],
+      "effect/http": [
+        "./effect.js"
+      ],
+      "effect/process": [
+        "./effect.js"
+      ],
+      "parse5": [
+        "./parse5.js"
+      ]
+    }
+  }
+}

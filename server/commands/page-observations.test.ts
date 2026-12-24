@@ -346,7 +346,7 @@ describe("commands/page-observations", () => {
   );
 
   it.live(
-    "subprocess exits 0 on SIGTERM and SIGINT while streaming backpressured stdout (SIGHUP control exits 129)",
+    "subprocess exits with signal status on SIGTERM, SIGINT, and SIGHUP while streaming backpressured stdout",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -370,8 +370,8 @@ describe("commands/page-observations", () => {
         );
 
         for (const [sig, expectedCode] of [
-          ["SIGTERM", 0],
-          ["SIGINT", 0],
+          ["SIGTERM", 143],
+          ["SIGINT", 130],
           ["SIGHUP", 129],
         ] as const) {
           const result = yield* Effect.scoped(

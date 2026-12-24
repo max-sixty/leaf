@@ -349,13 +349,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+      const withFsPath = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
+      );
 
       const waitIsLive = (
         pageDir: string,

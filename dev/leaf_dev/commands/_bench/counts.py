@@ -16,9 +16,9 @@ lands a timer's tick in the span (`exponent`).
 - `boxes`: the boxes the layout passes laid out because something had changed them.
 
 A span also counts each function's hottest block: the most runs of any one block in
-it, its calls or a loop's turns. Root `AGENTS.md`, "Responsiveness", names the walk
-of one collection for each member of another as a cost that grows with the square of
-the page, and such a walk shows as one function whose hottest block grows that fast,
+it, its calls or a loop's turns. `browser/runtime/AGENTS.md` names the walk of
+one collection for each member of another as a cost that grows with the square of the
+page, and such a walk shows as one function whose hottest block grows that fast,
 however many functions whose blocks grow with the page alone stand beside it in the
 span's `blocks`. A function is named by its name, its file and its line
 (`function_name`), as a CPU profile names it, so it keeps its name across sizes and

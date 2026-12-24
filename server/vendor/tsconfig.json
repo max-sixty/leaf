@@ -40,6 +40,9 @@
       "effect/process": [
         "./effect.js"
       ],
+      "effect/socket": [
+        "./effect.js"
+      ],
       "markdown-it": [
         "./markdown-it.js"
       ],

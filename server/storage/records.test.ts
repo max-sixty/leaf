@@ -139,10 +139,6 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedRoot, "sessions", `${sKey}.fork-lane`),
           );
           assert.strictEqual(
-            home.sessionLeasePath("sess-1", "follower"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.follower`),
-          );
-          assert.strictEqual(
             home.claimPath(canonical),
             pathService.join(home.claimsHome, `${key}.json`),
           );

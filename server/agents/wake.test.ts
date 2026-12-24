@@ -5,6 +5,7 @@ import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
@@ -96,6 +97,12 @@ describe("agents/wake", () => {
     // A new turn ending resets eligibility immediately.
     assert.strictEqual(wakeDue(state, "turn-2@2026-12-24T12:05:00Z", 2001), true);
 
+    // Retry delay ladder caps at 30 s (matching Python & Stage 3A).
+    assert.deepStrictEqual(
+      [1, 2, 3, 4, 5, 6, 7].map(retryDelaySeconds),
+      [1, 2, 4, 8, 16, 30, 30],
+    );
+
     // Retry deadline lookup from unified SessionState.
     const backoff = markFailed(markNudged(undefined, ending), ending, {
       nowSeconds: 500,
@@ -149,21 +156,29 @@ describe("agents/wake", () => {
           yield* sessions.promptTurn(harness.session, "t-1");
           yield* withActivatedPage(pageDir, () => Effect.void);
 
-          // User asks a question, turn picks it up & acks it, then closes without answering.
-          const msg = yield* withPageTransaction(pageDir, {}, (txn) =>
+          // User asks a question AND agent has a waiting own task; turn picks up & closes without answering.
+          const { msg, ownTask } = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
-              const { record } = yield* txn.appendAdmitted({
+              const { record: ownTask } = yield* txn.appendAdmitted({
+                kind: "task",
+                author: "agent",
+                agent: "Claude",
+                session: harness.session,
+                subject: { kind: "page" },
+                title: "Verify cache invalidation",
+              });
+              const { record: msg } = yield* txn.appendAdmitted({
                 kind: "comment",
                 author: "user",
                 revision: 1,
                 text: "Did the migration succeed?",
               });
-              yield* delivery.recordPickup(txn, [record], {
+              yield* delivery.recordPickup(txn, [msg], {
                 session: harness.session,
                 turn: "t-1",
               });
-              yield* delivery.recordAck(txn, record.seq);
-              return record;
+              yield* delivery.recordAck(txn, msg.seq);
+              return { msg, ownTask };
             }),
           );
           yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
@@ -174,11 +189,19 @@ describe("agents/wake", () => {
           assert.isNotNull(left);
           assert.strictEqual(left!.updates.length, 1);
           assert.strictEqual(left!.updates[0]!.input, msg.id);
+          assert.strictEqual(left!.ownTasks.length, 1);
+          assert.strictEqual(left!.ownTasks[0]!.id, ownTask.id);
 
           const events = yield* readPageEvents(pageDir);
           const line = leftLine(pageDir, events, left!);
           assert.include(line, "Did the migration succeed?");
           assert.include(line, "leaf thread reply");
+          // Hold D: clean punctuation (no `.,`), and all 5 task states offered!
+          assert.notInclude(line, ".,");
+          assert.include(line, "running --text");
+          assert.include(line, "on_hold --text");
+          assert.include(line, "`later`");
+          assert.include(line, "done|dropped --text");
 
           // Recording the reminder suppresses subsequent leftOwed reminders for the same item.
           yield* withPageTransaction(pageDir, {}, (txn) =>

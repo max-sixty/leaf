@@ -2,15 +2,22 @@
 import { DateTime, Effect, Option, Predicate } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { isEnvironmentHarnessName, parseHarnessArg } from "../agents/harnesses/index";
+import { parseHarnessArg } from "../agents/harnesses/index";
 import type { HookPayload } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { LiveAgentsLayer, LiveHooksLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
-import { printsItself } from "../platform/cli-presenter";
+import { printsItself, usageExitCode } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
-import { readStdin } from "../platform/fs-ops";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { readStdin } from "../platform/util";
+
+const ENVIRONMENT_HARNESS_NAMES = [
+  "claude-code",
+  "codex",
+  "pi",
+  "antigravity",
+] as const;
 
 const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError> => {
   try {
@@ -39,7 +46,7 @@ const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError>
 export const hookCommand = Command.make(
   "hook",
   {
-    harness: Flag.String("harness").pipe(
+    harness: Flag.Literals("harness", ENVIRONMENT_HARNESS_NAMES).pipe(
       Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(
@@ -75,19 +82,13 @@ export const hookCommand = Command.make(
       if (modes > 1) {
         return yield* new RefusedError({
           reason: "--watch, --pages and --fork are mutually exclusive",
-          exitCode: 2,
+          exitCode: 1,
         });
       }
       if (rewake && !watch) {
         return yield* new RefusedError({
           reason: "--rewake requires --watch",
-          exitCode: 2,
-        });
-      }
-      if (!isEnvironmentHarnessName(harness)) {
-        return yield* new RefusedError({
-          reason: `unknown harness ${JSON.stringify(harness)}; expected claude-code, codex, pi, or antigravity`,
-          exitCode: 2,
+          exitCode: 1,
         });
       }
       const stdinText = yield* readStdin;
@@ -100,9 +101,10 @@ export const hookCommand = Command.make(
         pages,
         fork,
       });
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveHooksLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
+  usageExitCode(1),
   Command.withDescription(
     "Answer a native harness hook from its JSON payload on stdin.",
   ),

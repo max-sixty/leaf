@@ -16,16 +16,18 @@ import {
   Layer,
   Option,
   Path,
-  PlatformError,
+  type PlatformError,
   Predicate,
   Schema,
 } from "effect";
+import { noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex } from "../platform/fs-ops";
+import { randomHex } from "../platform/util";
+import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -35,26 +37,54 @@ import {
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
-import { anchorContext, eventFacts } from "../records/facts";
+import {
+  actionSummary,
+  anchorContext,
+  eventFacts,
+  ownWords,
+  rewrite,
+} from "../records/facts";
 import type { EventRefusedError } from "../records/findings";
+import type { ThreadMarkupReading } from "../records/projection";
+import {
+  type QuestionRecord,
+  answeredInWords,
+  threadTopics,
+} from "../records/questions";
+import { answered, isOpen } from "../records/standing";
 import { agentInputs, answerRef } from "../records/tasks-workflows";
 import {
+  ACTION_FIELDS,
+  type ActiveSummary,
+  type FoldedThread,
   activeSummaries,
+  coordinateKey,
+  eventCoordinate,
+  progressCompletions,
+  settle,
   spokenMessages,
-  withdrawnIds as withdrawnEventIds,
+  turnMessage,
+  withdrawnIds,
 } from "../records/threads";
 import {
   type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { elementDeclaration, eventSpec } from "../source/registry";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import type { HookPayload } from "./harnesses/types";
-import { type PageWorkReading, changesSince, summaryHintForThread } from "./page-ops";
+import {
+  type PageWorkReading,
+  actionsInForce,
+  agentFindings,
+  changesSince,
+  eventClauses,
+} from "./page-ops";
 import { Presence } from "./presence";
 import {
   DELIVERY,
@@ -63,7 +93,7 @@ import {
   type SessionLifecycle,
   sameSessionStamp,
 } from "./schemas";
-import { Sessions, isTurnClosed } from "./sessions";
+import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 
 // ============================================================================
 // JSON block formatting & parsing
@@ -79,73 +109,6 @@ export const jsonValue = (value: unknown): string => JSON.stringify(value);
 export const jsonBlock = (value: unknown): string =>
   `${BLOCK_OPEN}${JSON.stringify(value, null, 1)}${BLOCK_CLOSE}`;
 
-/**
- * Find the end index of a single valid JSON value starting at `start` in `text`,
- * or `-1` when incomplete/malformed.
- */
-const scanJsonValueEnd = (text: string, start: number): number => {
-  let i = start;
-  const len = text.length;
-  while (i < len && /\s/.test(text[i]!)) i += 1;
-  if (i >= len) return -1;
-
-  const ch = text[i]!;
-  if (ch === "{") {
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let j = i; j < len; j += 1) {
-      const c = text[j]!;
-      if (inString) {
-        if (escaped) escaped = false;
-        else if (c === "\\") escaped = true;
-        else if (c === '"') inString = false;
-      } else if (c === '"') {
-        inString = true;
-      } else if (c === "{") {
-        depth += 1;
-      } else if (c === "}") {
-        depth -= 1;
-        if (depth === 0) return j + 1;
-      }
-    }
-    return -1;
-  }
-  if (ch === "[") {
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let j = i; j < len; j += 1) {
-      const c = text[j]!;
-      if (inString) {
-        if (escaped) escaped = false;
-        else if (c === "\\") escaped = true;
-        else if (c === '"') inString = false;
-      } else if (c === '"') {
-        inString = true;
-      } else if (c === "[") {
-        depth += 1;
-      } else if (c === "]") {
-        depth -= 1;
-        if (depth === 0) return j + 1;
-      }
-    }
-    return -1;
-  }
-  if (ch === '"') {
-    let escaped = false;
-    for (let j = i + 1; j < len; j += 1) {
-      const c = text[j]!;
-      if (escaped) escaped = false;
-      else if (c === "\\") escaped = true;
-      else if (c === '"') return j + 1;
-    }
-    return -1;
-  }
-  const closeIdx = text.indexOf(BLOCK_CLOSE, i);
-  return closeIdx === -1 ? -1 : closeIdx;
-};
-
 const parseJsonSafe = (raw: string): Option.Option<unknown> => {
   try {
     return Option.some(JSON.parse(raw));
@@ -157,15 +120,16 @@ const parseJsonSafe = (raw: string): Option.Option<unknown> => {
 /**
  * Parse a fenced JSON block that opens `text`, returning `[value, remainder]`,
  * or `undefined` if `text` does not begin with a complete JSON block.
+ * JSON strings escape newlines as `\n`, so `indexOf("\n```")` locates the exact
+ * closing fence.
  */
 export const readJsonBlock = (text: string): readonly [unknown, string] | undefined => {
   if (!text.startsWith(BLOCK_OPEN)) return undefined;
-  const end = scanJsonValueEnd(text, BLOCK_OPEN.length);
-  if (end === -1) return undefined;
-  if (!text.startsWith(BLOCK_CLOSE, end)) return undefined;
-  const parsed = parseJsonSafe(text.slice(BLOCK_OPEN.length, end));
+  const closeIdx = text.indexOf(BLOCK_CLOSE, BLOCK_OPEN.length);
+  if (closeIdx === -1) return undefined;
+  const parsed = parseJsonSafe(text.slice(BLOCK_OPEN.length, closeIdx));
   if (Option.isNone(parsed)) return undefined;
-  const rest = text.slice(end + BLOCK_CLOSE.length);
+  const rest = text.slice(closeIdx + BLOCK_CLOSE.length);
   return [parsed.value, rest.startsWith("\n") ? rest.slice(1) : rest] as const;
 };
 
@@ -388,29 +352,13 @@ export const reminded = (
   return named > moved;
 };
 
-const turnMessageKey = (event: EventRecord): string => {
-  if (event.kind === "edit" && typeof event["message"] === "string") {
-    return event["message"];
-  }
-  return event.id;
-};
-
-const withdrawnIds = (events: ReadonlyArray<EventRecord>): ReadonlySet<string> => {
-  const out = new Set<string>();
-  for (const event of events) {
-    if (event.kind === "undo" && typeof event["undoes"] === "string") {
-      out.add(event["undoes"]);
-    }
-  }
-  return out;
-};
-
 const formatQuotedWords = (words: ReadonlyArray<string>): string =>
   words.map((said) => `“${said.trim().replace(/\s+/g, " ")}”`).join(" and ");
 
 /**
  * Quote what the user wrote, chose, sent, or took back in standing `inputs`
- * for wake/nudge messages (`delivery.quoted_input`).
+ * for wake/nudge messages (`delivery.quoted_input`), using canonical
+ * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
  */
 export const quotedInput = (
   events: ReadonlyArray<EventRecord>,
@@ -423,10 +371,10 @@ export const quotedInput = (
   const standingMap = new Map<string, string>();
   for (const event of events) {
     if (event.author !== "user") continue;
-    const msgKey = turnMessageKey(event);
+    const msgKey = turnMessage(event);
     if (withdrawn.has(event.id) || withdrawn.has(msgKey)) continue;
     const key =
-      "answered" in event && typeof event["widget"] === "string"
+      event.answered !== undefined && typeof event["widget"] === "string"
         ? `widget:${event["widget"]}`
         : `msg:${msgKey}`;
     standingMap.set(key, event.id);
@@ -436,11 +384,7 @@ export const quotedInput = (
   const said: Array<string> = [];
   for (const event of inputs) {
     if (!standing.has(event.id)) continue;
-    const targetId = typeof event["undoes"] === "string" ? event["undoes"] : event.id;
-    const acted = byId.get(targetId) ?? event;
-    const meaning = Predicate.isObject(acted["meaning"])
-      ? (acted["meaning"] as Record<string, unknown>)
-      : undefined;
+    const acted = event.kind === "undo" ? (byId.get(event.undoes) ?? event) : event;
     const facts = Predicate.isObject(acted["facts"])
       ? (acted["facts"] as Record<string, unknown>)
       : {};
@@ -449,46 +393,39 @@ export const quotedInput = (
     const parts: Array<readonly [string, string]> = [];
     if (typeof event["text"] === "string" && event["text"].length > 0) {
       parts.push(["wrote", formatQuotedWords([event["text"]])]);
-    } else if (meaning === undefined) {
+    } else if (acted.kind !== "action") {
       continue;
     } else {
-      const state = Predicate.isObject(meaning["state"])
-        ? (meaning["state"] as Record<string, unknown>)
-        : {};
-      if (state["record"] && !("answer" in meaning)) continue;
-
-      const eventFacts = Predicate.isObject(event["facts"])
-        ? (event["facts"] as Record<string, unknown>)
-        : {};
-      const words = Array.isArray(eventFacts["words"])
-        ? eventFacts["words"].filter((w): w is string => typeof w === "string")
-        : [];
-      const says = Predicate.isObject(facts["says"])
-        ? Object.values(facts["says"] as Record<string, unknown>).filter(
-            (v): v is string => typeof v === "string",
-          )
-        : [];
-      const actionObj = Predicate.isObject(meaning["action"])
-        ? (meaning["action"] as Record<string, unknown>)
-        : {};
-
-      if (words.length > 0 && meaning["rewrite"] !== undefined) {
+      const stateRecord = acted.meaning.state?.record;
+      if (
+        stateRecord !== null &&
+        stateRecord !== undefined &&
+        acted.meaning.answer === undefined
+      ) {
+        continue;
+      }
+      if (rewrite(acted) !== null) {
+        const words = Array.isArray(event.facts?.words) ? event.facts.words : [];
         parts.push(["wrote", formatQuotedWords(words)]);
-      } else if (actionObj["chosen"] && says.length > 0) {
-        parts.push(["chose", formatQuotedWords(says)]);
-        const own = Array.isArray(facts["own_words"])
-          ? facts["own_words"].filter((w): w is string => typeof w === "string")
-          : [];
-        if (own.length > 0) parts.push(["wrote", formatQuotedWords(own)]);
       } else {
-        const act: Record<string, unknown> = {
-          widget: acted["widget"],
-          verb: acted["verb"],
-          detail: acted["detail"],
-        };
-        if ("says" in facts) act["says"] = facts["says"];
-        if ("picked" in facts) act["picked"] = facts["picked"];
-        parts.push(["sent", JSON.stringify(act)]);
+        const summary = actionSummary(acted);
+        if ("chosen" in summary && summary.chosen.length > 0) {
+          const says = acted.facts?.says
+            ? Object.values(acted.facts.says)
+            : summary.chosen;
+          if (says.length > 0) parts.push(["chose", formatQuotedWords(says)]);
+          const own = ownWords(acted);
+          if (own.length > 0) parts.push(["wrote", formatQuotedWords(own)]);
+        } else {
+          const act: Record<string, unknown> = {
+            widget: acted.widget,
+            verb: acted.verb,
+            detail: acted.detail,
+          };
+          if (acted.facts?.says !== undefined) act["says"] = acted.facts.says;
+          if (acted.facts?.picked !== undefined) act["picked"] = acted.facts.picked;
+          parts.push(["sent", JSON.stringify(act)]);
+        }
       }
     }
 
@@ -521,7 +458,11 @@ export const wakeInputs = (
   });
 };
 
-/** Read what stands in place of `named` events in `events` right now. */
+/**
+ * Read what stands in place of `named` events in `events` right now
+ * (`delivery.as_they_stand`), keyed by `eventCoordinate` / `InForce` for
+ * actions and `turnMessage` for thread messages.
+ */
 const asTheyStand = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
@@ -531,30 +472,32 @@ const asTheyStand = (
   const byId = new Map<string, EventRecord>();
   for (const e of events) byId.set(e.id, e);
   const ids = new Set(named.map((e) => e.id));
-  const withdrawn = withdrawnEventIds(events);
+  const withdrawn = withdrawnIds(events);
 
-  const place = (event: EventRecord): string => {
-    if (event.kind === "action") {
-      const widget = typeof event["widget"] === "string" ? event["widget"] : "";
-      const key = typeof event["key"] === "string" ? event["key"] : event.id;
-      return `action:${widget}:${key}`;
-    }
-    return `msg:${turnMessageKey(event)}`;
-  };
+  const place = (event: EventRecord): string =>
+    event.kind === "action"
+      ? `action:${coordinateKey(eventCoordinate(event))}`
+      : `msg:${turnMessage(event)}`;
 
   const about = (event: EventRecord): ReadonlySet<string> => {
-    const targetId = typeof event["undoes"] === "string" ? event["undoes"] : event.id;
-    const acted = byId.get(targetId) ?? event;
+    const acted = event.kind === "undo" ? (byId.get(event.undoes) ?? event) : event;
     const set = new Set<string>(work.durable.memberships.get(event.id) ?? []);
-    if (typeof acted["widget"] === "string") set.add(acted["widget"]);
+    if (acted.kind === "action" || acted.kind === "report") set.add(acted.widget);
     return set;
   };
 
+  const { actions, unsent } = actionsInForce(events, work.durable.within);
   const standing = new Map<string, EventRecord>();
+  for (const [coord, action] of actions) {
+    if (!unsent.has(action.widget) || ids.has(action.id)) {
+      standing.set(`action:${coord}`, action);
+    }
+  }
   for (const event of events) {
-    const p = place(event);
-    if (!withdrawn.has(event.id) && !withdrawn.has(turnMessageKey(event))) {
-      standing.set(p, event);
+    if (event.kind === "action") continue;
+    const msgKey = turnMessage(event);
+    if (!withdrawn.has(event.id) && !withdrawn.has(msgKey)) {
+      standing.set(`msg:${msgKey}`, event);
     }
   }
 
@@ -566,11 +509,12 @@ const asTheyStand = (
   }
 
   const firstSeq = named[0]!.seq;
-  for (const item of work.answers) {
-    const ev = byId.get(item.input);
+  const owing = new Set(work.answers.map((item) => item.task));
+  for (const wf of work.workflows) {
+    if (wf.task === null || !owing.has(wf.task)) continue;
+    const ev = byId.get(wf.input);
     if (ev !== undefined && ev.seq > firstSeq) {
-      const evAbout = about(ev);
-      for (const s of evAbout) {
+      for (const s of about(ev)) {
         if (subjects.has(s)) {
           places.add(place(ev));
           break;
@@ -580,9 +524,7 @@ const asTheyStand = (
   }
 
   const withdrawals = events.filter(
-    (e) =>
-      typeof e["undoes"] === "string" &&
-      (ids.has(e["undoes"]) || places.has(`msg:${e["undoes"]}`)),
+    (e) => e.kind === "undo" && (ids.has(e.undoes) || places.has(`msg:${e.undoes}`)),
   );
   const out: Array<EventRecord> = [...withdrawals];
   for (const p of places) {
@@ -595,91 +537,414 @@ const asTheyStand = (
 /** Events that ride alongside deliverable input without waking on their own. */
 const goesAlong = (
   events: ReadonlyArray<EventRecord>,
+  work: WorkState,
   toldSeq: number,
 ): ReadonlyArray<EventRecord> => {
   const advice = events.filter(
-    (e) => e.seq > toldSeq && e.kind === "render" && e["attention"] !== true,
+    (e) => e.seq > toldSeq && e.kind === "render" && e.attention !== true,
   );
-  return [...changesSince(events, toldSeq), ...advice];
+  return [...changesSince(events, work, toldSeq), ...advice];
+};
+
+// ============================================================================
+// Thread digests (`thread_context.batch_threads`) & question cross-references
+// ============================================================================
+
+const SHOWN_MESSAGES = 8;
+
+const MESSAGE_FIELDS = [
+  "id",
+  "seq",
+  "ts",
+  "author",
+  "agent",
+  "text",
+  "anchor",
+  "ephemeral",
+  "emoji",
+  "drawing",
+  "suggestion",
+  "viewing",
+  "edited",
+  "withdrawn",
+] as const;
+
+const endsKept = <T extends Readonly<Record<string, unknown>>>(
+  items: ReadonlyArray<T>,
+  pin: ReadonlySet<string> = new Set(),
+): Array<T> => {
+  if (items.length <= SHOWN_MESSAGES) return [...items];
+  const keep = new Set<number>([0]);
+  for (let i = items.length - SHOWN_MESSAGES + 1; i < items.length; i += 1) {
+    keep.add(i);
+  }
+  for (let i = 0; i < items.length; i += 1) {
+    const id = items[i]!["id"];
+    if (typeof id === "string" && pin.has(id)) keep.add(i);
+  }
+  return [...keep].sort((a, b) => a - b).map((i) => items[i]!);
+};
+
+const pickMessageFields = (
+  message: FoldedMessage,
+): Readonly<Record<string, unknown>> => {
+  const out: Record<string, unknown> = {};
+  const raw = message as Readonly<Record<string, unknown>>;
+  for (const key of MESSAGE_FIELDS) {
+    if (key in raw && raw[key] !== undefined) out[key] = raw[key];
+  }
+  return out;
+};
+
+const summaryHint = (
+  thread: FoldedThread,
+  summaries: ReadonlyArray<ActiveSummary>,
+): { readonly from: string; readonly through: string } | undefined => {
+  const owner = new Map<string, string>();
+  for (const s of summaries) {
+    for (const mid of s.covers) owner.set(mid, s.id);
+  }
+  const turns = spokenMessages(thread).filter((m) => !m.ephemeral);
+  const head = turns.slice(0, Math.max(0, turns.length - 2));
+  let adjacent: string | undefined;
+  let i = 0;
+  while (i < head.length) {
+    const fold = owner.get(head[i]!.id);
+    const run: Array<FoldedMessage> = [];
+    while (i < head.length && owner.get(head[i]!.id) === fold) {
+      run.push(head[i]!);
+      i += 1;
+    }
+    if (fold !== undefined) {
+      adjacent = run[0]!.id;
+    } else {
+      const chars = run.reduce(
+        (sum, m) => sum + (typeof m.text === "string" ? m.text.length : 0),
+        0,
+      );
+      if (run.length >= 4 || (run.length >= 2 && chars >= 2000)) {
+        return { from: adjacent ?? run[0]!.id, through: run[run.length - 1]!.id };
+      }
+    }
+  }
+  return undefined;
+};
+
+/** Waiting turns in `thread` up to `through` whose oldest has no later agent turn (`events.unlined`). */
+const unlinedInThread = (
+  thread: FoldedThread,
+  through?: number,
+): ReadonlyArray<EventRecord> => {
+  const waiting = settle(thread).waiting.filter(
+    (t) => through === undefined || t.seq <= through,
+  );
+  if (waiting.length === 0) return [];
+  const oldestSeq = waiting[0]!.seq;
+  const agentSpoke = thread.turns.some(
+    (t) =>
+      t.author === "agent" &&
+      t.seq > oldestSeq &&
+      (through === undefined || t.seq <= through),
+  );
+  return agentSpoke ? [] : waiting;
+};
+
+const settledByMessage = (
+  records: ReadonlyArray<QuestionRecord>,
+): Map<string, Array<{ readonly id: string; readonly text: string | null }>> => {
+  const out = new Map<
+    string,
+    Array<{ readonly id: string; readonly text: string | null }>
+  >();
+  for (const record of records) {
+    if (answeredInWords(record) && answered(record) && record.answer?.event) {
+      const msgId = record.answer.event.id;
+      const list = out.get(msgId) ?? [];
+      list.push({ id: record.id, text: record.prompt.text });
+      out.set(msgId, list);
+    }
+  }
+  return out;
+};
+
+const waitingAboutWidget = (
+  records: ReadonlyArray<QuestionRecord>,
+  threads: ReadonlyMap<string, FoldedThread>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+): ((
+  widget: string,
+) => ReadonlyArray<{ readonly id: string; readonly text: string | null }>) => {
+  const pageQuestions = records.filter(
+    (r) => r.thread === null && r.source.kind === "widget",
+  );
+  const asked = records.filter(
+    (r) => r.thread !== null && r.next_actor === "user" && answeredInWords(r),
+  );
+  const threadSubset = new Map<string, FoldedThread>();
+  for (const r of asked) {
+    const t = threads.get(r.thread!);
+    if (t !== undefined) threadSubset.set(r.thread!, t);
+  }
+  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const byWidget = new Map<
+    string,
+    Array<{ readonly id: string; readonly text: string | null }>
+  >();
+  for (const record of asked) {
+    const widgetIds = new Set(
+      (topics.get(record.thread!) ?? []).map((about) => about.source.id),
+    );
+    for (const widget of widgetIds) {
+      const list = byWidget.get(widget) ?? [];
+      list.push({ id: record.id, text: record.prompt.text });
+      byWidget.set(widget, list);
+    }
+  }
+  return (widget) => [...(byWidget.get(widget) ?? [])];
+};
+
+const waitingInThread = (
+  records: ReadonlyArray<QuestionRecord>,
+  threads: ReadonlyMap<string, FoldedThread>,
+): ((
+  thread: string,
+  beforeSeq: number,
+) => ReadonlyArray<{ readonly id: string; readonly text: string | null }>) => {
+  const asked = new Map<
+    string,
+    Array<readonly [number, { readonly id: string; readonly text: string | null }]>
+  >();
+  const messagesByThread = new Map<string, Map<string, FoldedMessage>>();
+  for (const record of records) {
+    if (record.source.kind !== "widget" || !isOpen(record)) continue;
+    if (
+      record.thread === null ||
+      record.next_actor === null ||
+      record.message === null
+    ) {
+      continue;
+    }
+    const threadObj = threads.get(record.thread);
+    if (threadObj === undefined) continue;
+    let msgs = messagesByThread.get(record.thread);
+    if (msgs === undefined) {
+      msgs = new Map(threadObj.msgs.map((m) => [m.id, m]));
+      messagesByThread.set(record.thread, msgs);
+    }
+    const message = msgs.get(record.message);
+    if (message === undefined) continue;
+    const list = asked.get(record.thread) ?? [];
+    list.push([
+      message.seq,
+      {
+        id: record.id,
+        text:
+          record.prompt.text ??
+          (typeof message.text === "string" ? message.text : null),
+      },
+    ]);
+    asked.set(record.thread, list);
+  }
+  return (thread, beforeSeq) =>
+    (asked.get(thread) ?? []).filter(([seq]) => seq < beforeSeq).map(([, q]) => q);
 };
 
 const buildBatchThreads = (
-  work: WorkState,
-  batch: ReadonlyArray<EventRecord>,
+  events: ReadonlyArray<EventRecord>,
+  captured: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  threads: ReadonlyMap<string, FoldedThread>,
+  markup: ThreadMarkupReading,
   options: {
     readonly whole?: boolean | undefined;
     readonly besideLine?: boolean | undefined;
   },
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
-  const seen = new Set<string>();
-  const digests: Array<Readonly<Record<string, unknown>>> = [];
-  const allSummaries = activeSummaries(work.durable.events, work.durable.threads);
-  for (const event of batch) {
-    const tids = work.durable.memberships.get(event.id) ?? [];
-    for (const tid of tids) {
-      if (seen.has(tid)) continue;
-      seen.add(tid);
-      const thread = work.durable.threads.get(tid);
-      if (thread === undefined) continue;
-      const hint = summaryHintForThread(work, tid);
-      const spoken = spokenMessages(thread);
-      const summaries = allSummaries.get(tid) ?? [];
-      const msgs = options.whole ? spoken : spoken.slice(-12);
-      const anchor = anchorContext(thread);
-      digests.push({
-        id: thread.id,
-        title: thread.title,
-        resolved: thread.resolved,
-        ...(anchor !== null ? { anchor } : {}),
-        ...(summaries.length > 0 ? { summaries } : {}),
-        ...(hint !== undefined ? { summary_hint: hint } : {}),
-        messages: msgs.map((m) => ({
-          id: m.id,
-          seq: m.seq,
-          author: m.author,
-          kind: m.kind,
-          ...(typeof m["text"] === "string" ? { text: m["text"] } : {}),
-          ...(typeof m["emoji"] === "string" ? { emoji: m["emoji"] } : {}),
-        })),
-      });
+  const structure = markup.structure;
+  const widgets = markup.threadByWidget;
+  const named = new Set<string>();
+  const actedIn = new Map<string, Set<string>>();
+  const deliveredSeqs = new Set<number>();
+
+  for (const event of captured) {
+    if (typeof event["seq"] === "number") deliveredSeqs.add(event["seq"]);
+    const tids = Array.isArray(event["threads"])
+      ? (event["threads"] as ReadonlyArray<string>)
+      : [];
+    for (const tid of tids) named.add(tid);
+    if (event["kind"] === "action" && typeof event["widget"] === "string") {
+      const tid = widgets.get(event["widget"]);
+      if (tid !== undefined) {
+        const set = actedIn.get(tid) ?? new Set<string>();
+        set.add(event["widget"]);
+        actedIn.set(tid, set);
+      }
     }
   }
-  return digests;
+
+  const actionsByThread = new Map<string, Array<Readonly<Record<string, unknown>>>>();
+  for (const event of events) {
+    if (
+      event.kind === "action" &&
+      !structure.withdrawn.has(event.id) &&
+      !deliveredSeqs.has(event.seq)
+    ) {
+      const tid = widgets.get(event.widget);
+      if (tid !== undefined) {
+        const raw = event as Readonly<Record<string, unknown>>;
+        const entry: Record<string, unknown> = {};
+        for (const field of ACTION_FIELDS) {
+          if (field in raw) entry[field] = raw[field];
+        }
+        const list = actionsByThread.get(tid) ?? [];
+        list.push(entry);
+        actionsByThread.set(tid, list);
+      }
+    }
+  }
+
+  const summariesFor = activeSummaries(events, threads);
+  const whole = options.whole ?? false;
+  const besideLine = options.besideLine ?? false;
+  const carried: Array<Readonly<Record<string, unknown>>> = [];
+
+  for (const tid of named) {
+    const thread = threads.get(tid);
+    if (thread === undefined) continue;
+    let summaries = summariesFor.get(tid) ?? [];
+    const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
+    const inThread = captured.filter(
+      (ev) => Array.isArray(ev["threads"]) && ev["threads"].includes(tid),
+    );
+    const resolveOnly =
+      !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
+
+    const allActions = actionsByThread.get(tid) ?? [];
+    let acted = allActions;
+    let waiting: ReadonlyArray<EventRecord> = [];
+    if (resolveOnly) {
+      waiting = thread.answered_by !== null ? [] : settle(thread).waiting;
+      const waitingActions = new Set(
+        waiting.filter((t) => t.kind === "action").map((t) => t.id),
+      );
+      acted = acted.filter(
+        (a) => typeof a["id"] === "string" && waitingActions.has(a["id"]),
+      );
+      summaries = [];
+    }
+
+    let shownMessages: ReadonlyArray<FoldedMessage>;
+    let elidedMessages = 0;
+    if (whole) {
+      shownMessages = prior;
+    } else {
+      acted = endsKept(acted);
+      const spokenFor = new Set<string>(actedIn.get(tid) ?? []);
+      for (const a of acted) {
+        if (typeof a["widget"] === "string") spokenFor.add(a["widget"]);
+      }
+      const pin = new Set<string>();
+      for (const w of spokenFor) {
+        const msgId = structure.messageByWidget.get(w);
+        if (msgId !== undefined) pin.add(msgId);
+      }
+      const completed = new Set(progressCompletions(thread).keys());
+      let visible: ReadonlyArray<FoldedMessage>;
+      if (resolveOnly) {
+        const waitingMsgs = new Set<string>(pin);
+        for (const turn of waiting) {
+          if (turn.kind !== "action") waitingMsgs.add(turnMessage(turn));
+        }
+        visible = prior.filter((m) => waitingMsgs.has(m.id));
+      } else {
+        const summarized = new Set<string>();
+        for (const s of summaries) {
+          for (const id of s.covers) summarized.add(id);
+        }
+        visible = prior.filter(
+          (m) => !completed.has(m.id) && (!summarized.has(m.id) || pin.has(m.id)),
+        );
+      }
+      shownMessages = endsKept(visible, pin);
+      const nonCompletedPrior = prior.filter((m) => !completed.has(m.id)).length;
+      elidedMessages = nonCompletedPrior - shownMessages.length;
+    }
+
+    const newest = inThread[inThread.length - 1];
+    const newestSeq = typeof newest?.["seq"] === "number" ? newest["seq"] : undefined;
+    const newestId = typeof newest?.["id"] === "string" ? newest["id"] : undefined;
+    const forked =
+      besideLine &&
+      newestSeq !== undefined &&
+      newestId !== undefined &&
+      unlinedInThread(thread, newestSeq).some((t) => t.id === newestId);
+
+    const hint = !resolveOnly && !forked ? summaryHint(thread, summaries) : undefined;
+    const about = anchorContext(thread);
+
+    carried.push({
+      id: thread.id,
+      title: thread.title,
+      anchor: thread.anchor,
+      resolved: thread.resolved !== null ? thread.resolved.author : null,
+      elided: {
+        messages: elidedMessages,
+        actions: allActions.length - acted.length,
+      },
+      messages: shownMessages.map(pickMessageFields),
+      summaries,
+      ...(hint !== undefined ? { summary_hint: hint } : {}),
+      actions: acted,
+      ...(about !== null ? { about } : {}),
+    });
+  }
+  return carried;
 };
 
-const buildHandlingClauses = (
-  captured: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  digests: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  onHold: ReadonlyArray<Readonly<Record<string, unknown>>>,
+const applyHandlingClauses = (
+  batch: {
+    readonly page: string;
+    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  },
+  registry: PageWorkReading["registry"],
   commandIds: ReadonlySet<string>,
 ): {
   readonly handling: Readonly<Record<string, string>>;
   readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
 } => {
-  const clauses: Record<string, string> = {};
-  const outEvents = captured.map((ev) => {
-    const refs: Array<string> = [];
-    if (typeof ev["id"] === "string" && commandIds.has(ev["id"])) {
-      clauses["command"] =
-        "Act on each widget command, then mark its status done with `leaf task status`.";
-      refs.push("command");
-    }
-    if ("answer" in ev) {
-      clauses["answer"] =
-        "Reply to each item carrying an `answer` using its `answer.ref` (`leaf thread reply <ref>` or `leaf task status`).";
-      refs.push("answer");
-    }
-    return refs.length > 0 ? { ...ev, handling: refs } : ev;
+  const digests = new Map<string, Readonly<Record<string, unknown>>>();
+  for (const thread of batch.threads) {
+    if (typeof thread["id"] === "string") digests.set(thread["id"], thread);
+  }
+  const clauseIds = new Map<string, string>();
+  const outEvents = batch.events.map((event) => {
+    const tids = Array.isArray(event["threads"])
+      ? (event["threads"] as ReadonlyArray<string>)
+      : [];
+    const digest = tids.map((tid) => digests.get(tid)).find((d) => d !== undefined);
+    const read: Record<string, unknown> = {
+      ...event,
+      ...(batch.on_hold !== undefined ? { on_hold: batch.on_hold } : {}),
+      ...(typeof event["id"] === "string" && commandIds.has(event["id"])
+        ? { command: true }
+        : {}),
+      ...(digest !== undefined ? { thread: digest } : {}),
+    };
+    const clauses = eventClauses(read, registry);
+    const refs = clauses.map((clause) => {
+      let id = clauseIds.get(clause.text);
+      if (id === undefined) {
+        id = `h${clauseIds.size + 1}`;
+        clauseIds.set(clause.text, id);
+      }
+      return id;
+    });
+    return refs.length > 0 ? { ...event, handling: refs } : event;
   });
-  if (digests.some((d) => "summary_hint" in d)) {
-    clauses["summary"] =
-      "Consider folding the suggested earlier messages with `leaf thread summarize`.";
-  }
-  if (onHold.length > 0) {
-    clauses["on_hold"] =
-      "Check whether any `on_hold` task can now resume and update its status.";
-  }
-  return { handling: clauses, events: outEvents };
+  const handling: Record<string, string> = {};
+  for (const [text, id] of clauseIds) handling[id] = text;
+  return { handling, events: outEvents };
 };
 
 // ============================================================================
@@ -860,9 +1125,6 @@ export interface DeliveryService {
 const isUserThreadReply = (event: EventRecord): boolean =>
   event.kind === "reply" && event.author === "user";
 
-const isAbsentPlatformError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && isAbsentError(err);
-
 const batchToRecord = (
   batch: DeliveryBatch | DeliveryBatchRecord,
 ): Readonly<Record<string, unknown>> => ({ ...batch });
@@ -876,6 +1138,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
+    | Leases
     | StateHome
     | Sessions
     | Harnesses
@@ -885,26 +1148,18 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
     Delivery,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
+      const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const presence = yield* Presence;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
+      const withFsPathLock = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+      );
+      const withFsPath = withFsPathLock;
 
       const batchData: DeliveryService["batchData"] = Effect.fn("Delivery.batchData")(
         function* (pageDir, txn, batch, options) {
@@ -912,20 +1167,47 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const reading =
             options?.reading ?? (yield* presence.readWork(canonical, txn.events));
           const work = reading.work;
+          const durable = work.durable;
+          const registry = reading.registry;
+          const claimHolder = yield* claims.read(canonical);
           const owner =
             options?.ownerSession !== undefined
               ? options.ownerSession
               : (work.presence.claim_session ?? null);
-          const factsMap = eventFacts(
-            work.durable,
-            batch as ReadonlyArray<FoldedMessage>,
-          );
+          const factsMap = eventFacts(durable, batch as ReadonlyArray<FoldedMessage>);
           const answersByInput = work.answerByInput;
+          const questions = durable.questions.all;
+          const settled = settledByMessage(questions);
+          const aboutWidget = batch.some((e) => e.kind === "action")
+            ? waitingAboutWidget(questions, durable.threads, durable.within)
+            : null;
+          const inThread = waitingInThread(questions, durable.threads);
+
+          const speaking = new Set<string>();
+          const speakingThreads = new Map<string, FoldedThread>();
+          for (const event of batch) {
+            const owed = answersByInput.get(event.id);
+            if (event.author === "user" && owed?.kind === "reply") {
+              speaking.add(event.id);
+              const tids = (factsMap.get(event.id)?.["threads"] ??
+                []) as ReadonlyArray<string>;
+              for (const tid of tids) {
+                const t = durable.threads.get(tid);
+                if (t !== undefined) speakingThreads.set(tid, t);
+              }
+            }
+          }
+          const pageQuestions = questions.filter((q) => q.thread === null);
+          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
 
           for (const event of batch) {
             const known = factsMap.get(event.id) ?? { threads: [] };
+            const tids = Array.isArray(known["threads"])
+              ? (known["threads"] as ReadonlyArray<string>)
+              : [];
             const entry: Record<string, unknown> = { ...event, ...known };
             delete entry["attempt"];
             delete entry["facts"];
@@ -933,9 +1215,26 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (Predicate.isObject(event["meaning"])) {
               const meaning = event["meaning"] as Record<string, unknown>;
               if ("state" in meaning) {
+                const stateObj = Predicate.isObject(meaning["state"])
+                  ? (meaning["state"] as Record<string, unknown>)
+                  : undefined;
+                const origin =
+                  stateObj !== undefined && typeof stateObj["origin"] === "string"
+                    ? stateObj["origin"]
+                    : undefined;
+                const declaration =
+                  origin !== undefined
+                    ? elementDeclaration(registry, origin)
+                    : undefined;
+                if (
+                  declaration !== undefined &&
+                  (event.kind === "action" || event.kind === "report") &&
+                  eventSpec(declaration, event)?.attention === true
+                ) {
+                  commandIds.add(event.id);
+                }
                 const { state: _state, ...rest } = meaning;
                 entry["meaning"] = rest;
-                if (requiresAgentAttention(event)) commandIds.add(event.id);
               }
             }
 
@@ -947,18 +1246,38 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               };
             }
 
+            const asked = tids.flatMap((tid) => inThread(tid, event.seq));
+            const waiting =
+              aboutWidget !== null && event.kind === "action"
+                ? aboutWidget(event.widget)
+                : isUserThreadReply(event)
+                  ? asked
+                  : [];
+            if (waiting.length > 0) entry["waiting"] = waiting;
+
             if (isUserThreadReply(event)) {
-              const threads = Array.isArray(known["threads"]) ? known["threads"] : [];
-              const asked = work.durable.questions.all.filter(
-                (q) => q.thread !== null && threads.includes(q.thread),
-              );
-              if (asked.length > 0) entry["waiting"] = asked;
+              const settledList = settled.get(event.id);
+              if (settledList !== undefined && settledList.length > 0) {
+                entry["settled"] = settledList;
+              }
+            }
+
+            if (speaking.has(event.id)) {
+              const discussed = [
+                ...tids.flatMap((tid) =>
+                  (topics.get(tid) ?? [])
+                    .filter((q) => q.next_actor === "agent")
+                    .map((q) => ({ id: q.id, text: q.prompt.text })),
+                ),
+                ...asked,
+              ];
+              if (discussed.length > 0) entry["discussed"] = discussed;
             }
 
             captured.push(entry);
           }
 
-          const onHold = work.durable.log.openOwnTasks
+          const onHold = durable.log.openOwnTasks
             .filter((t) => typeof t.waiting_on === "string" && t.waiting_on.length > 0)
             .map((t) => ({
               id: t.id,
@@ -966,14 +1285,33 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               waiting_on: t.waiting_on,
             }));
 
-          const digests = buildBatchThreads(work, batch, {
-            whole: options?.whole,
-            besideLine: options?.besideLine,
-          });
-          const handledResult = buildHandlingClauses(
+          const besideLine =
+            options?.besideLine !== undefined
+              ? options.besideLine
+              : claimHolder !== null &&
+                claimHolder.claim.harness === "claude-code" &&
+                (yield* leases.leaseSpeaksHere(
+                  home.sessionLeasePath(claimHolder.claim.id, "fork-lane"),
+                ));
+
+          const digests = buildBatchThreads(
+            txn.events,
             captured,
-            digests,
-            onHold,
+            durable.threads,
+            durable.thread,
+            {
+              whole: options?.whole,
+              besideLine,
+            },
+          );
+          const handledResult = applyHandlingClauses(
+            {
+              page: canonical,
+              ...(onHold.length > 0 ? { on_hold: onHold } : {}),
+              threads: digests,
+              events: captured,
+            },
+            registry,
             commandIds,
           );
 
@@ -1068,7 +1406,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         function* (txn, named, options) {
           const reading = yield* presence.readWork(txn.pageDir, txn.events);
           const merged = new Map<string, EventRecord>();
-          for (const ev of goesAlong(txn.events, txn.cursor)) {
+          for (const ev of goesAlong(txn.events, reading.work, txn.cursor)) {
             merged.set(ev.id, ev);
           }
           for (const ev of asTheyStand(txn.events, reading.work, named)) {
@@ -1104,8 +1442,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               }),
             ),
           ).pipe(
-            Effect.catchTag("DeliveryRefusedError", () => Effect.undefined),
-            Effect.catchIf(isAbsentPlatformError, () => Effect.undefined),
+            Effect.catchTag("DeliveryRefusedError", (err) =>
+              noteFindings(
+                agentFindings.deliveryPageUnread(batch.page, err.reason),
+              ).pipe(Effect.as(undefined)),
+            ),
+            Effect.catchIf(isAbsentError, (err) =>
+              noteFindings(
+                agentFindings.deliveryPageUnread(
+                  batch.page,
+                  err instanceof Error ? err.message : String(err),
+                ),
+              ).pipe(Effect.as(undefined)),
+            ),
           );
           if (readOne !== undefined) batches.push(readOne);
         }
@@ -1260,10 +1609,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const [, turn] = yield* presence.claimantReading(canonical, events);
           const adapted = spec?.adapter === true;
           if (adapted ? turn.running : turn.ended === null) {
-            const turnId =
-              holder.session !== null && holder.session.turn.kind !== "unstarted"
-                ? holder.session.turn.id
-                : null;
+            const turnId = turnIdOf(holder.session);
             const inTurn = new Set(handedIntoTurn(events, holder.claim.id, turnId));
             return new Set([...handed].filter((id) => inTurn.has(id)));
           }
@@ -1333,7 +1679,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         for (const e of txn.events) {
           if (held.has(e.id) && e.seq > told) told = e.seq;
         }
-        const along = reading !== undefined ? goesAlong(txn.events, told) : [];
+        const along =
+          reading !== undefined ? goesAlong(txn.events, reading.work, told) : [];
         const merged = new Map<string, EventRecord>();
         for (const ev of [...along, ...owed, ...pending]) {
           merged.set(ev.id, ev);
@@ -1395,7 +1742,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               EventRefusedError: () => Effect.void,
               DuplicateEventIdError: () => Effect.void,
             }),
-            Effect.catchIf(isAbsentPlatformError, () => Effect.void),
+            Effect.catchIf(isAbsentError, () => Effect.void),
           );
         }
       });
@@ -1593,7 +1940,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 DuplicateEventIdError: (e) =>
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
-              Effect.catchIf(isAbsentPlatformError, (e) =>
+              Effect.catchIf(isAbsentError, (e) =>
                 Effect.succeed({ ok: false as const, error: String(e) }),
               ),
             );

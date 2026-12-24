@@ -55,11 +55,6 @@ const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
 
 const isHarnessName = (name: string): name is HarnessName => name in SPECS_BY_NAME;
 
-export const isEnvironmentHarnessName = (
-  name: string,
-): name is EnvironmentHarnessName =>
-  name === "claude-code" || name === "codex" || name === "pi" || name === "antigravity";
-
 /**
  * Env overlay setting all OTHER harnesses' identity variables to `undefined`
  * (for `ChildProcess.make(..., { env: detachedEnvOverlay(h), extendEnv: true })`).
@@ -447,9 +442,4 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export {
-  type EnvironmentHarnessName,
-  type HarnessInstance,
-  type HarnessName,
-  SCRUBBED_IDENTITY_OVERLAY,
-};
+export { type HarnessInstance, type HarnessName, SCRUBBED_IDENTITY_OVERLAY };

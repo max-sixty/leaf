@@ -75,7 +75,7 @@ export interface LeasesService {
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<StartLock, ServerChangingError | FileLockError, Scope.Scope>;
   /**
-   * Acquire a metadata-bearing lease (wait, fork-lane, follower, or adapter),
+   * Acquire a metadata-bearing lease (wait, fork-lane, or adapter),
    * ensuring its parent directory exists. Defaults to writing the running
    * `KERNEL_PROTOCOL` when `content` is omitted.
    */

@@ -8,8 +8,8 @@ makes, in a browser or on the server, on this working tree and on a base.
 Each PAGE names a page `COLLECTIONS` generates, which holds `n` of one collection and
 a fixed amount of the rest, or an authored example or the corpus (`named_source`).
 A generated page is measured at each of `--sizes`. Root `AGENTS.md`, "Responsiveness",
-sets the rule the sizes check: no cost grows faster than the page, and an input's
-should hardly grow at all.
+sets the rule the sizes check: loading grows no faster than `n log n`, and an input's
+cost should hardly grow at all.
 With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`. What a run costs,
 and how to check one change cheaply, is in `bench`'s docstring, which `--help` prints.
 

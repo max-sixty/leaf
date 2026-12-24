@@ -2,7 +2,13 @@
  * Handing a Codex task the input its pages hold: waiting delivery construction,
  * pickup evidence, App Server `turn/start` payloads, and embedded deliveries.
  */
-import { Effect, type FileSystem, type Path, PlatformError, Predicate } from "effect";
+import {
+  Effect,
+  type FileSystem,
+  type Path,
+  type PlatformError,
+  Predicate,
+} from "effect";
 import {
   FileLock,
   type FileLockError,
@@ -31,9 +37,6 @@ import type { HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
 import type { PageClaim, SessionLifecycle } from "./schemas";
 import { Sessions } from "./sessions";
-
-const isAbsentPlatformError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && isAbsentError(err);
 
 /** Build the App Server `turn/start` payload for a Leaf delivery turn. */
 export const appServerTurnStartParams = (
@@ -166,7 +169,7 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
           const wants = needsTurn(txn.events, batch, pageWork.work, sessionId);
           return { data, wants };
         }),
-    ).pipe(Effect.catchIf(isAbsentPlatformError, () => Effect.undefined));
+    ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
     if (reading !== undefined) {
       batches.push(reading.data);
       if (reading.wants) wakes = true;
@@ -220,7 +223,7 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
         EventRefusedError: () => Effect.succeed(false),
         DuplicateEventIdError: () => Effect.succeed(false),
       }),
-      Effect.catchIf(isAbsentPlatformError, () => Effect.succeed(false)),
+      Effect.catchIf(isAbsentError, () => Effect.succeed(false)),
     );
     if (ok) taken.push(batch.page);
   }

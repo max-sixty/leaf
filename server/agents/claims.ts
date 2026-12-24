@@ -23,7 +23,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex, shellQuote } from "../platform/fs-ops";
+import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import { canonicalPath, launcher } from "../storage/files";
@@ -140,21 +140,14 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
   > = Layer.effect(
     Claims,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
+      const ctx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const withFsPath = Effect.provideContext(ctx);
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const pageServices = yield* PageServices;
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
 
       const resolveCanonical = (pageDir: string) => withFsPath(canonicalPath(pageDir));
 
@@ -281,9 +274,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
           if (stored === undefined) continue;
           if (sessionId !== undefined && stored.id !== sessionId) continue;
-          const stands = yield* pageStands(stored.page).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-          );
+          const stands = yield* withFsPath(pageStands(stored.page));
           if (!stands) {
             yield* retireClaim(payloadPath, stored);
             continue;

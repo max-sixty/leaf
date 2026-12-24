@@ -4,8 +4,14 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { type EventRecord, requiresAgentAttention } from "../records/events";
-import { type FoldedThread, isAnswer } from "../records/threads";
+import { type EventRecord } from "../records/events";
+import {
+  type FoldedThread,
+  exchange,
+  isReactionChip,
+  settle,
+  spokenMessages,
+} from "../records/threads";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -44,39 +50,43 @@ export interface LineRoundBasis {
 const roundId = (basis: LineRoundBasis): string =>
   `${pageKeyOfCanonical(basis.page)}:${basis.inputs[basis.inputs.length - 1] ?? ""}`;
 
-/** User turns in `thread` still owed an answer. */
+/** User turns in `thread` still owed an answer (`events.unanswered_updates`). */
 const unansweredUpdates = (thread: FoldedThread): ReadonlyArray<EventRecord> => {
-  const answered = new Set<string>();
-  for (const turn of thread.turns) {
-    if (isAnswer(turn) && typeof turn["responds"] === "string") {
-      answered.add(turn["responds"]);
-    }
-  }
-  return thread.turns.filter(
-    (t) => t.author === "user" && requiresAgentAttention(t) && !answered.has(t.id),
+  const waiting = new Set(settle(thread).waiting.map((t) => t.id));
+  return exchange(thread).filter(
+    (message) => message.author !== "agent" && waiting.has(message.id),
   );
 };
 
 /**
- * Waiting user turns in `thread` after the agent's last message in the thread
- * (up to optional `through` seq), or `[]` once the agent spoke since the oldest.
+ * Waiting user turns in `thread` while open and before the agent has spoken
+ * since the oldest of them (`events.unlined`).
  */
 const unlinedTurns = (
   thread: FoldedThread,
   through?: number,
 ): ReadonlyArray<EventRecord> => {
-  const owed = unansweredUpdates(thread).filter(
-    (t) => through === undefined || t.seq <= through,
+  if (thread.resolved !== null) return [];
+  const waiting = unansweredUpdates(thread).filter(
+    (turn) => through === undefined || turn.seq <= through,
   );
-  if (owed.length === 0) return [];
-  const oldestSeq = owed[0]!.seq;
-  const agentSpokeSince = thread.turns.some(
-    (t) =>
-      t.author === "agent" &&
-      t.seq > oldestSeq &&
-      (through === undefined || t.seq <= through),
-  );
-  return agentSpokeSince ? [] : owed;
+  if (waiting.length === 0 || waiting.every((turn) => isReactionChip(turn, thread))) {
+    return [];
+  }
+  const oldestSeq = waiting[0]!.seq;
+  for (const message of spokenMessages(thread)) {
+    if (message.author !== "agent") continue;
+    const moments =
+      through === undefined ? [message.seq, message.edited?.seq ?? 0] : [message.seq];
+    if (
+      moments.some(
+        (said) => oldestSeq < said && (through === undefined || said <= through),
+      )
+    ) {
+      return [];
+    }
+  }
+  return waiting;
 };
 
 /** Instruction the pages follower lists for one round awaiting a line (`forks.listed`). */

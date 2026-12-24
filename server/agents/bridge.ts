@@ -45,7 +45,7 @@ import {
   type LockTimeoutError,
   type StartLock,
 } from "../platform/file-lock";
-import { randomBase64Url, timingSafeEqualString } from "../platform/fs-ops";
+import { randomBase64Url, timingSafeEqualString } from "../platform/util";
 import { signalNumber } from "../platform/run-main";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex, StateHome } from "../storage/state-home";

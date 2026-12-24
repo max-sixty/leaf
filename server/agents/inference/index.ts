@@ -16,7 +16,7 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { findExecutable } from "../../platform/fs-ops";
+import { findExecutable } from "../../platform/util";
 import {
   checkSchema,
   type JsonSchemaObject,

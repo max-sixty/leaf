@@ -317,4 +317,153 @@ describe("agents/delivery", () => {
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "delivers non-attention board moves alongside comments, exact registry handling clauses, replaced picks, and actionSummary wakes (Holds A-D)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-full-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          `<!doctype html>
+<html>
+<head><title>Delivery Structure</title></head>
+<body>
+  <p id="p1">Review paragraph one.</p>
+  <lf-group id="auth-ask" label="Auth store">
+    <h2>Where should sessions live?</h2>
+    <lf-options id="auth-pick">
+      <lf-option id="opt-jwt" label="JWT token">JWT token</lf-option>
+      <lf-option id="opt-cookie" label="Cookie store">Cookie store</lf-option>
+    </lf-options>
+  </lf-group>
+  <lf-board id="board-1">
+    <lf-column id="col-todo" label="To do">
+      <lf-card id="card-1" label="Card One">Card One</lf-card>
+    </lf-column>
+    <lf-column id="col-doing" label="Doing"></lf-column>
+  </lf-board>
+</body>
+</html>`,
+        );
+
+        const layer = makeDeliveryLayer({
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-full",
+          CLAUDE_PID: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const delivery = yield* Delivery;
+          yield* withActivatedPage(pageDir, () => Effect.void);
+
+          const { cardMove, firstPick, comment } = yield* withPageTransaction(
+            pageDir,
+            {},
+            (txn) =>
+              Effect.gen(function* () {
+                const { record: cardMove } = yield* txn.appendAdmitted({
+                  kind: "action",
+                  author: "user",
+                  widget: "board-1",
+                  verb: "move",
+                  revision: 1,
+                  detail: { unit: "card-1", value: "col-doing", rank: "0i" },
+                });
+                const { record: firstPick } = yield* txn.appendAdmitted({
+                  kind: "action",
+                  author: "user",
+                  widget: "auth-pick",
+                  verb: "choose",
+                  revision: 1,
+                  answered: true,
+                  detail: { value: ["opt-jwt"] },
+                });
+                const { record: comment } = yield* txn.appendAdmitted({
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  anchor: { element: "p1", quote: "Review paragraph one." },
+                  text: "Take a look at paragraph one.",
+                });
+                return { cardMove, firstPick, comment };
+              }),
+          );
+
+          // Hold A: non-attention board move MUST be delivered alongside comment & pick!
+          const firstBatch = yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const items = yield* delivery.deliverable(txn);
+              const ids = items.map((e) => e.id);
+              assert.include(ids, cardMove.id);
+              assert.include(ids, firstPick.id);
+              assert.include(ids, comment.id);
+              const batch = yield* delivery.batchData(pageDir, txn, items);
+              return yield* delivery.recordDelivery([batch]);
+            }),
+          );
+
+          // Hold B: exact registry $events.handling & $events.answering clauses + thread anchor/actions!
+          const batch0 = firstBatch.batches[0]!;
+          assert.isDefined(batch0.handling);
+          const handlingTexts = Object.values(batch0.handling ?? {});
+          assert.isTrue(
+            handlingTexts.some((t) =>
+              t.includes("The user already sees the action applied."),
+            ),
+          );
+          assert.isTrue(
+            handlingTexts.some((t) => t.includes("leaf task status <page>")),
+          );
+          assert.isTrue(
+            handlingTexts.some((t) => t.includes("leaf thread reply <answer.ref>")),
+          );
+          const threadsList = batch0.threads ?? [];
+          assert.strictEqual(threadsList.length, 1);
+          assert.deepStrictEqual(
+            (threadsList[0] as Record<string, unknown>)["anchor"],
+            { element: "p1", quote: "Review paragraph one." },
+          );
+
+          // Hold C: user changes pick from JWT -> Cookie store; readDelivery marks JWT `replaced` and delivers Cookie store!
+          const secondPick = yield* withPageTransaction(pageDir, {}, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "action",
+                author: "user",
+                widget: "auth-pick",
+                verb: "choose",
+                revision: 1,
+                answered: true,
+                detail: { value: ["opt-cookie"] },
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          const reread = yield* delivery.readDelivery(firstBatch.id);
+          const rereadBatch = reread.batches[0]!;
+          assert.deepStrictEqual(rereadBatch.replaced, [firstPick.id]);
+          const rereadIds = rereadBatch.events.map((e) => e["id"]);
+          assert.notInclude(rereadIds, firstPick.id);
+          assert.include(rereadIds, secondPick.id);
+
+          // Hold D: quotedInput uses canonical actionSummary ("The user chose “Cookie store”"), never raw JSON!
+          const allEvents = yield* readPageEvents(pageDir);
+          const wakeQuote = quotedInput(allEvents, [secondPick]);
+          assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

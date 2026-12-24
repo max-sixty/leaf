@@ -633,33 +633,6 @@ QUESTION_IN_A_CARD_PAGE = leaf_page(
 # the outermost page element wearing it, never the count of elements that do. Scoped to
 # main because the tabbed view's row mirrors the same fact in the chrome.
 CURRENT_QUESTION = "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
-# The shipped board measures its grip from a live box. Author it into the page and
-# send it in a reply with the same words, so the two readings can be compared.
-ROOM_WIDGETS = """<lf-board id="{id}-b">
-  <lf-column id="{id}-todo" label="To do">
-    <lf-card id="{id}-brackets" label="Steel brackets"><strong>Steel brackets</strong> For the north pair.</lf-card>
-  </lf-column>
-  <lf-column id="{id}-done" label="Done">
-    <lf-card id="{id}-mounts" label="South mounts"><strong>South mounts</strong></lf-card>
-  </lf-column>
-</lf-board>"""
-
-# Which element holds each room, and the custom property the theme spends it through.
-ROOMS = [("-b", "--lf-grip-room")]
-
-# What the theme is given, asked of the element that states it.
-ROOM_HELD = """([id, prop]) => {
-  const el = document.getElementById(id);
-  return el && getComputedStyle(el).getPropertyValue(prop).trim();
-}"""
-
-MESSAGE_ROOM_PAGE = leaf_page(
-    "message-room",
-    """
-<h1 id="mr-h">Bracket order</h1>
-"""
-    + ROOM_WIDGETS.format(id="mr-page"),
-)
 
 
 # What each item of the panel's tabbed view says, as Questions' card or Tasks' line: its

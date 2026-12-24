@@ -3,8 +3,7 @@
  * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
  *
  * Uses `COMPLETION` (`@1`, mode `0o600`), `FileLock` on `completions.lock`,
- * `Leases.takeLease` (superseding the session's `follower` lease), and
- * `FileSystem.watch` + `Schedule.spaced("50 millis")` — zero raw threads.
+ * and `FileSystem.watch` + `Schedule.spaced("50 millis")`.
  */
 import {
   Context,
@@ -24,8 +23,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex } from "../platform/fs-ops";
-import { Leases } from "../platform/leases";
+import { randomHex } from "../platform/util";
 import type { RecordCorruptError } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
@@ -75,15 +73,15 @@ export interface CompletionsService {
     | LockTimeoutError
   >;
   /**
-   * Hold the session's `follower` lease (superseding any earlier follower) and
-   * return a change stream firing whenever a completion file for `sessionId` is
-   * created, updated, or removed.
+   * Return a change stream firing whenever a completion file for `sessionId` is
+   * created, updated, or removed, or a later follower takes the session's
+   * `fork-lane` lease.
    */
   readonly watch: (
     sessionId: string,
   ) => Effect.Effect<
     Stream.Stream<void, never>,
-    FileLockError | PlatformError.PlatformError,
+    PlatformError.PlatformError,
     Scope.Scope
   >;
   readonly pending: (
@@ -113,23 +111,18 @@ export class Completions extends Context.Service<Completions, CompletionsService
   static readonly layer: Layer.Layer<
     Completions,
     never,
-    FileSystem.FileSystem | Path.Path | FileLock | Leases | StateHome
+    FileSystem.FileSystem | Path.Path | FileLock | StateHome
   > = Layer.effect(
     Completions,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
-      const leases = yield* Leases;
       const home = yield* StateHome;
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+      const provideFsPath = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
+      );
+      const withFsPath = provideFsPath;
 
       const nowEpochSeconds = DateTime.now.pipe(
         Effect.map((dt) => DateTime.toEpochMillis(dt) / 1000),
@@ -192,16 +185,19 @@ export class Completions extends Context.Service<Completions, CompletionsService
         sessionId: string,
       ): Effect.fn.Return<
         Stream.Stream<void, never>,
-        FileLockError | PlatformError.PlatformError,
+        PlatformError.PlatformError,
         Scope.Scope
       > {
         yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
-        yield* leases.takeLease(home.sessionLeasePath(sessionId, "follower"), {
-          supersede: true,
-        });
         const prefix = `${sessionKey(sessionId)}.completion.`;
+        const laneName = pathService.basename(
+          home.sessionLeasePath(sessionId, "fork-lane"),
+        );
         const watchStream = fs.watch(home.sessionsDir).pipe(
-          Stream.filter((event) => pathService.basename(event.path).startsWith(prefix)),
+          Stream.filter((event) => {
+            const base = pathService.basename(event.path);
+            return base === laneName || base.startsWith(prefix);
+          }),
           Stream.as(undefined as void),
           Stream.catchCause(() => Stream.empty),
         );

@@ -4,7 +4,7 @@
  */
 import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { homeDir, linesHolding, sendUnixSocket } from "../../platform/fs-ops";
+import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { canonicalPath } from "../../storage/files";
@@ -17,6 +17,7 @@ import {
   type HarnessSpec,
   type HookPayload,
   isRegularFile,
+  linesHolding,
   readEnv,
   readIntEnv,
 } from "./types";
@@ -644,7 +645,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.gen(function* () {
         const rawPath = payload["transcript_path"];
         if (typeof rawPath !== "string" || rawPath.length === 0) return [];
-        const lines = yield* linesHolding(rawPath, marker);
+        const lines = yield* linesHolding(fs, rawPath, marker);
         return parseClaudeEnteredLines(lines);
       });
 

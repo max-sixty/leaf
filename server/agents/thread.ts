@@ -11,32 +11,39 @@ import {
   type PlatformError,
   Schema,
 } from "effect";
+import { noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type SourceFinding } from "../platform/refusals";
-import { withActivatedPage } from "../records/activation";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import { activateCheckedEvent, withActivatedPage } from "../records/activation";
 import { answerCommand } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
+import { loggedWords, pageReading } from "../records/projection";
 import { questionsInWords } from "../records/questions";
+import { type SourceCheck, checkSource, loggedId } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
+  activeSummaries,
   isAnswer,
   loggedFragment,
   threadNames,
   threadStructure,
+  turnMessage,
+  withdrawnIds,
 } from "../records/threads";
 import {
   type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import { collapse } from "../source/passages";
-import type { ComposedRegistry } from "../source/registry";
-import type { LoadedRevision } from "../source/revisions";
+import { type SourceDocument } from "../source/html";
+import { collapse, pagePassages } from "../source/passages";
+import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
+import { type LoadedRevision, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
@@ -44,12 +51,18 @@ import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import {
+  agentFindings,
   capturePageAnchor,
   checkMessageMarkup,
   loadActiveRevision,
+  movedThreadEntries,
   newEventId,
+  newestInputPlace,
   pageSubject,
   parseAnswerRef,
+  passagesLines,
+  refusedFromFindings,
+  threadMessage,
   widgetAsks,
 } from "./page-ops";
 import { Presence } from "./presence";
@@ -100,31 +113,6 @@ interface ReplyOptions {
   readonly identity?: VoiceIdentity | undefined;
 }
 
-/** Successful agent answers to `responds` in log order, with edits applied. */
-export const successfulReplies = (
-  events: ReadonlyArray<EventRecord>,
-  responds: string,
-): ReadonlyArray<EventRecord> => {
-  const editedText = new Map<string, string>();
-  for (const ev of events) {
-    if (
-      ev.kind === "edit" &&
-      typeof ev["message"] === "string" &&
-      typeof ev["text"] === "string"
-    ) {
-      editedText.set(ev["message"], ev["text"]);
-    }
-  }
-  const out: Array<EventRecord> = [];
-  for (const ev of events) {
-    if (isAnswer(ev) && ev["responds"] === responds) {
-      const updated = editedText.get(ev.id);
-      out.push(updated !== undefined ? { ...ev, text: updated } : ev);
-    }
-  }
-  return out;
-};
-
 /**
  * Questions asked by messages in `threadId`, mapped to whether each was asked
  * in words (`true`) rather than by an asking widget declared in `registry`
@@ -146,7 +134,6 @@ export const threadQuestions = (
       asked.set(`message:${messageId}`, false);
     }
   }
-  // Also cover opening comments whose raw text wasn't parsed as fragment yet.
   for (const ev of events) {
     if (names.get(ev.id) !== threadId) continue;
     if (asked.has(`message:${ev.id}`)) continue;
@@ -181,12 +168,14 @@ export interface ThreadService {
       readonly parentTask?: string | undefined;
       readonly identity?: VoiceIdentity | undefined;
       readonly active?: LoadedRevision | null | undefined;
+      readonly activationError?: string | null | undefined;
     },
   ) => Effect.Effect<
-    readonly [EventRecord, ReadonlyArray<SourceFinding>],
+    readonly [EventRecord, ReadonlyArray<StructuredFinding>],
     | RefusedError
     | EventRefusedError
     | DuplicateEventIdError
+    | RecordCorruptError
     | PlatformError.PlatformError
   >;
   readonly cmdComment: (
@@ -273,6 +262,67 @@ const findAttempted = (
 ): EventRecord | undefined =>
   attempt === undefined ? undefined : events.find((e) => e["attempt"] === attempt);
 
+const messageIdsOf = (events: ReadonlyArray<EventRecord>): ReadonlyArray<string> => {
+  const messageKinds = kindsDeclaring("message");
+  return events
+    .filter((e) => messageKinds.has(e.kind))
+    .map((e) => e.id)
+    .sort();
+};
+
+const answeredWidgetsAdvice = (
+  events: ReadonlyArray<EventRecord>,
+  message: string,
+  rewritten: SourceDocument | null,
+): ReadonlyArray<StructuredFinding> => {
+  const drawn = threadStructure(events).fragments.get(message);
+  if (drawn === undefined) return [];
+  const withdrawn = withdrawnIds(events);
+  const rests = new Map<string, ReadonlySet<string>>();
+  for (const event of events) {
+    if (
+      event.kind === "action" &&
+      !withdrawn.has(event.id) &&
+      drawn.byId.has(event.widget)
+    ) {
+      rests.set(event.widget, new Set(event.meaning.depends));
+    }
+  }
+  const kept = rewritten !== null ? rewritten.ids : new Set<string>();
+  const out: Array<StructuredFinding> = [];
+  for (const [widget, ids] of rests) {
+    const rec = drawn.byId.get(widget);
+    const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
+    const allKept = [...ids].every((id) => kept.has(id));
+    out.push(agentFindings.editAnsweredWidget(at, message, allKept));
+  }
+  return out;
+};
+
+const gainedLinesSince = Effect.fn("Thread.gainedLinesSince")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  since: number,
+  revision: number,
+): Effect.fn.Return<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> {
+  const readLines = (rev: number) =>
+    loadRevision(pageDir, rev, events).pipe(
+      Effect.map((loaded) => {
+        const page = pageReading(loaded.reading, events, rev);
+        const words = loggedWords(page.projection);
+        return passagesLines(
+          pagePassages(loaded.reading.document, loaded.reading.registry, words),
+        ).split("\n");
+      }),
+      Effect.orElseSucceed((): ReadonlyArray<string> => []),
+    );
+  const [before, now] = yield* Effect.all([readLines(since), readLines(revision)]);
+  const kept = new Set(before);
+  return now
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !kept.has(line));
+});
+
 export class Thread extends Context.Service<Thread, ThreadService>()(
   "leaf/server/agents/Thread",
 ) {
@@ -290,27 +340,15 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
   > = Layer.effect(
     Thread,
     Effect.gen(function* () {
+      const ctx = yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>();
+      const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
 
       const resolveThreadId = (txn: PageTransactionHandle, name: string) =>
         Effect.gen(function* () {
@@ -319,12 +357,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (subject !== undefined && subject.kind === "thread") {
             return subject.id;
           }
-          if (work.durable.threads.has(name)) return name;
-          const byName = work.durable.thread.threadByName.get(name);
-          if (byName !== undefined) return byName;
-          return yield* new RefusedError({
-            reason: `unknown thread or message ${JSON.stringify(name)} on ${txn.pageDir}`,
-          });
+          const held = loggedId(txn.pageDir, work, name);
+          return yield* refusedFromFindings([
+            agentFindings.unknownComment(name, held, messageIdsOf(txn.events)),
+          ]);
         });
 
       const appendReplyLocked = Effect.fn("Thread.appendReplyLocked")(function* (
@@ -336,6 +372,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
           readonly active?: LoadedRevision | null | undefined;
+          readonly checked?: SourceCheck | null | undefined;
         },
       ) {
         const reading = yield* presence.readWork(txn.pageDir, txn.events, {
@@ -345,36 +382,44 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         const parentId =
           typeof eventFields["parent"] === "string" ? eventFields["parent"] : "";
         const threadId =
-          (work.durable.memberships.get(parentId) ?? [])[0] ??
           work.durable.thread.threadByName.get(parentId) ??
+          (work.durable.memberships.get(parentId) ?? [])[0] ??
           parentId;
         const thread = work.durable.threads.get(threadId);
-
-        const bodyText =
-          typeof eventFields["text"] === "string" ? eventFields["text"] : undefined;
-        let hasAskingWidget = false;
-        if (bodyText !== undefined) {
-          const checked = yield* withFsPath(
-            checkMessageMarkup(txn.pageDir, bodyText, txn.events, {
-              threadId,
-              active: reading.active,
-            }),
-          );
-          hasAskingWidget = checked.hasAskingWidget;
-        }
-
-        const follow = options?.follow ?? [];
-        if (hasAskingWidget && follow.some((e) => e["kind"] === "resolve")) {
-          return yield* new RefusedError({
-            reason: "cannot resolve a thread in a reply that asks an open question",
-          });
-        }
 
         const event: Record<string, unknown> = {
           kind: "reply",
           author: "agent",
           ...eventFields,
         };
+
+        const bodyText = typeof event["text"] === "string" ? event["text"] : undefined;
+        let hasAskingWidget = false;
+        if (bodyText !== undefined) {
+          const markupSource =
+            options?.checked !== undefined && options?.checked !== null
+              ? {
+                  reading: options.checked.reading,
+                  revision: options.checked.revision.candidate,
+                }
+              : reading.active;
+          const checked = yield* provide(
+            checkMessageMarkup(txn.pageDir, bodyText, txn.events, {
+              threadId,
+              active: markupSource,
+            }),
+          );
+          if (event["ephemeral"] && checked.hasLfElement) {
+            return yield* refusedFromFindings([agentFindings.ephemeralContent()]);
+          }
+          hasAskingWidget = checked.hasAskingWidget;
+        }
+
+        const follow = options?.follow ?? [];
+        if (hasAskingWidget && follow.some((e) => e["kind"] === "resolve")) {
+          return yield* refusedFromFindings([agentFindings.resolveWithOpenWork()]);
+        }
+
         if (options?.question && !(hasAskingWidget && options.question === true)) {
           event["question"] = options.question;
         }
@@ -402,26 +447,35 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
         }
 
+        if (options?.checked !== undefined && options?.checked !== null) {
+          return yield* provide(
+            activateCheckedEvent(txn, options.checked, event, follow),
+          );
+        }
+
         if (reading.active !== null && !event["ephemeral"]) {
           event["revision"] = reading.active.revision;
         }
 
-        const written = yield* withFsPath(txn.appendAllAdmitted([event, ...follow]));
+        const written = yield* provide(txn.appendAllAdmitted([event, ...follow]));
         return written[0]!;
       });
 
       const openThread: ThreadService["openThread"] = Effect.fn("Thread.openThread")(
         function* (txn, body, options) {
-          const active = yield* withFsPath(
-            loadActiveRevision(txn.pageDir, txn.events, options?.active),
-          );
-          const checked = yield* withFsPath(
-            checkMessageMarkup(txn.pageDir, body, txn.events, {
-              active,
-            }),
-          );
           const hasAnchor = Boolean(
             options?.quote || options?.element || options?.part,
+          );
+          if (hasAnchor && options?.activationError) {
+            return yield* refusedFromFindings([
+              agentFindings.invalidSource("anchor", options.activationError),
+            ]);
+          }
+          const active = yield* provide(
+            loadActiveRevision(txn.pageDir, txn.events, options?.active),
+          );
+          const checked = yield* provide(
+            checkMessageMarkup(txn.pageDir, body, txn.events, { active }),
           );
           const revision = active?.revision ?? null;
 
@@ -433,9 +487,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             text: body,
           };
 
-          let findings: ReadonlyArray<SourceFinding> = [];
+          let findings: ReadonlyArray<StructuredFinding> = [];
           if (hasAnchor) {
-            const captured = yield* withFsPath(
+            const { work } = yield* presence.readWork(txn.pageDir, txn.events, {
+              preloaded: active,
+            });
+            const captured = yield* provide(
               capturePageAnchor(
                 txn.pageDir,
                 txn.events,
@@ -445,6 +502,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   part: options?.part,
                 },
                 active,
+                work,
               ),
             );
             event["anchor"] = captured.anchor;
@@ -461,7 +519,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             event["title"] = collapse(options.title);
           }
 
-          const { record } = yield* withFsPath(txn.appendAdmitted(event));
+          const { record } = yield* provide(txn.appendAdmitted(event));
           return [record, findings] as const;
         },
       );
@@ -472,24 +530,18 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             return yield* new RefusedError({ reason: "comment text cannot be empty" });
           }
           const identity = yield* harnesses.messageIdentity;
-          const hasAnchor = Boolean(
-            options?.quote || options?.element || options?.part,
-          );
-          return yield* withFsPathLock(
+          const [record, findings] = yield* provide(
             withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
-              Effect.gen(function* () {
-                if (hasAnchor && activation.error !== null) {
-                  return yield* new RefusedError({ reason: activation.error });
-                }
-                const [record] = yield* openThread(tx, body, {
-                  ...options,
-                  identity,
-                  active: activeReading,
-                });
-                return record;
+              openThread(tx, body, {
+                ...options,
+                identity,
+                active: activeReading,
+                activationError: activation.error,
               }),
             ),
           );
+          yield* noteFindings(...findings);
+          return record;
         },
       );
 
@@ -515,11 +567,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (owed !== null) {
             return yield* new OwedAnswerError({
               thread: threadId,
-              reason: `thread ${threadId} owes an answer: ${answerCommand(owed, txn.pageDir)}`,
+              reason: agentFindings.owedResponse(
+                threadId,
+                answerCommand(owed, txn.pageDir),
+              ).text,
             });
           }
 
-          const checked = yield* withFsPath(
+          const checked = yield* provide(
             checkMessageMarkup(txn.pageDir, body, txn.events, {
               threadId,
               active: reading.active,
@@ -561,155 +616,307 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           const identity =
             options?.identity ?? (yield* harnesses.messageIdentity) ?? {};
 
-          const runReply = (
-            txn: PageTransactionHandle,
-            active: LoadedRevision | null,
-            activationError: string | null,
-          ) =>
-            Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              const owner = holder?.claim.id ?? null;
+          const outcome = yield* provide(
+            withPageTransaction(pageDir, {}, (txn) =>
+              Effect.gen(function* () {
+                const holder = yield* claims.holder(txn.pageDir);
+                const owner = holder?.claim.id ?? null;
 
-              if (address.ref !== undefined) {
-                const respondsId = address.responds ?? "";
-                if (!txn.events.some((e) => e.id === respondsId)) {
-                  return yield* new DeliveryRefusedError({
-                    reason: `unknown answer reference ${JSON.stringify(address.ref)}${REFS_HINT}`,
-                  });
-                }
-                if (address.ref !== answerRef(txn.pageDir, respondsId, owner)) {
-                  return yield* new DeliveryRefusedError({
-                    reason: `response page claim no longer matches its delivery${REFS_HINT}`,
-                  });
-                }
-              }
-
-              const repeated = findAttempted(txn.events, options?.attempt);
-              if (repeated !== undefined) return repeated;
-
-              const named = address.responds ?? address.parent ?? "";
-              const threadId = yield* resolveThreadId(txn, named);
-              const reading = yield* presence.readWork(txn.pageDir, txn.events, {
-                preloaded: active,
-              });
-              const work = reading.work;
-              const owed = work.replyOwed(threadId);
-              const thread = work.durable.threads.get(threadId);
-
-              let responds: string | undefined;
-              let inHand: string | undefined;
-
-              if (address.responds !== undefined) {
-                const userMessages = (thread?.msgs ?? []).filter(
-                  (m) => m.author === "user" && m["attention"] === true,
-                );
-                const newest = userMessages[userMessages.length - 1];
-                if (newest === undefined || newest.id !== address.responds) {
-                  const held =
-                    owed !== null
-                      ? `${answerCommand(owed, txn.pageDir)} answers the thread`
-                      : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
-                  return yield* new RefusedError({
-                    reason: `${address.responds} is no longer the newest input in thread ${threadId}; ${held}`,
-                  });
-                }
-                const alreadyAnswered = txn.events.some(
-                  (e) => isAnswer(e) && e["responds"] === address.responds,
-                );
-                if (!alreadyAnswered && !ephemeral) {
-                  responds = address.responds;
-                }
-                if (ephemeral && work.answerByInput.has(address.responds)) {
-                  inHand = address.responds;
-                }
-              } else if (done && owed !== null && !ephemeral) {
-                return yield* new RefusedError({
-                  reason: `thread ${threadId} still owes an answer: ${answerCommand(owed, txn.pageDir)}`,
-                });
-              }
-
-              if (noReply && responds === undefined) {
-                return yield* new RefusedError({
-                  reason: `nothing is owed in thread ${threadId} for --no-reply`,
-                });
-              }
-
-              const eventFields: Record<string, unknown> = {
-                ...identity,
-                parent: named,
-                ...said,
-              };
-              if (responds !== undefined) eventFields["responds"] = responds;
-              if (ephemeral) eventFields["ephemeral"] = true;
-              if (inHand !== undefined) eventFields["start"] = { item: inHand };
-              if (options?.task !== undefined) eventFields["task"] = options.task;
-              if (options?.parentTask !== undefined) {
-                eventFields["parent_task"] = options.parentTask;
-              }
-              if (options?.attempt !== undefined)
-                eventFields["attempt"] = options.attempt;
-
-              if (!ephemeral) {
-                if (options?.quote || options?.element || options?.part) {
-                  if (activationError !== null) {
-                    return yield* new RefusedError({ reason: activationError });
+                if (address.ref !== undefined) {
+                  const respondsId = address.responds ?? "";
+                  if (!txn.events.some((e) => e.id === respondsId)) {
+                    return yield* new DeliveryRefusedError({
+                      reason: `unknown answer reference ${JSON.stringify(address.ref)}${REFS_HINT}`,
+                    });
                   }
-                  const captured = yield* withFsPath(
-                    capturePageAnchor(
-                      txn.pageDir,
-                      txn.events,
-                      {
-                        quote: options.quote,
-                        element: options.element,
-                        part: options.part,
-                      },
-                      reading.active,
-                    ),
-                  );
-                  eventFields["anchor"] = captured.anchor;
-                } else if (options?.detach && thread?.anchor !== null) {
-                  eventFields["anchor"] = null;
+                  if (address.ref !== answerRef(txn.pageDir, respondsId, owner)) {
+                    return yield* new DeliveryRefusedError({
+                      reason: `response page claim no longer matches its delivery${REFS_HINT}`,
+                    });
+                  }
                 }
-              }
 
-              const follow: Array<Readonly<Record<string, unknown>>> = [];
-              if (options?.running !== undefined) {
-                const replyId = newEventId(txn.events);
-                eventFields["id"] = replyId;
-                follow.push({
-                  kind: "start",
-                  author: "agent",
+                const repeated = findAttempted(txn.events, options?.attempt);
+                if (repeated !== undefined) {
+                  return {
+                    record: repeated,
+                    threadId: "",
+                    canonicalDir: txn.pageDir,
+                    findings: [] as ReadonlyArray<StructuredFinding>,
+                    checked: null as SourceCheck | null,
+                    beforeEvents: txn.events,
+                    repeated: true,
+                  };
+                }
+
+                const respondsTarget = address.responds;
+                const rawNamed = respondsTarget ?? address.parent ?? "";
+                const threadId = yield* resolveThreadId(txn, rawNamed);
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const work = reading.work;
+                const owed = work.replyOwed(threadId);
+                const thread = work.durable.threads.get(threadId);
+
+                let named = rawNamed;
+                let answered = respondsTarget === undefined;
+                let settled = new Set<string>([named]);
+
+                if (respondsTarget !== undefined) {
+                  const source = txn.events.find((e) => e.id === respondsTarget);
+                  if (source !== undefined) named = turnMessage(source);
+                  const { places, newest } =
+                    thread !== undefined
+                      ? newestInputPlace(work, thread)
+                      : { places: new Map<string, number>(), newest: undefined };
+                  const place = places.get(respondsTarget);
+                  if (
+                    thread === undefined ||
+                    place === undefined ||
+                    newest === undefined ||
+                    place !== newest
+                  ) {
+                    const held =
+                      owed !== null
+                        ? `${answerCommand(owed, txn.pageDir)} answers the thread`
+                        : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
+                    return yield* refusedFromFindings([
+                      agentFindings.supersededReply(respondsTarget, held),
+                    ]);
+                  }
+                  settled = new Set(
+                    thread.turns
+                      .filter(
+                        (turn) =>
+                          isAnswer(turn) &&
+                          turn.seq > place &&
+                          (places.get(turn.responds ?? "") ?? -1) >= place,
+                      )
+                      .map((turn) => turn.id),
+                  );
+                  answered = settled.size > 0;
+                }
+
+                const ownTasks = work.durable.log.openOwnTasks;
+                let inHand: string | undefined;
+                if (ephemeral && answered) {
+                  const opened = ownTasks
+                    .filter((t) => settled.has(t.id))
+                    .map((t) => t.id);
+                  inHand = opened[opened.length - 1];
+                } else if (
+                  ephemeral &&
+                  respondsTarget !== undefined &&
+                  work.answerByInput.has(respondsTarget)
+                ) {
+                  inHand = respondsTarget;
+                }
+
+                const advice: Array<StructuredFinding> = [];
+                for (const task of ownTasks) {
+                  if ((done || noReply) && answered && task.thread === threadId) {
+                    advice.push(
+                      agentFindings.openOwnTask(
+                        txn.pageDir,
+                        task.id,
+                        task.prompt.text ?? task.id,
+                      ),
+                    );
+                  }
+                }
+                if (
+                  owed !== null &&
+                  answered &&
+                  !(ephemeral && respondsTarget !== undefined)
+                ) {
+                  const answerCmd = answerCommand(owed, txn.pageDir);
+                  if (done || noReply) {
+                    return yield* refusedFromFindings([
+                      agentFindings.doneWhileOwed(threadId, answerCmd),
+                    ]);
+                  }
+                  advice.push(agentFindings.owedResponse(threadId, answerCmd));
+                }
+
+                const responds = answered || ephemeral ? undefined : respondsTarget;
+                if (noReply && responds === undefined) {
+                  return yield* refusedFromFindings([
+                    agentFindings.noReplyNothingOwed(threadId),
+                  ]);
+                }
+
+                const parent = threadMessage(txn.events, threadId, named);
+                const eventFields: Record<string, unknown> = {
                   ...identity,
-                  item: replyId,
-                  text: collapse(options.running),
-                });
-              }
-              if (options?.resolve) {
-                follow.push({
-                  kind: "resolve",
-                  author: "agent",
-                  ...identity,
-                  thread: threadId,
-                });
-              }
+                  parent,
+                  ...said,
+                };
+                if (responds !== undefined) eventFields["responds"] = responds;
+                if (ephemeral) eventFields["ephemeral"] = true;
+                if (inHand !== undefined) eventFields["start"] = { item: inHand };
+                if (options?.task !== undefined) eventFields["task"] = options.task;
+                if (options?.parentTask !== undefined) {
+                  eventFields["parent_task"] = options.parentTask;
+                }
+                if (options?.attempt !== undefined) {
+                  eventFields["attempt"] = options.attempt;
+                }
 
-              return yield* appendReplyLocked(txn, eventFields, {
-                question: options?.question,
-                follow,
-                active: reading.active,
-              });
-            });
+                let checked: SourceCheck | null = null;
+                const placedFindings: Array<StructuredFinding> = [];
+                if (!ephemeral) {
+                  checked = yield* provide(checkSource(txn.pageDir, txn.events));
+                  if (checked.errors.length > 0) {
+                    return yield* refusedFromFindings([
+                      agentFindings.invalidSource(
+                        "reply",
+                        checked.errors.map((e) => e.text).join("; "),
+                      ),
+                    ]);
+                  }
+                  const moving = Boolean(
+                    options?.quote || options?.element || options?.part,
+                  );
+                  const detach = Boolean(options?.detach);
+                  if (thread !== undefined) {
+                    if ((moving || detach) && thread.root.holds) {
+                      return yield* refusedFromFindings([
+                        agentFindings.heldAnchor(threadId),
+                      ]);
+                    }
+                    if (moving) {
+                      const captured = yield* provide(
+                        capturePageAnchor(
+                          txn.pageDir,
+                          txn.events,
+                          {
+                            quote: options?.quote,
+                            element: options?.element,
+                            part: options?.part,
+                          },
+                          {
+                            reading: checked.reading,
+                            revision: checked.revision.candidate,
+                          },
+                          work,
+                        ),
+                      );
+                      eventFields["anchor"] = captured.anchor;
+                      placedFindings.push(...captured.findings);
+                    } else if (detach) {
+                      if (thread.anchor !== null) {
+                        eventFields["anchor"] = null;
+                      }
+                    } else if ("text" in said) {
+                      const moved = yield* provide(
+                        movedThreadEntries(txn.pageDir, txn.events, 0, checked),
+                      );
+                      const rewritten = moved.filter(
+                        (m) => m.thread === threadId && m.element !== null,
+                      );
+                      if (rewritten.length > 0) {
+                        return yield* refusedFromFindings(
+                          rewritten.map((m) =>
+                            agentFindings.rewrittenAnchor(m.thread, m.element!),
+                          ),
+                        );
+                      }
+                    }
+                  }
+                }
 
-          if (ephemeral) {
-            return yield* withFsPathLock(
-              withPageTransaction(pageDir, {}, (txn) => runReply(txn, null, null)),
-            );
-          }
-          return yield* withFsPathLock(
-            withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
-              runReply(tx, activeReading, activation.error),
+                const follow: Array<Readonly<Record<string, unknown>>> = [];
+                if (options?.running !== undefined) {
+                  const replyId = newEventId(txn.events);
+                  eventFields["id"] = replyId;
+                  follow.push({
+                    kind: "start",
+                    author: "agent",
+                    ...identity,
+                    item: replyId,
+                    text: collapse(options.running),
+                  });
+                }
+                if (options?.resolve) {
+                  follow.push({
+                    kind: "resolve",
+                    author: "agent",
+                    ...identity,
+                    thread: threadId,
+                  });
+                }
+
+                const beforeEvents = [...txn.events];
+                const record = yield* appendReplyLocked(txn, eventFields, {
+                  question: options?.question,
+                  follow,
+                  active: reading.active,
+                  checked,
+                });
+                return {
+                  record,
+                  threadId,
+                  canonicalDir: txn.pageDir,
+                  findings: [...placedFindings, ...advice],
+                  checked,
+                  beforeEvents,
+                  repeated: false,
+                };
+              }),
             ),
           );
+
+          if (!outcome.repeated) {
+            const notes: Array<StructuredFinding> = [...outcome.findings];
+            if (outcome.record["unannounced"] && !options?.resolve) {
+              notes.push(
+                agentFindings.staysClosed(
+                  outcome.threadId,
+                  `leaf thread reopen ${outcome.canonicalDir} ${outcome.record.id}`,
+                ),
+              );
+            }
+            if (outcome.checked !== null) {
+              const rev = outcome.checked.revision.candidate;
+              let last = 0;
+              for (const ev of outcome.beforeEvents) {
+                if (
+                  ev.kind === "reply" &&
+                  ev.author === "agent" &&
+                  ev.failure === undefined &&
+                  typeof ev.revision === "number" &&
+                  ev.revision > last
+                ) {
+                  last = ev.revision;
+                }
+              }
+              if (rev > last && typeof outcome.record["responds"] === "string") {
+                const askedEv = outcome.beforeEvents.find(
+                  (e) => e.id === outcome.record["responds"],
+                );
+                const askedRev =
+                  askedEv !== undefined && typeof askedEv.revision === "number"
+                    ? askedEv.revision
+                    : 0;
+                const since = Math.max(last, askedRev);
+                if (askedRev > 0 && since < rev) {
+                  const gained = yield* provide(
+                    gainedLinesSince(
+                      outcome.canonicalDir,
+                      [...outcome.beforeEvents, outcome.record],
+                      since,
+                      rev,
+                    ),
+                  );
+                  if (gained.length > 0) {
+                    notes.push(agentFindings.newWords(gained));
+                  }
+                }
+              }
+            }
+            yield* noteFindings(...notes);
+          }
+
+          return outcome.record;
         },
       );
 
@@ -721,7 +928,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               reason: `unknown answer reference ${JSON.stringify(reference)}${REFS_HINT}`,
             });
           }
-          const canonical = yield* withFsPath(canonicalPath(parsed.pageDir)).pipe(
+          const canonical = yield* provide(canonicalPath(parsed.pageDir)).pipe(
             Effect.orElseSucceed(() => parsed.pageDir),
           );
           const hasLog = yield* fs
@@ -754,7 +961,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           if (text.trim().length === 0) {
             return yield* new RefusedError({ reason: "line text cannot be empty" });
           }
-          return yield* withFsPathLock(
+          return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const current = yield* claims.read(txn.pageDir);
@@ -785,7 +992,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const failAnswer: ThreadService["failAnswer"] = Effect.fn("Thread.failAnswer")(
         function* (pageDir, responds, failure, text, options) {
-          return yield* withFsPathLock(
+          return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const repeated = findAttempted(txn.events, options.attempt);
@@ -832,43 +1039,84 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
           const identity = yield* harnesses.messageIdentity;
 
-          return yield* withFsPathLock(
+          const [records, advice] = yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const batch: Array<Readonly<Record<string, unknown>>> = [];
+                const notes: Array<StructuredFinding> = [];
+                const { work, active } = yield* presence.readWork(
+                  txn.pageDir,
+                  txn.events,
+                );
                 if (text !== undefined) {
                   const target = txn.events.find((e) => e.id === message);
                   if (target === undefined) {
-                    return yield* new RefusedError({
-                      reason: `unknown message ${JSON.stringify(message)}`,
-                    });
+                    return yield* refusedFromFindings([
+                      agentFindings.unknownComment(
+                        message,
+                        loggedId(txn.pageDir, work, message),
+                        messageIdsOf(txn.events),
+                      ),
+                    ]);
                   }
                   if (target.author !== "agent") {
                     return yield* new RefusedError({
                       reason: `cannot edit non-agent message ${JSON.stringify(message)}`,
                     });
                   }
-                  yield* withFsPath(
+                  const checked = yield* provide(
                     checkMessageMarkup(txn.pageDir, text, txn.events, {
+                      threadId: work.durable.thread.threadByName.get(message),
                       replacing: message,
+                      active,
                     }),
                   );
+                  notes.push(
+                    ...answeredWidgetsAdvice(
+                      txn.events,
+                      message,
+                      checked.hasLfElement ? checked.fragment : null,
+                    ),
+                  );
+                  for (const summaries of activeSummaries(
+                    txn.events,
+                    work.durable.threads,
+                  ).values()) {
+                    for (const summary of summaries) {
+                      if (summary.covers.includes(message)) {
+                        notes.push(
+                          agentFindings.editUnderSummary(
+                            message,
+                            summary.id,
+                            summary.from,
+                            summary.through,
+                          ),
+                        );
+                      }
+                    }
+                  }
                   batch.push({
                     kind: "edit",
                     author: "agent",
                     ...(identity ?? {}),
                     message,
                     text,
+                    ...(active !== null && checked.hasLfElement
+                      ? { revision: active.revision }
+                      : {}),
                   });
                 }
                 if (title !== undefined) {
                   const threadId = yield* resolveThreadId(txn, message);
                   batch.push(titleEvent(threadId, title, identity));
                 }
-                return yield* withFsPath(txn.appendAllAdmitted(batch));
+                const written = yield* provide(txn.appendAllAdmitted(batch));
+                return [written, notes] as const;
               }),
             ),
           );
+          yield* noteFindings(...advice);
+          return records;
         },
       );
 
@@ -876,14 +1124,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         "Thread.cmdSummarize",
       )(function* (pageDir, fromMessage, throughMessage, text, options) {
         const identity = yield* harnesses.messageIdentity;
-        return yield* withFsPathLock(
+        return yield* provide(
           withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               if (options?.fence !== undefined && !(yield* options.fence(txn))) {
                 return null;
               }
               const threadId = yield* resolveThreadId(txn, fromMessage);
-              const { record } = yield* withFsPath(
+              const { record } = yield* provide(
                 txn.appendAdmitted({
                   kind: "summary",
                   author: "agent",
@@ -904,11 +1152,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const cmdResolve: ThreadService["cmdResolve"] = Effect.fn("Thread.cmdResolve")(
         function* (pageDir, name) {
           const identity = yield* harnesses.messageIdentity;
-          return yield* withFsPathLock(
+          return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const threadId = yield* resolveThreadId(txn, name);
-                const { record } = yield* withFsPath(
+                const { record } = yield* provide(
                   txn.appendAdmitted({
                     kind: "resolve",
                     author: "agent",
@@ -926,11 +1174,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const cmdReopen: ThreadService["cmdReopen"] = Effect.fn("Thread.cmdReopen")(
         function* (pageDir, name) {
           const identity = yield* harnesses.messageIdentity;
-          return yield* withFsPathLock(
+          return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
                 const threadId = yield* resolveThreadId(txn, name);
-                const { record } = yield* withFsPath(
+                const { record } = yield* provide(
                   txn.appendAdmitted({
                     kind: "reopen",
                     author: "agent",

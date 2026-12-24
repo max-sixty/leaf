@@ -1,6 +1,7 @@
 /**
- * Shared page-reading, message-validation, observation-append, and formatting
- * helpers composed directly on `server/records/*` and `server/source/*`.
+ * Shared page-reading, message-validation, observation-append, registry-clause,
+ * finding-formatting, and wake/delivery helpers composed directly on
+ * `server/records/*` and `server/source/*`.
  */
 import {
   DateTime,
@@ -12,8 +13,12 @@ import {
   Result,
 } from "effect";
 import { jsonlLine } from "../platform/command-result";
-import { randomHex } from "../platform/fs-ops";
-import { RefusedError, type SourceFinding } from "../platform/refusals";
+import { randomHex } from "../platform/util";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+} from "../platform/refusals";
 import {
   type PresenceReading,
   type ServedAnswer,
@@ -22,26 +27,44 @@ import {
   workState,
 } from "../records/activity";
 import {
+  type EventMap,
   type EventRecord,
+  type ServedAnchor,
   loggedIds,
   parseEvents,
-  requiresAgentAttention,
 } from "../records/events";
 import { loggedWords, pageReading } from "../records/projection";
-import { messageMarkupFindings, textMediaErrors } from "../records/source-checks";
+import {
+  type SourceCheck,
+  loggedId,
+  messageMarkupFindings,
+  revisionMoves,
+  textMediaErrors,
+} from "../records/source-checks";
+import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
-import { activeSummaries, spokenMessages } from "../records/threads";
+import {
+  type FoldedThread,
+  InForce,
+  activeSummaries,
+  buildThreads,
+  exchange,
+  idSubject,
+  settle,
+  spokenMessages,
+  threadNames,
+  unsent,
+} from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { collapse, drawnMarkup, pagePassages } from "../source/passages";
-import { asks } from "../source/reading";
+import { type Passages, collapse, drawnMarkup, pagePassages } from "../source/passages";
+import { type SourceReading, asks } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import {
-  type LoadedRevision,
-  latestRevision,
-  loadRevision,
-} from "../source/revisions";
+
+type EventClause = ComposedRegistry["$events"]["handling"][string][number];
+import { type LoadedRevision, latestRevision, loadRevision } from "../source/revisions";
+import { type JsonSchema, jsonValidator } from "../source/schema";
 import {
   EVENTS_FILE,
   OBSERVATIONS_FILE,
@@ -115,6 +138,319 @@ export const taskFields = (
   return fields;
 };
 
+// ============================================================================
+// Canonical agent/command findings (`src/leaf/base/findings.py`)
+// ============================================================================
+
+const KEEPS_NAMES =
+  "every event names a message, element or widget that stands on the page";
+const KEEPS_ACTIVATES = "every reply or anchor rests on a valid page revision";
+const KEEPS_PASSAGE = "the user sees each thread on the passage it names";
+const KEEPS_SHOWN = "each answer settles only what the agent has read";
+const KEEPS_IN_THREAD = "each thread event carries only what its kind allows";
+const KEEPS_HELD = "a thread opened from a widget stays on the widget it was sent from";
+const KEEPS_OWED = "a resolved thread holds no unanswered question";
+const KEEPS_PLACED = "a thread moved by a rewrite lands on the passage the agent names";
+const PLACEMENTS =
+  '`--quote "<words>"` for a passage, `--element <id>` for an element, or `--detach` to leave it in Threads';
+
+const makeStructuredFinding = (
+  code: string,
+  severity: "error" | "advice",
+  said: string,
+  values: Readonly<Record<string, unknown>>,
+  options?: {
+    readonly at?: string | undefined;
+    readonly refuses?: boolean | undefined;
+    readonly keeps?: string | undefined;
+  },
+): StructuredFinding => {
+  const keeps = options?.keeps;
+  const refuses = options?.refuses ?? false;
+  const text = formatFindingText(said, refuses ? keeps : undefined);
+  return {
+    code,
+    severity,
+    refuses,
+    ...(options?.at !== undefined ? { at: options.at } : {}),
+    values,
+    said,
+    ...(keeps !== undefined ? { keeps } : {}),
+    text,
+  };
+};
+
+export const agentFindings = {
+  serverDown: (page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-down",
+      "advice",
+      `${page}: server is not running; restart it with \`leaf server start ${page}\``,
+      { page },
+    ),
+  notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "not-owned",
+      "advice",
+      `stopped watching ${pages.join(", ")}: this session no longer owns ${pages.length === 1 ? "it" : "them"}`,
+      { pages },
+    ),
+  heldForSession: (page: string, holder: string): StructuredFinding =>
+    makeStructuredFinding(
+      "held-for-a-session",
+      "advice",
+      `stopped watching ${page}: ${holder} holds it, and this Leaf acts for no session; \`leaf page claim ${page}\` in an agent session takes it over`,
+      { page, holder },
+    ),
+  nothingToWatch: (page: string | null): StructuredFinding =>
+    makeStructuredFinding(
+      "nothing-to-watch",
+      "advice",
+      `nothing to watch: ${page ? `${page} is not claimed by this session` : "no page named and none claimed by this session"}`,
+      { page },
+    ),
+  waitActive: (target: string): StructuredFinding =>
+    makeStructuredFinding(
+      "wait-active",
+      "advice",
+      `another \`leaf wait\` is already active for ${target}`,
+      { target },
+    ),
+  watchTakenOver: (): StructuredFinding =>
+    makeStructuredFinding(
+      "watch-taken-over",
+      "advice",
+      "a watch between turns took over this session's pages",
+      {},
+    ),
+  unknownComment: (
+    name: string,
+    held: string | null,
+    known: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unknown-comment",
+      "error",
+      `unknown message id ${JSON.stringify(name)}${held ? `; ${held}` : ""}; known: ${JSON.stringify(known)}`,
+      { name, held, known },
+      { refuses: true, keeps: KEEPS_NAMES },
+    ),
+  unknownSubject: (subject: string, page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "unknown-subject",
+      "error",
+      `${JSON.stringify(subject)} names no thread, widget or element on this page; \`${page}\` names the page as a whole`,
+      { subject, page },
+      { refuses: true, keeps: KEEPS_NAMES },
+    ),
+  invalidSource: (operation: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "invalid-source",
+      "error",
+      `cannot ${operation} while index.html is invalid: ${error}`,
+      { operation, error },
+      { refuses: true, keeps: KEEPS_ACTIVATES },
+    ),
+  unanchorable: (
+    revision: number,
+    error: string,
+    held: string | null,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unanchorable",
+      "error",
+      `can't anchor in revision r${revision}: ${error}${held ? `; ${held}, while \`--element\` takes an element id the page's markup declares` : ""}`,
+      { revision, error, held },
+      { refuses: true, keeps: KEEPS_PASSAGE },
+    ),
+  unplacedQuote: (
+    quote: string,
+    found: number,
+    element: string | null,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unplaced-quote",
+      "advice",
+      `Leaf's reading of the page's files finds ${JSON.stringify(quote)}` +
+        (found === 0 ? " nowhere" : ` ${found} times`) +
+        (element ? ` in #${element}` : "") +
+        ", so unless the page as drawn shows it once, the thread stands " +
+        (element
+          ? `on #${element} as a whole, with the quote above its messages`
+          : "in Threads, on no passage"),
+      { quote, found, ...(element ? { element } : {}) },
+    ),
+  supersededReply: (event: string, held: string): StructuredFinding =>
+    makeStructuredFinding(
+      "superseded-reply",
+      "error",
+      `the thread has changed since event ${JSON.stringify(event)}; read it as it stands and write again: ${held}`,
+      { event, held },
+      { refuses: true, keeps: KEEPS_SHOWN },
+    ),
+  openOwnTask: (page: string, task: string, title: string): StructuredFinding =>
+    makeStructuredFinding(
+      "open-own-task",
+      "advice",
+      `your task ${JSON.stringify(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
+      { page, task, title },
+    ),
+  owedResponse: (thread: string, answer: string): StructuredFinding =>
+    makeStructuredFinding(
+      "owed-response",
+      "advice",
+      `thread ${JSON.stringify(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
+      { thread, answer },
+    ),
+  doneWhileOwed: (thread: string, answer: string): StructuredFinding =>
+    makeStructuredFinding(
+      "done-while-owed",
+      "error",
+      `thread ${JSON.stringify(thread)} still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
+      { thread, answer },
+      { refuses: true, keeps: KEEPS_SHOWN },
+    ),
+  noReplyNothingOwed: (thread: string): StructuredFinding =>
+    makeStructuredFinding(
+      "no-reply-nothing-owed",
+      "error",
+      `thread ${JSON.stringify(thread)} has no unanswered update there, and \`--no-reply\` only settles an update you owe an answer`,
+      { thread },
+      { refuses: true, keeps: KEEPS_IN_THREAD },
+    ),
+  ephemeralContent: (): StructuredFinding =>
+    makeStructuredFinding(
+      "ephemeral-content",
+      "error",
+      "--ephemeral is for progress text, which the answer replaces; it cannot hold a widget",
+      {},
+      { refuses: true, keeps: KEEPS_IN_THREAD },
+    ),
+  heldAnchor: (thread: string): StructuredFinding =>
+    makeStructuredFinding(
+      "held-anchor",
+      "error",
+      `thread ${JSON.stringify(thread)} holds the widget its first comment was sent from, so its anchor cannot be moved or detached`,
+      { thread },
+      { refuses: true, keeps: KEEPS_HELD },
+    ),
+  resolveWithOpenWork: (): StructuredFinding =>
+    makeStructuredFinding(
+      "resolve-with-open-work",
+      "error",
+      "--resolve resolves the thread and cannot be combined with a widget that asks",
+      {},
+      { refuses: true, keeps: KEEPS_OWED },
+    ),
+  rewrittenAnchor: (thread: string, element: string): StructuredFinding =>
+    makeStructuredFinding(
+      "rewritten-anchor",
+      "error",
+      `a revision dropped what thread ${JSON.stringify(thread)} pointed at and left it on element ${JSON.stringify(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
+      { thread, element },
+      { refuses: true, keeps: KEEPS_PLACED },
+    ),
+  staysClosed: (thread: string, command: string): StructuredFinding =>
+    makeStructuredFinding(
+      "stays-closed",
+      "advice",
+      `the user resolved thread ${JSON.stringify(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
+      { thread, command },
+    ),
+  editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
+    makeStructuredFinding(
+      "edit-answered-widget",
+      "advice",
+      `the user has acted on ${at} in message ${JSON.stringify(message)}; their answer stays recorded against its ids` +
+        (kept
+          ? ", so it shows on the markup this edit leaves there"
+          : ", and this edit removes what it chose, so the thread no longer shows that answer"),
+      { message, kept },
+      { at },
+    ),
+  editUnderSummary: (
+    message: string,
+    summary: string,
+    from: string,
+    through: string,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "edit-under-summary",
+      "advice",
+      `message ${JSON.stringify(message)} is folded under summary ${JSON.stringify(summary)}, which stands as you wrote it; if this edit changes what it reports, summarize ${JSON.stringify(from)} through ${JSON.stringify(through)} again with \`leaf thread summarize\``,
+      { message, summary, from, through },
+    ),
+  deliveryPageUnread: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-page-unread",
+      "advice",
+      `${page}: could not read delivery page (${error})`,
+      { page, error },
+    ),
+  newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "new-words",
+      "advice",
+      "since the user wrote, the page has come to say the lines below. Where one says what a change of yours does, try a case that its words cover and you haven't tried. Where the case fails, or you can't try it, correct the page and your answer.\n" +
+        lines.map((line) => `- ${line}`).join("\n"),
+      { lines },
+    ),
+};
+
+export const refusedFromFindings = (
+  findings: ReadonlyArray<StructuredFinding>,
+  exitCode?: number,
+): RefusedError =>
+  new RefusedError({
+    reason: findings.map((f) => f.text).join("; "),
+    findings: [...findings],
+    ...(exitCode !== undefined ? { exitCode } : {}),
+  });
+
+// ============================================================================
+// Registry `$events.handling` / `$events.answering` clause selection
+// ============================================================================
+
+const clauseValidatorCache = new WeakMap<object, ReturnType<typeof jsonValidator>>();
+
+const matchesClause = (
+  clause: EventClause,
+  entry: Readonly<Record<string, unknown>>,
+): boolean => {
+  if (clause.when === undefined) return true;
+  const schema = clause.when as JsonSchema;
+  if (typeof schema === "boolean") return schema;
+  let validator = clauseValidatorCache.get(schema);
+  if (validator === undefined) {
+    validator = jsonValidator(schema);
+    clauseValidatorCache.set(schema, validator);
+  }
+  return validator(entry) === null;
+};
+
+/**
+ * Matching `$events.handling[kind]` and `$events.answering[answer.kind]`
+ * clauses from the page's composed `registry` (`contract.event_clauses`).
+ */
+export const eventClauses = (
+  entry: Readonly<Record<string, unknown>>,
+  registry: ComposedRegistry | null,
+): ReadonlyArray<EventClause> => {
+  if (registry === null) return [];
+  const kind = typeof entry["kind"] === "string" ? entry["kind"] : "";
+  const declared = registry.$events;
+  const clauses: Array<EventClause> = [...(declared.handling[kind] ?? [])];
+  const answer = entry["answer"];
+  if (Predicate.isObject(answer) && typeof answer["kind"] === "string") {
+    clauses.push(...(declared.answering[answer["kind"]] ?? []));
+  }
+  return clauses.filter((clause) => matchesClause(clause, entry));
+};
+
+// ============================================================================
+// Log & observation file helpers
+// ============================================================================
+
 /** Read all valid events from `<pageDir>/events.jsonl` (`[]` when absent). */
 export const readPageEvents = Effect.fn("pageOps.readPageEvents")(function* (
   pageDir: string,
@@ -125,64 +461,74 @@ export const readPageEvents = Effect.fn("pageOps.readPageEvents")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const canonical = yield* canonicalPath(pageDir);
   const bytes = yield* fs
-    .readFile(pathService.join(canonical, EVENTS_FILE))
+    .readFile(pathService.join(pageDir, EVENTS_FILE))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  return bytes === undefined ? [] : parseEvents(bytes);
+  if (bytes === undefined || bytes.byteLength === 0) return [];
+  return parseEvents(bytes);
 });
 
-/** Append one observation record to `<pageDir>/observations.jsonl`, ignoring I/O failure. */
-export const appendObservation = (
+/** Append one observation record to `<pageDir>/observations.jsonl` (best-effort). */
+export const appendObservation = Effect.fn("pageOps.appendObservation")(function* (
   pageDir: string,
-  record: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const ts = DateTime.formatIso(yield* DateTime.now);
-    const line = `${jsonlLine({ source: "server", ts, ...record })}\n`;
-    yield* fs.writeFile(
-      pathService.join(pageDir, OBSERVATIONS_FILE),
-      textEncoder.encode(line),
-      { flag: "a" },
-    );
-  }).pipe(Effect.ignore);
+  entry: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const now = DateTime.formatIso(yield* DateTime.now);
+  const record = { ts: now, ...entry };
+  const target = pathService.join(pageDir, OBSERVATIONS_FILE);
+  yield* fs
+    .writeFile(target, textEncoder.encode(`${jsonlLine(record)}\n`), { flag: "a" })
+    .pipe(Effect.ignore);
+});
 
-/** Append the same observation record to every page in `pageDirs`. */
-export const notePages = (
+/** Append the same observation to every page in `pageDirs`. */
+export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
-  record: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
-  Effect.forEach(pageDirs, (dir) => appendObservation(dir, record), {
-    discard: true,
-  });
+  entry: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  for (const dir of pageDirs) {
+    yield* appendObservation(dir, entry);
+  }
+});
 
 /** Record a `watch_ended` observation across `pageDirs`. */
-export const recordWatch = (
+export const recordWatch = Effect.fn("pageOps.recordWatch")(function* (
   pageDirs: ReadonlyArray<string>,
-  sessionId: string,
-  beganEpochSeconds: number,
+  sessionId: string | null,
+  beganMs: number,
   ended: string,
-): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
-  notePages(pageDirs, {
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+  yield* notePages(pageDirs, {
+    source: "watch",
     type: "watch_ended",
     session: sessionId,
-    began: beganEpochSeconds,
     ended,
+    ms: Math.max(0, Math.round(nowMs - beganMs)),
   });
+});
 
 /** Record a `follower_started` observation across `pageDirs`. */
-export const recordFollower = (
+export const recordFollower = Effect.fn("pageOps.recordFollower")(function* (
   pageDirs: ReadonlyArray<string>,
   sessionId: string,
-): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
-  notePages(pageDirs, {
+  reason: string,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  yield* notePages(pageDirs, {
+    source: "hook",
     type: "follower_started",
     session: sessionId,
+    reason,
   });
+});
 
-/** Load the active revision of `pageDir` if one exists in `events` (or return `preloaded`). */
+// ============================================================================
+// Active revision, WorkState, markup validation & anchor capture
+// ============================================================================
+
+/** Load the active revision of `pageDir` (using `preloaded` when revision matches). */
 export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
@@ -192,19 +538,19 @@ export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(functi
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const rev = latestRevision(events);
-  if (rev === null) return null;
-  if (preloaded !== undefined && preloaded !== null && preloaded.revision === rev) {
+  const latest = latestRevision(events);
+  if (latest === null) return null;
+  if (preloaded !== undefined && preloaded !== null && preloaded.revision === latest) {
     return preloaded;
   }
-  return yield* loadRevision(pageDir, rev).pipe(
+  return yield* loadRevision(pageDir, latest, events).pipe(
     Effect.catchTag("RefusedError", () => Effect.succeed(null)),
   );
 });
 
 /**
- * Load the active revision (when present) and build the canonical `WorkState`
- * from `server/records/activity.ts` for `(pageDir, events, present)`.
+ * Read the full canonical `WorkState` for `pageDir` using Stage 2E-2's real
+ * `loadRevision` + `workState` + composed `ComposedRegistry`.
  */
 export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   pageDir: string,
@@ -221,13 +567,6 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
 > {
   const canonical = yield* canonicalPath(pageDir);
   const active = yield* loadActiveRevision(canonical, events, options?.preloaded);
-  const registry: ComposedRegistry =
-    active !== null
-      ? active.reading.registry
-      : yield* readPageCandidate(canonical).pipe(
-          Effect.map((c) => (c !== null ? c.registry : EMPTY_COMPOSED_REGISTRY)),
-          Effect.catchTag("RefusedError", () => Effect.succeed(EMPTY_COMPOSED_REGISTRY)),
-        );
   const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
   const work = workState(
     canonical,
@@ -237,30 +576,36 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
     present,
     nowIso,
   );
-  return {
-    pageDir: canonical,
-    work,
-    active,
-    registry,
-    events,
-  };
+  let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
+  if (active !== null) {
+    registry = active.reading.registry;
+  } else {
+    const candidate = yield* readPageCandidate(canonical).pipe(
+      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+    );
+    if (candidate !== null) registry = candidate.registry;
+  }
+  return { pageDir: canonical, work, active, registry, events };
 });
 
 /**
- * Whether `fragment` contains a widget whose composed registry declaration
- * asks the user (and is not shown inside an exhibit).
+ * Whether `fragment` contains any widget that asks the user under `registry`
+ * (not enclosed in an element declaring `exhibit`).
  */
 export const widgetAsks = (
-  fragment: SourceDocument | null,
+  fragment: SourceDocument | null | undefined,
   registry: ComposedRegistry,
-): boolean =>
-  fragment !== null &&
-  fragment.lfElements.some((rec) => asks(rec, registry) && !shownIn(rec, registry));
+): boolean => {
+  if (fragment === null || fragment === undefined) return false;
+  return fragment.lfElements.some(
+    (rec) => asks(rec, registry) && !shownIn(rec, registry),
+  );
+};
 
 /**
- * Validate a message body against the page's composed registry and active
- * revision via `messageMarkupFindings` and `textMediaErrors`, returning
- * whether the rendered markup contains an asking widget.
+ * Validate agent message markup against the page's composed registry, active
+ * revision document, and media references using Stage 2E-2's real
+ * `messageMarkupFindings` + `textMediaErrors`.
  */
 export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(function* (
   pageDir: string,
@@ -269,17 +614,37 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
   options?: {
     readonly threadId?: string | null | undefined;
     readonly replacing?: string | null | undefined;
-    readonly active?: LoadedRevision | null | undefined;
+    readonly active?:
+      | LoadedRevision
+      | { readonly reading: SourceReading; readonly revision: number }
+      | null
+      | undefined;
   },
 ): Effect.fn.Return<
-  { readonly hasAskingWidget: boolean },
+  {
+    readonly hasAskingWidget: boolean;
+    readonly hasLfElement: boolean;
+    readonly fragment: SourceDocument;
+  },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const canonical = yield* canonicalPath(pageDir);
-  const active = yield* loadActiveRevision(canonical, events, options?.active);
+  const provided =
+    options?.active !== undefined &&
+    options?.active !== null &&
+    "reading" in options.active
+      ? options.active
+      : undefined;
+  const active =
+    provided ??
+    (yield* loadActiveRevision(
+      canonical,
+      events,
+      options?.active as LoadedRevision | null | undefined,
+    ));
   let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
   let pageDoc: SourceDocument = parseSourceDocument("");
   if (active !== null) {
@@ -315,23 +680,19 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
   const allFindings = [...mediaErrs, ...markupErrs];
   const errors = allFindings.filter((f) => f.severity === "error");
   if (errors.length > 0) {
-    return yield* new RefusedError({
-      reason: errors.map((e) => e.text).join("; "),
-      findings: errors.map((e) => ({
-        code: e.code,
-        severity: e.severity,
-        values: e.values,
-        text: e.text,
-      })),
-    });
+    return yield* refusedFromFindings(errors);
   }
 
-  return { hasAskingWidget: widgetAsks(frag, registry) };
+  return {
+    hasAskingWidget: widgetAsks(frag, registry),
+    hasLfElement: frag.lfElements.length > 0,
+    fragment: frag,
+  };
 });
 
 /**
- * Capture an anchor against the active revision's `SourceDocument` and
- * `ComposedRegistry` (with retired/rewritten passages applied).
+ * Capture an anchor against the active or candidate revision's `SourceDocument`
+ * and `ComposedRegistry` (with retired/rewritten passages applied).
  */
 export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function* (
   pageDir: string,
@@ -341,17 +702,28 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly element?: string | undefined;
     readonly part?: string | undefined;
   },
-  preloaded?: LoadedRevision | null,
+  source?:
+    | LoadedRevision
+    | { readonly reading: SourceReading; readonly revision: number }
+    | null,
+  work?: WorkState,
 ): Effect.fn.Return<
   {
     readonly anchor: Readonly<Record<string, unknown>>;
-    readonly findings: ReadonlyArray<SourceFinding>;
+    readonly findings: ReadonlyArray<StructuredFinding>;
   },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const canonical = yield* canonicalPath(pageDir);
-  const active = yield* loadActiveRevision(canonical, events, preloaded);
+  const active =
+    source !== undefined && source !== null && "reading" in source
+      ? source
+      : yield* loadActiveRevision(
+          canonical,
+          events,
+          source as LoadedRevision | null | undefined,
+        );
   if (active === null) {
     const anchor: Record<string, unknown> = { element: target.element ?? null };
     if (target.quote) anchor["quote"] = collapse(target.quote);
@@ -369,17 +741,22 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     { decided, rewrites, part: target.part ?? null },
   );
   if (Result.isFailure(result)) {
-    return yield* new RefusedError({ reason: result.failure.message });
+    const held =
+      target.element && work !== undefined
+        ? loggedId(canonical, work, target.element)
+        : null;
+    return yield* refusedFromFindings([
+      agentFindings.unanchorable(active.revision, result.failure.message, held),
+    ]);
   }
-  const findings: Array<SourceFinding> = [];
+  const findings: Array<StructuredFinding> = [];
   if (result.success.note !== null) {
     const note = result.success.note;
-    findings.push({
-      code: note.code,
-      severity: "advice",
-      values: note.values,
-      text: `quote ${JSON.stringify(target.quote ?? "")} matched ${String(note.values["found"])} times in the active revision`,
-    });
+    const foundCount =
+      typeof note.values["found"] === "number" ? note.values["found"] : 0;
+    const el =
+      typeof note.values["element"] === "string" ? note.values["element"] : null;
+    findings.push(agentFindings.unplacedQuote(target.quote ?? "", foundCount, el));
   }
   return {
     anchor: { ...result.success.anchor },
@@ -387,69 +764,318 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   };
 });
 
-/** Render the active revision's readable page passages text (empty when unactivated). */
+/**
+ * Compute the newest standing input seq in `thread` matching `tasks-workflows.ts:handedOver`
+ * (covering both user turns in `exchange(thread)` and answered user widget actions
+ * inside `thread`).
+ */
+export const newestInputPlace = (
+  work: WorkState,
+  thread: FoldedThread,
+): {
+  readonly places: ReadonlyMap<string, number>;
+  readonly newest: number | undefined;
+} => {
+  const walked = settle(thread);
+  const inputs = new Set<string>();
+  for (const turn of exchange(thread)) {
+    if (turn.author !== "agent") inputs.add(turn.id);
+  }
+  const widgetQuestions = new Map(
+    work.durable.questions.all
+      .filter((item) => item.source.kind === "widget")
+      .map((item) => [item.source.id, item] as const),
+  );
+  const latestByUnit = new Map<string, EventMap["action"]>();
+  for (const [coordKey, { event: source }] of work.durable.thread.projection.actions) {
+    if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
+      continue;
+    }
+    const [w, u] = coordKey.split("\0");
+    const key = `${w}\0${u}`;
+    const prev = latestByUnit.get(key);
+    if (prev === undefined || source.seq > prev.seq) {
+      latestByUnit.set(key, source);
+    }
+  }
+  for (const source of latestByUnit.values()) {
+    if (work.durable.thread.threadByWidget.get(source.widget) !== thread.id) continue;
+    const item = widgetQuestions.get(source.widget);
+    if (item !== undefined && !isOpen(item) && answered(item)) {
+      inputs.add(source.id);
+    }
+  }
+  if (inputs.size === 0) return { places: walked.places, newest: undefined };
+  let maxPlace = 0;
+  for (const id of inputs) {
+    const place = walked.places.get(id) ?? 0;
+    if (place > maxPlace) maxPlace = place;
+  }
+  return { places: walked.places, newest: maxPlace };
+};
+
+/**
+ * Open threads relocated by revisions after `after` (or by activating `checked`)
+ * that still stand where the move left them (`source.moved_threads`).
+ */
+export const movedThreadEntries = Effect.fn("pageOps.movedThreadEntries")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  after: number,
+  checked: SourceCheck,
+): Effect.fn.Return<
+  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const names = threadNames(events);
+  const placed = new Map<
+    string,
+    { readonly event: EventRecord; readonly anchor: ServedAnchor | null }
+  >();
+  for (const event of events) {
+    if (event.kind === "comment" && event.anchor !== undefined) {
+      placed.set(event.id, { event, anchor: event.anchor });
+    } else if (event.kind === "reply" && Object.hasOwn(event, "anchor")) {
+      const tid = names.get(event.id);
+      if (tid !== undefined) placed.set(tid, { event, anchor: event.anchor ?? null });
+    }
+    if (event.moved !== undefined) {
+      for (const [tid, anchor] of Object.entries(event.moved)) {
+        placed.set(tid, { event, anchor });
+      }
+    }
+  }
+  const checkedMoves = yield* revisionMoves(
+    pageDir,
+    events,
+    checked.reading,
+    checked.revision,
+  );
+  const threads = buildThreads(events, new Map());
+  const combined = new Map<string, ServedAnchor | null>();
+  for (const [tid, { event, anchor }] of placed) {
+    const rev = event.revision ?? 0;
+    const thread = threads.get(tid);
+    if (
+      rev > after &&
+      event.moved !== undefined &&
+      Object.hasOwn(event.moved, tid) &&
+      !Object.hasOwn(checkedMoves, tid) &&
+      thread !== undefined &&
+      thread.resolved === null
+    ) {
+      combined.set(tid, anchor);
+    }
+  }
+  for (const [tid, anchor] of Object.entries(checkedMoves)) {
+    combined.set(tid, anchor);
+  }
+  return [...combined.entries()].map(([thread, anchor]) => ({
+    thread,
+    element:
+      anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
+  }));
+});
+
+/** Render `passages` with one block per line using `passages.breaks` (`page_repair.lines`). */
+export const passagesLines = (passages: Passages): string => {
+  if (passages.breaks.size === 0) return passages.text;
+  const chars = [...passages.text];
+  for (const idx of passages.breaks) {
+    if (idx >= 0 && idx < chars.length) {
+      chars[idx] = "\n";
+    }
+  }
+  return chars.join("");
+};
+
+/** Render the active revision's readable page passages one block per line (empty when unactivated). */
 export const pagePassagesText = (reading: PageWorkReading): string => {
   if (reading.active === null) return "";
   const page = reading.work.durable.page;
   const words = page !== null ? loggedWords(page.projection) : undefined;
-  return pagePassages(reading.active.reading.document, reading.active.reading.registry, {
-    decided: words?.decided,
-    rewrites: words?.rewrites,
-  }).text;
+  const passages = pagePassages(
+    reading.active.reading.document,
+    reading.active.reading.registry,
+    {
+      decided: words?.decided,
+      rewrites: words?.rewrites,
+    },
+  );
+  return passagesLines(passages);
 };
 
-/** Resolve `name` to a thread, widget, or element subject on `work`. */
+/**
+ * Resolve `name` to a thread, widget, or element subject on `work` using
+ * canonical `idSubject` (`work.page_subject`).
+ */
 export const pageSubject = (
   work: WorkState,
   name: string,
-): { readonly kind: "thread" | "widget" | "element"; readonly id: string } | undefined => {
-  if (work.durable.threads.has(name)) {
-    return { kind: "thread", id: name };
-  }
-  const byId = work.durable.document?.document.byId;
-  if (byId !== undefined) {
-    const rec = byId.get(name);
-    if (rec !== undefined) {
-      return { kind: rec.tag.startsWith("lf-") ? "widget" : "element", id: name };
-    }
-    if (work.durable.document?.document.ids.has(name)) {
-      return { kind: "element", id: name };
-    }
+):
+  | { readonly kind: "thread" | "widget" | "element"; readonly id: string }
+  | undefined => {
+  const doc = work.durable.document?.document;
+  const pageWidgets = new Set<string>(
+    doc !== undefined
+      ? [...doc.byId.entries()]
+          .filter(([, rec]) => rec.tag.startsWith("lf-"))
+          .map(([id]) => id)
+      : [],
+  );
+  const direct = idSubject(
+    work.durable.events,
+    pageWidgets,
+    work.durable.thread.threadByWidget,
+    work.durable.within,
+    name,
+    work.durable.thread.threadByName,
+  );
+  if (direct !== null) return direct;
+  if (doc !== undefined && doc.ids.has(name)) {
+    return { kind: "element", id: name };
   }
   return undefined;
 };
 
-/** Compute a suggested summary range when a thread has >= 8 unsummarized spoken messages. */
+/**
+ * The message id an event written into `thread` hangs from (`thread_context.thread_message`):
+ * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
+ */
+export const threadMessage = (
+  events: ReadonlyArray<EventRecord>,
+  thread: string,
+  name: string,
+): string => (threadNames(events).get(name) === thread ? name : thread);
+
+// ============================================================================
+// Standing actions & user changes (`delivery.actions_in_force`, `changes_since`)
+// ============================================================================
+
+/**
+ * The action in force at each coordinate key, plus the set of widget ids whose
+ * question the user is still answering (`answered === false`).
+ */
+export const actionsInForce = (
+  events: ReadonlyArray<EventRecord>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+): {
+  readonly actions: ReadonlyMap<string, EventMap["action"]>;
+  readonly unsent: ReadonlySet<string>;
+} => {
+  const byId = new Map<string, EventRecord>();
+  for (const e of events) byId.set(e.id, e);
+  const walk = new InForce(within);
+  const answered = new Map<string, boolean>();
+  for (const event of events) {
+    walk.step(event);
+    if (event.answered !== undefined) {
+      const targetId = event.kind === "undo" ? event.undoes : event.id;
+      const acted = byId.get(targetId);
+      if (acted !== undefined && (acted.kind === "action" || acted.kind === "report")) {
+        answered.set(acted.widget, event.answered);
+      }
+    }
+  }
+  const unsent = new Set<string>();
+  for (const [widget, said] of answered) {
+    if (!said) unsent.add(widget);
+  }
+  const actions = new Map<string, EventMap["action"]>();
+  for (const [key, { event }] of walk.winners()) {
+    actions.set(key, event);
+  }
+  return { actions, unsent };
+};
+
+const SUMMARY_MIN_MESSAGES = 6;
+const SUMMARY_KEEP_TAIL = 3;
+
+/**
+ * First unsummarized range worth folding in `threadId`, or `undefined` when
+ * the thread has fewer than `SUMMARY_MIN_MESSAGES` unsummarized spoken turns.
+ */
 export const summaryHintForThread = (
   work: WorkState,
   threadId: string,
 ): { readonly from: string; readonly through: string } | undefined => {
   const thread = work.durable.threads.get(threadId);
   if (thread === undefined) return undefined;
-  const spoken = spokenMessages(thread);
   const covered = new Set<string>();
-  const summaries =
-    activeSummaries(work.durable.events, work.durable.threads).get(threadId) ?? [];
-  for (const s of summaries) {
-    for (const id of s.covers) covered.add(id);
+  for (const summary of activeSummaries(work.durable.events, work.durable.threads).get(
+    threadId,
+  ) ?? []) {
+    for (const id of summary.covers) covered.add(id);
   }
-  const uncovered = spoken.filter((m) => !covered.has(m.id));
-  if (uncovered.length < 8) return undefined;
-  const keepTail = 4;
-  return {
-    from: uncovered[0]!.id,
-    through: uncovered[uncovered.length - keepTail - 1]!.id,
-  };
+  const open = spokenMessages(thread).filter((m) => !m.ephemeral && !covered.has(m.id));
+  if (open.length < SUMMARY_MIN_MESSAGES) return undefined;
+  const endIdx = open.length - SUMMARY_KEEP_TAIL - 1;
+  if (endIdx < 1) return undefined;
+  return { from: open[0]!.id, through: open[endIdx]!.id };
 };
 
-/** User attention-worthy events in `events` past `toldSeq`. */
+/**
+ * What the user changed through widgets on the page or in threads since `toldSeq`
+ * (`delivery.changes_since`): each standing non-unsent non-exhibit action that
+ * differs from `toldSeq`, plus the `undo` of each action standing at `toldSeq`
+ * that was undone.
+ */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
+  work: WorkState,
   toldSeq: number,
-): ReadonlyArray<EventRecord> =>
-  events.filter(
-    (e) => e.seq > toldSeq && e.author === "user" && requiresAgentAttention(e),
-  );
+): ReadonlyArray<EventRecord> => {
+  if (events.length === 0) return [];
+  const durable = work.durable;
+  const undos = new Map<string, EventRecord>();
+  for (const event of events) {
+    if (event.kind === "undo") undos.set(event.undoes, event);
+  }
+
+  const standingThrough = (through: number): Map<string, EventMap["action"]> => {
+    const slice = events.filter((e) => e.seq <= through);
+    const { actions, unsent } = actionsInForce(slice, durable.within);
+    const out = new Map<string, EventMap["action"]>();
+    for (const [coord, action] of actions) {
+      if (!unsent.has(action.widget)) out.set(coord, action);
+    }
+    return out;
+  };
+
+  const tells = new Set<string>();
+  const sources: Array<
+    readonly [typeof durable.thread.projection, typeof durable.thread.byId]
+  > = [[durable.thread.projection, durable.thread.byId]];
+  if (durable.page !== null) {
+    sources.push([durable.page.projection, durable.page.document.byId]);
+  }
+  for (const [projection, elements] of sources) {
+    for (const [identity, entry] of projection.classified) {
+      if (entry.event.kind !== "action") continue;
+      if (entry.spec.unsent === true) continue;
+      const element = elements.get(entry.event.widget);
+      if (element !== undefined && shownIn(element, durable.registry)) continue;
+      tells.add(identity);
+    }
+  }
+
+  const then = standingThrough(toldSeq);
+  const now = standingThrough(events[events.length - 1]!.seq);
+  const out: Array<EventRecord> = [];
+  for (const [coord, action] of now) {
+    if (action.id !== then.get(coord)?.id && tells.has(action.id)) {
+      out.push(action);
+    }
+  }
+  for (const action of then.values()) {
+    const undo = undos.get(action.id);
+    if (undo !== undefined && tells.has(action.id)) {
+      out.push(undo);
+    }
+  }
+  return out;
+};
 
 /** Map of message id -> latest edited text across `events`. */
 export const editedTexts = (
@@ -457,7 +1083,11 @@ export const editedTexts = (
 ): ReadonlyMap<string, string> => {
   const out = new Map<string, string>();
   for (const ev of events) {
-    if (ev.kind === "edit" && Predicate.isString(ev["message"]) && Predicate.isString(ev["text"])) {
+    if (
+      ev.kind === "edit" &&
+      Predicate.isString(ev["message"]) &&
+      Predicate.isString(ev["text"])
+    ) {
       out.set(ev["message"], ev["text"]);
     } else if (Predicate.isString(ev["text"])) {
       out.set(ev.id, ev["text"]);
@@ -466,30 +1096,39 @@ export const editedTexts = (
   return out;
 };
 
-/** Format unanswered user items for wake / turn-end messages. */
+/** Format unanswered user items (`activity.unanswered`). */
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
-  mayReceive = true,
+  options?: {
+    readonly of?: string | undefined;
+    readonly mayReceive?: boolean | undefined;
+  },
 ): string => {
-  const parts = items.map((item) => {
-    const cmd = answerCommand(item.answer, pageDir, mayReceive);
-    return `${item.input} (${cmd})`;
-  });
-  return `Unanswered on ${pageDir}: ${parts.join(", ")}.`;
+  const mayReceive = options?.mayReceive ?? true;
+  const of = options?.of ?? "";
+  const commands = items
+    .map((item) => answerCommand(item.answer, pageDir, mayReceive))
+    .join("; ");
+  const updates = `user update${items.length !== 1 ? "s" : ""}`;
+  return `${items.length} ${of ? `${of} ` : ""}${updates} with no answer (${commands})`;
 };
 
-/** Format due own-task choices for wake messages. */
+/** Format due own-task choices for wake/hook reminders (`activity.own_task_choices`). */
 export const formatOwnTaskChoices = (
   tasks: ReadonlyArray<OwnTaskRecord>,
   pageDir: string,
-): string =>
-  tasks
-    .map(
-      (t) =>
-        `\`${t.id}\` (${t.prompt.text ?? t.id}) — \`leaf task status ${pageDir} ${t.id} done\``,
-    )
-    .join("; ");
+): string => {
+  const named = tasks.map((t) => `${t.id} (${t.prompt.text ?? t.id})`).join("; ");
+  return (
+    `Leaf sees no work of yours going on for ${tasks.length} waiting ` +
+    `task${tasks.length !== 1 ? "s" : ""}: ${named}. Set each with ` +
+    `\`leaf task status ${pageDir} <id> ...\`: ` +
+    '`running --text "<what you are doing>"` if you go on with it; ' +
+    '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; ' +
+    'or `done|dropped --text "<detail>"` to end it'
+  );
+};
 
 /** Format running items for wake messages. */
 export const formatRunningList = (
@@ -499,8 +1138,16 @@ export const formatRunningList = (
 /** Extract currently running items from `WorkState` (answers + own tasks in state `"running"`). */
 export const runningWorkItems = (
   work: WorkState,
-): ReadonlyArray<{ readonly item: string; readonly label: string; readonly text: string }> => {
-  const out: Array<{ readonly item: string; readonly label: string; readonly text: string }> = [];
+): ReadonlyArray<{
+  readonly item: string;
+  readonly label: string;
+  readonly text: string;
+}> => {
+  const out: Array<{
+    readonly item: string;
+    readonly label: string;
+    readonly text: string;
+  }> = [];
   const seen = new Set<string>();
   const startByItem = work.durable.log.starts;
 
@@ -511,7 +1158,8 @@ export const runningWorkItems = (
     out.push({
       item: item.input,
       label: item.subject.id ?? item.input,
-      text: start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
+      text:
+        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
     });
   }
   for (const task of work.durable.log.openOwnTasks) {
@@ -522,7 +1170,8 @@ export const runningWorkItems = (
     out.push({
       item: task.id,
       label: task.prompt.text ?? task.id,
-      text: start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
+      text:
+        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
     });
   }
   return out;

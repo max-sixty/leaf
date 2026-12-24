@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { answerRef } from "../records/tasks-workflows";
+import { withPageTransaction } from "../records/transaction";
+import { FileLock } from "../platform/file-lock";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
@@ -58,7 +60,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          "<!doctype html><html><head><title>CLI Test</title></head><body><p>Hello world</p></body></html>",
+          '<!doctype html><html><head><title>CLI Test</title></head><body><p id="p1">Hello world</p></body></html>',
         );
 
         const baseEnv: Record<string, string | undefined> = {
@@ -310,7 +312,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "{}",
           baseEnv,
         );
-        assert.strictEqual(badHook.exitCode, 2);
+        assert.strictEqual(badHook.exitCode, 1);
         assert.include(badHook.stderr, "mutually exclusive");
 
         const repoRoot = yield* canonicalPath(process.cwd());
@@ -348,5 +350,296 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(sessEndHook.exitCode, 0, sessEndHook.stderr);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("covers Holds E-H, M and Rarer #6 end-to-end via server/main.ts", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-holds-" });
+      const stateHome = pathService.join(dir, "state");
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(pageDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }) + "\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        '<!doctype html><html><head><title>CLI Holds</title></head><body><p id="p1">Hello world</p></body></html>',
+      );
+
+      const baseEnv: Record<string, string | undefined> = {
+        XDG_STATE_HOME: stateHome,
+        CLAUDE_CODE_SESSION_ID: "cli-holds-1",
+        CLAUDE_PID: String(process.pid),
+        LEAF_SESSION_ID: undefined,
+        CODEX_THREAD_ID: undefined,
+        PI_SESSION_ID: undefined,
+        ANTIGRAVITY_CONVERSATION_ID: undefined,
+      };
+      const outsideEnv: Record<string, string | undefined> = {
+        ...baseEnv,
+        CLAUDE_CODE_SESSION_ID: undefined,
+        CLAUDE_PID: undefined,
+      };
+
+      // Rarer #6: unknown flag on `hook --watch --rewake` exits 1 (NEVER 2!).
+      const bogusWatchFlag = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--watch", "--rewake", "--bogus-flag"],
+        "{}",
+        baseEnv,
+      );
+      assert.strictEqual(bogusWatchFlag.exitCode, 1);
+
+      // Hold H: `task create` with unknown subject refuses with `unknown-subject`.
+      const badTaskSubj = yield* runMainCli(
+        ["task", "create", pageDir, "nonexistent-subject", "--title", "Bad subject"],
+        { env: baseEnv },
+      );
+      assert.strictEqual(badTaskSubj.exitCode, 1);
+      const badTaskJson = JSON.parse(badTaskSubj.stdout) as {
+        findings: ReadonlyArray<{ code: string }>;
+      };
+      assert.strictEqual(badTaskJson.findings[0]?.code, "unknown-subject");
+
+      // Hold E: agent opens thread with `<lf-options>`, user picks inside thread,
+      // `thread reply <answer.ref> --done --text "..."` succeeds!
+      const widgetThread = yield* runMainCli(
+        [
+          "thread",
+          "create",
+          pageDir,
+          "--title",
+          "Pick inside thread",
+          "--text",
+          'Choose:\n<lf-options id="cli-tpick"><lf-option id="cli-ta" label="Alpha">Alpha</lf-option><lf-option id="cli-tb" label="Beta">Beta</lf-option></lf-options>',
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(
+        widgetThread.exitCode,
+        0,
+        widgetThread.stderr || widgetThread.stdout,
+      );
+      const widgetThreadId = (JSON.parse(widgetThread.stdout) as { id: string }).id;
+
+      // Append user pick on `cli-tpick` through real admission so `meaning` matches production.
+      const pickAct = yield* withPageTransaction(pageDir, {}, (txn) =>
+        txn
+          .appendAdmitted({
+            kind: "action",
+            author: "user",
+            widget: "cli-tpick",
+            verb: "choose",
+            revision: 1,
+            answered: true,
+            detail: { value: ["cli-tb"] },
+          })
+          .pipe(Effect.map((r) => r.record)),
+      ).pipe(Effect.provide(FileLock.layer));
+      const pickActId = pickAct.id;
+
+      const pickRef = answerRef(pageDir, pickActId, null);
+      const repliedToPick = yield* runMainCli(
+        ["thread", "reply", pickRef, "--done", "--text", "Acknowledged Beta!"],
+        { env: outsideEnv },
+      );
+      assert.strictEqual(
+        repliedToPick.exitCode,
+        0,
+        repliedToPick.stderr || repliedToPick.stdout,
+      );
+      const repliedPickJson = JSON.parse(repliedToPick.stdout) as {
+        parent: string;
+        responds: string;
+      };
+      assert.strictEqual(repliedPickJson.parent, widgetThreadId);
+      assert.strictEqual(repliedPickJson.responds, pickActId);
+
+      // Hold F: `--question` (bare) and `--question message:<id>` (space-separated)!
+      const askedBare = yield* runMainCli(
+        [
+          "thread",
+          "reply",
+          pageDir,
+          widgetThreadId,
+          "--question",
+          "--text",
+          "Should we roll out today?",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(askedBare.exitCode, 0, askedBare.stderr || askedBare.stdout);
+      const askedBareJson = JSON.parse(askedBare.stdout) as {
+        id: string;
+        question: unknown;
+      };
+      assert.strictEqual(askedBareJson.question, true);
+
+      const askedAgain = yield* runMainCli(
+        [
+          "thread",
+          "reply",
+          pageDir,
+          widgetThreadId,
+          "--question",
+          `message:${askedBareJson.id}`,
+          "--text",
+          "Following up on rollout?",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(
+        askedAgain.exitCode,
+        0,
+        askedAgain.stderr || askedAgain.stdout,
+      );
+      assert.deepStrictEqual(JSON.parse(askedAgain.stdout).question, [
+        `message:${askedBareJson.id}`,
+      ]);
+
+      // Hold H: `--ephemeral` holding a widget is refused with `ephemeral-content`!
+      const badEphemeral = yield* runMainCli(
+        [
+          "thread",
+          "reply",
+          pageDir,
+          widgetThreadId,
+          "--ephemeral",
+          "--text",
+          '<lf-options id="ep-opt"><lf-option id="ep-a">A</lf-option></lf-options>',
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(badEphemeral.exitCode, 1);
+      assert.strictEqual(
+        JSON.parse(badEphemeral.stdout).findings[0]?.code,
+        "ephemeral-content",
+      );
+
+      // Hold H: `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`!
+      const summ = yield* runMainCli(
+        [
+          "thread",
+          "summarize",
+          pageDir,
+          "--from",
+          widgetThreadId,
+          "--through",
+          askedBareJson.id,
+          "--text",
+          "Summary of pick and follow-up.",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(summ.exitCode, 0, summ.stderr || summ.stdout);
+      const editedUnderSum = yield* runMainCli(
+        [
+          "thread",
+          "edit",
+          pageDir,
+          askedBareJson.id,
+          "--text",
+          "Should we roll out today (revised)?",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(
+        editedUnderSum.exitCode,
+        0,
+        editedUnderSum.stderr || editedUnderSum.stdout,
+      );
+      const editedUnderSumJson = JSON.parse(editedUnderSum.stdout) as {
+        findings?: ReadonlyArray<{ code: string }>;
+      };
+      assert.isTrue(
+        (editedUnderSumJson.findings ?? []).some(
+          (f) => f.code === "edit-under-summary",
+        ),
+      );
+
+      // Hold H: `rewritten-anchor` refuses a reply when a revision drops the thread's quoted passage onto its element!
+      const quotedThread = yield* runMainCli(
+        [
+          "thread",
+          "create",
+          pageDir,
+          "--title",
+          "Anchored thread",
+          "--quote",
+          "Hello world",
+          "--element",
+          "p1",
+          "--text",
+          "Anchor on initial passage",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(
+        quotedThread.exitCode,
+        0,
+        quotedThread.stderr || quotedThread.stdout,
+      );
+      const quotedThreadId = (JSON.parse(quotedThread.stdout) as { id: string }).id;
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        '<!doctype html><html><head><title>CLI</title></head><body><p id="p1">Completely replaced wording here.</p></body></html>',
+      );
+      const rewrittenReply = yield* runMainCli(
+        [
+          "thread",
+          "reply",
+          pageDir,
+          quotedThreadId,
+          "--text",
+          "Replying without placing",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(rewrittenReply.exitCode, 1);
+      assert.strictEqual(
+        JSON.parse(rewrittenReply.stdout).findings[0]?.code,
+        "rewritten-anchor",
+      );
+
+      // Hold M: `leaf wait PAGE` with no pending input and no server running prints server-down guidance!
+      const ackAll = yield* runMainCli(["wait", pageDir], { env: outsideEnv });
+      if (ackAll.exitCode === 0) {
+        const d = JSON.parse(ackAll.stdout) as { id: string };
+        yield* runMainCli(["delivery", "ack", d.id], { env: outsideEnv });
+      }
+      const serverDownWait = yield* runMainCli(["wait", pageDir], {
+        env: outsideEnv,
+      });
+      assert.strictEqual(serverDownWait.exitCode, 2);
+      const downJson = JSON.parse(serverDownWait.stdout) as {
+        findings: ReadonlyArray<{ code: string; text: string }>;
+      };
+      assert.strictEqual(downJson.findings[0]?.code, "server-down");
+      assert.include(
+        downJson.findings[0]?.text ?? "",
+        `restart it with \`leaf server start ${pageDir}\``,
+      );
+
+      // Hold G: invalid index.html causes `thread reply` to refuse with `invalid-source`!
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<html><body><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
+      );
+      const invalidSrcReply = yield* runMainCli(
+        ["thread", "reply", pageDir, widgetThreadId, "--text", "Fixed the page"],
+        { env: baseEnv },
+      );
+      assert.strictEqual(invalidSrcReply.exitCode, 1);
+      assert.strictEqual(
+        JSON.parse(invalidSrcReply.stdout).findings[0]?.code,
+        "invalid-source",
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

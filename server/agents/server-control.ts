@@ -2,8 +2,8 @@
  * Minimal live page-server control port for operations that talk to a running
  * `PageServer` (revive, ensure serving, nudge, reload).
  *
- * Standalone CLI commands and unit tests use `ServerControl.noopLayer`; live
- * serving supplies the real layer.
+ * `ServerControl.noopLayer` is strictly for unit tests; production entrypoints
+ * wire the real server-control layer.
  */
 import { Context, type Duration, Effect, Layer } from "effect";
 import type { StartLock } from "../platform/file-lock";
@@ -19,10 +19,7 @@ export interface ServerControlService {
       readonly held?: StartLock | undefined;
     },
   ) => Effect.Effect<string | undefined, RefusedError>;
-  readonly moveServer: (
-    pageDir: string,
-    held?: StartLock,
-  ) => Effect.Effect<void>;
+  readonly moveServer: (pageDir: string, held?: StartLock) => Effect.Effect<void>;
   readonly ensureServing: (
     pageDir: string,
     options?: {

@@ -1,13 +1,21 @@
 /** `leaf thread {create, reply, edit, summarize, resolve, reopen}` CLI commands. */
-import { Effect, FileSystem, Option, type PlatformError, Schema } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Option,
+  type PlatformError,
+  Schema,
+  type Stdio,
+} from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
+import { optionalValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { readPipedStdin, readStdin } from "../platform/fs-ops";
+import { readPipedStdin, readStdin } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
@@ -23,7 +31,11 @@ import type { RecordCorruptError } from "../storage/records";
 const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
   text: Option.Option<string>,
   file: Option.Option<string>,
-): Effect.fn.Return<string | undefined, RefusedError, FileSystem.FileSystem> {
+): Effect.fn.Return<
+  string | undefined,
+  RefusedError,
+  FileSystem.FileSystem | Stdio.Stdio
+> {
   if (Option.isSome(text) && Option.isSome(file)) {
     return yield* new RefusedError({
       reason: "give the body as --text or --file, not both",
@@ -288,14 +300,13 @@ const threadReplyCommand = resultCommand(
       Flag.withDefault(false),
       Flag.withDescription("post a one-line progress message, answering nothing"),
     ),
-    question: Flag.Boolean("question").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("answer: ask the user a new question in Questions"),
-    ),
-    askAgainIds: Flag.String("question-id").pipe(
-      Flag.withMetavar("ID"),
+    question: Flag.String("question").pipe(
+      Flag.withMetavar("[ID]"),
+      Flag.withOptionalValue(""),
       Flag.atLeast(0),
-      Flag.withDescription("repeat specific question ids in Questions"),
+      Flag.withDescription(
+        "answer: the reply asks the user something, and stays in Questions until they answer it; with the ID of a question their reply left standing, ask that again (repeat for more)",
+      ),
     ),
     parentTask: Flag.optional(
       Flag.String("parent").pipe(
@@ -331,7 +342,7 @@ const threadReplyCommand = resultCommand(
       if (Option.isSome(args.onHold)) given.add("--on-hold");
       if (args.gates.length > 0) given.add("--gates");
       if (args.ephemeral) given.add("--ephemeral");
-      if (args.question || args.askAgainIds.length > 0) given.add("--question");
+      if (args.question.length > 0) given.add("--question");
       if (Option.isSome(args.quote)) given.add("--quote");
       if (Option.isSome(args.element)) given.add("--element");
       if (Option.isSome(args.part)) given.add("--part");
@@ -339,8 +350,19 @@ const threadReplyCommand = resultCommand(
 
       yield* checkReplyOptionConflicts(given);
 
-      const questionOpt: boolean | ReadonlyArray<string> =
-        args.askAgainIds.length > 0 ? args.askAgainIds : args.question;
+      let questionOpt: boolean | ReadonlyArray<string> = false;
+      if (args.question.includes("")) {
+        if (args.question.length > 1) {
+          return yield* new RefusedError({
+            reason:
+              "--question takes the ids of questions to ask again, or no id for one new question, not both",
+            exitCode: 2,
+          });
+        }
+        questionOpt = true;
+      } else if (args.question.length > 0) {
+        questionOpt = args.question;
+      }
       if (
         Option.isSome(args.parentTask) &&
         Option.isNone(args.task) &&
@@ -401,8 +423,7 @@ const threadReplyCommand = resultCommand(
         args.done ||
         args.noReply ||
         Option.isSome(args.task) ||
-        args.question ||
-        args.askAgainIds.length > 0 ||
+        questionOpt !== false ||
         args.ephemeral;
       if (!declaresNext) {
         return yield* new RefusedError({
@@ -414,6 +435,7 @@ const threadReplyCommand = resultCommand(
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
+  optionalValueFlags("--question"),
   Command.withDescription(
     "Answer an update by `answer.ref`, or add a message to a thread.",
   ),

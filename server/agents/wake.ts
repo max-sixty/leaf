@@ -13,14 +13,14 @@ import {
   FileSystem,
   Layer,
   Path,
-  PlatformError,
+  type PlatformError,
 } from "effect";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { retryDelaySeconds } from "../platform/fs-ops";
+import { retryDelaySeconds } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
 import { type ServedAnswer, nudgeDue } from "../records/activity";
@@ -270,9 +270,6 @@ const withCountedInputWake = (
   };
 };
 
-const isAbsentPlatformError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && isAbsentError(err);
-
 export class Wake extends Context.Service<Wake, WakeService>()(
   "leaf/server/agents/Wake",
 ) {
@@ -292,9 +289,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -303,18 +298,10 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
+      const withFsPathLock = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+      );
+      const withFsPath = withFsPathLock;
 
       const waitIsLive = (pageDir: string, sessionId: string) =>
         Effect.gen(function* () {
@@ -661,7 +648,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const held = yield* claims.list(sessionId);
           for (const resolved of held) {
             yield* wakePendingPage(resolved.claim.page).pipe(
-              Effect.catchIf(isAbsentPlatformError, () => Effect.void),
+              Effect.catchIf(isAbsentError, () => Effect.void),
             );
           }
         },

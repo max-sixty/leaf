@@ -9,10 +9,19 @@
  * shows by that name where a field holds it, and its fields once, below. Give each
  * object of a union one, since the fields of two unnamed objects run together.
  */
-import { Console, Context, Effect, type JsonSchema, Schema, Stream } from "effect";
+import {
+  Console,
+  Context,
+  Effect,
+  type JsonSchema,
+  Option,
+  Ref,
+  Schema,
+  Stream,
+} from "effect";
 import { Command } from "effect/cli";
 import { writeFdLine } from "./fs-ops";
-import { ExitStatusError } from "./refusals";
+import { ExitStatusError, findingToJson, type StructuredFinding } from "./refusals";
 
 const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
@@ -50,6 +59,48 @@ export const ResultWriter = Context.Reference<
   defaultValue: () => (value) => Console.log(jsonlLine(value)),
 });
 
+/** Advice findings collected during a `resultCommand` execution (`findings.note`). */
+const AdviceCollector = Context.Reference<
+  Option.Option<Ref.Ref<Array<StructuredFinding>>>
+>("leaf/server/platform/AdviceCollector", {
+  defaultValue: () => Option.none(),
+});
+
+/**
+ * Record advisory findings beside a `resultCommand`'s printed JSON object (in
+ * its `findings` array), or emit each as a JSON line on stderr when outside a
+ * `resultCommand` (`findings.note`). Deduplicates identical findings.
+ */
+export const noteFindings = (
+  ...findings: ReadonlyArray<StructuredFinding>
+): Effect.Effect<void> =>
+  findings.length === 0
+    ? Effect.void
+    : Effect.gen(function* () {
+        const collector = yield* AdviceCollector;
+        if (Option.isSome(collector)) {
+          yield* Ref.update(collector.value, (prev) => {
+            const seen = new Set(prev.map((f) => JSON.stringify(findingToJson(f))));
+            const next = [...prev];
+            for (const f of findings) {
+              const key = JSON.stringify(findingToJson(f));
+              if (!seen.has(key)) {
+                seen.add(key);
+                next.push(f);
+              }
+            }
+            return next;
+          });
+          return;
+        }
+        for (const f of findings) {
+          yield* writeFdLine(2, jsonlLine(findingToJson(f))).pipe(
+            Effect.catchTag("BrokenPipeError", () => Effect.void),
+            Effect.ignore,
+          );
+        }
+      });
+
 export const resultCommand = <
   const Name extends string,
   const Config extends Command.Command.Config,
@@ -67,9 +118,23 @@ export const resultCommand = <
 ) =>
   Command.make(name, config, (input) =>
     Effect.gen(function* () {
-      const value = yield* handler(input);
+      const adviceRef = yield* Ref.make<Array<StructuredFinding>>([]);
+      const value = yield* handler(input).pipe(
+        Effect.provideService(AdviceCollector, Option.some(adviceRef)),
+      );
+      const noted = yield* Ref.get(adviceRef);
+      const emitted =
+        noted.length > 0
+          ? {
+              ...value,
+              findings: [
+                ...(Array.isArray(value["findings"]) ? value["findings"] : []),
+                ...noted.map((f) => findingToJson(f, { text: true })),
+              ],
+            }
+          : value;
       const write = yield* ResultWriter;
-      yield* write(value);
+      yield* write(emitted);
       const exitCode = options?.exitCode?.(value) ?? 0;
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });

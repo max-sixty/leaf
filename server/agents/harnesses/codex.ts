@@ -4,7 +4,7 @@
  */
 import { DateTime, Effect, type FileSystem, Option, Path, Schema } from "effect";
 import type { FileLock } from "../../platform/file-lock";
-import { homeDir, linesHolding } from "../../platform/fs-ops";
+import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { StateHomeService } from "../../storage/state-home";
@@ -18,6 +18,7 @@ import {
   type HarnessSpec,
   type HookPayload,
   isRegularFile,
+  linesHolding,
   readEnv,
 } from "./types";
 
@@ -299,7 +300,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       Effect.gen(function* () {
         const rawPath = payload["transcript_path"];
         if (typeof rawPath !== "string" || rawPath.length === 0) return [];
-        const lines = yield* linesHolding(rawPath, marker);
+        const lines = yield* linesHolding(fs, rawPath, marker);
         return parseCodexEnteredLines(lines);
       });
 

@@ -86,6 +86,7 @@ export const startDetached = <A>(
       ...options.args,
       "--starter",
       String(DETACHED_ANSWER_FD),
+      "--starter",
       String(DETACHED_LOCK_FD),
     ];
 
@@ -97,7 +98,7 @@ export const startDetached = <A>(
     const handle = yield* spawner.spawn(
       ChildProcess.make(options.command, args, {
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-        ...(options.env !== undefined ? { env: options.env } : {}),
+        ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
         detached: true,
         stdin: "ignore",
         stdout: logFd ?? "ignore",

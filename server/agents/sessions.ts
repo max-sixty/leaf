@@ -24,7 +24,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex } from "../platform/fs-ops";
+import { randomHex } from "../platform/util";
 import {
   canonicalPath,
   installedProtocol,
@@ -113,6 +113,14 @@ export const unansweredWake = (
     ? DateTime.formatIso(wake.at)
     : undefined;
 };
+
+/** Active or closed turn id recorded on `lifecycle`, or `null` when unstarted/absent. */
+export const turnIdOf = (
+  lifecycle: SessionLifecycle | null | undefined,
+): string | null =>
+  lifecycle !== null && lifecycle !== undefined && lifecycle.turn.kind !== "unstarted"
+    ? lifecycle.turn.id
+    : null;
 
 /** How many wakes have already fired for `page`'s input ending at `newest`. */
 export const inputWakes = (
@@ -404,13 +412,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+      const withFsPath = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
+      );
 
       const nowEpochSeconds = DateTime.now.pipe(
         Effect.map((dt) => DateTime.toEpochMillis(dt) / 1000),

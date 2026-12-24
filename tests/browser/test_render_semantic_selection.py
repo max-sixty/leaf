@@ -1697,7 +1697,7 @@ def test_page_search_highlights_every_match_and_distinguishes_the_active_one(
     inline code and diff pills in all engines; stepping moves only the active highlight,
     refining drops stale element marks, and closing or accepting clears every highlight
     so `n` repeats via native selection alone."""
-    from browser.navigation.test_comment_marks import SEEN_APART, _apart, _drawn
+    from browser.navigation import SEEN_APART, _apart, _drawn
 
     html = leaf_page(
         "Search all matches",

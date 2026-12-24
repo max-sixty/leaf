@@ -64,6 +64,16 @@ const PassthroughArgsAnnotation = Context.Reference<boolean>(
   { defaultValue: () => false },
 );
 
+const OptionalValueFlagsAnnotation = Context.Reference<ReadonlyArray<string>>(
+  "leaf/server/platform/OptionalValueFlagsAnnotation",
+  { defaultValue: () => [] },
+);
+
+const UsageExitCodeAnnotation = Context.Reference<number>(
+  "leaf/server/platform/UsageExitCodeAnnotation",
+  { defaultValue: () => 2 },
+);
+
 const PrintsItselfTracker = Context.Reference<Option.Option<Ref.Ref<boolean>>>(
   "leaf/server/platform/PrintsItselfTracker",
   { defaultValue: () => Option.none() },
@@ -98,8 +108,29 @@ export const passthroughArgs = <const Name extends string, Input, E, R, ContextI
 ): Command.Command<Name, Input, ContextInput, E, R> =>
   command.pipe(Command.annotate(PassthroughArgsAnnotation, true));
 
-/** Put `--` ahead of a `passthroughArgs` command's arguments, ending its options. */
-const endPassthroughOptions = (
+/**
+ * Allows space-separated `--flag value` syntax for `Flag.withOptionalValue`
+ * flags (e.g. `leaf thread reply <ref> --question <id>`), matching Click's
+ * `is_flag=False, flag_value=""`: when the token immediately after `--flag`
+ * does not begin with `-`, binds `--flag=value`.
+ */
+export const optionalValueFlags =
+  (...flags: ReadonlyArray<string>) =>
+  <const Name extends string, Input, E, R, ContextInput>(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ): Command.Command<Name, Input, ContextInput, E, R> =>
+    command.pipe(Command.annotate(OptionalValueFlagsAnnotation, flags));
+
+/** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
+export const usageExitCode =
+  (code: number) =>
+  <const Name extends string, Input, E, R, ContextInput>(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ): Command.Command<Name, Input, ContextInput, E, R> =>
+    command.pipe(Command.annotate(UsageExitCodeAnnotation, code));
+
+/** Normalize passthrough commands and space-separated optional-value flags. */
+const preprocessCommandArgs = (
   command: Command.Command.Any,
   args: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
@@ -108,10 +139,32 @@ const endPassthroughOptions = (
   if (Context.get(command.annotations, PassthroughArgsAnnotation)) {
     return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
   }
+  const optFlags = Context.get(command.annotations, OptionalValueFlagsAnnotation);
+  if (optFlags.length > 0) {
+    const flagSet = new Set(optFlags);
+    const rewritten: Array<string> = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const token = args[i]!;
+      if (token === "--") {
+        rewritten.push(...args.slice(i));
+        break;
+      }
+      if (flagSet.has(token)) {
+        const next = args[i + 1];
+        if (next !== undefined && !next.startsWith("-")) {
+          rewritten.push(`${token}=${next}`);
+          i += 1;
+          continue;
+        }
+      }
+      rewritten.push(token);
+    }
+    return rewritten;
+  }
   const sub = command.subcommands
     .flatMap((group) => group.commands)
     .find(({ alias, name }) => name === first || alias === first);
-  return sub === undefined ? args : [first, ...endPassthroughOptions(sub, rest)];
+  return sub === undefined ? args : [first, ...preprocessCommandArgs(sub, rest)];
 };
 
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
@@ -194,7 +247,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     return yield* Command.runWith(command, {
       version: options.version,
       renderErrors: false,
-    })(endPassthroughOptions(command, args)).pipe(
+    })(preprocessCommandArgs(command, args)).pipe(
       Effect.provide(runLayer),
       Effect.as<CliRunResult>({ exitCode: 0 }),
       Effect.catch(
@@ -218,13 +271,16 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               const toStderr =
                 Option.isSome(captured) &&
                 Context.get(captured.value.annotations, PrintsItselfAnnotation);
+              const exitCode = Option.isSome(captured)
+                ? Context.get(captured.value.annotations, UsageExitCodeAnnotation)
+                : 2;
               const refusal: RefusalJson = {
                 error: error.errors.map((e) => e.message).join("; "),
                 findings: [],
                 ...(usage !== undefined ? { usage } : {}),
               };
               yield* emitRefusal(refusal, toStderr);
-              return { exitCode: 2, refusal };
+              return { exitCode, refusal };
             });
           }
 

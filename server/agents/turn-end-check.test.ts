@@ -18,11 +18,11 @@ import { lineAsk, lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { lightFork, readAnswer, WORDS_SCHEMA } from "./instructions";
 import { readPageEvents } from "./page-ops";
-import { activatedLine, diffChanges, fixedSource } from "./page-repair";
+import { activatedLine, diffChanges, fixPage, fixedSource } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
-import { successfulReplies, Thread, threadQuestions } from "./thread";
+import { Thread, threadQuestions } from "./thread";
 import {
   checked,
   forkPrompt,
@@ -399,37 +399,163 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
               finalReading.registry,
             ).get("message:w-exhibit"),
           );
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 
-          const syntheticReplies = successfulReplies(
-            [
-              {
-                id: "r1",
-                seq: 10,
+  it.live(
+    "formats block-per-line pageFacts (Hold N), fires multi-round lineLook after settled 2-msg round (Hold O), locks fixPage (Rarer #4), and records failed transaction errors (Rarer #5)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-tec-no45-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          `<!doctype html>
+<html>
+<head><title>Blocks</title></head>
+<body>
+  <h1 id="h1">Block Heading</h1>
+  <p id="p1">First block paragraph.</p>
+  <p id="p2">Second block paragraph.</p>
+</body>
+</html>`,
+        );
+
+        const layer = makeForkLayer({
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-no45",
+          CLAUDE_PID: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const presence = yield* Presence;
+          const threadService = yield* Thread;
+
+          const lc = yield* sessions.ensure("sess-no45", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* claims.publish(pageDir, {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "sess-no45",
+            generation: lc.generation,
+            acquisition: "acq-no45",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+          const turn = yield* sessions.promptTurn("sess-no45", "turn-no45");
+          yield* withActivatedPage(pageDir, () => Effect.void);
+
+          // Hold N: pageFacts formats multi-block HTML one block per line!
+          const initEvents = yield* readPageEvents(pageDir);
+          const initReading = yield* presence.readWork(pageDir, initEvents);
+          const facts = yield* pageFacts(initReading);
+          const factLines = facts.text.split("\n").filter((l) => l.trim().length > 0);
+          assert.isAtLeast(factLines.length, 3);
+          assert.include(factLines[0]!, "Block Heading");
+          assert.include(factLines[1]!, "First block paragraph.");
+          assert.include(factLines[2]!, "Second block paragraph.");
+
+          // Hold O: 2-message round 1 settled by agent reply to msg2 -> round 2 msg3 MUST trigger lineLook!
+          const { msg1, msg2 } = yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const { record: msg1 } = yield* txn.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Round 1 first message",
+              });
+              const { record: msg2 } = yield* txn.appendAdmitted({
                 kind: "reply",
-                author: "agent",
-                ts: "2026-12-24T12:00:00Z",
-                attention: false,
-                parent: comment.id,
-                responds: comment.id,
-                text: "Initial draft",
-              },
-              {
-                id: "e1",
-                seq: 11,
-                kind: "edit",
-                author: "agent",
-                agent: "Claude",
-                session: "s1",
-                ts: "2026-12-24T12:01:00Z",
-                attention: false,
-                message: "r1",
-                text: "Edited reply",
-              },
-            ],
-            comment.id,
+                author: "user",
+                revision: 1,
+                parent: msg1.id,
+                text: "Round 1 second message",
+              });
+              return { msg1, msg2 };
+            }),
           );
-          assert.strictEqual(syntheticReplies.length, 1);
-          assert.strictEqual(syntheticReplies[0]!["text"], "Edited reply");
+          yield* threadService.postReply(
+            pageDir,
+            { responds: msg2.id },
+            { text: "Settled both messages in round 1.", done: true },
+          );
+          const [, afterRound1] = yield* lineLook("sess-no45", pageDir, null);
+          const msg3 = yield* withPageTransaction(pageDir, {}, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "reply",
+                author: "user",
+                revision: 1,
+                parent: msg1.id,
+                text: "Round 2 follow-up message",
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          const [round2Reports] = yield* lineLook("sess-no45", pageDir, afterRound1);
+          assert.strictEqual(round2Reports.length, 1);
+          assert.deepStrictEqual(
+            (round2Reports[0]!.basis["thread"] as Record<string, unknown>)["inputs"],
+            [msg3.id],
+          );
+
+          // Rarer #4: standalone fixPage acquires directory lock and cleanly updates index.html!
+          const fixed = yield* fixPage(pageDir, {
+            words: "First block paragraph.",
+            replacement: "Updated block paragraph.",
+          });
+          assert.deepStrictEqual(fixed, {
+            old: "First",
+            new: "Updated",
+          });
+
+          // Rarer #5: failed transaction inside turn-end `checked` records `error` in observation & returns it!
+          // Remove events.jsonl write permission or make events.jsonl a directory to trigger non-ENOENT error!
+          yield* fs.chmod(pathService.join(pageDir, EVENTS_FILE), 0o000);
+          const turnOpened =
+            turn !== null &&
+            turn.turn.kind !== "unstarted" &&
+            turn.turn.openedAt !== null
+              ? DateTime.formatIso(turn.turn.openedAt)
+              : null;
+          const failReport = yield* checked("sess-no45", {
+            basis: { kind: "check", turn: "turn-no45", opened: turnOpened },
+            answer: JSON.stringify({
+              asks: [],
+              findings: [
+                {
+                  kind: "stale",
+                  page: pageDir,
+                  summary: "Paragraph stale",
+                  quote: "Updated block",
+                  edit: null,
+                },
+              ],
+            }),
+          });
+          yield* fs.chmod(pathService.join(pageDir, EVENTS_FILE), 0o644);
+          assert.isDefined(failReport["error"]);
+          const obsRaw = yield* fs.readFileString(
+            pathService.join(pageDir, "observations.jsonl"),
+          );
+          assert.include(obsRaw, '"error":');
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

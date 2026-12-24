@@ -1,12 +1,17 @@
 /**
- * Canonical live Effect `Layer` wiring all agent services over ambient
+ * Canonical live Effect `Layer` graphs wiring agent services over ambient
  * `Command.Environment` (`FileSystem`, `Path`, `ChildProcessSpawner`).
+ *
+ * `LiveAgentsLayer` provides all page/session/delivery/thread/hook-transport
+ * services that need no live page-server control. `LiveHooksLayer` builds
+ * `Reconnect` and `Hooks` on top and requires a real `ServerControl` layer
+ * from its caller (no silent placeholder `noopLayer` in production wiring).
  */
-import { BunHttpClient } from "@effect/platform-bun";
 import { type FileSystem, Layer, type Path, type PlatformError } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
+import { DirectHttpClientLayer } from "../platform/loopback-http";
 import type { PosixError } from "../platform/posix";
 import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
@@ -21,7 +26,7 @@ import { Hooks } from "./hooks";
 import { Inference } from "./inference/index";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import { ServerControl } from "./server-control";
+import type { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
@@ -31,12 +36,11 @@ const InfraLayer = Layer.mergeAll(
   StateHome.layer,
   FileLock.layer,
   ProcessInfo.layer,
-  BunHttpClient.layer,
+  DirectHttpClientLayer,
 );
 
 const BaseServicesLayer = Layer.mergeAll(
   Leases.layerNoDeps,
-  ServerControl.noopLayer,
   Sessions.layer,
   PageServices.layer,
 ).pipe(Layer.provideMerge(InfraLayer));
@@ -57,21 +61,12 @@ const DeliveryLayer = Delivery.layer.pipe(
   Layer.provideMerge(PresenceAndInferenceLayer),
 );
 
-const WakeThreadTitlesReconnectLayer = Layer.mergeAll(
-  Wake.layer,
-  Thread.layer,
-  ThreadTitles.layer,
-  Reconnect.layer,
-  HookTransport.layer,
-).pipe(Layer.provideMerge(DeliveryLayer));
-
-/** Complete agent service graph for CLI commands. */
+/** Core agent service graph for CLI commands that need no live `ServerControl`. */
 export const LiveAgentsLayer: Layer.Layer<
   | StateHome
   | FileLock
   | Leases
   | ProcessInfo
-  | ServerControl
   | Sessions
   | PageServices
   | Harnesses
@@ -84,9 +79,46 @@ export const LiveAgentsLayer: Layer.Layer<
   | Wake
   | Thread
   | ThreadTitles
-  | Reconnect
-  | HookTransport
-  | Hooks,
+  | HookTransport,
   PosixError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-> = Hooks.layer.pipe(Layer.provideMerge(WakeThreadTitlesReconnectLayer));
+> = Layer.mergeAll(
+  Wake.layer,
+  Thread.layer,
+  ThreadTitles.layer,
+  HookTransport.layer,
+).pipe(Layer.provideMerge(DeliveryLayer));
+
+/**
+ * Full hook & reconnect service graph; requires `ServerControl` from the
+ * composition root so missing live server wiring fails to compile.
+ */
+export const LiveHooksLayer: Layer.Layer<
+  | StateHome
+  | FileLock
+  | Leases
+  | ProcessInfo
+  | Sessions
+  | PageServices
+  | Harnesses
+  | Claims
+  | SandboxBridge
+  | Completions
+  | Presence
+  | Inference
+  | Delivery
+  | Wake
+  | Thread
+  | ThreadTitles
+  | HookTransport
+  | Reconnect
+  | Hooks,
+  PosixError | PlatformError.PlatformError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | ServerControl
+> = Hooks.layer.pipe(
+  Layer.provideMerge(Reconnect.layer),
+  Layer.provideMerge(LiveAgentsLayer),
+);

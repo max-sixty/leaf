@@ -28,15 +28,26 @@ const widgetUrl = (tag: string) =>
 // provides (host/widget-seat.js, `SeatedWidget`).
 type Widget = Component.Mountable.Members<any, any, never>;
 
+// `import()` rejects without saying where a syntax error is. A script of the same address
+// has the window's `error` event report its file, line and column.
+const importWidget = (tag: string) =>
+  import(widgetUrl(tag)).catch((reason: unknown) => {
+    if (reason instanceof SyntaxError) {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = widgetUrl(tag);
+      document.head.append(script);
+      script.remove();
+    }
+    throw reason;
+  });
+
 const loadWidget = (tag: string) =>
   Component.lazy(tag, async (): Promise<Widget> => {
     // Have the sheet ready before the widget can mount, with the same failure
     // boundary as its own code.
     const shadow = registry[tag]?.shadow;
-    const [mod] = await Promise.all([
-      import(widgetUrl(tag)),
-      shadow && loadShadowRules(),
-    ]);
+    const [mod] = await Promise.all([importWidget(tag), shadow && loadShadowRules()]);
     const widget = mod?.default as Widget | undefined;
     if (!widget) {
       throw new Error(

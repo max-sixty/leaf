@@ -2,7 +2,14 @@
  * Instruction contract between Leaf and harness modules (`hooks/claude-code.ts`,
  * `hooks/pi.ts`).
  */
-import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
 import { RefusedError } from "../platform/refusals";
 import { dereferenceSchema, type JsonSchema } from "../source/schema";
 import { pluginRoot } from "../storage/files";
@@ -84,6 +91,41 @@ export const runFacts = (
     out["elapsedMs"] = payload["elapsed_ms"];
   }
   return out;
+};
+
+/** Effect Schema matching a non-blank string (`instructions.WORDS`). */
+export const WordsSchema = Schema.String.pipe(Schema.check(Schema.isPattern(/\S/)));
+
+/**
+ * Parse a JSON object out of a model's reply (extracting from the first `{` to
+ * the last `}`) and decode it with an Effect `Schema`.
+ */
+export const readAnswerSchema = <A, I>(
+  text: string,
+  schema: Schema.Codec<A, I>,
+): Effect.Effect<A, RefusedError> => {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end < start) {
+    return Effect.fail(new RefusedError({ reason: "the answer holds no JSON object" }));
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return Effect.fail(new RefusedError({ reason: `the answer is not JSON (${msg})` }));
+  }
+  return Schema.decodeUnknownEffect(schema)(parsed, {
+    onExcessProperty: "error",
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RefusedError({
+          reason: `the answer doesn't fit its schema: ${error.message}`,
+        }),
+    ),
+  );
 };
 
 /**

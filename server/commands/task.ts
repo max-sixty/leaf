@@ -3,7 +3,14 @@ import { Effect, type FileSystem, Option, type Path, type PlatformError } from "
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { PAGE_SUBJECT, newEventId, pageSubject, taskFields } from "../agents/page-ops";
+import {
+  PAGE_SUBJECT,
+  agentFindings,
+  newEventId,
+  pageSubject,
+  refusedFromFindings,
+  taskFields,
+} from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { resultCommand } from "../platform/command-result";
@@ -124,7 +131,12 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
           preloaded: activeReading,
         });
-        named = pageSubject(work, subject) ?? { kind: "element", id: subject };
+        named = pageSubject(work, subject);
+        if (named === undefined) {
+          return yield* refusedFromFindings([
+            agentFindings.unknownSubject(subject, PAGE_SUBJECT),
+          ]);
+        }
       }
 
       const stateField =
@@ -220,26 +232,6 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   );
 });
 
-const parseCreateStatus = (raw: string): Effect.Effect<CreateStatus, RefusedError> =>
-  (CREATE_STATUSES as ReadonlyArray<string>).includes(raw)
-    ? Effect.succeed(raw as CreateStatus)
-    : Effect.fail(
-        new RefusedError({
-          reason: `invalid --status ${JSON.stringify(raw)}; expected one of ${CREATE_STATUSES.join(", ")}`,
-          exitCode: 2,
-        }),
-      );
-
-const parseTaskStatus = (raw: string): Effect.Effect<TaskStatus, RefusedError> =>
-  (TASK_STATUSES as ReadonlyArray<string>).includes(raw)
-    ? Effect.succeed(raw as TaskStatus)
-    : Effect.fail(
-        new RefusedError({
-          reason: `invalid status ${JSON.stringify(raw)}; expected one of ${TASK_STATUSES.join(", ")}`,
-          exitCode: 2,
-        }),
-      );
-
 const taskCreateCommand = resultCommand(
   "create",
   {
@@ -248,7 +240,7 @@ const taskCreateCommand = resultCommand(
     title: Flag.String("title").pipe(
       Flag.withDescription("what you will do, in a few words"),
     ),
-    status: Flag.String("status").pipe(
+    status: Flag.Literals("status", CREATE_STATUSES).pipe(
       Flag.withDefault("waiting"),
       Flag.withDescription("where it starts, as `leaf task status` has it"),
     ),
@@ -276,10 +268,9 @@ const taskCreateCommand = resultCommand(
   EventRecord,
   ({ gates, page, parent, status, subject, text, title }) =>
     Effect.gen(function* () {
-      const parsedStatus = yield* parseCreateStatus(status);
       const pageDir = yield* resolvePageDir(page);
       return yield* cmdTaskCreate(pageDir, subject, title, {
-        status: parsedStatus,
+        status,
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
@@ -304,7 +295,7 @@ const taskStatusCommand = resultCommand(
   {
     page: Argument.String("page"),
     item: Argument.String("id"),
-    status: Argument.String("status").pipe(
+    status: Argument.Literals("status", TASK_STATUSES).pipe(
       Argument.withDescription(
         "running, waiting, later, on_hold, done, failed, or dropped",
       ),
@@ -327,9 +318,8 @@ const taskStatusCommand = resultCommand(
   EventRecord,
   ({ gates, item, page, status, text }) =>
     Effect.gen(function* () {
-      const parsedStatus = yield* parseTaskStatus(status);
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdTaskStatus(pageDir, item, parsedStatus, {
+      return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
       }).pipe(

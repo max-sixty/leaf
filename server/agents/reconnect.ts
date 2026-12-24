@@ -22,8 +22,8 @@ import { Claims, claimantMatches } from "./claims";
 import { preparingAdapter } from "./codex-adapter";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
-import { readPageEvents } from "./page-ops";
-import type { ResolvedClaim } from "./schemas";
+import { agentFindings, readPageEvents } from "./page-ops";
+import type { PageClaim, ResolvedClaim } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
@@ -90,30 +90,26 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
   > = Layer.effect(
     Reconnect,
     Effect.gen(function* () {
+      const ctx = yield* Effect.context<
+        | FileSystem.FileSystem
+        | Path.Path
+        | FileLock
+        | Leases
+        | StateHome
+        | Sessions
+        | Harnesses
+        | Claims
+        | ChildProcessSpawner.ChildProcessSpawner
+      >();
+      const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
-      const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
       const serverControl = yield* ServerControl;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
 
       const isInitialized = (pageDir: string) =>
         fs
@@ -142,7 +138,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               .pipe(Effect.orElseSucceed(() => undefined));
             if (service === undefined || !service.enabled) continue;
             const active = yield* claims.isActive(resolved);
-            const canonical = yield* withFsPath(canonicalPath(pageDir)).pipe(
+            const canonical = yield* provide(canonicalPath(pageDir)).pipe(
               Effect.orElseSucceed(() => pageDir),
             );
             const running = yield* pageServices
@@ -170,7 +166,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           ) {
             return false;
           }
-          const canonical = yield* withFsPath(canonicalPath(pageDir)).pipe(
+          const canonical = yield* provide(canonicalPath(pageDir)).pipe(
             Effect.orElseSucceed(() => pageDir),
           );
           const running = yield* pageServices
@@ -183,7 +179,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             typeof running.runtime["path"] === "string"
               ? running.runtime["path"]
               : undefined;
-          const root = yield* withFsPath(pluginRoot()).pipe(
+          const root = yield* provide(pluginRoot()).pipe(
             Effect.orElseSucceed(() => ""),
           );
           if (runtimeProto === KERNEL_PROTOCOL && runtimePath === root) {
@@ -199,7 +195,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               .pipe(Effect.orElseSucceed(() => false));
             if (hasGit) return false;
           }
-          const refusal = yield* withFsPath(writeRefusal(canonical)).pipe(
+          const refusal = yield* provide(writeRefusal(canonical)).pipe(
             Effect.catchTag("RefusedError", () => Effect.succeed(null)),
             Effect.orElseSucceed(() => null),
           );
@@ -234,13 +230,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       const claimFrom = (
         holder: HarnessInstance,
         pageDir: string,
-        claim: Awaited<ReturnType<typeof claims.prepare>> extends Effect.Effect<
-          infer A,
-          infer _E,
-          infer _R
-        >
-          ? A
-          : never,
+        claim: PageClaim,
         startedMs: number,
       ) =>
         Effect.scoped(
@@ -249,7 +239,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             yield* leases.acquireServing(pageDir, {
               deadline: remainingFrom(startedMs, nowMs),
             });
-            yield* withFsPathLock(
+            yield* provide(
               withPageTransaction(pageDir, {}, () =>
                 Effect.gen(function* () {
                   const current = yield* claims.read(pageDir);
@@ -319,17 +309,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (held.length > 0) {
             const nowMs = yield* Clock.currentTimeMillis;
             yield* Effect.scoped(
-              preparingAdapter(harness, remainingFrom(startedMs, nowMs)).pipe(
-                Effect.provideService(FileSystem.FileSystem, fs),
-                Effect.provideService(Path.Path, pathService),
-                Effect.provideService(FileLock, fileLock),
-                Effect.provideService(Leases, leases),
-                Effect.provideService(StateHome, home),
-                Effect.provideService(Sessions, sessions),
-                Effect.provideService(Harnesses, harnesses),
-                Effect.provideService(Claims, claims),
-                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              ),
+              provide(preparingAdapter(harness, remainingFrom(startedMs, nowMs))),
             ).pipe(Effect.ignore);
           }
         }
@@ -338,7 +318,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const nowMs = yield* Clock.currentTimeMillis;
           const deadline = remainingFrom(startedMs, nowMs);
           yield* Effect.gen(function* () {
-            yield* withFsPath(readPageEvents(pageDir));
+            yield* provide(readPageEvents(pageDir));
             yield* serverControl.revive(pageDir, harness, { deadline });
           }).pipe(
             Effect.catchTag("RefusedError", (err) => {
@@ -393,13 +373,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               return true;
             }).pipe(Effect.orElseSucceed(() => false));
             if (!ok) {
-              untaken.push(
-                makeFinding(
-                  "server-down",
-                  { page: pageDir },
-                  `${pageDir}: server is down`,
-                ),
-              );
+              untaken.push(agentFindings.serverDown(pageDir));
             }
           }
           return untaken;

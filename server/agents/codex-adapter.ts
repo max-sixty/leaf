@@ -22,7 +22,8 @@ import {
   type LockTimeoutError,
   type StartLock,
 } from "../platform/file-lock";
-import { findExecutable, isDarwin, retryDelaySeconds } from "../platform/fs-ops";
+import { isDarwin } from "../platform/fs-ops";
+import { findExecutable, readEnv, retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
@@ -39,10 +40,9 @@ import {
   type HarnessInstance,
   serializeHarnessArg,
 } from "./harnesses/index";
-import { readEnv } from "./harnesses/types";
 import { Presence } from "./presence";
-import { sameSessionStamp, type SessionLifecycle } from "./schemas";
-import { isTurnOpen, Sessions } from "./sessions";
+import { sameSessionStamp } from "./schemas";
+import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
@@ -165,11 +165,6 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
       handed = null;
     }
   });
-
-  const turnIdOf = (lifecycle: SessionLifecycle | null): string | null =>
-    lifecycle !== null && lifecycle.turn.kind !== "unstarted"
-      ? lifecycle.turn.id
-      : null;
 
   const step: OffersHandle["step"] = Effect.fn("codexAdapter.Offers.step")(function* (
     waits: boolean,
@@ -407,13 +402,14 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       }
 
       while (Option.isNone(adapterLease)) {
-        const stillHolds = yield* fileLock
-          .probeHeld(waitPath)
-          .pipe(Effect.orElseSucceed(() => false));
+        const stillHolds = yield* waitLease.value.stillNamed.pipe(
+          Effect.orElseSucceed(() => false),
+        );
         if (!stillHolds) return 0;
         yield* Effect.sleep(Duration.millis(50));
         adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
       }
+      const heldAdapter = adapterLease.value;
 
       const offers = makeOffers(codexPath, harness);
       let failures = 0;
@@ -421,6 +417,15 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
 
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
+        const waitStillNamed = yield* waitLease.value.stillNamed.pipe(
+          Effect.orElseSucceed(() => false),
+        );
+        const adapterStillNamed = yield* heldAdapter.stillNamed.pipe(
+          Effect.orElseSucceed(() => false),
+        );
+        if (!waitStillNamed || !adapterStillNamed) {
+          return 0;
+        }
         const shouldRetire = yield* fileLock.withLock(startLockPath, () =>
           claims.list(harness.session).pipe(Effect.map((list) => list.length === 0)),
         );

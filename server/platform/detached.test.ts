@@ -27,6 +27,8 @@ const platformBunEntryPath = (pathService: Path.Path) =>
 const AnswerSchema = Schema.Struct({
   url: Schema.String,
   pid: Schema.Int,
+  hasPath: Schema.Boolean,
+  custom: Schema.String,
 });
 
 const StatusAnswerSchema = Schema.Struct({
@@ -71,14 +73,21 @@ describe("platform/detached", () => {
           `
 import { Effect } from ${JSON.stringify(effectMod)};
 import { withAnswering } from ${JSON.stringify(detMod)};
-const starterIdx = process.argv.indexOf("--starter");
-const answerFd = Number(process.argv[starterIdx + 1]);
-const lockFd = Number(process.argv[starterIdx + 2]);
+const starters: number[] = [];
+for (let i = 0; i < process.argv.length - 1; i++) {
+  if (process.argv[i] === "--starter") starters.push(Number(process.argv[i + 1]));
+}
+const [answerFd, lockFd] = starters;
 console.log("child stdout log");
 console.error("child stderr log");
 await Effect.runPromise(
-  withAnswering(answerFd, lockFd, (ready) =>
-    ready({ url: "http://127.0.0.1:43210", pid: process.pid }),
+  withAnswering(answerFd!, lockFd!, (ready) =>
+    ready({
+      url: "http://127.0.0.1:43210",
+      pid: process.pid,
+      hasPath: Boolean(process.env.PATH && process.env.PATH.length > 0),
+      custom: process.env.LEAF_DETACHED_CUSTOM ?? "",
+    }),
   ),
 );
 `,
@@ -95,12 +104,15 @@ await Effect.runPromise(
           what: "test server",
           lock: startLock,
           cwd: dir,
+          env: { LEAF_DETACHED_CUSTOM: "merged-ok" },
           logPath,
           answerSchema: AnswerSchema,
         });
 
         assert.strictEqual(answer.url, "http://127.0.0.1:43210");
         assert.isTrue(answer.pid > 0);
+        assert.isTrue(answer.hasPath, "startDetached with env overlay must extendEnv");
+        assert.strictEqual(answer.custom, "merged-ok");
         // Closing parent's StartLock releases the lock once the child also closed FD 4.
         yield* Scope.close(lockScope, Exit.void);
         assert.isFalse(yield* locks.probeHeld(lockPath));
@@ -130,11 +142,13 @@ await Effect.runPromise(
           `
 import { Effect } from ${JSON.stringify(effectMod)};
 import { withAnswering } from ${JSON.stringify(detMod)};
-const starterIdx = process.argv.indexOf("--starter");
-const answerFd = Number(process.argv[starterIdx + 1]);
-const lockFd = Number(process.argv[starterIdx + 2]);
+const starters: number[] = [];
+for (let i = 0; i < process.argv.length - 1; i++) {
+  if (process.argv[i] === "--starter") starters.push(Number(process.argv[i + 1]));
+}
+const [answerFd, lockFd] = starters;
 await Effect.runPromiseExit(
-  withAnswering(answerFd, lockFd, () =>
+  withAnswering(answerFd!, lockFd!, () =>
     Effect.fail(new Error("port already bound")),
   ),
 );
@@ -210,11 +224,13 @@ process.exit(1);
 import * as fs from "node:fs";
 import { Effect } from ${JSON.stringify(effectMod)};
 import { withAnswering } from ${JSON.stringify(detMod)};
-const starterIdx = process.argv.indexOf("--starter");
-const answerFd = Number(process.argv[starterIdx + 1]);
-const lockFd = Number(process.argv[starterIdx + 2]);
+const starters: number[] = [];
+for (let i = 0; i < process.argv.length - 1; i++) {
+  if (process.argv[i] === "--starter") starters.push(Number(process.argv[i + 1]));
+}
+const [answerFd, lockFd] = starters;
 await Effect.runPromise(
-  withAnswering(answerFd, lockFd, (ready) =>
+  withAnswering(answerFd!, lockFd!, (ready) =>
     Effect.gen(function* () {
       while (!fs.existsSync(${JSON.stringify(gatePath)})) {
         yield* Effect.sleep("20 millis");

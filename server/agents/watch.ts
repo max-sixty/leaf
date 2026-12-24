@@ -11,14 +11,19 @@ import {
   FileSystem,
   Option,
   Path,
-  PlatformError,
   Scope,
   Stream,
 } from "effect";
 import { FileLock, type HeldLock } from "../platform/file-lock";
-import { shellQuote, writeFdLine } from "../platform/fs-ops";
+import { writeFdLine } from "../platform/fs-ops";
+import { readEnv, shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import {
+  ExitStatusError,
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+} from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import {
@@ -31,22 +36,32 @@ import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
 import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import { HOOK_TIMEOUT_SECONDS, type HookPayload, readEnv } from "./harnesses/types";
-import { recordWatch } from "./page-ops";
+import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
+import { agentFindings, recordWatch } from "./page-ops";
 import { Presence } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, inputWakes, isTurnClosed } from "./sessions";
+import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
 const REVIVAL_CHECK_SECONDS = 5;
 const REVIVAL_CHECK_INTERVAL: Duration.Duration =
   Duration.seconds(REVIVAL_CHECK_SECONDS);
+const FAILED_WATCH_POLL_INTERVAL: Duration.Duration = Duration.millis(500);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
-const isAbsentPlatformError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && isAbsentError(err);
+const serverRestartedFinding = (page: string, url: string): StructuredFinding => {
+  const said = `${page}: server restarted at ${url}`;
+  return {
+    code: "server-restarted",
+    severity: "advice",
+    refuses: false,
+    values: { page, url },
+    said,
+    text: formatFindingText(said),
+  };
+};
 
 // ============================================================================
 // Pure Turn-Boundary Wake Gate (`session.WatchGate`)
@@ -59,11 +74,6 @@ export interface WatchGateConfig {
   readonly beganEpochSeconds: number;
   readonly settledMs: number;
 }
-
-const turnIdOf = (lifecycle: SessionLifecycle | null | undefined): string | null =>
-  lifecycle !== null && lifecycle !== undefined && lifecycle.turn.kind !== "unstarted"
-    ? lifecycle.turn.id
-    : null;
 
 /** Whether input may wake the session in a turn opened after `followedTurn`. */
 export const laterTurnWakes = (
@@ -136,7 +146,14 @@ interface ServerStatus {
   readonly state: "up" | "revived" | "lost";
 }
 
-const awaitFilesystemOrTimeout = (
+/**
+ * Wait until any watched directory emits a filesystem event or `timeout` elapses.
+ *
+ * When a directory watch fails (e.g. missing path or OS watch-limit reached),
+ * falls back to a bounded poll tick (`FAILED_WATCH_POLL_INTERVAL`) instead of
+ * completing immediately with `Stream.empty`, so watch loops never busy-spin.
+ */
+export const awaitDirChangesOrTimeout = (
   fs: FileSystem.FileSystem,
   dirs: ReadonlyArray<string>,
   timeout: Duration.Duration,
@@ -145,8 +162,9 @@ const awaitFilesystemOrTimeout = (
   if (uniqueDirs.length === 0) {
     return Effect.sleep(timeout).pipe(Effect.as(false));
   }
+  const fallbackTick = Stream.fromEffect(Effect.sleep(FAILED_WATCH_POLL_INTERVAL));
   const streams = uniqueDirs.map((dir) =>
-    fs.watch(dir).pipe(Stream.catch(() => Stream.empty)),
+    fs.watch(dir).pipe(Stream.catch(() => fallbackTick)),
   );
   const firstEvent = Stream.mergeAll(streams, { concurrency: "unbounded" }).pipe(
     Stream.take(1),
@@ -242,10 +260,7 @@ const checkServerState = (
 export interface CmdWaitResult {
   readonly exitCode: number;
   readonly delivery?: Readonly<Record<string, unknown>> | undefined;
-  readonly findings: ReadonlyArray<{
-    readonly code: string;
-    readonly values: Readonly<Record<string, unknown>>;
-  }>;
+  readonly findings: ReadonlyArray<StructuredFinding>;
 }
 
 /**
@@ -299,10 +314,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   }
 
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
-  const findings: Array<{
-    readonly code: string;
-    readonly values: Readonly<Record<string, unknown>>;
-  }> = [];
+  const findings: Array<StructuredFinding> = [];
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
@@ -312,7 +324,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       const maybeHeld = yield* acquireWatchLeases(leasePaths, false);
       if (Option.isNone(maybeHeld)) {
         const target = harness !== null ? "this session" : explicit.join(", ");
-        findings.push({ code: "wait-active", values: { target } });
+        findings.push(agentFindings.waitActive(target));
         return { exitCode: 2, findings };
       }
       const heldLeases = maybeHeld.value;
@@ -320,7 +332,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
         if (!(yield* checkLeasesHeld(heldLeases))) {
-          findings.push({ code: "watch-taken-over", values: {} });
+          findings.push(agentFindings.watchTakenOver());
           return { exitCode: 2, findings };
         }
 
@@ -379,7 +391,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 return { kind: "idle" as const, lost: srv.lost, revive: srv.revive };
               }),
           ).pipe(
-            Effect.catchIf(isAbsentPlatformError, () =>
+            Effect.catchIf(isAbsentError, () =>
               Effect.succeed({ kind: "missing" as const }),
             ),
             Effect.orElseSucceed(() => ({ kind: "missing" as const })),
@@ -389,17 +401,22 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           if (readStep.kind === "unowned") {
             unownedPages.push(candidate);
             if (explicit.includes(candidate)) {
-              findings.push({
-                code: harness === null ? "held-for-a-session" : "not-owned",
-                values: { pages: [candidate] },
-              });
+              const holderName =
+                readStep.holder !== null
+                  ? `session ${readStep.holder.claim.id}`
+                  : "another session";
+              findings.push(
+                harness === null
+                  ? agentFindings.heldForSession(candidate, holderName)
+                  : agentFindings.notOwned([candidate]),
+              );
               return { exitCode: 2, findings };
             }
             continue;
           }
           if (readStep.kind === "deliver") {
             if (!(yield* checkLeasesHeld(heldLeases))) {
-              findings.push({ code: "watch-taken-over", values: {} });
+              findings.push(agentFindings.watchTakenOver());
               return { exitCode: 2, findings };
             }
             const out: Readonly<Record<string, unknown>> = {
@@ -424,10 +441,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
               .revive(candidate, harness)
               .pipe(Effect.orElseSucceed(() => undefined));
             if (url !== undefined) {
-              findings.push({
-                code: "server-restarted",
-                values: { page: candidate, url },
-              });
+              findings.push(serverRestartedFinding(candidate, url));
               livePages.push(candidate);
             } else {
               lostPages.push(candidate);
@@ -435,7 +449,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           } else if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
-              findings.push({ code: "server-down", values: { page: candidate } });
+              findings.push(agentFindings.serverDown(candidate));
               return { exitCode: 2, findings };
             }
           } else {
@@ -446,15 +460,12 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (livePages.length === 0) {
           if (lostPages.length > 0) {
             for (const p of lostPages) {
-              findings.push({ code: "server-down", values: { page: p } });
+              findings.push(agentFindings.serverDown(p));
             }
           } else if (unownedPages.length > 0) {
-            findings.push({ code: "not-owned", values: { pages: unownedPages } });
+            findings.push(agentFindings.notOwned(unownedPages));
           } else {
-            findings.push({
-              code: "nothing-to-watch",
-              values: { page: explicit[0] ?? null },
-            });
+            findings.push(agentFindings.nothingToWatch(explicit[0] ?? null));
           }
           return { exitCode: 2, findings };
         }
@@ -481,7 +492,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return { exitCode: 2, findings };
         }
-        yield* awaitFilesystemOrTimeout(
+        yield* awaitDirChangesOrTimeout(
           fs,
           [...livePages, home.claimsHome],
           REVIVAL_CHECK_INTERVAL,
@@ -710,7 +721,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return null;
         }
-        yield* awaitFilesystemOrTimeout(
+        yield* awaitDirChangesOrTimeout(
           fs,
           [...livePages, home.claimsHome],
           REVIVAL_CHECK_INTERVAL,

@@ -81,116 +81,39 @@ const makeInferenceLayer = (env: Record<string, string | undefined>) => {
   );
 };
 
-/** Encode one unmasked server-to-client RFC 6455 text frame. */
-const encodeServerTextFrame = (text: string): Buffer => {
-  const payload = Buffer.from(text, "utf8");
-  const len = payload.byteLength;
-  let header: Buffer;
-  if (len < 126) {
-    header = Buffer.from([0x81, len]);
-  } else if (len <= 0xffff) {
-    header = Buffer.alloc(4);
-    header[0] = 0x81;
-    header[1] = 126;
-    header.writeUInt16BE(len, 2);
-  } else {
-    header = Buffer.alloc(10);
-    header[0] = 0x81;
-    header[1] = 127;
-    header.writeBigUInt64BE(BigInt(len), 2);
-  }
-  return Buffer.concat([header, payload]);
-};
-
-/** Start a minimal RFC 6455 JSON-RPC Unix-socket App Server stub using Bun.listen (zero node:* imports). */
+/** Start a minimal RFC 6455 JSON-RPC Unix-socket App Server stub using Bun.serve. */
 const startMockUnixAppServer = (
   socketPath: string,
   handler: (msg: Record<string, unknown>, send: (obj: unknown) => void) => void,
 ) =>
   Effect.acquireRelease(
-    Effect.sync(() => {
-      interface ConnState {
-        upgraded: boolean;
-        buf: Buffer;
-      }
-      const states = new WeakMap<object, ConnState>();
-      return Bun.listen({
+    Effect.sync(() =>
+      Bun.serve({
         unix: socketPath,
-        socket: {
-          open(socket) {
-            states.set(socket, { upgraded: false, buf: Buffer.alloc(0) });
-          },
-          data(socket, chunk) {
-            const st = states.get(socket) ?? { upgraded: false, buf: Buffer.alloc(0) };
-            states.set(socket, st);
-            st.buf = Buffer.concat([st.buf, Buffer.from(chunk)]);
+        fetch(req, server) {
+          if (server.upgrade(req)) return undefined;
+          return new Response("upgrade required", { status: 426 });
+        },
+        websocket: {
+          message(ws, message) {
+            const text =
+              typeof message === "string" ? message : new TextDecoder().decode(message);
             const send = (obj: unknown) => {
-              socket.write(encodeServerTextFrame(JSON.stringify(obj)));
+              ws.send(JSON.stringify(obj));
             };
-
-            if (!st.upgraded) {
-              const sep = st.buf.indexOf("\r\n\r\n");
-              if (sep === -1) return;
-              const head = st.buf.subarray(0, sep).toString("utf8");
-              const keyMatch = /Sec-WebSocket-Key:\s*([^\r\n]+)/i.exec(head);
-              const hasher = new Bun.CryptoHasher("sha1");
-              hasher.update(
-                `${keyMatch?.[1]?.trim() ?? ""}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
-              );
-              const accept = hasher.digest("base64");
-              socket.write(
-                "HTTP/1.1 101 Switching Protocols\r\n" +
-                  "Upgrade: websocket\r\n" +
-                  "Connection: Upgrade\r\n" +
-                  `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
-              );
-              st.buf = st.buf.subarray(sep + 4);
-              st.upgraded = true;
-            }
-
-            while (st.buf.byteLength >= 2) {
-              const b1 = st.buf[1]!;
-              const masked = (b1 & 0x80) !== 0;
-              let len = b1 & 0x7f;
-              let offset = 2;
-              if (len === 126) {
-                if (st.buf.byteLength < 4) return;
-                len = st.buf.readUInt16BE(2);
-                offset = 4;
-              } else if (len === 127) {
-                if (st.buf.byteLength < 10) return;
-                len = Number(st.buf.readBigUInt64BE(2));
-                offset = 10;
-              }
-              const maskOffset = offset;
-              if (masked) offset += 4;
-              if (st.buf.byteLength < offset + len) return;
-              const payload = Buffer.from(st.buf.subarray(offset, offset + len));
-              if (masked) {
-                for (let i = 0; i < payload.byteLength; i += 1) {
-                  payload[i] = payload[i]! ^ st.buf[maskOffset + (i & 3)]!;
-                }
-              }
-              st.buf = st.buf.subarray(offset + len);
-              if (payload.byteLength > 0) {
-                try {
-                  const parsed = JSON.parse(payload.toString("utf8")) as Record<
-                    string,
-                    unknown
-                  >;
-                  handler(parsed, send);
-                } catch {
-                  // ignore control frames
-                }
-              }
+            try {
+              const parsed = JSON.parse(text) as Record<string, unknown>;
+              handler(parsed, send);
+            } catch {
+              // ignore malformed test frames
             }
           },
         },
-      });
-    }),
-    (listener) =>
+      }),
+    ),
+    (server) =>
       Effect.sync(() => {
-        listener.stop(true);
+        server.stop(true);
       }),
   );
 
@@ -249,6 +172,11 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
             send({ id, result: { ok: true } });
           } else if (method === "config/read") {
             send({ id, result: { config: { mcp_servers: { foo: {} } } } });
+          } else if (method === "echo/large") {
+            send({
+              id,
+              result: { echoed: (msg["params"] as Record<string, unknown>)["blob"] },
+            });
           } else if (method === "thread/start") {
             send({ id, result: { thread: { id: "thread-42" } } });
           } else if (method === "turn/start") {
@@ -286,6 +214,12 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
             yield* appServerHandshake(conn, 0, "leaf-test", "Leaf Test");
             const cfg = yield* appServerRequest(conn, "config/read", 1, { cwd: dir });
             assert.isDefined(cfg["config"]);
+            // Verify large (>128 KiB) JSON-RPC frame round-trip over native ws+unix://.
+            const bigBlob = "Z".repeat(150_000);
+            const echoed = yield* appServerRequest(conn, "echo/large", 10, {
+              blob: bigBlob,
+            });
+            assert.strictEqual(echoed["echoed"], bigBlob);
             const buffered: Array<Readonly<Record<string, unknown>>> = [];
             const started = yield* appServerRequest(
               conn,

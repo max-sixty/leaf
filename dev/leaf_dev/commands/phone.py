@@ -8,7 +8,7 @@
 Playwright's phone viewport has no on-screen keyboard, no touch scrolling and none of
 Safari's own bars, so use this for a fault that needs one of them. The phone runs on one
 of a few Macs that GitHub rents out (`.github/workflows/phone.yaml`), so start one when
-you have something to try, and end it when you are done. It takes some twenty minutes to
+you have something to try, and end it when you are done. It takes some 25 minutes to
 start, and ends by itself five minutes after your last command, or after an hour.
 
 \b
@@ -87,14 +87,13 @@ def phone():
     click.echo(
         f"starting: {run['html_url']}\nto end it: gh run cancel {number} -R {REPO}"
     )
-    while not (DOOR / "known_hosts").exists():
+    ssh = ["ssh", "-F", DOOR / "ssh", "iphone"]
+    download = ["gh", "run", "download", number, "-R", REPO, "-n", "door", "-D", DOOR]
+    while subprocess.run([*ssh, "true"], stderr=subprocess.DEVNULL).returncode:
         time.sleep(15)
         if api(f"runs/{number}")["status"] == "completed":
             raise click.ClickException(f"the run ended first: {run['html_url']}")
-        subprocess.run(
-            ["gh", "run", "download", number, "-R", REPO, "-n", "door", "-D", DOOR],
-            stderr=subprocess.DEVNULL,
-        )
-    host = (DOOR / "known_hosts").read_text().split()[0]
-    (DOOR / "ssh").write_text(SSH.format(host=host, door=DOOR))
+        if not subprocess.run(download, stderr=subprocess.DEVNULL).returncode:
+            host = (DOOR / "known_hosts").read_text().split()[0]
+            (DOOR / "ssh").write_text(SSH.format(host=host, door=DOOR))
     click.echo(f"ready: ssh -F {DOOR / 'ssh'} iphone 'agent-device help workflow'")

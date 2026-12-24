@@ -140,13 +140,13 @@ leaf-composition-field,
   display: none;
 }
 /* An error about the box stands over its words and its actions, in the danger's ink,
-   until the user comes back to them (records/comment-field.js). It wraps within the box's
-   lines and takes no room of its own, so the box keeps its size when it comes and goes.
-   Its words stop at the last whole line the box holds, at any line height, so no
-   line's top peeks into the inset below. */
+   until the user comes back to them (records/comment-field.js). It shares their
+   cell and takes its width from them, so the box grows only by the lines the error needs
+   past theirs. */
 .lf-compose-error {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  grid-area: 1 / 1;
+  contain: inline-size;
   z-index: 1;
   box-sizing: border-box;
   margin: 0;
@@ -158,11 +158,6 @@ leaf-composition-field,
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: text;
-}
-.lf-compose-error > span {
-  display: block;
-  max-height: max(1lh, round(down, 100%, 1lh));
-  overflow: hidden;
 }
 .lf-compose-field > leaf-text:not(.lf-response-control) {
   box-sizing: border-box;

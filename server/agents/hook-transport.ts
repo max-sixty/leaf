@@ -14,7 +14,6 @@ import {
   FileSystem,
   Layer,
   Path,
-  PlatformError,
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
@@ -52,15 +51,13 @@ import {
 } from "./page-ops";
 import { Presence } from "./presence";
 import { type PageClaim, type SessionLifecycle, sameSessionStamp } from "./schemas";
-import { Sessions, isTurnOpen, pointedPages } from "./sessions";
+import { Sessions, isTurnOpen, pointedPages, turnIdOf } from "./sessions";
 
 const CONFIRM_WITHIN_SECONDS = HOOK_TIMEOUT_SECONDS / 2;
 const CONFIRM_WITHIN_MS = CONFIRM_WITHIN_SECONDS * 1000;
 const ATTENTION_OPENING = "Leaf needs attention:";
 
 const utf8Encoder = new TextEncoder();
-const isAbsentPlatformError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && isAbsentError(err);
 
 export interface PagePlan {
   readonly page: string;
@@ -143,9 +140,6 @@ const sameTurn = (a: SessionLifecycle | null, b: SessionLifecycle | null): boole
   return sameSessionStamp(a, b);
 };
 
-const turnIdOf = (lifecycle: SessionLifecycle | null): string | null =>
-  lifecycle !== null && lifecycle.turn.kind !== "unstarted" ? lifecycle.turn.id : null;
-
 const turnOpenedOf = (lifecycle: SessionLifecycle | null): DateTime.Utc | null =>
   lifecycle !== null && lifecycle.turn.kind !== "unstarted"
     ? lifecycle.turn.openedAt
@@ -171,8 +165,10 @@ export class HookTransport extends Context.Service<
   > = Layer.effect(
     HookTransport,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
+      const ctx = yield* Effect.context<
+        FileSystem.FileSystem | Path.Path | FileLock | Sessions
+      >();
+      const provide = Effect.provideContext(ctx);
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -182,25 +178,12 @@ export class HookTransport extends Context.Service<
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
-
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
       )(function* (sessionId) {
         const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
         for (const resolved of held) {
-          const has = yield* withFsPathLock(
+          const has = yield* provide(
             withPageTransaction(resolved.claim.page, {}, (txn) =>
               Effect.gen(function* () {
                 const holder = yield* claims.holder(txn.pageDir);
@@ -218,8 +201,7 @@ export class HookTransport extends Context.Service<
       const stepWaits: HookTransportService["stepWaits"] = Effect.fn(
         "HookTransport.stepWaits",
       )(function* (sessionId) {
-        const lines = yield* queuedAgentLines(sessionId).pipe(
-          Effect.provideService(Sessions, sessions),
+        const lines = yield* provide(queuedAgentLines(sessionId)).pipe(
           Effect.orElseSucceed((): ReadonlyArray<string> => []),
         );
         if (lines.length > 0) return true;
@@ -236,7 +218,7 @@ export class HookTransport extends Context.Service<
         for (const resolved of held) {
           const pageDir = resolved.claim.page;
 
-          const planOutcome = yield* withFsPathLock(
+          const planOutcome = yield* provide(
             withPageTransaction(pageDir, { deadline: options?.deadline }, (txn) =>
               Effect.gen(function* () {
                 const holder = yield* claims.holder(txn.pageDir);
@@ -291,9 +273,7 @@ export class HookTransport extends Context.Service<
                 const preview = yield* pageServices
                   .isPreview(txn.pageDir)
                   .pipe(Effect.orElseSucceed(() => false));
-                const rawRefusal = yield* withFsPath(writeRefusal(txn.pageDir)).pipe(
-                  Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-                );
+                const rawRefusal = yield* provide(writeRefusal(txn.pageDir));
                 const unwritable: SourceFinding | null =
                   rawRefusal !== null
                     ? {
@@ -325,14 +305,25 @@ export class HookTransport extends Context.Service<
             ),
           ).pipe(
             Effect.map((plan) => ({ ok: true as const, plan })),
-            Effect.catchIf(isAbsentPlatformError, () =>
+            Effect.catchIf(isAbsentError, () =>
               Effect.succeed({ ok: true as const, plan: undefined }),
             ),
-            Effect.orElseSucceed(() => ({ ok: true as const, plan: undefined })),
+            Effect.catch((err) =>
+              Effect.gen(function* () {
+                const cause = yield* provide(writeRefusal(pageDir)).pipe(
+                  Effect.orElseSucceed(() => null),
+                );
+                const detail =
+                  cause !== null
+                    ? cause.text
+                    : `${pageDir}: ${err instanceof Error ? err.message : String(err)}`;
+                return { ok: false as const, error: detail };
+              }),
+            ),
           );
 
           if (!planOutcome.ok) {
-            unreadable.push(String(planOutcome));
+            unreadable.push(planOutcome.error);
           } else if (planOutcome.plan !== undefined) {
             plans.push(planOutcome.plan);
           }
@@ -411,7 +402,7 @@ export class HookTransport extends Context.Service<
           ) {
             continue;
           }
-          yield* withFsPathLock(
+          yield* provide(
             withPageTransaction(plan.page, { deadline: options?.deadline }, (txn) =>
               fileLock.withLock(
                 home.sessionLockPath(sessionId),
@@ -578,7 +569,7 @@ export class HookTransport extends Context.Service<
             message = [pointerContext(payload), ...trailing].join("\n");
           }
 
-          yield* withFsPath(
+          yield* provide(
             notePages(
               payload.batches.map((b) => b.page),
               {

@@ -29,6 +29,12 @@ export const waitCommand = Command.make(
             Effect.catchTag("BrokenPipeError", () => Effect.void),
             Effect.orDie,
           );
+          for (const finding of outcome.findings) {
+            yield* writeFdLine(2, finding.text).pipe(
+              Effect.catchTag("BrokenPipeError", () => Effect.void),
+              Effect.orDie,
+            );
+          }
         }
         return yield* new ExitStatusError({ exitCode: outcome.exitCode });
       }

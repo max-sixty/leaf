@@ -2,8 +2,9 @@
  * Shared types, capability specs, cache TTL, and pure env helpers for Leaf's
  * agent harnesses.
  */
-import { Config, Duration, Effect, type FileSystem, Option } from "effect";
+import { Duration, Effect, type FileSystem } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
+import { readEnv } from "../../platform/util";
 import type { RefusedError } from "../../platform/refusals";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
@@ -119,13 +120,37 @@ export interface HarnessRuntime {
   ) => Effect.Effect<string | null>;
 }
 
-export const readEnv = (name: string): Effect.Effect<string | undefined> =>
-  Config.option(Config.String(name)).pipe(
-    Effect.map((opt) =>
-      Option.isSome(opt) && opt.value.length > 0 ? opt.value : undefined,
-    ),
-    Effect.orElseSucceed(() => undefined),
+export { readEnv };
+
+/**
+ * Scan `filePath` via Effect `FileSystem` for complete UTF-8 lines containing
+ * literal `marker`, oldest first (`[]` on missing/unreadable files).
+ */
+export const linesHolding = (
+  fs: FileSystem.FileSystem,
+  filePath: string,
+  marker: string,
+): Effect.Effect<ReadonlyArray<string>> => {
+  if (marker.length === 0) return Effect.succeed([]);
+  return fs.readFileString(filePath).pipe(
+    Effect.map((content) => {
+      const out: Array<string> = [];
+      let at = 0;
+      while (at < content.length) {
+        const hit = content.indexOf(marker, at);
+        if (hit === -1) break;
+        const prevNl = content.lastIndexOf("\n", hit);
+        const start = prevNl === -1 ? 0 : prevNl + 1;
+        const nextNl = content.indexOf("\n", hit);
+        const end = nextNl === -1 ? content.length : nextNl;
+        at = end + 1;
+        out.push(content.slice(start, end));
+      }
+      return out;
+    }),
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
   );
+};
 
 export const readIntEnv = (name: string): Effect.Effect<number | undefined> =>
   readEnv(name).pipe(

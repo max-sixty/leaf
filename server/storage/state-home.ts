@@ -23,7 +23,7 @@ import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
 
-type SessionLeaseKind = "wait" | "adapter" | "fork-lane" | "follower";
+type SessionLeaseKind = "wait" | "adapter" | "fork-lane";
 
 export const sha256Hex = (input: string | Uint8Array): string => {
   const hasher = new Bun.CryptoHasher("sha256");

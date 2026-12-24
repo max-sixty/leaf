@@ -5,7 +5,7 @@
  */
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { randomHex } from "../platform/fs-ops";
+import { randomHex } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
@@ -13,16 +13,18 @@ import type { QuestionRecord } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
 import { loadRevision } from "../source/revisions";
-import { pluginRoot } from "../storage/files";
+import { isAbsentError, pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import {
   type ForkInstruction,
-  WORDS_SCHEMA,
+  WordsSchema,
   completeInstruction,
   guidance,
   lightFork,
   readAnswer,
+  readAnswerSchema,
   referenceParagraph,
   runFacts,
   spawnFork,
@@ -32,6 +34,7 @@ import {
   appendObservation,
   editedTexts,
   pagePassagesText,
+  passagesLines,
   runningWorkItems,
 } from "./page-ops";
 import {
@@ -88,58 +91,6 @@ const FOUND = {
 
 type FoundKind = keyof typeof FOUND;
 
-const ANSWER_SCHEMA = {
-  type: "object",
-  properties: {
-    asks: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          page: { type: "string", minLength: 1 },
-          title: WORDS_SCHEMA,
-          text: WORDS_SCHEMA,
-          passage: { type: "string" },
-          again: { type: "string" },
-          quote: { type: "string" },
-        },
-        required: ["page", "title", "text", "passage", "again", "quote"],
-        additionalProperties: false,
-      },
-    },
-    findings: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          kind: { enum: Object.keys(FOUND) },
-          page: { type: "string", minLength: 1 },
-          summary: WORDS_SCHEMA,
-          quote: { type: "string" },
-          edit: {
-            anyOf: [
-              { type: "null" },
-              {
-                type: "object",
-                properties: {
-                  words: WORDS_SCHEMA,
-                  replacement: { type: "string" },
-                },
-                required: ["words", "replacement"],
-                additionalProperties: false,
-              },
-            ],
-          },
-        },
-        required: ["kind", "page", "summary", "quote"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["asks", "findings"],
-  additionalProperties: false,
-} as const;
-
 const THREAD_HEADER_RE = /^=== (\d+): (.+)$/gm;
 
 export interface TurnBasis {
@@ -161,31 +112,10 @@ export interface PageFacts {
   readonly text: string;
 }
 
-interface CheckAskItem {
-  readonly page: string;
-  readonly title: string;
-  readonly text: string;
-  readonly passage: string;
-  readonly again: string;
-  readonly quote: string;
-  readonly unwritten?: string | undefined;
-  readonly notes?: { readonly title: string; readonly text: string } | undefined;
-}
-
-export interface CheckFindingItem extends RepairFindingItem {
-  readonly kind: FoundKind;
-  readonly page: string;
-}
-
-export interface CheckAnswer {
-  readonly asks: ReadonlyArray<CheckAskItem>;
-  readonly findings: ReadonlyArray<CheckFindingItem>;
-}
-
 const CheckAskItemSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  title: Schema.String,
-  text: Schema.String,
+  title: WordsSchema,
+  text: WordsSchema,
   passage: Schema.String,
   again: Schema.String,
   quote: Schema.String,
@@ -201,12 +131,12 @@ const CheckAskItemSchema = Schema.Struct({
 const CheckFindingItemSchema = Schema.Struct({
   kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
-  summary: Schema.String,
+  summary: WordsSchema,
   quote: Schema.String,
   edit: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
-        words: Schema.String,
+        words: WordsSchema,
         replacement: Schema.String,
       }),
     ),
@@ -217,6 +147,18 @@ const CheckAnswerSchema = Schema.Struct({
   asks: Schema.Array(CheckAskItemSchema),
   findings: Schema.Array(CheckFindingItemSchema),
 });
+
+type CheckAskItem = Schema.Schema.Type<typeof CheckAskItemSchema>;
+
+export interface CheckFindingItem extends RepairFindingItem {
+  readonly kind: FoundKind;
+  readonly page: string;
+}
+
+export interface CheckAnswer {
+  readonly asks: ReadonlyArray<CheckAskItem>;
+  readonly findings: ReadonlyArray<CheckFindingItem>;
+}
 
 const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
 
@@ -653,10 +595,20 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     readonly told: ReadonlyArray<string>;
     readonly do?: ReadonlyArray<ForkInstruction> | undefined;
     readonly dropped?: string | undefined;
+    readonly error?: string | undefined;
   },
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | StateHome
+  | Sessions
+  | Claims
+  | Presence
+  | Thread
 > {
+  const fileLock = yield* FileLock;
+  const home = yield* StateHome;
   const claims = yield* Claims;
   const presence = yield* Presence;
   const threadService = yield* Thread;
@@ -667,6 +619,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const told: Array<string> = [];
   const repairs: Array<ForkInstruction> = [];
   let dropped: string | undefined;
+  let lastError: string | undefined;
 
   for (const resolved of held) {
     const pageDir = resolved.claim.page;
@@ -686,114 +639,159 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     const lines: Array<string> = [];
     let hereDropped: string | undefined;
     let hereRepair: string | undefined;
+    let hereError: string | undefined;
+    let skippedMissing = false;
 
-    const current = sameBasis(yield* turnBasis(sessionId), asked);
-    const unfixed: Array<CheckFindingItem> = [];
+    yield* fileLock
+      .withLock(
+        pageDir,
+        () =>
+          withPageTransaction(pageDir, {}, (txn) =>
+            fileLock.withLock(home.sessionLockPath(sessionId), () =>
+              Effect.gen(function* () {
+                const holder = yield* claims.holder(txn.pageDir);
+                if (holder === null || holder.claim.id !== sessionId) return;
+                const identity = {
+                  agent: holder.claim.agent,
+                  session: holder.claim.id,
+                };
+                const current = sameBasis(yield* turnBasis(sessionId), asked);
+                const unfixed: Array<CheckFindingItem> = [];
 
-    for (const item of mineFindings) {
-      const stale = current && item.kind === "stale";
-      const fixed =
-        stale && item.edit
-          ? yield* fixPage(pageDir, item.edit).pipe(Effect.orElseSucceed(() => null))
-          : null;
-      if (fixed !== null) {
-        changed.push({ page: pageDir, ...fixed });
-        hereChanged.push(fixed);
-        lines.push(yield* foundLine(pageDir, item, sessionId, current, [fixed]));
-      } else if (stale) {
-        unfixed.push(item);
-      } else {
-        lines.push(yield* foundLine(pageDir, item, sessionId, current));
-      }
-    }
+                if (mineAsks.length > 0 && !current) {
+                  dropped = "another turn opened since the fork was made";
+                  hereDropped = dropped;
+                } else {
+                  for (const item of mineAsks) {
+                    const title = collapse(item.title);
+                    if (item.unwritten !== undefined) {
+                      lines.push(
+                        unaskedLine(pageDir, title, item.text, item.unwritten, true),
+                      );
+                      continue;
+                    }
+                    const passage = item.passage.trim();
+                    const again = item.again.trim();
+                    const posted = yield* Effect.gen(function* () {
+                      const repeated = again
+                        ? yield* threadService.askAgain(txn, again, item.text, identity)
+                        : null;
+                      if (repeated !== null) return repeated;
+                      const [opened] = yield* threadService.openThread(txn, item.text, {
+                        quote: passage || undefined,
+                        title,
+                        question: true,
+                        identity,
+                      });
+                      return opened;
+                    }).pipe(
+                      Effect.map((record) => ({ ok: true as const, record })),
+                      Effect.catchTags({
+                        OwedAnswerError: (err) =>
+                          Effect.succeed({
+                            ok: false as const,
+                            owed: true as const,
+                            reason: err.reason,
+                          }),
+                        RefusedError: (err) =>
+                          Effect.succeed({
+                            ok: false as const,
+                            owed: false as const,
+                            reason: err.reason,
+                          }),
+                      }),
+                      Effect.catch((err) =>
+                        Effect.succeed({
+                          ok: false as const,
+                          owed: false as const,
+                          reason: err instanceof Error ? err.message : String(err),
+                        }),
+                      ),
+                    );
 
-    yield* withPageTransaction(pageDir, {}, (txn) =>
-      Effect.gen(function* () {
-        const holder = yield* claims.holder(txn.pageDir);
-        if (holder === null || holder.claim.id !== sessionId) return;
-        const identity = { agent: holder.claim.agent, session: holder.claim.id };
-        const stillCurrent = sameBasis(yield* turnBasis(sessionId), asked);
+                    if (!posted.ok) {
+                      lines.push(
+                        posted.owed
+                          ? owedLine(pageDir, title, again, posted.reason)
+                          : unaskedLine(
+                              pageDir,
+                              title,
+                              item.text,
+                              posted.reason,
+                              false,
+                            ),
+                      );
+                    } else {
+                      wrote.push(posted.record);
+                      hereWrote.push(posted.record.id);
+                      lines.push(
+                        toldAskLine(
+                          pageDir,
+                          title,
+                          item.text,
+                          passage,
+                          posted.record,
+                          again,
+                        ),
+                      );
+                    }
+                  }
+                }
 
-        if (mineAsks.length > 0 && !stillCurrent) {
-          dropped = "another turn opened since the fork was made";
-          hereDropped = dropped;
-        } else {
-          for (const item of mineAsks) {
-            const title = collapse(item.title);
-            if (item.unwritten !== undefined) {
-              lines.push(unaskedLine(pageDir, title, item.text, item.unwritten, true));
-              continue;
-            }
-            const passage = item.passage.trim();
-            const again = item.again.trim();
-            const posted = yield* Effect.gen(function* () {
-              const repeated = again
-                ? yield* threadService.askAgain(txn, again, item.text, identity)
-                : null;
-              if (repeated !== null) return repeated;
-              const [opened] = yield* threadService.openThread(txn, item.text, {
-                quote: passage || undefined,
-                title,
-                question: true,
-                identity,
-              });
-              return opened;
-            }).pipe(
-              Effect.map((record) => ({ ok: true as const, record })),
-              Effect.catchTags({
-                OwedAnswerError: (err) =>
-                  Effect.succeed({
-                    ok: false as const,
-                    owed: true as const,
-                    reason: err.reason,
-                  }),
-                RefusedError: (err) =>
-                  Effect.succeed({
-                    ok: false as const,
-                    owed: false as const,
-                    reason: err.reason,
-                  }),
+                // After asks (which stand on the words the fork read), apply safe fixes.
+                for (const item of mineFindings) {
+                  const stale = current && item.kind === "stale";
+                  const fixed =
+                    stale && item.edit
+                      ? yield* fixPage(pageDir, item.edit, {
+                          alreadyLocked: true,
+                          txn,
+                        }).pipe(Effect.orElseSucceed(() => null))
+                      : null;
+                  if (fixed !== null) {
+                    changed.push({ page: pageDir, ...fixed });
+                    hereChanged.push(fixed);
+                    lines.push(
+                      yield* foundLine(pageDir, item, sessionId, current, [fixed]),
+                    );
+                  } else if (stale) {
+                    unfixed.push(item);
+                  } else {
+                    lines.push(yield* foundLine(pageDir, item, sessionId, current));
+                  }
+                }
+
+                if (unfixed.length > 0) {
+                  const reading = yield* presence
+                    .readWork(txn.pageDir, txn.events)
+                    .pipe(Effect.orElseSucceed(() => undefined));
+                  const instruction = repairInstruction(
+                    pageDir,
+                    unfixed,
+                    asked,
+                    reading?.active?.revision ?? null,
+                  );
+                  repairs.push(instruction);
+                  hereRepair = instruction.id;
+                }
               }),
-              Effect.catch((err) =>
-                Effect.succeed({
-                  ok: false as const,
-                  owed: false as const,
-                  reason: String(err),
-                }),
-              ),
-            );
+            ),
+          ),
+        { directory: true },
+      )
+      .pipe(
+        Effect.catchIf(isAbsentError, () => {
+          skippedMissing = true;
+          return Effect.void;
+        }),
+        Effect.catch((err) => {
+          hereError = err instanceof Error ? err.message : String(err);
+          lastError = hereError;
+          return Effect.void;
+        }),
+      );
 
-            if (!posted.ok) {
-              lines.push(
-                posted.owed
-                  ? owedLine(pageDir, title, again, posted.reason)
-                  : unaskedLine(pageDir, title, item.text, posted.reason, false),
-              );
-            } else {
-              wrote.push(posted.record);
-              hereWrote.push(posted.record.id);
-              lines.push(
-                toldAskLine(pageDir, title, item.text, passage, posted.record, again),
-              );
-            }
-          }
-        }
-
-        if (unfixed.length > 0) {
-          const reading = yield* presence
-            .readWork(txn.pageDir, txn.events)
-            .pipe(Effect.orElseSucceed(() => undefined));
-          const instruction = repairInstruction(
-            pageDir,
-            unfixed,
-            asked,
-            reading?.active?.revision ?? null,
-          );
-          repairs.push(instruction);
-          hereRepair = instruction.id;
-        }
-      }),
-    ).pipe(Effect.ignore);
+    if (skippedMissing) continue;
 
     if (lines.length > 0) {
       yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
@@ -807,6 +805,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       told: lines.length,
       ...(hereDropped ? { dropped: hereDropped } : {}),
       ...(hereRepair ? { repair: hereRepair } : {}),
+      ...(hereError ? { error: hereError } : {}),
       ...run,
     });
   }
@@ -817,6 +816,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     told,
     ...(repairs.length > 0 ? { do: repairs } : {}),
     ...(dropped !== undefined ? { dropped } : {}),
+    ...(lastError !== undefined ? { error: lastError } : {}),
   };
 });
 
@@ -833,9 +833,17 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     readonly told: ReadonlyArray<string>;
     readonly do?: ReadonlyArray<ForkInstruction> | undefined;
     readonly dropped?: string | undefined;
+    readonly error?: string | undefined;
   },
   RefusedError,
-  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | StateHome
+  | Sessions
+  | Claims
+  | Presence
+  | Thread
 > {
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
@@ -851,19 +859,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     return { wrote: [], changed: [], told: [] };
   }
 
-  const parsed = yield* readAnswer(text, ANSWER_SCHEMA).pipe(
-    Effect.tapError((error) =>
-      noteAll({ ...run, refused: error.reason, answer: text }),
-    ),
-  );
-
-  const answer: CheckAnswer = yield* decodeCheckAnswer(parsed).pipe(
-    Effect.mapError(
-      (error) =>
-        new RefusedError({
-          reason: `turn-end-check answer failed decoding: ${error.message}`,
-        }),
-    ),
+  const answer: CheckAnswer = yield* readAnswerSchema(text, CheckAnswerSchema).pipe(
     Effect.tapError((error) =>
       noteAll({ ...run, refused: error.reason, answer: text }),
     ),
@@ -897,7 +893,14 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | StateHome
+  | Sessions
+  | Claims
+  | Presence
+  | Thread
 > {
   const rawBasis = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
@@ -992,7 +995,14 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Sessions | Claims | Presence | Thread
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | StateHome
+  | Sessions
+  | Claims
+  | Presence
+  | Thread
 > {
   const claims = yield* Claims;
   const held = Predicate.isObject(payload["basis"])
@@ -1108,47 +1118,61 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     left = parsedUndone ? `\nThe repair left this undone: ${parsedUndone}` : "";
   }
 
+  const fileLock = yield* FileLock;
   let changes: ReadonlyArray<WordChange> = [];
   let lines: Array<string> = [];
 
-  yield* withActivatedPage(pageDir, ({ activation, activeReading }) =>
-    Effect.gen(function* () {
-      const current = sameBasis(yield* turnBasis(sessionId), asked);
-      if (activation.error !== null) {
-        why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
-      } else {
-        const beforeLoaded =
-          startRevision !== null
-            ? yield* loadRevision(pageDir, startRevision).pipe(
-                Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-              )
-            : null;
-        const beforeText =
-          beforeLoaded !== null
-            ? pagePassages(beforeLoaded.reading.document, beforeLoaded.reading.registry)
-                .text
-            : "";
-        const afterText =
-          activeReading !== null
-            ? pagePassages(
-                activeReading.reading.document,
-                activeReading.reading.registry,
-              ).text
-            : "";
-        changes = diffChanges(beforeText, afterText);
-      }
-      if (changes.length > 0) {
-        lines = [activatedLine(pageDir, changes, items) + left];
-      } else {
-        lines = [];
-        for (const item of items) {
-          lines.push(
-            yield* foundLine(pageDir, item, sessionId, current, undefined, why),
-          );
-        }
-      }
-    }),
-  ).pipe(Effect.ignore);
+  yield* fileLock
+    .withLock(
+      pageDir,
+      () =>
+        withActivatedPage(pageDir, ({ activation, activeReading }) =>
+          Effect.gen(function* () {
+            const current = sameBasis(yield* turnBasis(sessionId), asked);
+            if (activation.error !== null) {
+              why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
+            } else {
+              const beforeLoaded =
+                startRevision !== null
+                  ? yield* loadRevision(pageDir, startRevision).pipe(
+                      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+                    )
+                  : null;
+              const beforeText =
+                beforeLoaded !== null
+                  ? passagesLines(
+                      pagePassages(
+                        beforeLoaded.reading.document,
+                        beforeLoaded.reading.registry,
+                      ),
+                    )
+                  : "";
+              const afterText =
+                activeReading !== null
+                  ? passagesLines(
+                      pagePassages(
+                        activeReading.reading.document,
+                        activeReading.reading.registry,
+                      ),
+                    )
+                  : "";
+              changes = diffChanges(beforeText, afterText);
+            }
+            if (changes.length > 0) {
+              lines = [activatedLine(pageDir, changes, items) + left];
+            } else {
+              lines = [];
+              for (const item of items) {
+                lines.push(
+                  yield* foundLine(pageDir, item, sessionId, current, undefined, why),
+                );
+              }
+            }
+          }),
+        ),
+      { directory: true },
+    )
+    .pipe(Effect.ignore);
 
   if (lines.length > 0) {
     yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);

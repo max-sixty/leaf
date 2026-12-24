@@ -11,16 +11,20 @@ import {
   Cache,
   DateTime,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   Option,
   Path,
   Predicate,
   Schema,
+  Scope,
   Stream,
 } from "effect";
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { findOnPath, isExecutable } from "../../platform/fs-ops";
+import { isExecutable } from "../../platform/fs-ops";
+import { findOnPath } from "../../platform/util";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
@@ -153,6 +157,15 @@ export interface AntigravityDeps {
 export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
   Effect.gen(function* () {
     const { fs, pathService, proc, client, sessions, spawner, home } = deps;
+    const pendingNudgeWatchers = new Set<Fiber.Fiber<void, never>>();
+
+    yield* Effect.addFinalizer(() =>
+      pendingNudgeWatchers.size === 0
+        ? Effect.void
+        : Effect.forEach([...pendingNudgeWatchers], (fiber) => Fiber.await(fiber), {
+            concurrency: "unbounded",
+          }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
+    );
 
     const readEndpoint = (
       sessionId: string,
@@ -557,57 +570,74 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           );
         }
 
-        // Observe async `agentapi` exit asynchronously in a daemon fiber without
-        // blocking the caller; `handle.unref` keeps short-lived CLI processes free.
-        return yield* Effect.forkDetach(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const handle = yield* spawner.spawn(
-                ChildProcess.make(
-                  exe,
-                  [
-                    subcommand,
-                    "send-message",
-                    "--title",
-                    options.title,
-                    harness.session,
-                    text,
-                  ],
-                  {
-                    env: {
-                      ANTIGRAVITY_LS_ADDRESS: endpoint.address,
-                      ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
-                    },
-                    extendEnv: true,
-                    detached: true,
-                    stdin: "ignore",
-                    stdout: "ignore",
-                    stderr: "pipe",
-                  },
+        const spawnScope = yield* Scope.make();
+        const spawned = yield* spawner
+          .spawn(
+            ChildProcess.make(
+              exe,
+              [
+                subcommand,
+                "send-message",
+                "--title",
+                options.title,
+                harness.session,
+                text,
+              ],
+              {
+                env: {
+                  ANTIGRAVITY_LS_ADDRESS: endpoint.address,
+                  ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+                },
+                extendEnv: true,
+                detached: true,
+                stdin: "ignore",
+                stdout: "ignore",
+                stderr: "pipe",
+              },
+            ),
+          )
+          .pipe(
+            Scope.provide(spawnScope),
+            Effect.tap((handle) => Effect.asVoid(handle.unref)),
+            Effect.option,
+          );
+        if (Option.isNone(spawned)) {
+          yield* Scope.close(spawnScope, Exit.void);
+          return false;
+        }
+        const handle = spawned.value;
+
+        // Observe child exit asynchronously without holding the page lock;
+        // Harnesses.layer's finalizer drains pending watchers before CLI exit.
+        const watcher = yield* Effect.gen(function* () {
+          const [stderrText, status] = yield* Effect.all(
+            [
+              handle.stderr.pipe(
+                Stream.decodeText(),
+                Stream.runFold(
+                  () => "",
+                  (acc, chunk) => acc + chunk,
                 ),
-              );
-              yield* Effect.asVoid(handle.unref);
-              const [stderrText, status] = yield* Effect.all(
-                [
-                  handle.stderr.pipe(
-                    Stream.decodeText(),
-                    Stream.runFold(
-                      () => "",
-                      (acc, chunk) => acc + chunk,
-                    ),
-                    Effect.orElseSucceed(() => ""),
-                  ),
-                  handle.exitStatus,
-                ],
-                { concurrency: "unbounded" },
-              );
-              const code = status._tag === "Exited" ? Number(status.code) : 1;
-              if (code !== 0) {
-                yield* observeFailure(code, stderrText.trim());
-              }
-            }).pipe(Effect.ignore),
-          ),
-        ).pipe(Effect.as(true));
+                Effect.orElseSucceed(() => ""),
+              ),
+              handle.exitStatus,
+            ],
+            { concurrency: "unbounded" },
+          );
+          const code = status._tag === "Exited" ? Number(status.code) : 1;
+          if (code !== 0) {
+            yield* observeFailure(code, stderrText.trim());
+          }
+        }).pipe(
+          Effect.ignore,
+          Effect.ensuring(Scope.close(spawnScope, Exit.void)),
+          Effect.forkDetach,
+        );
+        pendingNudgeWatchers.add(watcher);
+        watcher.addObserver(() => {
+          pendingNudgeWatchers.delete(watcher);
+        });
+        return true;
       });
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>

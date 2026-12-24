@@ -15,13 +15,13 @@ import {
   Option,
   Path,
   Predicate,
-  Stream,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { homeDir, isExecutable, writeFdLine } from "../platform/fs-ops";
+import { readEnv } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { ExitStatusError } from "../platform/refusals";
+import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { PageServices } from "../serving/service-record";
 import {
@@ -38,11 +38,7 @@ import { Completions } from "./completions";
 import { Delivery } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
-import {
-  type EnvironmentHarnessName,
-  type HookPayload,
-  readEnv,
-} from "./harnesses/types";
+import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { readPageEvents, recordFollower } from "./page-ops";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
@@ -61,7 +57,12 @@ import {
   written as turnEndWritten,
 } from "./turn-end-check";
 import { Wake } from "./wake";
-import { emitWatchOutcome, rewakePermitted, watchBetweenTurns } from "./watch";
+import {
+  awaitDirChangesOrTimeout,
+  emitWatchOutcome,
+  rewakePermitted,
+  watchBetweenTurns,
+} from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -141,9 +142,26 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
   > = Layer.effect(
     Hooks,
     Effect.gen(function* () {
+      const ctx = yield* Effect.context<
+        | FileSystem.FileSystem
+        | Path.Path
+        | FileLock
+        | Leases
+        | StateHome
+        | Sessions
+        | Harnesses
+        | Claims
+        | PageServices
+        | ServerControl
+        | Presence
+        | Delivery
+        | Wake
+        | Thread
+        | ChildProcessSpawner.ChildProcessSpawner
+      >();
+      const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -151,23 +169,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
       const sandboxBridge = yield* SandboxBridge;
-      const serverControl = yield* ServerControl;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
       const wake = yield* Wake;
       const completions = yield* Completions;
-      const threadService = yield* Thread;
       const reconnect = yield* Reconnect;
       const hookTransport = yield* HookTransport;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
 
       const defaultEmitStdout = (line: string) =>
         writeFdLine(1, line).pipe(
@@ -256,17 +263,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             return;
           }
 
-          let unserved: ReadonlyArray<
-            Awaited<ReturnType<typeof reconnect.serveAgain>> extends Effect.Effect<
-              infer A,
-              infer _E,
-              infer _R
-            >
-              ? A extends ReadonlyArray<infer F>
-                ? F
-                : never
-              : never
-          > = [];
+          let unserved: ReadonlyArray<SourceFinding> = [];
           let expected = yield* sessions
             .readLifecycle(sid)
             .pipe(Effect.orElseSucceed(() => null));
@@ -375,13 +372,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
 
           if (event === "UserPromptSubmit" && typeof payload["cwd"] === "string") {
-            yield* noteSessionMove(sid, payload["cwd"]).pipe(
-              Effect.provideService(FileSystem.FileSystem, fs),
-              Effect.provideService(Path.Path, pathService),
-              Effect.provideService(Sessions, sessions),
-              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              Effect.ignore,
-            );
+            yield* provide(noteSessionMove(sid, payload["cwd"])).pipe(Effect.ignore);
           }
 
           const ended = yield* hookTransport.carryTurn(
@@ -418,34 +409,20 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
 
-          return yield* watchBetweenTurns(watching, payload, options).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-            Effect.provideService(FileLock, fileLock),
-            Effect.provideService(Leases, leases),
-            Effect.provideService(StateHome, home),
-            Effect.provideService(Sessions, sessions),
-            Effect.provideService(Harnesses, harnesses),
-            Effect.provideService(Claims, claims),
-            Effect.provideService(PageServices, pageServices),
-            Effect.provideService(ServerControl, serverControl),
-            Effect.provideService(Presence, presence),
-            Effect.provideService(Delivery, delivery),
-            Effect.provideService(Wake, wake),
-          );
+          return yield* provide(watchBetweenTurns(watching, payload, options));
         },
       );
 
       const hasMovedOn = Effect.gen(function* () {
-        const bin = yield* withFsPath(launcher()).pipe(
+        const bin = yield* provide(launcher()).pipe(
           Effect.orElseSucceed(() => undefined),
         );
         if (bin === undefined || !(yield* isExecutable(bin))) return true;
-        const root = yield* withFsPath(pluginRoot()).pipe(
+        const root = yield* provide(pluginRoot()).pipe(
           Effect.orElseSucceed(() => undefined),
         );
         if (root === undefined) return false;
-        const onDisk = yield* withFsPath(installedProtocol(root)).pipe(
+        const onDisk = yield* provide(installedProtocol(root)).pipe(
           Effect.orElseSucceed(() => undefined),
         );
         return onDisk !== undefined && onDisk !== KERNEL_PROTOCOL;
@@ -498,7 +475,15 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const sid =
           typeof payload["session_id"] === "string" ? payload["session_id"] : "";
         const claude = harnessName === "claude-code";
-        const emit = options?.emit ?? defaultEmitStdout;
+
+        const emitLine = (line: string): Effect.Effect<boolean> =>
+          options?.emit !== undefined
+            ? options.emit(line).pipe(Effect.as(true))
+            : writeFdLine(1, line).pipe(
+                Effect.as(true),
+                Effect.catchTag("BrokenPipeError", () => Effect.succeed(false)),
+                Effect.orDie,
+              );
 
         const initialHeld =
           sid.length > 0
@@ -506,18 +491,17 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             : [];
         if (initialHeld.length === 0) {
           const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
-          yield* emit(JSON.stringify(empty));
+          yield* emitLine(JSON.stringify(empty));
           return;
         }
 
         yield* Effect.scoped(
           Effect.gen(function* () {
             const lanePath = home.sessionLeasePath(sid, "fork-lane");
-            let laneLock = claude
-              ? yield* leases
-                  .takeLease(lanePath, { supersede: true })
-                  .pipe(Effect.orElseSucceed(() => Option.none()))
-              : Option.none();
+            const laneLock = yield* leases
+              .takeLease(lanePath, { supersede: true })
+              .pipe(Effect.orElseSucceed(() => Option.none()));
+            let forking = claude;
             const noted = new Set<string>();
             const looked = new Map<
               string,
@@ -542,7 +526,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               const heldSet = new Set<string>();
               for (const r of heldList) {
                 heldSet.add(
-                  yield* withFsPath(canonicalPath(r.claim.page)).pipe(
+                  yield* provide(canonicalPath(r.claim.page)).pipe(
                     Effect.orElseSucceed(() => r.claim.page),
                   ),
                 );
@@ -551,7 +535,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               if (claude) {
                 const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
                 if (newlyNoted.length > 0) {
-                  yield* withFsPath(recordFollower(newlyNoted, sid));
+                  yield* provide(recordFollower(newlyNoted, sid, "pages"));
                   for (const p of newlyNoted) noted.add(p);
                 }
               }
@@ -563,17 +547,18 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       .pipe(Effect.orElseSucceed(() => []))
                   : [];
 
-              if (Option.isSome(laneLock)) {
-                const stillOwnsLane = yield* laneLock.value.stillNamed.pipe(
-                  Effect.orElseSucceed(() => false),
-                );
-                if (!stillOwnsLane) laneLock = Option.none();
+              if (forking) {
+                forking =
+                  Option.isSome(laneLock) &&
+                  (yield* laneLock.value.stillNamed.pipe(
+                    Effect.orElseSucceed(() => false),
+                  ));
               }
 
               const lineInstructions: Array<Readonly<Record<string, unknown>>> = [];
-              if (Option.isSome(laneLock)) {
+              if (forking) {
                 for (const pageDir of heldSet) {
-                  const stamp = yield* withFsPath(sourceStamp(pageDir)).pipe(
+                  const stamp = yield* provide(sourceStamp(pageDir)).pipe(
                     Effect.orElseSucceed(() => undefined),
                   );
                   if (stamp === undefined) {
@@ -585,16 +570,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     lineInstructions.push(...prev.requests);
                     continue;
                   }
-                  const [requests, after] = yield* lineLook(
-                    sid,
-                    pageDir,
-                    prev !== undefined ? prev.after : null,
-                  ).pipe(
-                    Effect.provideService(FileSystem.FileSystem, fs),
-                    Effect.provideService(Path.Path, pathService),
-                    Effect.provideService(FileLock, fileLock),
-                    Effect.provideService(Claims, claims),
-                    Effect.provideService(Presence, presence),
+                  const [requests, after] = yield* provide(
+                    lineLook(sid, pageDir, prev !== undefined ? prev.after : null),
                   );
                   const asRecords = requests.map(
                     (r) => ({ ...r }) as Readonly<Record<string, unknown>>,
@@ -622,7 +599,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               );
               const serialized = JSON.stringify(listingObj);
               if (serialized !== shown) {
-                yield* emit(serialized);
+                const wrote = yield* emitLine(serialized);
+                if (!wrote) return;
                 shown = serialized;
               }
 
@@ -631,22 +609,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return;
               }
 
-              // Wait for completion notifications, page changes, or presence TTL tick.
-              const watchDirs = [home.sessionsDir, ...heldSet];
-              const streams = watchDirs.map((d) =>
-                fs.watch(d).pipe(Stream.catch(() => Stream.empty)),
-              );
-              const onChange = Stream.mergeAll(streams, {
-                concurrency: "unbounded",
-              }).pipe(
-                Stream.take(1),
-                Stream.runDrain,
-                Effect.orElseSucceed(() => undefined),
-              );
-              yield* onChange.pipe(
-                Effect.timeoutOption(PRESENCE_CACHE_TTL),
-                Effect.asVoid,
-              );
+              const watchDirs = [home.sessionsDir, ...(forking ? [...heldSet] : [])];
+              yield* awaitDirChangesOrTimeout(fs, watchDirs, PRESENCE_CACHE_TTL);
             }
           }),
         );
@@ -658,37 +622,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             typeof payload["session_id"] === "string" ? payload["session_id"] : "";
           if (sid.length === 0) return null;
 
-          const provideForkDeps = <A, E>(
-            eff: Effect.Effect<
-              A,
-              E,
-              | FileSystem.FileSystem
-              | Path.Path
-              | FileLock
-              | Sessions
-              | Claims
-              | Presence
-              | Delivery
-              | Thread
-            >,
-          ) =>
-            eff.pipe(
-              Effect.provideService(FileSystem.FileSystem, fs),
-              Effect.provideService(Path.Path, pathService),
-              Effect.provideService(FileLock, fileLock),
-              Effect.provideService(Sessions, sessions),
-              Effect.provideService(Claims, claims),
-              Effect.provideService(Presence, presence),
-              Effect.provideService(Delivery, delivery),
-              Effect.provideService(Thread, threadService),
-            );
-
           if (payload["turn_end"]) {
             const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;
-              const events = yield* withFsPath(readPageEvents(pageDir)).pipe(
+              const events = yield* provide(readPageEvents(pageDir)).pipe(
                 Effect.orElseSucceed(() => undefined),
               );
               if (events === undefined) continue;
@@ -698,7 +637,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               if (reading === undefined) continue;
               facts.push(yield* pageFacts(reading));
             }
-            const result = yield* provideForkDeps(turnEnded(sid, facts));
+            const result = yield* provide(turnEnded(sid, facts));
             return result !== null ? { ...result } : null;
           }
 
@@ -709,19 +648,19 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
           switch (kind) {
             case "check":
-              return yield* provideForkDeps(turnEndChecked(sid, payload));
+              return yield* provide(turnEndChecked(sid, payload));
             case "ask":
-              return yield* provideForkDeps(turnEndWritten(sid, payload));
+              return yield* provide(turnEndWritten(sid, payload));
             case "repair":
-              return yield* provideForkDeps(turnEndRepaired(sid, payload));
+              return yield* provide(turnEndRepaired(sid, payload));
             case "completion": {
               yield* completions.replied(sid, payload).pipe(Effect.ignore);
               return { log: "recorded completion reply" };
             }
             case "line":
-              return yield* provideForkDeps(lineStep(sid, payload));
+              return yield* provide(lineStep(sid, payload));
             case "summary":
-              return yield* provideForkDeps(summaryTakeAnswer(sid, payload));
+              return yield* provide(summaryTakeAnswer(sid, payload));
             default:
               return {
                 log: `no step of this Leaf takes a ${JSON.stringify(kind)} instruction's report`,

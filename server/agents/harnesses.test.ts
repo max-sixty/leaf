@@ -13,6 +13,7 @@ import {
   Path,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import {
   HARNESS_IDENTITY_ENV_VARS,
@@ -20,6 +21,7 @@ import {
   SANDBOX_ENV_VARS,
 } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
+import { DirectHttpClientLayer } from "../platform/loopback-http";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
@@ -807,6 +809,160 @@ describe("agents/harnesses", () => {
             ),
           ),
         );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "bypasses HTTP_PROXY for Antigravity loopback HTTP and drains Antigravity nudge onFailure on scope exit (Rarer #2 & #3)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-nudge-" });
+
+        // Rarer #2: start a local target server + a local proxy server, set HTTP_PROXY to the proxy,
+        // and verify DirectHttpClientLayer hits target directly and NEVER sends the CSRF token to proxy!
+        let proxyHits = 0;
+        let receivedToken = "";
+        const targetServer = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch(req) {
+                receivedToken = req.headers.get("x-codeium-csrf-token") ?? "";
+                return new Response(
+                  JSON.stringify({
+                    annotations: { title: "Direct OK", archived: false },
+                    state: { runState: "RUN_STATE_IDLE" },
+                  }),
+                  { headers: { "Content-Type": "application/json" } },
+                );
+              },
+            }),
+          ),
+          (srv) =>
+            Effect.sync(() => {
+              void srv.stop(true);
+            }),
+        );
+        const proxyServer = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch() {
+                proxyHits += 1;
+                return new Response("leaked to proxy", { status: 500 });
+              },
+            }),
+          ),
+          (srv) =>
+            Effect.sync(() => {
+              void srv.stop(true);
+            }),
+        );
+
+        // Rarer #2: run DirectHttpClientLayer inside a child process with HTTP_PROXY pointing to proxyServer
+        // and verify the request hits targetServer directly and NEVER leaks the CSRF token to proxyServer!
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const probeCode = `
+import { Effect } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import { DirectHttpClientLayer } from "./server/platform/loopback-http.ts";
+const resp = await Effect.runPromise(
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const res = yield* client.execute(
+      HttpClientRequest.post("http://127.0.0.1:${targetServer.port}/ping").pipe(
+        HttpClientRequest.setHeader("x-codeium-csrf-token", "secret-csrf-xyz"),
+      ),
+    );
+    return yield* res.text;
+  }).pipe(Effect.provide(DirectHttpClientLayer)),
+);
+console.log(resp);
+`;
+        const childOut = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const handle = yield* spawner.spawn(
+              ChildProcess.make(process.execPath, ["-e", probeCode], {
+                env: {
+                  HTTP_PROXY: `http://127.0.0.1:${proxyServer.port}`,
+                  http_proxy: `http://127.0.0.1:${proxyServer.port}`,
+                },
+                extendEnv: true,
+                stdin: "ignore",
+                stdout: "pipe",
+                stderr: "pipe",
+              }),
+            );
+            return yield* handle.exitCode;
+          }),
+        );
+        assert.strictEqual(Number(childOut), 0);
+        assert.strictEqual(receivedToken, "secret-csrf-xyz");
+        assert.strictEqual(proxyHits, 0);
+
+        // Rarer #3: failing agentapi executable must invoke onFailure before scope exits!
+        const fakeBinDir = pathService.join(dir, "bin");
+        yield* fs.makeDirectory(fakeBinDir);
+        const fakeAgentApi = pathService.join(fakeBinDir, "agentapi");
+        yield* fs.writeFileString(fakeAgentApi, "#!/bin/sh\nexit 1\n");
+        yield* fs.chmod(fakeAgentApi, 0o755);
+
+        let failureCalled = false;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const harnesses = yield* Harnesses;
+            yield* sessions.updateState("agy-direct", (cur) =>
+              Effect.succeed([
+                {
+                  ...cur,
+                  antigravityEndpoint: {
+                    address: `127.0.0.1:${targetServer.port}`,
+                    token: "secret-csrf-xyz",
+                    pid: process.pid,
+                    exe: fakeAgentApi,
+                  },
+                },
+                undefined,
+              ] as const),
+            );
+            const live = yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-direct",
+            );
+            assert.isTrue(live);
+
+            const nudged = yield* harnesses.nudge(
+              { name: "antigravity", session: "agy-direct", agent: "Antigravity" },
+              () => "leaf wake: test",
+              {
+                title: "Wake",
+                onFailure: () =>
+                  Effect.sync(() => {
+                    failureCalled = true;
+                  }),
+              },
+            );
+            assert.isTrue(nudged);
+          }).pipe(
+            Effect.provide(
+              makeTestLayer(
+                {
+                  XDG_STATE_HOME: dir,
+                  ANTIGRAVITY_AGENTAPI_EXE: fakeAgentApi,
+                },
+                DirectHttpClientLayer,
+              ),
+            ),
+          ),
+        );
+        // Scope exit drained the pending nudge watcher and invoked onFailure cleanly!
+        assert.isTrue(failureCalled);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -194,9 +194,10 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
   > = Layer.effect(
     ThreadTitles,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
+      const withFsPathLock = Effect.provideContext(
+        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+      );
+      const withFsPath = withFsPathLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const harnesses = yield* Harnesses;
@@ -205,19 +206,6 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const inference = yield* Inference;
 
       const inFlight = yield* Ref.make<ReadonlySet<string>>(new Set());
-
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
-
-      const withFsPathLock = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | FileLock>,
-      ): Effect.Effect<A, E> =>
-        withFsPath(eff.pipe(Effect.provideService(FileLock, fileLock)));
 
       const nameUntitled: ThreadTitlesService["nameUntitled"] = Effect.fn(
         "ThreadTitles.nameUntitled",
@@ -477,7 +465,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         if (transport === null) return Effect.succeed(false);
         if (transport === "claude-completion" || transport === "pi-completion") {
           return leases.leaseSpeaksHere(
-            home.sessionLeasePath(harness.session, "follower"),
+            home.sessionLeasePath(harness.session, "fork-lane"),
           );
         }
         return Effect.succeed(true);

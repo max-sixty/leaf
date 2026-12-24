@@ -1,6 +1,16 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, DateTime, Effect, FileSystem, Layer, Path } from "effect";
+import {
+  Clock,
+  ConfigProvider,
+  DateTime,
+  Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+} from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -22,6 +32,7 @@ import {
   startAppServerDelivery,
   waitingDelivery,
 } from "./codex";
+import { runAdapter } from "./codex-adapter";
 import { Completions } from "./completions";
 import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -36,6 +47,7 @@ import { isTurnClosed, Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
 import {
+  awaitDirChangesOrTimeout,
   laterTurnWakes,
   shouldWake,
   SUCCESSOR_SECONDS,
@@ -555,6 +567,161 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.isDefined(pointedDeliveryId(codexCtxText));
           assert.include(codexCtxText, "leaf delivery read");
           assert.isDefined(userEv.id);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "covers Holds J, K, L, #11412 fork-lane lease for non-Claude, and Rarer #1 EPIPE exit",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-holds-jkl-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          "{corrupt json",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Corrupt</title></head><body><p>Hi</p></body></html>",
+        );
+
+        const layer = makeHooksLayer({
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-jkl",
+          CLAUDE_PID: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const hookTransport = yield* HookTransport;
+          const hooks = yield* Hooks;
+          const leases = yield* Leases;
+          const home = yield* StateHome;
+
+          const lc = yield* sessions.ensure("sess-jkl", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* claims.publish(pageDir, {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "sess-jkl",
+            generation: lc.generation,
+            acquisition: "acq-jkl",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+
+          // Hold K: corrupt layer.json is reported in `unreadable`, NOT treated as writable or dropped!
+          const [plans, unreadable] = yield* hookTransport.readPlans("sess-jkl");
+          assert.strictEqual(plans.length, 0);
+          assert.strictEqual(unreadable.length, 1);
+          assert.include(unreadable[0]!, pageDir);
+
+          // Hold L: failed directory watches fall back to bounded poll tick (never 0ms busy-spin!).
+          const t0 = yield* Clock.currentTimeMillis;
+          yield* awaitDirChangesOrTimeout(
+            fs,
+            [pathService.join(dir, "does-not-exist-anywhere")],
+            Duration.millis(200),
+          );
+          const elapsed = (yield* Clock.currentTimeMillis) - t0;
+          assert.isAtLeast(elapsed, 150);
+
+          // #11412: non-Claude (pi) `cmdPages` takes `fork-lane` lease while running, omits Claude `waiting`!
+          const piLc = yield* sessions.ensure("sess-pi-lane", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          const validPage = yield* canonicalPath(pathService.join(dir, "valid-page"));
+          yield* fs.makeDirectory(validPage, { recursive: true });
+          yield* fs.writeFileString(pathService.join(validPage, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(validPage, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL}`,
+              packages: ["default"],
+            }),
+          );
+          yield* fs.writeFileString(
+            pathService.join(validPage, "index.html"),
+            "<!doctype html><html><head><title>Valid</title></head><body><p>OK</p></body></html>",
+          );
+          yield* claims.publish(validPage, {
+            page: validPage,
+            ts: yield* DateTime.now,
+            id: "sess-pi-lane",
+            generation: piLc.generation,
+            acquisition: "acq-pi",
+            harness: "pi",
+            agent: "Pi",
+            cwd: dir,
+          });
+          let leaseLiveDuringPages = false;
+          const piFrames: Array<string> = [];
+          yield* hooks.cmdPages({ session_id: "sess-pi-lane" }, "pi", {
+            maxPasses: 1,
+            emit: (line) =>
+              Effect.gen(function* () {
+                piFrames.push(line);
+                leaseLiveDuringPages = yield* leases.leaseSpeaksHere(
+                  home.sessionLeasePath("sess-pi-lane", "fork-lane"),
+                );
+              }),
+          });
+          assert.strictEqual(piFrames.length, 1);
+          assert.isTrue(leaseLiveDuringPages);
+          const parsedPi = JSON.parse(piFrames[0]!) as Record<string, unknown>;
+          assert.isUndefined(parsedPi["waiting"]);
+
+          // Hold J: Codex adapter checks `stillNamed` and exits cleanly when superseded!
+          const fakeCodex = pathService.join(dir, "fake-codex");
+          yield* fs.writeFileString(fakeCodex, "#!/bin/sh\nexit 0\n");
+          yield* fs.chmod(fakeCodex, 0o755);
+          const cxLc = yield* sessions.ensure("cx-supersede", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* claims.publish(validPage, {
+            page: validPage,
+            ts: yield* DateTime.now,
+            id: "cx-supersede",
+            generation: cxLc.generation,
+            acquisition: "acq-cx",
+            harness: "codex",
+            agent: "Codex",
+            cwd: dir,
+          });
+          const adapterFiber = yield* Effect.forkChild(
+            runAdapter(
+              { name: "codex", session: "cx-supersede", agent: "Codex" },
+              fakeCodex,
+              {
+                onReady: () =>
+                  // Supersede the wait lease right after adapter signals ready!
+                  Effect.scoped(
+                    leases.takeLease(home.sessionLeasePath("cx-supersede", "wait"), {
+                      supersede: true,
+                    }),
+                  ).pipe(Effect.ignore),
+              },
+            ),
+          );
+          const adapterExit = yield* Fiber.join(adapterFiber).pipe(
+            Effect.timeoutOrElse({
+              duration: Duration.seconds(5),
+              orElse: () => Effect.succeed(-1),
+            }),
+          );
+          assert.strictEqual(adapterExit, 0);
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

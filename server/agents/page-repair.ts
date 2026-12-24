@@ -14,9 +14,13 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import type { RefusedError } from "../platform/refusals";
-import { withActivatedPage } from "../records/activation";
+import { activateCheckedEvent, withActivatedPage } from "../records/activation";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
+import { checkSource } from "../records/source-checks";
+import type {
+  DuplicateEventIdError,
+  PageTransactionHandle,
+} from "../records/transaction";
 import { collapse } from "../source/passages";
 import { atomicReplaceFiles } from "../storage/files";
 import { WORDS_SCHEMA } from "./instructions";
@@ -399,6 +403,10 @@ const utf8Encoder = new TextEncoder();
 export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   pageDir: string,
   edit: { readonly words: string; readonly replacement: string },
+  options?: {
+    readonly alreadyLocked?: boolean | undefined;
+    readonly txn?: PageTransactionHandle | undefined;
+  },
 ): Effect.fn.Return<
   WordChange | null,
   | RefusedError
@@ -411,31 +419,62 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const fileLock = yield* FileLock;
 
-  const pre = yield* withActivatedPage(pageDir, ({ activation }) =>
-    Effect.succeed(activation),
-  );
-  if (pre.error !== null) return null;
+  const run = Effect.gen(function* () {
+    const txn = options?.txn;
+    if (txn !== undefined) {
+      const pre = yield* checkSource(pageDir, txn.events);
+      if (pre.errors.length > 0) return null;
+    } else {
+      const pre = yield* withActivatedPage(pageDir, ({ activation }) =>
+        Effect.succeed(activation),
+      );
+      if (pre.error !== null) return null;
+    }
 
-  const indexPath = pathService.join(pageDir, "index.html");
-  const original = yield* fs
-    .readFileString(indexPath)
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (original === undefined) return null;
+    const indexPath = pathService.join(pageDir, "index.html");
+    const original = yield* fs
+      .readFileString(indexPath)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (original === undefined) return null;
 
-  const made = fixedSource(original, edit);
-  if (made === undefined) return null;
-  const [fixed, change] = made;
+    const made = fixedSource(original, edit);
+    if (made === undefined) return null;
+    const [fixed, change] = made;
 
-  yield* atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(fixed) }]);
-  const post = yield* withActivatedPage(pageDir, ({ activation }) =>
-    Effect.succeed(activation),
-  );
-  if (post.error !== null) {
-    yield* atomicReplaceFiles([
-      { path: indexPath, data: utf8Encoder.encode(original) },
-    ]).pipe(Effect.ignore);
-    return null;
-  }
-  return change;
+    yield* atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(fixed) }]);
+
+    if (txn !== undefined) {
+      const post = yield* checkSource(pageDir, txn.events);
+      if (post.errors.length > 0) {
+        yield* atomicReplaceFiles([
+          { path: indexPath, data: utf8Encoder.encode(original) },
+        ]).pipe(Effect.ignore);
+        return null;
+      }
+      if (!post.revision.unchanged) {
+        yield* activateCheckedEvent(txn, post, {
+          kind: "activation",
+          author: "page",
+        });
+      }
+      return change;
+    }
+
+    const post = yield* withActivatedPage(pageDir, ({ activation }) =>
+      Effect.succeed(activation),
+    );
+    if (post.error !== null) {
+      yield* atomicReplaceFiles([
+        { path: indexPath, data: utf8Encoder.encode(original) },
+      ]).pipe(Effect.ignore);
+      return null;
+    }
+    return change;
+  });
+
+  return options?.alreadyLocked === true
+    ? yield* run
+    : yield* fileLock.withLock(pageDir, () => run, { directory: true });
 });

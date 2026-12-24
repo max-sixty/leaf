@@ -12,7 +12,6 @@
  *   `pageRoot`, `pageUrl`, and `linkCommand`.
  */
 import {
-  Config,
   Context,
   Effect,
   FileSystem,
@@ -27,13 +26,8 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  homeDir,
-  isIpAddress,
-  isLoopbackAddress,
-  randomBase64Url,
-  shellQuote,
-} from "../platform/fs-ops";
+import { homeDir, isIpAddress, isLoopbackAddress } from "../platform/fs-ops";
+import { randomBase64Url, readEnv, shellQuote } from "../platform/util";
 import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { isAbsentError } from "../storage/files";
@@ -154,14 +148,6 @@ export const formatLinkCommand = (
     : shellQuote(accessFilePath);
   return `jq -r '"${pageOrigin(host, port)}/?t=" + .token' ${quotedPath}`;
 };
-
-const readEnv = (name: string): Effect.Effect<string | undefined> =>
-  Config.option(Config.String(name)).pipe(
-    Effect.map((opt) =>
-      Option.isSome(opt) && opt.value.length > 0 ? opt.value : undefined,
-    ),
-    Effect.orElseSucceed(() => undefined),
-  );
 
 export interface PageServicesService {
   readonly readSettings: (

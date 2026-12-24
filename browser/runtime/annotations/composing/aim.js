@@ -14,6 +14,8 @@ import {
 import {
 
   createStateAtom,
+  invalidate,
+  invalidation,
   readAtom,
 
 } from "../../base/state-atom.js";
@@ -32,7 +34,7 @@ import { elementFromPointAcross, leafSurface } from "../../readings/passages.js"
 import { pointInto } from "../../readings/pointed-place.js";
 import { paintAim } from "../../readings/target-paint.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
-import { margin } from "../overlay.js";
+import { Margin,                    } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { commentOnTarget } from "./box-acts.js";
 import { chooseTarget, choosingTarget } from "./select-mode.js";
@@ -50,13 +52,13 @@ import { chooseTarget, choosingTarget } from "./select-mode.js";
 const named = createStateAtom                  (null);
 /** What the aim marks while Design mode stands: its name and where the aim stands
  *  (readings/target-paint.js, `paintAim`), which each refresh writes
- *  (`refreshAim`) and Design mode's label draws (annotations/design.js). */
+ *  (`aimOver`) and Design mode's label draws (annotations/design.js). */
 export const inspected                                 = named;
 // While ⌥ is held the page shows what a click would take — the item under
-// the pointer wears the aim's box (refreshAim), so the sequence
+// the pointer wears the aim's box (`aimOver`), so the sequence
 // answers "which" before the click rather than asking the user to press and find out.
 // `aiming` is the modifier's state. The page shows it only where the pointer is: the
-// aim's box, and the hand over an item a press takes (refreshAim). A mark of it on
+// aim's box, and the hand over an item a press takes (`aimOver`). A mark of it on
 // `body` that the cursor rules read made Firefox visit every element of the page each
 // time ⌥ went down or came up, about 55 ms each way on #4781's 1.5 million elements.
 //
@@ -98,39 +100,6 @@ const aimIsOn = () =>
 // platforms' glyphs. Its row stands with the aim's Layer (`layer`), when the gesture
 // starts to work, and the modes it reads stand.
 const AIM_MODIFIER = "Alt";
-// What the pointer is over, asked of the page rather than of an event, so pressing the key
-// without moving the mouse answers too — the user holds ⌥ to find out what they would
-// get, and the answer cannot wait for them to jiggle the mouse first. An open anchored comment box
-// is no reason to say nothing: the press still acts (it opens another target's own
-// draft), so the promise still paints — what stood down here left that one press made
-// blind.
-//
-// The margin layer is chrome that stands over the page, and a row there is about the
-// page element it stands by, so over a row the aim is at that element: the row is the
-// page's corner the user is pointing at, as it is in Design mode.
-function onPage(node                ) {
-  const over =
-    node && inChrome(node) ? (margin.peek()?.marginTargetAt(node) ?? null) : node;
-  return over && !inChrome(over) ? over : null;
-}
-function aimedTarget() {
-  const pointer = pointerAt();
-  if (pointer.x < 0) return null;
-  const at = elementFromPointAcross(pointer.x, pointer.y);
-  return pointedTarget(designStands() ? at : onPage(at));
-}
-function aimTarget() {
-  if (pointerModeStands(readAtom)) return null;
-  if (aimIsOn()) return aimedTarget();
-  // Design mode's box and name follow a hovering pointer. A finger does not hover: its
-  // last tap is not where it stands, and a box left there follows every scroll. The
-  // hover reads the node a press there would (claimPress, `eventSource`), inside every
-  // open shadow root, so a widget's row the press comments on is the one it names.
-  const at = pointerAt();
-  if (designStands() && at.x >= 0 && !coarsePointer.matches)
-    return designTarget(innermostAt(document.elementFromPoint(at.x, at.y), at.x, at.y));
-  return null;
-}
 // Aim paint is synchronous: the keydown that arms the page and the press that follows
 // may be one gesture, so a scheduled frame could leave the visible promise behind it.
 // The hand where an armed press takes an item stands on the element under the pointer
@@ -155,48 +124,91 @@ export function refreshCrosshair() {
 // (annotations/design.js, `AimLabel`), so each placement of the aim places it again.
 const nameOf = ({ anchor, element }           ) =>
   anchor.name ? `${anchor.name} · ${designName(element)}` : designName(element);
-export function refreshAim() {
-  refreshCrosshair();
-  const target = aimTarget();
-  const aimed = target?.element ?? null;
-  const at = pointerAt();
-  const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
-  paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-  const placed = paintAim(aimed, target?.surface);
-  named.set(
-    target && placed && designStands() ? { name: nameOf(target), placed } : null,
-  );
+/** Have the aim read again what stands under the pointer. */
+export const refreshAim = () => invalidate(aimMoved);
+const aimMoved = invalidation();
+// The aim over the page and what `margin` stands for on it, for as long as its Layer
+// stands (`aimLayer`).
+function aimOver(margin               ) {
+  // What the pointer is over, asked of the page rather than of an event, so pressing the key
+  // without moving the mouse answers too — the user holds ⌥ to find out what they would
+  // get, and the answer cannot wait for them to jiggle the mouse first. An open anchored comment box
+  // is no reason to say nothing: the press still acts (it opens another target's own
+  // draft), so the promise still paints — what stood down here left that one press made
+  // blind.
+  //
+  // The margin layer is chrome that stands over the page, and a row there is about the
+  // page element it stands by, so over a row the aim is at that element: the row is the
+  // page's corner the user is pointing at, as it is in Design mode.
+  function onPage(node                ) {
+    const over = node && inChrome(node) ? margin.marginTargetAt(node) : node;
+    return over && !inChrome(over) ? over : null;
+  }
+  function aimedTarget() {
+    const pointer = pointerAt();
+    if (pointer.x < 0) return null;
+    const at = elementFromPointAcross(pointer.x, pointer.y);
+    return pointedTarget(designStands() ? at : onPage(at));
+  }
+  function aimTarget() {
+    if (pointerModeStands(readAtom)) return null;
+    if (aimIsOn()) return aimedTarget();
+    // Design mode's box and name follow a hovering pointer. A finger does not hover: its
+    // last tap is not where it stands, and a box left there follows every scroll. The
+    // hover reads the node a press there would (claimPress, `eventSource`), inside every
+    // open shadow root, so a widget's row the press comments on is the one it names.
+    const at = pointerAt();
+    if (designStands() && at.x >= 0 && !coarsePointer.matches)
+      return designTarget(
+        innermostAt(document.elementFromPoint(at.x, at.y), at.x, at.y),
+        margin,
+      );
+    return null;
+  }
+  // The target a press names, with the row inside it the press landed on: a comment on a
+  // target taller than the window stands where the user pointed (readings/pointed-place.js).
+  function pointedTarget(at                ) {
+    const target = at && (designStands() ? designTarget(at, margin) : aimTargetAt(at));
+    // A drawing's part already names where on the picture it is.
+    const point = target?.anchor.part ? null : pointInto(target?.element, at);
+    return target && { ...target, point };
+  }
+  function refresh() {
+    refreshCrosshair();
+    const target = aimTarget();
+    const aimed = target?.element ?? null;
+    const at = pointerAt();
+    const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
+    paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
+    const placed = paintAim(aimed, target?.surface);
+    named.set(
+      target && placed && designStands() ? { name: nameOf(target), placed } : null,
+    );
+  }
+  function setAiming(on         ) {
+    aiming.set(on);
+    refresh();
+  }
+  // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
+  // a new revision — never hears it, and claimPress reads live modifier state, so every
+  // press on the new page was claimed while nothing could paint the promise. Mouse events
+  // carry that same live state, so the move re-derives the arm from the freshest carrier,
+  // through the one setter, rather than trusting the latch.
+  const pointerMove = (ev              ) => {
+    // The shared recorder was installed before this listener, so aimedTarget reads this
+    // event's unrounded point when setAiming or refresh asks for it below.
+    const held = ev.getModifierState(AIM_MODIFIER);
+    if (held !== aiming.peek()) setAiming(held);
+    else refresh();
+  };
+  // A mouse that leaves the window stands over nothing a press could take, so the hand and
+  // the box come off while the page stays armed. The shared recorder hears the same
+  // event first and forgets the position (base/pointer.js).
+  const pointerOut = (ev              ) => {
+    if (ev.pointerType === "mouse" && !ev.relatedTarget) refresh();
+  };
+  return { onPage, aimedTarget, refresh, setAiming, pointerMove, pointerOut };
 }
-// The target a press names, with the row inside it the press landed on: a comment on a
-// target taller than the window stands where the user pointed (readings/pointed-place.js).
-function pointedTarget(at                ) {
-  const target = at && (designStands() ? designTarget(at) : aimTargetAt(at));
-  // A drawing's part already names where on the picture it is.
-  const point = target?.anchor.part ? null : pointInto(target?.element, at);
-  return target && { ...target, point };
-}
-function setAiming(on         ) {
-  aiming.set(on);
-  refreshAim();
-}
-// The modifier listener below can go unheard: a page reloaded under a held key — the poll following
-// a new revision — never hears it, and claimPress reads live modifier state, so every
-// press on the new page was claimed while nothing could paint the promise. Mouse events
-// carry that same live state, so the move re-derives the arm from the freshest carrier,
-// through the one setter, rather than trusting the latch.
-const pointerMove = (ev              ) => {
-  // The shared recorder was installed before this listener, so aimedTarget reads this
-  // event's unrounded point when setAiming or refreshAim asks for it below.
-  const held = ev.getModifierState(AIM_MODIFIER);
-  if (held !== aiming.peek()) setAiming(held);
-  else refreshAim();
-};
-// A mouse that leaves the window stands over nothing a press could take, so the hand and
-// the box come off while the page stays armed. The shared recorder hears the same
-// event first and forgets the position (base/pointer.js).
-const pointerOut = (ev              ) => {
-  if (ev.pointerType === "mouse" && !ev.relatedTarget) refreshAim();
-};
 
 // ⌥-click means the item under the pointer, whatever it holds. It costs the page no
 // chrome and the user no selection, and it reaches an item whose words are all
@@ -259,13 +271,16 @@ const PRESS_EVENTS
 // selected. Chromium counts clicks on mousedown but not on pointerdown, so that is where
 // the continuation is recognised.
 // Each press's claim lives in the aim's Layer, for as long as it stands (`aimLayer`).
-function pressClaims() {
+function pressClaims(
+  margin               ,
+  { aimedTarget, onPage }                            ,
+) {
   let claimedPress                      = null;
   let previousPress                      = null;
   const designPress = (ev            )                      => {
     const pressed = eventSource(ev);
-    return !choosingTarget(readAtom) && takesDesignPress(pressed)
-      ? { designMode: captured(designTarget(pressed)) }
+    return !choosingTarget(readAtom) && takesDesignPress(pressed, margin)
+      ? { designMode: captured(designTarget(pressed, margin)) }
       : null;
   };
   function claimPress(ev            ) {
@@ -280,7 +295,7 @@ function pressClaims() {
       const armed =
         armedBy(ev.getModifierState(AIM_MODIFIER)) &&
         (designStands()
-          ? designTarget(pressed)
+          ? designTarget(pressed, margin)
           : onPage(ev.target instanceof Element ? ev.target : null));
       // The item the outline is naming, through the reading that named it (aimedTarget,
       // which aimTarget and so the box itself go through) rather than through this event's own
@@ -331,22 +346,24 @@ const modes = Atom.make((get) =>
 export const aimLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const margin = yield* Margin;
+    const aim = aimOver(margin);
     // The aim is read again as a mode it follows comes or goes, and as the page moves
     // under the pointer.
-    yield* registered(() => registry.subscribe(modes, refreshAim));
-    yield* registered(() => registry.subscribe(pageMoved, refreshAim));
+    for (const moved of [modes, pageMoved, aimMoved])
+      yield* registered(() => registry.subscribe         (moved, aim.refresh));
     yield* registered(() =>
       watchModifier(
         (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming.peek()),
         (on) => {
-          if (on !== aiming.peek()) setAiming(on);
+          if (on !== aiming.peek()) aim.setAiming(on);
         },
       ),
     );
     const signal = yield* Effect.abortSignal;
-    document.addEventListener("pointermove", pointerMove, { signal });
-    document.addEventListener("pointerout", pointerOut, { signal });
-    const claimPress = pressClaims();
+    document.addEventListener("pointermove", aim.pointerMove, { signal });
+    document.addEventListener("pointerout", aim.pointerOut, { signal });
+    const claimPress = pressClaims(margin, aim);
     for (const type of PRESS_EVENTS)
       document.addEventListener(type, claimPress, { capture: true, signal });
     yield* registered(() =>

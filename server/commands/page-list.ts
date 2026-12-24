@@ -5,7 +5,6 @@
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import {
-  Console,
   Effect,
   FileSystem,
   Layer,
@@ -28,13 +27,14 @@ import {
   SERVING_LOCK,
 } from "../agents/claims";
 import { HarnessReaders } from "../agents/harnesses";
+import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
-import { jsonlLine, parseEvents } from "../records/events";
+import { parseEvents } from "../records/events";
 import {
   canonicalPath,
   EVENTS_FILE,
@@ -323,20 +323,34 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
   return [undefined, false, null] as const;
 });
 
-export interface PageListEntry {
-  readonly page: string;
-  readonly page_key: string;
-  readonly title: string;
-  readonly url: string | null;
-  readonly questions: number | null;
-  readonly threads: { readonly open: number; readonly unread: number } | null;
-  readonly restarting: boolean;
-  readonly harness: string | null;
-  readonly claim_session: string | null;
-  readonly session_name: string | null;
-  readonly session_cwd: string | null;
-  readonly session_alive: boolean | null;
-}
+export const PageListEntry = Schema.Struct({
+  page: Schema.String.annotateKey({ description: "the page's directory" }),
+  page_key: Schema.String.annotateKey({ description: "the id other pages know it by" }),
+  title: Schema.String,
+  url: Schema.NullOr(Schema.String).annotateKey({
+    description: "its address, or null where no server is up",
+  }),
+  questions: Schema.NullOr(Schema.Int).annotateKey({
+    description: "how many items are in Questions, or null where no server is up",
+  }),
+  threads: Schema.NullOr(ThreadsCountSchema).annotateKey({
+    description: "its threads, or null where no server is up",
+  }),
+  restarting: Schema.Boolean.annotateKey({
+    description: "whether its server is starting",
+  }),
+  harness: Schema.NullOr(Schema.String),
+  claim_session: Schema.NullOr(Schema.String).annotateKey({
+    description: "the session that claimed it",
+  }),
+  session_name: Schema.NullOr(Schema.String),
+  session_cwd: Schema.NullOr(Schema.String),
+  session_alive: Schema.NullOr(Schema.Boolean).annotateKey({
+    description:
+      "whether that session still exists, which it can with no process running, since a reply on the page resumes it",
+  }),
+});
+export type PageListEntry = typeof PageListEntry.Type;
 
 /**
  * List this machine's served, restarting, and claimed pages in title order
@@ -457,9 +471,13 @@ const LivePageListDeps = HarnessReaders.layer.pipe(
  * Self-provides `StateHome`, `HarnessReaders`, `FileLock`, `ProcessInfo`, and
  * `BunHttpClient` over the ambient `FileSystem` and `Path` from `Command.Environment`.
  */
-export const pageListCommand = Command.make("list", {}, () =>
-  Effect.gen(function* () {
-    const pages = yield* pageList().pipe(Effect.provide(LivePageListDeps));
-    yield* Console.log(jsonlLine({ pages }));
-  }),
+export const pageListCommand = resultCommand(
+  "list",
+  {},
+  Schema.Struct({ pages: Schema.Array(PageListEntry) }),
+  () =>
+    pageList().pipe(
+      Effect.map((pages) => ({ pages })),
+      Effect.provide(LivePageListDeps),
+    ),
 ).pipe(Command.withDescription("List this machine's pages and who holds each."));

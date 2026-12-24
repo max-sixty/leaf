@@ -70,7 +70,7 @@ export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.
   let dir = pathService.resolve(startDir);
   while (true) {
     if (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) {
-      return dir;
+      return yield* fs.realPath(dir);
     }
     const parent = pathService.dirname(dir);
     if (parent === dir) {

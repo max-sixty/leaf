@@ -11,7 +11,7 @@ import {
 } from "./urls";
 
 describe("source/scripts (acorn)", () => {
-  it("extracts static import/export/import() literals in order without decoding escapes", () => {
+  it("extracts local and http(s) static import/export/import() literals in order, skipping bare names and other schemes", () => {
     const src = [
       'import "./a.js";',
       'import data from "./data.json" with { type: "json" };',
@@ -19,6 +19,8 @@ describe("source/scripts (acorn)", () => {
       'export * from "./c.js";',
       'const p = import("./d.js");',
       "const dyn = import(someVar);",
+      'import "lodash";',
+      'import("node:fs");',
       'import "\\u002e/escaped.js";',
       'import "https://esm.sh/lit";',
     ].join("\n");
@@ -29,7 +31,6 @@ describe("source/scripts (acorn)", () => {
       "./b.js",
       "./c.js",
       "./d.js",
-      "\\u002e/escaped.js",
       "https://esm.sh/lit",
     ]);
   });
@@ -97,22 +98,20 @@ describe("source/urls", () => {
     );
   });
 
-  it("refuses bare imports, escaped specifiers, and non-UTF-8 modules, and preserves UTF-8 BOM", () => {
+  it("leaves bare imports, non-HTTP schemes, and escaped specifiers to the browser, refuses non-UTF-8 modules, and preserves UTF-8 BOM", () => {
     const bare = authoredImports(
-      new TextEncoder().encode('import "lodash";'),
+      new TextEncoder().encode('import "lodash"; import("node:fs");'),
       "/page/app.js",
       publicModules,
     );
-    assert.strictEqual(bare.findings.length, 1);
-    assert.strictEqual(bare.findings[0]!.code, "module-not-local");
+    assert.deepStrictEqual(bare, { imports: [], findings: [] });
 
     const escaped = authoredImports(
       new TextEncoder().encode('import "\\u002e/secret.js";'),
       "/page/app.js",
       publicModules,
     );
-    assert.strictEqual(escaped.findings.length, 1);
-    assert.strictEqual(escaped.findings[0]!.code, "module-not-local");
+    assert.deepStrictEqual(escaped, { imports: [], findings: [] });
 
     const nonUtf8 = authoredImports(
       new Uint8Array([0xff, 0xfe]),

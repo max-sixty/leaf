@@ -55,8 +55,6 @@ export interface SourceFinding {
   readonly text: string;
 }
 
-const IMPORT_BY_URL =
-  "import a file under page/ by its path, or a package by its full http(s) URL (such as https://esm.sh/NAME)";
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
 
@@ -106,9 +104,6 @@ export const captureFinding = (
       break;
     case "dependency-unreadable":
       body = `${where}cannot capture dependency: ${String(values.error ?? "")}`;
-      break;
-    case "module-not-local":
-      body = `${where}a bare module name has no import map to resolve it; ${IMPORT_BY_URL}`;
       break;
     case "module-type":
       body = `${where}a module dependency must be JavaScript or JSON`;
@@ -295,21 +290,6 @@ export const resolveDependency = (
   return Result.succeed(resolved);
 };
 
-const refuseBareImport = (
-  specifier: string,
-  importer: string,
-): SourceFinding | undefined => {
-  if (
-    !specifier.startsWith("/") &&
-    !specifier.startsWith("./") &&
-    !specifier.startsWith("../") &&
-    URL.parse(specifier) === null
-  ) {
-    return captureFinding("module-not-local", importer, specifier);
-  }
-  return undefined;
-};
-
 /**
  * Resolve every local literal import in an authored JavaScript file or inline
  * script (`resource_urls.authored_imports`).
@@ -332,11 +312,6 @@ export const authoredImports = (
   const findings: Array<SourceFinding> = [];
   const imports: Array<string> = [];
   for (const specifier of extractJsImports(decoded.success)) {
-    const bare = refuseBareImport(specifier, path);
-    if (bare !== undefined) {
-      findings.push(bare);
-      continue;
-    }
     const resolved = resolveDependency(specifier, path, publicModules, {
       module: true,
     });

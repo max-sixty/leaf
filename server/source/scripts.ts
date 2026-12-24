@@ -3,8 +3,9 @@
  * (`src/leaf/source/resource_urls.py:javascript_imports`).
  *
  * Extracts static `import` / `export ... from` declarations and static-literal
- * dynamic `import("...")` expressions, keeping raw un-decoded specifiers so
- * escaped paths cannot smuggle past URL checks.
+ * dynamic `import("...")` expressions that name a local file (`/`, `./`, `../`)
+ * or an `http(s):` URL, leaving bare package names, non-HTTP schemes, escapes,
+ * and computed imports to the browser.
  */
 import * as acorn from "acorn";
 
@@ -48,8 +49,8 @@ const parseProgram = (source: string): AstNode | undefined => {
 
 /**
  * Extract literal import/export specifiers from JavaScript source in document
- * order, keeping raw un-decoded specifiers (normalizing valid absolute URLs
- * via `URL.parse`, matching Python's `javascript_imports`).
+ * order that name a local file or an `http(s):` web address, leaving other
+ * specifiers to the browser (`resource_urls.javascript_imports`).
  */
 export const extractJsImports = (source: string): ReadonlyArray<string> => {
   const program = parseProgram(source);
@@ -57,12 +58,19 @@ export const extractJsImports = (source: string): ReadonlyArray<string> => {
 
   const found: Array<readonly [number, number, string]> = [];
   const recordLiteral = (lit: AstNode & { readonly value: string }): void => {
-    // Keep raw literal contents without decoding JS escape sequences so an
-    // escaped specifier cannot bypass local-path admission.
     let specifier = source.slice(lit.start + 1, lit.end - 1);
     const absolute = URL.parse(specifier);
-    if (absolute !== null) {
+    if (
+      absolute !== null &&
+      (absolute.protocol === "http:" || absolute.protocol === "https:")
+    ) {
       specifier = absolute.href;
+    } else if (
+      !specifier.startsWith("/") &&
+      !specifier.startsWith("./") &&
+      !specifier.startsWith("../")
+    ) {
+      return;
     }
     found.push([lit.start, lit.end, specifier]);
   };

@@ -1709,9 +1709,8 @@ const unsentWork = (
       ? [page.projection, work.thread.projection]
       : [work.thread.projection];
   for (const projection of projections) {
-    for (const [coordKey, { event: action }] of projection.actions) {
-      const widget = coordKey.split("\0")[0]!;
-      if (about.has(widget) && unsent(action)) {
+    for (const action of projection.unsent) {
+      if (about.has(action.widget)) {
         const picked: Record<string, unknown> = {};
         for (const key of ACTION_FIELDS) {
           if (Object.hasOwn(action, key)) picked[key] = action[key];

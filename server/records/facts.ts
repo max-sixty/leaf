@@ -426,6 +426,14 @@ export const anchorContext = (
 
 // --- Shared event facts (`src/leaf/records/event_facts.py`) ---
 
+/** What the log keeps of an event for Leaf's own readers. */
+const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
+  "attempt",
+  "attention",
+  "facts",
+  "meaning",
+]);
+
 const eventSubject = (
   event: EventRecord,
   threads: ReadonlyArray<string>,
@@ -483,8 +491,18 @@ export const eventFacts = (
       if (rewrite(event) !== null) {
         facts["words"] = event.facts?.words;
       }
+      if (acted.facts !== undefined && Object.hasOwn(acted.facts, "picked")) {
+        facts["picked"] = acted.facts.picked;
+      }
     } else {
       facts["names"] = event.facts?.names;
+    }
+    if (acted !== event) {
+      const withdrawn: Record<string, unknown> = {};
+      for (const [key, field] of Object.entries(acted)) {
+        if (!KEPT_FOR_LEAF.has(key)) withdrawn[key] = field;
+      }
+      facts["withdrawn"] = withdrawn;
     }
     if (event.kind === "edit" && event.author !== "agent") {
       facts["was"] = event.base !== undefined ? byId.get(event.base)?.text : undefined;
@@ -499,7 +517,8 @@ export const eventFacts = (
         isTruthyFact(fact) ||
         key === "subject" ||
         key === "threads" ||
-        key === "was"
+        key === "was" ||
+        key === "picked"
       ) {
         filtered[key] = fact;
       }

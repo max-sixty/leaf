@@ -18,7 +18,7 @@ a session"). So run the journey on the harness a change touches:
   command needs from outside its page directory.
 - `codex` (`commands/journey/_codex.py`): after a change to
   `codex.py`, `codex_adapter.py`, `codex_run.py`, `hooks.py`, `hook_transport.py`, or the claim's turn
-  in `service.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
+  in `service.py`. Add `--sandbox` for a change to `server/agents/mcp.ts`, the MCP server in
   `.codex-plugin/plugin.json`, or what a `leaf` command needs from outside its page
   directory.
 - `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, `PiHarness`, `hooks.py`, or
@@ -45,8 +45,8 @@ To benchmark replies, run each harness's journey a few times, with and without
 `--case working`, and tabulate the samples with `leaf-dev journey chart --replies`;
 `leaf-dev logs response-times` measures retained pages and sorts each pickup's wait
 by what ended it, which shows the waits only long real sessions have
-(`src/leaf/records/page_timings.py`). The benchmark is the whole reply's time,
-which `src/leaf/records/reply_phases.py` attributes to Leaf's delivery, commands and hooks,
+(`dev/leaf_dev/page_timings.py`). The benchmark is the whole reply's time,
+which `dev/leaf_dev/reply_phases.py` attributes to Leaf's delivery, commands and hooks,
 the harness, the model's wait and generation, and the agent's other tools. Model time
 varies widely from run to run, so compare a phase Leaf owns directly, and the whole
 reply over enough runs to see past that spread.

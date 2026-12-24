@@ -107,8 +107,9 @@ scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits 
 only the changed file.
 
 Where the page has no theme, choose the type, colours and spacing that suit this subject,
-in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
-Leaf’s widgets, classes and panel keep their styling
+in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
+in the browser's black Times. A theme gives ordinary HTML a look that page styles
+override. Leaf’s widgets, classes and panel keep their styling
 either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
 those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own
@@ -128,9 +129,8 @@ independently scrolling regions and a pinned header and footer. You can also
 omit a Layout and write your own wider layout, or stay on `layout-column` and
 give wide comparisons, charts, or diagrams `data-width="available"`
 (`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
-the window and reserves no space. See `page-layout.md` for geometry, and
-`page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
-or rules targeting Leaf’s controls.
+the window and reserves no space. See `page-margins-and-layers.md` when adding cascade
+layers, a CSS reset or framework, or rules targeting Leaf’s controls.
 
 ## Markup
 

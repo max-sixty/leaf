@@ -77,6 +77,7 @@ import {
   anchorContext,
   anchoredElement,
   constructedContent,
+  eventFacts,
   eventOrigin,
   inputReadings,
   widgetFacts,
@@ -1064,6 +1065,223 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       }),
     ).toBe("questions");
     expect(unreadOpenThreads([{ resolved: null, unread: ["m1"] }])).toHaveLength(1);
+  });
+
+  test("reconciled main behaviors: unsent tracks only changes since last whole-widget send (#11299), and eventFacts carries withdrawn + empty picked (#11309)", () => {
+    const reg: RegistryObject = {
+      "lf-playground": {
+        content: "members",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        verbs: {
+          tune: {
+            unit: "widget",
+            unsent: true,
+            detail: {
+              type: "object",
+              properties: {
+                values: {
+                  type: "object",
+                  propertyNames: { type: "string" },
+                  additionalProperties: { type: "number" },
+                },
+              },
+              required: ["values"],
+              additionalProperties: false,
+            },
+          },
+          send: {
+            unit: "widget",
+            detail: {
+              type: "object",
+              properties: {
+                values: {
+                  type: "object",
+                  propertyNames: { type: "string" },
+                  additionalProperties: { type: "number" },
+                },
+              },
+              required: ["values"],
+              additionalProperties: false,
+            },
+          },
+          launch: {
+            unit: "unit",
+            detail: {
+              type: "object",
+              properties: { unit: { type: "string" } },
+              required: ["unit"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+      "lf-slot": {
+        owners: ["lf-playground"],
+        content: "prose",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+      },
+      "lf-checklist": {
+        content: "members",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "choose", all: "done" },
+        verbs: {
+          choose: {
+            unit: "widget",
+            unsent: true,
+            record: { kind: "attribute", attr: "selected" },
+            detail: {
+              type: "object",
+              properties: { value: { type: "array", items: { type: "string" } } },
+              required: ["value"],
+              additionalProperties: false,
+            },
+          },
+          done: {
+            unit: "widget",
+            detail: { type: "object", properties: {}, additionalProperties: false },
+          },
+        },
+      },
+      "lf-check-item": {
+        owners: ["lf-checklist"],
+        content: "prose",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+      },
+    };
+    const doc = parseSourceDocument(
+      `<main>` +
+        `<lf-playground id="pg"><lf-slot id="s1">Slot 1</lf-slot></lf-playground>` +
+        `<lf-checklist id="cl"><lf-check-item id="i1">Item 1</lf-check-item></lf-checklist>` +
+        `</main>`,
+    );
+    const reading = createSourceReading(doc, reg);
+    const view = createMemoryPageView({ document: doc, registry: reg });
+
+    const res = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "action",
+          id: "t1",
+          author: "user",
+          revision: 1,
+          widget: "pg",
+          verb: "tune",
+          detail: { values: { a: 1, b: 2 } },
+        },
+        // Single-unit act is NOT a whole-widget send, so `t1` stays unsent
+        {
+          kind: "action",
+          id: "l1",
+          author: "user",
+          revision: 1,
+          widget: "pg",
+          verb: "launch",
+          detail: { unit: "s1" },
+        },
+        {
+          kind: "comment",
+          id: "c-before-send",
+          author: "user",
+          revision: 1,
+          text: "Before send",
+          anchor: { element: "pg" },
+        },
+        // Whole-widget send clears unsent work
+        {
+          kind: "action",
+          id: "send1",
+          author: "user",
+          revision: 1,
+          widget: "pg",
+          verb: "send",
+          detail: { values: { a: 1, b: 2 } },
+        },
+        {
+          kind: "comment",
+          id: "c-after-send",
+          author: "user",
+          revision: 1,
+          text: "After send",
+          anchor: { element: "pg" },
+        },
+        // One more tune after send keeps only the changed key `b`
+        {
+          kind: "action",
+          id: "t2",
+          author: "user",
+          revision: 1,
+          widget: "pg",
+          verb: "tune",
+          detail: { values: { a: 1, b: 9 } },
+        },
+        {
+          kind: "comment",
+          id: "c-after-tune2",
+          author: "user",
+          revision: 1,
+          text: "After tune2",
+          anchor: { element: "pg" },
+        },
+        // Undoing `send1` restores the full `t2` values as unsent
+        { kind: "undo", id: "u-send", author: "user", undoes: "send1" },
+        {
+          kind: "comment",
+          id: "c-after-undo",
+          author: "user",
+          revision: 1,
+          text: "After undo send",
+          anchor: { element: "pg" },
+        },
+        // Done with nothing picked records `picked: []` and its undo preserves both `picked: []` & `withdrawn`
+        {
+          kind: "action",
+          id: "done-empty",
+          author: "user",
+          revision: 1,
+          widget: "cl",
+          verb: "done",
+          detail: {},
+          answered: true,
+        },
+        {
+          kind: "undo",
+          id: "u-done",
+          author: "user",
+          undoes: "done-empty",
+          answered: false,
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(res)).toBe(true);
+    const events = Result.isSuccess(res) ? res.success : [];
+    const byId = new Map(events.map((e) => [e.id, e]));
+
+    expect(byId.get("c-before-send")?.facts?.unsent).toEqual([
+      expect.objectContaining({ id: "t1", detail: { values: { a: 1, b: 2 } } }),
+    ]);
+    expect(byId.get("c-after-send")?.facts?.unsent).toBeUndefined();
+    expect(byId.get("c-after-tune2")?.facts?.unsent).toEqual([
+      expect.objectContaining({ id: "t2", detail: { values: { b: 9 } } }),
+    ]);
+    expect(byId.get("c-after-undo")?.facts?.unsent).toEqual([
+      expect.objectContaining({ id: "t2", detail: { values: { a: 1, b: 9 } } }),
+    ]);
+
+    const work = pageWork(events, reading, 1);
+    const facts = eventFacts(work, events);
+    expect(facts.get("done-empty")?.["picked"]).toEqual([]);
+    const undoDoneFacts = facts.get("u-done");
+    expect(undoDoneFacts?.["picked"]).toEqual([]);
+    const withdrawn = undoDoneFacts?.["withdrawn"] as Record<string, unknown>;
+    expect(withdrawn["id"]).toBe("done-empty");
+    expect(withdrawn["kind"]).toBe("action");
+    expect(withdrawn["widget"]).toBe("cl");
+    for (const kept of ["attempt", "attention", "facts", "meaning"]) {
+      expect(Object.hasOwn(withdrawn, kept)).toBe(false);
+    }
   });
 });
 

@@ -1,4 +1,6 @@
-Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages. Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame. The sidebar lists sessions: a session holding several pages has a row of its own with each page in a row beneath it, a session holding one page has that page's row, and a page no session holds has a row of its own.
+Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages.
+
+Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame. The sidebar lists sessions: a session holding several pages has a row of its own with each page in a row beneath it, a session holding one page has that page's row, and a page no session holds has a row of its own.
 
 Start or reuse a persistent Fleet page on any machine with Leaf installed:
 

@@ -1,14 +1,14 @@
 """Click declarations and production command wiring.
 
-Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
-away or take one field of it, so where stderr goes somewhere stdout doesn't
-(`output_streams`), the refusal's words print there as well. What a command says
-beside its result, such as a server it restarted, goes to the agent's next step where
-the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
-and otherwise, as with a failing command's notes, in the record's `findings`
-(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
+Every command speaks JSON, since agents are its usual readers: one JSON object on
+stdout, indented for a person at a terminal (`event_log.print_json`). That is its
+result, or the refusal ending the command, `{"error", "findings"}` (`LeafGroup`), which
+its exit status marks. Agents often throw stdout away or take one field of it, so where
+stderr goes somewhere stdout doesn't (`output_streams`), the refusal's words print there
+as well. What a command says beside its result, such as a server it restarted, goes to
+the agent's next step where the command runs in a session whose hooks print the agent
+queue (`agent_queue.tell`), and otherwise, as with a failing command's notes, in the
+record's `findings` (`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
 whatever the launcher, the interpreter and Leaf's dependencies print, such as a
 warning, a traceback or a library's log record, so Leaf puts nothing a reader parses
 there. Findings stay off stderr, where a library's log line breaks a parse of them.
@@ -142,14 +142,16 @@ def read_body(text: str | None, body_file: TextIO | None) -> str | None:
 
 
 def _stdout_records(invocation: dict) -> Callable[[dict], None]:
-    """Write Leaf's JSON lines and count the UTF-8 bytes actually emitted."""
-    from leaf.log.event_log import write_json_line
+    """Write a stream's JSON lines, or any other command's one object, and count the
+    UTF-8 bytes actually emitted."""
+    from leaf.log.event_log import print_json, write_json_line
 
     outcome = invocation.setdefault("outcome", {})
     outcome.setdefault("stdoutBytes", 0)
+    emit = write_json_line if invocation.get("prints_itself") else print_json
 
     def write(record: dict) -> None:
-        outcome["stdoutBytes"] += write_json_line(record)
+        outcome["stdoutBytes"] += emit(record)
 
     return write
 
@@ -396,64 +398,6 @@ def session_end(ended_at: int | None) -> None:
             # The session ended somewhere in that second, so allow for all of it.
             ended_at=None if ended_at is None else ended_at + 1,
         )
-
-
-@cli.command(cls=PrintsItself, hidden=True)
-def mcp() -> None:
-    """Run Leaf's stdio MCP server for Codex."""
-    from leaf.agents.mcp_tool import main as mcp_main
-
-    mcp_main()
-
-
-@cli.command("session-review", hidden=True)
-@click.option(
-    "--days",
-    type=click.IntRange(min=1),
-    default=14,
-    show_default=True,
-    help="Look back this many days when --since is omitted.",
-)
-@click.option(
-    "--since",
-    help="Start of window as YYYY-MM-DD or timezone-qualified ISO timestamp.",
-)
-@click.option(
-    "--until",
-    help="Exclusive end of window as YYYY-MM-DD or timezone-qualified ISO timestamp; defaults to now.",
-)
-@click.option(
-    "--harness",
-    help="Limit the survey to one harness (e.g. claude-code, antigravity, codex, pi).",
-)
-def session_review_cmd(
-    days: int,
-    since: str | None,
-    until: str | None,
-    harness: str | None,
-) -> dict:
-    """Survey local Leaf state over a time window with linked session paths."""
-    from datetime import date, datetime, time, timedelta
-
-    from leaf.base.state import now_iso
-    from leaf.commands.session_review import review_sessions
-    from leaf.log.observation_log import observation_time
-
-    def parse_bound(value: str) -> datetime:
-        if "T" not in value and len(value) == 10:
-            return datetime.combine(date.fromisoformat(value), time.min).astimezone()
-        return observation_time(value)
-
-    try:
-        cutoff = (
-            parse_bound(until) if until is not None else observation_time(now_iso())
-        )
-        beginning = (
-            parse_bound(since) if since is not None else cutoff - timedelta(days=days)
-        )
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    return review_sessions(since=beginning, until=cutoff, harness=harness)
 
 
 @cli.group(hidden=True)

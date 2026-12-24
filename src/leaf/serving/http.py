@@ -20,6 +20,7 @@ names its runtime, so its answers name none, and the edge in front of it names t
 release (`worker/src/index.ts`).
 """
 
+import html
 import json
 import math
 import re
@@ -43,7 +44,13 @@ from starlette.responses import RedirectResponse, Response
 from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import is_loopback, page_root, preview_metadata
+from leaf.base.server import (
+    is_loopback,
+    link_command,
+    page_root,
+    preview_metadata,
+    read_service,
+)
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
@@ -81,16 +88,72 @@ from leaf.source.registry.storage import require_layer
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
-_NO_KEY_HTML = (
-    "<!doctype html><html lang=en><meta charset=utf-8>"
-    "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<meta name=color-scheme content='light dark'>"
-    "<title>Leaf — key required</title>"
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
-    "margin:18vh auto;padding:0 1.25rem}</style>"
-    f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
-).encode()
+# A code block's Copy (`browser/styles/components/integration.css`, `.lf-code-copy`) for
+# the notice below. A browser without the key can't load Leaf's runtime or stylesheets,
+# so the notice carries this look and script itself, with the runtime's icon module
+# inlined ahead of the script. The selection command copies over plain HTTP too, where
+# there is no Clipboard API.
+_COPY_STYLE = """
+pre{position:relative}
+pre button{position:absolute;top:4px;right:4px;box-sizing:border-box;width:24px;
+height:24px;padding:0;display:grid;place-items:center;border-radius:6px;
+border:1px solid color-mix(in srgb,CanvasText 25%,transparent);background:Canvas;
+color:color-mix(in srgb,CanvasText 64%,Canvas);cursor:pointer;user-select:none}
+pre button:hover{color:CanvasText}
+pre svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.6;
+stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){pre:not(:hover,:has(:focus-visible)) button{opacity:0}}
+@media(hover:none){pre{padding-right:2.25rem}}
+"""
+_COPY_SCRIPT = """
+const button = document.querySelector("pre button");
+const icon = showAction(button, "copy");
+const say = (symbol, words) => {
+  setIcon(icon, symbol);
+  button.title = words;
+};
+let reset;
+button.addEventListener("click", () => {
+  getSelection().selectAllChildren(document.querySelector("pre code"));
+  if (document.execCommand("copy")) {
+    getSelection().removeAllRanges();
+    say("check", "Code copied");
+  } else say("cross", "Unable to copy code");
+  clearTimeout(reset);
+  reset = setTimeout(say, 1000, "copy", "Copy code");
+});
+"""
+
+
+def _no_key_html(page_dir: Path, server_id: str) -> bytes:
+    """What a browser without the key shows: how to get a link that carries it. The
+    command opens the server the page's record names, which a temporary one never is."""
+    service = read_service(page_dir)
+    if service and service["server_id"] == server_id:
+        command = html.escape(link_command(service["host"], service["port"]))
+        icons = serving_runtime().source["/runtime/lib/icon-paths.js"].data.decode()
+        ask = (
+            "Ask your agent, or run this on the machine Leaf runs on to print one:</p>"
+            f"<pre><code>{command}</code>"
+            "<button type=button title='Copy code'></button></pre>"
+            f"<script type=module>{icons}{_COPY_SCRIPT}</script>"
+        )
+    else:
+        ask = "Ask your agent.</p>"
+    return (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<meta name=color-scheme content='light dark'>"
+        "<title>Leaf — key required</title>"
+        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
+        "margin:18vh auto;padding:0 1.25rem}"
+        "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}"
+        "pre{white-space:pre-wrap;"
+        "overflow-wrap:anywhere;user-select:all;padding:.75rem 1rem;"
+        "border:1px solid color-mix(in srgb,currentColor 25%,transparent);"
+        f"border-radius:6px}}{_COPY_STYLE}</style>"
+        f"<h1>Key required</h1><p>To continue, {NO_KEY}.</p><p>No link? {ask}\n"
+    ).encode()
 
 
 class PageEndpoint:
@@ -536,7 +599,11 @@ class PageEndpoint:
                 if prepare:
                     self.body_unread = True
                 if self._opens_a_tab() and not self.path.startswith("/api/"):
-                    return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
+                    return self.content(
+                        401,
+                        "text/html; charset=utf-8",
+                        _no_key_html(self.page_dir, self.server.server_id),
+                    )
                 return self.json({"error": NO_KEY}, 401)
             if self._opens_a_tab() and self.sent_by_page and not self.addressed:
                 # A page's script can spell an address from the server's root.

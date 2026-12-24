@@ -311,20 +311,26 @@ export const contents = (
 
 export const unsent = (action: EventRecord): boolean => action.facts?.sent === false;
 
+const sends = (action: EventMap["action"]): boolean => {
+  const state = action.meaning.state;
+  return (
+    state !== undefined &&
+    action.meaning.unit === action.widget &&
+    !(Boolean(state.record) || state.decides || unsent(action))
+  );
+};
+
 const actionRestsOn = (
   event: EventMap["action"],
   inside: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Array<string> => {
-  const state = event.meaning.state;
-  const sends =
-    state !== undefined &&
-    event.meaning.unit === event.widget &&
-    !(Boolean(state.record) || state.decides || unsent(event));
   const held = inside.get(event.widget) ?? [];
   const heldSet = new Set(held);
   const seen = new Set<string>([event.widget]);
   const out = [event.widget];
-  const named = sends ? held : event.meaning.depends.filter((id) => heldSet.has(id));
+  const named = sends(event)
+    ? held
+    : event.meaning.depends.filter((id) => heldSet.has(id));
   for (const id of named) {
     if (!seen.has(id)) {
       seen.add(id);
@@ -477,6 +483,16 @@ export class InForce {
     return result;
   }
 
+  unsent(): Array<EventMap["action"]> {
+    const result: Array<EventMap["action"]> = [];
+    for (const { event: winner } of this.winners().values()) {
+      if (this.waits(winner)) {
+        result.push(unsentReading(winner, this.lastSent(winner.widget)));
+      }
+    }
+    return result;
+  }
+
   standing(): Map<string, EventMap["action"]> {
     const result = new Map<string, EventMap["action"]>();
     for (const [identity, key] of this.coordOfId) {
@@ -496,7 +512,7 @@ export class InForce {
   }
 
   private admit(action: EventMap["action"]): Array<Change> {
-    if (!unsent(action)) {
+    if (sends(action)) {
       getOrInsert(this.sent, action.widget, () => new Map()).set(action.id, action);
     }
     const restatedList = restatedUnder(action, this.floors, this.inside);
@@ -519,15 +535,21 @@ export class InForce {
     return [{ coordinate, before, after: reading }];
   }
 
+  private lastSent(widget: string): EventMap["action"] | null {
+    return mapLast(this.sent.get(widget));
+  }
+
+  private waits(action: EventMap["action"]): boolean {
+    const sent = this.lastSent(action.widget);
+    return unsent(action) && (sent === null || sent.seq < action.seq);
+  }
+
   private reading(
     action: EventMap["action"],
     restated: ReadonlySet<string>,
   ): EventMap["action"] | null {
-    if (restated.size === 1 && restated.has(action.widget) && unsent(action)) {
-      const lastSent = mapLast(this.sent.get(action.widget));
-      if (lastSent === null || lastSent.seq < action.seq) {
-        return unsentReading(action, lastSent);
-      }
+    if (restated.size === 1 && restated.has(action.widget) && this.waits(action)) {
+      return unsentReading(action, this.lastSent(action.widget));
     }
     return restatedReading(action, restated);
   }

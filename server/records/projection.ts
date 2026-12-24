@@ -63,6 +63,7 @@ export class StateProjection {
   readonly classified: ReadonlyMap<string, ProjectedEntry>;
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
+  readonly unsent: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
   private _desiredByOwner?: Map<string, Array<ProjectedEntry>>;
@@ -76,6 +77,7 @@ export class StateProjection {
     readonly classified: ReadonlyMap<string, ProjectedEntry>;
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
+    readonly unsent?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
     this.reports = params.reports;
@@ -84,6 +86,7 @@ export class StateProjection {
     this.classified = params.classified;
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
+    this.unsent = params.unsent ?? [];
   }
 
   /** Standing actions by owning widget. */
@@ -299,6 +302,7 @@ export const stateProjection = (
     classified,
     inForce: inForce.standing(),
     ranks,
+    unsent: inForce.unsent(),
   });
 };
 

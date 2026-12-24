@@ -791,3 +791,65 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     assert "pick_action" not in rows
     assert rows["before_pick"]["owed"] is False
     assert rows["before_pick"]["milestones"]["answered"]["elapsed_s"] == 2
+
+
+def test_query_leaves_out_a_pickup_recorded_after_the_agent_acted(tmp_path):
+    """An input the agent answered or started before its pickup was recorded has no
+    `opened` time, since that pickup doesn't say when the agent opened the input."""
+
+    def at(second):
+        return f"2026-10-14T10:{second // 60:02}:{second % 60:02}Z"
+
+    def ask(identity, second):
+        return {
+            "kind": "comment",
+            "id": identity,
+            "author": "user",
+            "attention": True,
+            "revision": 1,
+            "ts": at(second),
+            "text": "Ask.",
+        }
+
+    def pickup(second, *events):
+        return {
+            "kind": "pickup",
+            "author": "agent",
+            "phase": "opened",
+            "events": list(events),
+            "ts": at(second),
+        }
+
+    def reply(parent, second, **fields):
+        return {
+            "kind": "reply",
+            "id": f"{parent}-reply",
+            "author": "agent",
+            "parent": parent,
+            "ts": at(second),
+            "text": "Said.",
+            **fields,
+        }
+
+    for row in [
+        ask("answered", 0),
+        reply("answered", 10, responds="answered"),
+        ask("started", 60),
+        reply("started", 65, ephemeral=True, start={"item": "started"}),
+        pickup(1800, "answered", "started"),
+        ask("usual", 1860),
+        pickup(1875, "usual"),
+        reply("usual", 1890, responds="usual"),
+    ]:
+        append_event(tmp_path, row)
+
+    result = CliRunner().invoke(
+        cli, ["logs", "response-times", str(tmp_path), "--until", at(3000), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    opened = {
+        row["input_id"]: row["milestones"]["opened"]["elapsed_s"]
+        for row in json.loads(result.output)["samples"]
+        if "opened" in row["milestones"]
+    }
+    assert opened == {"usual": 15}

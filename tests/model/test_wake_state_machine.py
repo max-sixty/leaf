@@ -817,7 +817,8 @@ def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
     assert len(nudged) == 2
     assert "leaf wait" not in nudged[0]
     assert f"`leaf wait {claimed}` hands it to you" in nudged[1]
-    assert "“First.”, “Sent while the wake is on its way.” and" in nudged[1]
+    for words in ("First.", "Sent while the wake is on its way."):
+        assert f"“{words}”" in nudged[1]
 
     claude("busy")
     claude("idle")

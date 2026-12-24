@@ -170,7 +170,7 @@ import {
   type ParkedMap,
   parkedPages,
   type PriorityCounter,
-  priorityCounter,
+  priorityCounters,
   type RailEntry,
   railEntries,
   type RailGroup,
@@ -926,7 +926,7 @@ function openSectionOf(
 const liveAge = (h: Html.H<FleetMessage>, ts: string | null) =>
   ts ? h.el("lf-age").attr("datetime", ts) : null;
 
-/** A row's lines: its mark, title, unread dot and count, over its subtitle and age. A
+/** A row's lines: its mark, title, unread dot and counts, over its subtitle and age. A
  *  page's row beneath its session's draws no mark, and a second line only to say what
  *  the user asked of the page. */
 function rowLines(
@@ -935,35 +935,33 @@ function rowLines(
     readonly mark: StandingMark | "asked" | "failed" | null;
     readonly title: string;
     readonly unread: number;
-    readonly counter: PriorityCounter | null;
+    readonly counters: readonly PriorityCounter[];
     readonly subtitle: RowSubtitle | null;
     readonly ts: string | null;
   },
 ) {
-  const { mark, title, unread, counter, subtitle, ts } = row;
+  const { mark, title, unread, counters, subtitle, ts } = row;
   const age = liveAge(h, ts);
   return [
-    h.div
-      .class("lf-fleet-row-main")
-      .children(
-        mark === null
-          ? null
-          : h.span
-              .class("lf-fleet-mark")
-              .attr("data-lf-mark-kind", mark)
-              .attr("aria-hidden", "true"),
-        h.span.class("lf-fleet-row-title").children(title),
-        unread > 0
-          ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
-          : null,
-        counter
-          ? h.span
-              .class("lf-fleet-count")
-              .attr("data-lf-count-kind", counter.kind)
-              .attr("aria-label", counter.title)
-              .children(counter.text)
-          : null,
+    h.div.class("lf-fleet-row-main").children(
+      mark === null
+        ? null
+        : h.span
+            .class("lf-fleet-mark")
+            .attr("data-lf-mark-kind", mark)
+            .attr("aria-hidden", "true"),
+      h.span.class("lf-fleet-row-title").children(title),
+      unread > 0
+        ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
+        : null,
+      counters.map((counter) =>
+        h.span
+          .class("lf-fleet-count")
+          .attr("data-lf-count-kind", counter.kind)
+          .attr("aria-label", counter.title)
+          .children(counter.text),
       ),
+    ),
     subtitle === null
       ? null
       : h.div
@@ -1159,10 +1157,18 @@ function renderPageRow(
   h: Html.H<FleetMessage>,
   page: FleetPage,
   entry: { readonly entry: RailEntry; readonly options: EntryOptions } | null,
-  options: RowOptions,
+  options: RowOptions & { readonly sessionRunning?: boolean },
 ) {
-  const { selectedKey, focusSurface, group, popoverKey, exhibit, shownRow, requests } =
-    options;
+  const {
+    selectedKey,
+    focusSurface,
+    group,
+    popoverKey,
+    exhibit,
+    shownRow,
+    requests,
+    sessionRunning,
+  } = options;
   const active = selectedKey === page.page_key;
   const popoverOpen = popoverKey === page.page_key;
   const ending = entry && endingOf(entry.entry, requests);
@@ -1198,7 +1204,12 @@ function renderPageRow(
         mark: entry ? page.standing.mark : null,
         title: page.title,
         unread: page.threads.unread,
-        counter: priorityCounter(page),
+        counters: priorityCounters(
+          page,
+          entry
+            ? entry.entry.lead.standing.mark === "running"
+            : (sessionRunning ?? page.standing.mark === "running"),
+        ),
         subtitle,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
       }),
@@ -1300,7 +1311,7 @@ function renderSession(
         mark: lead.standing.mark,
         title: entry.title,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: ending
           ? requestedLine("End requested")
           : rowSubtitle(lead, group, options.reason),
@@ -1354,7 +1365,12 @@ function renderSession(
           ),
       ),
     ),
-    ...entry.pages.map((page) => renderPageRow(h, page, null, options)),
+    ...entry.pages.map((page) =>
+      renderPageRow(h, page, null, {
+        ...options,
+        sessionRunning: lead.standing.mark === "running",
+      }),
+    ),
   ];
 }
 
@@ -1387,7 +1403,7 @@ function renderUnpaged(
         mark: null,
         title: name,
         unread: 0,
-        counter: null,
+        counters: [],
         subtitle: asking
           ? requestedLine("Page requested")
           : { text: place, voice: "interface", tone: "default", dated: false },
@@ -1432,7 +1448,7 @@ function renderRequest(
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
     unread: unread ? 1 : 0,
-    counter: onUser ? { kind: "onme", text: "1", title: "1 On Me" } : null,
+    counters: onUser ? [{ kind: "onme", text: "1", title: "1 On Me" }] : [],
     subtitle: {
       text: line ?? "Requested",
       voice: line === null ? "leaf" : "agent",

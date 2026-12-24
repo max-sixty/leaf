@@ -4067,8 +4067,8 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
 
 def fleet_row_marks(page: Page) -> None:
     """Fleet's rail listing three other live pages with unread threads, whose rows end
-    in each mark of what waits on the user: a question in the terminal, an On Me count,
-    and nothing."""
+    in each mark of what waits on the user: a question in the terminal beside an On Me
+    count, an On Me count alone, and nothing."""
     origin = page.evaluate("location.origin")
     pages = [
         fleet_row(
@@ -4076,7 +4076,7 @@ def fleet_row_marks(page: Page) -> None:
             "baffles",
             "Fit the squirrel baffles",
             "Claude",
-            0,
+            2,
             1,
             state="running",
             intervention="terminal",

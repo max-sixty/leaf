@@ -549,3 +549,70 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
     expect(requests).to_have_count(0)
     _leave_sidebar(page)
     expect(requests).to_have_count(2)
+
+
+def test_row_counts_show_terminal_beside_on_me_and_soften_while_running(browser, serve):
+    """A page waiting in its terminal with open On Me questions draws `>_` beside its
+    solid On Me count; a page whose session is running draws a softer On Me pill, both
+    on a one-page session and on a page beneath a multi-page running session."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    prose = {"session": "prose", "name": "Campaign: prose"}
+    pages = [
+        _listed(
+            origin,
+            "a" * 32,
+            "Fit the baffles",
+            questions=("q1", "q2"),
+            state="running",
+            intervention="terminal",
+        ),
+        _listed(origin, "b" * 32, "Cut the importer over", questions=("q1",)),
+        _listed(
+            origin,
+            "c" * 32,
+            "Survey notes",
+            questions=("q1", "q2", "q3"),
+            state="running",
+            detail="counting",
+        ),
+        _listed(origin, "d" * 32, "Draft the minutes", questions=("q1",), **prose),
+        _listed(
+            origin,
+            "e" * 32,
+            "Review the schema",
+            state="running",
+            detail="diffing",
+            **prose,
+        ),
+    ]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    baffles = page.locator(".lf-fleet-row", has_text="Fit the baffles")
+    expect(baffles.locator(".lf-fleet-count")).to_have_text([">_", "2"])
+    expect(baffles.locator(".lf-fleet-count").nth(0)).to_have_attribute(
+        "data-lf-count-kind", "terminal"
+    )
+    expect(baffles.locator(".lf-fleet-count").nth(1)).to_have_attribute(
+        "data-lf-count-kind", "onme"
+    )
+
+    importer_pill = page.locator(
+        ".lf-fleet-row", has_text="Cut the importer over"
+    ).locator(".lf-fleet-count")
+    survey_pill = page.locator(".lf-fleet-row", has_text="Survey notes").locator(
+        ".lf-fleet-count"
+    )
+    minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
+        ".lf-fleet-count"
+    )
+    expect(importer_pill).to_have_attribute("data-lf-count-kind", "onme")
+    expect(survey_pill).to_have_attribute("data-lf-count-kind", "onme-running")
+    expect(minutes_pill).to_have_attribute("data-lf-count-kind", "onme-running")
+
+    # Computed background differs visually between idle solid green and running tint.
+    idle_bg = importer_pill.evaluate("el => getComputedStyle(el).backgroundColor")
+    running_bg = survey_pill.evaluate("el => getComputedStyle(el).backgroundColor")
+    assert running_bg != idle_bg

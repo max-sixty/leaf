@@ -385,6 +385,11 @@ lf-fleet {
     color: var(--lf-ground);
   }
 
+  .lf-fleet-count[data-lf-count-kind="onme-running"] {
+    background: var(--lf-ok-tint);
+    color: var(--lf-ok-ink);
+  }
+
   .lf-fleet-count[data-lf-count-kind="stranded"] {
     background: var(--lf-chip);
     color: var(--lf-muted);

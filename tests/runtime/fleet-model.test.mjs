@@ -30,7 +30,7 @@ import {
   pageId,
   parkedPages,
   parseRepoWorktree,
-  priorityCounter,
+  priorityCounters,
   railEntries,
   rowSubtitle,
   sweepStopAnswered,
@@ -607,7 +607,7 @@ test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () 
   );
 });
 
-test("priorityCounter counts only what waits on the user, never unread threads", () => {
+test("priorityCounters shows >_ beside On Me, softens running badges, and skips unread", () => {
   const onMe = [
     { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
   ];
@@ -615,28 +615,47 @@ test("priorityCounter counts only what waits on the user, never unread threads",
     threads: { unread: 1 },
     unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
-  const counter = (overrides) =>
-    priorityCounter(normalizePages([livePage(overrides)], BASE)[0]);
+  const counters = (overrides, sessionRunning) =>
+    priorityCounters(normalizePages([livePage(overrides)], BASE)[0], sessionRunning);
 
+  // Terminal wait shows >_ beside the solid On Me count, never replacing or softening it.
   assert.deepEqual(
-    counter({
+    counters({
       ...unread,
       on_user_items: onMe,
       activity: { state: "running", intervention: "terminal" },
     }),
-    { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+    [
+      { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+      { kind: "onme", text: "1", title: "1 On Me" },
+    ],
   );
-  assert.deepEqual(counter({ ...unread, on_user_items: onMe }), {
-    kind: "onme",
-    text: "1",
-    title: "1 On Me",
-  });
-  assert.equal(
-    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }).kind,
-    "stranded",
+  assert.deepEqual(
+    counters({
+      ...unread,
+      activity: { state: "running", intervention: "terminal" },
+    }),
+    [{ kind: "terminal", text: ">_", title: "Question waiting in the terminal" }],
   );
-  // Answering the last question leaves no number, rather than one counting unread.
-  assert.equal(counter(unread), null);
+  // Idle with On Me stays solid green; running softens to onme-running.
+  assert.deepEqual(counters({ ...unread, on_user_items: onMe }), [
+    { kind: "onme", text: "1", title: "1 On Me" },
+  ]);
+  assert.deepEqual(
+    counters({ ...unread, on_user_items: onMe, activity: { state: "running" } }),
+    [{ kind: "onme-running", text: "1", title: "1 On Me" }],
+  );
+  // A page under a multi-page running session softens even if its own state is idle.
+  assert.deepEqual(counters({ on_user_items: onMe }, true), [
+    { kind: "onme-running", text: "1", title: "1 On Me" },
+  ]);
+  // No agent stays stranded (grey), even if a caller passes sessionRunning.
+  assert.deepEqual(
+    counters({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }, true),
+    [{ kind: "stranded", text: "1", title: "1 On Me (no agent)" }],
+  );
+  // Answering the last question leaves no badge, rather than one counting unread.
+  assert.deepEqual(counters(unread), []);
 });
 
 test("intervention changes unpark a parked page and stalled nudges need attention", () => {

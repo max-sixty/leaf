@@ -41,10 +41,12 @@
  * opened (the maintainer's pick on the package's decision page, over opening it when
  * nothing needs attention).
  *
- * A page's row ends in the same marks as the page's own Leaf icon (maintainer choice): a
- * number that counts only what waits on the user (`priorityCounter`), and a blue dot
- * before it for unread threads (`lf-fleet.ts`), on each page beneath its session's row
- * as on a session's one row. Either can show without the other. A
+ * A page's row ends in the same marks as the page's own Leaf icon (maintainer choice):
+ * counts of what waits on the user (`priorityCounters` — `>_` for a question in the
+ * terminal, beside the On Me count when the page also has open questions, softened to
+ * green tint while its session is running; 23 Dec 2026), and a blue dot before them for
+ * unread threads (`lf-fleet.ts`), on each page beneath its session's row as on a
+ * session's one row. Either can show without the other. A
  * number that counted unread threads whenever nothing waited on the user would keep its
  * figure, with a new meaning, after the user answered the page's last question. Unread
  * threads also put a row in the Needs attention band (`urgencyRank`).
@@ -957,26 +959,33 @@ export function fleetRequests(
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
-/** What waits on the user from a row: `>_` for a question in the agent's terminal, else
- *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */
-export function priorityCounter(page           )                         {
+/** What waits on the user from a row: `>_` for a question in the agent's terminal,
+ *  beside the On Me count when the page also has open questions — grey once the agent
+ *  has gone and softened while its session is running (`sessionRunning`). Empty when
+ *  nothing waits on them. */
+export function priorityCounters(
+  page           ,
+  sessionRunning = page.standing.mark === "running",
+)                             {
+  const counters                    = [];
   if (isTerminalBlocked(page)) {
-    return {
+    counters.push({
       kind: "terminal",
       text: ">_",
       title: "Question waiting in the terminal",
-    };
+    });
   }
   const onUser = page.on_user_items.length;
   if (onUser > 0) {
     const stranded = page.activity.presence === "gone";
-    return {
-      kind: stranded ? "stranded" : "onme",
+    const running = !stranded && !isTerminalBlocked(page) && sessionRunning;
+    counters.push({
+      kind: stranded ? "stranded" : running ? "onme-running" : "onme",
       text: String(onUser),
       title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
-    };
+    });
   }
-  return null;
+  return counters;
 }
 
 /** A row's second line. `reason` is the agent's reason for the row's place, where the

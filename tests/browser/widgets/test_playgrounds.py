@@ -4165,7 +4165,7 @@ def test_aiming_at_an_option_pictures_each_option_and_leaves_the_page_as_it_was(
     expect(page.locator(PREVIEW)).to_have_text("loud means this")
     expect(pictures).to_have_count(0)
     # Each look has the page's script draw every option, then what stands again.
-    consume_browser_errors(page, "unchanged write: children of p#said")
+    consume_browser_errors(page, {"code": "unchanged-write", "node": ["p#said"]})
 
 
 @pytest.mark.parametrize(

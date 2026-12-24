@@ -160,6 +160,7 @@ import {
 
 } from "./leaf-services.js";
 import { SeatOutlets } from "../records/thread/outlets.js";
+import { receiptAtom } from "../records/work/receipt.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   presentationClaims,
@@ -243,6 +244,7 @@ const originPresentation = (
   }
   return { quietWords: words.join(", "), originMarks: Object.freeze(marks) };
 };
+
 
 
 
@@ -425,6 +427,7 @@ const seatExternalAtom = Atom.family(
         inputFailed,
         quietWords,
         originMarks,
+        receipt: !!id && !!decl?.awaits?.receipt && get(receiptAtom(id)),
       });
     }).pipe(Atom.withEquality(Equal.equals));
   },
@@ -1246,6 +1249,7 @@ const SeatRoot = Html.component({
       [PAGE_PAINT_ATTRIBUTE.userOverride]:
         ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
       [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
+      [PAGE_PAINT_ATTRIBUTE.receipt]: ext.receipt ? "" : undefined,
       ...(decisionFor(node.tag)
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),

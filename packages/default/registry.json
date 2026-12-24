@@ -517,6 +517,7 @@
       "text": { "contract": "text-document" }
     },
     "awaits": {
+      "receipt": true,
       "value": "edit",
       "when": {
         "required": [true]

@@ -800,12 +800,9 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
-      // Shown on what the answer picked, so one that picks nothing keeps its marker.
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
-        [answer?.value ?? []].flat().length > 0 &&
         declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,

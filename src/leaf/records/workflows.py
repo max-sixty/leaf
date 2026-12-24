@@ -419,7 +419,7 @@ def handed_over(
     for source, spec, on_page in actions.values():
         widget = source["widget"]
         item = widget_questions.get(widget)
-        if item is not None and standing.is_open(item):
+        if item is not None and standing.is_open(item) and not spec.get("attention"):
             continue
         owed = item is not None and standing.answered(item)
         if not on_page:

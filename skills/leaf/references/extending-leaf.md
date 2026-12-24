@@ -107,8 +107,7 @@ These mistakes pass every check:
   show.
 - **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
   An array inside another, such as `drawSource` gives for `h.props.children`, fails the
-  widget, sometimes only at a later draw, with "Cannot read properties of undefined
-  (reading 'node')".
+  widget, sometimes only at a later draw.
 - **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
   return the next step, which has no `props`.
 - **Name an input's `property` apart from Leaf's own props**, such as `id`, `children`,
@@ -142,7 +141,7 @@ rest in the tab.
 | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
 | A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb)`                                |
+| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
 | Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
@@ -156,9 +155,8 @@ and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-A drawing made once goes stale: "12m ago" as plain words never changes, and neither does
-an "overdue" worked out from `Date.now()`. For a mark that time turns, read `Clock`
-under `reads`.
+Words such as "12m ago", and an "overdue" worked out from `Date.now()`, go stale. For a
+mark that time turns, read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -226,6 +224,11 @@ WidgetField(h, {
 })
 ```
 
+Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
+own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
+and as the third argument of each `draft`, or every row shows the same words. Leave it
+out only where a field's words start a new unit; Undo can't put those words back there.
+
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. Undo puts them back too where the verb declares
 `record: { kind: "body" }`, or `words: true` for words beside what it records. A verb
@@ -235,9 +238,8 @@ loses them on Undo unless the widget saves them to the draft again.
 In a field of your own, call `save(value)` on input and pass the field to
 `watch(callback, { input: field })`, so that Resume writing (`g i`) finds it. Set it
 from `draft(id, verb).read()?.text` as it mounts, since `watch` calls back only with
-later changes: otherwise it is empty after a reload, and the next key replaces the words
-it had kept. A Discard button calls `discard()`, which Undo reverses. `clear()` can't be
-undone.
+later changes, and a key pressed in the empty field would replace the words kept. A
+Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it. `origin`
@@ -317,9 +319,9 @@ before the widget's `reads` are bound.
   the task, the question it answers or `null`, where it stands in Leaf's words
   (`status.text`), and its current step or result. `plan` holds the agent's goals, the
   tasks that other questions and tasks were opened under. Each has its `record`, its
-  `steps` in order, nested alike, and how many of them are `done` of `total`. Not every
-  question and task is under a goal. `Navigate.make({ to: { work: id } })` goes to one,
-  though a task about the whole page has no place to go to.
+  `steps` in order, nested alike, and how many of them are `done` of `total`.
+  `Navigate.make({ to: { work: id } })` goes to one, though a task about the whole page
+  has no place to go to.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
@@ -471,8 +473,7 @@ Four things keep Leaf's own colours until a theme sets them, so look at each in 
 the schemes that `leaf page check --render` draws:
 
 - **Words the user commented on** are violet. Their colours are the mark tokens in
-  `browser/styles/tokens.css`, which aren't public yet, so a Leaf update may rename
-  them.
+  `browser/styles/tokens.css`, which a Leaf update may rename.
 - **A picked option** takes `--lf-ok` for its mark and `--lf-ok-wash` for its ground.
   Raise the wash where the pick is hard to see.
 - **Charts** take `--lf-series-1` to `--lf-series-5`. Each needs to stand out from the
@@ -530,9 +531,9 @@ controls".
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 
-A workspace package that embeds other served Leaf pages on the same host (such as `fleet`
-or `inbox`) uses `/runtime/lib/embed-stage.js` (`createEmbedStagePool`) for the warm
-iframe pool and cross-port handshake with `browser/runtime/base/embed-host.ts`:
+A workspace package that embeds other served Leaf pages on the same host uses
+`/runtime/lib/embed-stage.js` (`createEmbedStagePool`) for the warm iframe pool and
+cross-port handshake with `browser/runtime/base/embed-host.ts`:
 
 - Append `?focus=<target>` to a served page URL to isolate one decision (an `<lf-group>`,
   its enclosing `<section>`/`<article>`/pane when it is the sole asking group there, or

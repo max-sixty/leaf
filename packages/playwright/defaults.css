@@ -487,6 +487,7 @@ lf-trace-bookmark {
   box-sizing: border-box;
   border: 1px solid var(--lf-border);
   border-radius: 999px;
+  background: var(--lf-ground);
   font-weight: 600;
 }
 

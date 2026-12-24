@@ -230,7 +230,7 @@ delivery_clauses_index:
     chars: 275
     applies_to: [handling.undo]
     when: [always]
-    opening: 'The user withdrew the event `undoes` names: don''t answer'
+    opening: 'The user withdrew the event in `withdrawn`: don''t answer'
   c27:
     chars: 272
     applies_to: [handling.report]

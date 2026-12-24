@@ -608,7 +608,7 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-faint"))
     expect(thread).to_have_accessible_name(re.compile(r"\bDraft\b"))
 
     ink = "n => getComputedStyle(n.querySelector('.lf-margin-entry-icon')).color"
@@ -668,7 +668,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     page.keyboard.press("Escape")
     dot = marker.locator(".lf-unread-dot")
     expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-faint"))
 
     append_event(
         serve.page_dir,
@@ -696,7 +696,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-faint"))
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")

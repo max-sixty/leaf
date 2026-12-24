@@ -13,6 +13,7 @@ from render_harness import (
     consume_browser_errors,
     expect_questions_answered,
     leaf_page,
+    nudge,
     open_latest_by_keys,
     open_page,
     panel_field,
@@ -21,14 +22,16 @@ from render_harness import (
     panel_view,
     round_trip,
     scroll_settled,
+    sending,
     stamp_page,
     told,
     wait_for_revision,
     write,
 )
 
+from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools, open_questions
+from leaf_dev.browser import devtools, open_questions, text_field
 from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1912,6 +1915,59 @@ def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
         )
     else:
         expect(field).to_have_value("Paris trip")
+
+
+@pytest.mark.parametrize("tag", ["lf-options", "lf-playground"])
+def test_a_revision_that_settles_a_question_waits_for_the_user(browser, serve, tag):
+    """While the user types an answer to a question, a revision that settles it, and so
+    drops the field, waits, also as they clear it to start again: every letter goes in the
+    field, and the revision installs once they send it."""
+    choice = tag == "lf-options"
+    inside = (
+        '<lf-option id="slate">Slate</lf-option>'
+        if choice
+        else '<form><label>Material <input name="material"></label>'
+        "<button>Use this</button></form>"
+    )
+    first = leaf_page(
+        "Roof",
+        f'<lf-group id="ask"><h2 id="h">Which roof?</h2><{tag} id="roof">{inside}</{tag}>'
+        '</lf-group><p id="after">First.</p>',
+    )
+    page = open_page(browser, live_url(serve(first)))
+    roof = page.locator("#roof")
+    box = (
+        text_field(roof, name="Something else", exact=True)
+        if choice
+        else roof.get_by_role("textbox", name="Material")
+    )
+    box.click()
+    page.keyboard.type("Copper, with ")
+    second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" settled>')
+    (serve.page_dir / "index.html").write_text(second.replace("First.", "Second."))
+    told(page)
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Backspace")
+    nudge(serve.page_dir)
+    told(page)
+    page.keyboard.type("Zinc, with a cedar crown")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Zinc, with a cedar crown")
+    expect(page.locator("#after")).to_have_text("First.")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
+
+    with sending(page, "the answer"):
+        if choice:
+            page.keyboard.press("Enter")
+        else:
+            page.get_by_role("button", name="Use this").click()
+    expect(page.locator("#after")).to_have_text("Second.")
+    answer = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+    assert "Zinc, with a cedar crown" in str(answer[-1]["detail"])
 
 
 def test_a_live_revision_reorders_the_page_and_question_inventory_together(

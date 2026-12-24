@@ -7,14 +7,13 @@
  * Run with --check to compare a fresh, typechecked build with committed bytes
  * without writing them. This module type-checks the runtime, builds the framework's
  * third-party packages, and writes and checks every other committed Node-built output
- * beside them: the third-party
- * stylesheets (`build/styles.mjs`), the page protocol's types, the event records and
- * the served state (`contract-types.mjs`), and the baseline its schemas are held to
- * (`protocol.mjs`), the third-party bundles and the runtime's table of their grammars
- * (`build/vendor.mjs`), and the JavaScript each TypeScript module
- * compiles to (`build/typescript.mjs`). The layer's `vendor/`, each
- * package's, and `server/vendor/` hold nothing else,
- * so a file there that no build writes is stale. Leaf installation, vendoring,
+ * beside them: Leaf's generated page-control and face sheets (`build/styles.mjs`), the
+ * page protocol's types, the event records and the served state (`contract-types.mjs`),
+ * and the baseline its schemas are held to (`protocol.mjs`), the third-party bundles
+ * and the runtime's table of their grammars (`build/vendor.mjs`), and the JavaScript
+ * each TypeScript module compiles to (`build/typescript.mjs`). The layer's `vendor/`,
+ * each package's, and `server/vendor/` hold nothing else, so a file there that no build
+ * writes is stale. Leaf installation, vendoring,
  * activation, and export never invoke this tool.
  * The compiler's layer paths are generated into `tsconfig.paths.json` from the
  * package directories, so its CLI and editors resolve the same installed modules.

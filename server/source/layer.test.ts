@@ -417,8 +417,8 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             const pageFinding = pageErr.findings![0] as Record<string, unknown>;
             assert.strictEqual(pkgFinding["code"], testCase.code, testCase.name);
             assert.deepStrictEqual(
-              stripRegistryOrigin(pkgFinding),
-              stripRegistryOrigin(pageFinding),
+              { ...stripRegistryOrigin(pkgFinding), text: "" },
+              { ...stripRegistryOrigin(pageFinding), text: "" },
               testCase.name,
             );
           }

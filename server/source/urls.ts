@@ -3,13 +3,16 @@
  * findings.
  */
 import { Result } from "effect";
+import type { SourceFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
-  type RegistryFindingValues,
   formatFindingRefusal,
   registryFinding,
+  type RegistryFindingValues,
 } from "./registry";
 import { extractJsImports } from "./scripts";
+
+export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
 
@@ -52,13 +55,6 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export interface SourceFinding {
-  readonly code: string;
-  readonly severity: "error" | "advice";
-  readonly values: Readonly<Record<string, unknown>>;
-  readonly text: string;
-}
-
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
@@ -74,13 +70,6 @@ export const captureFinding = <C extends CaptureFindingCode>(
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
-
-/** Structured finding payload for `RefusedError.findings` (omitting `text`). */
-export const findingJson = (finding: SourceFinding) => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-});
 
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
@@ -99,7 +88,7 @@ const safeUnquote = (value: string): string =>
  * Normalize a POSIX path without relying on `node:path`, preserving leading
  * `//` so protocol-relative escapes are detected.
  */
-export const posixNormPath = (input: string): string => {
+const posixNormPath = (input: string): string => {
   if (input === "") return ".";
   const leadingSlashes = /^\/+/.exec(input)?.[0].length ?? 0;
   const prefix = leadingSlashes === 2 ? "//" : leadingSlashes > 0 ? "/" : "";
@@ -117,6 +106,13 @@ export const posixNormPath = (input: string): string => {
     }
   }
   return prefix + stack.join("/") || ".";
+};
+
+/** Resolve `target` relative to `importerRel`'s directory as a normalized POSIX path. */
+export const besidePath = (importerRel: string, target: string): string => {
+  const slash = importerRel.lastIndexOf("/");
+  const dir = slash >= 0 ? importerRel.slice(0, slash) : "";
+  return posixNormPath(dir ? `${dir}/${target}` : target);
 };
 
 const encodeImporterPath = (importer: string): string =>

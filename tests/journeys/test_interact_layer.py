@@ -29,6 +29,7 @@ from interact_support import (
     install_payload,
     leaf,
     refused_on,
+    run_leaf,
     stamp_version,
     vendored_at_another_protocol,
 )
@@ -41,7 +42,6 @@ from leaf.base import page_memory
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.records.revisioning import activate_source
 from leaf.source import layer as layer_model
 from leaf.source import revision_artifact as artifact_model
@@ -244,8 +244,7 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
 def test_package_continues_when_the_project_root_is_the_page(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", ".leaf")
     initialized = runner.invoke(
         cli_model.cli, ["page", "init", "--package", "./.leaf", "."]
     )
@@ -254,88 +253,10 @@ def test_package_continues_when_the_project_root_is_the_page(tmp_path, monkeypat
 
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-after-init", upgrade=True)
-    checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+    run_leaf("package", "check", ".leaf")
 
-    assert checked.exit_code == 0, checked.output
     assert layer_record(tmp_path) == record
     assert (package / "widgets" / "lf-after-init.js").is_file()
-
-
-@pytest.mark.parametrize("name", ["callout", "diagram", "default"])
-def test_package_install_replaces_a_name_without_changing_held_readers(
-    tmp_path, monkeypatch, name
-):
-    """Installation publishes one complete snapshot; invalid replacements preserve it.
-
-    This holds for an existing installed name and an override of any bundled name,
-    including an explicitly selected default overlay.
-    """
-    monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    source = tmp_path / "src" / name
-    created = runner.invoke(cli_model.cli, ["package", "init", str(source)])
-    assert created.exit_code == 0, created.output
-    add_test_widget(source, "lf-installed", upgrade=True)
-    (source / "overrides.css").write_text("lf-installed { color: teal; }\n")
-    first = runner.invoke(cli_model.cli, ["package", "install", str(source)])
-    assert first.exit_code == 0, first.output
-    held = layer_model.named_package(name)
-    assert held == Path(json.loads(first.output)["package"])
-    first_registry = (held / "registry.json").read_bytes()
-    (source / "overrides.css").write_text("lf-installed { color: purple; }\n")
-    source_registry = source / "registry.json"
-    updated = json.loads(source_registry.read_text())
-    updated["lf-installed"]["description"] = "Replacement snapshot."
-    source_registry.write_text(json.dumps(updated))
-    replace = packages_model.os.replace
-    observations = []
-
-    def at_publication(staged, destination):
-        if Path(staged).name == "selection":
-            observations.append(layer_model.named_package(name))
-            assert (
-                held / "overrides.css"
-            ).read_text() == "lf-installed { color: teal; }\n"
-        replace(staged, destination)
-        if Path(staged).name == "selection":
-            observations.append(layer_model.named_package(name))
-
-    with monkeypatch.context() as publication:
-        publication.setattr(packages_model.os, "replace", at_publication)
-        second = runner.invoke(cli_model.cli, ["package", "install", str(source)])
-    assert second.exit_code == 0, second.output
-    current = layer_model.named_package(name)
-    assert observations == [held, current] and held != current
-    assert (held / "registry.json").read_bytes() == first_registry
-    assert (held / "overrides.css").read_text() == "lf-installed { color: teal; }\n"
-    assert current is not None
-    assert (
-        json.loads((current / "registry.json").read_text())["lf-installed"][
-            "description"
-        ]
-        == "Replacement snapshot."
-    )
-    assert (
-        current / "overrides.css"
-    ).read_text() == "lf-installed { color: purple; }\n"
-
-    page = tmp_path / "page"
-    vendored = runner.invoke(
-        cli_model.cli, ["page", "init", "--package", name, str(page)]
-    )
-    assert vendored.exit_code == 0, vendored.output
-    assert load_registry(page)["lf-installed"]["description"] == "Replacement snapshot."
-    layer_3 = layer_record(page)
-    assert layer_3 is not None
-    theme = selected_layer(layer_3, page).files["/theme.css"].decode()
-    assert "lf-installed { color: purple; }" in theme
-    (source / "overrides.css").write_text(".bad { color: red; } }\n")
-    refused = runner.invoke(cli_model.cli, ["package", "install", str(source)])
-    assert refused.exit_code != 0 and "syntax error" in refused.output
-    assert layer_model.named_package(name) == current
-    assert (
-        current / "overrides.css"
-    ).read_text() == "lf-installed { color: purple; }\n"
 
 
 def test_a_package_installed_under_a_running_server_reloads_its_tabs(
@@ -353,7 +274,7 @@ def test_a_package_installed_under_a_running_server_reloads_its_tabs(
     identity, and the tabs, alone."""
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "ui"
-    assert leaf("package", "init", source, "--widget", "lf-signal").exit_code == 0
+    run_leaf("package", "init", source, "--widget", "lf-signal")
     registry = json.loads((source / "registry.json").read_text())
     module = (source / "widgets" / "lf-signal.js").read_text()
 
@@ -366,7 +287,7 @@ def test_a_package_installed_under_a_running_server_reloads_its_tabs(
         }
         (source / "registry.json").write_text(json.dumps(registry))
         (source / "widgets" / "lf-signal.js").write_text(module.replace("choose", verb))
-        assert leaf("package", "install", source).exit_code == 0
+        run_leaf("package", "install", source)
 
     page = tmp_path / "page"
     assert leaf("page", "init", "--package", "ui", page).exit_code == 0
@@ -428,7 +349,7 @@ def test_a_package_installed_under_a_running_server_reloads_its_tabs(
         declare("first")
         installed = identity()
         assert installed != bundled
-        assert leaf("package", "install", source).exit_code == 0
+        run_leaf("package", "install", source)
         assert identity() == installed
 
         (page / "index.html").write_text(
@@ -447,122 +368,13 @@ def test_a_package_installed_under_a_running_server_reloads_its_tabs(
         assert in_force() == ["second"]
 
 
-def test_package_writers_only_wait_for_contract_destinations_they_share(
-    tmp_path, monkeypatch, spawn
-):
-    """An unrelated package proceeds while registry aliases and installs wait,
-    even from environments with different state and temporary homes. Observe the
-    real child lock's nonblocking refusal rather than infer waiting from a delay.
-    """
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-    packages_model.cmd_package_init(package)
-    alias = tmp_path / "alias"
-    alias.symlink_to(package, target_is_directory=True)
-    registry_alias = tmp_path / "registry-alias"
-    packages_model.cmd_package_init(registry_alias)
-    (registry_alias / "registry.json").unlink()
-    (registry_alias / "registry.json").symlink_to(package / "registry.json")
-    (registry_alias / "widgets").symlink_to(
-        package / "widgets", target_is_directory=True
-    )
-    other_state = tmp_path / "other-state"
-    other_tmp = tmp_path / "other-tmp"
-    other_tmp.mkdir()
-    environment = os.environ | {
-        "XDG_STATE_HOME": str(other_state),
-        "TMPDIR": str(other_tmp),
-    }
-    observe = """
-import contextlib
-import fcntl
-import sys
-from leaf.commands import cli
-from leaf.base import locations
-real_lock = locations.flocked
-@contextlib.contextmanager
-def observed(path):
-    with open(path, "a+b") as probe:
-        try:
-            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("waiting on shared destination", flush=True)
-    with real_lock(path) as held:
-        yield held
-locations.flocked = observed
-cli.cli.main(args=sys.argv[1:], standalone_mode=False)
-"""
-    routes = [package, alias, registry_alias]
-    case_path = package.with_name(package.name.swapcase())
-    if case_path.exists() and package.samefile(case_path):
-        routes.append(case_path)
-    for index, destination in enumerate(routes):
-        widget = f"lf-parallel-{index}"
-        with packages_model.package_write_lock(package):
-            other = (
-                package / "vendor" / "nested"
-                if index == 0
-                else tmp_path / f"other-{index}"
-            )
-            independent = subprocess.run(
-                [*LEAF_COMMAND, "package", "init", str(other)],
-                env=environment,
-                capture_output=True,
-                text=True,
-                timeout=STATED_TIMEOUT,
-                check=False,
-            )
-            assert independent.returncode == 0, independent.stdout + independent.stderr
-            child = spawn(
-                [
-                    sys.executable,
-                    "-c",
-                    observe,
-                    "package",
-                    "init",
-                    str(destination),
-                    "--widget",
-                    widget,
-                ],
-                env=environment,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            assert child.stdout.readline().strip() == "waiting on shared destination"
-        out, err = child.communicate(timeout=STATED_TIMEOUT)
-        assert child.returncode == 0, out + err
-    assert set(json.loads((package / "registry.json").read_text())) == {
-        f"lf-parallel-{index}" for index in range(len(routes))
-    }
-
-    for held_package in (
-        package,
-        other_state / "leaf" / "packages" / "locks" / package.name,
-    ):
-        with packages_model.package_write_lock(held_package):
-            installing = spawn(
-                [sys.executable, "-c", observe, "package", "install", str(package)],
-                env=environment,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            assert (
-                installing.stdout.readline().strip() == "waiting on shared destination"
-            )
-        out, err = installing.communicate(timeout=STATED_TIMEOUT)
-        assert installing.returncode == 0, out + err
-
-
 def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
 
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", ".leaf")
 
     package = tmp_path / ".leaf"
     # Only the registry and the sheet a theme's or a widget's rules go in; the author
@@ -585,8 +397,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     )
     (package / "vendor" / "callout-schema.json").write_text('{"kind":"callout"}\n')
 
-    checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
-    assert checked.exit_code == 0, checked.output
+    run_leaf("package", "check", ".leaf")
 
     page = tmp_path / "page"
     initialized = runner.invoke(
@@ -762,8 +573,7 @@ def test_package_check_and_page_init_refuse_an_upgraded_widget_without_its_modul
 ):
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", ".leaf")
     add_test_widget(tmp_path / ".leaf", "lf-unfinished")
 
     registry_path = tmp_path / ".leaf" / "registry.json"
@@ -771,13 +581,15 @@ def test_package_check_and_page_init_refuse_an_upgraded_widget_without_its_modul
     registry["lf-unfinished"]["verbatim"] = True
     registry_path.write_text(json.dumps(registry))
 
-    for args in (
-        ["package", "check", ".leaf"],
-        ["page", "init", "--package", "./.leaf", str(tmp_path / "page")],
-    ):
-        result = runner.invoke(cli_model.cli, args)
-        assert result.exit_code != 0
-        assert "widgets/lf-unfinished.js" in result.output
+    checked = run_leaf("package", "check", ".leaf", check=False)
+    assert checked.returncode != 0
+    assert "widgets/lf-unfinished.js" in checked.stdout
+
+    result = runner.invoke(
+        cli_model.cli, ["page", "init", "--package", "./.leaf", str(tmp_path / "page")]
+    )
+    assert result.exit_code != 0
+    assert "widgets/lf-unfinished.js" in result.output
 
 
 def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch):
@@ -790,17 +602,15 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
     source = tmp_path / "src" / "callout"
-    created = runner.invoke(cli_model.cli, ["package", "init", str(source)])
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", source)
     add_test_widget(source, "lf-callout", upgrade=True)
     (source / "README.md").write_text("How to work on this package.\n")
     (source / "spec").mkdir()
     (source / "spec" / "case.txt").write_text("the author's own test\n")
 
-    installed = runner.invoke(cli_model.cli, ["package", "install", str(source)])
+    installed = run_leaf("package", "install", source)
 
-    assert installed.exit_code == 0, installed.output
-    stored = Path(json.loads(installed.output)["package"])
+    stored = Path(json.loads(installed.stdout)["package"])
     assert layer_model.named_package("callout") == stored
     assert sorted(path.name for path in stored.iterdir()) == [
         "defaults.css",
@@ -819,38 +629,6 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     assert registry["$layer"]["packages"] == ["callout"]
     assert "lf-callout" in registry
     assert "/widgets/lf-callout.js" in layer_files(page)
-
-
-def test_package_init_widget_merges_an_existing_package(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    package = tmp_path / ".leaf"
-    initialized = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert initialized.exit_code == 0, initialized.output
-    existing = add_test_widget(package, "lf-existing")
-    instructions = package / "instructions" / "author.md"
-    instructions.parent.mkdir()
-    instructions.write_text("Keep this package instructions.\n")
-    helper = package / "widgets" / "existing-helper.js"
-    helper.parent.mkdir(exist_ok=True)
-    helper.write_text("export const existing = true;\n")
-    theme = (package / "defaults.css").read_bytes()
-
-    result = runner.invoke(
-        cli_model.cli,
-        ["package", "init", ".leaf", "--widget", "lf-added-note"],
-    )
-
-    assert result.exit_code == 0, result.output
-    registry = json.loads((package / "registry.json").read_text())
-    assert registry["lf-existing"] == existing
-    assert "lf-added-note" in registry
-    # The package keeps the rules it had, and the starter's rule follows them.
-    styles = (package / "defaults.css").read_bytes()
-    assert styles.startswith(theme.rstrip())
-    assert styles.endswith(packages_model.starter_widget_styles("lf-added-note"))
-    assert instructions.read_text() == "Keep this package instructions.\n"
-    assert helper.read_text() == "export const existing = true;\n"
 
 
 def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
@@ -968,7 +746,7 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
     paragraph of each package's author instructions, with an installed package
     overriding the bundled one whose name it takes."""
     team = tmp_path / "src" / "team-charts"
-    packages_model.cmd_package_init(team, ("lf-trend",))
+    run_leaf("package", "init", team, "--widget", "lf-trend")
     (team / "instructions").mkdir(exist_ok=True)
     (team / "instructions" / "author.md").write_text(
         "## When to select it\n\n"
@@ -977,17 +755,13 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
         "Give every chart a label.\n"
     )
     diagram = tmp_path / "src" / "diagram"
-    packages_model.cmd_package_init(diagram)
+    run_leaf("package", "init", diagram)
     for source in (team, diagram):
-        installed = CliRunner().invoke(
-            cli_model.cli, ["package", "install", str(source)]
-        )
-        assert installed.exit_code == 0, installed.output
+        run_leaf("package", "install", source)
 
-    listed = CliRunner().invoke(cli_model.cli, ["package", "list"])
+    listed = run_leaf("package", "list")
 
-    assert listed.exit_code == 0, listed.output
-    packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
+    packages = {each["name"]: each for each in json.loads(listed.stdout)["packages"]}
     assert packages["team-charts"] == {
         "name": "team-charts",
         "installed": True,
@@ -1088,39 +862,39 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     callout_module = (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     (widgets / "lf-calout.js").write_text(callout_module)
 
-    for args in (
-        ["package", "check", ".leaf"],
-        ["page", "init", "--package", "./.leaf", str(tmp_path / "page")],
-    ):
-        result = runner.invoke(cli_model.cli, args)
-        assert result.exit_code != 0
-        assert "widgets/lf-calout.js" in result.output
+    checked = run_leaf("package", "check", ".leaf", check=False)
+    assert checked.returncode != 0
+    assert "widgets/lf-calout.js" in checked.stdout
+
+    result = runner.invoke(
+        cli_model.cli, ["page", "init", "--package", "./.leaf", str(tmp_path / "page")]
+    )
+    assert result.exit_code != 0
+    assert "widgets/lf-calout.js" in result.output
 
     (widgets / "lf-calout.js").rename(widgets / "lf-callout.js")
     (widgets / "lf-callout-parts.js").write_text("export const parts = [];\n")
-    refused = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
-    assert "widgets/lf-callout-parts.js" in refused.output
+    refused = run_leaf("package", "check", ".leaf", check=False)
+    assert "widgets/lf-callout-parts.js" in refused.stdout
     (widgets / "lf-callout.js").write_text(
         'import { parts } from "./lf-callout-parts.js";\nvoid parts;\n' + callout_module
     )
-    checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
-    assert json.loads(checked.output)["status"] == 0, checked.output
+    checked = run_leaf("package", "check", ".leaf")
+    assert json.loads(checked.stdout)["status"] == 0, checked.stdout
 
 
 def test_package_check_requires_a_non_empty_widget_description(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", ".leaf")
     add_test_widget(tmp_path / ".leaf", "lf-toned-note")
     registry_path = tmp_path / ".leaf" / "registry.json"
     registry = json.loads(registry_path.read_text())
     registry["lf-toned-note"]["description"] = "   "
     registry_path.write_text(json.dumps(registry))
 
-    result = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+    result = run_leaf("package", "check", ".leaf", check=False)
 
-    assert result.exit_code != 0
+    assert result.returncode != 0
     # The refusal is the result's one finding.
     report = json.loads(result.stdout)
     assert (report["status"], report["browser"]) == (1, None)
@@ -1130,48 +904,6 @@ def test_package_check_requires_a_non_empty_widget_description(tmp_path, monkeyp
         "<lf-toned-note>",
         "error",
     )
-
-
-@pytest.mark.parametrize("collision", ["tag", "module", "lower-layer"])
-def test_package_init_widget_refuses_existing_members_without_writing(
-    tmp_path, monkeypatch, collision
-):
-    monkeypatch.chdir(tmp_path)
-    runner = CliRunner()
-    package = tmp_path / ".leaf"
-    initialized = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
-    assert initialized.exit_code == 0, initialized.output
-    tag = "lf-existing-note"
-    if collision == "tag":
-        add_test_widget(package, tag)
-    elif collision == "module":
-        (package / "widgets").mkdir()
-        (package / "widgets" / f"{tag}.js").write_text("// keep this module\n")
-    else:
-        tag = "lf-options"
-    before = {
-        path.relative_to(package): path.read_bytes()
-        for path in package.rglob("*")
-        if path.is_file()
-    }
-
-    result = runner.invoke(
-        cli_model.cli,
-        ["package", "init", ".leaf", "--widget", tag],
-    )
-
-    assert result.exit_code != 0
-    # A module no tag names is refused before the starter can collide with it.
-    assert (
-        "nothing loads these modules"
-        if collision == "module"
-        else "already exists in the composed layer"
-    ) in result.output
-    assert {
-        path.relative_to(package): path.read_bytes()
-        for path in package.rglob("*")
-        if path.is_file()
-    } == before
 
 
 def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):

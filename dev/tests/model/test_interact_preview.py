@@ -696,42 +696,6 @@ def test_an_unrelated_ancestor_layer_does_not_change_an_external_source(tmp_path
     assert preview.media_source(source) == source.parent / "media"
 
 
-def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted(
-    page_dir, monkeypatch
-):
-    from leaf.base import detached
-    from leaf.base.service import page_claim
-    from leaf.pages.hosting import cmd_stop
-
-    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
-    sent = detached.socket.socket.sendall
-
-    def accept_then_interrupt(speaker, data):
-        if data == b"\n":
-            assert owner.claim is not None
-            sent(speaker, data)
-            wait_for(
-                lambda: page_claim(page_dir),
-                lambda claim: claim is not None,
-                failure="accepted start did not publish its claim",
-            )
-            raise KeyboardInterrupt
-        return sent(speaker, data)
-
-    monkeypatch.setattr(detached.socket.socket, "sendall", accept_then_interrupt)
-    try:
-        with pytest.raises(KeyboardInterrupt), owner.starting():
-            pass
-        assert owner.claim is not None
-        claim_record = page_claim(page_dir)
-        assert claim_record is not None
-        assert claim_record["acquisition"] == owner.claim["acquisition"]
-        owner.stop()
-        assert not server.running_server(page_dir)
-    finally:
-        cmd_stop(page_dir)
-
-
 def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
     page_dir,
 ):
@@ -742,8 +706,7 @@ def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
 
     owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     try:
-        with owner.starting():
-            pass
+        owner.start()
         claim_for_harness(page_dir, ClaudeCodeHarness("successor", "Claude"))
         owner.stop()
         held = service.page_claim(page_dir)
@@ -771,8 +734,7 @@ def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):
     owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     hold()
     try:
-        with owner.starting() as url:
-            pass
+        url = owner.start()
         reading = json.loads(owner.reading(url))
         assert release() == []
         assert owner.claim is not None
@@ -1130,13 +1092,13 @@ def test_a_refused_user_preview_tries_again_only_after_an_edit(
     from leaf.pages import hosting
 
     tries = []
-    start = hosting.start_server
+    start = hosting.revive
 
     def counted(*args, **kwargs):
         tries.append(args)
         return start(*args, **kwargs)
 
-    monkeypatch.setattr(hosting, "start_server", counted)
+    monkeypatch.setattr(hosting, "revive", counted)
 
     def edits(page, source):
         running = server.running_server(page)

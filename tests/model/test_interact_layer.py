@@ -57,7 +57,6 @@ from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
@@ -258,7 +257,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
         runtime = {"path": str(path), "commit": commit}
         write_record(
             page_dir / "service.json",
-            {**service, "enabled": enabled, "runtime": runtime},
+            {**service, "runtime": runtime, **({} if enabled else {"server_id": ""})},
         )
         checked = leaf("page", "check", page_dir)
         assert checked.exit_code == 0, checked.output
@@ -3295,14 +3294,14 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     command_notes("page", "init", "--package", "reading", "--package", "diagram", page)
     fixture_service(page, available_loopback_port())
 
-    def refused_start(_page, **_kwargs):
-        raise StartRefused("bind failed")
+    def refused_start(*_args):
+        raise Refused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_spawn", refused_start)
     result = leaf("page", "init", "--package", "diagram", page)
-    assert result.exit_code != 0
     record = json.loads(result.stdout)
-    assert "did not start again" in record["error"], record
+    [refused] = [f for f in record["findings"] if f["code"] == "revive-refused"]
+    assert refused["values"]["error"] == "bind failed"
     assert registry_storage.layer_packages(page) == ["diagram"]
     assert [
         finding["values"]["packages"]

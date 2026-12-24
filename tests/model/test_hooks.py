@@ -3435,7 +3435,7 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
         for command in (
             lambda: vendoring_model.cmd_init(claimed),
             lambda: vendoring_model.cmd_init(claimed, dry_run=True),
-            lambda: hosting_model.cmd_serve(claimed, harness=None, acquire=True),
+            lambda: hosting_model.start_page(claimed, claim=None),
         ):
             with pytest.raises(Refused, match="is held by session s1"):
                 command()

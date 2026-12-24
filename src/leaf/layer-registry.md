@@ -114,8 +114,9 @@ on the record:
 
 - **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
   and a page's service. A file of another shape counts as a record in force, whatever it
-  says, so a Leaf refuses to act against it and names the repair. What ends the record
-  ends it at every shape: the session's end, `server stop`, or taking over the page.
+  says, so a Leaf refuses to act against a claim or lifecycle and names the repair. What
+  ends the record ends it at every shape: the session's end, taking over the page, or,
+  for a service, a stop or a start, which serves the page at a new address.
 - **Grants** of local files and authenticated reads (`file_bindings.py`,
   `http_connections.py`). Withdrawing one removes the page's grants of that kind at
   every other shape, since this Leaf can't read which of them hold it.

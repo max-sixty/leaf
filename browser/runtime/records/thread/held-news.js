@@ -245,10 +245,10 @@ function messageChange(prior                            , message               
 // ends the step before it, is that message's news, so the notice does not count it;
 // one its turn ended is a change the notice says nothing of, as the working message's
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
-// foot, as the answer's arrival does. `answers` whether the user had the last turn as
-// drawn and all the news lies after it, the reply, the work under way on it and that
-// work's fold, which the floating panel's view shows at once (`decide`). A message the
-// log took back is no news: it goes. Null where nothing differs.
+// foot, as the answer's arrival does. `answers` is true where the user had the last turn
+// as drawn and everything new comes after it: the reply, the work under way on it and
+// that work's fold. The floating panel's view shows such news at once (`decide`). A
+// message the log took back is no news: it goes. Null where nothing differs.
 export function threadChange(was               , now               ) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =

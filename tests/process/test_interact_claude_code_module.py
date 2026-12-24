@@ -273,8 +273,6 @@ def test_the_band_opens_a_page_from_the_keyboard(
     ssh = where == "ssh"
     if ssh:
         env["SSH_CONNECTION"] = "192.0.2.1 50000 192.0.2.2 22"
-    if where == "wsl":
-        env["WSL_DISTRO_NAME"] = "Ubuntu"
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]

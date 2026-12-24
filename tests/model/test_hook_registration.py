@@ -477,7 +477,7 @@ def _write_stub(path, body):
 def _write_bun_stub(path, version="1.4.5", body='echo "bun:$*"'):
     return _write_stub(
         path,
-        f'case "$*" in *"-p Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
+        f'case "$*" in *"--print Bun.version") echo "{version}"; exit 0 ;; esac\n{body}',
     )
 
 

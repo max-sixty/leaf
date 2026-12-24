@@ -129,7 +129,7 @@ while [ -n "$rest" ]; do
     [ -f "$cand" ] && [ -x "$cand" ] || continue
     # In WSL, PATH also holds a Bun installed for Windows, which prints its version there
     # and can't run Leaf. So this has it run something, and passes over one that can't.
-    ver=$("$cand" --config=/dev/null -p Bun.version 2>/dev/null) || continue
+    ver=$(BUN_OPTIONS="" "$cand" --config=/dev/null --print Bun.version 2>/dev/null) || continue
     case "$ver" in
     1.4.[5-9]* | 1.4.[1-9][0-9]* | 1.[5-9].* | 1.[1-9][0-9].* | [2-9].* | [1-9][0-9].*)
         bun=$cand

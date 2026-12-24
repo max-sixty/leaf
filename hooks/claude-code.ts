@@ -491,7 +491,7 @@ async function deliver(
 
 // The command that opens its first argument in this machine's browser: in WSL, Windows's.
 const OPENER = `
-[ -n "$WSL_DISTRO_NAME" ] && exec rundll32.exe url.dll,FileProtocolHandler "$1"
+command -v rundll32.exe >/dev/null && exec rundll32.exe url.dll,FileProtocolHandler "$1"
 [ "$(uname)" = Darwin ] && exec open "$1"
 exec xdg-open "$1"`;
 

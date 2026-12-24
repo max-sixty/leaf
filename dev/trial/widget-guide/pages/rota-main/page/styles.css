@@ -1,0 +1,127 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f4f7f8, #14191c);
+  --lf-ink: light-dark(#1b272d, #e3eaed);
+  --lf-accent: light-dark(#17607a, #7cc3dc);
+  --lf-sans: "Avenir Next", Avenir, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+  --rest: light-dark(#cfe0e6, #2c444e);
+  --rest-ink: light-dark(#16343f, #d5e8ef);
+  --shut: light-dark(#e6ecee, #1c2429);
+  --hatch: light-dark(#b9c5ca, #3c4a51);
+  --rule: light-dark(#d3dcdf, #2e393f);
+  --soft: light-dark(#53646c, #9fb0b8);
+  --bad: light-dark(#b3261e, #ff9a8f);
+  --short: light-dark(#f3c04e, #d79f2a);
+}
+body { margin: 0; background: var(--lf-ground); color: var(--lf-ink); font: 400 1rem/1.45 var(--lf-sans); }
+main { max-inline-size: 104rem; margin-inline: auto; padding: 1.25rem clamp(1rem, 2.5vw, 2.5rem) 6rem; }
+h1 { font-size: 1.6rem; line-height: 1.2; font-weight: 650; margin: 0 0 .25rem; text-wrap: balance; }
+.lede { margin: 0 0 1rem; max-inline-size: 70ch; color: var(--soft); }
+
+lf-rota { display: block; container-type: inline-size; }
+lf-rota[inert][aria-busy] { min-block-size: 40rem; }
+lf-rota script { display: none; }
+lf-rota .rota-board { --name: 9.5rem; --day: max(8rem, calc((100cqi - var(--name)) / 7)); }
+lf-rota .rota-days { display: none; }
+lf-rota .rota-scroll { overflow-x: auto; --lf-more-fade-start: 0px; }
+lf-rota .rota-grid { inline-size: calc(var(--name) + var(--day) * 7); }
+lf-rota .rota-row { display: grid; grid-template-columns: var(--name) 1fr; border-block-start: 1px solid var(--rule); }
+lf-rota .rota-name {
+  position: sticky; inset-inline-start: 0; z-index: 3; background: var(--lf-ground);
+  display: flex; flex-direction: column; justify-content: center; line-height: 1.25; padding-inline-end: .5rem;
+}
+lf-rota .rota-name strong { font-weight: 600; }
+lf-rota .rota-hours { font-size: .78rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+lf-rota .rota-hours[data-off] { color: var(--bad); }
+lf-rota .rota-track {
+  position: relative; block-size: 2.9rem;
+  background: repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px calc(100% / 7));
+}
+lf-rota .rota-head { border: 0; }
+lf-rota .rota-head .rota-track { block-size: 2.6rem; background: none; }
+lf-rota .rota-day { position: absolute; inset-block: 0; font-size: .9rem; }
+lf-rota .rota-day strong { font-weight: 600; padding-inline-start: .3rem; }
+lf-rota .rota-tick {
+  position: absolute; inset-block-end: .15rem; transform: translateX(-50%);
+  font-size: .72rem; color: var(--soft); font-variant-numeric: tabular-nums;
+}
+lf-rota :is(.rota-shut, .rota-away, .rota-was, .rota-short) { position: absolute; inset-block: 0; box-sizing: border-box; pointer-events: none; }
+lf-rota .rota-shut { background: var(--shut); z-index: 0; border-inline-start: 1px solid var(--rule); }
+lf-rota .rota-eve { border: 0; }
+lf-rota .rota-away, lf-rota .k-away { background: repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 6px); }
+lf-rota .rota-was { inset-block: .3rem; border: 1.5px dashed var(--soft); border-radius: 5px; }
+lf-rota .rota-bar {
+  position: absolute; inset-block: .3rem; box-sizing: border-box; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--rest); color: var(--rest-ink); border-radius: 5px;
+  font-size: .78rem; line-height: 1.1; font-weight: 550; font-variant-numeric: tabular-nums;
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+lf-rota .rota-times { display: flex; flex-wrap: wrap; justify-content: center; pointer-events: none; }
+lf-rota .rota-bar[data-changed] { background: var(--lf-accent); color: var(--lf-paper); }
+lf-rota .rota-bar[data-broken] { box-shadow: 0 0 0 2.5px var(--bad); }
+lf-rota .rota-bar[data-held] { z-index: 4; cursor: grabbing; }
+lf-rota .rota-grip { position: absolute; inset-block: 0; inset-inline-start: -3px; inline-size: 10px; cursor: ew-resize; touch-action: pan-y; }
+lf-rota .rota-grip-to { inset-inline: auto -3px; }
+lf-rota .rota-grip::after {
+  content: ""; position: absolute; inset-block: 28%; inset-inline-start: 6px; inline-size: 2px;
+  border-radius: 2px; background: currentColor; opacity: 0;
+}
+lf-rota .rota-bar:is(:hover, :focus-visible, [data-held]) .rota-grip::after { opacity: .5; }
+lf-rota .rota-grip-to::after { inset-inline-start: 2px; }
+lf-rota .rota-tip {
+  position: absolute; inset-block-end: calc(100% + 5px); inset-inline-start: 50%; transform: translateX(-50%);
+  white-space: nowrap; background: var(--lf-ink); color: var(--lf-paper); border-radius: 4px; padding: .3rem .5rem; font-size: .85rem;
+}
+lf-rota .rota-thin .rota-track { block-size: 2.4rem; }
+lf-rota .rota-short {
+  inset-block: .35rem; background: var(--short); color: #2a1d00; border-radius: 3px; overflow: hidden;
+  display: grid; place-items: center; font-size: .72rem; font-weight: 600; container-type: inline-size;
+}
+@container (inline-size < 1.4rem) { lf-rota .rota-short > span { display: none; } }
+lf-rota .rota-key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .5rem 0 0; font-size: .82rem; color: var(--soft); }
+lf-rota .rota-key span { display: inline-flex; align-items: center; gap: .4rem; }
+lf-rota .rota-key i { inline-size: 1.3rem; block-size: .8rem; border-radius: 3px; box-sizing: border-box; }
+lf-rota .k-changed { background: var(--lf-accent); }
+lf-rota .k-was { border: 1.5px dashed var(--soft); }
+lf-rota .k-broken { background: var(--rest); box-shadow: 0 0 0 2px var(--bad); }
+
+lf-rota .rota-swaps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 1.5rem; margin-block-start: 1.75rem; }
+lf-rota .rota-swap { display: flex; flex-direction: column; border-block-start: 2px solid var(--lf-ink); padding-block: .6rem 1.25rem; font-size: .92rem; }
+lf-rota .rota-swap h3 { font-size: 1rem; font-weight: 650; line-height: 1.25; margin: 0 0 .3rem; }
+lf-rota .rota-swap p { margin: 0 0 .6rem; }
+lf-rota .rota-swap .rota-if { margin: 0; font-weight: 600; }
+lf-rota ul { list-style: none; margin: 0; padding: 0; }
+lf-rota .rota-swap ul { margin-block-end: .8rem; }
+lf-rota li { margin-block: .15rem; }
+lf-rota .rota-bad { color: var(--bad); }
+lf-rota .rota-plain { color: var(--soft); }
+lf-rota .rota-answers { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-block-start: auto; }
+lf-rota .rota-press { min-block-size: 2.75rem; font-size: 1rem; justify-content: center; text-align: center; }
+lf-rota .rota-foot { display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem 3rem; margin-block-start: 1rem; }
+lf-rota .rota-foot h2 { font-size: 1.15rem; font-weight: 650; margin: 0 0 .4rem; }
+lf-rota .rota-settle p { margin: 0 0 .8rem; }
+lf-rota .rota-settle .rota-press { padding-inline: 1.5rem; }
+
+@container (inline-size < 72rem) {
+  lf-rota .rota-swaps { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+}
+@container (inline-size < 65rem) {
+  lf-rota .rota-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: .15rem; margin-block-end: .4rem; }
+  lf-rota .rota-go { min-block-size: 2.5rem; padding-inline: 0; justify-content: center; text-align: center; }
+}
+@container (inline-size < 44rem) {
+  lf-rota .rota-grid { inline-size: 700cqi; }
+  lf-rota .rota-row { display: block; }
+  lf-rota .rota-name { inline-size: 100cqi; flex-direction: row; justify-content: start; align-items: baseline; gap: .6rem; padding-block: .35rem .1rem; box-sizing: border-box; }
+  lf-rota .rota-head .rota-name { display: none; }
+  lf-rota .rota-hours { font-size: .85rem; }
+  lf-rota .rota-bar { font-size: .9rem; }
+  lf-rota .rota-foot { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse) {
+  lf-rota .rota-grip { inline-size: 26px; inset-inline-start: -10px; }
+  lf-rota .rota-grip-to { inset-inline: auto -10px; }
+  lf-rota .rota-grip::after { inset-inline-start: 14px; opacity: .45; }
+  lf-rota .rota-grip-to::after { inset-inline-start: 10px; }
+}

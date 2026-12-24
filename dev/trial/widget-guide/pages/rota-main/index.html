@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Next week’s café rota</title>
+<meta name="description" content="Next week’s rota as bars to drag, five swaps to answer, and the week to settle.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<lf-group id="settle-week">
+<h1>Settle next week’s rota?</h1>
+<p class="lede">Drag a shift along the week, or pull either end. Say yes or no to each swap and it’s drawn at once. When you settle, I’ll write a message for each person here, for you to send.</p>
+<lf-rota id="rota"><script type="text/plain">
+{
+  "opening": "7:30",
+  "days": [
+    {"name": "Monday", "need": [["8:00", "17:00", 2]]},
+    {"name": "Tuesday", "need": [["8:00", "17:00", 2]]},
+    {"name": "Wednesday", "need": [["8:00", "17:00", 2]]},
+    {"name": "Thursday", "need": [["8:00", "17:00", 2]]},
+    {"name": "Friday", "need": [["8:00", "22:00", 2]]},
+    {"name": "Saturday", "need": [["8:00", "11:00", 2], ["11:00", "14:00", 3], ["14:00", "17:00", 2]]},
+    {"name": "Sunday", "need": [["8:00", "11:00", 2], ["11:00", "14:00", 3], ["14:00", "17:00", 2]]}
+  ],
+  "people": [
+    {"name": "Marta", "opens": true, "min": 35, "max": 40},
+    {"name": "Dev", "opens": true, "min": 30, "max": 35},
+    {"name": "Sam B", "opens": false, "min": 20, "max": 25, "away": [{"days": ["Tuesday"], "why": "has college all day"}]},
+    {"name": "Sam K", "opens": true, "min": 15, "max": 20},
+    {"name": "Ines", "opens": false, "max": 12, "maxDay": 8, "away": [{"days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], "from": "19:00", "why": "is 16 and can’t work after 19:00"}]},
+    {"name": "Tom", "opens": true, "min": 25, "max": 30, "away": [{"days": ["Saturday", "Sunday"], "why": "is on holiday"}]},
+    {"name": "Priya", "opens": false, "min": 16, "max": 16, "away": [{"days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "from": "15:00", "why": "has to be out by 15:00 for her son"}]}
+  ],
+  "shifts": [
+    [1, "Monday", "Marta", "7:30", "15:30"], [2, "Monday", "Priya", "9:00", "15:00"], [3, "Monday", "Sam B", "12:00", "17:30"],
+    [4, "Tuesday", "Dev", "7:30", "15:30"], [5, "Tuesday", "Tom", "9:00", "17:30"],
+    [6, "Wednesday", "Marta", "7:30", "15:30"], [7, "Wednesday", "Sam B", "8:00", "13:00"], [8, "Wednesday", "Tom", "12:30", "17:30"],
+    [9, "Thursday", "Tom", "7:30", "15:30"], [10, "Thursday", "Priya", "10:00", "15:00"], [11, "Thursday", "Dev", "11:00", "17:30"],
+    [12, "Friday", "Dev", "7:30", "12:00"], [13, "Friday", "Dev", "17:00", "22:30"], [14, "Friday", "Marta", "9:00", "17:30"],
+    [15, "Friday", "Sam B", "15:00", "22:30"], [16, "Friday", "Ines", "16:00", "19:00"],
+    [17, "Saturday", "Sam K", "7:30", "15:30"], [18, "Saturday", "Marta", "10:00", "17:30"], [19, "Saturday", "Ines", "11:00", "17:00"],
+    [20, "Sunday", "Sam K", "7:30", "14:00"], [21, "Sunday", "Dev", "9:00", "17:30"]
+  ],
+  "swaps": [
+    {"n": 1, "title": "Priya and Sam B, Monday", "asks": "They trade Monday shifts. Sam B has said yes.",
+     "does": [{"shift": 2, "who": "Sam B"}, {"shift": 3, "who": "Priya"}]},
+    {"n": 2, "title": "Tom and Sam K, Thursday", "asks": "Tom has the dentist at 9:00, so Sam K takes Tom’s whole Thursday. Sam K hasn’t answered; on a yes, my message will ask them.",
+     "does": [{"shift": 9, "who": "Sam K"}]},
+    {"n": 3, "title": "Dev and Marta, Friday evening", "asks": "Dev is off at 20:00 and Marta stays on to close. Marta can if someone else opens on Saturday, as Sam K does now.",
+     "does": [{"shift": 13, "to": "20:00"}, {"shift": 14, "to": "22:30"}]},
+    {"n": 4, "title": "Ines and Sam B, Friday", "asks": "Ines does Sam B’s supper club shift for the money, and Sam B does Ines’s 16:00–19:00.",
+     "does": [{"shift": 15, "who": "Ines"}, {"shift": 16, "who": "Sam B"}]},
+    {"n": 5, "title": "Sam K and Dev, Sunday", "asks": "Sam K has Sunday off. Dev opens and does the whole day alone until someone else is found.",
+     "does": [{"shift": 20, "drop": true}, {"shift": 21, "from": "7:30"}]}
+  ]
+}
+</script></lf-rota>
+</lf-group>
+</main>
+</body>
+</html>

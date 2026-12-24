@@ -1,0 +1,117 @@
+@property --cm { syntax: "<length>"; inherits: true; initial-value: 1px; }
+:root {
+  color-scheme: light;
+  --lf-paper: #f3f6f0; --lf-ink: #1e2a22; --lf-accent: #2c6a45; --lf-ok: #2c6a45;
+  --lf-sans: "Avenir Next", Avenir, "Segoe UI", "Noto Sans", sans-serif;
+  --soil: #dccbb4; --board: #79593a; --quiet: #54614f; --line: #cdd6c8;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 1rem/1.4 var(--lf-sans); }
+main { max-width: 82rem; margin: 0 auto; padding: 1rem clamp(.75rem, 2vw, 1.75rem) 5rem; }
+h1 { font-size: 1.6rem; line-height: 1.15; margin: 0 0 .25rem; letter-spacing: -.01em; }
+.lede { margin: 0 0 1rem; max-width: 62ch; color: var(--quiet); }
+
+lf-garden { display: grid; grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr); gap: 1.75rem; }
+lf-garden h2, lf-garden h3 { font-size: 1.05rem; margin: 0; }
+lf-garden p { margin: 0; }
+lf-garden ul { list-style: none; margin: 0; padding: 0; }
+lf-garden .packets { height: 0; min-height: 100%; overflow-y: auto; }
+lf-garden .packets h2 { padding-bottom: .4rem; }
+lf-garden .packet { padding: .6rem .5rem .7rem 0; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
+lf-garden .packet.no .packet-words { opacity: .62; }
+lf-garden .packet-facts { font-size: .85rem; }
+lf-garden .packet-note { font-size: .85rem; color: var(--quiet); }
+lf-garden .swatch { display: inline-block; width: .75em; height: .75em; border-radius: 2px; margin-right: .4em; border: 1px solid rgb(0 0 0 / .35); background: var(--crop); }
+lf-garden .say { justify-self: start; }
+
+lf-garden .plan { container-type: inline-size; min-width: 0; }
+lf-garden .stage {
+  position: relative; display: grid; gap: .7rem 1.75rem; grid-template-columns: auto minmax(0, 1fr); align-items: start;
+  --cm: clamp(1.1px, min((100cqw - 23rem) / 362, (100dvh - 15rem) / 242), 2.6px);
+}
+lf-garden .plan-top { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 1.25rem; font-size: .85rem; color: var(--quiet); }
+lf-garden .plan-top h2 { color: var(--lf-ink); }
+lf-garden .scale i { display: inline-block; width: calc(var(--cm) * 100); height: .35rem; border: 1px solid currentColor; border-top: 0; margin-right: .4rem; }
+lf-garden .beds {
+  display: grid; justify-content: start; gap: .6rem 1.5rem;
+  grid-template: "long long shed" auto "square bath shed" 1fr / auto auto auto;
+}
+lf-garden .bed-box.long { grid-area: long; } lf-garden .bed-box.square { grid-area: square; }
+lf-garden .bed-box.bath { grid-area: bath; } lf-garden .bed-box.shed { grid-area: shed; }
+lf-garden .bed-name { font-size: .8rem; line-height: 1.25; margin-bottom: .25rem; display: flex; flex-wrap: wrap; column-gap: .5rem; color: var(--quiet); }
+lf-garden .bed-name b { color: var(--lf-ink); }
+lf-garden .bed-box:not(.long) .bed-name { flex-direction: column; }
+lf-garden .bed {
+  position: relative; box-sizing: content-box; outline: 4px solid var(--board); border-radius: 1px; background-color: var(--soil);
+  background-image: linear-gradient(to right, rgb(90 60 30 / .16) 1px, transparent 1px), linear-gradient(rgb(90 60 30 / .16) 1px, transparent 1px);
+  background-size: calc(var(--cm) * 10) calc(var(--cm) * 10);
+}
+lf-garden .bed.shed { background-color: #c9bdae; }
+lf-garden .bed.bath { outline-color: #8c979b; border-radius: calc(var(--cm) * 9); }
+lf-garden .bed.takes { outline-color: var(--lf-accent); }
+lf-garden .bed.refuses { outline-color: #b3261e; }
+
+lf-garden .pod { --crop: #b9dd9b; } lf-garden .root { --crop: #f7bd8c; } lf-garden .onion { --crop: #d9c5ee; }
+lf-garden .leaf { --crop: #9bdcc0; } lf-garden .fruit { --crop: #f5aaa3; } lf-garden .cabbage { --crop: #9cc7dc; }
+lf-garden .fennel { --crop: #f0de78; } lf-garden .fixed { --crop: #e3a5bd; }
+lf-garden .patch {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid rgb(20 40 25 / .6); border-radius: 3px;
+  color: #17231b; font: 600 .75rem/1 var(--lf-sans); display: grid; place-items: center; overflow: hidden; container-type: size;
+  background: radial-gradient(circle, rgb(20 40 25 / .38) calc(var(--dot, 0px) - .5px), transparent var(--dot, 0px)) 0 0 / var(--dx, 100%) var(--dy, 100%), var(--crop);
+}
+lf-garden button.patch, lf-garden .chip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+lf-garden .patch.over { opacity: .86; border-style: dashed; z-index: 1; }
+lf-garden .patch.fixed { background: repeating-linear-gradient(45deg, #e3a5bd 0 6px, #dc97b2 6px 12px); }
+lf-garden .what { background: color-mix(in srgb, var(--crop) 88%, white); padding: 1px 3px; border-radius: 3px; white-space: nowrap; }
+lf-garden .tall .what { writing-mode: vertical-rl; }
+lf-garden .short { display: none; }
+@container (width < 3.6rem) and (height < 3.6rem) { lf-garden .full { display: none; } lf-garden .short { display: inline; } }
+@container (width < 3.6rem) and (height < 5rem) { lf-garden .tall .full { display: none; } lf-garden .tall .short { display: inline; } }
+lf-garden .patch.flagged { border: 2px solid #a13a00; }
+lf-garden .patch.chosen { outline: 3px solid #173f8a; outline-offset: 0; z-index: 2; }
+lf-garden .lifted { opacity: .35; }
+lf-garden .ghost { transform: translate(-50%, -50%); z-index: 5; pointer-events: none; opacity: .88; box-shadow: 0 6px 16px rgb(0 0 0 / .3); }
+lf-garden .lands { position: absolute; box-sizing: border-box; border: 2px dashed #173f8a; background: rgb(23 63 138 / .14); z-index: 3; pointer-events: none; }
+
+lf-garden .side { display: grid; align-content: start; gap: .7rem; min-width: 0; }
+lf-garden .pick { min-height: 15rem; display: grid; align-content: start; gap: .4rem; border-top: 1px solid var(--line); padding-top: .6rem; font-size: .92rem; }
+lf-garden .hint { color: var(--quiet); }
+lf-garden .acts { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
+lf-garden .counter { display: inline-flex; align-items: center; gap: .3rem; }
+lf-garden .counter output { min-width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+lf-garden .trouble { color: #96210f; }
+lf-garden .tray { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 3.1rem; padding: .5rem; border: 1px dashed #9aa894; border-radius: 6px; box-sizing: border-box; }
+lf-garden .tray.takes { border-color: var(--lf-accent); background: #e2ecdf; }
+lf-garden .tray-name { font-size: .85rem; color: var(--quiet); }
+lf-garden .chip { font: .8rem/1.2 var(--lf-sans); color: #17231b; background: var(--crop); border: 1px solid rgb(20 40 25 / .55); border-radius: 4px; padding: .35rem .55rem; min-height: 2.5rem; display: grid; text-align: start; }
+lf-garden .chip.chosen { outline: 3px solid #173f8a; }
+lf-garden .settle { display: grid; justify-items: start; gap: .5rem; }
+lf-garden .settle-press { flex: none; font-size: 1rem; padding: .55rem 1rem; }
+lf-garden .settle p { font-size: .9rem; }
+lf-garden .notes { margin-top: 1.1rem; display: grid; gap: .4rem; max-width: 46rem; }
+lf-garden .notes li { padding: .15rem 0 .15rem 1.4rem; position: relative; }
+lf-garden .notes li::before { position: absolute; left: 0; font-weight: 700; content: "·"; }
+lf-garden .notes .warn::before, lf-garden .notes .clash::before { content: "!"; color: #a13a00; left: .25rem; }
+lf-garden .notes .good::before { content: "✓"; color: var(--lf-accent); }
+lf-garden .notes .clash { font-weight: 600; }
+lf-garden .small { font-size: .82rem; color: var(--quiet); }
+
+@media (width < 56rem) {
+  lf-garden { grid-template-columns: minmax(0, 1fr); }
+  lf-garden .packets { height: auto; min-height: 0; overflow: visible; }
+}
+@container (width < 48rem) {
+  lf-garden .stage { grid-template-columns: minmax(0, 1fr); --cm: clamp(1.1px, (100cqw - 2.5rem) / 362, 2.2px); }
+}
+@container (width < 40rem) {
+  lf-garden .stage { --cm: calc((100cqw - 10px) / 300); padding-inline: 5px; }
+  lf-garden .beds { display: flex; flex-wrap: wrap; gap: .7rem 1rem; }
+  lf-garden .bed-box.long { flex: 0 0 100%; }
+  lf-garden .fact { display: none; }
+  lf-garden .pick { min-height: 13rem; }
+  lf-garden .act { min-height: 2.4rem; min-width: 2.4rem; }
+}
+lf-garden .say [aria-checked="true"] { background: var(--lf-accent); color: #fff; }
+lf-garden .plan-top > * { white-space: nowrap; }
+@container (width < 40rem) { lf-garden .plan-top { gap: .8rem; font-size: .8rem; } }
+lf-garden .plan-top { flex-wrap: wrap; row-gap: .1rem; }
+@media (width >= 56rem) { lf-garden .plan { min-height: calc(100dvh - 9rem); } }

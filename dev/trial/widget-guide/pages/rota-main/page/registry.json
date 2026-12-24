@@ -1,0 +1,45 @@
+{
+  "$data": { "contracts": { "rota": {
+    "description": "A week's rota as JSON text: opening hours and people needed by day, the people with the times they can't work, the shifts, and the swaps asked for with what each changes.",
+    "schema": { "type": "object" }
+  } } },
+  "lf-rota": {
+    "description": "A week's rota drawn as bars, a row for each person. The user drags and resizes shifts, answers each swap yes or no, and settles the week.",
+    "attributes": { "required": ["id"] },
+    "content": "data",
+    "inputs": { "value": { "contract": "rota", "source": "source", "property": "value" } },
+    "verbs": {
+      "move": {
+        "unit": "shift", "unsent": true,
+        "detail": {
+          "properties": {
+            "shift": { "type": "string" }, "day": { "type": "string" },
+            "from": { "type": "string" }, "to": { "type": "string" },
+            "base": { "type": "object", "description": "The day and times the shift had, from the rota and the swaps, when it was dragged." }
+          },
+          "required": ["shift", "day", "from", "to", "base"]
+        }
+      },
+      "swap": {
+        "unit": "swap", "unsent": true,
+        "detail": {
+          "properties": { "swap": { "type": "string" }, "answer": { "enum": ["yes", "no"] } },
+          "required": ["swap", "answer"]
+        }
+      },
+      "settle": {
+        "detail": {
+          "properties": {
+            "rota": { "type": "array", "description": "Every shift as settled, in the numbering of rota.md.", "items": { "type": "object" } },
+            "dropped": { "type": "array", "items": { "type": "string" } },
+            "swaps": { "type": "object" },
+            "problems": { "type": "array", "items": { "type": "string" } },
+            "standing": { "type": "string", "description": "What the page compares to tell whether the week changed after it was settled." }
+          },
+          "required": ["rota", "dropped", "swaps", "problems", "standing"]
+        }
+      }
+    },
+    "awaits": { "value": "settle" }
+  }
+}

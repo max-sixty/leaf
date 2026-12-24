@@ -1,0 +1,51 @@
+{
+  "lf-garden": {
+    "description": "Four raised beds drawn to scale, fourteen seed packets to say yes or no to, and patches of plants to drag into the beds. Settling it sends the whole plan.",
+    "attributes": { "required": ["id"] },
+    "content": "empty",
+    "space": "available",
+    "awaits": { "value": "settle" },
+    "verbs": {
+      "sow": {
+        "unit": "packet",
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "packet": { "type": "string", "minLength": 1 },
+            "sowing": { "enum": ["yes", "no"] }
+          },
+          "required": ["packet", "sowing"]
+        }
+      },
+      "place": {
+        "unit": "patch",
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "patch": { "type": "string", "minLength": 1 },
+            "packet": { "type": "string", "minLength": 1 },
+            "bed": { "type": ["string", "null"] },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "plants": { "type": "integer", "minimum": 1 },
+            "rows": { "type": "integer", "minimum": 1 },
+            "turned": { "type": "boolean" }
+          },
+          "required": ["patch", "packet", "bed", "x", "y", "plants", "rows", "turned"]
+        }
+      },
+      "settle": {
+        "detail": {
+          "properties": {
+            "sowing": { "type": "array", "items": { "type": "string" } },
+            "notSowing": { "type": "array", "items": { "type": "string" } },
+            "withoutAPlace": { "type": "array", "items": { "type": "string" } },
+            "patches": { "type": "array", "items": { "type": "object" } }
+          },
+          "required": ["sowing", "notSowing", "withoutAPlace", "patches"]
+        }
+      }
+    },
+    "instructions": "In `patches`, x and y are the centimetres from the bed's west and north boards to the patch's north-west corner. `plants` counts along a row and `rows` counts the rows. `turned` means the rows run north-south; otherwise they run east-west."
+  }
+}

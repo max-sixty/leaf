@@ -16,6 +16,7 @@ from render_harness import (
     open_page,
     preview_text,
     resized,
+    scroll_settled,
     tab_onto,
     told,
 )
@@ -189,6 +190,36 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
     expect(widget).to_be_visible()
     rendered(user)
     assert geometry() == pytest.approx(before, abs=1)
+
+
+@pytest.mark.parametrize(
+    ("width", "height"), [(1280, 900), (390, 600)], ids=["wide", "phone"]
+)
+def test_a_moment_brings_the_timeline_back_with_the_picture(
+    browser, serve, width, height
+):
+    """The user reads down the moments, past the player, and presses one. The picture
+    comes back into view with the timeline that says where it stands. On a phone, the
+    moment they pressed stays in view under it."""
+    record = recorded()
+    images = sorted(record["images"], key=lambda image: image["timestamp"])
+    moments = [
+        bookmark(f"Result {index}", part(record, "image", image["id"]))
+        for index, image in enumerate((images * 3)[:30])
+    ]
+    page = open_page(
+        browser, trace_page(serve, trace("one", *moments), recording=record)
+    )
+    resized(page, width, height)
+    widget = page.locator("#one")
+    pressed = widget.locator(".lf-trace-bookmark").last
+    pressed.evaluate("row => row.scrollIntoView({block: 'start', behavior: 'instant'})")
+    pressed.click()
+    scroll_settled(page)
+    expect(widget.locator(".lf-trace-image")).to_be_in_viewport(ratio=0.99)
+    expect(timeline_of(widget)).to_be_in_viewport(ratio=0.99)
+    if width < 480:
+        expect(pressed).to_be_in_viewport(ratio=0.99)
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])

@@ -1971,17 +1971,6 @@ def task_create(
     )
 
 
-@task.command("show", short_help="Read one task, including its outcome.")
-@page_argument(renew=False)
-@click.argument("item", metavar="ID")
-def task_show(page_dir: Path, item: str) -> dict:
-    """Print one task by ID, ended or not, with its `state` and `outcome`. This only reads,
-    so it works on a page another session holds."""
-    from leaf.commands.tasks import cmd_show
-
-    return cmd_show(page_dir, item)
-
-
 @task.command("status", short_help="Update a task's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
@@ -2000,12 +1989,6 @@ def task_show(page_dir: Path, item: str) -> dict:
     ),
 )
 @click.option(
-    "--follow",
-    type=(str, str),
-    metavar="PAGE ID",
-    help="with on_hold: the task it waits on, by its page's directory and id, saved unchecked",
-)
-@click.option(
     "--gates",
     metavar="widget:ID",
     multiple=True,
@@ -2017,7 +2000,6 @@ def task_status(
     item: str,
     status: str,
     detail: str | None,
-    follow: tuple[str, str] | None,
     gates: tuple[str, ...],
 ) -> dict:
     """Say where task ID stands.
@@ -2036,19 +2018,8 @@ def task_status(
     from leaf.commands.tasks import cmd_status
 
     _task_text(status, detail)
-    following = None
-    if follow:
-        if status != "on_hold":
-            raise click.UsageError("--follow is only used with on_hold")
-        # A pasted browser URL could persist its access key in the log and deliveries.
-        if any("://" in part for part in follow):
-            raise click.UsageError(
-                "--follow takes a directory from `leaf page list` and a task id, not a URL"
-            )
-        page, task_id = follow
-        following = {"page": str(page_path(page)), "task": task_id}
     if gates and status not in {"running", "waiting", "later", "on_hold"}:
         raise click.UsageError(
             f"--gates is only used with running, waiting, later, or on_hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
+    return cmd_status(page_dir, item, status, detail, gates=gates)

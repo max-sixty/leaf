@@ -452,6 +452,44 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     consume_browser_errors(page, http_error_console(409))
 
 
+def test_a_short_file_tree_keeps_its_height_while_it_is_searched(
+    browser, serve, tmp_path
+):
+    """A letter typed on a row of a tree that shows whole opens its search. The file it
+    finds shows under the field, and nothing below the tree moves, even when no file
+    matches."""
+    names = ("alpha", "beta", "config", "guide")
+    for name in names:
+        (tmp_path / f"{name}.md").write_text(f"# {name}\n")
+    url = serve(
+        leaf_page(
+            "Short tree",
+            '<h1>Files</h1><lf-file-tree id="files" for="editor"></lf-file-tree>'
+            f'<lf-file-editor id="editor" source="{" ".join(names)}"></lf-file-editor>',
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    for name in names:
+        bind_file(serve.page_dir, name, tmp_path / f"{name}.md")
+    page = open_page(browser, live_url(url))
+    tree = page.locator("#files")
+    row = tree.get_by_role("treeitem", name="alpha.md")
+    expect(row).to_be_visible()
+    stood = tree.bounding_box()
+    row.focus()
+    page.keyboard.press("c")
+    field = tree.locator("input")
+    expect(field).to_have_value("c")
+    expect(row).to_have_count(0)
+    found = tree.get_by_role("treeitem", name="config.md").bounding_box()
+    assert found["y"] + found["height"] <= stood["y"] + stood["height"]
+    assert tree.bounding_box() == stood
+    page.keyboard.press("z")
+    expect(tree.get_by_text("Nothing matches.")).to_be_visible()
+    expect(field).to_be_in_viewport()
+    assert tree.bounding_box() == stood
+
+
 def test_design_mode_names_the_file_tree_row_a_press_comments_on(
     browser, serve, tmp_path
 ):

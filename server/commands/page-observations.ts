@@ -6,16 +6,15 @@
  * Prints host-ordered diagnostics oldest first, one JSON record a line:
  * browser gestures, request timings, `leaf` commands, gzipped and uncompressed
  * archives, and (as `type: "event"`) stored `events.jsonl` rows with private
- * session `context`. `SIGINT`, `SIGTERM`, and closed stdout (`EPIPE`) exit `0`
- * cleanly; invalid timestamps, `--since >= --until`, and page refusals emit one
- * JSON refusal on stderr (`printsItself`) and exit `1`.
+ * session `context`. Closed stdout (`EPIPE`) exits `0` cleanly; invalid
+ * timestamps, `--since >= --until`, and page refusals emit one JSON refusal on
+ * stderr (`printsItself`) and exit `1`.
  */
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { printsItself } from "../platform/cli-presenter";
 import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
-import { SignalExit } from "../platform/run-main";
 import { jsonlLine } from "../records/events";
 import { observationTime, readObservations } from "../records/observations";
 import { resolvePageDir } from "../storage/files";
@@ -52,8 +51,6 @@ export const pageObservationsCommand = Command.make(
   ({ page, since, tab, types, until }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      const signalExit = yield* SignalExit;
-      yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
 
       const start = Option.isSome(since)
         ? yield* observationTime(since.value)

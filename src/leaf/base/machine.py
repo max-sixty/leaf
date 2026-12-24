@@ -116,7 +116,7 @@ SANDBOX_DOCS = PLUGIN_ROOT / "skills/leaf/references/harnesses.md"
 # the sandbox runtime Claude Code runs its shell commands under
 # (`SANDBOX_RUNTIME=1`), which the settings in `SANDBOX_DOCS` let reach Leaf's
 # bridge, and Codex's, which Leaf's plugin leaves through the `run` tool of its MCP
-# server (`mcp_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`)
+# server (`server/agents/mcp.ts`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`)
 # and, on every platform, a sandbox that denies the network
 # (`CODEX_SANDBOX_NETWORK_DISABLED=1`). Each variable is the harness's own
 # statement, as CLAUDE_PID is, rather than a guess from what a refusal looked like.

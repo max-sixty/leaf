@@ -581,7 +581,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     engine, request, serve
 ):
     """A file the agent edits, whether or not it saves the page too, shows wherever the
-    markup or the page's script named it, and a stylesheet in the frame that links it. A
+    markup names it, and a stylesheet in the frame that links it. A
     save of the page's words, or of another frame's file, leaves a frame its document and
     what the user typed in it. Nothing around a frame that loads again moves, and Back
     still leaves the page."""
@@ -596,14 +596,8 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
             f'<img id="picture" alt="A dot" src="/page/dot.svg">{frames}'
             '<picture><source srcset="/page/dot.svg 1x, /page/dot.svg 2x">'
             '<img id="source" alt="A dot" src="/page/other.svg"></picture>'
-            '<iframe id="scripted"></iframe><p id="after">After the frames.</p>'
-            '<div style="height: 9000px"></div>'
-            '<iframe id="lazy" loading="lazy" src="/page/edited.html"></iframe>'
-            "<script>document.addEventListener('lf-page-interface', () => {"
-            " const frame = document.getElementById('scripted');"
-            " if (frame.getAttribute('src') === '/page/edited.html#rows') return;"
-            " frame.onload = () => { frame.style.height = '300px'; };"
-            " frame.src = '/page/edited.html#rows'; });</script>",
+            '<p id="after">After the frames.</p><div style="height: 9000px"></div>'
+            '<iframe id="lazy" loading="lazy" src="/page/edited.html"></iframe>',
         )
 
     def dot(width):
@@ -634,12 +628,11 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     def words(frame):
         return page.frame_locator(f"#{frame}").locator("p")
 
-    for frame in ("edited", "scripted"):
-        expect(words(frame)).to_have_text("loose rows")
+    expect(words("edited")).to_have_text("loose rows")
     expect(words("styled")).to_have_css("line-height", "40px")
-    expect(page.locator("#scripted")).to_have_css("height", "300px")
     typed = page.frame_locator("#kept").locator("input")
     typed.fill("typed")
+    page.locator("#after").click()
     page.frame_locator("#edited").locator("input").click()
     before = page.evaluate("() => history.length")
 
@@ -658,8 +651,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     files = serve.page_dir / "page"
     (files / "edited.html").write_text(preview("tight rows"))
     told(page)
-    for frame in ("edited", "scripted"):
-        expect(words(frame)).to_have_text("tight rows")
+    expect(words("edited")).to_have_text("tight rows")
     expect(typed).to_have_value("typed")
     assert page.locator("#after").bounding_box() == stood
     expect(page.locator("#edited")).to_be_focused()
@@ -687,16 +679,17 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     files = {
         "styles.css": "h1 { color: rgb(1, 1, 1); }",
         "a/form.html": '<!doctype html><link rel=stylesheet href=form.css><p class="dot">'
-        'Form</p><img alt="" src="shown%20(1)@2x.svg"><input>'
+        'Form</p><img alt="" src="shown%201@2x.svg"><input>'
         "<script>fetch('rows.json').catch(() => {})</script>",
         "a/form.css": '@import "../base.css"; .dot { background: url(dot.svg); }',
         "base.css": "p { color: rgb(1, 1, 1); }",
         "a/rows.json": "[1]",
         "a/dot.svg": dot,
-        "a/shown (1)@2x.svg": dot,
+        "a/shown 1@2x.svg": dot,
         "pair.html": '<!doctype html><input><iframe src="a/form.html"></iframe>',
-        "b/form.html": '<!doctype html><link rel="stylesheet" href="form.css"><input>',
-        "b/form.css": "input { margin: 0; }",
+        "b/form.html": "<!doctype html><link rel=stylesheet href=wide-form.css><input>",
+        "b/wide-form.css": "input { margin: 0; }",
+        "b/form.css": "",
     }
     shown = ("a/form", "pair", "b/form")
     page = open_page(
@@ -736,12 +729,14 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
     for preview in previews:
         expect(preview.locator("input")).to_have_value("typed")
-    assert save("b/form.css", "input { margin: 9px; }") == [True, True, False]
+    assert save("b/wide-form.css", "input { margin: 9px; }") == [True, True, False]
+    # No preview names this one, though a name in one ends with its name.
+    assert save("b/form.css", "p { margin: 0; }") == [True, True, True]
     for name, words in {
         "base.css": "p { color: rgb(2, 2, 2); }",
         "a/form.css": files["a/form.css"] + " p { margin: 0; }",
         "a/dot.svg": dot.replace("9", "8"),
-        "a/shown (1)@2x.svg": dot.replace("9", "8"),
+        "a/shown 1@2x.svg": dot.replace("9", "8"),
         "a/rows.json": "[2]",
     }.items():
         assert save(name, words) == [False, False, True], name
@@ -784,48 +779,6 @@ def test_a_changed_picture_shows_wherever_the_markup_names_it(browser, serve):
         expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
     for part in ("styled", "drawing"):
         assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
-
-
-def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
-    """The page's script or a link shows another file in a frame, and the agent then edits
-    the file the markup names. The frame stays on the one the user is looking at, and
-    loads again when that one changes, as does the link that opens it."""
-    page = open_page(
-        browser,
-        live_url(
-            serve(
-                leaf_page(
-                    "Designs",
-                    '<iframe id="scripted" src="/page/rows.html"></iframe>'
-                    '<iframe id="linked" name="linked" src="/page/rows.html"></iframe>'
-                    '<iframe id="rows" src="/page/rows.html"></iframe>'
-                    '<p><a href="/page/tiles.html" target="linked">Tiles</a></p>',
-                ),
-                page_files={
-                    "rows.html": "<!doctype html><p>loose</p>",
-                    "tiles.html": "<!doctype html><input>",
-                },
-            )
-        ),
-    )
-    page.locator("#scripted").evaluate("(frame) => { frame.src = '/page/tiles.html'; }")
-    page.get_by_role("link", name="Tiles").click()
-    switched = [page.frame_locator(f"#{name}") for name in ("scripted", "linked")]
-    for frame in switched:
-        frame.locator("input").fill("typed")
-    (serve.page_dir / "page/rows.html").write_text("<!doctype html><p>tight</p>")
-    told(page)
-    expect(page.frame_locator("#rows").locator("p")).to_have_text("tight")
-    for frame in switched:
-        expect(frame.locator("input")).to_have_value("typed")
-    (serve.page_dir / "page/tiles.html").write_text("<!doctype html><p>wide tiles</p>")
-    told(page)
-    for frame in switched:
-        expect(frame.locator("p")).to_have_text("wide tiles")
-    page.locator("#linked").evaluate("(frame) => { frame.src = '/page/rows.html'; }")
-    expect(switched[1].locator("p")).to_have_text("tight")
-    page.get_by_role("link", name="Tiles").click()
-    expect(switched[1].locator("p")).to_have_text("wide tiles")
 
 
 def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serve):

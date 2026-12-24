@@ -41,7 +41,7 @@ const DraftsStoreSchema = Schema.Struct({
 
 export type DraftsStore = typeof DraftsStoreSchema.Type;
 
-const DRAFTS_RECORD = defineRecord({
+export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
   since: 73,
   schema: DraftsStoreSchema,

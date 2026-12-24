@@ -254,6 +254,17 @@ export interface NoFollowFileStat {
   readonly mode: number;
 }
 
+/** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */
+export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
+  Effect.sync(() => {
+    try {
+      const st = fs.statSync(filePath);
+      return st.isFile() ? st.ctimeMs : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+
 export class RegularFileReadError extends Schema.TaggedError<
   RegularFileReadError,
   { readonly brand: unique symbol }

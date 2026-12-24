@@ -22,8 +22,8 @@ import {
   Schema,
 } from "effect";
 import { Toml } from "effect/encoding";
-import { homeDir } from "../platform/fs-ops";
-import { RefusedError } from "../platform/refusals";
+import { fileCtimeMs, homeDir } from "../platform/fs-ops";
+import { RefusedError, formatLocalIsoFromMs } from "../platform/refusals";
 import {
   atomicReplaceFiles,
   expandHome,
@@ -303,7 +303,8 @@ const runGitStdout = (
  */
 export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
   function* (options?: {
-    readonly includePath?: boolean;
+    readonly includePath?: boolean | undefined;
+    readonly root?: string | undefined;
   }): Effect.fn.Return<
     PayloadProvenance,
     PlatformError.PlatformError,
@@ -311,7 +312,12 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
   > {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const root = yield* pluginRoot();
+    const root =
+      options?.root !== undefined
+        ? yield* fs
+            .realPath(options.root)
+            .pipe(Effect.orElseSucceed(() => pathService.resolve(options.root!)))
+        : yield* pluginRoot();
     const out: {
       path?: string;
       commit?: string;
@@ -370,12 +376,14 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
           return out;
         }
       }
-      const rootStat = yield* statIfExists(pathService.join(root, "package.json"));
-      if (rootStat !== undefined && Option.isSome(rootStat.mtime)) {
+      const sourceCtimeMs = yield* fileCtimeMs(
+        pathService.join(root, "server", "source", "layer.ts"),
+      );
+      if (sourceCtimeMs !== undefined) {
         out.dirty = false;
-        out.installed = rootStat.mtime.value
-          .toISOString()
-          .replace(/\.\d{3}Z$/, "+00:00");
+        out.installed = formatLocalIsoFromMs(
+          Math.trunc(sourceCtimeMs / 1000) * 1000,
+        ).replace(/\.\d{3}(?=[+-]|Z$)/, "");
         const dirName = pathService.basename(root);
         if (COMMIT_NAME_RE.test(dirName)) {
           out.commit = dirName;

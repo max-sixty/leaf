@@ -43,7 +43,6 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { writeFdLine, writeLeaseFd } from "../platform/fs-ops";
-import { ProcessInfo } from "../platform/process-info";
 import { RefusedError, type SourceFinding, findingToJson } from "../platform/refusals";
 import { expireObservations } from "../records/observations";
 import { startHandoverPass } from "../serving/handover";
@@ -76,6 +75,17 @@ import type { RecordCorruptError } from "../storage/records";
 import { StateHome, holdMode } from "../storage/state-home";
 
 const HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+
+const serveErrorDetail = (err: {
+  readonly message: string;
+  readonly cause?: unknown;
+}): string => {
+  if (err.cause instanceof Error && err.cause.message.length > 0) {
+    return err.cause.message;
+  }
+  if (err.message.length > 0) return err.message;
+  return String(err.cause ?? "bind failed");
+};
 
 export interface PageAccess {
   readonly host: string;
@@ -372,7 +382,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
         err._tag === "ServeError"
           ? new RefusedError({
               reason:
-                `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${err.message}. ` +
+                `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${serveErrorDetail(err)}. ` +
                 "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME`",
             })
           : err,
@@ -683,19 +693,15 @@ export const withRestartingServer = <A, E, R>(
 
 const watchCallerExit = (
   shutdown: Effect.Effect<void>,
-): Effect.Effect<void, never, Scope.Scope | ProcessInfo> =>
+): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
-    const processInfo = yield* ProcessInfo;
     const initialPpid = process.ppid;
     yield* Effect.forkIn(
       Effect.gen(function* () {
         while (true) {
           yield* Effect.sleep(Duration.seconds(1));
-          if (
-            process.ppid !== initialPpid ||
-            !(yield* processInfo.pidAlive(initialPpid))
-          ) {
+          if (process.ppid !== initialPpid) {
             yield* shutdown;
             return;
           }
@@ -728,7 +734,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
     | PresenceProvider
     | WakeNotifier
     | LlmProvider
-    | ProcessInfo
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -751,7 +756,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       Effect.mapError((err) =>
         err._tag === "ServeError"
           ? new RefusedError({
-              reason: `can't serve ${canonicalDir}: ${err.message}`,
+              reason: `can't serve ${canonicalDir}: ${serveErrorDetail(err)}`,
             })
           : err,
       ),

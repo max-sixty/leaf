@@ -355,6 +355,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
 
   const sourceInput: SnapshotSourceInput = {
     pageDir: canonicalDir,
+    producer,
     activeRevision: revision,
     revisionNames: revisionNamesMap,
     versionRevisions: versionRevs,

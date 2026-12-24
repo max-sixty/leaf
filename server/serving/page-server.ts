@@ -621,7 +621,9 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
 
   const shutdownSignal = yield* Deferred.make<void>();
   const liveSamples = yield* makeSampleRegistry((childDir) =>
-    makeLivePageSource(childDir).pipe(Effect.provideContext(sourceContext)),
+    makeLivePageSource(childDir, { producer: source.producer }).pipe(
+      Effect.provideContext(sourceContext),
+    ),
   );
 
   let bindHost = requestedBindHost;

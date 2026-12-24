@@ -68,10 +68,10 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { EVENTS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import { DRAFTS_FILE, EVENTS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
-import { type DraftsReading, readDrafts } from "./drafts";
+import { DRAFTS_RECORD, type DraftsReading, readDrafts } from "./drafts";
 import { type PreviewMetadata, readPreviewMetadata } from "./lifetime";
 import {
   type PageListingPayload,
@@ -98,7 +98,6 @@ import { makeTailStore } from "./tail";
 const HOT_POLL_MS = 20;
 const SLOW_POLL_MS = 1_500;
 const LISTINGS_POLL_MS = 1_000;
-const DRAFTS_SHAPED_FILE = "drafts@73.json";
 
 export type PageSourceError =
   | RefusedError
@@ -117,6 +116,7 @@ interface PageLayerInfo {
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
+  readonly producer: PayloadProvenance;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly boundFilePaths: ReadonlyMap<string, string>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
@@ -331,10 +331,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     },
   });
 
-  // Hot 20 ms poll checks ONLY events.jsonl, drafts@73.json, and index.html;
-  // native fs.watch + 1.5 s slow tick cover all rarer page/external inputs.
+  // Hot 20 ms poll checks ONLY events.jsonl, drafts, and index.html;
+  // recursive fs.watch + 1.5 s slow tick cover data/, page/, and external inputs.
   const eventsPath = pathService.join(canonicalDir, EVENTS_FILE);
-  const draftsPath = pathService.join(canonicalDir, DRAFTS_SHAPED_FILE);
+  const draftsPath = DRAFTS_RECORD.file(
+    pathService.join(canonicalDir, DRAFTS_FILE),
+    pathService,
+  );
   const indexPath = pathService.join(canonicalDir, "index.html");
   const hotStamp = provideAll(
     Effect.all([
@@ -346,7 +349,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const rawPageWatch: Stream.Stream<void> = Stream.merge(
     Stream.merge(
-      fs.watch(canonicalDir).pipe(
+      fs.watch(canonicalDir, { recursive: true }).pipe(
+        Stream.catch(() => fs.watch(canonicalDir)),
         Stream.as(undefined),
         Stream.catch(() => Stream.empty),
       ),
@@ -691,6 +695,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   return {
     pageDir: canonicalDir,
     writable: true,
+    producer,
     dataResources: new Map(),
     boundFilePaths: new Map(),
     activeRevision: provideAll(
@@ -739,6 +744,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
 export interface SnapshotSourceInput {
   readonly pageDir: string;
+  readonly producer?: PayloadProvenance | undefined;
   readonly activeRevision: number | null;
   readonly revisionNames: ReadonlyMap<number, string>;
   readonly versionRevisions: ReadonlyMap<number, number>;
@@ -769,6 +775,7 @@ export interface SnapshotSourceInput {
 export const makeSnapshotPageSource = (snapshot: SnapshotSourceInput): PageSource => ({
   pageDir: snapshot.pageDir,
   writable: false,
+  producer: snapshot.producer ?? {},
   dataResources: snapshot.dataResources,
   boundFilePaths: snapshot.boundFilePaths,
   activeRevision: Effect.succeed(snapshot.activeRevision),

@@ -45,6 +45,7 @@ import {
   pageAccess,
   resolveServiceLifetime,
   startManagedPageServer,
+  startTemporaryPageServer,
   withRestartingServer,
 } from "./hosting";
 import { cmdInit, refuseUnreadable } from "./vendoring";
@@ -379,6 +380,22 @@ describe("server/pages/hosting", () => {
             }),
           ).toBe(false);
 
+          // Copied-install provenance uses ctime of server/source/layer.ts (no .git)
+          const fakeCopy = pathService.join(temp, "0123456789ab");
+          yield* fs.makeDirectory(pathService.join(fakeCopy, "server", "source"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(fakeCopy, "server", "source", "layer.ts"),
+            "// copied install\n",
+          );
+          const copyProv = yield* payloadProvenance({ root: fakeCopy });
+          expect(copyProv.dirty).toBe(false);
+          expect(copyProv.commit).toBe("0123456789ab");
+          expect(copyProv.installed).toMatch(
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
+          );
+
           // hostKey mints stable token
           const k1 = yield* hostKey();
           const k2 = yield* hostKey();
@@ -413,6 +430,18 @@ describe("server/pages/hosting", () => {
               });
               const okRes = yield* Effect.promise(() => fetch(managed.url));
               expect(okRes.status).toBe(200);
+
+              // Port-already-taken refusal includes underlying bind cause (not blank)
+              const busyPort = yield* startTemporaryPageServer(canonDir, {
+                port: managed.port,
+              }).pipe(Effect.result);
+              expect(busyPort._tag).toBe("Failure");
+              if (busyPort._tag === "Failure") {
+                expect(busyPort.failure._tag).toBe("RefusedError");
+                expect(busyPort.failure.message).toMatch(
+                  new RegExp(`^can't serve .+?: .+`),
+                );
+              }
 
               const rec = yield* readServiceRecord(canonDir);
               expect(rec).toBeDefined();

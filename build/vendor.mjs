@@ -858,9 +858,7 @@ const bundles = {
     ],
   }),
 
-  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js) and
-  // the HTML a Markdown file's preview draws (`markdownFileFragment` in the default
-  // package's widgets/markdown-file.js).
+  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
   dompurify: () => ({
     out: `${assets}/vendor/purify.esm.js`,
     entryPoints: [input("entries/dompurify/entry.mjs")],
@@ -893,14 +891,22 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents, which bring
-  // their own copy rather than import the runtime's.
+  // The same array comparison for the default package's text documents and, since
+  // `default` precedes every selected package, the diff package's prose diff. A
+  // runtime bundle `$public-modules` doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
+  }),
+
+  // DOMPurify for the HTML a Markdown file's preview draws (`markdownFileFragment` in
+  // the default package's widgets/markdown-file.js).
+  "html-purify": () => ({
+    out: `${packageVendor("default")}/html-purify.esm.js`,
+    entryPoints: [input("entries/html-purify/entry.mjs")],
   }),
 
   // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.

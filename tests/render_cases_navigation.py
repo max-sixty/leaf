@@ -55,25 +55,6 @@ def call_diff(*roots, to="feature", message=None):
     return result
 
 
-# `<lf-held-fold>`, a widget that folds its children until found and draws what a
-# reveal opens only once the page calls `window.__drawFold()`, as a diff highlights a
-# file it opens (fixtures/widgets/held-fold.ts): `serve`'s `layer_registry` and
-# `layer_widgets`.
-HELD_FOLD = {
-    "layer_registry": {
-        "lf-held-fold": {
-            "description": "Folds its children and draws them once the page lets it.",
-            "attributes": {"properties": {}, "required": ["id"]},
-            "content": "markup",
-            "example": '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
-        }
-    },
-    "layer_widgets": {
-        "lf-held-fold.js": (WIDGET_FIXTURES / "held-fold.js").read_text(),
-    },
-}
-
-
 BINDING_BADGE_PAGE = leaf_page(
     "binding badges",
     """

@@ -806,7 +806,7 @@ export function createField({
               frame: () => input()?.closest             (".lf-compose-field") ?? null,
               close: () => showPageDraft(false),
               open: () => {
-                leavePageModes();
+                modes.leaveAll();
                 if (panelRow().restsFolded) showPageDraft(true);
                 else clearPanelRow();
                 goesToPage();

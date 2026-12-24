@@ -67,10 +67,23 @@ function foldLetters(raw        )         {
   plain(raw.length);
   return { text: parts.join(""), places };
 }
+// A page's words fold a piece at a time, none cutting a letter from its marks, and each
+// piece is a step that finds nothing, so a search can pause between two.
+const PIECES = /[^]{1,10000}\p{M}*/gu;
 const foldedReadings = new WeakMap                     ();
-function foldReading(reading             ) {
-  let folded = foldedReadings.get(reading);
-  if (!folded) foldedReadings.set(reading, (folded = foldLetters(reading.raw)));
+function* foldReading(reading             )                          {
+  const kept = foldedReadings.get(reading);
+  if (kept) return kept;
+  const parts           = [];
+  const places           = [];
+  for (const { 0: piece, index } of reading.raw.matchAll(PIECES)) {
+    const folded = foldLetters(piece);
+    parts.push(folded.text);
+    for (const place of folded.places) places.push(index + place);
+    yield null;
+  }
+  const folded = { text: parts.join(""), places };
+  foldedReadings.set(reading, folded);
   return folded;
 }
 
@@ -187,7 +200,7 @@ function* findText(text             , query        )                            
     "gu",
   );
   const searchable = searchableWords();
-  const { text: folded, places } = foldReading(text);
+  const { text: folded, places } = yield* foldReading(text);
   for (let match; (match = pattern.exec(folded));) {
     const from = places[match.index]          ;
     // A letter written as several, or with marks after it, is found whole.

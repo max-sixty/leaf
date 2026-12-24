@@ -72,6 +72,9 @@ def test_a_search_finds_a_word_however_its_letters_are_written(request, serve, e
     """Accents, vowel points, width and case don't matter, as in the browser's own find,
     and marks that make another letter do."""
     page = open_page(request.getfixturevalue(engine), live_url(serve(PAGE)))
-    markup = "".join(f"<p>{said}</p>" for said in dict.fromkeys(w[0] for w in WRITTEN))
+    # A page long enough that its letters are read in more than one piece.
+    long = f"<p>{'zz ' * 5000}</p>"
+    said = dict.fromkeys(w[0] for w in WRITTEN)
+    markup = long + "".join(f"<p>{words}</p>" for words in said)
     found = reading_pieces.finds(page, markup, [typed for _, typed, _ in WRITTEN])
     assert found == [words for _, _, words in WRITTEN]

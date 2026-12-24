@@ -113,9 +113,9 @@ implementation, which the suite calls over the shipped examples.
 
 ## Delivery policy
 
-A page carries no content policy or `frame-ancestors` restriction of its own: its code
-is its author's, and may load, fetch and compile what it likes, and local or hosted
-shells may embed served pages in frames.
+A page carries no content policy of its own: its code is its author's, and may load,
+fetch and compile what it likes. Local or hosted shells may embed a served page in a
+frame, at the page's address or by a link that carries the key.
 
 No other website can reach a local page's server. Two things keep it out
 (`http_security.check_key_authorization`):

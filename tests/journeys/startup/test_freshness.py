@@ -1,7 +1,8 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import re
+
 import pytest
-from browser.startup.test_freshness import COUNT_ASKS, OFFLINE
 from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_harness import (
@@ -17,6 +18,18 @@ from render_harness import (
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
+
+COUNT_ASKS = """
+window.__lfAsked = {state: 0};
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (...args) => {
+  const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+  if (url.includes("api/state")) window.__lfAsked.state += 1;
+  return nativeFetch(...args);
+};
+"""
 
 
 def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):

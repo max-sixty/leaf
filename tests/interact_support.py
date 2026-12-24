@@ -2624,6 +2624,11 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
     out, err = started.communicate(timeout=STATED_TIMEOUT)
     assert started.returncode == 0, f"{out}{err}"
     assert json.loads(out)["url"].startswith("http://127.0.0.1:")
+    wait_for(
+        lambda: events_model.read_events(page),
+        bool,
+        failure="the server never recorded the page's first revision",
+    )
     return page
 
 

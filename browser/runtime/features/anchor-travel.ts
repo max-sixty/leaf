@@ -685,10 +685,8 @@ function createAnchorTravel({
   // a section, and a paragraph landed among others reads as the middle of the prose.
   // A section, an article or a disclosure tints only the heading or summary that names
   // it (readings/addressable-names.js, `leadingTitle`), which already says where the
-  // link went; the whole box would wash the window. Rejected: `:target`, which moves
-  // only when the browser scrolls to the fragment itself. Here that would be
-  // `NavigateEvent.scroll()`, which Firefox 159 runs only for a document's first
-  // fragment, and `:target` names no widget's key.
+  // link went; the whole box would wash the window. Rejected: a rule on `:target`,
+  // which names no widget's key.
   function followFragment(url: URL) {
     return fragmentTarget(url.hash) && fragmentNavigationStep(url, true);
   }
@@ -746,7 +744,15 @@ function createAnchorTravel({
             scroll: [{ at: address, block: "fragment" }],
           };
         },
-        { intent: mayArrive },
+        {
+          intent: mayArrive,
+          // A place travel can't show, as a popup the page's own `:target` rule draws once
+          // the browser applies the traversal, leaves the page to the entry's record.
+          present: Effect.sync(() => {
+            const address = focus ? null : destination();
+            return !address || showsContents(address.place ?? address.element);
+          }),
+        },
       );
       const arrived = landed && focus ? destination() : null;
       const target = arrived && (arrived.place ?? arrived.element);

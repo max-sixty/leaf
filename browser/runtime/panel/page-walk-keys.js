@@ -18,6 +18,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { contents, registered } from "../lib/effect-helpers.js";
+
 import { GO_TO_OPEN, KeyScope,             } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import {
@@ -155,9 +156,9 @@ export const walkKeysLayer = (threads      , questions      ) =>
       const { notice } = yield* Notifications;
       yield* registered(() => walks.rest(CHANGE_WALK));
       // A walk with no stops says so.
-      const walk = (over      , dir        , none               ) =>
+      const walk = (over      , dir      , none               ) =>
         readAtom(over.stops).length ? void walks.step(over, dir) : none();
-      const walkThreads = (dir        ) =>
+      const walkThreads = (dir      ) =>
         walk(threads, dir, () =>
           notice(
             readAtom(threadCollectionAtom).phase === "offline"
@@ -165,11 +166,11 @@ export const walkKeysLayer = (threads      , questions      ) =>
               : NO_OPEN_THREADS,
           ),
         );
-      const walkQuestions = (dir        ) =>
+      const walkQuestions = (dir      ) =>
         walk(questions, dir, () =>
           notice(emptyWorkList(readAtom(workListsAtom).phase, "user")),
         );
-      const walkChanges = (dir        ) =>
+      const walkChanges = (dir      ) =>
         walk(CHANGE_WALK, dir, () =>
           notice("No changes marked", {
             stands: (get) => !get(comparisonChangesAtom).length,

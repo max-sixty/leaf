@@ -503,7 +503,7 @@ export function createField({
     const page = !key;
     const { notice, goTo } = passingFacts(page ? STANDING : NO_STANDING, get);
     // The walk's pips lead both fields (the page's and an open thread's reply) for as
-    // long as a walk applies in the current mode (records/walk-position.js,
+    // long as a walk applies in the current mode (records/walk-pips.js,
     // `walkStops`), before whatever the field says at rest, so they keep their place at
     // the field's start while the user steps and while notices, errors, or selected words
     // pass. They stand in for the walk's position in words, which the user found they

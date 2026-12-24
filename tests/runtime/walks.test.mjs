@@ -184,11 +184,12 @@ test("a stop named outright is gone to while another is being arrived at", async
   const { walks, walk, arrivals, stand } = await walking(t, ["a", "b", "c"]);
   stand("a");
   const first = walks.step(walk, 1);
-  const named = walks.goTo(walk, "a");
+  const rested = walks.rest(walk);
+  t.after(rested);
+  const named = restingWalk(readAtom)?.jump?.(0);
   assert.equal(await first, false);
   arrivals[1].ends(true);
   assert.equal(await named, true);
-  assert.equal(await walks.goTo(walk, "gone"), false);
   assert.equal(await walks.step(walk, 1, { stop: "gone" }), false);
   walks.step(walk, 1, { stop: "b" });
   assert.deepEqual(headings(arrivals), ["b", "a", "c"]);

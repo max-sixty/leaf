@@ -21,25 +21,20 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
-
+import { PLAIN } from "../records/walk-pips.js";
 
 
 
 
 // Each comparison makes its changes afresh, so two gaps at one block stay apart.
 const changeId = objectIds();
-const MARK           = Object.freeze({
-  mark: "plain",
-  unread: false,
-  working: false,
-});
 
 const stopsAtom = Atom.make((get)                        =>
   get(comparisonChangesAtom).map((change) => ({
     key: String(changeId(change)),
     change,
     place: change.at,
-    mark: MARK,
+    mark: PLAIN,
     name: (read          ) =>
       change.blocks.length
         ? addressableLabelWith(read, change.blocks[0]) || "Changed block"

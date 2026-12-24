@@ -345,7 +345,7 @@ them and resolves clashes. Each row has `id`, `title`, `keys` and the `message` 
 matching button sends, and `when: false` while that button is disabled. Put
 `keys.scope(element)` on the part where they work, or `at: "host"` for the whole widget,
 and `keys.control(button, id)` on the button. A text field keeps Enter and the keys that
-edit from the scopes around it, so for one of those put the scope on the field itself.
+edit from the scopes around it, so for Enter or such a key put the scope on the field.
 `keys.badge(element, id)` shows the key on an element. For a field that a library makes in
 a Mount, set `keys.field`'s attributes on it. In an editor of existing content, `Mod+s`
 saves.

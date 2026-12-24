@@ -2053,12 +2053,6 @@ def export_bundle(exported: str) -> dict:
     return json.loads(gzip.decompress(base64.b64decode(packed[0])))
 
 
-def with_export_bundle(exported: str, bundle: dict) -> str:
-    """`exported` holding `bundle` in place of its own."""
-    packed = base64.b64encode(gzip.compress(json.dumps(bundle).encode())).decode()
-    return EXPORT_BUNDLE.sub(packed, exported)
-
-
 def file_requests(page):
     """What reads the URLs `page` requests from here on, for a test of what a
     `file://` document, such as an export, fetches. Playwright's Firefox reports no

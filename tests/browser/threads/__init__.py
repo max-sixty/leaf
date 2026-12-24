@@ -402,21 +402,6 @@ def reply_by_keyboard(page, root):
     return view
 
 
-# Where a node stands against the open panel view's landing band: its scrollport less
-# the scroll padding the focus ring takes.
-IN_LANDING_BAND = """node => {
-  const list = document.querySelector('.lf-fp-view');
-  const shown = list.getBoundingClientRect();
-  const style = getComputedStyle(list);
-  const band = [shown.top + (parseFloat(style.scrollPaddingTop) || 0),
-                shown.bottom - (parseFloat(style.scrollPaddingBottom) || 0)];
-  const box = node.getBoundingClientRect();
-  return {inside: box.top >= band[0] - 1 && box.bottom <= band[1] + 1,
-          box: [Math.round(box.top), Math.round(box.bottom)],
-          band: band.map(Math.round)};
-}"""
-
-
 SEAT_FILLER = "".join(
     f"<p>Filler paragraph {n}, long enough to occupy a line of reading.</p>"
     for n in range(40)

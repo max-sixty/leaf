@@ -37,7 +37,7 @@ declare global {
     finishOldEncoding?: () => void;
     createdPreviewUrls: string[];
     revokedPreviewUrls: string[];
-    lfUnwatched(act: () => void): void;
+    lfUnwatched<T>(act: () => T): T;
   }
 }
 

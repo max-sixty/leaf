@@ -10,7 +10,6 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
-import { getService } from "../base/document-context.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import {
@@ -20,7 +19,7 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { PageModeSurfaces } from "../dom/page-modes.js";
+import { leavePageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -126,9 +125,9 @@ export const listPlace = (): ListPlace | null => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `launcher`: the menu launches it, so a floating comment box stays under it, and
-//   asking for it again where it shows hands the user back to the Leaf icon, as the
-//   menu's own close does.
+// - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
+//   and asking for it again where it shows hands the user back to the Leaf icon, as
+//   the menu's own close does.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
 const VIEWS: PanelViews = Object.freeze({
@@ -200,12 +199,12 @@ export function openPanel(
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
     // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
-    // the menu's door, as the menu's own close does.
+    // as the menu's own close does.
     if (viewOf(route).launcher) putAwayThen(() => {});
     else putPanelAway();
     return Promise.resolve(false);
   }
-  if (!viewOf(route).launcher) getService(PageModeSurfaces).standDownCommentBoxes();
+  if (!viewOf(route).launcher) leavePageModes();
   const place = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (place && next.trail.at(-2) === before) keepPlace(before, place);
@@ -277,9 +276,9 @@ export function closePanel() {
   });
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
-// the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
-// before its command runs, so the pressed row going takes no one's focus to the body:
-// a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
+// the command owns any navigation it causes. Hand back to the Leaf icon before its
+// command runs, so the pressed row going takes no one's focus to the body: a layer the
+// command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
 // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
 // places the user elsewhere still does. The hand-back comes before the state changes,
 // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.

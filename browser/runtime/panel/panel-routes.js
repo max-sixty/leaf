@@ -28,7 +28,7 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 }         );
 
-// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+// The On view's tabs, each a view of its own.
 export const ON_VIEW                                  = new Set([
   "menu",
   "on-list",

@@ -52,7 +52,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import {                  chromeRest } from "../state/storage.js";
 import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
-  ON_VIEW,
   panelRouteKey,
   panelRouteOver,
   pathToRoute,
@@ -626,11 +625,6 @@ export const panelTop = (get           = readAtom) => panelTrail(get).at(-1);
 // Whether `view` stands over the row.
 export const panelShows = (view                    , get           = readAtom) =>
   panelTop(get)?.view === view;
-// Whether the On view stands on any of its tabs, itself or under a view it leads to,
-// such as a thread opened from Threads or a list from the menu, so the Leaf icon that
-// opened it closes it.
-export const onViewStands = (get           = readAtom) =>
-  panelTrail(get).some(({ view }) => ON_VIEW.has(view));
 // The thread the view stands for.
 export const panelThread = (get           = readAtom) =>
   threadOf(panelTop(get), get(threadStateAtom));

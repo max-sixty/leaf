@@ -23,7 +23,6 @@ import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
-import { leavePageModes } from "../dom/page-modes.js";
 
 
 import { inlineText, joinInline,             } from "../lib/inline.js";
@@ -248,12 +247,9 @@ const answerGesture = (item                 , get           = readAtom) => {
   return entry?.event ?? null;
 };
 
-// An On list's empty text (state/on-lists.js, `emptyOnList`), a sentence but for the
-// ellipsis of one still loading.
-const emptyListText = (name        , get           = readAtom) => {
-  const words = emptyOnList(get(onListsAtom).phase, name);
-  return words.endsWith("…") ? words : `${words}.`;
-};
+// An On list's empty text (state/on-lists.js, `emptyOnList`), as a sentence.
+const emptyListText = (name        , get           = readAtom) =>
+  `${emptyOnList(get(onListsAtom).phase, name)}.`;
 
 // The stop the `m` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in On Me wears the ring a focused row wears, and the list brings
@@ -640,7 +636,6 @@ export function createOnLists({
     return {
       kind: "list"         ,
       latest: null,
-      loading: get(onListsAtom).phase === "waiting",
       empty: items.length ? null : emptyListText("me", get),
       groups,
     };
@@ -650,8 +645,8 @@ export function createOnLists({
   function agentList(lists       , get          ) {
     const { agent, done } = lists;
     const byState = workGroups(agent);
-    // A summary says what the agent's list holds, so until the list has arrived the
-    // list's own line says it loads or is unavailable.
+    // A summary says what the agent's list holds, so until the page holds a reading
+    // the list's own line says it couldn't be loaded.
     if (get(agentLayout) === "summary" && get(onListsAtom).phase === "ready") {
       return {
         kind: "summary"         ,
@@ -702,7 +697,6 @@ export function createOnLists({
     return {
       kind: "list"         ,
       latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      loading: get(onListsAtom).phase === "waiting",
       empty: agent.length ? null : emptyListText(agentLabel, get),
       groups,
     };
@@ -821,7 +815,6 @@ export function createOnLists({
   }
 
   const arrive = (key        , then            ) => {
-    leavePageModes();
     const route = panelTop();
     void onListActions.open(key).then((arrived) => {
       if (arrived && panelTop() === route) then();

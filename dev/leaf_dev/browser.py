@@ -671,9 +671,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). The Leaf icon
-    opens the view, over a fold or a mode too; where its press put away a view the On
-    view led to, as a thread opened from Threads, the next opens it. `page` may be a live
-    sample's frame."""
+    opens the view, over a fold too, ending a mode; where its press put away a view the
+    On view led to, as a thread opened from Threads, the next opens it. `page` may be a
+    live sample's frame."""
     # Read the controls only after the previous input has rendered, a mode's exit
     # included, before choosing a pointer route.
     rendered(

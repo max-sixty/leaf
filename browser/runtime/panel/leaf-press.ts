@@ -1,7 +1,7 @@
 /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
    carries, what a press does, and what it says of itself. */
 import { openDoor, putPanelAway } from "./panel-nav.js";
-import { hasFieldDraft, onViewStands, panelRow } from "./panel-state.js";
+import { hasFieldDraft, panelRow, panelTop } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { counted } from "../lib/words.js";
@@ -39,10 +39,10 @@ export function createLeaf(field: ReturnType<typeof createField>) {
       unseen: errorsWaiting(get, get(field.said)),
     };
   });
-  // A press opens Threads whatever the page's state, over a fold and a page mode alike,
-  // and puts away the On view that stands (panel.js, "The row", says why).
-  const press = () => (onViewStands() ? putPanelAway() : openDoor("threads"));
-  const pressName = (get: AtomRead) => (onViewStands(get) ? "Close" : "Threads");
+  // A press opens Threads whatever the page's state, and puts away the view that stands
+  // (panel.js, "The row", says why).
+  const press = () => (panelTop() ? putPanelAway() : openDoor("threads"));
+  const pressName = (get: AtomRead) => (panelTop(get) ? "Close" : "Threads");
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
@@ -66,7 +66,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: onViewStands(get),
+      expanded: Boolean(panelTop(get)),
       says:
         folded && passing(get)
           ? null

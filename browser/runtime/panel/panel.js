@@ -43,11 +43,9 @@
  *   while a thread holds a reply they have not read, as it does folded. A press on it
  *   always opens Threads, whatever its marks say, with the field, the page's comment box,
  *   under it (leaf-press.js, `press`): a press the user makes without looking has to land
- *   in the same place each time, and Threads holds both the page's threads and the box
- *   that starts one. The user chose this over a press that follows the marks to the menu,
- *   On Me or Threads, accepting that On Me is one tab further, or `g M`, and over
- *   the Leaf icon at the row's start and an On Me mark at its end, two marks opening one
- *   view's tabs; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
+ *   in the same place each time. The user chose this over a press that follows the marks,
+ *   accepting that On Me is one tab further, or `g M`. The Leaf icon stands on the side
+ *   it folds to. While a search or a mode stands, the ✕ that ends it stands
  *   between the field and the Leaf icon, so the mode always has a way out on screen, and
  *   the Leaf icon keeps its place, since it says the agent's state and leads to the rest. A
  *   mode owns the
@@ -56,9 +54,9 @@
  *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
  *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
  *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
- *   the fold, since its hints show it (`panelRow`). The On view opens over a mode
- *   and gives it back on Escape; while the menu stands its search holds the field, and the
- *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
+ *   the fold, since its hints show it (`panelRow`). Versions opens over a mode, the
+ *   menu behind it, and gives it back on Escape; while the menu stands its search holds the
+ *   field, and the mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
  *   menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape

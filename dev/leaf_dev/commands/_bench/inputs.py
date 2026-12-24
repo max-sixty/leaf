@@ -121,8 +121,8 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the On view's foot, which the Leaf icon may have
-# opened on another, its Annotations, and Capture area's row there.
+# The Leaf icon, the menu's tab at the foot of the On view it opens, its Annotations,
+# and Capture area's row there.
 MENU_ROWS = (
     ".lf-fp-leaf",
     ".lf-fp-controls .lf-fp-filters > button:first-child",

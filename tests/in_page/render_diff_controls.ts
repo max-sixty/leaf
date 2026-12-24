@@ -1,4 +1,4 @@
-/* What tests/browser/test_render_diff_controls.py does inside the page. */
+/* What tests/e2e/browser/render-diff-controls.spec.ts does inside the page. */
 import { getService, PageNavigation } from "/runtime/check-api.js";
 import { LAYOUT } from "/runtime/lib/widget-events.js";
 import { beforeLandingFrame } from "./landing.js";

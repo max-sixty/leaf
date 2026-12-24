@@ -4,7 +4,7 @@
    them; and, on an element, when the
    outlets Leaf asks for stand and go, and what a diff taken out and put back keeps.
    Pierre's drawing and the acts on the drawn nodes are the browser suite's
-   (tests/browser/widgets/test_diffs.py). */
+   (tests/e2e/browser/widgets/diffs.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { View } from "effect/ui";
@@ -892,6 +892,17 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   assert.equal(Scene.children(scene.view, Busy).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, Busy), []);
+  // Opening a collapsed file mounts Busy until its lazy renderer produces rows.
+  const opened = Scene.start(Diff, {
+    ...props,
+    value: reading,
+    collapsed: true,
+    kept: { folds: { "app.py": true } },
+  });
+  opened.shared(InKeyScope, false);
+  opened.shared(ScopeBindings, {});
+  opened.shared(AdvertisesKeys, true);
+  assert.equal(Scene.children(opened.view, Busy).length, 1);
 });
 
 test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {

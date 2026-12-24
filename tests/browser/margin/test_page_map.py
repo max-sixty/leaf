@@ -646,15 +646,15 @@ def test_the_page_map_search_filters_in_place_and_walks_its_rows(
 
 def test_the_chrome_names_a_question_by_its_heading(browser, serve):
     """A question is named by its heading, not its heading run into its options and their
-    chips: the card in the panel's Questions view, and the Page Map group for it, whose one
-    row says why the question is there rather than naming it a second time."""
+    chips: the card in the panel's Questions view, and the Page Map group for it, whose
+    one row says why the question is there rather than naming it a second time."""
     page = open_page(browser, serve(QUESTION_PAGE))
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
     panel_settled(page, view="work-list")
-    row = page.locator(f"{panel_view('work-list')} .lf-fp-on-item").first
+    row = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").first
     # The card names the Ask by its question; its options stand below as answers.
-    expect(row.locator(".lf-fp-on-title, .lf-fp-prompt").first).to_have_text(
+    expect(row.locator(".lf-fp-work-title, .lf-fp-prompt").first).to_have_text(
         "Which jobs are worth starting?"
     )
     page.keyboard.press("Escape")

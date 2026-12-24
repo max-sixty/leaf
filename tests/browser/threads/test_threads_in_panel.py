@@ -639,7 +639,7 @@ def test_resolve_in_the_panel_opens_the_thread_t_would(browser, serve, opened):
         open_threads(page)
         if opened == "from Questions":
             panel_tab(page, "Questions").click()
-            page.locator(".lf-fp-on-head .lf-fp-reply").click()
+            page.locator(".lf-fp-work-head .lf-fp-reply").click()
         else:
             page.locator(
                 f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{roots["far"]}"]'
@@ -714,10 +714,10 @@ def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):
     expect(view(1)).to_be_focused()
 
 
-def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
-    """On a narrow viewport where Questions' thread questions open in the floating panel,
-    pressing `q` twice rapidly steps through both presses onto the third thread instead
-    of dropping a step or bouncing back."""
+def test_rapid_q_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
+    """On a narrow viewport where Questions' thread questions open in the floating
+    panel, pressing `q` twice rapidly steps through both presses onto the third thread
+    instead of dropping a step or bouncing back."""
     url, roots = threads_page(serve)
     for name in SECTIONS:
         append_carried_log_record(

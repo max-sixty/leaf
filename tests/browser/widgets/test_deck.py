@@ -250,7 +250,8 @@ SUGGESTION_DECK_PAGE = leaf_page(
 
 def test_a_recap_row_names_a_question_with_no_words_as_questions_does(browser, serve):
     """A suggestion is set among words, in no group, so its question has no words of
-    its own; its row in the end frame names it as Questions does, by the change it suggests."""
+    its own; its row in the end frame names it as Questions does, by the change it
+    suggests."""
     page = open_page(browser, serve(SUGGESTION_DECK_PAGE))
     open_card(page, "note-card")
     page.get_by_role(

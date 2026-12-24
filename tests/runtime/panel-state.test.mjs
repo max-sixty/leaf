@@ -287,8 +287,8 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
     "an offer for the opening left behind is ignored",
   );
 
-  // openItem only writes while the Work-list view is on top, toggles/sets idempotently, clears on
-  // Work-list tab switch, and resets when openingId advances.
+  // openItem only writes while the Work-list view is on top, toggles/sets idempotently,
+  // clears on Work-list tab switch, and resets when openingId advances.
   assert.equal(reducePanel(t1, { _tag: "ToggleOpenItem", key: "item-1" }), t1);
   assert.equal(reducePanel(t1, { _tag: "SetOpenItem", key: "item-1" }), t1);
   const q1 = reducePanel(INITIAL_PANEL_STATE, {
@@ -323,7 +323,8 @@ test("createPanelStore backs state in documentRuntime.registry and keeps its tra
     const none = trail();
     assert.equal("trail" in store, false);
 
-    // Non-trail writes (query, expand, workListTab, unfold) update the Atom and keep the trail itself.
+    // Non-trail writes (query, expand, workListTab, unfold) update the Atom and keep
+    // the trail itself.
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, true);
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
     store.dispatch({ _tag: "ToggleExpand" });
@@ -415,8 +416,8 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     assert.deepEqual(let_go, ["t-1"]);
     assert.notEqual(store.peek().opening, first);
 
-    // Opened from Questions, it stands over Questions, keeping the list's route; an act that
-    // leaves the trail as it was keeps the thread.
+    // Opened from Questions, it stands over Questions, keeping the list's route; an act
+    // that leaves the trail as it was keeps the thread.
     store.dispatch({ _tag: "Open", route: { view: "work-list" } });
     const workList = store.peek().trail[0];
     opens("t-2");
@@ -486,8 +487,8 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     assert.equal(store.peek().unreadSeat, false);
 
     // A door from a thread opens its list and lets go of the thread, even as the doors
-    // that turn On's tab and clear the search first do, in one batch whose reading
-    // catches up only once it ends.
+    // that turn the tabbed view's tab and clear the search first do, in one batch whose
+    // reading catches up only once it ends.
     opens("t-4");
     heard.length = 0;
     Atom.batch(() => {

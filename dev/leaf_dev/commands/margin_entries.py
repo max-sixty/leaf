@@ -184,7 +184,7 @@ THREADS = (
 # page of all that waits on the user, so `q` arrives at it and selects its marker
 # (`SELECTED`).
 ASKED = Face("waiting-question", "A question waiting on the user")
-SELECTED = Face("selected", "The question the user arrived at with m, selected")
+SELECTED = Face("selected", "The question the user arrived at with q, selected")
 CHOICES = (
     Face(
         "queued",

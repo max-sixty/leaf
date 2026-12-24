@@ -18,17 +18,17 @@
    which under By kind or By <agent> may not be the nearest one below.
 
    What waits on the user is the application's one reading, `work_lists.questions`
-   (the server's `served_state.work_lists`, with this tab's sends placed against it): each open
-   question on the user, each thread holding a resend, and each page widget action
-   handed back to them. The walk does not decide membership; it stops once at each place
-   a question is arrived at, so a thread holding an open question is reached as that question. `t` still walks every open thread
-   (navigation.js).
+   (the server's `served_state.work_lists`, with this tab's sends placed against it): each
+   open question on the user, each thread holding a resend, and each page widget action
+   handed back to them. The walk does not decide membership; it stops once at each place a
+   question is arrived at, so a thread holding an open question is reached as that
+   question. `t` still walks every open thread (navigation.js).
 
    Arrival belongs to the item's owner, so the walk adds no arrival of its own beside
    theirs: a question arrives through the question view's `arriveAtRecord`, at the
    place records/work/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
    wherever that walk lands. Only what is no question the page places has no owner
-   that arrives at it, a page widget action handed back to the user or an Tasks
+   that arrives at it, a page widget action handed back to the user or a Tasks
    card's task, so travel's `arrive` puts the user where its subject stands
    (`subjectPlace`). A question card's Show arrives through the same
    function (`arriveAtItem`), for an item on either list or one that is done, and
@@ -39,7 +39,7 @@
    The chrome is a binding badge, not a page position, so its controls do not become
    the walk's origin. The user is on a question when their current location is in
    its place (`questionHolding`, records/current-target.js) or on its Questions card
-   (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
+   (`QUESTION_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
    records/current-target.js), and on an action handed back when they are in its widget.
 
    The walk's position marks each of its stops, in its order, so the panel draws a pip
@@ -67,16 +67,16 @@
    goal's by its steps' order.
 
    The walk can also step within one region of the page (`Navigate`, as an
-   `lf-tally`'s Next question presses it): its stops are then the questions waiting on the user
-   that the region holds (`readWork(get, region)`, records/work/place.js), stepped by the same current location and
-   page order, and its position counts them alone. A press from outside the region, such as
-   one on the tally's own control above it, counts from the question the user last went to, if
-   it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
-   control, so they keep it, while any other move the user makes ends it. Without one it
-   counts from what they see of the region, the block they read there (readings/reading-place.js,
-   `readingBlock`) or a stop in view ahead of it (records/current-target.js, `stepFrom`), as a
-   place they are at without being on it, and with none in sight it counts from where
-   they are. That question, kept by identity
+   `lf-tally`'s Next question presses it): its stops are then the questions waiting on the
+   user that the region holds (`readWork(get, region)`, records/work/place.js), stepped by
+   the same current location and page order, and its position counts them alone. A press
+   from outside the region, such as one on the tally's own control above it, counts from
+   the question the user last went to, if it is in the region: Tab and Shift+Tab pass over
+   what they cross on the way to the control, so they keep it, while any other move the
+   user makes ends it. Without one it counts from what they see of the region, the block
+   they read there (readings/reading-place.js, `readingBlock`) or a stop in view ahead of
+   it (records/current-target.js, `stepFrom`), as a place they are at without being on it,
+   and with none in sight it counts from where they are. That question, kept by identity
    so a revision replacing its node keeps it, is the one place this walk keeps, and only
    this case reads it: anywhere else the user's own place decides.
 
@@ -121,7 +121,7 @@ import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import { byRenderedOrder, under, closestAcross } from "../lib/shadow-tree.js";
 import type { Question } from "../state/work/source.js";
-import { ON_CARD } from "../records/questions/view-elements.js";
+import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import { questionEnding, questionWord } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import {
@@ -412,8 +412,8 @@ export function createQuestionWalk({
     return subjectPlace(key.subject, get);
   };
 
-  // Each stop's placement and enclosing heading, one atom per stop key, shared by Questions'
-  // groups and rows and the walk's stops.
+  // Each stop's placement and enclosing heading, one atom per stop key, shared by
+  // Questions' groups and rows and the walk's stops.
   const seatPlaceAtom = Atom.family((key: PlaceKey) =>
     Atom.make((get) => {
       const at = placeElement(get, key);
@@ -455,17 +455,17 @@ export function createQuestionWalk({
   // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
   // the items that lead their walk stops: the list's one order, which the walk follows
   // too. The groups and their order are read from
-  // everything Questions has held (`heldQuestions`), not from which items remain, so the list,
-  // which keeps an answered item in its seat, and the walk, which steps over it, stand
-  // in one order: a plan's goals in the plan's order, else each group where the first
-  // item it holds comes in page order. A group's items stand by their steps' order in
-  // a goal, else in page order. Items arrived at in one place, such as a question in a
+  // everything Questions has held (`heldQuestions`), not from which items remain, so the
+  // list, which keeps an answered item in its seat, and the walk, which steps over it,
+  // stand in one order: a plan's goals in the plan's order, else each group where the
+  // first item it holds comes in page order. A group's items stand by their steps' order
+  // in a goal, else in page order. Items arrived at in one place, such as a question in a
   // thread and an update to send again there, are one stop of the walk, so they stand
-  // together in the first of their groups. A list leaves out of that order what it
-  // draws on another item's card (`carrying`, the record ids each card carries), so a
-  // question a decision's card carries, standing on a row of its own once the decision is
-  // answered, moves no group while the card holds it.
-  // The view reads its seats through `get` (`seatsWith`), as the walk's stops do.
+  // together in the first of their groups. A list leaves out of that order what it draws
+  // on another item's card (`carrying`, the record ids each card carries), so a question
+  // a decision's card carries, standing on a row of its own once the decision is
+  // answered, moves no group while the card holds it. The view reads its seats through
+  // `get` (`seatsWith`), as the walk's stops do.
   const questionGroupsWith = (
     get: AtomRead,
     items: readonly WorkListItem[],
@@ -625,10 +625,10 @@ export function createQuestionWalk({
     });
     return { list, marks, records, placeNames: questionPlaceNames(records) };
   }
-  // The walk's stops in Questions' order, and in page order whatever Questions' grouping, which
-  // a press reads and the walk's reading follows. Each stays alive once read, so a press
-  // of `q`, or a move of focus the walk hears, reads them again only once something they
-  // read moves.
+  // The walk's stops in Questions' order, and in page order whatever Questions' grouping,
+  // which a press reads and the walk's reading follows. Each stays alive once read, so a
+  // press of `q`, or a move of focus the walk hears, reads them again only once something
+  // they read moves.
   const stopsAtom = Atom.make((get) =>
     stopsAmong(
       get,
@@ -690,10 +690,10 @@ export function createQuestionWalk({
     );
   }
 
-  // The item the On card the user is on shows, if they are on one: undefined off a card,
-  // and null on a card whose item no longer waits on them, as in Done.
+  // The item the Questions card the user is on shows, if they are on one: undefined off a
+  // card, and null on a card whose item no longer waits on them, as in Done.
   function cardItem(origin: Origin, get: AtomRead) {
-    const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
+    const card = closestAcross(origin.node, QUESTION_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
     return get(workListsAtom).questions.find((item) => item.id === card) ?? null;
   }

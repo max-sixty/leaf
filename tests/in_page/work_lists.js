@@ -1,5 +1,5 @@
-/* Compiled from work_lists.ts by build/typescript.mjs; edit that file. */ /* The work lists the page's reading holds (the application's `effective.work_lists`): what
-   waits on the user and what they have done, each row by its id and the items it
+/* Compiled from work_lists.ts by build/typescript.mjs; edit that file. */ /* The work lists the page's reading holds (the application's `effective.work_lists`):
+   what waits on the user and what they have done, each row by its id and the items it
    carries besides its own. */
 import { readApplication } from "/runtime/check-api.js";
 

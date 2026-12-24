@@ -27,12 +27,12 @@ would have to keep it matching the first.
 An export goes to people who shouldn't see what the user and the agent said to each
 other, so the file holds the page and none of the conversation. Its reading is folded
 from `_page_log`, the part of the log that changes the page, with no process facts
-(`capture_page_snapshot`'s `process`). Threads, questions, tasks, the work lists, activity
-and history are all readings of that log, so none of them has a message to carry, and
-a new kind of event stays out until `_page_log` names it. A widget in a message can
-bind a data source and an image can be attached to a message, so the file holds only
-the data the page's own markup binds (`_page_data`) and the media that markup and data
-name.
+(`capture_page_snapshot`'s `process`). Threads, questions, tasks, the work lists,
+activity and history are all readings of that log, so none of them has a message to
+carry, and a new kind of event stays out until `_page_log` names it. A widget in a
+message can bind a data source and an image can be attached to a message, so the file
+holds only the data the page's own markup binds (`_page_data`) and the media that markup
+and data name.
 
 Two other designs were rejected. Embedding the threads and turning their surface
 off hides the discussion from the page's reader and leaves it readable in the file's

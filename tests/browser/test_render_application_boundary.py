@@ -1146,10 +1146,10 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
 def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     browser, serve
 ):
-    """Opening the widget's Questions row by its id, which arrives where the row's own Show
-    does, and Threads' row each take the user to the primary reader that owns the
-    thread's widget. The panel opens no view of the thread, and the widget arrives as
-    a live native element in the primary reader."""
+    """Opening the widget's Questions row by its id, which arrives where the row's own
+    Show does, and Threads' row each take the user to the primary reader that owns the
+    thread's widget. The panel opens no view of the thread, and the widget arrives as a
+    live native element in the primary reader."""
     page = open_page(browser, package_workspace(serve))
     page.set_viewport_size({"width": 693, "height": 900})
     workspace = page.locator("#workspace")

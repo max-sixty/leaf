@@ -2811,7 +2811,7 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_attribute(
         "aria-pressed", "true"
     )
-    expect_questions(page, 0)  # out of "waiting on me"
+    expect_questions(page, 0)  # out of Questions
     # The mark, pressed again, is the eraser — and the wait comes back with the undo.
     with sending(page, "the take-back of the ❌"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()

@@ -2313,8 +2313,8 @@ def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
     Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
-    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
-    makes it the `kbd` after it."""
+    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
+    the key that makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
 
@@ -2531,12 +2531,12 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    Questions (`work-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the tabbed view the Leaf icon
-    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
-    `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
-    of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
+    Questions (`work-list`) is the Leaf icon where the Leaf icon opens it, and
+    otherwise, as Threads (`threads`) always is, a tab at the foot of the tabbed view
+    the Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by
+    its key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command
+    such as `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The
+    way out of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
     if key == "work-list":

@@ -486,8 +486,8 @@ def page_about(page: Page) -> None:
 
 
 def panel_leaf(page: Page) -> None:
-    """The floating panel's Leaf icon, which opens the tabbed view, with its keyboard focus
-    paint."""
+    """The floating panel's Leaf icon, which opens the tabbed view, with its keyboard
+    focus paint."""
     keyboard_modality(page)
     page.locator(".lf-fp-leaf").focus()
 
@@ -500,8 +500,8 @@ def panel_status_hover(page: Page) -> None:
 
 
 def panel_tab_hover(page: Page) -> None:
-    """The tabbed view in Questions while the pointer rests over the Threads tab, whose preview
-    names the list and the Go-to keys that open it."""
+    """The tabbed view in Questions while the pointer rests over the Threads tab, whose
+    preview names the list and the Go-to keys that open it."""
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="Questions").click()
     page.locator(".lf-fp-tab", has_text="Threads").hover()
@@ -1810,8 +1810,8 @@ def option_picked(page: Page) -> None:
 
 
 def option_answered(page: Page) -> None:
-    """The panel's row once the server has read a pick that leaves more Questions, where the
-    field's end offers the next item Questions lists."""
+    """The panel's row once the server has read a pick that leaves more in Questions,
+    where the field's end offers the next item Questions lists."""
     page.locator("#off-release-hold").click()
     expect(page.locator(".lf-fp-row .lf-fp-badge")).to_have_text("2")
 
@@ -1963,8 +1963,8 @@ def settled_option_row_by_keyboard(page: Page) -> None:
 
 
 def go_to_questions(page: Page) -> None:
-    """Open Questions by Go to Questions (`g` then `Q`), the route every runtime shares, as
-    `go_to_threads` opens Threads."""
+    """Open Questions by Go to Questions (`g` then `Q`), the route every runtime shares,
+    as `go_to_threads` opens Threads."""
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
@@ -1997,7 +1997,7 @@ def questions_question(page: Page) -> None:
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
     questions(page)
-    page.locator(".lf-fp-on-item", has_text=question).scroll_into_view_if_needed()
+    page.locator(".lf-fp-work-item", has_text=question).scroll_into_view_if_needed()
 
 
 def questions_thread_choice(page: Page) -> None:
@@ -2020,7 +2020,7 @@ def questions_thread_choice(page: Page) -> None:
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
     questions(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:pr-timing"]')
+    card = page.locator('.lf-fp-work-item[data-lf-question-id="widget:pr-timing"]')
     card.scroll_into_view_if_needed()
     card.focus()
 
@@ -2028,14 +2028,18 @@ def questions_thread_choice(page: Page) -> None:
 def questions_choice(page: Page) -> None:
     """A described choice card in Questions, before answering."""
     questions(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
+    card = page.locator(
+        '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]'
+    )
     card.scroll_into_view_if_needed()
 
 
 def questions_choice_answered(page: Page) -> None:
     """The result and Undo replacing a described choice on its retained card."""
     questions_choice(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
+    card = page.locator(
+        '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]'
+    )
     card.locator(".lf-fp-answer").first.click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
@@ -2044,7 +2048,7 @@ def questions_long_answer_held(page: Page) -> None:
     """A card's answer too long for a phone's line, held to one line beside its Undo."""
     questions(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:cu-nextest-choice"]'
+        '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]'
     )
     card.scroll_into_view_if_needed()
     card.locator(".lf-fp-answer", has_text="Ask Tomasz").click()
@@ -2811,7 +2815,8 @@ def options_in_pane(page: Page) -> None:
 
 def tally_after_an_answer(page: Page) -> None:
     """A queue's tally after Next question and one answer: the count down by one, the
-    answered row's check above the open marks, and Next question's second question open."""
+    answered row's check above the open marks, and Next question's second question
+    open."""
     next_question = page.locator("#ar-left .lf-tally-next")
     next_question.click()
     page.locator("#ar-canary-consecutive").click()
@@ -3417,9 +3422,9 @@ def card_message_by_keyboard(page: Page) -> None:
 
 
 def card_choice_by_keyboard(page: Page) -> None:
-    """An option group the agent asked alone in a thread, reached by Next question (`q`),
-    which rings the group's frame inside the thread's card, or inside the floating
-    panel's view of it on a phone."""
+    """An option group the agent asked alone in a thread, reached by Next question
+    (`q`), which rings the group's frame inside the thread's card, or inside the
+    floating panel's view of it on a phone."""
     as_agent(
         "thread",
         "create",
@@ -3446,9 +3451,9 @@ def card_choice_by_keyboard(page: Page) -> None:
 
 
 def card_ask_by_keyboard(page: Page) -> None:
-    """The agent's ask in a thread, reached by Next question (`q`), which focuses the ask,
-    so its focus ring stands round it inside the transcript of the thread's card, or
-    of the floating panel's view of it on a phone."""
+    """The agent's ask in a thread, reached by Next question (`q`), which focuses the
+    ask, so its focus ring stands round it inside the transcript of the thread's card,
+    or of the floating panel's view of it on a phone."""
     page.keyboard.press("q")
     page.wait_for_function(
         f"() => document.activeElement?.matches('{THREAD} [data-lf-question]')"
@@ -3661,7 +3666,7 @@ def panel_go_to(page: Page) -> None:
 
 def menu_go_to(page: Page) -> None:
     """The Go-to sequence armed over the Leaf menu, whose tabs and rows that a Go-to
-    key opens wear that key, as Versions wears V and Questions M."""
+    key opens wear that key, as Versions wears V and Questions Q."""
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="Menu").click()
     rendered(page)
@@ -4067,8 +4072,8 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
 
 def fleet_row_marks(page: Page) -> None:
     """Fleet's rail listing three other live pages with unread threads, whose rows end
-    in each mark of what waits on the user: a question in the terminal, a question count,
-    and nothing."""
+    in each mark of what waits on the user: a question in the terminal, a Questions
+    count, and nothing."""
     origin = page.evaluate("location.origin")
     pages = [
         fleet_row(
@@ -5350,17 +5355,17 @@ STATES = (
         card_by_pointer,
         window=Window((1440, 480)),
     ),
-    State("question-question", "review-a-plan", questions_question),
-    State("question-thread-choice", "review-a-plan", questions_thread_choice),
-    State("question", "corpus", questions),
+    State("questions-question", "review-a-plan", questions_question),
+    State("questions-thread-choice", "review-a-plan", questions_thread_choice),
+    State("questions", "corpus", questions),
     State("tasks", "corpus", tasks),
     State("tasks-running", "review-a-plan", tasks_running),
-    State("hub-question", "command-hub", questions),
+    State("hub-questions", "command-hub", questions),
     State("hub-choice", "command-hub", questions_choice),
     State("hub-choice-answered", "command-hub", questions_choice_answered),
     State("hub-tasks", "command-hub", tasks),
     State(
-        "question-answer-held",
+        "questions-answer-held",
         "catch-up",
         questions_long_answer_held,
         window=WINDOWS["phone"],

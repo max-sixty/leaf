@@ -775,10 +775,10 @@ def test_questions_lists_one_row_for_each_place_the_user_answers_at():
 
 
 def test_a_page_listing_names_the_rows_questions_holds():
-    """The listing a page publishes names a widget's Questions row by its group's prompt and
-    target, and a thread's by the thread's title (null while untitled) and thread id,
-    never by the Markdown it was asked in; names go whole for callers to cut at their
-    own width. Unread open threads travel beside them without message bodies."""
+    """The listing a page publishes names a widget's Questions row by its group's prompt
+    and target, and a thread's by the thread's title (null while untitled) and thread
+    id, never by the Markdown it was asked in; names go whole for callers to cut at
+    their own width. Unread open threads travel beside them without message bodies."""
     asked = [
         {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"},
         {
@@ -916,12 +916,12 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
 ):
     """The user's comment about an open question hands it to the agent without answering
     it: the question leaves Questions while the comment's answer stands in Tasks,
-    through the user's resolve, and returns to Questions once the agent replies — even when
-    that reply opens a `--task`. A comment on one question, or on the part of
-    the group holding it, leaves its sibling in the group with the user; one on the
-    heading naming the group, on a widget there that asks nothing or on the section
-    holding the group is about both, and one elsewhere, on that section's own words or on
-    a row it draws about none."""
+    through the user's resolve, and returns to Questions once the agent replies — even
+    when that reply opens a `--task`. A comment on one question, or on the part of the
+    group holding it, leaves its sibling in the group with the user; one on the heading
+    naming the group, on a widget there that asks nothing or on the section holding the
+    group is about both, and one elsewhere, on that section's own words or on a row it
+    draws about none."""
     comment = {
         "kind": "comment",
         "id": "c1",
@@ -953,8 +953,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
         ["p1"],
         [],
     )
-    # Explicit `gates` keeps only the named widget question(s) out of Questions until the
-    # task ends, leaving siblings in Questions.
+    # Explicit `gates` keeps only the named widget question(s) out of Questions until
+    # the task ends, leaving siblings in Questions.
     gating = {
         **reply,
         "id": "p2",
@@ -980,8 +980,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
 
 
 def test_todo_gates_releases_on_task_end():
-    """Explicit `gates` on a standalone `task` keeps the named widget out of Questions until
-    the task closes with any end state, while still allowing an early user answer
+    """Explicit `gates` on a standalone `task` keeps the named widget out of Questions
+    until the task closes with any end state, while still allowing an early user answer
     (and returning to gated if undone while the task is open)."""
     own_task = {
         "kind": "task",

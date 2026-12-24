@@ -1,11 +1,11 @@
-"""What waits on the user: the `q` walk, the panel's Questions count and its tabbed view,
-and tallies."""
+"""What waits on the user: the `q` walk, the panel's Questions count and its tabbed
+view, and tallies."""
 
 import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import leaf_commands, navigation_on_panel, revealing
+from in_page import leaf_commands, navigation_questions_panel, revealing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -179,7 +179,7 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
     )
     page = open_page(browser, live_url(url))
     headings = ["h-a", "h-b"]
-    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
+    navigation_questions_panel.conversations_are.wait(page, headings, [1, 0])
 
     (serve.page_dir / "index.html").write_text(
         leaf_page("Moved passage", alpha.format("") + beta.format(MOVED_PASSAGE))
@@ -188,7 +188,7 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
     page.wait_for_function(
         "() => document.getElementById('sec-b').textContent.includes('first paragraph')"
     )
-    navigation_on_panel.conversations_are.wait(page, headings, [0, 1])
+    navigation_questions_panel.conversations_are.wait(page, headings, [0, 1])
 
     # The same element moved back by a script, as a widget may move it.
     page.evaluate(
@@ -196,7 +196,7 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
         "[...document.querySelectorAll('#sec-b p')]"
         ".find((p) => p.textContent.includes('first paragraph')))"
     )
-    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
+    navigation_questions_panel.conversations_are.wait(page, headings, [1, 0])
 
 
 def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_named(
@@ -227,7 +227,7 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
     page = open_page(browser, live_url(url))
     words = "#sec-a p"
     contents = page.locator("#toc a")
-    navigation_on_panel.part_is.wait(page, words, "Alpha")
+    navigation_questions_panel.part_is.wait(page, words, "Alpha")
     expect(contents).to_have_text(["Top", "Alpha", "Beta"])
     page.evaluate("window.heldHeading = document.getElementById('h-a')")
 
@@ -237,17 +237,17 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
         )
     )
     told(page)
-    navigation_on_panel.part_is.wait(page, words, "Alpha twice")
+    navigation_questions_panel.part_is.wait(page, words, "Alpha twice")
     expect(contents).to_have_text(["Top", "Alpha twice", "Beta"])
     assert page.evaluate("window.heldHeading === document.getElementById('h-a')")
 
 
 def test_q_walks_what_waits_on_you_and_questions_counts_it(browser, serve):
     """`q` stops, in page order, at a thread whose question waits on the user as well
-    as at an open question, and passes a thread waiting on the agent; `t` still walks both
-    threads. The Leaf icon counts what waits on the user. A reply the user
-    sends takes its thread off that count and out of the walk once the server has read
-    the reply."""
+    as at an open question, and passes a thread waiting on the agent; `t` still walks
+    both threads. The Leaf icon counts what waits on the user. A reply the user sends
+    takes its thread off that count and out of the walk once the server has read the
+    reply."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -379,10 +379,10 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     """While anything waits on the user, the panel field's end offers Next question with
     `q`, and still does once an answer leaves one item there, the send leaving the user
     on the thread, where `q` walks. With the caret back in the card's reply box, where
-    `q` is a letter typed, Next question clears until Escape returns focus to the card. On
-    the one item waiting, where `q` would leave the user where they are, and once nothing
-    waits Questions, the resting field end offers no external press (returning to Comment…
-    rather than falling through to Next thread)."""
+    `q` is a letter typed, Next question clears until Escape returns focus to the card.
+    On the one item waiting, where `q` would leave the user where they are, and once
+    nothing waits Questions, the resting field end offers no external press (returning
+    to Comment… rather than falling through to Next thread)."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -438,7 +438,8 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     page.keyboard.press("c")
     expect(box).to_be_focused()
     # While typing in a card's reply box on focused desktop, `q` is a letter typed, so
-    # Next question clears; Escape returns focus to the thread card and restores Next question [m].
+    # Next question clears; Escape returns focus to the thread card and restores Next
+    # question [q].
     expect(press).to_have_count(0)
     page.keyboard.press("Escape")
     expect(thread).to_be_focused()
@@ -446,8 +447,8 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     expect(press.locator("kbd")).to_have_text("q")
     press.click()
     expect(page.locator("#channel-ask")).to_be_focused()
-    # On the sole remaining Questions item, `q` stays put and idle rest does not fall through
-    # to Next thread.
+    # On the sole remaining Questions item, `q` stays put and idle rest does not fall
+    # through to Next thread.
     page.mouse.move(0, 0)
     expect(press).to_have_count(0)
 
@@ -465,7 +466,8 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
     """Travel shows the place it takes the user to (panel/keys.ts, `clearFor`). `q`
     from a thread the panel opened to a place the landing brings clear above the view
     leaves the thread open, and the field names the stop rather than the thread's turn;
-    to one at the page's foot, which the view would stand over, it puts the view away."""
+    to one at the page's foot, which the view would stand over, it puts the view
+    away."""
     url = serve(UNDER_PANEL_PAGE)
     asked = append_carried_log_record(
         serve.page_dir,
@@ -492,7 +494,7 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
     def lands_whole(selector):
         expect(page.locator(selector)).to_be_focused()
         scroll_settled(page)
-        assert navigation_on_panel.seen_share(page.locator(selector)) > 0.99
+        assert navigation_questions_panel.seen_share(page.locator(selector)) > 0.99
 
     for at in (1, 2, 3):
         page.keyboard.press("q")
@@ -567,14 +569,15 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
     expect(page.locator("#bound-ask")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert navigation_on_panel.seen_share(page.locator("#bound-ask")) > 0.99
+    assert navigation_questions_panel.seen_share(page.locator("#bound-ask")) > 0.99
 
 
 def test_questions_stays_over_only_the_items_it_lists(browser, serve):
-    """Questions stays open over a place `q` reaches, whose card it rings, and gives way to
-    one it doesn't list: `t` to a thread at the page's foot, which Questions would stand
-    over, puts it away (panel/keys.ts, `clearFor`). Opened by a key, Questions stands on
-    its first row, the channel question, so `q` steps on from it to the second."""
+    """Questions stays open over a place `q` reaches, whose card it rings, and gives way
+    to one it doesn't list: `t` to a thread at the page's foot, which Questions would
+    stand over, puts it away (panel/keys.ts, `clearFor`). Opened by a key, Questions
+    stands on its first row, the channel question, so `q` steps on from it to the
+    second."""
     url = serve(UNDER_PANEL_PAGE, anchored=[("tail", "The notes go out")])
     page = open_page(browser, url)
     resized(page, 1280, 900)
@@ -591,7 +594,7 @@ def test_questions_stays_over_only_the_items_it_lists(browser, serve):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert navigation_on_panel.seen_share(page.locator("#tail")) > 0.99
+    assert navigation_questions_panel.seen_share(page.locator("#tail")) > 0.99
 
 
 FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
@@ -620,9 +623,9 @@ def test_words_typed_from_questions_are_never_under_its_list(
     request, serve, engine, html, offer, field, walked
 ):
     """Something else and Edit, on a question's Questions card, put the caret in the
-    question's own field. At the page's foot Questions would cover that field, so it closes,
-    though it stays open over the question itself, where `q` takes the user. Where the
-    page ends at the field, the row would cover it too, so the panel folds."""
+    question's own field. At the page's foot Questions would cover that field, so it
+    closes, though it stays open over the question itself, where `q` takes the user.
+    Where the page ends at the field, the row would cover it too, so the panel folds."""
     lent = request.getfixturevalue(engine)
     phone = engine == "iphone"
     page = open_page(
@@ -632,11 +635,11 @@ def test_words_typed_from_questions_are_never_under_its_list(
         resized(page, 1280, 900)
     open_questions(page)
     panel_settled(page, view="work-list")
-    items = page.locator(".lf-fp-on-item")
+    items = page.locator(".lf-fp-work-item")
     if walked:
         for at in range(items.count()):
             page.keyboard.press("q")
-            expect_walk_position(page, f"{at + 1} of {items.count()} waiting on me")
+            expect_walk_position(page, f"Question {at + 1} of {items.count()}")
         scroll_settled(page)
         panel_settled(page, view="work-list")
     button = items.last.get_by_role("button", name=offer, exact=True)
@@ -648,15 +651,15 @@ def test_words_typed_from_questions_are_never_under_its_list(
     if html is NO_FOOT_PAGE:
         expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     else:
-        assert navigation_on_panel.seen_share(page.locator(field)) > 0.99
+        assert navigation_questions_panel.seen_share(page.locator(field)) > 0.99
 
 
-def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):
+def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, serve):
     """`o` presses the Leaf icon, which names it, so with a question waiting it opens
-    Questions with the question's card under the user, and a second `o` puts the view away,
-    leaving the user on the page rather than on nothing. ← and → turn the view's tabs
-    round from either end, landing on each list as a key opening it lands, or, from the
-    tab strip, on the tab, stepping from the tab focus stands on. A tab the view
+    Questions with the question's card under the user, and a second `o` puts the view
+    away, leaving the user on the page rather than on nothing. ← and → turn the view's
+    tabs round from either end, landing on each list as a key opening it lands, or, from
+    the tab strip, on the tab, stepping from the tab focus stands on. A tab the view
     doesn't show names the door that opens its list. `g A` opens the agent's list as
     `g Q` opens the user's, and closes it again."""
     page = open_page(browser, serve(QUEUE_PAGE))
@@ -668,7 +671,7 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
     page.locator("#h").click()
     page.keyboard.press("o")
     expect(tab).to_contain_text("Questions")
-    expect(page.locator(".lf-fp-on-item").first).to_be_focused()
+    expect(page.locator(".lf-fp-work-item").first).to_be_focused()
     for name, route in (
         (agent, "work-list"),
         ("Threads", "threads"),
@@ -721,14 +724,15 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
 
 
 def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
-    """An `lf-tally` counts the questions its region holds, by the rule a queue row's mark
-    reads, and leaves out one outside it. Its Next question is `q` within the region: a
-    press keeps the user located where they are and steps on, coming round at the end,
-    and the walk announces its place among the region's questions. Reached by Shift+Tab from
-    a question, through the queue's own rows, Enter counts from that question, so the keyboard
-    steps on too. An answer leaves the count once the log admits it; with none left the
-    tally says so and hides Next question. One the user commented on is the agent's
-    turn, which the tally names instead of calling it the user's to answer."""
+    """An `lf-tally` counts the questions its region holds, by the rule a queue row's
+    mark reads, and leaves out one outside it. Its Next question is `q` within the
+    region: a press keeps the user located where they are and steps on, coming round at
+    the end, and the walk announces its place among the region's questions. Reached by
+    Shift+Tab from a question, through the queue's own rows, Enter counts from that
+    question, so the keyboard steps on too. An answer leaves the count once the log
+    admits it; with none left the tally says so and hides Next question. One the user
+    commented on is the agent's turn, which the tally names instead of calling it the
+    user's to answer."""
 
     def item(key, label):
         return (
@@ -836,8 +840,8 @@ def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
     expect(count).to_have_css("color", user_color)
     expect(button).to_be_enabled()
     # A comment on the open question hands it to the agent until a reply: the tally and
-    # the item's row say so rather than calling it the user's to answer, and Next question
-    # hides while nothing waits on the user.
+    # the item's row say so rather than calling it the user's to answer, and Next
+    # question hides while nothing waits on the user.
     panel_comment(serve.page_dir, "Why Alpha?", {"element": "first-decision"})
     expect(count).to_have_text("1 waiting on Claude")
     expect(count).to_have_css("color", agent_color)
@@ -848,9 +852,9 @@ def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
 
 
 def test_a_tally_s_widening_count_leaves_next_question_in_place(browser, serve):
-    """Next question leads its tally, so a count whose words widen while it shows, as when a
-    comment passes one question to the agent, leaves it under the pointer. A tally
-    without `next` shows the count alone."""
+    """Next question leads its tally, so a count whose words widen while it shows, as
+    when a comment passes one question to the agent, leaves it under the pointer. A
+    tally without `next` shows the count alone."""
     page = open_page(
         browser,
         serve(
@@ -884,7 +888,7 @@ def test_a_tally_s_widening_count_leaves_next_question_in_place(browser, serve):
 
 
 @pytest.mark.parametrize("idle_setup", ["at_rest", "layout_clamp"])
-def test_an_idle_m_arrival_paints_in_its_first_frame(browser, serve, idle_setup):
+def test_an_idle_q_arrival_paints_in_its_first_frame(browser, serve, idle_setup):
     """`q` to a question already in view moves nothing, so the user is on it in the
     first frame after the press, also once a layout change has clamped the page's
     scroll back to where it stood."""
@@ -918,7 +922,7 @@ def test_an_idle_m_arrival_paints_in_its_first_frame(browser, serve, idle_setup)
     assert page.evaluate("focusAtFirstFrame") == "channel-ask"
 
 
-def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, serve):
+def test_a_q_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, serve):
     """`q` arriving at a thread with the panel shut opens it on the page, and the
     opening can wait on the page. Focus the user moves meanwhile cancels the arrival:
     focus stays where they put it and the walk says nothing about the thread."""
@@ -969,11 +973,11 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
 
 def test_going_to_a_question_by_name_says_its_place_in_questions(browser, serve):
     """A press naming one question, as a Page Map row or a deck's arrival does, says
-    where it stands in Questions as `q` landing there says it, counting the same list: with
-    the first of three questions answered, the third is the second of three, beside the
-    proposal still open. An answered question inside that proposal has no place in
-    Questions, so it says how it ended rather than the proposal's place, and the proposal's
-    place, said a moment before, stands no longer."""
+    where it stands in Questions as `q` landing there says it, counting the same list:
+    with the first of three questions answered, the third is the second of three, beside
+    the proposal still open. An answered question inside that proposal has no place in
+    Questions, so it says how it ended rather than the proposal's place, and the
+    proposal's place, said a moment before, stands no longer."""
     asks = "".join(
         f"""<lf-group id="ask-{index}" label="Question {index}"><h2>Question {index}</h2>
 <lf-options id="pick-{index}">
@@ -1017,9 +1021,9 @@ def test_going_to_a_question_by_name_says_its_place_in_questions(browser, serve)
 
 
 def test_the_page_s_press_holds_under_a_resting_pointer_until_a_key(browser, serve):
-    """While the pointer rests on the panel, a revision that empties Questions leaves Next
-    Questions where the user may be about to press it; their next key, here an arrow that
-    scrolls the page and paints nothing in the panel, takes it away."""
+    """While the pointer rests on the panel, a revision that empties Questions leaves
+    Next question where the user may be about to press it; their next key, here an arrow
+    that scrolls the page and paints nothing in the panel, takes it away."""
     source = leaf_page(
         "One decision",
         '<h1>One decision</h1><lf-group id="only-decision" label="Pick one"><h2 id="only-decision-h">Pick one</h2>'
@@ -1061,7 +1065,7 @@ def test_questions_says_when_a_revision_removes_its_last_question(browser, serve
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
     panel_settled(page, view="work-list")
-    cards = page.locator('.lf-fp-on-item[data-lf-list="user"]')
+    cards = page.locator('.lf-fp-work-item[data-lf-list="user"]')
     expect(cards).to_have_count(1)
     note = page.locator(f"{panel_view('work-list')} .lf-rows-empty")
     expect(note).to_have_count(0)
@@ -1078,9 +1082,7 @@ def test_questions_says_when_a_revision_removes_its_last_question(browser, serve
     expect(note).to_have_text("No questions.")
     # The agent's tab says the same of its list.
     page.locator(".lf-fp-filters button").nth(2).click()
-    expect(page.locator(".lf-fp-view .lf-rows-empty")).to_have_text(
-        re.compile(r"Nothing waiting on \S+\.")
-    )
+    expect(page.locator(".lf-fp-view .lf-rows-empty")).to_have_text("No tasks.")
 
 
 # The motion the Leaf icon plays, named by the turn it reaches first
@@ -1097,9 +1099,9 @@ LEAF_MOTIONS = {
 
 def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
     """The Leaf icon nods at each step of `q`, a second over the one item waiting
-    included, though nothing else moves, twirls when the user's answer empties Questions,
-    and nods at `q` over the empty list, once each, however often the field leaves a
-    notice's words and comes back to them."""
+    included, though nothing else moves, twirls when the user's answer empties
+    Questions, and nods at `q` over the empty list, once each, however often the field
+    leaves a notice's words and comes back to them."""
     source = leaf_page(
         "One decision",
         '<h1>One decision</h1><lf-group id="only-decision" label="Pick one"><h2 id="only-decision-h">Pick one</h2>'
@@ -1137,7 +1139,8 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
     page.keyboard.press("1")
     holding(page, held, 1, "the option answer")
     rendered(page)
-    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    # Freeze the timer before the server answer lands so a slow host cannot expire the
+    # 1.2 s dwell.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.unroute("**/api/event")
     for route in held:
@@ -1211,7 +1214,8 @@ def test_emptying_questions_pulses_seated_leaf_without_peek_and_clears_on_undo(
     page.locator("#first").click()
     holding(page, held, 1, "the option answer")
     rendered(page)
-    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell before Undo runs.
+    # Freeze the timer before the server answer lands so a slow host cannot expire the
+    # 1.2 s dwell before Undo runs.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.unroute("**/api/event")
     for route in held:
@@ -1224,8 +1228,8 @@ def test_emptying_questions_pulses_seated_leaf_without_peek_and_clears_on_undo(
     page.clock.run_for(100)
     page.wait_for_function("() => window.__lfSpoken.includes('No questions')")
 
-    # Undoing before the 1200 ms dwell expires brings the count back immediately and drops
-    # the cleared check so it never sits beside the count.
+    # Undoing before the 1200 ms dwell expires brings the count back immediately and
+    # drops the cleared check so it never sits beside the count.
     expect(leaf).to_have_attribute("data-lf-cleared", "")
     page.keyboard.press("ControlOrMeta+z")
     expect(leaf.locator(".lf-fp-badge")).to_have_text("1")

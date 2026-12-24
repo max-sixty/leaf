@@ -1460,8 +1460,8 @@ for (const resolved of [null, { author: "user" }]) {
 
 test("a pending gesture leaves questions and Questions as served until the log answers", () => {
   // The user's reaction answered the agent's question, so the server lists the question as
-  // done. Which questions taking it back reopens is the log's reading, so Questions moves
-  // when the server answers the undo, not before.
+  // done. Which questions taking it back reopens is the log's reading, so Questions
+  // moves when the server answers the undo, not before.
   const item = {
     kind: "comment",
     id: "question",

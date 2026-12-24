@@ -81,14 +81,14 @@ const listRows = ()                => {
     : [];
 };
 // What names a list's row: its item's key, or the route a menu row opens. A row that
-// is one part of a keyed item, as an On line is, takes the item's.
+// is one part of a keyed item, as a work-list line is, takes the item's.
 const rowKey = (row             ) =>
   row.dataset.lfKey ??
   row.dataset.lfRow ??
   row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
   null;
 // Where the user stands in the open list: the row focus is on, or on a
-// control of, as an On line's Discuss is of its item, where that row stands in the
+// control of, as a work-list line's Discuss is of its item, where that row stands in the
 // list (`rowTop`), and how far the list is scrolled. Its way back (`goBack`) and
 // history's record of the entry (`listShown`) both keep it.
 export const listPlace = ()                   => {
@@ -124,7 +124,7 @@ export const listPlace = ()                   => {
 // holds that (box-motion.js, `held`).
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
-//   assistive tech alone, as On's tabs do.
+//   assistive tech alone, as the tabbed view's tabs do.
 // - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
 //   and asking for it again where it shows hands the user back to the Leaf icon, as
 //   the menu's own close does.
@@ -354,7 +354,7 @@ export function turnPanelTab(tab            , { enters = false } = {}) {
 }
 // A door to one of the panel's views, as the Leaf icon opens the one its marks point at
 // and Go-to's `g T`, `g Q`, `g A` and `g V` press theirs: it opens the view with no
-// search words standing, turns On to the list it names, or puts the view away where it
+// search words standing, turns to the list it names, or puts the view away where it
 // already stands, so the press that opened it closes it.
 export function openDoor(door           ) {
   Atom.batch(() => {

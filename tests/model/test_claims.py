@@ -245,7 +245,7 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
 def test_the_questions_count_in_a_sessions_name_stays_off_its_pages(
     page_dir, monkeypatch
 ):
-    """Where Leaf adds how much is Questions to a Claude Code session's name, for
+    """Where Leaf adds how much is in Questions to a Claude Code session's name, for
     `claude agents` to list, a new count replaces the old one, none leaves the name
     the session had, and the page names the session without it."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
@@ -276,7 +276,7 @@ def test_a_background_job_no_worker_hosts_is_named_by_its_job_record(
     """A background job still exists after its daemon retires the idle worker, and
     a reply resumes it, so its pages still name it. The worker's registry record
     held the name and is gone; the job's record keeps it, with the count of what is
-    Questions that Leaf added."""
+    in Questions that Leaf added."""
     job = tmp_path / "job"
     job.mkdir()
     cleanup_model.write_json(

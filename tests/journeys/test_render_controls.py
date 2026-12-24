@@ -1136,9 +1136,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     sweep("focused in the page comment")
     page.keyboard.press("Escape")
 
-    # Questions, the panel's Work-list view. Waited out rather than pressed past: the close is
-    # animated, so the next surface would otherwise be read with this one still leaving
-    # behind it.
+    # Questions, the panel's Work-list view. Waited out rather than pressed past: the
+    # close is animated, so the next surface would otherwise be read with this one still
+    # leaving behind it.
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
     panel_settled(page, view="work-list")

@@ -594,7 +594,7 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     marker.click()
     view = page.locator(".lf-fp-view")
     expect(view.locator(".lf-page-thread")).to_be_visible()
-    page.locator(".lf-fp-on-page").click()
+    page.locator(".lf-fp-work-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
     expect(page.locator("#open-words")).to_have_attribute(

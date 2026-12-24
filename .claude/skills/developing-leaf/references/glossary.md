@@ -41,16 +41,16 @@ speaker, which its face shows (`base/voice.ts`):
   reaction. For several of mixed kinds, the page says *answers and comments*, or
   *answers* where room is short; guidance and code say *updates*. *Input* is a mass
   noun. What the agent owes on input whose kind isn't known is a *response*.
-- **A label for a work list is in title case** (“Next question”, “Tasks”), while a phrase
-  about what waits on the user keeps *me* in lower case (“No questions”). A
-  waiting status names what it waits on. Prose about no particular agent writes
-  `Tasks`.
+- **A list is named for what it holds**: Questions, Tasks, Threads. Its name takes a
+  capital and a singular verb (“Questions lists what waits on the user”), and one entry
+  is “a question”. A status says whose turn a question or thread is (“Waiting on me”),
+  or names what it waits on (“Waiting on CI”).
 
 ## Questions and tasks
 
 The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
 agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-the work lists. `src/leaf/records/goals.py` owns goals.
+questions and tasks, and of the lists that show them, the work lists. `src/leaf/records/goals.py` owns goals.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -63,7 +63,7 @@ the work lists. `src/leaf/records/goals.py` owns goals.
 | **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks | *owed page action* |
 | **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` | *promise*, *to-do*, *todo* |
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` | *obligations* |
-| **work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists`, `questions`, `tasks`; “Questions”, “Tasks” | *queue*, *Tasks* |
+| **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” | *On Me*, *On Claude*, *queue* |
 | **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` | *heading* |

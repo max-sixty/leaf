@@ -1,25 +1,24 @@
 /* Compiled from work-lists.ts by build/typescript.mjs; edit that file. */ /* What an item in Questions or Tasks offers and what a row calls it. The server selects
- * the work lists (`served_state.work_lists`) and the application publisher places this tab's sends
- * against them. A question is answered only through its source, a widget's own
- * controls or a reply in its thread, so no row offers a control of Leaf's own to end
- * it. Every row names a question or task and carries it (`record`), which says
- * where the item stands. */
+ * the work lists (`served_state.work_lists`) and the application publisher places this
+ * tab's sends against them. A question is answered only through its source, a widget's
+ * own controls or a reply in its thread, so no row offers a control of Leaf's own to end
+ * it. Every row names a question or task and carries it (`record`), which says where the
+ * item stands. */
 import { agentSays, saidBy } from "../base/voice.js";
 
 
 
 
 // A work list's name, for whoever it is on: the user's Questions, or Tasks. A list's
-// name is in title case, as On Claude is; a sentence about what waits on the user says
-// `me` ("Nothing waiting on me").
+// name is in title case, as a tab's is.
 /** @param whom `me`, or the agent's name */
 export const workList = (whom        ) => (whom === "me" ? "Questions" : "Tasks");
 
 // What a work list says while it lists nothing, by the reading's `phase`: that nothing
 // waits on whoever it is on, or while the page holds no reading, that the list couldn't
 // be loaded, as Threads says of its list.
-// Questions' words are its empty view's, `q` pressed over it, and what the live region says
-// of a reading that empties it (host/semantic-news.js).
+// Questions' words are its empty view's, `q` pressed over it, and what the live region
+// says of a reading that empties it (host/semantic-news.js).
 /** @param whom `me`, or the agent's name */
 export const emptyWorkList = (phase        , whom        ) =>
   phase === "ready"

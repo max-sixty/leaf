@@ -2659,10 +2659,9 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
 
 
 def test_page_state_folds_the_log_onto_the_published_page(page_dir):
-    """`page state` is /api/state folded for the agent: the Questions list,
-    the current state replay paints, as one queryable
-    object — the position a session picking up a persistent page would otherwise
-    re-derive from the raw log."""
+    """`page state` is /api/state folded for the agent: the Questions list, the current
+    state replay paints, as one queryable object — the position a session picking up a
+    persistent page would otherwise re-derive from the raw log."""
     opts = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Table by table.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)

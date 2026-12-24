@@ -1,5 +1,6 @@
 /* Compiled from leaf-gestures.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon's gestures: a brief keyframe motion on its mark as
-   `transport/notifications.js` says a moment, and the check it wears once Questions empties. */
+   `transport/notifications.js` says a moment, and the check it wears once Questions
+   empties. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
@@ -105,8 +106,8 @@ const GESTURES                                       = {
   "questions-empty": "twirl",
 };
 
-// The moment that last emptied Questions, or brought something new to it, which every other
-// moment leaves standing.
+// The moment that last emptied Questions, or brought something new to it, which every
+// other moment leaves standing.
 const questionTurnAtom = Atom.make((get)                     => {
   const at = get(gestureAtom);
   return at.moment === "questions-empty" || at.moment === "new-question"

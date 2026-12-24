@@ -831,8 +831,8 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     """`ThreadMark` on `lf-group` and `lf-shot` unifies Comment + thread state:
     neutral at rest; owns 1+ standing threads with accent/user-turn color, unread/draft
     dot, count badge, card toggle, Escape/Close focus return, and zero duplicate margin
-    pin (alone or beside `Questions`); quoted passages stay in the margin; resolving returns
-    the button to neutral Comment."""
+    pin (alone or beside a question marker); quoted passages stay in the margin;
+    resolving returns the button to neutral Comment."""
     before, after = SHOT_SRC["before"], SHOT_SRC["after"]
     url = serve(
         leaf_page(
@@ -937,9 +937,9 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(notes_mark.locator(".lf-badges > .lf-badge-count")).to_have_text("2")
     expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
 
-    # 4. Alongside Questions on #ship-q: when a standing thread is on #ship-q while its
+    # 4. Beside a question on #ship-q: when a standing thread is on #ship-q while its
     #    question still waits on the user, ThreadMark owns the thread while the margin
-    #    row keeps only Questions (no thread entry or More toggle).
+    #    row keeps only the question marker (no thread entry or More toggle).
     append_carried_log_record(
         serve.page_dir,
         {

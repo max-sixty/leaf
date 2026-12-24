@@ -340,7 +340,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     assert c_box["x"] + c_box["width"] + 2 <= 390, c_box
 
     # Colours across both schemes: neutral ink, accent blue (threads and agent
-    # workflow), and user green (Questions overriding thread and workflow).
+    # workflow), and user green (a question overriding thread and workflow).
     resized(page, 1440, 900)
     for scheme in ("light", "dark"):
         with subtests.test(scheme=scheme):

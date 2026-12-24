@@ -134,7 +134,7 @@ def test_an_open_view_stands_through_a_replaced_document(browser, serve):
     resized(page, 500, 640)
     toggle_questions(page)
     view = page.locator(panel_view("work-list"))
-    page.locator(".lf-fp-on-item").first.focus()
+    page.locator(".lf-fp-work-item").first.focus()
 
     revised = source.replace(
         '<h1 id="t">Long</h1>', '<h1 id="t">Long after replacement</h1>'

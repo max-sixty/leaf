@@ -18,17 +18,18 @@ list is a complete answer.
 ## Asks waiting on the user
 
 The section `Leaf's guidance for asking` below gives the agent's rules for what belongs
-Questions (`conversation-loop.md`, "Questions and Tasks"), which actions require permission, and
-which are routine steps.
+in Questions (`conversation-loop.md`, "Questions and Tasks"), which actions require
+permission, and which are routine steps.
 
-List every ask that those rules put Questions if the agent left it to the user (in a reply
-or anywhere else in the conversation), the page state below does not already list it as
-Questions or still open, and the user has not answered it since. Leaf uses your notes to
-draft the thread title and message in the agent's voice and adds it to Questions; the main
-agent will handle the user's answer or withdraw the ask. For each ask, provide:
+List every ask that those rules put in Questions if the agent left it to the user (in a
+reply or anywhere else in the conversation), the page state below does not already list
+it in Questions or as still open, and the user has not answered it since. Leaf uses your
+notes to draft the thread title and message in the agent's voice and adds it to
+Questions; the main agent will handle the user's answer or withdraw the ask. For each
+ask, provide:
 
-- `title`: the question in a few words, as Questions and the terminal list it (for example,
-  `Merge the two mark styles?`, `Reload the plugin?`).
+- `title`: the question in a few words, as Questions and the terminal list it (for
+  example, `Merge the two mark styles?`, `Reload the plugin?`).
 - `text`: notes in the agent's voice, which Leaf's thread writer works from without
   seeing the conversation or the page. The user reads the thread beside the passage it's
   attached to, so don't repeat what the passage says. Without a `passage`, nothing stands

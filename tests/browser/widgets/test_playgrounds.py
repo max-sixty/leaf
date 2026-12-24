@@ -593,8 +593,8 @@ def undo_from_done(page, question):
     """Take an answer back from its row under Questions' Done."""
     view = open_questions(page)
     view.get_by_text(re.compile("^Done")).first.click()
-    row = view.locator(f".lf-fp-on-item[data-lf-key='{question}']")
-    row.locator(".lf-fp-on-line").click()
+    row = view.locator(f".lf-fp-work-item[data-lf-key='{question}']")
+    row.locator(".lf-fp-work-line").click()
     row.get_by_role("button", name="Undo").click()
 
 
@@ -3409,7 +3409,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             page.evaluate("set()")
         with sending(page, "the answer"):
             if send == "Questions":
-                card = open_questions(page).locator(".lf-fp-on-item")
+                card = open_questions(page).locator(".lf-fp-work-item")
                 card.get_by_role("button", name="Book it").click()
             else:
                 page.get_by_role("button", name="Book it").click()
@@ -3447,9 +3447,10 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
 
 
 def test_questions_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
-    """Questions lists each answer of a form in its order, and a digit there gives that one.
-    A form whose fields start with values the reader can't see there, and an action that
-    sends what its fields hold, give no answer from Questions, which leads to the page."""
+    """Questions lists each answer of a form in its order, and a digit there gives that
+    one. A form whose fields start with values the reader can't see there, and an action
+    that sends what its fields hold, give no answer from Questions, which leads to the
+    page."""
     answers = "".join(
         f'<button name="act" value="{word}">{word.title()}</button>'
         for word in ("refund", "fix", "escalate", "close")
@@ -3476,7 +3477,7 @@ def test_questions_offers_a_forms_answers_only_with_all_they_would_send(browser,
             )
         ),
     )
-    card = open_questions(page).locator(".lf-fp-on-item")
+    card = open_questions(page).locator(".lf-fp-work-item")
 
     def offered(name):
         return card.filter(has_text=f"The {name}?").get_by_role(
@@ -3550,7 +3551,7 @@ def test_questions_and_the_digits_send_only_what_the_form_would(browser, serve):
     )
     # What the author hears of the box, which has no name on purpose.
     consume_browser_errors(page, "which has no name")
-    card = open_questions(page).locator(".lf-fp-on-item")
+    card = open_questions(page).locator(".lf-fp-work-item")
     answers = ".lf-fp-answer"
     expect(card.filter(has_text="Ship it?").locator(answers)).to_have_text(["Wait"])
     for asked in ("Delay it?", "Agree it?"):
@@ -3568,9 +3569,9 @@ def test_questions_and_the_digits_send_only_what_the_form_would(browser, serve):
 
 def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     """A button whose styles choose its words by whether it is pressed has one name at a
-    time: Questions, the record and the undo notice each say the words on the page, those of a
-    tab put away included, and an `aria-label` stands for a button's words. The digit
-    answers on the page, which leaves it to `?` to list."""
+    time: Questions, the record and the undo notice each say the words on the page,
+    those of a tab put away included, and an `aria-label` stands for a button's words.
+    The digit answers on the page, which leaves it to `?` to list."""
     page = open_page(
         browser,
         serve(
@@ -3596,7 +3597,7 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     says = page.locator(".lf-live")
 
     def offered(question):
-        card = open_questions(page).locator(".lf-fp-on-item")
+        card = open_questions(page).locator(".lf-fp-work-item")
         return card.filter(has_text=question).locator(".lf-fp-answer")
 
     expect(offered("Friday")).to_have_text(["Pizza from scratch", "Order pizza"])
@@ -3625,12 +3626,13 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     undo(page)
     expect(says).to_contain_text("Undone: Chose “Swap for rice”")
 
-    # A tab put away draws none of its buttons, and Questions still names each as it would.
+    # A tab put away draws none of its buttons, and Questions still names each as it
+    # would.
     page.locator("#dinners").evaluate("dinners => { dinners.hidden = true; }")
     with sending(page, "the swap from Questions"):
         offered("Monday").click()
     assert actions(serve.page_dir)[-1]["detail"] == answer
-    done = page.locator(".lf-fp-on-item").filter(has_text="Monday")
+    done = page.locator(".lf-fp-work-item").filter(has_text="Monday")
     expect(done).to_contain_text("Swap for rice")
     page.keyboard.press("Escape")
 

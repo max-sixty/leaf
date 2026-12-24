@@ -96,7 +96,7 @@ export interface PanelUiState {
 }
 
 /** How the user entered a list the panel shows, which the view lands them in as it draws
- *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
+ *  it (panel-view.ts, `Entered`): the opening and list tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
  *  that the user stood in as they left it. A way back (`goBack`) returns them to the row
  *  they stood on in the list (`row`), else the one leading to the view they left

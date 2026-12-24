@@ -131,9 +131,9 @@ import { pointerAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
-// waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the Questions
-// card the `q` walk rings for the stop it reached (panel/work-list-view.js, `WalkedCard`). The first rule
-// matching the node that names a box decides.
+// waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or
+// the Questions card the `q` walk rings for the stop it reached (panel/work-list-view.js,
+// `WalkedCard`). The first rule matching the node that names a box decides.
 const standing                                                = [];
 export function standsAt(selector        , at                                   ) {
   standing.push([selector, at]);

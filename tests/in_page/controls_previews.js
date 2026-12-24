@@ -10,7 +10,7 @@ import {
 import { inlineText } from "/runtime/lib/inline.js";
 
 /** Group questions by `grouping`, the user's choice the page keeps for every page. */
-export function groupOnMeBy(grouping                           )       {
+export function groupQuestionsBy(grouping                           )       {
   documentRuntime.registry.set(chosenGrouping, grouping);
 }
 

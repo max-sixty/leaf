@@ -5051,8 +5051,8 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
 
 
 def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
-    """Hidden deck cards withhold both their thread and Questions margin markers just like
-    scrolled-away targets, leaving only the active card's own markers on screen."""
+    """Hidden deck cards withhold both their thread and question margin markers just
+    like scrolled-away targets, leaving only the active card's own markers on screen."""
     url = serve(
         leaf_page(
             "Deck hidden annotations",
@@ -5089,7 +5089,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             "anchor": {"element": "card-one"},
         },
     )
-    # Answering card one's thread returns its question to Questions while the thread stays open.
+    # Answering card one's thread returns its question to Questions while the thread
+    # stays open.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -5148,7 +5149,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
         }"""
     )
 
-    # Stepping to card three (uncommented, status-only Questions off-rail) withholds all three.
+    # Stepping to card three (uncommented, status-only question off-rail) withholds all
+    # three.
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
     expect(row("card-one")).to_be_hidden()
@@ -5156,7 +5158,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     expect(row("card-three")).to_be_hidden()
 
     # Opening card one's thread from the Threads panel reveals card one with both its
-    # thread and Questions entries, and withholds card three.
+    # thread and question entries, and withholds card three.
     thread_row(page, "c1").click()
     expect(page.locator("#card-one")).to_be_visible()
     expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(2)

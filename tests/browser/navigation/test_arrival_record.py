@@ -235,8 +235,9 @@ def test_a_reload_keeps_the_list_the_panel_showed(serve, browser):
 @pytest.mark.parametrize("where", ["Tasks", "Versions", "Threads read down"])
 def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where):
     """Whatever the floating panel shows comes back after a reload as the user left it,
-    as the entry's record has it (records/history.js): the agent's work list rather than Questions, a
-    list the menu opens, as Versions, and how far down a list the user had read."""
+    as the entry's record has it (records/history.js): the agent's work list rather
+    than Questions, a list the menu opens, as Versions, and how far down a list the
+    user had read."""
     url = serve(LONG_PAGE)
     if where == "Versions":
         stamp_page(

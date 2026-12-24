@@ -270,7 +270,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     def session_name(self) -> str | None:
         """The session's name: Claude Code's own after the first prompt, or the
-        user's after `/rename`, without the count of what is Questions that Leaf may
+        user's after `/rename`, without the count of what Questions holds that Leaf may
         have added to it (`questions_title`). The running worker's registry record holds
         it (`claude_code_session_name`); a background job no worker hosts keeps it
         in its job record (`claude_code_job_name`)."""
@@ -479,17 +479,18 @@ def claude_code_session_name(session_id: str) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-# What marks the count of what is Questions on a session's pages, ahead of the session's
-# name, where the user has Leaf add that count to the name (`questions_title`).
+# What marks the count of what Questions holds on a session's pages, ahead of the
+# session's name, where the user has Leaf add that count to the name
+# (`questions_title`).
 QUESTION_MARK = "🍃"
 
 
 def questions_title(name: str, questions: int) -> str:
-    """The name that shows `questions`, how much Questions holds on a session's pages: the
-    count, then the session's `name`, Claude Code's or the user's, without a count
-    Leaf added before (`uncounted_name`); the bare name where nothing is Questions.
-    `claude agents` lists every session by its name, cut short from the end, so the
-    user sees which ones wait on them without opening any."""
+    """The name that shows `questions`, how much Questions holds on a session's pages:
+    the count, then the session's `name`, Claude Code's or the user's, without a count
+    Leaf added before (`uncounted_name`); the bare name where Questions holds nothing.
+    `claude agents` lists every session by its name, cut short from the end, so the user
+    sees which ones wait on them without opening any."""
     named = uncounted_name(name)
     return f"{QUESTION_MARK}{questions} {named}" if questions else named
 
@@ -501,9 +502,10 @@ def uncounted_name(name: str) -> str:
 
 
 def claude_code_retitle(session_id: str, questions: int) -> str | None:
-    """The name the session takes to show `questions` (`questions_title`), or None where its
-    name already shows it, or it has none yet. A name with no count stays as it is
-    while nothing is Questions, so Claude Code's own naming of the session goes on."""
+    """The name the session takes to show `questions` (`questions_title`), or None where
+    its name already shows it, or it has none yet. A name with no count stays as it is
+    while Questions holds nothing, so Claude Code's own naming of the session goes
+    on."""
     name = claude_code_session_name(session_id)
     if name is None:
         return None

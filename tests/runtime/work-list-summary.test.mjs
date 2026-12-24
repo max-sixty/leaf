@@ -9,7 +9,7 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
 
-/** The work lists with On standing on `tab`, reading the page's own state. */
+/** The work lists with the tabbed view on `tab`, reading the page's own state. */
 async function listsOver(/** @type {"user" | "agent"} */ tab) {
   const { createWorkLists } = await import("/runtime/panel/work-lists.js");
   const { pushRoute, selectWorkListTab } =

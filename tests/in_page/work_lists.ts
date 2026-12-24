@@ -1,5 +1,5 @@
-/* The work lists the page's reading holds (the application's `effective.work_lists`): what
-   waits on the user and what they have done, each row by its id and the items it
+/* The work lists the page's reading holds (the application's `effective.work_lists`):
+   what waits on the user and what they have done, each row by its id and the items it
    carries besides its own. */
 import { readApplication } from "/runtime/check-api.js";
 

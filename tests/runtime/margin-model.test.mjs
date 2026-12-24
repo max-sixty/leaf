@@ -662,7 +662,8 @@ test("Page Map orders waiting questions ahead of ordinary threads on the same ta
       marker("question:q", "question", { text: "Waiting on me" }),
     ],
   });
-  // Margin keeps comment disclosures ahead of question markers so threads never fold behind …
+  // Margin keeps comment disclosures ahead of question markers so threads never fold
+  // behind …
   assert.deepEqual(
     entry.items.map((item) => item.id),
     ["fyi", "ask", "question:q"],

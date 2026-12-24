@@ -549,7 +549,7 @@ EOF
     }
   });
 
-  it("defaults to the page with Questions over alphabetical-first settled pages, pins selection, and updates tab badges in place", async () => {
+  it("defaults to the page with questions over alphabetical-first settled pages, pins selection, and updates tab badges in place", async () => {
     const html = readFileSync(join(SIDECAR_DIR, "index.html"), "utf-8").replace(
       /<script src="app\.js"><\/script>/,
       "",

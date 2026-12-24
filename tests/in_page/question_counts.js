@@ -1,4 +1,4 @@
-/* Compiled from question_counts.ts by build/typescript.mjs; edit that file. */ /* The publisher's own question reading, which the On panel's Done list and the `q`
+/* Compiled from question_counts.ts by build/typescript.mjs; edit that file. */ /* The publisher's own question reading, which the tabbed view's Done list and the `q`
    walk select from. */
 import { readApplication } from "/runtime/check-api.js";
 

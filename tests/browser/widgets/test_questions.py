@@ -1172,9 +1172,9 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         page.keyboard.press("q")  # one question, so the walk stays on it
         page.wait_for_function(
             "() => window.__lfLiveRegionChanges.some("
-            "words => words.includes('waiting on me'))"
+            "words => words.includes('Question 1 of 1'))"
         )
-        expect(page.locator(".lf-live")).to_have_text(re.compile(r"waiting on me"))
+        expect(page.locator(".lf-live")).to_have_text(re.compile(r"Question 1 of 1"))
         expect(page.locator("#sc-sug")).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("() => document.scrollingElement.scrollTop") == held, (
@@ -1280,11 +1280,11 @@ def test_the_question_walk_starts_from_where_the_user_is(browser, serve):
     would anyone who had just selected a paragraph to comment on.
 
     Reading a question is being at it without being on it, so the walk arrives
-    there. The panel's Questions tab is no place: pressing it opens Questions and leaves the
-    focus in the panel, which holds the user's place on the page, so the walk after it
-    steps on from the question they stood on rather than restarting. A selected
-    passage enters its comment field immediately; while that field stands, letters
-    are text rather than page-navigation keys."""
+    there. The panel's Questions tab is no place: pressing it opens Questions and leaves
+    the focus in the panel, which holds the user's place on the page, so the walk after
+    it steps on from the question they stood on rather than restarting. A selected
+    passage enters its comment field immediately; while that field stands, letters are
+    text rather than page-navigation keys."""
     page = open_page(browser, serve_questions(serve))
 
     # A window short enough that reading down the page leaves the top of it behind,
@@ -1298,8 +1298,8 @@ def test_the_question_walk_starts_from_where_the_user_is(browser, serve):
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
-    # The tab's press opens Questions and takes the focus into the panel, which holds the
-    # suggestion as the user's place, so the walk steps on rather than restarting.
+    # The tab's press opens Questions and takes the focus into the panel, which holds
+    # the suggestion as the user's place, so the walk steps on rather than restarting.
     panel_control(page, "work-list").click()
     page.keyboard.press("q")
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
@@ -1490,8 +1490,8 @@ def test_a_commented_question_does_not_wear_its_ring_on_the_runtime_s_own_note(
 
     The order hides it. The note is written after the marks are placed,
     so the first paint of a page sees no note and the ring is right; it moves onto the
-    pixel on the next pass — which the question walk always is, the user having pressed a
-    key. So the fault needs a comment on the page *and* a repaint, and shows as a 1px
+    pixel on the next pass — which the question walk always is, the user having pressed
+    a key. So the fault needs a comment on the page *and* a repaint, and shows as a 1px
     ring beside the change instead of on it.
 
     The shipped wrapper draws a box of its own, so the page supplies the boxless

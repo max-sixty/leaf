@@ -168,9 +168,9 @@ export const ADDRESS = "data-lf-address";
 // A widget riding a message stands inside the floating panel, so the panel is `.lf-ui`
 // over every word it says — and read straight, a question an agent asked in a reply says
 // nothing whatever. That silence does not read as one: it reads as an empty slot, so the
-// group would name its options by their ids in the accessibility tree, Questions would name
-// the question by its id, and every widget reading its own words in a message would get
-// "" and fall back to something else.
+// group would name its options by their ids in the accessibility tree, Questions would
+// name the question by its id, and every widget reading its own words in a message would
+// get "" and fall back to something else.
 //
 // So chrome between the words and their widget is that widget's own apparatus, and chrome
 // above the widget is somebody else's. Rooting the search at the element handed in says

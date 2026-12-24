@@ -25,10 +25,10 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 @pytest.mark.parametrize("width", [1200, 390])
 def test_a_completed_question_stays_reachable_through_questions(browser, serve, width):
-    """An answered question stays in Questions under Done, which closes and reopens through
-    its routes, and finishing the page preserves the route back through the answer. The
-    answer that leaves nothing on the user confirms with the Leaf icon's brief green
-    check."""
+    """An answered question stays in Questions under Done, which closes and reopens
+    through its routes, and finishing the page preserves the route back through the
+    answer. The answer that leaves nothing on the user confirms with the Leaf icon's
+    brief green check."""
     page = open_page(
         clocked(browser, native_frames=True),
         serve(
@@ -62,7 +62,8 @@ def test_a_completed_question_stays_reachable_through_questions(browser, serve, 
         False,
     )
     rendered(page)
-    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    # Freeze the timer before the server answer lands so a slow host cannot expire the
+    # 1.2 s dwell.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.unroute("**/api/event")
     for route in held:
@@ -89,7 +90,7 @@ def test_a_completed_question_stays_reachable_through_questions(browser, serve, 
     expect(done).to_have_count(1)
     expect(done).to_contain_text("Pick one")
     expect(done).to_contain_text("First")
-    expect(page.locator('.lf-fp-on-item[data-lf-list="user"]')).to_have_count(0)
+    expect(page.locator('.lf-fp-work-item[data-lf-list="user"]')).to_have_count(0)
 
     reading = work_items.question(page, "widget:only")
     assert {

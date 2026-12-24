@@ -4,7 +4,7 @@ A task is on the agent's side, on its Tasks list: a record that says where it
 stands as every record does (`standing`), and whose `source` says what opened it. An
 update the user handed over opens one (`source.kind` `update`, `update_task`), which the
 answer to that update settles; the agent opens its own (`source.kind` `task`), which
-only the agent ends. Nothing is a task on the user: everything Questions
+only the agent ends. Nothing is a task on the user: everything in Questions
 is a question whose source says how the user answers it, a widget's own controls or a
 reply in a thread (`questions`), or a task the harness handed back for the user to send
 again, so Leaf adds no Done of its own to any of them. The user chose this over a task

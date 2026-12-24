@@ -1,6 +1,6 @@
 /* The floating panel's work lists (`panel.js`), Questions and Tasks: which cards Questions
-   seats while it stands open, the plan, summary and items `work-list-view.ts` draws, the fit
-   of a card that opens or folds, and the acts of both lists. */
+   seats while it stands open, the plan, summary and items `work-list-view.ts` draws, the
+   fit of a card that opens or folds, and the acts of both lists. */
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
@@ -83,7 +83,8 @@ import {
 
 type PanelWorkListItem = WorkLists["questions"][number] | WorkLists["done"][number];
 type PanelWorkList = "user" | "agent" | "done";
-// Questions' items in their seats, under the route it stands as, and what each card carries.
+// Questions' items in their seats, under the route it stands as, and what each card
+// carries.
 type QuestionSeats = Readonly<{
   route: PanelRoute;
   shown: boolean;
@@ -211,11 +212,11 @@ const workOn = (item: PanelWorkListItem, agent: string) => ({
       }),
 });
 
-// What an On card offers for an answer: for work that ended, how and when; once
+// What a work-list card offers for an answer: for work that ended, how and when; once
 // answered, the answer, whom it went to, Undo while it can be taken back, and the thread
-// that waits on the user since; Questions' question, its choices; else a reply to the
+// that waits on the user since; for an open question, its choices; else a reply to the
 // thread that asks it in words; or nothing.
-type OnAnswers =
+type CardAnswers =
   | { readonly kind: "none" }
   | {
       readonly kind: "ending";
@@ -234,7 +235,7 @@ type OnAnswers =
       readonly choices: NonNullable<ReturnType<typeof choicesOf>>;
     }
   | { readonly kind: "reply"; readonly thread: string };
-const NO_ANSWERS: OnAnswers = { kind: "none" };
+const NO_ANSWERS: CardAnswers = { kind: "none" };
 
 // The undo list's entry for the gesture that answered a question, where it can still
 // be taken back (records/undo.js).
@@ -252,9 +253,9 @@ const emptyListText = (name: string, get: AtomRead = readAtom) =>
   `${emptyWorkList(get(workListsAtom).phase, name)}.`;
 
 // The stop the `q` walk stands on while the field shows it (records/walk-position.js,
-// `shownWalk`): its row in Questions wears the ring a focused row wears, and the list brings
-// it into view as the walk reaches it (work-list-view.js, `WalkedCard`), so the list follows the walk
-// rather than standing where it was.
+// `shownWalk`): its row in Questions wears the ring a focused row wears, and the list
+// brings it into view as the walk reaches it (work-list-view.js, `WalkedCard`), so the
+// list follows the walk rather than standing where it was.
 const walkedStop = (get: AtomRead = readAtom) => {
   const walk = shownWalk(get);
   return walk?.kind === "work-list" ? walk.target : null;
@@ -313,7 +314,7 @@ export function createWorkLists({
       fitted = { opening, item, seen: true };
       const view = panelShows("work-list") ? shownView() : null;
       if (!view || (opening !== before.opening && !item)) return;
-      const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
+      const card = view.querySelector(".lf-fp-work-item[data-lf-open]");
       const change = before.seen && heldHeight() !== null ? roomFor(view, card) : 0;
       if (change) {
         // The draw that shows the view at its new height brings the card into sight.
@@ -332,13 +333,13 @@ export function createWorkLists({
     return (card ? Math.max(0, end - foot) : Math.min(0, end - foot)) / scale;
   }
 
-  // One item's props for `workListView` (`panel/work-list-view.ts`): Questions' card standing open
-  // (`card`), else a line opened into its card while it is the open item. `says` names
-  // what the group's heading already says of it, which the card leaves out where that is
-  // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
-  // which alone wears the walk's ring. `drawing` collects the ids of the messages this
-  // paint's cards have drawn so far, so a later card offers a widget's choices of its
-  // own in place of one already drawn (work-list-view.js, `askedMessage`).
+  // One item's props for `workListView` (`panel/work-list-view.ts`): Questions' card
+  // standing open (`card`), else a line opened into its card while it is the open item.
+  // `says` names what the group's heading already says of it, which the card leaves out
+  // where that is its `place`; `leads` whether it is the first item of the walk's stop it
+  // stands at, which alone wears the walk's ring. `drawing` collects the ids of the
+  // messages this paint's cards have drawn so far, so a later card offers a widget's
+  // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
   function itemOf(
     get: AtomRead,
     item: PanelWorkListItem,
@@ -430,11 +431,11 @@ export function createWorkLists({
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
-    // What the card offers for an answer (`OnAnswers`). Discuss leads to the item's
+    // What the card offers for an answer (`CardAnswers`). Discuss leads to the item's
     // thread but where the answer's own presses do.
     const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     const next = answered && record ? deliveryFor(get, record.id) : null;
-    const answers: OnAnswers = ending
+    const answers: CardAnswers = ending
       ? card
         ? {
             kind: "ending",
@@ -582,10 +583,10 @@ export function createWorkLists({
     );
     return { items: [...kept, ...user.filter(({ id }) => !held.has(id))], carrying };
   }
-  // The seats stand while Questions does, and under a view opened over it, which takes it as
-  // it opens: Questions then seats afresh what still waits on the user, so going back to it
-  // keeps those in their seats, one answered in that view included. Left for another
-  // list, it seats afresh when it opens again.
+  // The seats stand while Questions does, and under a view opened over it, which takes it
+  // as it opens: Questions then seats afresh what still waits on the user, so going back
+  // to it keeps those in their seats, one answered in that view included. Left for
+  // another list, it seats afresh when it opens again.
   const seatsAtom = Atom.make((get): QuestionSeats | null => {
     const route = panelTrail(get)
       .slice(-2)

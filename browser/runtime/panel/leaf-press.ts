@@ -41,12 +41,12 @@ export function createLeaf(field: ReturnType<typeof createField>) {
       unseen: errorsWaiting(get, get(field.said)),
     };
   });
-  // The tab a press opens the tabbed view on: the menu while a page mode stands (so the Leaf
-  // icon acts as its launcher interrupt without leaving the mode) or while an error waits
-  // unseen in its Errors list, so the dotted Leaf icon opens to the dotted row; else Questions
-  // while anything waits on the user; else Threads while a thread holds a reply they have
-  // not read or a draft they put away, or the fold hides the page's, which the field under
-  // Threads shows; else the menu.
+  // The tab a press opens the tabbed view on: the menu while a page mode stands (so the
+  // Leaf icon acts as its launcher interrupt without leaving the mode) or while an error
+  // waits unseen in its Errors list, so the dotted Leaf icon opens to the dotted row;
+  // else Questions while anything waits on the user; else Threads while a thread holds a
+  // reply they have not read or a draft they put away, or the fold hides the page's,
+  // which the field under Threads shows; else the menu.
   function opens(get: AtomRead = readAtom): keyof typeof LEAF_PRESSES {
     const { onUser, news, kept, unseen } = get(marks);
     if (modeSays(get) !== null || unseen) return "menu";
@@ -55,20 +55,20 @@ export function createLeaf(field: ReturnType<typeof createField>) {
   // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead of
   // opening Menu, unless unseen errors wait. Menu focuses its search input and clears a
   // desktop selection; on touch it hides the selection field — the finger's only route to
-  // comment on selected words (`field-readings.ts`). Questions and Threads already keep both
-  // the selection and the field.
+  // comment on selected words (`field-readings.ts`). Questions and Threads already keep
+  // both the selection and the field.
   const unfolds = (get: AtomRead) =>
     opens(get) === "menu" &&
     get(field.reading).says === "selection" &&
     !get(marks).unseen;
 
-  // The Leaf icon unfolds a folded panel, or, where its marks point at Questions, opens Questions
-  // over the fold, as Go-to's doors open their views, so putting it away leaves the panel
-  // folded as it was. Otherwise it opens the tabbed view on the tab its marks point at, or
-  // puts the view away where it stands, a view it leads to included.
-  // Menu opens into its combobox search on desktop (where empty ← and → turn the other
-  // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
-  // first, as it reads a thread before the keyboard rises (panel-view.js, `entered`).
+  // The Leaf icon unfolds a folded panel, or, where its marks point at Questions, opens
+  // Questions over the fold, as Go-to's doors open their views, so putting it away leaves
+  // the panel folded as it was. Otherwise it opens the tabbed view on the tab its marks
+  // point at, or puts the view away where it stands, a view it leads to included. Menu
+  // opens into its combobox search on desktop (where empty ← and → turn the other tabs,
+  // and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu first,
+  // as it reads a thread before the keyboard rises (panel-view.js, `entered`).
   function press() {
     const { anchored, folded, leafCloses } = panelRow();
     const door = opens();

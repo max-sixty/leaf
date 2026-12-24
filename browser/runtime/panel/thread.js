@@ -52,7 +52,7 @@ import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { ON_CARD } from "../records/questions/view-elements.js";
+import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import {
   drawn as whereDrawn,
   record,
@@ -435,15 +435,15 @@ export function createPanelThread({
   // reader names the panel's host as its owner.
   function bind({ host, head, stage }            ) {
     declareView(head);
-    // A thread's view, its head and its reply stand at what the thread is about, and an On
-    // card at the question it shows (records/current-target.js, `declareSide`), as the side
-    // panel's thread cards and On rows did. So an ask a thread or card in the panel is
-    // about wears its ring and takes its digits there, whether the thread is open or
-    // resolved. In a thread's view the thread's own keys stay its own, so only `q`, where
-    // the thread is not a stop of its own, steps from the ask; from an On card `q`, `t`,
-    // `c` and `e` all start at its question. An ask in a reply stands for itself. The
-    // panel shows them beside the page, so the user in it has not arrived at the ask
-    // (`beside`).
+    // A thread's view, its head and its reply stand at what the thread is about, and a
+    // work-list card at the question it shows (records/current-target.js, `declareSide`),
+    // as the side panel's thread cards and work-list rows did. So an ask a thread or card
+    // in the panel is about wears its ring and takes its digits there, whether the thread
+    // is open or resolved. In a thread's view the thread's own keys stay its own, so only
+    // `q`, where the thread is not a stop of its own, steps from the ask; from a
+    // work-list card `q`, `t`, `c` and `e` all start at its question. An ask in a reply
+    // stands for itself. The panel shows them beside the page, so the user in it has not
+    // arrived at the ask (`beside`).
     const unside = declareSide(
       (get, node) => {
         const part = [threadView(), head, host.querySelector(REPLY)].find(
@@ -451,7 +451,7 @@ export function createPanelThread({
         );
         const thread = part && openIn(part);
         if (thread) return placedThread(get, thread.id)?.place ?? null;
-        const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
+        const card = under(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
         const id = card?.getAttribute("data-lf-question-id");
         const record = id ? readWork(get).byId.get(id) : null;
         return record ? questionPlace(record, get(workAtom), card).node : null;

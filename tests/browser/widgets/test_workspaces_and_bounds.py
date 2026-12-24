@@ -409,8 +409,8 @@ def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(
 
 def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser, serve):
     """On a phone the workspace flows and the page scrolls, and its header sticks at the
-    window's top, so a tally's Next question stays under the pointer that pressed it. The
-    question it lands on stands below the header, which the landing clears, and a
+    window's top, so a tally's Next question stays under the pointer that pressed it.
+    The question it lands on stands below the header, which the landing clears, and a
     view holder's sticky strip sticks under it."""
 
     def item(key):

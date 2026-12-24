@@ -1,8 +1,8 @@
 /* What the floating panel's views draw and emit (panel/menu-view.ts,
-   panel/threads-list.ts, panel/work-list-view.ts): the menu's status block, seated/copy/group
-   rows and search matches, Threads' drafts, open threads, folded resolved disclosure and
-   empty/loading states, and Questions / Tasks' cards, plan steps, work lines, and
-   summary view. */
+   panel/threads-list.ts, panel/work-list-view.ts): the menu's status block,
+   seated/copy/group rows and search matches, Threads' drafts, open threads, folded
+   resolved disclosure and empty/loading states, and Questions' and Tasks' cards, plan
+   steps, work lines, and summary view. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -492,7 +492,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
     },
     (s) => {
       s.expectMount(Locator.attr("data-lf-key", "ob-3"), HoldCardSeat());
-      const head = s.get(Locator.attr("class", "lf-fp-on-head"));
+      const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
       assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
@@ -585,7 +585,7 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       s.expect(Locator.text("Running runtime tests")).toExist();
       s.expect(Locator.text("Compare base and head")).toExist();
 
-      s.click(HtmlLocator.role("button", { name: "Questions" }));
+      s.click(HtmlLocator.role("button", { name: "Question" }));
       s.emitted({ _tag: "TurnedTab", tab: "user" });
       s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
       s.emitted({ _tag: "ToggledItem", key: "task-1" });
@@ -639,7 +639,7 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   };
   const props = createStateAtom({
     kind: "list",
-    empty: "Nothing waiting on you.",
+    empty: "No questions.",
     groups: [doneGroup],
   });
   const root = mountChrome(WorkListView, host, props.atom);
@@ -657,7 +657,7 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   // instead of replacing an empty wrapper with an identical one.
   props.set({
     kind: "list",
-    empty: "Nothing waiting on Agent.",
+    empty: "No tasks.",
     groups: [],
   });
   await root.committed();
@@ -665,7 +665,7 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
 
   props.set({
     kind: "list",
-    empty: "Nothing waiting on you.",
+    empty: "No questions.",
     groups: [doneGroup],
   });
   await root.committed();

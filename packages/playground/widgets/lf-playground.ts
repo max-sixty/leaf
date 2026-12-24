@@ -2,9 +2,9 @@
  *
  * The author writes an ordinary form and puts `<lf-playground>` round it and whatever
  * should follow its values. The form keeps its meaning on the web:
- * - The form with a submit button is the one sent: its values are asked for in Questions and
- *   undone from the same button. The server reads the same fact off the markup
- *   (`awaits.submits`, `../registry.json`).
+ * - The form with a submit button is the one sent: its values are asked for in
+ *   Questions and undone from the same button. The server reads the same fact off the
+ *   markup (`awaits.submits`, `../registry.json`).
  * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
  *   values still reach the preview, so an explorer is a playground whose forms all lack
  *   one.
@@ -749,8 +749,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   RanScripts: { fields: Schema.Array(Field), filled: Filled },
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
-  // The keys for a submit button and Reset, and an answer given from Questions, which act on
-  // the form itself.
+  // The keys for a submit button and Reset, and an answer given from Questions, which act
+  // on the form itself.
   PressedSubmit: { button: Schema.Number },
   PressedUndo: {},
   PressedReset: {},
@@ -2204,11 +2204,11 @@ export const Playground = Html.component({
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
-    // order. Questions offers it too, as an option group's, where the user would send nothing
-    // there that they haven't seen: an answer whose form starts empty, since anything in
-    // it since is theirs, and an action whose form has no fields, since they are what it
-    // sends. Otherwise Questions leads to the page, and the digit works in the playground.
-    // The page's own buttons show no digit, which `?` lists.
+    // order. Questions offers it too, as an option group's, where the user would send
+    // nothing there that they haven't seen: an answer whose form starts empty, since
+    // anything in it since is theirs, and an action whose form has no fields, since they
+    // are what it sends. Otherwise Questions leads to the page, and the digit works in
+    // the playground. The page's own buttons show no digit, which `?` lists.
     const rows: DrawnRow<Msg>[] = !first
       ? []
       : [

@@ -222,7 +222,7 @@ def test_pages_follower_lists_the_name_that_shows_questions(
     claimed, monkeypatch, capsys, name, questions, restarting, first, last
 ):
     """Under Claude Code the follower lists the name the session takes to show how
-    much is Questions on its pages, only where its name must change, down to the name
+    much is in Questions on its pages, only where its name must change, down to the name
     without Leaf's count once the session holds no page. A page whose server has
     published no row yet, as after a restart, leaves the name as it is."""
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"

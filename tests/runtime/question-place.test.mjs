@@ -155,7 +155,7 @@ test("the question at a node costs as much on a page of 64 questions as of 8", (
 
 // The side a record stands on, which its work list row names.
 const side = (item) => (isTask(item) ? "task" : "question");
-// The page's published questions and tasks (and optional threads / questions queue rows),
+// The page's published questions and tasks (and optional threads / Questions rows),
 // as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
 // record gets its own queue row.
 /** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
@@ -764,7 +764,8 @@ test("a region keeps widget progress in all and actionable Questions rows in use
   const userIds = (/** @type {string} */ region) =>
     readWork(readAtom, document.getElementById(region)).user.map((item) => item.id);
   try {
-    // Widget progress in `.all` stays stable; conversational Questions rows live in `.user`.
+    // Widget progress in `.all` stays stable; conversational Questions rows live in
+    // `.user`.
     assert.deepEqual(allIds("prose"), []);
     assert.deepEqual(userIds("prose"), ["message:e-prose"]);
     assert.deepEqual(allIds("mixed"), ["widget:keep"]);
@@ -1126,8 +1127,8 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
   const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
   // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
-  // counted in the ids the reads look up on the page and the Questions rows they visit, which
-  // the filing walks once for every region.
+  // counted in the ids the reads look up on the page and the Questions rows they visit,
+  // which the filing walks once for every region.
   const { workListsAtom } = await import("/runtime/state/work-list-api.js");
   const ITERATIONS = ["map", "filter", "forEach", "some", "every", "find", "findLast"];
   const sourceLookups = (/** @type {number} */ n) => {

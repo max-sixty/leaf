@@ -75,9 +75,9 @@ function widgetStatic<N extends "answerWords" | "answered">(
 // acts hold a state at the verb `awaits.value` names (`holdsState`). A class's
 // `answered` that throws is the widget's failure, reported as one, and the gesture goes
 // saying the question is open rather than waiting on a widget that can't say, so a
-// failing widget leaves its question in Questions rather than closing it; a class that says
-// never has the default rule speak for it. A widget that asks always says, and one that
-// asks nothing says nothing, without `next` folding the root for it.
+// failing widget leaves its question in Questions rather than closing it; a class that
+// says never has the default rule speak for it. A widget that asks always says, and one
+// that asks nothing says nothing, without `next` folding the root for it.
 export const widgetAnswered: WidgetWord = (widget, tag, next) => {
   const verb = tag ? registry[tag]?.awaits?.value : undefined;
   if (!tag || !verb) return undefined;

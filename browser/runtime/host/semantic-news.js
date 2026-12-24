@@ -7,10 +7,11 @@
    News is heard, and the Leaf icon shows it: it answers the news with a motion as it
    arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
    (transport/notifications.js). An agent's message is the Leaf icon's dot and its margin
-   marker's; something new in Questions is the Leaf icon's count, a failed answer included, since
-   the update it failed waits on the user there; and Questions emptying is the count's brief
-   green check. The words go to the live region alone (`semanticNewsWords`). The user
-   chose this over a line counting the messages and over a notice for each.
+   marker's; something new in Questions is the Leaf icon's count, a failed answer
+   included, since the update it failed waits on the user there; and Questions emptying is
+   the count's brief green check. The words go to the live region alone
+   (`semanticNewsWords`). The user chose this over a line counting the messages and over a
+   notice for each.
 
    The agent's activity is no news here: the page's status says it in the panel's line,
    and panel/page-status.js announces a change of its kind. Rejected: "Claude active on
@@ -51,7 +52,7 @@ import { NO_QUESTIONS } from "../state/work-lists.js";
 const identity = (record                                                 ) =>
   record.attempt ?? record.id;
 
-// News reads the shown revision's view: the one the page just presented, whose Questions list
+// News reads the shown revision's view: the one the page just presented, whose Questions
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), a question the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.

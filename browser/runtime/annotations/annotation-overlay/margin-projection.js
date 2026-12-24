@@ -22,18 +22,18 @@
    margin-card.js owns the contextual card and its selected conversation's
    lifetime. The margin supplies its anchor control and manages cluster disclosure.
    A card accompanies the page target the user arrives at (records/current-target.js,
-   `arrivalOf`), a question included: `q` lands
-   on a question and its discussion opens beside it, clear of its options. Keeping the card
-   shut while the user works a question was tried and rejected, since the user walks to a
-   question to read its discussion with it. followCurrentLocation and the
-   shared keyboard ladder decide when that relationship ends. It is margin chrome:
-   target, cluster and card are one place. Being elsewhere on the page, releasing the target,
-   or pressing outside that place dismisses it, but for a card the user is writing a reply
-   in, which focus moving leaves standing (`followCurrentLocation`). Escape inside closes
-   it beside the target; Send keeps focus on its thread. The card shows
-   the threads of the innermost target holding the user's place that has any (its own,
-   else an enclosing one's), never those of a target inside it: a thread on a question's
-   options shows from the options, not from the question (`threadEntryAt`).
+   `arrivalOf`), a question included: `q` lands on a question and its discussion opens
+   beside it, clear of its options. Keeping the card shut while the user works a question
+   was tried and rejected, since the user walks to a question to read its discussion with
+   it. followCurrentLocation and the shared keyboard ladder decide when that relationship
+   ends. It is margin chrome: target, cluster and card are one place. Being elsewhere on
+   the page, releasing the target, or pressing outside that place dismisses it, but for a
+   card the user is writing a reply in, which focus moving leaves standing
+   (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
+   on its thread. The card shows the threads of the innermost target holding the user's
+   place that has any (its own, else an enclosing one's), never those of a target inside
+   it: a thread on a question's options shows from the options, not from the question
+   (`threadEntryAt`).
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -318,7 +318,7 @@ export function createMarginProjection({
   const openKey = () => options().key;
   const openOwner = () => options().owner;
 
-  // Where the page's current location selects a margin entry: Questions' at the question
+  // Where the page's current location selects a margin entry: a question's at the question
   // the user is in (records/questions/view.js, `questionNodeHere`), and a comment's where
   // the thread they are in stands, as drawn, which lags focus across a press
   // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the

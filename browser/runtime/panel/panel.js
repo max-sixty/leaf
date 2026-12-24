@@ -10,9 +10,10 @@
  * reads and whose words it finds, so the panel takes no part in it. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
- * base/page-controls.js), the threads (`readThreads`), the work lists (`workListsAtom`), the
- * versions (features/version-picker.js, features/version.js), the drafts (records/drafts.js), the passing notices
- * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
+ * base/page-controls.js), the threads (`readThreads`), the work lists (`workListsAtom`),
+ * the versions (features/version-picker.js, features/version.js), the drafts
+ * (records/drafts.js), the passing notices (transport/notifications.js) and the errors
+ * (transport/errors.js). It decides only how they are shown.
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
@@ -40,58 +41,55 @@
  * - **The row**: the comment field, and at its end the Leaf icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
- *   opens the tabbed view on the tab those marks point at (leaf-press.js, `opens`), so the Leaf icon is
- *   both the way to the menu and to what waits on the user. The user chose this over
- *   the Leaf icon at the row's start and a question mark at its end, two marks opening one
- *   view's tabs, and over a Leaf icon that always opens the menu, which put Questions two
- *   presses away; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
- *   between the field and the Leaf icon, so the mode always has a way out on screen, and
- *   the Leaf icon keeps its place, since it says the agent's state and leads to the rest. A
- *   mode owns the
- *   row while it stands, on the page and in a thread alike: the field's mode chip names it
+ *   opens the tabbed view on the tab those marks point at (leaf-press.js, `opens`), so
+ *   the Leaf icon is both the way to the menu and to what waits on the user. The user
+ *   chose this over the Leaf icon at the row's start and a question mark at its end, two
+ *   marks opening one view's tabs, and over a Leaf icon that always opens the menu, which
+ *   put Questions two presses away; the Leaf icon at the end stands on the side it folds
+ *   to. While a search or a mode stands, the ✕ that ends it stands between the field and
+ *   the Leaf icon, so the mode always has a way out on screen, and the Leaf icon keeps
+ *   its place, since it says the agent's state and leads to the rest. A mode owns the row
+ *   while it stands, on the page and in a thread alike: the field's mode chip names it
  *   beside its ✕ in a word ("Draw", "Go to"; its scope's `says`), as a search's chip
  *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
  *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
- *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
- *   the fold, since its hints show it (`panelRow`). The menu opens over a mode and
- *   gives it back on Escape; while it stands its search holds the field, and the
- *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
- *   menu the field takes no words
- *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
- *   reads whose turn it is or the status, Close and esc at the field's end while Escape
- *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
+ *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves the
+ *   fold, since its hints show it (`panelRow`). The menu opens over a mode and gives it
+ *   back on Escape; while it stands its search holds the field, and the mode's name and ✕
+ *   stay beside the search, which has no ✕ of its own. Outside the menu the field takes
+ *   no words (field-readings.js, `still`), offering neither Reply nor the microphone, so
+ *   the row reads whose turn it is or the status, Close and esc at the field's end while
+ *   Escape would end the mode (`modeClose`), the name and the ✕. The user chose this: the
  *   name beside its way out over the name first, at the row's far end from the ✕ it
- *   names; one word over "In Draw mode"; and a mode that
- *   stops the field's writing over a reply, its Send and the microphone standing
- *   beside the mode's ✕. On the page too the ✕ is the mode's way out for a pointer.
- *   A draft the field holds
- *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
- *   Leaf icon's, beside the field; more room would stand it apart from the field, which the
- *   user questioned. An open view has its ✕ on a line of its own, its
- *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in
- *   the row there too. Rejected: the ✕
- *   waiting for the view to close, which left a mode entered from a thread, such as
- *   Go-to or Draw mode, unnamed and with no way out on screen.
- *   Threads is the tabbed view's tab rather than a mark of its own, since Questions already
- *   lists a thread message that waits on the user, which the user chose over a Threads
- *   mark in the row. Rejected, by the user: a press on the row's end pressing Next question
- *   with `q` beside its count: a second place for a press and its key, where the
- *   field's end already offers the moment's. Nothing else stands in the row, so the
- *   field's width follows only the user's own moves, and what its end says never
- *   slides. The empty field says one thing at a time, the agent's status at rest, and
- *   its end the one press that matters most then (field-readings.js says which, for
- *   how long, and why). No transient message adds a row. A pointer resting on the field
- *   reads its words whole, as its `title`, where the field cuts them short, as it cuts a
- *   long status, which the user asked for (`cuts`, records/comment-field.js). Words the field shows whole
- *   have no title, since the user rejected a tooltip repeating them over the page. The Leaf menu holds the full status, and the Errors list, where an error
- *   the field has passed or no box stands for waits, with a dot on the Leaf icon and on Errors until the user opens the list
- *   (`errorsListView`, errors-list.js), each copying with its context. The user asked for Errors to show
- *   in red that it is what the Leaf icon's dot marks, which a count in the accent's ink
- *   leaves unclear.
- *   The keys that send are Send's hover name, where Return sends with
- *   Shift+Return's new line beside it (records/comment-field.js).
- * - **Opened**: a view above the same row (On, whose tabs are the menu, Questions,
- *   Tasks, Threads and the plan; or a thread), what the user reads or
+ *   names; one word over "In Draw mode"; and a mode that stops the field's writing over a
+ *   reply, its Send and the microphone standing beside the mode's ✕. On the page too the
+ *   ✕ is the mode's way out for a pointer. A draft the field holds stays, unwritable,
+ *   through the mode. The ✕ takes a symbol's width, the folded Leaf icon's, beside the
+ *   field; more room would stand it apart from the field, which the user questioned. An
+ *   open view has its ✕ on a line of its own, its head line or its tabs (**Opened**), but
+ *   for a mode's ✕, which keeps its place in the row there too. Rejected: the ✕ waiting
+ *   for the view to close, which left a mode entered from a thread, such as Go-to or Draw
+ *   mode, unnamed and with no way out on screen. Threads is the tabbed view's tab rather
+ *   than a mark of its own, since Questions already lists a thread message that waits on
+ *   the user, which the user chose over a Threads mark in the row. Rejected, by the user:
+ *   a press on the row's end pressing Next question with `q` beside its count: a second
+ *   place for a press and its key, where the field's end already offers the moment's.
+ *   Nothing else stands in the row, so the field's width follows only the user's own
+ *   moves, and what its end says never slides. The empty field says one thing at a time,
+ *   the agent's status at rest, and its end the one press that matters most then
+ *   (field-readings.js says which, for how long, and why). No transient message adds a
+ *   row. A pointer resting on the field reads its words whole, as its `title`, where the
+ *   field cuts them short, as it cuts a long status, which the user asked for (`cuts`,
+ *   records/comment-field.js). Words the field shows whole have no title, since the user
+ *   rejected a tooltip repeating them over the page. The Leaf menu holds the full status,
+ *   and the Errors list, where an error the field has passed or no box stands for waits,
+ *   with a dot on the Leaf icon and on Errors until the user opens the list
+ *   (`errorsListView`, errors-list.js), each copying with its context. The user asked for
+ *   Errors to show in red that it is what the Leaf icon's dot marks, which a count in the
+ *   accent's ink leaves unclear. The keys that send are Send's hover name, where Return
+ *   sends with Shift+Return's new line beside it (records/comment-field.js).
+ * - **Opened**: a view above the same row (the tabbed view, whose tabs are the menu,
+ *   Questions, Tasks and Threads; or a thread), what the user reads or
  *   chooses there, under its head
  *   line: the way back to the list the view opened over, a ‹ alone before the name,
  *   which names that list as its tooltip; the view's name; a thread's own presses, its
@@ -103,63 +101,58 @@
  *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
  *   "A control takes only its own room"). The maintainer kept this split for Close as a
  *   stopgap and wants a better design. Putting Close at the top-right of headered views
- *   and at the bottom-right of the tabbed view's tabs makes ✕ jump corners as the user moves
- *   between a list and a thread, so the panel has no single place for closing an open
- *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
- *   header, diverge from thread cards and dialogs, and still need a permanent control on
- *   touch. A thread has no foot, so its reply stands right under its messages. Where a
- *   view's presses don't fit beside ‹, as on a narrow phone
- *   beside Next unread and Show on page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
- *   moves them. The user chose
- *   this over a row of controls between a thread and its reply, where Resolve and
- *   Close stand with the way back as ‹ Threads
- *   among them. Rejected: Threads › before the name, which takes room from the name; a
- *   ‹ hanging off the box beside the Leaf icon, far from the name it leads away from; and no
- *   way back, which leaves a pointer two presses from Threads. The field below keeps
- *   its width while a view stands, at rest and widened alike, which the user chose over
- *   Close in the row, which takes room from the field at rest; only a search's or a
- *   mode's ✕ stands there then (**The row**). The
- *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
- *   and its head line moves with it: news, such as an answer growing a thread, carries
- *   the thread's presses up with its name. A press on the head line that grows the view
- *   holds its height as it acts, so the presses there stay under the pointer for the
- *   next press, as a press in the view holds it (`judgePress`); Resolve, which takes the thread
- *   away, opens the next one at its own height (`resolveLanding`). It lasts while it
- *   is used: Escape, a press on the page, entering the page's field (for any
- *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a
- *   place on the page it would stand over once landed (`clearFor`) puts it away. In a
- *   thread, the first Escape leaves its reply field since the caret is the innermost
- *   thing open, and the second puts the view away; an `q` walk from a thread's view
- *   also clears it to show the next stop. One Escape puts away a
- *   thread opened over a list, such as Threads or Questions, as it does any other view;
- *   Back returns to that list, as the ‹ does. The user chose this over Escape stepping
- *   back to Threads at the thread's row, with a second Escape putting the list away. A
- *   thread's view
- *   also goes when a route, such as the `t` walk, opens a thread's card on the page
- *   or takes the user into a comment's box,
- *   so one thread stands open (`reveal`; the user chose this, so a walk doesn't
- *   leave the panel's thread under the card it opens). A card's Open in panel
- *   moves the other way, closing the card for this view (`openThread`), which the
- *   user chose for a long thread read in a card's narrow room beside
- *   the column; rejected was opening it wider than other views. It also chooses this
- *   panel for the threads after it, until the view's Show on page chooses cards again
- *   (records/thread/threads-in-panel.js). The view stands right
- *   on the row, with no room between them that typing would show or hide.
- *   The user chose that over a blank line's room kept under every
- *   open view, which reads in Threads as a missing row. Rejected there: the line pushing
- *   the view up as it comes. The view's last words scroll clear of New reply
- *   (records/thread/thread-card.js), the one thing that stands over the row. It is as tall as
- *   what it holds, so a one-message thread opens one message tall, up to most of the
- *   window's height, the larger size a long thread or a long Threads list is read at;
- *   past that it scrolls. The user chose views that fit their content with a larger size for long
- *   reading; content alone reaches that size, and a thread's head carries Expand (hidden
- *   at narrow widths where the panel already spans the window) to widen the view to
- *   `--lf-fp-max`'s reading width and full viewport headroom without typing into the
- *   reply box, resetting when the panel closes. Expanding moves the panel, so the
- *   centred view widens both ways and a long thread grows upward, and Expand leaves
- *   the pointer: a second press in the same spot doesn't collapse it. The user
- *   accepted that jump, seeing the press as moving the panel rather than as a toggle
- *   held under the pointer.
+ *   and at the bottom-right of the tabbed view's tabs makes ✕ jump corners as the user
+ *   moves between a list and a thread, so the panel has no single place for closing an
+ *   open view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a
+ *   thread header, diverge from thread cards and dialogs, and still need a permanent
+ *   control on touch. A thread has no foot, so its reply stands right under its messages.
+ *   Where a view's presses don't fit beside ‹, as on a narrow phone beside Next unread
+ *   and Show on page, they take a line of their own under its name, Close still last; a
+ *   thread's news stands with its name, so its arrival never moves them. The user chose
+ *   this over a row of controls between a thread and its reply, where Resolve and Close
+ *   stand with the way back as ‹ Threads among them. Rejected: Threads › before the name,
+ *   which takes room from the name; a ‹ hanging off the box beside the Leaf icon, far
+ *   from the name it leads away from; and no way back, which leaves a pointer two presses
+ *   from Threads. The field below keeps its width while a view stands, at rest and
+ *   widened alike, which the user chose over Close in the row, which takes room from the
+ *   field at rest; only a search's or a mode's ✕ stands there then (**The row**). The
+ *   panel stands on the window's foot, so a view grows and shrinks from its top edge, and
+ *   its head line moves with it: news, such as an answer growing a thread, carries the
+ *   thread's presses up with its name. A press on the head line that grows the view holds
+ *   its height as it acts, so the presses there stay under the pointer for the next
+ *   press, as a press in the view holds it (`judgePress`); Resolve, which takes the
+ *   thread away, opens the next one at its own height (`resolveLanding`). It lasts while
+ *   it is used: Escape, a press on the page, entering the page's field (for any
+ *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a place
+ *   on the page it would stand over once landed (`clearFor`) puts it away. In a thread,
+ *   the first Escape leaves its reply field since the caret is the innermost thing open,
+ *   and the second puts the view away; an `q` walk from a thread's view also clears it to
+ *   show the next stop. One Escape puts away a thread opened over a list, such as Threads
+ *   or Questions, as it does any other view; Back returns to that list, as the ‹ does.
+ *   The user chose this over Escape stepping back to Threads at the thread's row, with a
+ *   second Escape putting the list away. A thread's view also goes when a route, such as
+ *   the `t` walk, opens a thread's card on the page or takes the user into a comment's
+ *   box, so one thread stands open (`reveal`; the user chose this, so a walk doesn't
+ *   leave the panel's thread under the card it opens). A card's Open in panel moves the
+ *   other way, closing the card for this view (`openThread`), which the user chose for a
+ *   long thread read in a card's narrow room beside the column; rejected was opening it
+ *   wider than other views. It also chooses this panel for the threads after it, until
+ *   the view's Show on page chooses cards again (records/thread/threads-in-panel.js). The
+ *   view stands right on the row, with no room between them that typing would show or
+ *   hide. The user chose that over a blank line's room kept under every open view, which
+ *   reads in Threads as a missing row. Rejected there: the line pushing the view up as it
+ *   comes. The view's last words scroll clear of New reply
+ *   (records/thread/thread-card.js), the one thing that stands over the row. It is as
+ *   tall as what it holds, so a one-message thread opens one message tall, up to most of
+ *   the window's height, the larger size a long thread or a long Threads list is read at;
+ *   past that it scrolls. The user chose views that fit their content with a larger size
+ *   for long reading; content alone reaches that size, and a thread's head carries Expand
+ *   (hidden at narrow widths where the panel already spans the window) to widen the view
+ *   to `--lf-fp-max`'s reading width and full viewport headroom without typing into the
+ *   reply box, resetting when the panel closes. Expanding moves the panel, so the centred
+ *   view widens both ways and a long thread grows upward, and Expand leaves the pointer:
+ *   a second press in the same spot doesn't collapse it. The user accepted that jump,
+ *   seeing the press as moving the panel rather than as a toggle held under the pointer.
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
@@ -296,8 +289,8 @@ import {
   shownAnew,
 } from "./panel-view.js";
 import {
-  ON_DOORS,
-  ON_TABS,
+  TAB_DOORS,
+  PANEL_TABS,
   TABBED_VIEWS,
 
 
@@ -630,7 +623,7 @@ function panelCore({
     return {
       openingKey: state.opening,
       // The view's own node, drawn afresh from its top only where the user asks for a
-      // list anew, by turning On to its other list or choosing another arrangement of
+      // list anew, by turning to the other work list or choosing another arrangement of
       // it, never by an arrangement news brings, as the grouping the agent's first plan
       // leads Questions to.
       viewKey:
@@ -646,9 +639,9 @@ function panelCore({
     };
   }
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
-  // or On's card, whose question it draws as a part of the thread (work-list-view.js,
-  // `askedMessage`).
-  // ---------- On: questions answered where they are read ----------
+  // or a work list's card, whose question it draws as a part of the thread
+  // (work-list-view.js, `askedMessage`).
+  // ---------- Work lists: questions answered where they are read ----------
   // The tabbed view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
@@ -656,13 +649,13 @@ function panelCore({
   // over a menu of its own standing over the Leaf icon, which reaches neither list nor
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
-  function onTabsProps(current            , get          ) {
+  function tabsProps(current            , get          ) {
     const lists = get(workLists.lists);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(workListsAtom).phase === "ready";
     const agent = get(agentAtom);
-    return ON_TABS.map((tab) => ({
+    return PANEL_TABS.map((tab) => ({
       id: tab,
       label:
         tab === "menu" || tab === "threads" ? TAB_LABELS[tab] : tabLabel(tab, agent),
@@ -675,7 +668,7 @@ function panelCore({
             : counted
               ? lists[tab].length
               : null,
-      command: current === tab || tab === "menu" ? null : ON_DOORS[tab],
+      command: current === tab || tab === "menu" ? null : TAB_DOORS[tab],
     }));
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
@@ -695,7 +688,7 @@ function panelCore({
           ? workLists.arrangement(get)
           : null;
     return {
-      tabs: onTabsProps(current, get),
+      tabs: tabsProps(current, get),
       aux,
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
@@ -944,14 +937,14 @@ function panelCore({
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
     // back, which returns the list as the panel kept it (`goBack`); else the list opens,
-    // or stays, as after a reload, which forgets the views the panel stood, On on the
-    // tab it stood at, and stands on the row the record names,
-    // the one the user left by, else on the row of `from`, the thread the user was in,
-    // wherever it showed, and where it was read to once what it holds has drawn, unless
-    // the user has moved since (`intent`). `listShown` names the list that stands open,
-    // the On tab, the row focus is on in it and how far it was read, which the record
-    // keeps (records/history.js). The lists it names are those whose route is the view's name
-    // alone, as Threads, On and Versions are; one a route qualifies, as a
+    // or stays, as after a reload, which forgets the views the panel stood, the tabbed
+    // view on the tab it stood at, and stands on the row the record names, the one the
+    // user left by, else on the row of `from`, the thread the user was in, wherever it
+    // showed, and where it was read to once what it holds has drawn, unless the user has
+    // moved since (`intent`). `listShown` names the list that stands open, the list tab,
+    // the row focus is on in it and how far it was read, which the record keeps
+    // (records/history.js). The lists it names are those whose route is the view's name
+    // alone, as Threads, the work lists and Versions are; one a route qualifies, as a
     // menu group or Errors, stays shut.
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not

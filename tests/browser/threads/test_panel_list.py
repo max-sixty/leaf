@@ -167,7 +167,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     open_questions(page)
     panel_settled(page, view="work-list")
     page.locator(".lf-fp-filters button").filter(has_text="Tasks").click()
-    owed = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
+    owed = page.locator('.lf-fp-work-item[data-lf-list="agent"]')
     expect(owed.locator(".lf-thread-name-pending")).to_have_text(pending)
     marker.click()
     expect(heading.locator(".lf-thread-name-pending")).to_be_visible()

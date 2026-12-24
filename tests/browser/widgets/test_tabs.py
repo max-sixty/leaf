@@ -1663,12 +1663,12 @@ def test_authored_page_tabs_share_the_column_s_prose_beside_boxed_tabs(
             assert root_overflow(page) == 0
 
 
-def test_an_anchored_questions_thread_marks_its_side_tab_waiting(browser, serve):
-    """A side list, its tally and Next question all include an anchored thread waiting on
-    the user, even without a widget or after the panel's widget is answered, and return
-    to the widget-only state once that thread is answered."""
+def test_an_anchored_question_thread_marks_its_side_tab_waiting(browser, serve):
+    """A side list, its tally and Next question all include an anchored thread waiting
+    on the user, even without a widget or after the panel's widget is answered, and
+    return to the widget-only state once that thread is answered."""
     source = leaf_page(
-        "Anchored Questions tabs",
+        "Anchored question tabs",
         '<lf-tally id="queue-tally" for="queue" next></lf-tally>'
         '<lf-tabs id="queue" list="side">'
         '<lf-tab id="prose-ask" label="Prose ask"><p id="p-ask">Check the rollout window.</p></lf-tab>'
@@ -1741,9 +1741,9 @@ def test_an_anchored_questions_thread_marks_its_side_tab_waiting(browser, serve)
 
     expect(tabs.nth(2).locator(".lf-tab-status")).to_have_count(0)
 
-    # Next question steps to the first anchored Questions thread; clicking again steps on to
-    # the second thread in another tab, and closing + tabbing back to Next question wraps
-    # to the first rather than revisiting the same thread.
+    # Next question steps to the first anchored question thread; clicking again steps on
+    # to the second thread in another tab, and closing + tabbing back to Next question
+    # wraps to the first rather than revisiting the same thread.
     next_question.click()
     expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
     next_question.click()
@@ -1890,11 +1890,11 @@ def test_page_search_marks_matching_tabs_without_moving_them(browser, serve):
 def test_horizontal_tabs_mark_waiting_questions_without_growing_the_strip(
     browser, serve
 ):
-    """Horizontal `<lf-tabs>` shows the Questions symbol inline beside labels whose panel
-    waits on the user without growing the single-row strip height, and clears the mark
-    once answered."""
+    """Horizontal `<lf-tabs>` shows the Questions symbol inline beside labels whose
+    panel waits on the user without growing the single-row strip height, and clears the
+    mark once answered."""
     source = leaf_page(
-        "Horizontal Questions",
+        "Horizontal question",
         '<header><h1>Review</h1></header><lf-tabs id="views">'
         '<lf-tab id="ask-tab" label="Decide"><div class="layout-column">'
         '<lf-group id="route-ask" label="Pick a route">'

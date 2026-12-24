@@ -75,7 +75,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     wait_until_ready(page)
     view = open_questions(page)
     show_done(page)
-    done.locator(".lf-fp-on-line").click()
+    done.locator(".lf-fp-work-line").click()
     expect(done).to_have_attribute("data-lf-open", "")
     holding(page, renderer, 1, "the renderer")
     if late == "arrival":

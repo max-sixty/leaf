@@ -331,7 +331,8 @@ DECISIONS_PAGE = leaf_page(
 
 def decisions_page(serve):
     """Fourteen decisions the page itself asks, one on each part but the first, so
-    Questions' cards hold widgets' questions and no message for Leaf's reader to draw."""
+    Questions' cards hold widgets' questions and no message for Leaf's reader to
+    draw."""
     return Built(live_url(serve(DECISIONS_PAGE)), serve.page_dir, DECISIONS_PAGE)
 
 
@@ -981,7 +982,7 @@ def put_questions_row(page, built):
     """Questions open in the panel, its list scrolled past its first rows, the user on a
     row in sight."""
     page.locator(".lf-fp-leaf").click()
-    rows = page.locator(".lf-fp-on-item")
+    rows = page.locator(".lf-fp-work-item")
     expect(rows).to_have_count(ASKS)
     rows.first.evaluate(
         """row => {
@@ -1010,15 +1011,15 @@ def put_questions(back_from=None, answer=None, finger=False, words=False):
     the mouse is there, as on a device with both: the mouse's point is still where the
     user stands.
 
-    With `back_from`, Questions was first turned to that tab and back, which draws its list
-    afresh by one of two paths: back from Tasks, the same view draws Questions' cards
-    again, and back from Threads, Questions opens in a new view. A card joining between
-    cards in sight moves those below it, which anchoring on the first card in view
-    leaves, so the answer under the pointer is the control the hold keeps."""
+    With `back_from`, Questions was first turned to that tab and back, which draws its
+    list afresh by one of two paths: back from Tasks, the same view draws Questions'
+    cards again, and back from Threads, Questions opens in a new view. A card joining
+    between cards in sight moves those below it, which anchoring on the first card in
+    view leaves, so the answer under the pointer is the control the hold keeps."""
 
     def put(page, built):
         page.locator(".lf-fp-leaf").click()
-        cards = page.locator(".lf-fp-on-item")
+        cards = page.locator(".lf-fp-work-item")
         expect(cards).to_have_count(ASKS)
         if back_from:
             tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
@@ -1063,7 +1064,7 @@ def put_questions(back_from=None, answer=None, finger=False, words=False):
 def questions_north(ask):
     """The answer North on the card of Ask `ask`: the control itself, so an answer
     moving inside a card that stands still moves the place too."""
-    return Found(f'.lf-fp-on-item[data-lf-key="widget:ways-{ask}"] button', "North")
+    return Found(f'.lf-fp-work-item[data-lf-key="widget:ways-{ask}"] button', "North")
 
 
 def lift_finger_over(page, control, scroller=None):
@@ -1115,7 +1116,7 @@ def put_questions_swiped(page, built):
     off from and the cards from Ask 4 up in view, so a card joining between Ask 4 and
     Ask 5 stands below the card anchoring keeps."""
     page.locator(".lf-fp-leaf").click()
-    cards = page.locator(".lf-fp-on-item")
+    cards = page.locator(".lf-fp-work-item")
     expect(cards).to_have_count(ASKS)
     north = cards.filter(has_text="Ask 6:").get_by_role("button", name="North")
     lift_finger_over(page, north, ".lf-floating-panel .lf-fp-view")
@@ -1514,14 +1515,14 @@ PLACES = [
         "question-row",
         "queue",
         put_questions_row,
-        Found(".lf-fp-on-item", "Ask 6:"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
     ),
     Place(
         "question-turned-back",
         "decisions",
         put_questions(back_from=re.compile(r"^\s*On (?!Me)")),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
     ),
@@ -1529,7 +1530,7 @@ PLACES = [
         "question-back-from-threads",
         "decisions",
         put_questions(back_from="Threads"),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
     ),
@@ -1545,7 +1546,7 @@ PLACES = [
         "question-words",
         "decisions",
         put_questions(words=True),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
@@ -1818,14 +1819,14 @@ def new_thread(page, built, target, place):
 
 def ask(page, built, target, place):
     """The agent asks on `target`, a part of the page above the card the user is on,
-    whose card joins Questions above that card: the page's opening part, at Questions' head,
-    or a paragraph between two cards in sight."""
+    whose card joins Questions above that card: the page's opening part, at Questions'
+    head, or a paragraph between two cards in sight."""
     asked = ["--element", target, "--question", "--text", "One more ask?"]
     arriving(
         page,
         place,
         lambda: leaf("thread", "create", built.page_dir, "--title", "An ask", *asked),
-        lambda: expect(page.locator(".lf-fp-on-item")).to_have_count(ASKS + 1),
+        lambda: expect(page.locator(".lf-fp-work-item")).to_have_count(ASKS + 1),
     )
 
 

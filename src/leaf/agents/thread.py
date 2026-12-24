@@ -563,8 +563,8 @@ class _Address(NamedTuple):
 
 
 def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
-    """The `leaf task status` command that keeps `returned` out of Questions under the task
-    `record` opened, preserving any gates `record` already carries."""
+    """The `leaf task status` command that keeps `returned` out of Questions under the
+    task `record` opened, preserving any gates `record` already carries."""
     spec = record["task"]
     status = spec.get("state") or "waiting"
     parts = ["leaf", "task", "status", str(page_dir), record["id"], status]
@@ -1217,8 +1217,9 @@ def _compose_and_append(
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
     # Bare `--question` (`True`) hands the turn to the user: an asking widget in the
-    # message owns the Questions item when present, and `question: true` does when absent.
-    # Explicit prior question IDs (`list[str]`) always stand alongside any widget.
+    # message owns the Questions item when present, and `question: true` does when
+    # absent. Explicit prior question IDs (`list[str]`) always stand alongside any
+    # widget.
     effective_question: bool | list[str] = (
         False
         if (asking is not None and explicit_question is True)

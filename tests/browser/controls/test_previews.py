@@ -126,9 +126,9 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
 
 
 def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
-    """`q` walks to the question waiting on the user and opens its card with focus in it,
-    and opening Threads puts focus on its first row. Neither landing opens a tooltip, and
-    the user's own Tab back onto the row does."""
+    """`q` walks to the question waiting on the user and opens its card with focus in
+    it, and opening Threads puts focus on its first row. Neither landing opens a
+    tooltip, and the user's own Tab back onto the row does."""
     url = serve(PANEL_PAGE)
     panel_comment(
         serve.page_dir,
@@ -222,7 +222,7 @@ def test_a_row_cut_short_says_its_words_whole(browser, serve):
     page = open_page(clocked(browser), url)
     page.locator(".lf-fp-leaf").click()
     page.locator(".lf-fp-tab[data-lf-tab=agent]").click()
-    page.locator(".lf-fp-on-line").hover()
+    page.locator(".lf-fp-work-line").hover()
     dwelt(page)
     expect(page.locator(NAME)).to_have_text(f"{words}?")
     page.locator(".lf-fp-tab[data-lf-tab=menu]").click()
@@ -870,7 +870,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
     page.mouse.move(1, 1)
     controls_previews.group_questions_by(page, "place")
     page.locator(".lf-fp-leaf").click()
-    card = page.locator(".lf-fp-on-item").filter(
+    card = page.locator(".lf-fp-work-item").filter(
         has_text="Should this wait for the vendor's release?"
     )
     expect(band_over(card).locator(".lf-row-main")).to_have_text("Link previews")

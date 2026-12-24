@@ -907,7 +907,8 @@ def test_revision_reveals_an_active_region_without_any_reading_landmark(browser,
 
 
 def test_question_repaints_keep_the_questions_view_s_reading(browser, serve):
-    """Question repaint keeps the reading of the panel's Questions view the user scrolled."""
+    """Question repaint keeps the reading of the panel's Questions view the user
+    scrolled."""
     questions = "".join(
         f'<lf-group id="ask-{index}" label="Question {index} about this project"><h2 id="ask-{index}-h">Question {index} about this project</h2>'
         f'<lf-options id="options-{index}">'

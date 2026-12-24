@@ -121,7 +121,7 @@ their report verbs and reads task and worker state from the public work projecti
 several people revisit, such as a working board or long review, can show recent changes in
 an activity feed (such as `lf-activity`).
 
-## The work lists
+## Questions and Tasks
 
 The user's **Questions** list holds everything waiting on them: each decision your work
 leaves to them, whether or not your next step depends on it, and each answer, permission,
@@ -131,8 +131,8 @@ judgment, not only the one you recommend. Register each by a route below (groupe
 status lines, and chat don't appear in Questions, and informational material
 doesn't belong there.
 
-Questions also lists updates of the user's that failed to send. Your own list is **On <your
-name>**. Leaf adds no Done control to Questions: the user answers through the widget or
+Questions also lists updates of the user's that failed to send. Your own list is
+**Tasks**. Leaf adds no Done control to Questions: the user answers through the widget or
 thread, and you clear a question they answered anywhere else.
 
 - **A decision or input a widget can record**: a widget, on the page or in a thread
@@ -161,10 +161,12 @@ answer:
 leaf page state <page> | jq '{source, questions, tasks, work_lists}'
 ```
 
-`work_lists.questions` is Questions and `work_lists.tasks` is yours. `source.error` is set
-where `index.html` is invalid or missing, and the lists then may not show what you
-wrote. An empty Questions means you need nothing from the user now, so finish the work they
-authorized without asking again. Leave another session's questions to that session.
+`work_lists` is what the page shows: `questions` in it is the user's list and `tasks`
+yours. The `questions` and `tasks` beside it hold every record, ended ones included.
+`source.error` is set where `index.html` is invalid or missing, and the lists then may
+not show what you wrote. An empty Questions list means you need nothing from the user
+now, so finish the work they authorized without asking again. Leave another session's
+questions to that session.
 
 When the user answers a thread's question by another route (in chat, or in words where
 you offered a choice), when it stops applying, or when you see that they have done the

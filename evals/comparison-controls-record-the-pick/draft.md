@@ -19,8 +19,8 @@ Your notes on the three choices:
   Raising the cutoff to about 54 rem (864 px) fixes three-pane and column diffs but
   still wraps full-screen panes; scrolling sideways on screen at every width keeps
   every line whole with sticky line numbers, prints wrapped, and removes about 10 lines.
-- Empty Questions signal. When the user answers the last item waiting on them, the floating
-  panel shows a "Nothing waiting on me" pill for 4 seconds, and in all 3 Wave 7
+- Signal for an empty Questions list. When the user answers the last item waiting on
+  them, the floating panel shows a "Nothing waiting on me" pill for 4 seconds, and in all 3 Wave 7
   scenarios it covered the content under it: option cards, a confirmation banner, the
   REVIEW pane's header. Signalling on the Leaf icon itself, with a short check pulse
   inside the icon, removes the pill and about 15 lines.
@@ -128,10 +128,10 @@ The page's current source:
         </lf-group>
         <lf-group
           id="q-ux-empty-peek"
-          label="Signal empty Questions on the Leaf icon instead of a floating pill?"
+          label="Signal an empty Questions list on the Leaf icon instead of a floating pill?"
         >
           <h3>
-            Signal an empty Questions on the Leaf icon instead of a floating pill?
+            Signal an empty Questions list on the Leaf icon instead of a floating pill?
           </h3>
           <p>
             Stops the 4-second “Nothing waiting on me” pill from covering option cards
@@ -140,7 +140,7 @@ The page's current source:
           <lf-options id="ux-empty-peek" across>
             <lf-option
               id="ux-peek-on-leaf"
-              label="Signal empty Questions on the Leaf icon"
+              label="Signal an empty Questions list on the Leaf icon"
               recommended
             >
               <strong>Signal on the Leaf icon and drop the pill</strong>

@@ -627,7 +627,7 @@ test("priorityCounter counts only what waits on the user, never unread threads",
   assert.deepEqual(counter({ ...unread, questions: questions }), {
     kind: "questions",
     text: "1",
-    title: "1 questions",
+    title: "1 question",
   });
   assert.equal(
     counter({ ...unread, questions: questions, activity: { presence: "gone" } }).kind,
@@ -739,7 +739,8 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   );
   assert.equal(stops[0].label, "Question waiting in the terminal");
 
-  // A stop is answered once its question leaves Questions, or its terminal stops waiting.
+  // A stop is answered once its question leaves Questions, or its terminal stops
+  // waiting.
   const later = normalizePages(
     [
       livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),

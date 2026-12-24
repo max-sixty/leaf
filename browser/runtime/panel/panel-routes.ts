@@ -15,14 +15,14 @@ export const GROUPS = Object.freeze([
 
 export type MenuGroup = (typeof GROUPS)[number];
 
-// The tabbed view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
+// The tabbed view's tabs, in their strip's order (`tabsProps`), which ← and → turn
 // (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
-export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
+export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
 
-export type PanelTabId = (typeof ON_TABS)[number];
+export type PanelTabId = (typeof PANEL_TABS)[number];
 
-export const ON_DOORS = Object.freeze({
+export const TAB_DOORS = Object.freeze({
   user: "navigation.panel.user",
   agent: "navigation.panel.agent",
   threads: "navigation.panel.threads",
@@ -60,7 +60,7 @@ export type WorkListTab = "user" | "agent";
 export const tabLabel = (tab: WorkListTab, agent: string) =>
   workList(tab === "agent" ? agent : "me");
 
-// What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
+// What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
 export type PanelDoor = "menu" | "threads" | WorkListTab | "versions";
 
 export type PanelRoute = (

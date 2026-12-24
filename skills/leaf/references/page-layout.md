@@ -193,7 +193,7 @@ scrolling.
 Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
 comment, suggestion, and change markers sit as pins on their blocks when content reaches
 the right edge, leaving the full viewport width to the page. On `layout-column`, margin
-rows — including `Questions` and delivery receipts — sit in the free right margin. A workspace
+rows — including open questions and delivery receipts — sit in the free right margin. A workspace
 or narrow viewport has no rail: it pins interactive rows on their blocks, and leaves
 question and delivery status to the floating panel and widgets.
 

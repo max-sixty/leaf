@@ -211,12 +211,12 @@ def test_an_empty_threads_opened_by_key_wears_its_ring_on_the_stage(browser, ser
 
 
 def test_show_from_questions_lands_in_the_card_it_opens(browser, serve):
-    """Questions' Show on a question asked in a thread's words opens the thread's card on
-    the page with the user in it. An arrival that stood them on the message Questions drew
-    would let Questions closing drop them on the page."""
+    """Questions' Show on a question asked in a thread's words opens the thread's card
+    on the page with the user in it. An arrival that stood them on the message Questions
+    drew would let Questions closing drop them on the page."""
     page = open_page(browser, serve(named_source("ship-review")))
     open_questions(page)
-    card = page.locator(f"{panel_view('work-list')} .lf-fp-on-item").filter(
+    card = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").filter(
         has_text="Blocking on the vendor's fix"
     )
     card.locator(".lf-fp-show").click()

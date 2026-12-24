@@ -13,7 +13,7 @@
    neither the question nor its answer.
 
    Focus, through records/current-target.js, determines which question wears the location
-   ring. The m/M walk visits Questions; an answered question can
+   ring. The question walk visits Questions; an answered question can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -46,7 +46,7 @@ import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
-import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
+import { QUESTION_CONTROL, QUESTION_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
@@ -74,7 +74,7 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
   if (body) return body;
   const thread = closestAcross(node, THREAD);
   if (thread) return wholeThread(thread);
-  return closestAcross(node, ON_CARD);
+  return closestAcross(node, QUESTION_CARD);
 };
 
 // The node that stands for a question (`questionPlace`), followed through `get` where one
@@ -82,8 +82,8 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
 const questionNode = (item: Item | null, scope?: Element | null, get?: AtomRead) =>
   item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
 
-// An answered question normally keeps semantic focus on its own element after an On
-// panel row's arrival. A boxless answered widget cannot: its visible revision control
+// An answered question normally keeps semantic focus on its own element after a work
+// list row's arrival. A boxless answered widget cannot: its visible revision control
 // is the only focus target. Remember that exact target for this arrival (`arrivalFocus`),
 // and only while it still owns focus, so returning to the same control ordinarily does
 // not promote it from its own local meaning to the whole question again.
@@ -105,8 +105,8 @@ function hasReviewedFocus() {
 // that widget and move `c` from the seat the user is writing in down to whichever option
 // their focus rests on — a second thread on the child rather than the next line of their
 // own — and the agent's reply would put both back, though nothing the user did moved
-// either. An answered question leaves both worklists but stays in the active inventory:
-// the Questions' Done rows can return the user to it, and being there restores the same
+// either. An answered question leaves both work lists but stays in the active inventory:
+// Questions' Done rows can return the user to it, and being there restores the same
 // numeric action route so they can revise the recorded answer.
 function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!held || held === document.body) return null;
@@ -114,7 +114,7 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as an On card, a
+  // question element, or chrome that stands for it from outside it, as a work-list card, a
   // margin entry, a thread's view or a control on a widget in its reply does. A widget
   // host can be the document's retargeted focus without being the question itself;
   // treating that as an arrival would make an ordinary click on a chosen option steal the
@@ -304,8 +304,8 @@ export function createQuestionView({
 
   // The user's current location on a question, said in terms a replaced document can still answer.
   // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
-  // question is not unnamed. Its id is a declared identity that the inventory, the On
-  // panel's rows, and the walk already resolve against whichever document is current,
+  // question is not unnamed. Its id is a declared identity that the inventory, the work
+  // lists' rows, and the walk already resolve against whichever document is current,
   // so a user working a question when a revision lands is put back on the same question rather
   // than dropped to `body`.
   //
@@ -406,12 +406,12 @@ export function createQuestionView({
   }
 
   // Being on one question: what q and Shift+q do once their walk has decided on a question
-  // (panel/question-walk.js), what a question row does, and what a Page Map entry does having
-  // been told outright. One
-  // function because it is one act — a second would be a second answer to "how do I put
-  // the user on a question", and the two would drift the first time either the reveal or the
-  // focus rule changed. It answers whether the user arrived; the caller announces where,
-  // since it is the one that knows which list it walked.
+  // (panel/question-walk.js), what a question row does, and what a Page Map entry does
+  // having been told outright. One function because it is one act — a second would be a
+  // second answer to "how do I put the user on a question", and the two would drift the
+  // first time either the reveal or the focus rule changed. It answers whether the user
+  // arrived; the caller announces where, since it is the one that knows which list it
+  // walked.
   async function arriveAtRecordNow(
     next: Extract<Item, { source: { kind: "widget" } }>,
     from: Element | null = null,
@@ -560,7 +560,7 @@ const questionHere = Atom.make(questionNodeHere);
 
 /** The stamp on the question the user is in, and on each box it shows through
  *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The
- *  question is what carries the id captureView writes down and the place the m/M walk
+ *  question is what carries the id captureView writes down and the place the question walk
  *  measures from, while a landing keeps the ring's room at a scroller's edge round each
  *  box it lands on (element-marks.css).
  *

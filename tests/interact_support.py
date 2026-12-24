@@ -1447,8 +1447,8 @@ def state_json(d, *extra: str):
 
 
 def questions_on_user(state):
-    """Widget questions on the user's list, Questions, retaining source and prompt identity:
-    each row joined to the question in `questions` it names."""
+    """Widget questions on the user's list, Questions, retaining source and prompt
+    identity: each row joined to the question in `questions` it names."""
     records = {item["id"]: item for item in state["questions"]}
     return [
         {

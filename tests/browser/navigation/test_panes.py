@@ -312,8 +312,8 @@ def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     """A wheel in a pane leaves focus on the body, which stands on nothing, so the pane
     the user acted in answers for the reading keys and for where a walk starts. Focus on
     the body read as standing in the page would have `j` scroll a page a workspace keeps
-    still and `q` walk from the page's top. A click on a pane's words focuses that pane's
-    body, the innermost box it scrolls, so the keys go there too.
+    still and `q` walk from the page's top. A click on a pane's words focuses that
+    pane's body, the innermost box it scrolls, so the keys go there too.
 
     Each body holds a control and wears no tabindex. The rail holds the most to scroll,
     so a pane chosen for the user would be the rail and not the detail pane the wheel

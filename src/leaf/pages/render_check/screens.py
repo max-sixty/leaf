@@ -16,12 +16,12 @@ saying how many of the page's screens they are. The widest-window capture takes 
 top-of-page screen, at least `WIDEST_MIN_HEIGHT` tall, when the desktop is narrower,
 and arrangement captures keep at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread
 widest to narrowest, showing the first box that changed. When the page has items
-waiting on the user (`work_lists.questions`), the same desktop returns to its initial size
-and top afterward and walks the first eight open questions with `q`, opening the view
-that holds each one; running the walk after the expansion views keeps its opened
-disclosures out of them, and a page with nothing waiting on the user skips the walk.
-`q` walks everything waiting on the user, so a thread or a handed-back widget action
-it stops at on the way gets no screen.
+waiting on the user (`work_lists.questions`), the same desktop returns to its initial
+size and top afterward and walks the first eight open questions with `q`, opening the
+view that holds each one; running the walk after the expansion views keeps its opened
+disclosures out of them, and a page with nothing waiting on the user skips the walk. `q`
+walks everything waiting on the user, so a thread or a handed-back widget action it
+stops at on the way gets no screen.
 
 Every screen is drawn in a browser preferring the reader's color scheme
 (`command.user_scheme`). When the root declares both `light` and `dark`
@@ -192,12 +192,12 @@ def _down_the_page(
     return [(shot, label) for shot in shots]
 
 
-# Where a press of `q` left the user: the question they stand in, as the runtime marks it
-# (the outermost element wearing its ring, outside the panel's tabbed view, which mirrors the
-# same reading); else the thread holding focus; else the page widget holding it, where
-# the walk puts the user on an update handed back to them. Those are the walk's other
-# kinds of stop (panel/question-walk.js), which the screens pass, so each is read only to step
-# past it.
+# Where a press of `q` left the user: the question they stand in, as the runtime marks
+# it (the outermost element wearing its ring, outside the panel's tabbed view, which
+# mirrors the same reading); else the thread holding focus; else the page widget holding
+# it, where the walk puts the user on an update handed back to them. Those are the
+# walk's other kinds of stop (panel/question-walk.js), which the screens pass, so each
+# is read only to step past it.
 CURRENT_QUESTION = """() => {
   const item = [...document.querySelectorAll('[data-lf-question]')]
     .find((el) => !el.parentElement?.closest('[data-lf-question]'))?.id;
@@ -214,11 +214,11 @@ CURRENT_QUESTION = """() => {
 
 
 def _questions_in_turn(page, into: Path) -> tuple[list[Path], bool]:
-    """The window at each open question `q` reaches from the top, as far as MOST_SCREENS,
-    and whether the walk goes on past them. Which question a press reached is the runtime's
-    own mark, so the walk covers whatever `q` does, a suggestion as much as a
-    question. The walk stops at its last item rather than wrapping, so a press that
-    reaches an item it has already stood on has reached the end."""
+    """The window at each open question `q` reaches from the top, as far as
+    MOST_SCREENS, and whether the walk goes on past them. Which question a press reached
+    is the runtime's own mark, so the walk covers whatever `q` does, a suggestion as
+    much as a question. The walk stops at its last item rather than wrapping, so a press
+    that reaches an item it has already stood on has reached the end."""
     shots, seen = [], set()
     while True:
         page.keyboard.press("q")
@@ -383,7 +383,7 @@ def save_screens(
                 shot = into / f"{width}px-arrangement.png"
                 page.screenshot(path=shot)
                 saved.append((shot, f"resized desktop, the tightest before {said}"))
-            if reading.has_on_user:
+            if reading.has_questions:
                 if page.viewport_size != desktop:
                     settle_at(page, desktop["width"], desktop["height"])
                 else:

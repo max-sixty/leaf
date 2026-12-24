@@ -257,7 +257,7 @@ or roll every tenant into a single partitioned archive?</h2>
 def test_a_question_marker_names_its_question_once_the_user_points_at_it(
     browser, serve
 ):
-    """Arriving at a question with `q` paints its Questions marker selected, and only its
+    """Arriving at a question with `q` paints its question marker selected, and only its
     marker, and opens nothing over the ask's controls.
 
     Resting the pointer on a question's marker shows what the question asks, not only

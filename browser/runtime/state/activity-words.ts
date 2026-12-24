@@ -1,9 +1,9 @@
 /* What the page's status and its explanation say about served activity, worded here from
-   the `activity` reading the server sends and from the page's work lists. Nothing here reads
-   or writes the document; panel/page-status.js reads what these return, the floating
-   panel draws it, and `tests/runtime/activity-words.test.mjs` holds each sentence. A
-   wording that dates a silence reads its age through `get` (state/clock.js, `ago`), so a
-   reader follows the clock only as far as those words. */
+   the `activity` reading the server sends and from the page's work lists. Nothing here
+   reads or writes the document; panel/page-status.js reads what these return, the
+   floating panel draws it, and `tests/runtime/activity-words.test.mjs` holds each
+   sentence. A wording that dates a silence reads its age through `get` (state/clock.js,
+   `ago`), so a reader follows the clock only as far as those words. */
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -480,11 +480,11 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf icon's
-// `tone`, the row's `summary`, the `explanation` and
-// what it `adds` to the summary, and whether the status `asks` the user to act. The
-// explanation names each open task the agent opened itself, so it is joined only when a
-// seat reads it: most reads of a status ask only its tone or summary.
+// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf
+// icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
+// summary, and whether the status `asks` the user to act. The explanation names each open
+// task the agent opened itself, so it is joined only when a seat reads it: most reads of
+// a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
   const { kind, tone, summary, adds, asks = false } = status;
   let explained: { readonly parts: readonly Said[]; readonly text: string } | null =

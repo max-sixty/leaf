@@ -238,7 +238,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
-        ("navigation.panel.user", "M", panel_view("work-list")),
+        ("navigation.panel.user", "Q", panel_view("work-list")),
         ("navigation.page-map", "P", ".lf-page-map-dialog"),
         ("version.open", "V", panel_view("versions")),
     ],
@@ -250,7 +250,7 @@ def test_the_reference_enters_named_go_to_destinations(
     command reference reaches it; native controls keep their own activation."""
     page = open_page(browser, serve_questions(serve, comments=2))
     destination = page.locator(surface)
-    if suffix == "M":
+    if suffix == "Q":
         panel_control(page, "work-list").click()
         expect(destination).to_be_visible()
         page.keyboard.press("g")
@@ -272,7 +272,7 @@ def test_the_reference_enters_named_go_to_destinations(
         "selector => document.querySelector(selector).contains(document.activeElement)",
         arg=surface,
     )
-    if suffix == "M":
+    if suffix == "Q":
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
     else:

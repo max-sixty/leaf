@@ -42,7 +42,7 @@ ORDER_INSTRUCTIONS = """\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
 agent and where it works, then each page it holds: its title, what the agent is doing
-there, and what waits on the user (questions on their Questions list, and threads with
+there, and what waits on the user (the questions in their Questions, and threads with
 messages they haven't read). The sidebar shows a session's pages beneath it in an order
 of its own, so you rank sessions, not pages.
 

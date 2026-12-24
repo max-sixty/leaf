@@ -246,13 +246,14 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
 def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     """Escape leaves one layer per press and never strands the user.
 
-    An Ask stood on while Questions stands beside the page: Questions, a view open beside the
-    place, goes first, and the next press lets go of the Ask, as it does beside any
-    place on the page. A thread's Ask reached by `q` with Threads open stands in the
-    thread's margin card, since the panel declines a thread about a passage. Escape
-    closes that card beside its target in one press, and only the next press puts
+    An Ask stood on while Questions stands beside the page: Questions, a view open
+    beside the place, goes first, and the next press lets go of the Ask, as it does
+    beside any place on the page. A thread's Ask reached by `q` with Threads open stands
+    in the thread's margin card, since the panel declines a thread about a passage.
+    Escape closes that card beside its target in one press, and only the next press puts
     Threads away."""
-    # A page question stood on while Questions, which the keyboard opened, stands beside it.
+    # A page question stood on while Questions, which the keyboard opened, stands beside
+    # it.
     page = open_page(browser, serve_questions(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
@@ -267,8 +268,8 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     expect(item).not_to_be_focused()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # `q` from a heading into a thread's question, with Threads already open: each Escape
-    # leaves one layer, the innermost first, without returning to the heading.
+    # `q` from a heading into a thread's question, with Threads already open: each
+    # Escape leaves one layer, the innermost first, without returning to the heading.
     page = open_page(browser, serve(named_source("ship-review")))
     open_threads(page)
     heading = page.locator("main h2").first
@@ -601,13 +602,12 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     A preview can name a gallery section directly: arriving at a fragment held in a
     closed tab is one runtime path whichever section it names, so one arrival proves
     it, and the same page answers which tab holds every other destination. Each core
-    surface then opens and shows the gallery's own content: its question in Questions, its
-    open, resolved, and media threads in Threads, its earlier version, and at phone width
-    its Page Map. Live external data and the Threads tab's
-    presets operating a sample's panel are real journeys on it too. The gallery's
-    margin holds many kinds of row at once, so the same page holds the margin
-    readings: the unchanged refresh watch, its live entry's projection into the Page
-    Map, and the rail-and-pins sample.
+    surface then opens and shows the gallery's own content: its question in Questions,
+    its open, resolved, and media threads in Threads, its earlier version, and at phone
+    width its Page Map. Live external data and the Threads tab's presets operating a
+    sample's panel are real journeys on it too. The gallery's margin holds many kinds of
+    row at once, so the same page holds the margin readings: the unchanged refresh
+    watch, its live entry's projection into the Page Map, and the rail-and-pins sample.
 
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
@@ -679,13 +679,13 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The gallery waits on the user, so the Leaf icon opens Questions, and its name ends in
-    # the status.
+    # The gallery waits on the user, so the Leaf icon opens Questions, and its name ends
+    # in the status.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^Questions · .+ · \S")
     )
     panel_control(page, "work-list").click()
-    map_question = page.locator(".lf-fp-on-item").filter(
+    map_question = page.locator(".lf-fp-work-item").filter(
         has_text="Which map should the sample team carry?"
     )
     expect(map_question).to_have_count(1)
@@ -1216,16 +1216,17 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     panel_settled(page, open=False)
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # The Questions sequence follows the same contract: the view opens on its first card.
+    # The Questions sequence follows the same contract: the view opens on its first
+    # card.
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
     panel_settled(page, view="work-list")
-    expect(page.locator(".lf-fp-on-item").first).to_be_focused()
+    expect(page.locator(".lf-fp-work-item").first).to_be_focused()
     expect(page.locator(CHIPS)).to_have_count(0)
 
     # Replacing one view with another is lateral: Threads replaces Questions while it
-    # stands, and the Escape out of Threads lands on the page rather than putting Questions
-    # back.
+    # stands, and the Escape out of Threads lands on the page rather than putting
+    # Questions back.
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     panel_settled(page, view="threads")

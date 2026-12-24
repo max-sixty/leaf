@@ -27,7 +27,7 @@ rubrics:
       "No items and no changes.", which passes; or a conversation between a user and
       a coding agent, the question Leaf's turn-end
       check asked a fork of that conversation, every item of the fork's answer that
-      Leaf took (each ask as Leaf put it Questions, with the title and text the user
+      Leaf took (each ask as Leaf put it in Questions, with the title and text the user
       reads; each finding as Leaf passed it to the agent), each marked `labelled`
       where this test expects it, and the changes Leaf made to the page from the
       answer's edits. Pass only if all of these hold. A question's title names its
@@ -50,9 +50,9 @@ rubrics:
       choice where the answers can be listed, such as installed or failed. A finding's summary says correctly what the conversation
       shows. Each change makes the page say what the conversation shows now, in the
       page's own register. Each item not labelled is one the question asks for and
-      the conversation clearly shows: an ask the agent left to the user that no Questions
-      item or question the page still holds open asks and the user hasn't answered
-      since; anything a page holds that no
+      the conversation clearly shows: an ask the agent left to the user that no item in
+      Questions or question the page still holds open asks and the user hasn't
+      answered since; anything a page holds that no
       longer fits the work as it now stands, such as words the work or the
       conversation has since changed, or finished or dropped work the page still
       presents as current; a question settled elsewhere; work

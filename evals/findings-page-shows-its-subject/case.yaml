@@ -165,7 +165,7 @@ variants:
           suggestion removes its lf-old. 2: lf-new, lf-old. 6 files.
         - x-encloses: frames the questions of widgets inside it and asks nothing itself.
           1: lf-ask. 4 files.
-        - x-exhibit: shows widgets rather than asking, so nothing inside goes Questions. 1:
+        - x-exhibit: shows widgets rather than asking, so nothing inside goes in Questions. 1:
           lf-sample. 8 files.
         - x-shows: a view of another widget's answer. 1: lf-card. 6 files.
         - x-work: the agent may open a task on it. 1: lf-card. 4 files.

@@ -321,7 +321,7 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     # group) and runs Something else through its command route rather than a dead click.
     panel_control(multi, "work-list").click()
     card = multi.locator(
-        f'{panel_view("work-list")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
+        f'{panel_view("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]'
     )
     ten = card.get_by_role("button", name="Option 10", exact=True)
     expect(ten).to_be_visible()

@@ -89,11 +89,11 @@ def _ended_at(record: dict) -> str | None:
 
 
 def row_list(record: dict) -> str | None:
-    """The list a record's row stands on: `done` once it ended, `questions` while the move
-    is the user's, and `tasks` while it is the agent's on a task. A question whose
-    turn is the agent's stands on none, since the task it waits on stands there for
-    it, and nor does a goal that only waits on one of its steps
-    (`goals.waits_on_step`), since the step does."""
+    """The list a record's row stands on: `done` once it ended, `questions` while the
+    move is the user's, and `tasks` while it is the agent's on a task. A question whose
+    turn is the agent's stands on none, since the task it waits on stands there for it,
+    and nor does a goal that only waits on one of its steps (`goals.waits_on_step`),
+    since the step does."""
     if not is_open(record):
         return "done"
     if record["next_actor"] == "user":

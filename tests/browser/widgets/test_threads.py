@@ -222,8 +222,8 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
 ):
     """Enter on an option's mark in an agent's reply puts the user in the reply box of
     the thread the reply stands in, the panel's or the card's, and Escape from the box
-    goes back to that thread, as from any reply box. Questions' card draws the reply with
-    no box under it, so Enter there opens the thread in the panel on its box."""
+    goes back to that thread, as from any reply box. Questions' card draws the reply
+    with no box under it, so Enter there opens the thread in the panel on its box."""
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(
         serve.page_dir,

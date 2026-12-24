@@ -1177,11 +1177,11 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     """Go-to's map holds the controls Leaf draws over the page as it holds the page's
     own: with Threads open, the floating panel's tabs and the Leaf icon wear chips,
     though Go-to arms as the Threads view fades in. A tab a Go-to key already opens
-    wears that key, as Questions wears M, and a tab no key opens, as Menu, wears a code that
-    presses it. Each tab's chip stands on the tab's words rather than on its box's
+    wears that key, as Questions wears Q, and a tab no key opens, as Menu, wears a code
+    that presses it. Each tab's chip stands on the tab's words rather than on its box's
     corner, in the padding it shares with the tab before it. The ✕ and the field's Close
-    that end Go-to wear none, since each would only do what Escape does
-    (panel/panel.js, `heldByMode`)."""
+    that end Go-to wear none, since each would only do what Escape does (panel/panel.js,
+    `heldByMode`)."""
     page = open_page(
         browser,
         serve(
@@ -1732,8 +1732,8 @@ def test_go_to_hints_native_controls_and_questions_arrange_chooser(browser, serv
     go_to_address(page, "Control", "aria-switch")
     expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
 
-    # Questions' Arrange `<select>` (opacity: 0 inside `data-lf-focus-face` `.lf-fp-chooser`) gets
-    # a Go-to hint and focuses when taken.
+    # Questions' Arrange `<select>` (opacity: 0 inside `data-lf-focus-face`
+    # `.lf-fp-chooser`) gets a Go-to hint and focuses when taken.
     page.keyboard.press("g")
     page.keyboard.press("Shift+Q")
     arrange = page.locator(".lf-fp-chooser select")

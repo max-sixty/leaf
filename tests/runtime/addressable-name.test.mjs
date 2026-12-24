@@ -342,8 +342,8 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
 
 // A suggestion's kind and the change it suggests are what its Source settles: its
 // module says them from that Source (`word`, `says`, registered with `defineWidget`), so
-// a revision that rewords the change renames the thread on it and its Questions row as the
-// Source changes, with no reading of the drawn page.
+// a revision that rewords the change renames the thread on it and its Questions row as
+// the Source changes, with no reading of the drawn page.
 test("a revision that rewords a suggestion renames its thread and its Questions row from the Source", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { anchorLabel } = await import("/runtime/widget-api.js");

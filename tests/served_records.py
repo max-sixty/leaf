@@ -69,8 +69,8 @@ QUESTION = {
 }
 
 # Something of every kind on each list: a widget's question, a question in words, a reply
-# that failed and a page action whose pickup failed are in Questions; a comment owed a reply
-# and an own task the agent has in hand are in Tasks.
+# that failed and a page action whose pickup failed are in Questions; a comment owed a
+# reply and an own task the agent has in hand are in Tasks.
 BOTH_SIDES = (
     {"kind": "comment", "text": "Weekly?"},
     {
@@ -268,7 +268,7 @@ def build() -> dict:
             "a reaction answered": _served(ANSWERED_REACTION),
             # The agent asked the user a question, the only thing Questions holds.
             "question": served_answer(PAGE, (QUESTION,)),
-            "on lists on both sides": served_reading(
+            "work lists on both sides": served_reading(
                 WORK_LISTS_PAGE,
                 BOTH_SIDES,
                 presence=HELD,
@@ -399,7 +399,8 @@ WORK_LISTS_PAGE = leaf_page(
 
 
 def _served_question_row() -> dict:
-    """One page widget's question's row as Questions lists it (`served_state.work_lists`)."""
+    """One page widget's question's row as Questions lists it
+    (`served_state.work_lists`)."""
     state = served_reading(WORK_LISTS_PAGE, BOTH_SIDES)
     return next(
         row

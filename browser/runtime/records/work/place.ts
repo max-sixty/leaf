@@ -30,41 +30,40 @@
      so widget progress denominators (`"2 of 3 answered"`) never shift when a conversation
      opens or closes.
    - `user` holds the leading questions of the region's actionable Questions rows
-     (`workListsAtom`'s `questions`), filed once by each row's canonical place: its widget's
-     Source for a page widget, its subject's Source for a page-widget resend, and its
-     thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
-     quote index) for a row about an anchored thread; a widget an agent's message holds
-     is matched where the page draws it in `userBy`, just as `heldBy` matches
-     `inMessages`. Page comments and page-wide tasks stand in no region.
-     `places` maps each question id in `user` or `all` to its resolved `Element` inside
-     `region`, as the page stands when it is read. Because the work lists' `questions` already
-     groups conversational questions onto their unanswered page widget via `also` while
-     keeping independent thread widgets separate, regional counts (`lf-tally`, `lf-tabs`,
-     `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and Questions list.
-     `user` and `places` are among the names threads.ts's header keeps public for a
-     package that draws its own markers.
+     (`workListsAtom`'s `questions`), filed once by each row's canonical place: its
+     widget's Source for a page widget, its subject's Source for a page-widget resend, and
+     its thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
+     quote index) for a row about an anchored thread; a widget an agent's message holds is
+     matched where the page draws it in `userBy`, just as `heldBy` matches `inMessages`.
+     Page comments and page-wide tasks stand in no region. `places` maps each question id
+     in `user` or `all` to its resolved `Element` inside `region`, as the page stands when
+     it is read. Because the work lists' `questions` already groups conversational
+     questions onto their unanswered page widget via `also` while keeping independent
+     thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-deck`, `lf-toc`,
+     and `Navigate`) agree with the panel badge and Questions. `user` and `places` are
+     among the names threads.ts's header keeps public for a package that draws its own
+     markers.
    A region's reading also says whether its markup asks the user something (`asks`): it
    holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
    inventory says of its question. Once withdrawn, the question stands in no region; a
    side list's row keeps room for the answer still.
    Which part of the page holds a widget is what the author's markup settles, so the
    page's widgets, Questions rows and asking widgets are filed under each Source element
-   above them, once for the page's Source, inventory, work lists, captured widgets and, for a
-   row about a thread, placement (`filedOnPage`, `askingOnPage`). So a widget that
+   above them, once for the page's Source, inventory, work lists, captured widgets and,
+   for a row about a thread, placement (`filedOnPage`, `askingOnPage`). So a widget that
    reads every panel or card of its own pays one climb per item for the page, a region's
    reading costs a lookup, no region's elements are searched (a panel holding a
-   96,000-line text document has about 97,000), and nothing is read back from the page:
-   a script that moves a widget's element moves none of this. A region is read in these
+   96,000-line text document has about 97,000), and nothing is read back from the page: a
+   script that moves a widget's element moves none of this. A region is read in these
    filings by the Source element it stands for, which a node of the page has where Leaf
    drew it from one (`regionKey`); a node no Source drew, as the page's body, is read
    where it stands, its items each climbing on every read. A message's markup is a
    document of its own, drawn and moved by Leaf's surfaces and package readers, so each
    widget in a message's markup is looked up where the page draws it and climbs on every
    read (`drawnInMessages`): reading every panel of a side list costs the panels times
-   those widgets.
-   Which question holds a node the user is in is the converse question, current location rather
-   than membership (`questionHolding`, records/current-target.js). It reads every placed
-   question, and also falls back to a question's unique context. */
+   those widgets. Which question holds a node the user is in is the converse question,
+   current location rather than membership (`questionHolding`, records/current-target.js).
+   It reads every placed question, and also falls back to a question's unique context. */
 import { questionFor, workGroups, workResult, workStatus } from "../work-list-work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";

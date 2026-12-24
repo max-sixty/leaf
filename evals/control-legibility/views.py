@@ -152,7 +152,7 @@ VIEWS: tuple[View, ...] = (
     ),
     View(
         state=State(
-            "question-panel",
+            "questions-panel",
             "ship-review",
             open_questions,
             region=".lf-floating-panel",

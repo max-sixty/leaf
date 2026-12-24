@@ -3,8 +3,8 @@
    entry, its row as it stands now and what its press runs, so a press runs what the row
    read as it was offered says.
 
-   - Escape's steps: search clear and close, menu back and close, an On item's fold, and
-     the view's close, standing `open` from anywhere on the page, and the panel's own
+   - Escape's steps: search clear and close, menu back and close, a work-list item's fold,
+     and the view's close, standing `open` from anywhere on the page, and the panel's own
      from inside it.
    - The page's rows: `.` folds to the Leaf icon, `o` presses it, and the doors Go-to
      reaches the panel's views by (`g T`, `g Q`, `g A`, `g V`), and Versions' `l` and `v`
@@ -119,8 +119,8 @@ export function createPanelKeys(
       return step("panel.search.close", "close search", closeThreadSearch);
     if (panelTrail(get).at(-2)?.view === "menu")
       return step("panel.menu.back", "back to menu", () => goBack());
-    // An On item standing open folds back to its line before the view goes, where the
-    // user is in the panel; from the page, where `q` took them, Escape puts the view
+    // A work-list item standing open folds back to its line before the view goes, where
+    // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
     const item = get(workLists.open);
     const host = panelNodes()?.host;
@@ -138,8 +138,8 @@ export function createPanelKeys(
   // The doors to the panel's views and lists, as Go-to's named destinations reach them
   // (page-keys/go-to-sequence.js), each the door the Leaf icon opens where its marks point
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
-  // has no key of its own on the page: `through` names Go-to's. Questions' door is turned the
-  // other way for Tasks: A for the agent, whatever its name.
+  // has no key of its own on the page: `through` names Go-to's. Tasks' door takes `A`, for
+  // the agent, not a letter of its name.
   const doorShows = (door: PanelDoor, get: AtomRead = readAtom) =>
     door === "user" || door === "agent"
       ? panelShows("work-list", get) && get(panelAtom).workListTab === door
@@ -200,13 +200,13 @@ export function createPanelKeys(
     ];
   }
   // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does:
-  // the list its marks point at, or the menu, or puts away the tabbed view standing. The user
-  // asked for keys that reach Questions and Tasks and move through them: `o` opens the
-  // tabbed view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g Q` and `g A`
-  // open each list by name. Folding to the Leaf icon is the page's command, so it has a
-  // key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a view
-  // already folds it, so the menu leaves the row out. While a page mode holds the row up
-  // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
+  // the list its marks point at, or the menu, or puts away the tabbed view standing. The
+  // user asked for keys that reach Questions and Tasks and move through them: `o` opens
+  // the tabbed view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g Q`
+  // and `g A` open each list by name. Folding to the Leaf icon is the page's command, so
+  // it has a key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a
+  // view already folds it, so the menu leaves the row out. While a page mode holds the
+  // row up to name it (`panelRow`), the fold waits for the mode to end. A listener hears
   // the panel go, or come back, which nothing else says to them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
@@ -274,18 +274,19 @@ export function createPanelKeys(
   // page: a long thread's view covers most of the window, and a place at the page's
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
-  // Forward, to the entry naming none, puts it away again. Questions stays where it lists the item travel lands on (`questions.lists`), since its
-  // card shows that item, ringed where the `q` walk reached it (`walkedStop`); a thread
-  // Questions doesn't list, as `t` reaches, has no card there, and a text field in the item
-  // shows its words only on the page. A Tab onto a page stop the
-  // view would stand over clears it the same way, since the ring the user follows would
-  // stand under it. Whether the panel stands over the place at all is its cover's
-  // answer, by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `covered`), so a place in the top layer or the panel's own is never under it; the
-  // view gives way only where it is the part that does, and the row stays either way.
-  // A route that opens a thread here and takes the page to its passage leaves the user
-  // in the view (features/thread-routes.js, `taken`), so travel that moves no one to the
-  // passage of the thread the view shows leaves the view standing (`ownPassage`).
+  // Forward, to the entry naming none, puts it away again. Questions stays where it lists
+  // the item travel lands on (`questions.lists`), since its card shows that item, ringed
+  // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
+  // reaches, has no card there, and a text field in the item shows its words only on the
+  // page. A Tab onto a page stop the view would stand over clears it the same way, since
+  // the ring the user follows would stand under it. Whether the panel stands over the
+  // place at all is its cover's answer, by the rule every reading of what the user sees
+  // takes (dom/geometry.js, `covered`), so a place in the top layer or the panel's own is
+  // never under it; the view gives way only where it is the part that does, and the row
+  // stays either way. A route that opens a thread here and takes the page to its passage
+  // leaves the user in the view (features/thread-routes.js, `taken`), so travel that
+  // moves no one to the passage of the thread the view shows leaves the view standing
+  // (`ownPassage`).
   const standsOver = (where: Element | Range, landed: DOMRect | null) => {
     const holder = placeHolder(where);
     const landing = landed ?? placeBox(where);

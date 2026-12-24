@@ -178,7 +178,7 @@ LAST = "Follow-up 10"
 # The routes that open a card (`ROUTES`), as the gallery names them.
 ROUTE_WORDS = {
     "q": "opened by q from the page's top",
-    "m-near": "opened by m with its words already in the window's middle",
+    "q-near": "opened by q with its words already in the window's middle",
     "marker": "opened from its margin marker",
     "tap": "opened by a press on its words",
     "comment": "the reader comments, and Send opens the card",
@@ -314,11 +314,11 @@ CASES = (
     ),
     Case("heading", "A question on a heading", "h-steps", None, (MEDIUM,)),
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
-    # The choice's own question waits on the reader, and Questions lists a thread about a
-    # decision on the decision's row (served_state/work_lists.py). So `q` arrives at the
-    # choice's controls without opening the card, and its marker opens it instead. For
-    # the same reason the fixture holds the choice below every subject `q` walks to from
-    # the page's top, whose walk would otherwise stop at the choice first.
+    # The choice's own question waits on the reader, and Questions lists a thread about
+    # a decision on the decision's row (served_state/work_lists.py). So `q` arrives at
+    # the choice's controls without opening the card, and its marker opens it instead.
+    # For the same reason the fixture holds the choice below every subject `q` walks to
+    # from the page's top, whose walk would otherwise stop at the choice first.
     Case(
         "widget",
         "A question on a choice widget",
@@ -357,12 +357,12 @@ CASES = (
         "p-medium",
         WARM,
         (LONG,),
-        route="m-near",
+        route="q-near",
         windows=(NARROW,),
     ),
     Case(
         "scrolled",
-        "A long question opened by m, then the page scrolled down 300 px",
+        "A long question opened by q, then the page scrolled down 300 px",
         "p-medium",
         WARM,
         (LONG,),
@@ -658,7 +658,7 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
 
 ROUTES = {
     "q": by_walk,
-    "m-near": by_walk,
+    "q-near": by_walk,
     "marker": by_marker,
     "tap": by_tap,
     "comment": by_comment,

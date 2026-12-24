@@ -812,9 +812,9 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
 
 def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     """`leaf page claim` (and `leaf server start`) activates source, returns the
-    handoff summary (`questions`, `tasks`, `source_error`), and notes
-    unanswered user updates so serving or claiming cannot pass for answering
-    them. Once answered, the note clears."""
+    handoff summary (`questions`, `tasks`, `source_error`), and notes unanswered user
+    updates so serving or claiming cannot pass for answering them. Once answered, the
+    note clears."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -889,8 +889,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert again.exit_code == 0, again.output
     assert events_model.read_events(claimed) == events_before
 
-    # A page with a question and an invalid saved edit surfaces both in
-    # the handoff summary fields.
+    # A page with a question and an invalid saved edit surfaces both in the handoff
+    # summary fields.
     append_carried_log_record(
         claimed,
         {

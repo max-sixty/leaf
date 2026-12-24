@@ -108,11 +108,11 @@ def caches(group: str = "cache") -> str:
 
 def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, capsys):
     """Each ask the fork names opens a thread of its own on the page, the agent's
-    message asking the whole question with nothing marking the fork, and lands Questions
-    until the user answers; the next tool boundary tells the agent each one and its
-    words, once. A question the agent withdrew is shown to the next fork as settled,
-    with its id, which is how the fork knows not to word it anew; an ask the fork
-    makes under the same title is still asked, as a new question."""
+    message asking the whole question with nothing marking the fork, and lands in
+    Questions until the user answers; the next tool boundary tells the agent each one
+    and its words, once. A question the agent withdrew is shown to the next fork as
+    settled, with its id, which is how the fork knows not to word it anew; an ask the
+    fork makes under the same title is still asked, as a new question."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
@@ -162,7 +162,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "The retry limit" Questions, in a new '
+        f'Leaf\'s turn-end check asked the user "The retry limit" in Questions, in a new '
         f"thread on {page} as a whole," in context
     )
     assert "> The retry limit: which would you like?" in context
@@ -196,8 +196,8 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     again in chat, as when the step they took didn't work. The next fork sees the
     closed question with its id, and an ask naming that id asks it again in its
     thread as the agent's message, which reopens the thread and puts the question
-    back Questions under its own id, standing on the new message. An id Leaf can't ask
-    again leaves the ask a thread of its own."""
+    back in Questions under its own id, standing on the new message. An id Leaf can't
+    ask again leaves the ask a thread of its own."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     first = take_answer("s1", reply(page, "Reloading the plugin"), asked()["basis"])[
@@ -229,7 +229,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     ]
     [record] = [o for o in state["questions"] if o["id"] == question]
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
-    # The next fork reads it Questions in the words it is asked in now.
+    # The next fork reads it in Questions in the words it is asked in now.
     assert (
         '- a reply to the agent\'s message in "Reloading the plugin": Reloading the '
         "plugin in the other session: which would you like?" in asked()["prompt"]
@@ -312,9 +312,9 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     """Where the fork's message holds a choice of the answers the agent's reply
     offered, as `threads.md` has the agent ask ("Ask for a pick"), Leaf posts it as
     the agent's command would, so the choice draws and asks in place of a
-    question: it waits on the user Questions until they pick, and a reply in words
+    question: it waits on the user in Questions until they pick, and a reply in words
     doesn't answer it. The agent hears the choice it now owns, and the next fork sees
-    it Questions."""
+    it in Questions."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     basis = asked()["basis"]
@@ -343,7 +343,7 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "LRU or TTL" Questions, in a new thread '
+        f'Leaf\'s turn-end check asked the user "LRU or TTL" in Questions, in a new thread '
         f"on {page} as a whole, opened by your message {record['id']}:\n> LRU or TTL: "
         'which would you like?\n> \n> <lf-options id="cache">\n'
     ) in context
@@ -825,7 +825,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert done["wrote"] == []
         unasked, found = done["told"]
         assert (
-            'Leaf\'s turn-end check would have asked the user "LRU or TTL" Questions in'
+            'Leaf\'s turn-end check would have asked the user "LRU or TTL" in Questions on'
             in unasked
         )
         assert "from these notes" in unasked and why in unasked

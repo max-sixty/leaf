@@ -1984,7 +1984,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     expect_questions_answered(page, "0/3")
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, view="work-list")
-    cards = f"{panel_view('work-list')} .lf-fp-on-item"
+    cards = f"{panel_view('work-list')} .lf-fp-work-item"
     expect(page.locator(cards)).to_have_count(3)
 
     def identities(selector, attribute):

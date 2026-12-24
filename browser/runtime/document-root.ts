@@ -431,7 +431,8 @@ const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
   Revised: { authored: Authored },
-  // What waits on the user now counts `waiting` (state/work-list-api.js, `onUserCountAtom`).
+  // What waits on the user now counts `waiting` (state/work-list-api.js,
+  // `onUserCountAtom`).
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
@@ -450,8 +451,8 @@ const authoredDir = (dir: string) => HtmlHead.dir(dir as "ltr" | "rtl");
  *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
  *  someone waiting on the agent has the terminal in front of them and the page in a
  *  tab, and the favicon says the agent's state but not whether anything waits on them.
- *  The count is Questions' own (`onUserCountAtom`, state/work-list-api.js), so the tab and the
- *  panel's badge show one number. */
+ *  The count is Questions' own (`onUserCountAtom`, state/work-list-api.js), so the tab
+ *  and the panel's badge show one number. */
 const tabTitle = (waiting: number, title: string) =>
   waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
 /** The page's own title in one its script wrote over the tab's, as by appending to the

@@ -1690,10 +1690,10 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 
 
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
-    """The user's comment on a decision takes it out of Questions until the agent answers,
-    and an answer's `--task` returns it unless `--gates` names it. So the comment's
-    delivery carries in `discussed` each decision it is about, with the clause that
-    says so: one option's decision alone, both of a group's from its heading, and
+    """The user's comment on a decision takes it out of Questions until the agent
+    answers, and an answer's `--task` returns it unless `--gates` names it. So the
+    comment's delivery carries in `discussed` each decision it is about, with the clause
+    that says so: one option's decision alone, both of a group's from its heading, and
     none from elsewhere."""
     source = PAGE.replace(
         "</section>",
@@ -1738,7 +1738,8 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
 def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_dir):
     """A thread on a page's decision can hold choices the agent sent there. The user's
     reply, their rewrite of it and their pick on one of those choices each hold the
-    thread's open decisions out of Questions until the agent answers, so each names them."""
+    thread's open decisions out of Questions until the agent answers, so each names
+    them."""
     source = PAGE.replace(
         "</section>",
         '</section><lf-group id="ship-ask"><h2>Ship on Friday?</h2>'

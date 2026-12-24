@@ -35,18 +35,17 @@
  * - "key": the key that enters the field, alone after the words, as after an error;
  * - "comment": Comment… and that key, as the field says at rest;
  * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
- *   Next match and n, Next thread and t, Next change and h, or Next question and m) stands
+ *   Next match and n, Next thread and t, Next change and h, or Next question and q) stands
  *   while the walk applies in this mode and has more than one stop. The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
- *   else the page's own press, Open latest on an older revision, or Next question while its
- *   walk would take the user anywhere (to a stop where they are on none, or to another,
- *   since on a walk's only stop its press leaves them where they are;
- *   field.ts, `pagePress`); else Comment… and its key. The user chose Questions
- *   alone at rest over Next thread, which an active `t` walk and a Resolve's notice still
- *   offer. In a thread, in a mode its Close; else the thread's own press (Reopen and R on
- *   a resolved thread), else Reply… and its key, after whose turn it is or a notice's
- *   words;
+ *   else the page's own press, Open latest on an older revision, or Next question while
+ *   its walk would take the user anywhere (to a stop where they are on none, or to
+ *   another, since on a walk's only stop its press leaves them where they are; field.ts,
+ *   `pagePress`); else Comment… and its key. The user chose Questions alone at rest over
+ *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
+ *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
+ *   thread), else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls

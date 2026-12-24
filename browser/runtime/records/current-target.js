@@ -7,7 +7,7 @@
 
    A presentation can represent its source target in authored flow or chrome, as its
    owner declares with `declareSide`: a margin cluster or thread card, a details shelf's
-   note, a floating panel's thread target, or an On card's question. A control inside
+   note, a floating panel's thread target, or a work-list card's question. A control inside
    such a presentation resolves through that declaration unless it belongs to a
    question of its own. Unclaimed chrome, including the panel's row, menu and lists,
    has no page target; a comment from there addresses the whole page.
@@ -99,7 +99,7 @@ import {
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { questionPlace, questionSource, readWork } from "./work/place.js";
-import { ON_CARD } from "./questions/view-elements.js";
+import { QUESTION_CARD } from "./questions/view-elements.js";
 import {
   builtIn,
   byRenderedOrder,
@@ -262,7 +262,7 @@ function placeFrom(
 
 // The panel's views of one thread or one question, where a user stands even when the
 // thread or question has no place on the page.
-const PLACELESS = `${THREAD}, ${ON_CARD}`;
+const PLACELESS = `${THREAD}, ${QUESTION_CARD}`;
 
 // The page place a surface beside the page holds while the user stands in it, as the
 // floating panel holds where they stepped in from (`readPlace`, history.js). It is still
@@ -319,7 +319,7 @@ const cursor = createStateAtom        (IDLE);
 export function currentLocationOrigin(get           = readAtom)                    {
   for (const { node, place, thread } of locations(get)) {
     // A thread or a question with no page place, such as a general thread open in the
-    // panel or a task on the whole page on its On card, is still where a user in it is.
+    // panel or a task on the whole page on its Tasks card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
       const tab = place?.closest('[role="tab"][aria-selected="true"]');
       const panel = tab?.ariaControlsElements?.[0];

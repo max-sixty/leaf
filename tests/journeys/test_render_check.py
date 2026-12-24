@@ -1499,10 +1499,10 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     cases = [case["name"] for case in restore_cases.declared(page)]
     assert len(cases) > 1, "the runtime declares nothing to arrive in"
 
-    # The control, and the whole reason the silences below say anything: opening Questions
-    # by hand is the gesture whose motion the arrivals must not have. What it paints
-    # is the runtime's business and is not named here; that it paints at all is this
-    # reading's, and a reading that reports nothing when something moved would pass
+    # The control, and the whole reason the silences below say anything: opening
+    # Questions by hand is the gesture whose motion the arrivals must not have. What it
+    # paints is the runtime's business and is not named here; that it paints at all is
+    # this reading's, and a reading that reports nothing when something moved would pass
     # every assertion after it.
     toggle_questions(page)
     gesture = moved()

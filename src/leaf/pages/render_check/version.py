@@ -60,7 +60,7 @@ class RenderReading:
     start or under a browser that fails. One of the findings then says what stopped
     it. `visuals` is what each visual in the page draws at the desktop window, by the
     visual's id (`drawnVisuals` in `render-probes/widgets.js`), and empty where the
-    gate stopped before it read them. `has_on_user` is whether the rendered revision's
+    gate stopped before it read them. `has_questions` is whether the rendered revision's
     served view listed any item waiting on the user
     (`browser.views[here].work_lists.questions`), or True when that view was absent or
     unread."""
@@ -69,7 +69,7 @@ class RenderReading:
     arrangement: list[tuple[int, str, str]]
     complete: bool = True
     visuals: dict[str, dict] = field(default_factory=dict)
-    has_on_user: bool = True
+    has_questions: bool = True
 
     @property
     def failures(self) -> list[Finding]:
@@ -91,7 +91,7 @@ def _render_page(
     page_declarations=None,
     page_code=None,
     scheme="light",
-    questions=None,
+    waiting=None,
 ):
     """Read and report the browser gate on one page at `viewport` in `scheme`:
     its findings, and whether every reading completed.
@@ -208,9 +208,9 @@ def _render_page(
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
         here = rendered_revision(url, state)
-        if questions is not None:
+        if waiting is not None:
             view = state["browser"]["views"].get(str(here))
-            questions.append(view is None or bool(view["work_lists"]["questions"]))
+            waiting.append(view is None or bool(view["work_lists"]["questions"]))
     except PlaywrightTimeout as e:
         # The first line only: the rest is playwright's call log, which says
         # nothing about the page that a reader of this failure needs.
@@ -298,24 +298,22 @@ def render_revision(
     a page error,
     an upgrade module that never defines its declared element,
     an element showing words with no box for a mark to hang on, so a comment anchored
-    there would outline nothing and the question walk would travel to the top of the page,
-    words the user can read and can't select, a word the registry promised that never
-    reached the page, a
-    widget whose render() is relative, so a read's replay of the sender's own gesture
-    moves the page again, and an SVG paint token that does not resolve to valid paint;
-    and as advice, an attribute a module left on a widget that its entry
-    never declared (a file's reading sees one writer, and this is the other), and a
-    page-local `<form method="dialog">` whose controls shift their bar or sibling
-    candidate controls when toggled. Then, resizing
-    that loaded page through every width from 360px to 1920px (`readings.sweep`), it
-    reads the geometry that moves with the window: a control clipped out of reach
-    (refusal), and as advice naming the widths each spans, a box cutting off its own
-    content where no scroll reaches it, words drawn on top of other words, a wide box
-    crossing margin furniture, the page
-    scrolling sideways, content set past the column and out into the margin, and
-    whether a drawing's fit to its box shrinks its labels past reading. That pass
-    reports each native flex/grid arrangement change. Console warnings are advice
-    wherever they are read. No failures is a pass.
+    there would outline nothing and the question walk would travel to the top of the
+    page, words the user can read and can't select, a word the registry promised that
+    never reached the page, a widget whose render() is relative, so a read's replay of
+    the sender's own gesture moves the page again, and an SVG paint token that does not
+    resolve to valid paint; and as advice, an attribute a module left on a widget that
+    its entry never declared (a file's reading sees one writer, and this is the other),
+    and a page-local `<form method="dialog">` whose controls shift their bar or sibling
+    candidate controls when toggled. Then, resizing that loaded page through every width
+    from 360px to 1920px (`readings.sweep`), it reads the geometry that moves with the
+    window: a control clipped out of reach (refusal), and as advice naming the widths
+    each spans, a box cutting off its own content where no scroll reaches it, words
+    drawn on top of other words, a wide box crossing margin furniture, the page
+    scrolling sideways, content set past the column and out into the margin, and whether
+    a drawing's fit to its box shrinks its labels past reading. That pass reports each
+    native flex/grid arrangement change. Console warnings are advice wherever they are
+    read. No failures is a pass.
 
     The geometry has one reading (`readings.swept_faults`), reported by the runs of
     widths each fault stands across. It reads the geometry first at the size the page
@@ -345,7 +343,7 @@ def render_revision(
     advice = []
     arrangement = []
     visuals = []
-    questions = []
+    waiting = []
     steps = sorted({*SWEEP_WIDTHS, desktop["width"]}, reverse=True)
 
     def desktop_sweep(page, registry):
@@ -384,7 +382,7 @@ def render_revision(
             page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
-            questions=questions,
+            waiting=waiting,
         )
     except PlaywrightError as error:
         for page in opened_pages:
@@ -397,5 +395,5 @@ def render_revision(
         arrangement,
         complete,
         visuals[0] if visuals else {},
-        not questions or any(questions),
+        not waiting or any(waiting),
     )

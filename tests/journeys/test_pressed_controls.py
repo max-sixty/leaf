@@ -48,8 +48,8 @@ PAGES = {
 
 
 def open_questions(page):
-    """Open Questions by its keys, unless it stands open already, since the same keys put
-    it away."""
+    """Open Questions by its keys, unless it stands open already, since the same keys
+    put it away."""
     if page.locator(".lf-floating-panel").get_attribute("data-lf-open") != "work-list":
         page.locator("body").focus()
         page.keyboard.press("g")
@@ -75,11 +75,11 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
 ):
     """Each control in Questions and in each listed thread's view keeps its face while
     its gesture travels and takes the next press (`press_each_control`). The sweep
-    presses in Questions, reads each thread's Resolve or Reopen, and reads the press of each
-    kind of gesture the page lists."""
+    presses in Questions, reads each thread's Resolve or Reopen, and reads the press of
+    each kind of gesture the page lists."""
     page = open_served(browser.unwatched, serve(named_source(name)))
     open_questions(page)
-    owed = page.locator(f"{panel_view('work-list')} .lf-fp-on-item").count()
+    owed = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").count()
     pressed, sent, failures = press_each_control(
         page, VIEWS, lambda: open_questions(page)
     )

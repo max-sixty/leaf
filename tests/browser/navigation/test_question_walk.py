@@ -1,5 +1,5 @@
-"""The question walk with `q`: where it lands, how it reveals a question in tabs and scrollers,
-and a question's digits and thread."""
+"""The question walk with `q`: where it lands, how it reveals a question in tabs and
+scrollers, and a question's digits and thread."""
 
 import pytest
 from in_page import (
@@ -938,7 +938,8 @@ def test_q_after_repeated_steps_uses_the_current_view(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_q_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, engine):
-    """Once the aside sticks, its question stays visible and `q` leaves the page still."""
+    """Once the aside sticks, its question stays visible and `q` leaves the page
+    still."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
@@ -1083,8 +1084,8 @@ def test_the_question_walk_uses_the_visible_reading_after_its_focus_is_released(
         page.keyboard.press("Escape")
         page.keyboard.press(back)
         expect(page.locator("#question-2")).to_be_focused()
-    # Opened by a key, Questions stands on its first row, question 1, and the walk steps on
-    # from it.
+    # Opened by a key, Questions stands on its first row, question 1, and the walk steps
+    # on from it.
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
@@ -1093,8 +1094,8 @@ def test_the_question_walk_uses_the_visible_reading_after_its_focus_is_released(
     expect(page.locator("#question-2")).to_be_focused()
     page.keyboard.press("Shift+q")
     expect(page.locator("#question-1")).to_be_focused()
-    # Escape puts Questions away first and then lets go of the question, as it does with a
-    # view open beside any place on the page.
+    # Escape puts Questions away first and then lets go of the question, as it does with
+    # a view open beside any place on the page.
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     expect(page.locator("#question-1")).to_be_focused()
@@ -1348,9 +1349,9 @@ TALL_QUESTION_THREAD_PAGE = QUESTION_THREAD_PAGE.replace(
 def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
     browser, serve
 ):
-    """`q` lands on a tall question and its thread comes up in the card, which stands clear
-    of the question's choices, so a digit still answers and `c` continues the thread
-    rather than starting another."""
+    """`q` lands on a tall question and its thread comes up in the card, which stands
+    clear of the question's choices, so a digit still answers and `c` continues the
+    thread rather than starting another."""
     url = serve(TALL_QUESTION_THREAD_PAGE)
     root = answered_comment(
         serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
@@ -1406,9 +1407,9 @@ def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
 
 @pytest.mark.parametrize("family", ["decision", "suggestion"])
 def test_walking_to_a_question_opens_its_discussion(browser, serve, family):
-    """`q` selects a question and its thread comes up beside it, as at any target the user
-    stands at, taking over from the passage's card. Working the question's controls keeps it
-    there, and `c` continues it."""
+    """`q` selects a question and its thread comes up beside it, as at any target the
+    user stands at, taking over from the passage's card. Working the question's controls
+    keeps it there, and `c` continues it."""
     if family == "decision":
         item = '<lf-group id="work" label="Keep the plan?"><h2 id="work-h">Keep the plan?</h2><lf-options id="decision"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group>'
     else:
@@ -1502,8 +1503,8 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     expect(question_thread).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
 
-    # The thread on the task holds its nested decision with the agent. Questions therefore
-    # cycles past that decision until the agent answers the thread.
+    # The thread on the task holds its nested decision with the agent. Questions
+    # therefore cycles past that decision until the agent answers the thread.
     page.keyboard.press("q")
     expect(page.locator("#ship-ask")).to_be_focused()
     page.keyboard.press("q")
@@ -1542,11 +1543,11 @@ def test_c_continues_the_card_beside_a_question_in_a_commented_block(browser, se
 
 def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, serve):
     """A question's group holds what it asks about, so a press on a control there is the
-    user reading the question. After `q`, a click that flips the shot or drags its divider
-    puts focus on the shot's own controls, which would move `c` onto the shot, while
-    a press on its Pixels button would leave `c` on the question, and once the question
-    was answered every press would name the shot. The control is the same press on a shot
-    outside any question, where `c` names the shot."""
+    user reading the question. After `q`, a click that flips the shot or drags its
+    divider puts focus on the shot's own controls, which would move `c` onto the shot,
+    while a press on its Pixels button would leave `c` on the question, and once the
+    question was answered every press would name the shot. The control is the same press
+    on a shot outside any question, where `c` names the shot."""
     shot = (
         f'view="slider" alt="the board before and after" before="{SHOT_SRC["before"]}" '
         f'after="{SHOT_SRC["after"]}"></lf-shot>'
@@ -1678,7 +1679,7 @@ def test_a_question_in_a_reply_is_where_the_user_stands_once_answered(browser, s
 
     # Answered, the thread asks nothing, and the control stands at the page question: its
     # digit answers it, and the answered question keeps its ring there: the control is a
-    # review route to it, as an On card is.
+    # review route to it, as a Questions card is.
     expect(page.locator("#cache-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("1")
     round_trip(page)
@@ -1920,7 +1921,7 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
 
 
 @pytest.mark.parametrize("where", ["margin", "panel"])
-def test_an_q_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
+def test_a_q_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
     browser, serve, where
 ):
     """`q` from the question one thread asks to the one another asks is a Back step,

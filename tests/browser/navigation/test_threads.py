@@ -964,8 +964,8 @@ CARD_ROUTES = {
 def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, subtests):
     """A card's reply wears `c`; closing the card hands `c` to the page comment.
 
-    While Questions lists anything the panel's row offers Next question rather than `c`, so
-    once the card closes no box wears `c`, and `c` still enters the page comment.
+    While Questions lists anything the panel's row offers Next question rather than `c`,
+    so once the card closes no box wears `c`, and `c` still enters the page comment.
 
     Escape from a reply returns to its thread; Escape from the thread closes the card.
     The badge and the press must agree in both states. The box's placeholder is the
@@ -1106,10 +1106,11 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
 def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
     browser, serve
 ):
-    """At idle rest on open threads with nothing Questions, the panel field's end offers no
-    Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next thread [t]
-    while between actions, hides it while typing in a card's reply box, restores it once
-    Send or Escape returns focus to the card, and clears it once leaving the parked walk."""
+    """At idle rest on open threads with nothing in Questions, the panel field's end
+    offers no Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next
+    thread [t] while between actions, hides it while typing in a card's reply box,
+    restores it once Send or Escape returns focus to the card, and clears it once
+    leaving the parked walk."""
     url = serve(
         LONG_PAGE,
         anchored=[("p1", "Paragraph 1."), ("p3", "Paragraph 3.")],

@@ -45,9 +45,9 @@ def cmd_create(
     `text` is required for `running` (the status line; appends `task` and
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
-    questions (`widget:<id>`) gated out of Questions until this task ends. `parent` names the
-    own task this one is a step of (`goals`). A thread
-    attachment supplies discussion context without making a reply complete the task."""
+    questions (`widget:<id>`) gated out of Questions until this task ends. `parent`
+    names the own task this one is a step of (`goals`). A thread attachment supplies
+    discussion context without making a reply complete the task."""
     with activated_page(page_dir) as (page, _activation):
         named = (
             {"kind": "page"}

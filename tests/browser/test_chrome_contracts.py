@@ -1436,9 +1436,9 @@ def toggle_surface(page, surface, open=True):
 def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
     browser, serve, case, width
 ):
-    """Opening Threads or Questions in the panel never moves the page: each view stands over
-    it, so the reading column keeps its place, its width and its wrapping, a wide page's
-    side track stays where the page put it, and the document neither grows nor
+    """Opening Threads or Questions in the panel never moves the page: each view stands
+    over it, so the reading column keeps its place, its width and its wrapping, a wide
+    page's side track stays where the page put it, and the document neither grows nor
     scrolls under it."""
     surface, html = SURFACE_PAGES[case]
     page = open_page(browser, serve(html(), comments=2))

@@ -123,7 +123,8 @@ const walking = createStateAtom                (null);
 const SAID = "said";
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
-// qualifier, "2 of 5 threads and drafts"; before stepping (`position <= 0`), "2 changes since v1".
+// qualifier, "2 of 5 threads and drafts"; before stepping (`position <= 0`), "2 changes
+// since v1".
 export function walkPositionLabel(
   noun               ,
   position        ,
@@ -437,15 +438,14 @@ function stepTo(walk         , ends                             ) {
 // motion; this records the owner's live reading so every such walk says its position
 // the same way, and returns the whole position for the owner's announcement, "Change 2
 // of 5 since v2". The reading carries its stop `noun` (or null for a list of several
-// kinds, which its `qualifier` names, as "2 of 5 threads and drafts" does); such a walk never
-// names the kind of the stop the user stands on, which is in front of them. A walk
-// within a list on screen, such as a list's rows, gives `list`, its first and last
-// stops, so a step within a list standing whole in view is declined (`stepTo`); a list
-// whose stops all stand in view whenever it can be walked, as Go-to's hints do,
-// declares no walk.
-// `press` names the action and keyboard route that steps the walk forward, which the
-// floating panel's field offers at its end while the walk stays live over more than one
-// stop, recording the active mode so a walk begun before a mode yields to Close
+// kinds, which its `qualifier` names, as "2 of 5 threads and drafts" does); such a walk
+// never names the kind of the stop the user stands on, which is in front of them. A walk
+// within a list on screen, such as a list's rows, gives `list`, its first and last stops,
+// so a step within a list standing whole in view is declined (`stepTo`); a list whose
+// stops all stand in view whenever it can be walked, as Go-to's hints do, declares no
+// walk. `press` names the action and keyboard route that steps the walk forward, which
+// the floating panel's field offers at its end while the walk stays live over more than
+// one stop, recording the active mode so a walk begun before a mode yields to Close
 // (panel/field-readings.ts).
 export function beginWalk(
   key        ,
@@ -684,7 +684,7 @@ export const walkKeys = ({ id, noun }                              )           =
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `ListNavigation.step` and
-// `"wrap"`; the m/M walk steps by document position.
+// `"wrap"`; the question walk steps by document position.
 export function rowWalk({
   id,
   noun,

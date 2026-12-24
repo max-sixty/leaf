@@ -1,6 +1,7 @@
-/* What a choice's answer reads as in Questions (`lf-options.answerWords`), from the group's
-   authored markup, as a thread message keeps it while no drawing shows it, and the state
-   Leaf hands the formatter, which holds what the user answered in their own words. */
+/* What a choice's answer reads as in Questions (`lf-options.answerWords`), from the
+   group's authored markup, as a thread message keeps it while no drawing shows it, and
+   the state Leaf hands the formatter, which holds what the user answered in their own
+   words. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";

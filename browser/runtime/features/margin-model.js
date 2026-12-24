@@ -307,7 +307,7 @@ export const readingChoices =                  (entry              ) => entry.ch
  *  widget's `<ThreadMark />`, which stay in `entry.choices` for thread lookup and Page Map). */
 export const railChoices =                  (entry              ) =>
   entry.choices.filter((choice) => markedOutletOf(choice) === null);
-// Status-only margin kinds (`Questions`, `Queued`, `Delivered`, `Stale`, `Working`):
+// Status-only margin kinds (`Question`, `Queued`, `Delivered`, `Stale`, `Working`):
 // drawn in the open desktop right rail and omitted when a row would fall back to
 // pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
 const STATUS_KINDS = new Set      ([
@@ -429,8 +429,8 @@ export const awaitingUser = (items                           ) =>
 export const unreadIn = (items                           ) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 // Whether any unread thread a reading carries also waits on the user: kept per item
-// so a read Questions thread beside an unread non-On-Me thread on the same target leaves
-// the unread dot blue, matching the Leaf icon.
+// so a read thread that waits on the user, beside an unread one on the same target that
+// doesn't, leaves the unread dot blue, matching the Leaf icon.
 export const unreadOnUser = (items                           ) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether any thread a reading carries holds a reply or rewrite draft the user put

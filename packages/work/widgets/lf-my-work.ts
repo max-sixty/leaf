@@ -1,4 +1,4 @@
-/* Questions counts destinations, the same ones the m walk visits. A question about a
+/* Questions counts destinations, the same ones the `q` walk visits. A question about a
  * choice shares its destination, but takes its own reply. Keep each prompt on a
  * separate press so the reader can go straight to either source. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";

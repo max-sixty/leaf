@@ -174,7 +174,7 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
         destination = card
     elif left == "Show on page":
         # Back returns to the control the user left by, which the view draws again.
-        left_by = page.locator(".lf-fp-head .lf-fp-on-page")
+        left_by = page.locator(".lf-fp-head .lf-fp-work-page")
         left_by.click()
         # A press lands on the card's thread, its reply holding no words
         # (panel/thread.js, `showOnPage`).

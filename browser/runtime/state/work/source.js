@@ -64,8 +64,8 @@ export const hasSource =                                                        
  * its name among its `data-lf-key-scope` names: the widget's host, the margin's controls
  * the widget contributes (features/contribution-controls.ts), the group its author
  * declares round it (readings/authored-tree.ts), a drawing of the thread that asks it
- * (records/thread/thread-keys.ts, `askedQuestion`), Questions' card for it, and (not ideal,
- * but useful) a focused selected tab (dom/keyboard/key-location.ts,
+ * (records/thread/thread-keys.ts, `askedQuestion`), Questions' card for it, and (not
+ * ideal, but useful) a focused selected tab (dom/keyboard/key-location.ts,
  * `declareContainerScope`). */
 export const questionScope = (question        ) => `question:${question}`;
 

@@ -294,9 +294,9 @@ class PageStateService:
         its Questions rows (`_question_rows`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
         and Leaf's Claude Code band show. A developer preview (`preview`) publishes
-        no Questions rows here: what its Questions holds, such as its fixture's questions
-        or ones its author asks while trying it, is test material that waits on
-        nobody. Its own panel still lists them.
+        no Questions rows here: what its Questions holds, such as its fixture's
+        questions or ones its author asks while trying it, is test material that waits
+        on nobody. Its own panel still lists them.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -312,7 +312,7 @@ class PageStateService:
                 if context.active is not None
                 else ""
             )
-            questions = view if self.preview is None else None
+            listed_view = view if self.preview is None else None
             listing = {
                 "title": title or self.page_dir.name,
                 "claim_session": context.presence["claim_session"],
@@ -320,7 +320,7 @@ class PageStateService:
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),
-                "questions": _question_rows(questions) if questions is not None else [],
+                "questions": [] if listed_view is None else _question_rows(listed_view),
                 "threads": thread_counts(threads),
                 "unread_threads": _unread_threads(threads),
             }

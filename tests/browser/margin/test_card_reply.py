@@ -366,10 +366,10 @@ def test_a_reply_next_question_lands_on_rings_its_card(browser, serve):
 
 
 def test_next_question_rings_the_options_a_card_message_asks_with_whole(browser, serve):
-    """Next question lands on the options a reply in a card asks with, and their location
-    ring stands whole inside the card's transcript. The ring stands a region's gap out,
-    so a transcript that kept only a control's room past its sides would cut the ring's
-    whole inline end and the foot of its corners."""
+    """Next question lands on the options a reply in a card asks with, and their
+    location ring stands whole inside the card's transcript. The ring stands a region's
+    gap out, so a transcript that kept only a control's room past its sides would cut
+    the ring's whole inline end and the foot of its corners."""
     question = {
         "kind": "reply",
         "author": "agent",
@@ -454,9 +454,9 @@ def assert_shown_in_transcript(transcript, node):
 
 
 def test_next_question_shows_options_a_summary_folds_in_a_card(browser, serve):
-    """Next question lands on the options a summary folds in a card's transcript, and the
-    transcript shows them. The card stood at its end, so a transcript that followed the
-    opened fold's growth as news at that end left the options above its top."""
+    """Next question lands on the options a summary folds in a card's transcript, and
+    the transcript shows them. The card stood at its end, so a transcript that followed
+    the opened fold's growth as news at that end left the options above its top."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
@@ -541,10 +541,10 @@ def test_a_short_fold_pressed_in_a_full_card_stays_under_the_pointer(browser, se
 
 
 def test_replies_after_next_question_follow_the_card_s_end(browser, serve):
-    """Replies that arrive while the user stays on the options Next question reached show at
-    the card's end, with the options still in view. The landing on the options held the
-    transcript where it stood for as long as the user made no other input, so replies
-    grew out of sight below it."""
+    """Replies that arrive while the user stays on the options Next question reached
+    show at the card's end, with the options still in view. The landing on the options
+    held the transcript where it stood for as long as the user made no other input, so
+    replies grew out of sight below it."""
     question = {
         "kind": "reply",
         "author": "agent",

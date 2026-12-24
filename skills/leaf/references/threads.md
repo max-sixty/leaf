@@ -82,13 +82,13 @@ An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 When a message asks the user to choose among answers you can list, such as which of two
 ways to proceed, whether to take an action or whether a step they took worked, send an
-asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead of
-listing options in prose. A press answers faster than typing and waits in Questions by itself.
-Put the question, shared facts, and your reasoning in the message text, and each option's unique
-effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
-what choosing them does, mark your advice with `recommended` (`authoring-questions.md`, "What
-a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
-you've read it”):
+asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead
+of listing options in prose. A press answers faster than typing, and the choice waits in
+Questions by itself. Put the question, shared facts, and your reasoning in the message
+text, and each option's unique effects and costs inside its card (no `<lf-group>` or
+heading needed). Title options by what choosing them does, mark your advice with
+`recommended` (`authoring-questions.md`, "What a question holds"), and write in your own
+voice (“I” = you, “you” = user: “Hold it until you've read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'

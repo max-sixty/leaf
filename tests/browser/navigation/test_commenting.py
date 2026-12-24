@@ -685,11 +685,11 @@ AN_ASK_THEN_READING = leaf_page(
 def test_where_c_goes_shows_before_the_press(browser, serve):
     """On a target, the box stands beside it wearing `c`, in the field's own place, so
     the press moves nothing. It stands over the margin entry it covers, the target's own
-    Questions entry included, though that entry rises at the user's location. Before that,
-    with the ask waiting, the panel's row offers Next question and its `q` rather than
-    Comment and `c`. The box at rest goes with the focus that raised it and takes no
-    Escape step: the field's Escape returns to the target, and the target's lets go of
-    everything."""
+    question entry included, though that entry rises at the user's location. Before
+    that, with the ask waiting, the panel's row offers Next question and its `q` rather
+    than Comment and `c`. The box at rest goes with the focus that raised it and takes
+    no Escape step: the field's Escape returns to the target, and the target's lets go
+    of everything."""
     page = open_page(browser, serve(AN_ASK_THEN_READING))
     resized(page, *ROOM_IN_THE_MARGIN)
     rest = page.locator(".lf-anchored-comment-box-rest")
@@ -711,7 +711,7 @@ def test_where_c_goes_shows_before_the_press(browser, serve):
     assert page.evaluate(
         "([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.lf-anchored-comment-box-rest'))",
         [entry["x"] + entry["width"] / 2, sum(met) / 2],
-    ), "the Questions entry stands over the box"
+    ), "the question entry stands over the box"
 
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
@@ -1046,9 +1046,9 @@ def test_c_writes_where_the_user_reads_once_they_scroll_away_from_focus(browser,
 
 def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     """Where the user is located and what the user still owes are two facts, and a
-    widget whose seat holds a thread waiting on the agent is where they part. Its seat holds the words
-    the user just wrote, its answer is unmade and its controls are live, and it has left
-    Questions because the next word there is the agent's — but the user
+    widget whose seat holds a thread waiting on the agent is where they part. Its seat
+    holds the words the user just wrote, its answer is unmade and its controls are live,
+    and it has left Questions because the next word there is the agent's — but the user
     is located in it all the same, and it is still the question they are working.
 
     Read off the user's list, both the ring and `c` would go with the count: the moment
@@ -1119,13 +1119,13 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     # The completion count includes every active question: the logged pick is complete;
     # the seated question and suggestion are not.
     expect_questions_answered(page, "1/3")
-    # In Questions the seated question is the agent's: the comment in its seat is owed a reply,
-    # which stands for it, so it is neither the user's question nor done.
+    # In Questions the seated question is the agent's: the comment in its seat is owed a
+    # reply, which stands for it, so it is neither the user's question nor done.
     panel_control(page, "work-list").click()
     panel_settled(page, view="work-list")
 
     def card(source):
-        return page.locator(f".lf-fp-on-item[data-lf-key='widget:{source}']")
+        return page.locator(f".lf-fp-work-item[data-lf-key='widget:{source}']")
 
     expect(card("shape")).to_have_count(0)
     expect(card("sug-window")).to_have_count(1)
@@ -1134,7 +1134,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     expect(card("picked")).to_have_attribute("data-lf-list", "done")
     page.locator(".lf-fp-filters button").nth(2).click()
     # The agent owes the comment a reply, beside the update the logged pick hands it.
-    agent_rows = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
+    agent_rows = page.locator('.lf-fp-work-item[data-lf-list="agent"]')
     expect(
         agent_rows.filter(has_text="Steel, unless the sealing is quick?")
     ).to_have_count(1)

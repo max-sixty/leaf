@@ -214,10 +214,10 @@ def test_question_unifies_widget_and_prose_asks_on_thread_reply(
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "question" not in posted
-        on_user_ids = [
+        listed_ids = [
             item["id"] for item in state_json(page_dir)["work_lists"]["questions"]
         ]
-        assert f"message:{posted['id']}" not in on_user_ids
+        assert f"message:{posted['id']}" not in listed_ids
 
     # A reply with an asking widget requires a declaration flag.
     asked_flagless = append_command(

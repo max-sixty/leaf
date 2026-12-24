@@ -37,7 +37,7 @@ const updates = (items) => items.filter((item) => source(item) === "update");
 const listed = ({ workflow: _workflow, record: _record, ...row }) => row;
 
 test("the browser publishes the work lists the server selected", () => {
-  const { app, served, records } = adopted("on lists on both sides");
+  const { app, served, records } = adopted("work lists on both sides");
   const { questions: onUser, tasks: onAgent, done } = published(app);
   assert.deepEqual(onUser.map(listed), served.questions);
   // The server names each row's record by id, an own task's too, and this tab joins the
@@ -79,7 +79,7 @@ test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it"
 });
 
 test("a follow-up sent in a thread stands for the answer it was owed", () => {
-  const { app } = adopted("on lists on both sides");
+  const { app } = adopted("work lists on both sides");
   const [owed] = updates(published(app).tasks);
   app.enqueue(
     {
@@ -120,7 +120,7 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
 });
 
 test("words sent to a question leave it on the user until the log answers", () => {
-  const { app } = adopted("on lists on both sides");
+  const { app } = adopted("work lists on both sides");
   const question = published(app).questions.find((item) => source(item) === "message");
   app.enqueue(
     {
@@ -149,7 +149,7 @@ const says = (widget, answered) => ({
 const record = (app, id) => app.peek().effective.work.byId.get(id);
 
 test("a widget's gesture answers its question in the publication that draws it", () => {
-  const { app } = adopted("on lists on both sides");
+  const { app } = adopted("work lists on both sides");
   const onUser = () => published(app).questions.some(({ id }) => id === "widget:pick");
   assert.ok(onUser());
   // What each publication holding the pick says of it: its word, and whether Questions
@@ -172,7 +172,8 @@ test("a widget's gesture answers its question in the publication that draws it",
   );
   stop();
   // No reading draws the pick without its word: the event carries the word to the
-  // log, and the question leaves Questions for Done before the server has read the pick.
+  // log, and the question leaves Questions for Done before the server has read the
+  // pick.
   assert.deepEqual(heard, [[true, false]]);
   assert.ok(published(app).done.some(({ id }) => id === "widget:pick"));
   const answered = record(app, "widget:pick");
@@ -187,7 +188,7 @@ test("a widget's gesture answers its question in the publication that draws it",
 });
 
 test("a gesture that leaves its widget open says nothing new", () => {
-  const { app } = adopted("on lists on both sides");
+  const { app } = adopted("work lists on both sides");
   const before = published(app);
   app.enqueue(
     {
@@ -227,7 +228,7 @@ test("undoing the act that answered a question asks it again at once", () => {
 });
 
 test("a gesture on nothing that asks carries no word", () => {
-  const { app } = adopted("on lists on both sides");
+  const { app } = adopted("work lists on both sides");
   app.enqueue({ kind: "comment", text: "Hm.", revision: 1, attempt: "a3" }, "now", {
     answered: () => true,
   });
@@ -266,7 +267,7 @@ test("an item lands in the Done of the list it left, newest first", () => {
   );
   // A comment the agent answered keeps the record Tasks listed it under, so a row
   // moving to Done is the same item, now answered by the reply.
-  const [sent] = updates(published(adopted("on lists on both sides").app).done);
+  const [sent] = updates(published(adopted("work lists on both sides").app).done);
   assert.deepEqual(
     [sent.id, sent.record.state, sent.record.answer.event.id],
     ["e1", "ended", "e2"],

@@ -783,7 +783,7 @@ STORE_ASK_PAGE = leaf_page(
 
 
 def seed_thread_about_the_ask(page_dir, root, *, resolved=False):
-    """A thread on the ask the agent has answered, so the ask stays Questions'."""
+    """A thread on the ask the agent has answered, so the ask stays in Questions."""
     append_carried_log_record(
         page_dir,
         {
@@ -889,13 +889,13 @@ def test_a_finger_opening_a_thread_about_an_ask_stands_in_its_view(browser, serv
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
 
 
-def test_an_questions_card_represents_its_ask(browser, serve):
-    """Questions' card for an ask represents the ask, as an On row did: focusing the
+def test_a_questions_card_represents_its_ask(browser, serve):
+    """Questions' card for an ask represents the ask, as its row does: focusing the
     card rings the ask, and its digits answer it there."""
     page = open_page(browser, serve(STORE_ASK_PAGE))
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, view="work-list")
-    card = page.locator(".lf-fp-on-item[data-lf-key='widget:store']")
+    card = page.locator(".lf-fp-work-item[data-lf-key='widget:store']")
     card.focus()
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("2")

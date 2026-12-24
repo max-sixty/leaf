@@ -136,7 +136,8 @@ def test_a_plain_agent_question_can_be_opened_and_answered(browser, serve, secti
 def test_questions_opens_a_message_question_and_accepts_an_answer(
     browser, serve, anchor
 ):
-    """Questions reaches the exact question, even when its thread has lost its passage."""
+    """Questions reaches the exact question, even when its thread has lost its
+    passage."""
     source = leaf_page(
         "Rehearsal report",
         '<h1 id="title">Rehearsal report</h1>'
@@ -184,7 +185,7 @@ def test_questions_opens_a_message_question_and_accepts_an_answer(
     mark = page.locator(".lf-fp-leaf")
     expect_questions(page, 1)
     mark.click()
-    row = page.locator('.lf-fp-on-item[data-lf-list="user"]')
+    row = page.locator('.lf-fp-work-item[data-lf-list="user"]')
     expect(row).to_contain_text(question)
     expect(row.get_by_role("button", name="Reply", exact=True)).to_be_visible()
     row.get_by_role("button", name="Show", exact=True).click()
@@ -473,8 +474,8 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
     open_questions(page)
     panel_settled(page, view="work-list")
     page.locator(".lf-fp-filters button").filter(has_text="Tasks").click()
-    card = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
-    expect(card.locator(".lf-fp-on-line .lf-fp-running")).to_have_text(
+    card = page.locator('.lf-fp-work-item[data-lf-list="agent"]')
+    expect(card.locator(".lf-fp-work-line .lf-fp-running")).to_have_text(
         "Trying a lighter weight."
     )
     # Nothing counts unread.
@@ -760,17 +761,17 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         head = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-msg-head')
         expect(head.locator(".lf-msg-leaves")).to_have_text(words)
 
-    # The own task's word opens On Codex at its task with the card open: the keys land
+    # The own task's word opens Tasks at its task with the card open: the keys land
     # on the task's line, and a pointer opens the same card.
     word = page.locator(card_of(tasked)).locator(
         f'.lf-msg[data-lf-event="{own_task["id"]}"] .lf-msg-leaves'
     )
     expect(word).to_have_accessible_name("Still to do, Open Tasks")
-    item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{own_task['id']}']")
+    item = page.locator(f".lf-fp-view .lf-fp-work-item[data-lf-key='{own_task['id']}']")
     word.focus()
     page.keyboard.press("Enter")
     expect(item).to_have_attribute("data-lf-open", "")
-    expect(item.locator(".lf-fp-on-line")).to_be_focused()
+    expect(item.locator(".lf-fp-work-line")).to_be_focused()
     expect(item).to_be_in_viewport(ratio=1)
     page.keyboard.press("Escape")
     expect(item).not_to_have_attribute("data-lf-open", "")

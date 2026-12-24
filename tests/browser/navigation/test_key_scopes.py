@@ -222,8 +222,8 @@ SEATED_THEN_BLOCK = leaf_page(
 
 def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, serve):
     """A thread seated in the page's flow stays where the user is when they step into
-    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in Questions
-    goes on to the next thread rather than back into it."""
+    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in
+    Questions goes on to the next thread rather than back into it."""
     url = serve(SEATED_THEN_BLOCK)
     seated = panel_comment(serve.page_dir, "On the task", {"element": "jobs"}, "agent")
     after = panel_comment(
@@ -381,7 +381,7 @@ def test_a_view_reached_from_another_view_leaves_both_of_them_shut(browser, serv
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+q")
-    row = page.locator(".lf-fp-on-item[data-lf-key='widget:second-options']")
+    row = page.locator(".lf-fp-work-item[data-lf-key='widget:second-options']")
     expect(row).to_be_visible()
     row.focus()
     expect(row).to_be_focused()

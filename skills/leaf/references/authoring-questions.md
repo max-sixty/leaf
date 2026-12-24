@@ -4,7 +4,7 @@ Questions is the user's list of everything waiting on them. This file covers que
 choices you put there: a widget records a structured answer, and a thread message with
 `--question` asks for an answer in words. A question opens with nothing picked or ticked,
 the answer you recommend included. `conversation-loop.md`, "Questions and Tasks", covers
-non-widget requests and the agent's own list.
+non-widget requests and Tasks, your own list.
 
 ## What a question holds
 
@@ -89,8 +89,8 @@ Retire a document question once it stops mattering by removing its widget or upd
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options`;
 the log keeps the user's pick). Mark a widget
 `restated` to ask it again (`authoring-revisions.md`). For thread questions, resolve the
-thread (`conversation-loop.md`, "Questions and Tasks"). Keep a user request open until answered
-or withdrawn; if you retire one yourself, state what made it unnecessary.
+thread (`conversation-loop.md`, "Questions and Tasks"). Keep a user request open until
+answered or withdrawn; if you retire one yourself, state what made it unnecessary.
 
 ## On the page
 
@@ -98,7 +98,7 @@ Pressing `q` jumps to the question's named group and brings its start to the top
 window, so wrap each question — premise, current state, shared evidence, and answering
 widget — in a group declaring `reading-role: group` (such as `lf-group`) with a stable
 `id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
-group's name for Questions and threads from that opening heading; add `label="…"` only when
+group's name for Questions and Threads from that opening heading; add `label="…"` only when
 there is no opening heading or Questions needs shorter wording (`label` isn't drawn; `page
 check` refuses unnamed questions). Put concise shared evidence and its limits
 beside or just before the control, and optional or lengthy detail after it:

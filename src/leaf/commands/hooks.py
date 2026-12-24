@@ -385,7 +385,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     Under Claude Code, the follower notes once in each page it holds that it
     runs (`observation_log.record_follower`), so a round that got no line fork
     says whether a follower had run (`leaf-dev logs timeline`). Its listing also
-    carries `title` where the session's name must change to show what is Questions
+    carries `title` where the session's name must change to show what Questions holds
     on its pages (`_listing`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
@@ -502,8 +502,8 @@ def _listing(
     """What the follower prints: the pages `live` holds, each marked where it is a
     developer preview (`preview`), the instructions `do`,
     and under Claude Code whether anything waits for the turn's next step
-    (`hook_transport.step_waits`), and the name the session takes to show how much Questions holds
-    on those pages, where its name doesn't show that yet
+    (`hook_transport.step_waits`), and the name the session takes to show how much
+    Questions holds on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`). Where `counted` is false, a served page had no listing
     this pass, so the count is unknown and the listing has no title."""

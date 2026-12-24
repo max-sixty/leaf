@@ -917,10 +917,10 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
 
 
 def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser, serve):
-    """Status-only rows (`Questions`, `Queued`, `Delivered`, `Stale`, `Working`) draw in the
-    open desktop right rail and are withheld whenever a row would fall back to pinning
-    off-rail (phone, narrow viewports, workspaces), while comment pins keep drawing with
-    a 26px face inside a 44px touch reach clear of copy."""
+    """Status-only rows (`Waiting on me`, `Queued`, `Delivered`, `Stale`, `Working`)
+    draw in the open desktop right rail and are withheld whenever a row would fall back
+    to pinning off-rail (phone, narrow viewports, workspaces), while comment pins keep
+    drawing with a 26px face inside a 44px touch reach clear of copy."""
     source = leaf_page(
         "Incident decision",
         '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
@@ -947,7 +947,8 @@ def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser,
     margins_laid_out(page)
     ask_row = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
     note_row = page.locator('.lf-margin-cluster[data-lf-margin-for="note"]')
-    # Off-rail on a phone: status-only Questions is withheld; comment pin stays visible.
+    # Off-rail on a phone: the status-only question marker is withheld; comment pin
+    # stays visible.
     expect(ask_row).to_be_hidden()
     expect(note_row).to_have_attribute("data-lf-place", "pin")
     expect(note_row).to_be_visible()
@@ -1257,9 +1258,9 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
     browser, serve
 ):
     """When a single question lives in an `lf-group`, answering it replaces the group's
-    Questions marker with the Queued receipt on that same `lf-group` (never jumping down onto
-    `lf-options`) in the open desktop right rail, and omits the status-only pin off-rail
-    in a workspace pane."""
+    question marker with the Queued receipt on that same `lf-group` (never jumping down
+    onto `lf-options`) in the open desktop right rail, and omits the status-only pin
+    off-rail in a workspace pane."""
     group = (
         '<lf-group id="ship-ask" label="Ship with both changes?">'
         '<h3 id="ship-ask-h">recommended: Ship with both changes.</h3>'
@@ -1281,7 +1282,7 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
         column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
     ).to_have_count(0)
 
-    # 2. Workspace pane (off-rail): status-only Questions and Queued stay omitted.
+    # 2. Workspace pane (off-rail): status-only question and Queued rows stay omitted.
     workspace = leaf_page(
         "Workspace group receipt",
         '<div id="split">'

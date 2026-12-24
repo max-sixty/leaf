@@ -402,8 +402,8 @@ sequenceDiagram
               owes: incorporating that choice, which the user’s pick opened, or work it
               took on of its own accord, such as measuring the importer’s throughput.
               Each records whose turn it is. Questions and tasks supply the
-              <a href="#progress-lists">Questions and On agent lists</a>; threads keep
-              the conversation, and workflows track the handling of updates.
+              <a href="#progress-lists">Questions and Tasks lists</a>; threads keep the
+              conversation, and workflows track the handling of updates.
             </p>
             <p id="loop-result">
               The same link shows the revised proposal. Stable widget ids keep recorded
@@ -611,7 +611,7 @@ leaf thread create ./review --title "Revised policy" --question --text "Does the
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
                   registry entry declares <code>awaits</code>, puts a
-                  <em>question</em> on the user’s Questions list, with a prompt, typed
+                  <em>question</em> in the user’s Questions, with a prompt, typed
                   answer, and lifecycle; the <code>lf-group</code> the author puts
                   around it supplies the prompt in its <code>label</code>. The log
                   carries the user’s decision across revisions. The user’s pick answers
@@ -2337,7 +2337,7 @@ flowchart TD
     Ask["Widget or message&lt;br/&gt;that asks"] --&gt; Question["Question"]
   end
   Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
-  Reading --&gt; Views["Thread leading record&lt;br/&gt;Questions · On agent · Done"]
+  Reading --&gt; Views["Thread leading record&lt;br/&gt;Questions · Tasks · Done"]
 </pre>
                 </lf-diagram>
                 <figcaption>
@@ -3743,7 +3743,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr>
-                    <td>On Claude (or the attached agent’s name)</td>
+                    <td>Tasks</td>
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
@@ -3765,9 +3765,9 @@ flowchart TD
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers an item Questions in the widget or thread that asks it,
-                or on its card in the panel; Leaf adds no control of its own for ending
-                items. A widget’s question is answered when the widget says so
+                The user answers an item in Questions in the widget or thread that asks
+                it, or on its card in the panel; Leaf adds no control of its own for
+                ending items. A widget’s question is answered when the widget says so
                 (<code>awaits</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
@@ -4764,7 +4764,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it Questions; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it in Questions; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -4776,7 +4776,7 @@ flowchart TD
   work -. "Claude Code's notice as its run ends" .-&gt; main
   main -- ends a turn --&gt; check["Turn-end check&lt;br/&gt;no tools"]
   check -- "question left in chat:&lt;br/&gt;notes on it" --&gt; writer["Writer&lt;br/&gt;the notes only"]
-  writer --&gt; questions["Leaf posts it Questions"]
+  writer --&gt; questions["Leaf posts it in Questions"]
   check -- a few stale words --&gt; edit["Leaf swaps them"]
   check -- other stale passages --&gt; repair["Repair fork&lt;br/&gt;the session's tools"]
   repair --&gt; rewrote["Leaf reports what changed&lt;br/&gt;or remains undone"]
@@ -5015,11 +5015,12 @@ sequenceDiagram
               </p>
               <p id="beside-start">
                 The start the main thread writes before it spawns the fork names the
-                fork's work where the user looks for it: in the thread, in On Claude and
-                in the panel's status. It stands after the main thread's turn has ended
-                (<a href="#updates-fact-status">the start</a>). Without it, the message
-                would read Stopped once the main thread's turn ended, and Leaf would
-                wake the session for it again.
+                fork's work where the user looks for it: in the thread, in Tasks and in
+                the panel's status. It stands after the main thread's turn has ended (<a
+                  href="#updates-fact-status"
+                  >the start</a
+                >). Without it, the message would read Stopped once the main thread's
+                turn ended, and Leaf would wake the session for it again.
               </p>
               <p id="beside-ends">
                 Claude Code tells the main thread as the fork's run ends, with a task
@@ -5509,13 +5510,13 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
                   >turn-end check</a
                 >
-                with Leaf's rule for what goes Questions, as the agent reads it, and for
-                each page its text as the user reads it, cut at the last line within
-                300,000 characters, its Questions, its questions still open while the
-                agent's reply is owed, the questions Questions no longer holds, each
-                with its id, and the items it shows under way. The fork names
+                with Leaf's rule for what goes in Questions, as the agent reads it, and
+                for each page its text as the user reads it, cut at the last line within
+                300,000 characters, what its Questions lists, the questions still open
+                that wait on the agent first, the questions that have left Questions,
+                each with its id, and the items it shows under way. The fork names
                 <dfn>asks</dfn>, the decisions, answers, permissions and steps the agent
-                left to the user that no Questions item holds, such as which of two
+                left to the user that no item in Questions holds, such as which of two
                 designs to keep or trying a build, and <dfn>findings</dfn> for the
                 agent:
               </p>
@@ -5541,7 +5542,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
   box Leaf's Python
     participant H as leaf hook
@@ -5563,7 +5564,7 @@ sequenceDiagram
     K-&gt;&gt;W: $.model.complete
     W-&gt;&gt;K: each ask's title and message
     K-&gt;&gt;H: the threads
-    H-&gt;&gt;U: each ask, Questions
+    H-&gt;&gt;U: each ask, in Questions
   end
   H-&gt;&gt;U: stale words swapped
   H--&gt;&gt;M: what Leaf did
@@ -5598,16 +5599,16 @@ sequenceDiagram
                 ></lf-text-document>
               </details>
               <p id="fork-excludes">
-                Among asks, the fork leaves out what a question already holds, what the
-                user has answered since, and what the agent will settle itself. For each
-                ask it gives a working title, the words of the passage it concerns, if
-                one does, and the id of a question it asks again, if any, such as a step
-                the user took that didn't work. It also gives notes, from which a second
-                model call, the <dfn>writer</dfn>, writes the ask's thread: the
-                question, each answer and what choosing it does, the agent's advice if
-                it gave any, and whatever else the decision rests on that the passage
-                doesn't show, quoted. Where the agent proposed words it hadn't yet
-                written, the notes draft those words in full.
+                Among asks, the fork leaves out what an item in Questions already holds,
+                what the user has answered since, and what the agent will settle itself.
+                For each ask it gives a working title, the words of the passage it
+                concerns, if one does, and the id of a question it asks again, if any,
+                such as a step the user took that didn't work. It also gives notes, from
+                which a second model call, the <dfn>writer</dfn>, writes the ask's
+                thread: the question, each answer and what choosing it does, the agent's
+                advice if it gave any, and whatever else the decision rests on that the
+                passage doesn't show, quoted. Where the agent proposed words it hadn't
+                yet written, the notes draft those words in full.
               </p>
               <p id="fork-writer">
                 The writer writes each ask's title and message. It sees each ask's
@@ -5914,7 +5915,7 @@ sequenceDiagram
                   </tr>
                   <tr>
                     <td><kbd>A</kbd></td>
-                    <td>Open or close the agent's list, such as Tasks.</td>
+                    <td>Open or close Tasks, the agent's list.</td>
                   </tr>
                   <tr>
                     <td><kbd>P</kbd></td>

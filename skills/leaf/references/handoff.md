@@ -3,8 +3,8 @@
 ## Serve and claim
 
 Serve a page with `leaf server start <page>`: it activates saved source, connects
-delivery for this session, prints JSON with the keyed `url`, the work lists' counts
-(`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run` in a
+delivery for this session, prints JSON with the keyed `url`, how much Questions and Tasks
+hold (`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run` in a
 turn, since it blocks. Run `leaf page claim <page>` to hold a page this
 session did not serve. See `serving-pages.md` for unreachable URLs, `--host`, keys, and
 lifetimes.
@@ -12,9 +12,9 @@ lifetimes.
 ## Hand over the page
 
 Before handing over, fix a non-null `source_error`; the counts aren't reliable until you
-do. Reconcile both work lists (`conversation-loop.md`, "Questions and Tasks") if a count differs
-from what you expect, if `tasks` is nonzero, if the page asks for something no widget
-records, or if you are handing over a review with proposals.
+do. Reconcile both lists (`conversation-loop.md`, "Questions and Tasks") if a count
+differs from what you expect, if `tasks` is nonzero, if the page asks for something no
+widget records, or if you are handing over a review with proposals.
 
 From the first handoff on, each turn's final message sends the user to the page, which
 holds the options, findings, answers and results. If chat gives them too, the user reads

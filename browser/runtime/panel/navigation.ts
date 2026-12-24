@@ -226,7 +226,7 @@ const listNames = ({ keys, drafts }: Stops) =>
       : { noun: null, qualifier: "threads and drafts" };
 
 // Arrive at one thread a walk chose, by its id: the one arrival both the t/T walk and
-// the m/M walk (question-walk.js) make. It opens the thread at its destination: a
+// the question walk (question-walk.js) make. It opens the thread at its destination: a
 // declared widget outlet first, then the thread margin entry's card, then the floating
 // panel's view of it (records/thread/destination.js).
 //
@@ -698,7 +698,7 @@ export function createNavigation({
     }),
   );
 
-  // The m/M walk's way onto one thread it names by id: the t/T walk's own arrival,
+  // The question walk's way onto one thread it names by id: the t/T walk's own arrival,
   // whatever list the thread is in.
   const arriveAtThreadById = (
     id: string,

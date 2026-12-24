@@ -128,7 +128,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     ).to_have_text("Next question")
     expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
 
-    # Focusing the Leaf document restores `Next question [m]`, card `Reply… [c]`, and option digits.
+    # Focusing the Leaf document restores `Next question [q]`, card `Reply… [c]`, and
+    # option digits.
     frame.locator("h1").click()
     leaf.wait_for_function("() => document.hasFocus()")
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("q")
@@ -146,9 +147,9 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
         }"""
     )
 
-    # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
-    # shift while keeping the clickable Next question button visible, and dims the floating
-    # panel's Leaf icon at rest (full again when open).
+    # Blurring into the left pane removes key badges (`[q]` and card `[c]`) with zero
+    # shift while keeping the clickable Next question button visible, and dims the
+    # floating panel's Leaf icon at rest (full again when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     panel = frame.locator(".lf-floating-panel")
@@ -172,7 +173,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     assert after == before, f"blur shifted geometry: {before} -> {after}"
 
     # Caret inside a reply box clears the field-end press; clicking into the sibling pane
-    # moves focus out of the reply box and leaves Next question clickable without its key cap.
+    # moves focus out of the reply box and leaves Next question clickable without its
+    # key cap.
     card.locator("leaf-text").click()
     expect(panel).not_to_have_attribute("data-lf-unfocused", "")
     expect(mark).to_have_css("opacity", "1")

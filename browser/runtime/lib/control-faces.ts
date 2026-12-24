@@ -49,7 +49,7 @@
      resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
      takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
-     in On Claude (records/thread/messages.js), is underlined at rest as a link is.
+     in Tasks (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the

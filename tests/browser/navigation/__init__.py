@@ -62,6 +62,6 @@ def walk_position(page):
 
 
 def expect_walk_position(page, text):
-    """Wait until the walk says `text` ("Question 1 of 4"), or, with None,
-    until no walk is under way."""
+    """Wait until the walk says `text` ("Question 1 of 4"), or, with None, until no walk
+    is under way."""
     walk_words.position_is.wait(page, text)

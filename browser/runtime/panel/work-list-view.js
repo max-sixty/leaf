@@ -284,7 +284,7 @@ const choiceView =      (
 };
 
 // What answers the item, or says how it was answered or ended, with the presses that
-// follow from that (work-lists.js, `OnAnswers`).
+// follow from that (work-lists.js, `CardAnswers`).
 const answersNodes =      (h                           , item              ) => {
   const { key, answers } = item;
   const said = (words               , ended                  = null) =>
@@ -369,9 +369,9 @@ export const HoldCardSeat = Mount.make(
 
 // The card of the stop the `q` walk reached, which the view brings into sight as it
 // rings it. While the panel hides the stop on the page, the user stands at its card:
-// Questions stays open over the stop it lists (keys.js, `clearFor`), and a stop at the page's
-// foot can't be scrolled clear of it, so the card is where the user sees where they are,
-// and a key pressed there acts at the stop rather than letting it go
+// Questions stays open over the stop it lists (keys.js, `clearFor`), and a stop at the
+// page's foot can't be scrolled clear of it, so the card is where the user sees where
+// they are, and a key pressed there acts at the stop rather than letting it go
 // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
 // reading keeps still (`holdUserPlace`).
 let walkedCard                 = null;
@@ -383,7 +383,7 @@ export const WalkedCard = Mount.make(
   {},
   (part             ) =>
     Effect.suspend(() => {
-      const card = part.closest(".lf-fp-on-item");
+      const card = part.closest(".lf-fp-work-item");
       walkedCard = card;
       if (card)
         scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
@@ -479,7 +479,7 @@ const workListItemView =      (
     message && askedMessage(h, message.threadKey, message.messageKey, drawn);
   const place = h.section
     .key(key)
-    .class("lf-fp-on-item")
+    .class("lf-fp-work-item")
     .attrs({
       [KEY_SCOPE]: askedHere(item),
       "data-lf-list": item.list,
@@ -491,7 +491,7 @@ const workListItemView =      (
     // Its head holds what leads the card, its title or, with none over a message, the
     // message itself, beside the item's place and presses.
     const words = threadHeadingNodes(h, item.heading);
-    const title = h.h3.key("title").class("lf-fp-on-title").children(words);
+    const title = h.h3.key("title").class("lf-fp-work-title").children(words);
     const body = message ? asked() : prompt;
     const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
     const [first, rest] = !body
@@ -501,11 +501,11 @@ const workListItemView =      (
         : [body, null];
     const head = h.div
       .key("head")
-      .class("lf-fp-on-head")
+      .class("lf-fp-work-head")
       .children(
         first,
         item.where &&
-          h.span.class("lf-fp-on-place").children(drawInline(h, item.where)),
+          h.span.class("lf-fp-work-place").children(drawInline(h, item.where)),
         commentTarget &&
           itemPress(
             h,
@@ -554,7 +554,7 @@ const workListItemView =      (
       detail: [h.span.children(voicedNodes(h, [...end.words, ` ${previewAt}`]))],
     };
   const says = h.span
-    .class("lf-fp-on-says lf-row-main")
+    .class("lf-fp-work-says lf-row-main")
     .children(
       h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
       end &&
@@ -572,7 +572,7 @@ const workListItemView =      (
         h,
         h.button
           .ref(PanelRowRef.at(`line:${item.key}`))
-          .attrs(pressAttributes("row", "lf-fp-item lf-fp-on-line"))
+          .attrs(pressAttributes("row", "lf-fp-item lf-fp-work-line"))
           .attr("data-lf-walk-key", `line:${item.key}`)
           .attr("aria-expanded", item.opened ? "true" : "false")
           .attr(
@@ -581,7 +581,7 @@ const workListItemView =      (
           )
           .on("click", PanelEvents.ToggledItem({ key: item.key }))
           .children(
-            h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
+            h.span.class("lf-fp-value lf-fp-work-noun lf-row-lead").children(item.kind),
             item.walked ? says.onMount(WalkedCard()) : says,
             item.result
               ? h.span.class("lf-fp-result-detail").children(drawInline(h, item.result))
@@ -595,7 +595,7 @@ const workListItemView =      (
       carded
         ? h.div
             .key("body")
-            .class("lf-fp-on-body")
+            .class("lf-fp-work-body")
             .children(
               message ? asked() : prompt,
               h.div
@@ -644,7 +644,7 @@ export const workListView =      (
   const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
   return h.div
     .key("work-list")
-    .class("lf-fp-on")
+    .class("lf-fp-work")
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

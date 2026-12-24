@@ -57,12 +57,12 @@ const reading = ({
   pageQuestions = [],
   threadQuestions = [],
   workflows = [],
-  questions = 0,
+  waiting = 0,
 } = {}) => ({
   questions: [...pageQuestions, ...threadQuestions],
   thread: { threads },
   workflows,
-  questions,
+  waiting,
 });
 const kinds = (result) => result.news.map((item) => item.kind);
 // Each piece of news with the message it speaks of, or the message that holds its question.
@@ -127,7 +127,7 @@ test("structural questions own their thread question and are news again when reo
     ["user_question", null],
     ["user_question", "t"],
   ]);
-  assert.equal(said(first.news), "Words of question. · 2 new Questions");
+  assert.equal(said(first.news), "Words of question. · 2 new questions");
   const answered = observeSemanticNews(
     first.observed,
     reading({
@@ -196,8 +196,8 @@ test("current content versions and admitted messages determine arrivals", () => 
 
 test("an update handed back to the user is news once, as its failed response", () => {
   const baseline = observeSemanticNews(null, reading());
-  // The update's task stands on the user, Questions lists it, and the view serves it among
-  // its tasks rather than its questions.
+  // The update's task stands on the user, Questions lists it, and the view serves it
+  // among its tasks rather than its questions.
   const task = {
     id: "input",
     thread: "t",
@@ -294,7 +294,7 @@ test("page questions come from the shown revision, not a waiting activation", ()
     },
   });
   assert.deepEqual(selected.questions, [item("shown")]);
-  assert.equal(selected.questions, 1);
+  assert.equal(selected.waiting, 1);
 });
 
 test("a reading that empties Questions is news once", () => {
@@ -303,7 +303,7 @@ test("a reading that empties Questions is news once", () => {
   assert.deepEqual(baseline.news, []);
   const owed = observeSemanticNews(
     baseline.observed,
-    reading({ pageQuestions: [item("only")], questions: 1 }),
+    reading({ pageQuestions: [item("only")], waiting: 1 }),
   );
   const emptied = observeSemanticNews(owed.observed, reading());
   assert.deepEqual(kinds(emptied), ["questions_empty"]);

@@ -66,7 +66,7 @@ and adds nothing to the conversation.
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start` (`machine.user_instructions`).
 - **Refusals and advice**, from any command: `findings.py`.
-- **Tasks**, the description of the tool that runs `leaf` outside the sandbox
+- **On Codex**, the description of the tool that runs `leaf` outside the sandbox
   (`mcp_tool.TOOL_SCHEMA`). It returns what the command printed.
 - **The Leaf skill** and its references: `skills/leaf/SKILL.md`.
 - **On Claude Code**, a note that the session was renamed, if the user has Leaf count

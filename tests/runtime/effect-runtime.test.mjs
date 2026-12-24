@@ -655,8 +655,9 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
 });
 
-// The Leaf icon confirms that Questions emptied for its own time: a moment that says nothing
-// of Questions neither ends that nor starts it over, and something new for the user ends it.
+// The Leaf icon confirms that Questions emptied for its own time: a moment that says
+// nothing of Questions neither ends that nor starts it over, and something new for the
+// user ends it.
 test("the check for an emptied Questions stands its own time through other moments", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const say = getService(Notifications);

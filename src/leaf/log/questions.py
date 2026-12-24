@@ -11,12 +11,12 @@ older prompt.
 On the page, the user answers a question only through its source: a widget
 through their own actions on it, an agent message through a message of theirs in
 its thread, words or a reaction. Leaf adds no control of its own, such as a generic
-Done, and nothing reaches Questions unless a widget or a thread answers it (`tasks` records
-the decision). Any widget may ask by declaring `awaits`; content that doesn't is
-asked about in a thread anchored to it. Whether a widget's question is answered is
-the widget's own word, which its actions carry (`action_answers`), so this module
-reads it and keeps no rule of its own for it. The browser draws the same word in the
-input's task, and this reading takes over once it arrives.
+Done, and nothing reaches Questions unless a widget or a thread answers it (`tasks`
+records the decision). Any widget may ask by declaring `awaits`; content that doesn't is
+asked about in a thread anchored to it. Whether a widget's question is answered is the
+widget's own word, which its actions carry (`action_answers`), so this module reads it
+and keeps no rule of its own for it. The browser draws the same word in the input's
+task, and this reading takes over once it arrives.
 
 What the agent owes is a task (`tasks`): an update the user handed over opens one
 (`tasks.update_task`), as the agent does when it opens one itself. A thread is never a question
@@ -25,17 +25,17 @@ itself: its messages ask them.
 An agent message carrying `question` asks a question the user answers in words:
 their next message in its thread, words or a reaction, is its answer. The message owns identity and prompt; its thread only locates it.
 
-That answer takes effect at once, whatever the words say, so the user can clear Questions
-without waiting for the agent. Only the agent can read whether they answered, and
-where they asked back or the step is still to do, its reply's `question` names the
+That answer takes effect at once, whatever the words say, so the user can clear
+Questions without waiting for the agent. Only the agent can read whether they answered,
+and where they asked back or the step is still to do, its reply's `question` names the
 question by id, as one reply can name each question the user's message answered. The
 question then stands open again under the id and the words of the message that first
 asked it, so a plan step naming it follows under the same title, and stands on that
 reply, which Questions shows and the user's next message answers. The user chose this
-over handing the question to the agent until it replied, as a widget's
-does, which left Questions full until the agent had read each reply, and over asking again
-under a new id, which left the plan step reading done. Asking again is the declaration
-asking is, a `question` naming the questions, rather than a second one beside it.
+over handing the question to the agent until it replied, as a widget's does, which left
+Questions full until the agent had read each reply, and over asking again under a new
+id, which left the plan step reading done. Asking again is the declaration asking is, a
+`question` naming the questions, rather than a second one beside it.
 
 A record says where it stands in the fields every record does (`standing`), and this
 module is their producer for what the user owes. An open one is `waiting` on its next

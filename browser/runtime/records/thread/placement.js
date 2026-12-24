@@ -399,8 +399,8 @@ export function headingAfter(heading         ) {
 
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
-// names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions' bands
-// and a link's preview read it as the header says, and a question's arrival
+// names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
+// bands and a link's preview read it as the header says, and a question's arrival
 // (records/questions/view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
@@ -419,8 +419,8 @@ export function headingAfter(heading         ) {
 // in its header heads the page's sections. The container is what "the heading over
 // this" means: a question's own heading stands inside the question, so it heads neither
 // the question, which it follows, nor the next question, which its container does not
-// hold. The question stands in the part around it, which is where Questions groups it; what
-// a heading counts as its own also takes in the element it titles
+// hold. The question stands in the part around it, which is where Questions groups it;
+// what a heading counts as its own also takes in the element it titles
 // (`conversationsAbout`). A heading the reader cannot see, as in a tab not selected,
 // still heads its part, so a part's name does not change as the page shows or hides it;
 // an arrival measures what it lands on and passes one that shows nothing. On the corpus
@@ -433,8 +433,9 @@ export function headingAfter(heading         ) {
 // section and Questions the sub-heading; one rule says the sub-heading for both.
 //
 // The reading records what stood over each element as its walk reached it, so a call
-// costs the node's depth: Questions asks it of every item it lists. A node the reading never
-// reached, as one the page does not draw, stands as the nearest element it reached does.
+// costs the node's depth: Questions asks it of every item it lists. A node the reading
+// never reached, as one the page does not draw, stands as the nearest element it reached
+// does.
 //
 // The parts are read from the page's outline, which a reader that takes `get` follows
 // (readings/passages.js, `followFiling`), and the words that name them, which each

@@ -130,14 +130,14 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives the Leaf icon, a link to the page, how much is On the user with the name of
+ * gives the Leaf icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
  * read. These are the marks the panel makes, the Leaf icon's count and its dot
  * for an unread reply; the panel makes no mark of the open threads, since Questions
  * lists each thread message that waits on the user, which the user chose
  * (`panel/panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
- * short keeps them in that order. While anything is On the user, a `more` button
+ * short keeps them in that order. While anything waits on the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
  * threads, until `less` folds it back. The user asked for a button rather than a
  * view that follows the band's focus, which leaves as soon as they type; the
@@ -159,7 +159,7 @@
  * an anchor their keyboard reaches.
  *
  * Where the user turns on the plugin option `questions_in_title`, the session's name
- * also carries how much is On the user, so `claude agents`, which lists every
+ * also carries how much waits on the user, so `claude agents`, which lists every
  * session by its name and nothing a plugin draws, shows which sessions wait on
  * them. Leaf decides the name, from the name Claude Code or the user gave the
  * session (`claude_code.questions_title`), and the follower lists it where the name
@@ -293,7 +293,7 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
 let leaves: Leaf[] = [];
 // The pages whose Questions the user listed under their line, by `page_key`.
 const listing = new Set<string>();
-// Whether the user has the session's name carry how much is On them (the plugin
+// Whether the user has the session's name carry how much waits on them (the plugin
 // option `questions_in_title`); the name the follower last listed for the session to
 // take, none where its name needs no change; the name the module last renamed the
 // session to, which the follower lists again until Claude Code holds it; and, while a
@@ -1148,12 +1148,12 @@ export const register: Register = (on, options) => {
       const listed = questions > 0 && listing.has(page_key);
       const status = statusOf(activity);
       const leaf = h(Text, { color: toneOf(activity), weight: "semibold" }, "Leaf");
-      const questions = h(Text, { color: "warning" }, `Questions ${questions}`);
+      const label = h(Text, { color: "warning" }, `Questions ${questions}`);
       const counts = [
         ...(questions && !listed
           ? [
               dim(" · "),
-              questions,
+              label,
               ...(question_names.length ? [dim(": "), question_names[0]] : []),
             ]
           : []),
@@ -1170,7 +1170,7 @@ export const register: Register = (on, options) => {
               h(
                 Text,
                 { wrap: "truncate-end" },
-                ...(row ? [] : [questions, ...(name ? [dim(": ")] : [])]),
+                ...(row ? [] : [label, ...(name ? [dim(": ")] : [])]),
                 name,
               ),
             ),

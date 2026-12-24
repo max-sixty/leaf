@@ -64,8 +64,8 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
     # The undo reopens the question, since the markup's pick answers nothing, and the
-    # Leaf icon opens Questions while it waits. Answering it again leaves the Leaf icon its
-    # menu.
+    # Leaf icon opens Questions while it waits. Answering it again leaves the Leaf icon
+    # its menu.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 

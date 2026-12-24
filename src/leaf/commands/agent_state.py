@@ -2,26 +2,25 @@
 they select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.work_lists`): Questions (`questions`) holds the open questions on the user, and
-the tasks handed back to them; Tasks (`tasks`) holds the agent's open tasks,
-the updates' and its own. `page_state` returns the complete inventory
-(`questions` and `tasks`), finished ones included, each saying where it stands
-(`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
-(`cmd_page_state`) compact that projection by default unless `include_finished=True`
-(`--all`), omitting ended questions and tasks and settled resolved threads while
-reporting omitted counts under `omitted`.
-`activity.answers` names each answer the agent owes: its task's `id` and, as
-`answer`, the operation that answers it with the reference its delivery gave, so an
-agent recovers what it owes without the delivery. `source` states whether a document
-is live and whether an invalid source save leaves the last valid revision active. Its
-`digest` identifies the current index.html and complete page/ tree, even when invalid,
-for `page stamp --replace`. Before the first valid revision, an invalid candidate
-registry leaves no active document or readable vocabulary; its
-source error still remains readable. `page state` refuses a page at a protocol
-this Leaf cannot serve and names its repair, since reading the page's layer record
-refuses it (`registry.storage.layer_record`). Printing the reading anyway, with the
-refusal as `source.error`, would give the agent the page's context, but computed from
-a log this Leaf may misread.
+(`served_state.work_lists`): Questions (`questions`) holds the open questions on the
+user, and the tasks handed back to them; Tasks (`tasks`) holds the agent's open tasks,
+the updates' and its own. `page_state` returns the complete inventory (`questions` and
+`tasks`), finished ones included, each saying where it stands (`standing`), for internal
+callers such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
+projection by default unless `include_finished=True` (`--all`), omitting ended questions
+and tasks and settled resolved threads while reporting omitted counts under `omitted`.
+`activity.answers` names each answer the agent owes: its task's `id` and, as `answer`,
+the operation that answers it with the reference its delivery gave, so an agent recovers
+what it owes without the delivery. `source` states whether a document is live and
+whether an invalid source save leaves the last valid revision active. Its `digest`
+identifies the current index.html and complete page/ tree, even when invalid, for
+`page stamp --replace`. Before the first valid revision, an invalid candidate registry
+leaves no active document or readable vocabulary; its source error still remains
+readable. `page state` refuses a page at a protocol this Leaf cannot serve and names its
+repair, since reading the page's layer record refuses it
+(`registry.storage.layer_record`). Printing the reading anyway, with the refusal as
+`source.error`, would give the agent the page's context, but computed from a log this
+Leaf may misread.
 
 `turn_end_facts` reads this state for each page a session holds and hands it to the
 turn-end check, which selects from it what its fork is shown

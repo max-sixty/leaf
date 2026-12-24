@@ -87,7 +87,8 @@ const ICONS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and Page Map.
+  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and
+  // Page Map.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],

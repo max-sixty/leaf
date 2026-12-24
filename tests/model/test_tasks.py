@@ -214,7 +214,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     state = state_json(page_dir)
     assert state["work_lists"]["tasks"] == []
     assert open_own_tasks(state) == []
-    # The browser is served the ended task beside the open ones, for the On panel's
+    # The browser is served the ended task beside the open ones, for the tabbed view's
     # Done list, with its outcome.
     served = page_state(page_dir)
     [ended] = served_own_tasks(served["browser"])
@@ -1539,7 +1539,8 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
 def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
     """The user's reply takes a step out of Questions at once, whatever it says, and its
     delivery names the step in `settled`. Where the reply only asked back, the agent's
-    `--question <id>` returns the same item to Questions until their next reply answers it."""
+    `--question <id>` returns the same item to Questions until their next reply answers
+    it."""
 
     def questions():
         return kinds(state_json(page_dir)["work_lists"]["questions"])
@@ -1671,7 +1672,8 @@ def test_question_names_a_question_its_own_thread_asks(page_dir):
     """`--question <id>` takes the id a question keeps, from its own thread: a message
     that asked a question again has no id of its own to name, and neither has another
     thread's question, so the writer learns at once rather than putting nothing back in
-    Questions. A message asks a new question or asks named ones again, so it can't do both."""
+    Questions. A message asks a new question or asks named ones again, so it can't do
+    both."""
 
     def asked_in_a_thread(text):
         root = append_command(
@@ -1746,7 +1748,8 @@ def test_question_names_a_question_its_own_thread_asks(page_dir):
 def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     """A choice sent in a reply stays the user's after they answer it in words, since
     no revision can write a thread widget's state. The delivery of their words names
-    the choice in `waiting`, and the agent's resolve of the thread takes it out of Questions."""
+    the choice in `waiting`, and the agent's resolve of the thread takes it out of
+    Questions."""
     asking(page_dir)
     asked = append_command(
         page_dir,
@@ -1774,7 +1777,8 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     [waiting] = delivered_words["waiting"]
     assert waiting["id"] == "widget:store"
     assert waiting["text"].startswith("Which store should own sessions?")
-    # Their words hold the choice out of Questions until the agent answers, which returns it.
+    # Their words hold the choice out of Questions until the agent answers, which
+    # returns it.
     assert delivered_words["discussed"] == [waiting]
     written(
         leaf(
@@ -2717,8 +2721,8 @@ def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
 
 def test_task_gates_cli_and_admission_contract(page_dir):
     """`--gates widget:<id>` on `thread reply --task`, `task create`, and `task status`
-    gates named widget questions out of Questions until the task ends, and refuses unknown,
-    bare, or non-widget ids."""
+    gates named widget questions out of Questions until the task ends, and refuses
+    unknown, bare, or non-widget ids."""
     markup = (
         '<lf-group id="grp-a" label="Pick A">'
         '<lf-options id="decide-a">'
@@ -2855,8 +2859,8 @@ def test_task_gates_cli_and_admission_contract(page_dir):
 
 def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     """When a `--task` reply answers a thread that was gating a widget decision and
-    omits `--gates`, Leaf notes that the decision returned to Questions with the `leaf task
-    status ... --gates` command to attach the gate to the already-open task."""
+    omits `--gates`, Leaf notes that the decision returned to Questions with the `leaf
+    task status ... --gates` command to attach the gate to the already-open task."""
     markup = (
         '<lf-group id="grp-m1" label="Pick M1">'
         '<lf-options id="decide-m1">'

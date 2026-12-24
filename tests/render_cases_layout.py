@@ -485,7 +485,7 @@ SCROLLED_CONTAINER = LONG_PAGE.replace(
     "<div id='riding' style='width: 900px'>Where the content of a scrolled box "
     "starts.</div></div>\n</main>",
 )
-# One question, so a page has something Questions.
+# One question, so a page has something in Questions.
 ONE_QUESTION = (
     '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>'
     '<lf-options id="go">'
@@ -504,8 +504,8 @@ def with_one_question(html):
 
 
 def toggle_questions(page, open=True):
-    """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and wait
-    for it to stand or go."""
+    """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
+    wait for it to stand or go."""
     if open:
         open_questions(page)
     else:

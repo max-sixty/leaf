@@ -428,8 +428,8 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(reached("refused"), true);
 });
 
-// The served lists as `workListsAtom` (state/work-list-api.js) publishes them, each row joined
-// to its record.
+// The served lists as `workListsAtom` (state/work-list-api.js) publishes them, each row
+// joined to its record.
 function publishedWorkLists(reading) {
   const { questions, tasks, work_lists: lists } = reading.browser.views["1"];
   const records = new Map(
@@ -440,7 +440,7 @@ function publishedWorkLists(reading) {
 }
 
 test("the explanation names what waits on each side", () => {
-  const reading = servedReading("on lists on both sides");
+  const reading = servedReading("work lists on both sides");
   const lists = publishedWorkLists(reading);
   const status = pageStatus(readAtom, {
     ...reading,
@@ -481,7 +481,7 @@ test("a status joins its explanation only when read, counting the work lists' it
   // tone alone, so one update reads one model several times (panel/page-status.js,
   // `statusEntryAtom`), and the explanation names each open own task. The work is counted
   // in the explanations joined and in the reads of each item's kind.
-  const reading = servedReading("on lists on both sides");
+  const reading = servedReading("work lists on both sides");
   const status = pageStatus(readAtom, {
     ...reading,
     activity: servedActivity(READY),
@@ -516,7 +516,7 @@ test("a status joins its explanation only when read, counting the work lists' it
 });
 
 test("what the disclosure adds to the row says only what the row does not", () => {
-  const reading = servedReading("on lists on both sides");
+  const reading = servedReading("work lists on both sides");
   const lists = publishedWorkLists(reading);
   const adds = (activity, onBoth = NO_WORK_LISTS) =>
     statusModel(pageStatus(readAtom, state(activity)), onBoth, "Claude").adds;

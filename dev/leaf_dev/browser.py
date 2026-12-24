@@ -644,9 +644,9 @@ def ticked(page: Page) -> None:
 
 
 def panel_tab(page: Page | FrameLocator, name: str):
-    """The tabbed view's tab `name` at the foot of the menu, On and Threads, each one of
-    its tabs: `Menu`, `Questions`, `Tasks` and `Threads`. Each but Menu says its
-    count after its name, in `.lf-fp-count`."""
+    """The tabbed view's tab `name` at the foot of the menu, one of `Menu`, `Questions`,
+    `Tasks` and `Threads`. Each but Menu says its count after its name, in
+    `.lf-fp-count`."""
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
@@ -681,12 +681,12 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
-    """Stand the tabbed view open and return its tab `name` (`panel_tab`). A folded panel is
-    unfolded first (`unfold`). From the row the Leaf icon opens the view on the tab its
-    marks point at; another view, mode or search is closed first by its exit. A press on
-    the Leaf icon that folds a bare anchored row or closes a view the tabbed view led to is
-    followed by a second press to open the tabbed view. `page` may be a live sample's
-    frame."""
+    """Stand the tabbed view open and return its tab `name` (`panel_tab`). A folded
+    panel is unfolded first (`unfold`). From the row the Leaf icon opens the view on the
+    tab its marks point at; another view, mode or search is closed first by its exit. A
+    press on the Leaf icon that folds a bare anchored row or closes a view the tabbed
+    view led to is followed by a second press to open the tabbed view. `page` may be a
+    live sample's frame."""
     # Read the controls only after the previous input has rendered, a mode's exit
     # included, before choosing a pointer route.
     rendered(
@@ -708,10 +708,10 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
 def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
     shows, and return the menu's view. The Leaf icon unfolds a folded panel; a list over
-    the menu goes back to it; otherwise the Leaf icon opens the tabbed view on the tab its
-    marks point at, unless the view stands already, and the Menu tab turns the view to
-    the menu. A press on the Leaf icon that put away a view the tabbed view led to, as a
-    thread opened from Threads, opens the view with the next."""
+    the menu goes back to it; otherwise the Leaf icon opens the tabbed view on the tab
+    its marks point at, unless the view stands already, and the Menu tab turns the view
+    to the menu. A press on the Leaf icon that put away a view the tabbed view led to,
+    as a thread opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
     on_view = re.compile("^(menu|work-list|threads)$")
@@ -741,9 +741,9 @@ def threads_tab(page: Page | FrameLocator, press=mouse_press):
 
 
 def open_questions(page: Page | FrameLocator):
-    """Open Questions by pointer, as a user reaches it: the Leaf icon, which opens the tabbed
-    view in Questions while anything waits on the user, then Questions' tab where it opened on
-    another, and return the view."""
+    """Open Questions by pointer, as a user reaches it: the Leaf icon, which opens the
+    tabbed view in Questions while anything waits on the user, then Questions' tab where
+    it opened on another, and return the view."""
     tab = on_tab(page, "Questions")
     if page.locator(PANEL).get_attribute("data-lf-open") != "work-list" or (
         tab.get_attribute("aria-pressed") != "true"
@@ -784,15 +784,15 @@ def show_resolved(page: Page | FrameLocator, press=mouse_press):
 
 
 def show_done(page: Page | FrameLocator):
-    """Unfold what left the open work list, Questions' or the agent's, which stands folded
-    under its Done band (`.lf-fp-settled`) until the user presses it, and return its
-    items."""
+    """Unfold what left the open work list, Questions' or the agent's, which stands
+    folded under its Done band (`.lf-fp-settled`) until the user presses it, and return
+    its items."""
     view = page.locator('.lf-fp-view[data-lf-route="work-list"]')
     done = '[data-lf-walk-key^="group:done:"]'
     heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-on-item")
+    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-work-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

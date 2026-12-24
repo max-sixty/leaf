@@ -86,8 +86,9 @@ export function servedReading(name) {
   return structuredClone(RECORDS.readings[name]);
 }
 
-// The Questions row naming `item`, a question unless `changes` says otherwise; `changes` set
-// where it stands, for a test whose served reading states its questions and tasks by hand.
+// The Questions row naming `item`, a question unless `changes` says otherwise;
+// `changes` set where it stands, for a test whose served reading states its questions
+// and tasks by hand.
 export const servedWorkListRow = (item, changes) =>
   served("question_row", { id: item.id, thread: item.thread, ...changes });
 

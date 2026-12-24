@@ -1,8 +1,8 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `workListView`) and `newsNoticeView`, how it keeps its field's box across its views and
-   draws search, and what each interaction emits back to `panel.js`. */
+   `workListView`) and `newsNoticeView`, how it keeps its field's box across its views
+   and draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
@@ -443,7 +443,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
-      s.click(HtmlLocator.role("button", { name: "Questions" }));
+      s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "user", enters: false }],
       ]);

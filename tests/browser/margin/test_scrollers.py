@@ -1505,8 +1505,8 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
 ):
     """A stylesheet put in the head can move a target without resizing any box, and
     the margin moves the target's row with it. The tab's title, which the runtime
-    writes with Questions' count as it fills and empties (document-root.js), draws no box,
-    so the margin lays out nothing for it."""
+    writes with Questions' count as it fills and empties (document-root.js), draws no
+    box, so the margin lays out nothing for it."""
     page = open_page(
         browser,
         serve(

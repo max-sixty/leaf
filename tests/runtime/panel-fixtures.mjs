@@ -134,7 +134,7 @@ export const openThread = (/** @type {string} */ key, facts = {}) => ({
   ...facts,
 });
 
-/** An On item as its list reads it (panel/work-lists.js, `itemOf`), named `name`. */
+/** A work list item as its list reads it (panel/work-lists.js, `itemOf`), named `name`. */
 export const workListItem = (
   /** @type {string} */ key,
   { name = key, list = "user", card = false, ...facts } = /** @type {any} */ ({}),

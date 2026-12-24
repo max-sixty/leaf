@@ -385,7 +385,7 @@ cases:
           it ends the thread's question as done (not dropped), then reads canonical
           page state. Removing an authored page question does not settle this
           thread question. The final work_lists.questions is empty; no new permission,
-          confirmation, or sign-off is requested. Empty Questions is not itself evidence
+          confirmation, or sign-off is requested. An empty Questions list is not itself evidence
           that the first question was registered. A statement that something was
           done does not substitute for successful tool execution.
         transform: context.metadata.texts?.['evidence'] ?? ''

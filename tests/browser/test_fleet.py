@@ -448,6 +448,7 @@ def test_a_session_shows_what_it_has_changed(browser, serve):
         serve.page_dir,
         "fleet-sessions",
         {
+            "agent": None,
             "sessions": [
                 {
                     "harness": "claude-code",
@@ -533,6 +534,7 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
         serve.page_dir,
         "fleet-sessions",
         {
+            "agent": None,
             "sessions": [
                 running("cc-1", "restart-nudge-sessions", "claude-code", "aviary"),
                 running("chat-1", "Count the visitors", "codex", "aviary.census"),
@@ -602,6 +604,7 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
         serve.page_dir,
         "fleet-sessions",
         {
+            "agent": None,
             "sessions": [
                 {
                     "harness": "codex",

@@ -6,7 +6,9 @@ import { Cause, Config, Effect, Option, References } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
+import { dataCommand } from "./commands/data";
 import { deliveryCommand } from "./commands/delivery";
+import { fileCommand } from "./commands/file";
 import { codexCommand, hookCommand, sessionEndCommand } from "./commands/hook";
 import { packageCommand } from "./commands/package";
 import { pageCommand } from "./commands/page-events";
@@ -47,6 +49,8 @@ const leafCommand = Command.make("leaf").pipe(
     serverCommand,
     pageCommand,
     packageCommand,
+    dataCommand,
+    fileCommand,
     connectionCommand,
     sessionCommand,
     deliveryCommand,

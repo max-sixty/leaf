@@ -28,7 +28,6 @@ import {
   storeArtifact,
 } from "../source/revisions";
 import {
-  EVENTS_FILE,
   REVISIONS_DIR,
   canonicalPath,
   isAbsentError,
@@ -36,8 +35,8 @@ import {
   walkDirectoryFiles,
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-import { admitEvents, loadPageSnapshotView } from "./admission";
-import { type EventRecord, parseEvents } from "./events";
+import { type AgentVoice, admitEvents, loadPageSnapshotView } from "./admission";
+import { type EventRecord, readEvents } from "./events";
 import type { EventRefusedError } from "./findings";
 import { pageReading, replaced } from "./projection";
 import { type SourceCheck, checkSource, revisionMoves } from "./source-checks";
@@ -205,6 +204,7 @@ const activationRecords = Effect.fnUntraced(function* (
   event: Readonly<Record<string, unknown>>,
   follow: ReadonlyArray<Readonly<Record<string, unknown>>>,
   now: string,
+  voice?: AgentVoice,
 ) {
   const revision = checked.revision.candidate;
   const { fields, previousReading } = yield* replacementFields(pageDir, log, checked);
@@ -220,7 +220,9 @@ const activationRecords = Effect.fnUntraced(function* (
   const view = yield* loadPageSnapshotView(pageDir, log, batch, {
     candidate: { revision, reading: checked.reading },
   });
-  const admitted = yield* Effect.fromResult(admitEvents(view, log, batch, { now }));
+  const admitted = yield* Effect.fromResult(
+    admitEvents(view, log, batch, { now, ...(voice !== undefined ? { voice } : {}) }),
+  );
   const [first, ...rest] = admitted;
   const moved = yield* revisionMoves(
     pageDir,
@@ -240,6 +242,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
   event: Readonly<Record<string, unknown>>,
   follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   nowEffect?: Effect.Effect<string>,
+  voice?: AgentVoice,
 ): Effect.fn.Return<
   { readonly activation: Activation; readonly event: EventRecord | null },
   | EventRefusedError
@@ -261,6 +264,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
     event,
     follow,
     now,
+    voice,
   );
   yield* storeArtifact(tx.pageDir, name, artifact);
   const [accepted] = yield* tx.appendRecords(records);
@@ -301,6 +305,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
     event: Readonly<Record<string, unknown>>,
     follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     nowEffect?: Effect.Effect<string>,
+    voice?: AgentVoice,
   ): Effect.fn.Return<
     EventRecord,
     | EventRefusedError
@@ -315,12 +320,13 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
       event,
       follow,
       nowEffect,
+      voice,
     );
     if (accepted !== null) return accepted;
-    const [written] = yield* tx.appendAllAdmitted([
-      { ...event, revision: activation.revision },
-      ...follow,
-    ]);
+    const [written] = yield* tx.appendAllAdmitted(
+      [{ ...event, revision: activation.revision }, ...follow],
+      voice !== undefined ? { voice } : undefined,
+    );
     return written!;
   },
 );
@@ -373,14 +379,10 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
   return `${pageStamp}|pkgs:-`;
 });
 
-const readEventsUnguarded = Effect.fnUntraced(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const bytes = yield* fs
-    .readFile(pathService.join(pageDir, EVENTS_FILE))
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  return bytes === undefined ? ([] as ReadonlyArray<EventRecord>) : parseEvents(bytes);
-});
+interface CheckedSourceContext {
+  readonly tx: PageTransactionHandle;
+  readonly checked: SourceCheck;
+}
 
 const heldMatches = (
   held: HeldActivation | undefined,
@@ -390,6 +392,66 @@ const heldMatches = (
   held !== undefined &&
   held.stamp === stamp &&
   held.activation.revision === latestRevision(events);
+
+const preCheckSource = Effect.fnUntraced(function* (
+  pageDir: string,
+  held?: HeldActivation,
+) {
+  const stamp = yield* sourceStamp(pageDir);
+  if (held !== undefined && held.stamp === stamp) {
+    return { stamp, events: null, checked: null } as const;
+  }
+  const events = yield* readEvents(pageDir);
+  const checked = heldMatches(held, stamp, events)
+    ? null
+    : yield* checkSource(pageDir, events);
+  return { stamp, events, checked } as const;
+});
+
+const resolveCheckedUnderLock = Effect.fnUntraced(function* (
+  tx: PageTransactionHandle,
+  pre: {
+    readonly stamp: string;
+    readonly events: ReadonlyArray<EventRecord> | null;
+    readonly checked: SourceCheck | null;
+  },
+  postStamp: string,
+): Effect.fn.Return<
+  SourceCheck,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const moved =
+    pre.checked === null ||
+    pre.events === null ||
+    postStamp !== pre.stamp ||
+    tx.events.length !== pre.events.length;
+  return moved ? yield* checkSource(tx.pageDir, tx.events) : pre.checked;
+});
+
+/**
+ * Check saved source ahead of taking `events.jsonl`'s lock, then enter a page
+ * transaction and re-check under lock only if the log or source moved meanwhile.
+ */
+export const withCheckedSource = <A, E, R>(
+  pageDir: string,
+  use: (ctx: CheckedSourceContext) => Effect.Effect<A, E, R>,
+): Effect.Effect<
+  A,
+  E | RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
+  R | FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
+> =>
+  Effect.gen(function* () {
+    const resolvedPageDir = yield* canonicalPath(pageDir);
+    const pre = yield* preCheckSource(resolvedPageDir);
+    return yield* withPageTransaction(resolvedPageDir, {}, (tx) =>
+      Effect.gen(function* () {
+        const postStamp = yield* sourceStamp(tx.pageDir);
+        const checked = yield* resolveCheckedUnderLock(tx, pre, postStamp);
+        return yield* use({ tx, checked });
+      }),
+    );
+  });
 
 /**
  * Open a page transaction with the saved source activated.
@@ -420,15 +482,7 @@ export const withActivatedPage = <A, E, R>(
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const { held } = options;
-    const preStamp = yield* sourceStamp(resolvedPageDir);
-    const preEvents =
-      held !== undefined && held.stamp === preStamp
-        ? null
-        : yield* readEventsUnguarded(resolvedPageDir);
-    const preChecked =
-      preEvents === null || heldMatches(held, preStamp, preEvents)
-        ? null
-        : yield* checkSource(resolvedPageDir, preEvents);
+    const pre = yield* preCheckSource(resolvedPageDir, held);
 
     return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
       Effect.gen(function* () {
@@ -445,12 +499,7 @@ export const withActivatedPage = <A, E, R>(
           });
         }
 
-        const moved =
-          preChecked === null ||
-          preEvents === null ||
-          postStamp !== preStamp ||
-          tx.events.length !== preEvents.length;
-        const checked = moved ? yield* checkSource(tx.pageDir, tx.events) : preChecked;
+        const checked = yield* resolveCheckedUnderLock(tx, pre, postStamp);
 
         let writeFailed = false;
         const activation = yield* activateCheckedSource(tx, checked, options.now).pipe(

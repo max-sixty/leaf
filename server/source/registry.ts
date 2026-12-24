@@ -250,8 +250,7 @@ export const verbWriters = (): Readonly<Record<string, "user" | "agent">> =>
 
 // --- Effect Schemas for declarations and layer facts (types + validation) ---
 
-const pattern = (re: RegExp) =>
-  Schema.String.pipe(Schema.check(Schema.isPattern(re, { keyword: "pattern" })));
+const pattern = (re: RegExp) => Schema.String.pipe(Schema.check(Schema.isPattern(re)));
 const nonEmptyArray = <S extends Schema.Top>(item: S) =>
   Schema.Array(item).pipe(Schema.check(Schema.isMinLength(1)));
 const keyedRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
@@ -431,12 +430,10 @@ const ElementDeclarationSchema = Schema.Struct({
   instructions: OptNonBlank,
 }).pipe(
   Schema.check(
-    Schema.makeFilter(
-      (d) =>
-        d["retired-when"] === undefined || d.owners !== undefined
-          ? undefined
-          : "`retired-when` requires `owners`",
-      { keyword: "dependentRequired" },
+    Schema.makeFilter((d) =>
+      d["retired-when"] === undefined || d.owners !== undefined
+        ? undefined
+        : "`retired-when` requires `owners`",
     ),
   ),
 );
@@ -506,87 +503,24 @@ const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
   errors: "all",
 });
 
-const FILTER_KEYWORDS: Readonly<Record<string, string>> = {
-  "effect/schema/isMinLength": "minLength",
-  "effect/schema/isMinProperties": "minProperties",
-  "effect/schema/isMaxProperties": "maxProperties",
-  "effect/schema/isUnique": "uniqueItems",
+const formatSchemaIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+
+type DeclarationIssue = {
+  readonly path: ReadonlyArray<SchemaPathSegment>;
+  readonly reason: string;
 };
 
-const filterRepId = (issue: SchemaIssue.Filter): string | undefined => {
-  const rep = issue.filter.annotations?.["representation"];
-  return Predicate.isObject(rep) && Predicate.isString(rep["id"])
-    ? rep["id"]
-    : undefined;
-};
-
-const pathSegment = (
-  seg: PropertyKey | { readonly key: PropertyKey },
-): SchemaPathSegment => {
-  const key = typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
-  return typeof key === "number" ? key : String(key);
-};
-
-const formatBaseIssue = SchemaIssue.makeFormatterStandardSchemaV1();
-const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  checkHook: (issue) => {
-    if (filterRepId(issue) === "effect/schema/isPropertyNames") {
-      const inner = formatBaseIssue(issue.issue).issues[0];
-      if (inner !== undefined && inner.path?.[0] !== undefined) {
-        const name = String(pathSegment(inner.path[0]));
-        return `Invalid property name ${JSON.stringify(name)}: ${inner.message}`;
-      }
-    }
-    return SchemaIssue.defaultCheckHook(issue);
-  },
-});
-
-const issueKeyword = (issue: SchemaIssue.Issue): string => {
-  let cur: SchemaIssue.Issue = issue;
-  while (true) {
-    if (cur._tag === "Pointer") cur = cur.issue;
-    else if (cur._tag === "Composite") cur = cur.issues[0];
-    else if (cur._tag === "AnyOf" && cur.issues.length === 1) cur = cur.issues[0]!;
-    else if (cur._tag === "Filter" && cur.issue._tag !== "InvalidValue")
-      cur = cur.issue;
-    else break;
-  }
-  switch (cur._tag) {
-    case "MissingKey":
-      return "required";
-    case "UnexpectedKey":
-      return "additionalProperties";
-    case "InvalidType":
-      return cur.ast._tag === "Literal" ? "const" : "type";
-    case "Filter": {
-      const annotated = cur.filter.annotations?.["keyword"];
-      if (Predicate.isString(annotated)) return annotated;
-      const repId = filterRepId(cur);
-      return (repId !== undefined ? FILTER_KEYWORDS[repId] : undefined) ?? "filter";
-    }
-    case "AnyOf":
-      return cur.ast.types.every((t) => t._tag === "Literal") ? "enum" : "anyOf";
-    default:
-      return "validation";
-  }
-};
-
-const schemaIssueReading = (issue: SchemaIssue.Issue): SchemaReading => {
-  const first = formatStdIssue(issue).issues[0]!;
-  const path: Array<SchemaPathSegment> = (first.path ?? []).map(pathSegment);
-  const keyword = issueKeyword(issue);
-  if (keyword === "required") {
-    const missing = path.pop();
-    if (missing !== undefined) {
-      return {
-        keyword,
-        path,
-        reason: `Missing required property ${JSON.stringify(String(missing))}`,
-      };
-    }
-  }
-  return { keyword, path, reason: first.message };
-};
+const schemaIssueReadings = (
+  issue: SchemaIssue.Issue,
+): ReadonlyArray<DeclarationIssue> =>
+  formatSchemaIssue(issue).issues.map((entry) => ({
+    path: (entry.path ?? []).map((seg) => {
+      const key =
+        typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
+      return typeof key === "number" ? key : String(key);
+    }),
+    reason: entry.message,
+  }));
 
 // --- Typed discriminated-union findings (single definition for types + messages) ---
 
@@ -744,7 +678,7 @@ const FINDING_TEMPLATES = {
     GUARANTEES.readAsWritten,
   ),
   "layer-facts": declared(
-    (v: SchemaReading) => `${formatJsonPath(v.path)}: ${v.reason}`,
+    (v: DeclarationIssue) => `${formatJsonPath(v.path)}: ${v.reason}`,
   ),
   "invalid-when": declared(
     (v: SchemaReading & { readonly key: string; readonly kind: string }) =>
@@ -765,7 +699,7 @@ const FINDING_TEMPLATES = {
       `$data contract ${formatQuoted(v.contract)} schema reference ${formatQuoted(v.reference)}` +
       " does not resolve within the package; data contracts must be self-contained",
   ),
-  "invalid-declaration": declared((v: SchemaReading) => {
+  "invalid-declaration": declared((v: DeclarationIssue) => {
     const loc = v.path.length > 0 ? ` at \`${formatJsonPath(v.path)}\`` : "";
     return `is not a valid declaration ($keys)${loc}: ${v.reason}`;
   }),
@@ -1632,8 +1566,9 @@ const checkLayerFacts = (
 ): Result.Result<LayerFacts, ReadonlyArray<RegistryFinding>> =>
   Result.mapError(decodeLayerFacts(registry), (error) => {
     const fail = declaredRefusal(source);
-    const top = error.issue._tag === "Composite" ? error.issue.issues : [error.issue];
-    return top.map((issue) => fail("layer-facts", schemaIssueReading(issue)));
+    return schemaIssueReadings(error.issue).map((reading) =>
+      fail("layer-facts", reading),
+    );
   });
 
 const validateLayerDeclarations = (
@@ -1691,7 +1626,7 @@ const validateWidgetSchemaEntry = (
   const decoded = decodeElementDeclaration(entry);
   if (Result.isFailure(decoded)) {
     return Result.fail(
-      fail("invalid-declaration", schemaIssueReading(decoded.failure.issue)),
+      fail("invalid-declaration", schemaIssueReadings(decoded.failure.issue)[0]!),
     );
   }
   const decl = decoded.success;

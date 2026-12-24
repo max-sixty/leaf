@@ -5,6 +5,7 @@ import { FILE_BINDINGS_FILE } from "../storage/files";
 import {
   DATA_SOURCE_RECORD,
   asciiJsonString,
+  dataDocumentReadings,
   dataVersion,
   declaredDataBindings,
   jmespathSearch,
@@ -165,6 +166,20 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
       { elements: doc.lfElements, document: "revision r1", registry },
     ]);
     expect(merged.conflicts).toHaveLength(1);
+
+    // `dataDocumentReadings` orders sample templates before their parent document,
+    // so parent bindings override same-source sample bindings without conflicts.
+    const docWithSample = parseSourceDocument(
+      '<!doctype html><html><head></head><body><template id="s1" data-sample><lf-alpha id="sa" src="shared"></lf-alpha></template><lf-beta id="pb" src="shared"></lf-beta></body></html>',
+    );
+    const readings = dataDocumentReadings(docWithSample, "index.html", registry);
+    expect(readings.map((r) => r.document)).toEqual([
+      "index.html sample 's1'",
+      "index.html",
+    ]);
+    const rebound = mergeDataDocumentReadings(readings);
+    expect(rebound.conflicts).toHaveLength(0);
+    expect(rebound.bindings.get("shared")).toBe("c/two");
   });
 
   it("reads/writes data publications and lets granted bound files override same-id publications", async () => {

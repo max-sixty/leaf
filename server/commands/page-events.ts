@@ -20,6 +20,12 @@ import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import {
+  pagePictureCommand,
+  pageReadCommand,
+  pageReportCommand,
+  pageStampCommand,
+} from "./page-actions";
 import { pageExportCommand, pageInitCommand, pageMediaCommand } from "./page-export";
 import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
@@ -197,7 +203,7 @@ const pageCloseCommand = resultCommand(
 ).pipe(Command.withDescription("Stop holding a page whose work is done."));
 
 export const pageCommand = Command.make("page").pipe(
-  Command.withDescription("Create, check, and read pages."),
+  Command.withDescription("Create, check, stamp, and read pages."),
   Command.withSubcommands([
     pageClaimCommand,
     pageCloseCommand,
@@ -209,8 +215,12 @@ export const pageCommand = Command.make("page").pipe(
     pageListCommand,
     pageMediaCommand,
     pageObservationsCommand,
+    pagePictureCommand,
+    pageReadCommand,
     pageReferenceCommand,
     pageReleaseCommand,
+    pageReportCommand,
+    pageStampCommand,
     pageStateCommand,
   ]),
 );

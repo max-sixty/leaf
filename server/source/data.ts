@@ -28,7 +28,7 @@ import {
 } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
-import type { LfElementRecord, SourceDocument } from "./html";
+import { type LfElementRecord, type SourceDocument, parseSourceDocument } from "./html";
 import {
   type ComposedRegistry,
   type DataContractSpec,
@@ -42,9 +42,9 @@ import {
   SchemaRecursionError,
   jsonValidator,
 } from "./schema";
-import { SERVED_MEDIA_RE } from "./urls";
+import { SERVED_MEDIA_RE, decodeUtf8Strict } from "./urls";
 
-const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
+export const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
 
 const DataSourceSchema = Schema.Struct({
   contract: Schema.String,
@@ -454,6 +454,10 @@ export interface DataDocumentReading {
   readonly registry: ComposedRegistry;
 }
 
+/**
+ * Merge data bindings across documents in order: intra-document conflicts are
+ * collected independently, and later documents replace earlier bindings.
+ */
 export const mergeDataDocumentReadings = (
   documents: ReadonlyArray<DataDocumentReading>,
 ): {
@@ -461,65 +465,31 @@ export const mergeDataDocumentReadings = (
   readonly conflicts: ReadonlyArray<DataBindingConflict>;
 } => {
   const bindings = new Map<string, string>();
-  const seats = new Map<string, DataBindingConflictSeat>();
   const conflicts: Array<DataBindingConflict> = [];
-  const seenConflicts = new Set<string>();
-
   for (const doc of documents) {
-    const { conflicts: docConflicts } = declaredDataBindings(
+    const { bindings: found, conflicts: foundConflicts } = declaredDataBindings(
       doc.elements,
       doc.registry,
       doc.document,
     );
-    for (const c of docConflicts) {
-      const key = JSON.stringify(c);
-      if (!seenConflicts.has(key)) {
-        seenConflicts.add(key);
-        conflicts.push(c);
-      }
-    }
-    for (const { record: rec, input, spec, source } of dataBindings(
-      doc.elements,
-      doc.registry,
-    )) {
-      const contract = spec.contract;
-      const seat: DataBindingConflictSeat = {
-        contract,
-        document: doc.document,
-        tag: rec.tag,
-        ...(Object.hasOwn(rec.attrs, "id") ? { widget: rec.attrs["id"]! } : {}),
-        input,
-        line: rec.line,
-      };
-      const existing = bindings.get(source);
-      if (existing !== undefined && existing !== contract) {
-        const conflict: DataBindingConflict = {
-          source,
-          first: seats.get(source)!,
-          then: seat,
-        };
-        const key = JSON.stringify(conflict);
-        if (!seenConflicts.has(key)) {
-          seenConflicts.add(key);
-          conflicts.push(conflict);
-        }
-        continue;
-      }
+    conflicts.push(...foundConflicts);
+    for (const [source, contract] of found) {
       bindings.set(source, contract);
-      seats.set(source, seat);
     }
   }
   return { bindings, conflicts };
 };
 
+/**
+ * Read one document and its sample children in precedence order (samples first,
+ * parent last so the parent owns the producer when a sample reuses a source).
+ */
 export const dataDocumentReadings = (
   document: SourceDocument,
   label: string,
   registry: ComposedRegistry,
 ): Array<DataDocumentReading> => {
-  const out: Array<DataDocumentReading> = [
-    { elements: document.lfElements, document: label, registry },
-  ];
+  const out: Array<DataDocumentReading> = [];
   for (const sample of document.samples) {
     out.push(
       ...dataDocumentReadings(
@@ -529,8 +499,38 @@ export const dataDocumentReadings = (
       ),
     );
   }
+  out.push({ elements: document.lfElements, document: label, registry });
   return out;
 };
+
+/** Data bindings from saved `index.html` under the candidate `registry`. */
+export const authoredReadings = Effect.fn("data.authoredReadings")(function* (
+  pageDir: string,
+  registry: ComposedRegistry,
+): Effect.fn.Return<
+  ReadonlyArray<DataDocumentReading>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const sourcePath = pathService.join(pageDir, "index.html");
+  const raw = yield* fs
+    .readFile(sourcePath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (raw === undefined) return [];
+  const decoded = decodeUtf8Strict(raw);
+  if (Result.isFailure(decoded)) {
+    return yield* new RefusedError({
+      reason: `${sourcePath} is not valid UTF-8`,
+    });
+  }
+  return dataDocumentReadings(
+    parseSourceDocument(decoded.success),
+    "index.html",
+    registry,
+  );
+});
 
 export interface DataBindingInventoryEntry {
   readonly contract: string;
@@ -644,7 +644,7 @@ export const readContracts = Effect.fn("data.readContracts")(function* (
   return contracts;
 });
 
-const readSource = Effect.fn("data.readSource")(function* (
+export const readSource = Effect.fn("data.readSource")(function* (
   pageDir: string,
   source: string,
   registry: ComposedRegistry,
